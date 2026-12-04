@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse map: five new directions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Sniglet:wght@800&family=Mulish:wght@400;700&family=Archivo+Black&family=Archivo:wght@400;600&family=IM+Fell+English:ital@0;1&family=Spectral:wght@400;600&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ececea;color:#1d1f21;font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 20px 60px}
+.intro h1{font-size:28px;margin:0 0 6px}.intro p{margin:0 0 6px;max-width:860px}
+nav.jump{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
+nav.jump a{color:#1d1f21;background:#fff;border:1px solid #c9c9c4;padding:6px 12px;text-decoration:none;font-weight:600}
+section.dir{margin-top:44px}.dir>header h2{font-size:24px;margin:0}.dir>header p{margin:4px 0 14px;max-width:900px}
+.sys{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-top:16px}
+.card{background:#fff;border:1px solid #d6d6d1;padding:14px 16px}.card h3{margin:0 0 8px;font-size:15px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}.sw div{width:104px;font-size:12px;line-height:1.3}.sw i{display:block;height:34px;border:1px solid rgba(0,0,0,.15);margin-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-top:1px solid #e3e3de;padding:5px 6px;text-align:left;vertical-align:top}th{font-weight:600;color:#55585b}
+.note{font-size:14px;color:#44474a;margin:8px 0 0}
+svg{display:block;width:100%;height:auto}
+
+/* Mock app, themed per direction */
+.frame{border-radius:6px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.08),0 10px 30px rgba(0,0,0,.12);background:var(--bg);color:var(--ink);font-family:var(--fb)}
+.top{display:flex;gap:12px;align-items:center;padding:14px 16px;flex-wrap:wrap;background:var(--topbg,transparent);color:var(--topink,var(--ink))}
+.top b{font:var(--fdw) var(--fds)/1 var(--fd)}
+.search{flex:1 1 260px;background:var(--field);color:var(--mute);border:var(--bd);border-radius:var(--r);padding:9px 14px}
+.btn{background:var(--acc);color:var(--accInk);border:var(--bd);border-radius:var(--r);padding:9px 14px;font-weight:700;white-space:nowrap}
+.body{display:grid;grid-template-columns:1fr 290px;gap:16px;padding:6px 16px 16px;align-items:start}
+.side{background:var(--panel);color:var(--panelInk);border:var(--pbd,0);border-radius:var(--pr,0);padding:16px;box-shadow:var(--psh,none)}
+.side h4{font:var(--fdw) 28px/1.05 var(--fd);margin:0 0 6px;color:var(--panelHead,var(--panelInk))}
+.where{font-weight:700;margin:0 0 10px;color:var(--whereInk,var(--panelInk))}
+.side dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.side dt{font-weight:700}.side dd{margin:0}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.acts span{padding:6px 12px;font-weight:700;font-size:14px;border:var(--abd);border-radius:var(--r);background:var(--aBg,transparent)}.acts span.p{background:var(--acc);color:var(--accInk)}
+@media (max-width:900px){.sys,.body{grid-template-columns:1fr}}
+
+/* 1 Dispatch whiteboard */
+.d1{--bg:#d9dde0;--ink:#1f2328;--field:#ffffff;--mute:#6a7077;--acc:#1f5fbf;--accInk:#fff;--bd:2px solid #1f2328;--r:6px;--fd:"Permanent Marker";--fdw:400;--fds:30px;--fb:"Atkinson Hyperlegible",sans-serif;--panel:#ffe680;--panelInk:#1f2328;--psh:0 2px 2px rgba(0,0,0,.15),0 12px 18px rgba(0,0,0,.16);--abd:2px solid #1f2328;--whereInk:#d12f2f}
+.d1 .side{transform:rotate(1.2deg)}
+/* 2 Foreman's sketchbook */
+.d2{--bg:#e6eaee;--ink:#22252b;--field:#f8fafb;--mute:#7b838c;--acc:#22252b;--accInk:#f8fafb;--bd:1.5px solid #22252b;--r:2px;--fd:Caveat;--fdw:700;--fds:36px;--fb:"Source Serif 4",serif;--panel:#f8fafb;--panelInk:#22252b;--pbd:1.5px solid #22252b;--abd:1.5px solid #22252b;--whereInk:#c8402e}
+.d2 .side{background-image:repeating-linear-gradient(#f8fafb 0 25px,#dbe3ea 25px 26px)}
+.d2 .side h4{font-size:34px}
+/* 3 Stitched quilt */
+.d3{--bg:#2f4a6d;--ink:#f2efe6;--field:#e3e6ea;--mute:#5d6b7c;--acc:#e9b949;--accInk:#2b2118;--bd:2px dashed #2b2118;--r:12px;--fd:Sniglet;--fdw:800;--fds:30px;--fb:Mulish,sans-serif;--panel:#c94f5c;--panelInk:#fff7ee;--pr:16px;--psh:0 3px 0 rgba(0,0,0,.25),0 12px 22px rgba(0,0,0,.3);--abd:2px dashed #fff7ee;--whereInk:#ffe2a8}
+.d3 .side{outline:2px dashed #fff7ee;outline-offset:-8px}
+.d3 .acts span.p{border-color:#2b2118}
+/* 4 Swiss poster */
+.d4{--bg:#ffffff;--ink:#111111;--field:#ffffff;--mute:#777;--acc:#e4002b;--accInk:#fff;--bd:3px solid #111;--r:0;--fd:"Archivo Black";--fdw:400;--fds:32px;--fb:Archivo,sans-serif;--panel:#ffffff;--panelInk:#111;--pbd:3px solid #111;--abd:3px solid #111;--whereInk:#0055a4}
+.d4 .side h4{font-size:30px;letter-spacing:-.5px}
+/* 5 Survey map */
+.d5{--bg:#bcd3d6;--ink:#2b3a42;--field:#eef3ea;--mute:#6f7f86;--acc:#2b3a42;--accInk:#eef3ea;--bd:1.5px solid #2b3a42;--r:2px;--fd:"IM Fell English";--fdw:400;--fds:32px;--fb:Spectral,serif;--panel:#eef3ea;--panelInk:#2b3a42;--pbd:4px double #2b3a42;--abd:1.5px solid #2b3a42;--whereInk:#c4472b}
+.d5 .side h4{font-style:italic}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="intro">
+  <h1>Warehouse map: five new directions</h1>
+  <p>Five more concepts, each its own world and none related to the 3D model. Every one is drawn on your real floor plan with the same sample boxes. Job 610 is the search result and Job 4412 is the selected box.</p>
+  <p class="note">Sample data only: the jobs, POs and cities are made up.</p>
+  <nav class="jump" id="jump"></nav>
+</div>
+<div id="out"></div>
+</div>
+<script>
+const LAYOUT=[{"id":"WALL","kind":"building","name":"Warehouse walls","x":78,"y":52,"w":950,"h":576},{"id":"OFF","kind":"area","name":"Office space","x":82,"y":455,"w":345,"h":168,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.5},{"id":"TRK","kind":"area","name":"Truck pickup","x":718,"y":452,"w":310,"h":175,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.9},{"id":"t1","kind":"area","name":"JK","x":430,"y":55,"w":286,"h":263,"fill":true,"color":"#3d49cc","lx":0.689,"ly":0.5},{"id":"t3","kind":"area","name":"24hrOffice","x":430,"y":55,"w":107,"h":131,"fill":true,"color":"#00a2e8","lx":0.5,"ly":0.5},{"id":"t2a","kind":"area","name":"HumRo","x":430,"y":186,"w":107,"h":132,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"t2b","kind":"area","name":"HumRo","x":427,"y":451,"w":239,"h":172,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"D1","kind":"dock","name":"Loading zone","x":768,"y":447,"w":62,"h":7},{"id":"D2","kind":"dock","name":"Loading zone","x":860,"y":444,"w":62,"h":7},{"id":"D3","kind":"dock","name":"Loading zone","x":950,"y":445,"w":60,"h":7},{"id":"D4","kind":"dock","name":"Loading zone","x":1024,"y":70,"w":6,"h":42},{"id":"L1","kind":"label","name":"Loading zones","x":852,"y":466,"w":120,"h":20},{"id":"L2","kind":"label","name":"Loading zone","x":1034,"y":50,"w":16,"h":84},{"id":"R1","kind":"rack","name":"Rack 1","x":82,"y":57,"w":48,"h":310,"sides":{"e":"Aisle A"}},{"id":"R2","kind":"rack","name":"Rack 2","x":214,"y":57,"w":46,"h":260,"sides":{"w":"Aisle B","e":"Aisle C"}},{"id":"R3","kind":"rack","name":"Rack 3","x":340,"y":58,"w":46,"h":258,"sides":{"w":"Aisle D","e":"Aisle E"}},{"id":"R4","kind":"rack","name":"Rack 4","x":803,"y":135,"w":48,"h":182,"sides":{"w":"Aisle F","e":"Aisle G"}},{"id":"R5","kind":"rack","name":"Rack 5","x":966,"y":132,"w":58,"h":184,"sides":{"w":"Aisle H"}},{"id":"S1","kind":"shelf","name":"Shelf 1","x":153,"y":437,"w":68,"h":14},{"id":"S2","kind":"shelf","name":"Shelf 2","x":215,"y":334,"w":42,"h":12},{"id":"S3","kind":"shelf","name":"Shelf 3","x":340,"y":334,"w":45,"h":12},{"id":"S5","kind":"shelf","name":"Shelf 5","x":311,"y":432,"w":68,"h":14},{"id":"TS","kind":"shelf","name":"Shelf 4","x":697,"y":453,"w":16,"h":170,"ls":"e"},{"id":"SZ1","kind":"stage","name":"Stage zone 1","x":430,"y":318,"w":212,"h":28},{"id":"SZ2","kind":"stage","name":"Stage zone 2","x":666,"y":451,"w":31,"h":172}];
+const BOXES=[
+ {id:"b1",label:"Job 4412",spot:"R2",level:"middle",pos:.4,shape:"square",sel:1},
+ {id:"b2",label:"Job 5120",spot:"R1",level:"top",pos:.7,shape:"tall box"},
+ {id:"b4",label:"Job 77",x:300,y:400,shape:"hexagon"},
+ {id:"b5",label:"Job 9",spot:"R4",level:"bottom",pos:.3,shape:"circle"},
+ {id:"b6",label:"Job 610",spot:"R3",level:"middle",pos:.55,shape:"triangle",hit:1},
+ {id:"b7",label:"Job 88",spot:"R5",level:"top",pos:.2,shape:"diamond"},
+ {id:"b8",label:"Job 120",spot:"R2",level:"bottom",pos:.8,shape:"square"},
+ {id:"b9",label:"Job 451",x:890,y:390,shape:"square"},
+ {id:"b10",label:"Job 33",spot:"R4",level:"middle",pos:.65,shape:"square"},
+ {id:"b11",label:"Job 702",spot:"R5",level:"bottom",pos:.6,shape:"square"},
+ {id:"b12",label:"Job 19",spot:"R1",level:"bottom",pos:.25,shape:"square"}
+];
+const LV=["bottom","middle","top"],by=id=>LAYOUT.find(i=>i.id===id),K=k=>LAYOUT.filter(i=>i.kind===k),W=LAYOUT[0];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const mix=(hex,t,to="#ffffff")=>{const a=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),b=[1,3,5].map(i=>parseInt(to.slice(i,i+2),16));return "#"+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+const pt=b=>{if(!b.spot)return{x:b.x,y:b.y};const r=by(b.spot),i=LV.indexOf(b.level);return{x:r.x+(i+.5)*r.w/3,y:r.y+b.pos*r.h}};
+const onRack=r=>BOXES.filter(b=>b.spot===r.id).length;
+function shp(sh,x,y,k,a=""){
+ if(sh==="circle")return `<circle cx="${x}" cy="${y}" r="${k}"${a}/>`;
+ if(sh==="triangle")return `<polygon points="${x},${y-k-2} ${x+k+2},${y+k} ${x-k-2},${y+k}"${a}/>`;
+ if(sh==="tall box")return `<rect x="${x-k*.7}" y="${y-k*1.6}" width="${k*1.4}" height="${k*3.2}" rx="1.5"${a}/>`;
+ if(sh==="diamond")return `<polygon points="${x},${y-k-3} ${x+k+3},${y} ${x},${y+k+3} ${x-k-3},${y}"${a}/>`;
+ if(sh==="hexagon")return `<polygon points="${[0,1,2,3,4,5].map(i=>{const t=Math.PI/3*i;return (x+(k+1)*Math.cos(t)).toFixed(1)+","+(y+(k+1)*Math.sin(t)).toFixed(1)}).join(" ")}"${a}/>`;
+ return `<rect x="${x-k}" y="${y-k}" width="${k*2}" height="${k*2}" rx="1.5"${a}/>`;
+}
+const T=(x,y,t,style,fill,extra="")=>`<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" style="${style}" fill="${fill}"${extra}>${esc(t)}</text>`;
+const rot=(x,y,a)=>` transform="rotate(${a} ${x} ${y})"`;
+function aisles(){const o=[];K("rack").forEach(r=>["w","e"].forEach(k=>{if(r.sides[k])o.push({letter:r.sides[k].replace(/^Aisle\s*/,""),side:k,x:k==="w"?r.x-12:r.x+r.w+12,y0:r.y,y1:r.y+r.h,r})}));return o}
+const rough=(id,scale,freq=".04")=>`<filter id="${id}" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/></filter>`;
+
+// Draws the plan back to front; each direction supplies its own drawing for each kind of thing.
+function plan(S){
+ let s=`<svg viewBox="${S.vb||"50 24 1010 650"}" role="img" aria-label="Mockup: ${esc(S.name)}"><defs>${S.defs||""}</defs>`;
+ s+=S.bg?S.bg():"";s+=S.floor();
+ K("area").forEach(a=>s+=a.fill?S.area(a):S.zone(a));
+ K("dock").forEach(d=>s+=S.dock(d));
+ K("label").forEach(l=>s+=S.label(l));
+ aisles().forEach(a=>s+=S.aisle(a));
+ K("shelf").forEach(p=>s+=S.shelf(p));
+ K("stage").forEach(p=>s+=S.stage(p));
+ K("rack").forEach(r=>s+=S.rack(r));
+ BOXES.forEach(b=>{const p=pt(b),k=b.spot?6:10;if(b.hit)s+=S.hit(p,k,b);if(b.sel)s+=S.sel(p,k,b);s+=S.box(b,p,k)});
+ K("area").forEach(a=>s+=S.areaLabel(a));
+ s+=S.walls();s+=S.props?S.props():"";
+ return s+`</svg>`;
+}
+const vert=p=>p.h>p.w*1.5;
+const shelfName=(p,style,fill)=>vert(p)?T(p.x+p.w+11,p.y+p.h/2,p.name,style,fill,rot(p.x+p.w+11,p.y+p.h/2,90)):T(p.x+p.w/2,p.y+p.h+13,p.name,style,fill);
+
+const D=[
+/* ---------- 1. Dispatch whiteboard ---------- */
+{id:"d1",name:"Dispatch whiteboard",pitch:"The planning whiteboard every warehouse office already has, made digital. Racks are strips of blue painter's tape, boxes are magnets, labels are written in marker, and the box you pick shows on a sticky note. Moving a box is moving a magnet; editing the layout is re-taping the board.",
+ defs:rough("w-r",2.2,".06")+`<filter id="w-mag" x="-40%" y="-40%" width="180%" height="200%"><feDropShadow dx="0" dy="2.5" stdDeviation="1.6" flood-color="#000" flood-opacity=".35"/></filter><filter id="w-tape" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="1" stdDeviation=".8" flood-color="#000" flood-opacity=".25"/></filter><filter id="w-blur"><feGaussianBlur stdDeviation="14"/></filter>
+ ${K("area").filter(a=>a.fill).map(a=>`<pattern id="w-h-${a.id}" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)"><rect width="10" height="10" fill="#fbfcfb"/><line x1="0" y1="0" x2="0" y2="10" stroke="${a.color}" stroke-width="2.6" opacity=".55"/></pattern>`).join("")}`,
+ bg:()=>`<rect x="20" y="0" width="1080" height="700" fill="#fbfcfb"/><g filter="url(#w-blur)" opacity=".55"><ellipse cx="640" cy="400" rx="90" ry="26" fill="#e3e6e4"/><ellipse cx="200" cy="120" rx="70" ry="20" fill="#e6e8e6"/></g>`,
+ floor:()=>"",
+ area:a=>`<g filter="url(#w-r)"><rect x="${a.x+4}" y="${a.y+4}" width="${a.w-8}" height="${a.h-8}" fill="url(#w-h-${a.id})" stroke="${a.color}" stroke-width="3.5"/></g>`,
+ zone:a=>`<g filter="url(#w-r)"><rect x="${a.x+5}" y="${a.y+5}" width="${a.w-10}" height="${a.h-10}" fill="none" stroke="#1f2328" stroke-width="2.5" stroke-dasharray="14 9"/></g>`,
+ areaLabel:a=>T(a.x+a.lx*a.w,a.y+(a.fill?a.ly:Math.min(a.ly,.75))*a.h,a.name,`font:400 ${a.fill?Math.min(28,a.w/4.4):24}px 'Permanent Marker'`,a.fill?mix(a.color,.25,"#000000"):"#1f2328"),
+ dock:d=>`<g filter="url(#w-r)"><rect x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" fill="#d12f2f"/></g>`,
+ label:l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;return T(cx,cy,l.name,`font:400 ${v?14:20}px 'Permanent Marker'`,"#d12f2f",v?rot(cx,cy,90):"")},
+ aisle:a=>`<g filter="url(#w-r)"><circle cx="${a.x}" cy="${a.y1+18}" r="12" fill="none" stroke="#1f5fbf" stroke-width="2.4"/></g>`+T(a.x,a.y1+19,a.letter,"font:400 15px 'Permanent Marker'","#1f5fbf"),
+ shelf:p=>`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="#6cbf84" opacity=".9" filter="url(#w-tape)"/>`+shelfName(p,"font:400 12px 'Permanent Marker'","#1f8a4c"),
+ stage:p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;return `<g filter="url(#w-r)"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" stroke="#1f8a4c" stroke-width="2.6" stroke-dasharray="7 5"/></g>`+T(cx,cy,p.name,"font:400 13px 'Permanent Marker'","#1f8a4c",v?rot(cx,cy,-90):"")},
+ rack:r=>{const z=(y,d)=>Array.from({length:6},(_,i)=>`${r.x+i*r.w/5},${y+(i%2?d:0)}`).join(" ");return `<g filter="url(#w-tape)"><polygon points="${r.x},${r.y+3} ${z(r.y,-3).split(" ").slice(1,-1).join(" ")} ${r.x+r.w},${r.y+3} ${r.x+r.w},${r.y+r.h-3} ${z(r.y+r.h,3).split(" ").slice(1,-1).reverse().join(" ")} ${r.x},${r.y+r.h-3}" fill="#7fb2e5" opacity=".92"/></g>`+[1,2].map(i=>`<line x1="${r.x+i*r.w/3}" y1="${r.y+6}" x2="${r.x+i*r.w/3}" y2="${r.y+r.h-6}" stroke="#1f5fbf" stroke-width="1.2" opacity=".7"/>`).join("")+["B","M","T"].map((l,i)=>T(r.x+(i+.5)*r.w/3,r.y+13,l,"font:400 10px 'Permanent Marker'","#1f5fbf")).join("")},
+ box:(b,p,k)=>`<g filter="url(#w-mag)">${shp(b.shape,p.x,p.y,k+.5,` fill="${b.shape==="triangle"?"#d12f2f":"#f4c430"}" stroke="${b.shape==="triangle"?"#8f1d1d":"#b88a12"}" stroke-width="1.2"`)}</g><ellipse cx="${p.x-k*.35}" cy="${p.y-k*.4}" rx="${k*.35}" ry="${k*.2}" fill="#fff" opacity=".6"/>`,
+ hit:(p,k)=>`<g filter="url(#w-r)" fill="none" stroke="#d12f2f" stroke-width="3"><ellipse cx="${p.x}" cy="${p.y}" rx="${k+15}" ry="${k+12}"/><ellipse cx="${p.x+1}" cy="${p.y-1}" rx="${k+17}" ry="${k+11}" transform="rotate(-12 ${p.x} ${p.y})"/></g>`,
+ sel:(p,k)=>`<g filter="url(#w-r)"><circle cx="${p.x}" cy="${p.y}" r="${k+10}" fill="none" stroke="#1f2328" stroke-width="2.2" stroke-dasharray="5 4"/></g>`,
+ walls:()=>`<g filter="url(#w-r)"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="none" stroke="#1f2328" stroke-width="5"/></g>`,
+ props:()=>`<rect x="420" y="636" width="300" height="10" rx="3" fill="#b8bec4"/><rect x="440" y="628" width="80" height="10" rx="5" fill="#1f5fbf"/><rect x="516" y="630" width="12" height="6" rx="2" fill="#13407f"/><rect x="560" y="628" width="80" height="10" rx="5" fill="#d12f2f"/><rect x="636" y="630" width="12" height="6" rx="2" fill="#8f1d1d"/><rect x="664" y="622" width="46" height="16" rx="3" fill="#2a2e33"/><rect x="664" y="634" width="46" height="4" fill="#d9d1c4"/>`,
+ pal:[["Board","#fbfcfb","Map background"],["Frame","#d9dde0","Page, board frame"],["Tray","#b8bec4","Marker tray"],["Marker black","#1f2328","Walls, text"],["Marker blue","#1f5fbf","Aisles, buttons"],["Tape blue","#7fb2e5","Racks"],["Marker green","#1f8a4c","Stage zones, shelf names"],["Tape green","#6cbf84","Shelves"],["Marker red","#d12f2f","Search hits, docks, needs attention"],["Magnet yellow","#f4c430","Boxes"],["Sticky note","#ffe680","Selected box card"]],
+ sys:"<b>Type:</b> Permanent Marker (map writing and titles only), Atkinson Hyperlegible (everything you read; designed for legibility). <b>Depth:</b> flat board; only physical things (magnets, tape, the sticky note) get a soft shadow straight down. <b>Shapes:</b> slightly shaky marker lines, tape with torn ends, glossy magnets. <b>Motion:</b> snappy: magnets snap into place with a small click-bounce, a red marker circle draws itself around a search hit.",
+ map:[["Box","Magnet, shape = type","Opens the sticky note"],["Rack","Blue painter's tape strip","Hover shows its aisles"],["Search hit","Red marker circle","Opens the box"],["Shelf, stage zone","Green tape; green dashed marker box","Lists its boxes"],["Edit layout","Peel and re-stick tape","Same editor, tape styling"]],
+ trade:"Instantly familiar to anyone who has run a dispatch board, and the most \"this is our tool\" feeling. Marker text must stay short to stay readable, so all details are in the plain-type card."},
+
+/* ---------- 2. Foreman's sketchbook ---------- */
+{id:"d2",name:"Foreman's sketchbook",pitch:"The floor plan as a page in a foreman's notebook: fine ink lines on dot-grid paper, watercolor washes for tenant spaces, hatching for racks, and handwritten notes. A search hit gets circled in red pencil with an arrow and a note.",
+ defs:rough("s-ink",1.6,".05")+`<filter id="s-wash" x="-8%" y="-8%" width="116%" height="116%"><feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="3" seed="11"/><feDisplacementMap in="SourceGraphic" scale="14" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="1.4"/></filter>
+ <pattern id="s-dot" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.1" fill="#c9d2da"/></pattern>
+ <pattern id="s-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#22252b" stroke-width=".7" opacity=".55"/></pattern>
+ <pattern id="s-hatch2" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="4" stroke="#22252b" stroke-width=".6" opacity=".5"/></pattern>`,
+ bg:()=>`<rect x="20" y="0" width="1080" height="700" fill="#f8fafb"/><rect x="20" y="0" width="1080" height="700" fill="url(#s-dot)"/>`,
+ floor:()=>"",
+ area:a=>`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="#f8fafb"/><rect x="${a.x+6}" y="${a.y+6}" width="${a.w-12}" height="${a.h-12}" fill="${a.color}" opacity=".42" filter="url(#s-wash)"/><g filter="url(#s-ink)"><rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="none" stroke="#22252b" stroke-width="1.2"/></g>`,
+ zone:a=>`<g filter="url(#s-ink)"><rect x="${a.x+4}" y="${a.y+4}" width="${a.w-8}" height="${a.h-8}" fill="none" stroke="#22252b" stroke-width="1.2" stroke-dasharray="9 5"/></g>`,
+ areaLabel:a=>T(a.x+a.lx*a.w,a.y+(a.fill?a.ly:Math.min(a.ly,.75))*a.h,a.name,`font:700 ${a.fill?Math.min(30,a.w/4):26}px Caveat`,"#22252b"),
+ dock:d=>`<g filter="url(#s-ink)"><rect x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" fill="url(#s-hatch2)" stroke="#22252b" stroke-width="1.4"/></g>`,
+ label:l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;return T(cx,cy,l.name,`font:700 ${v?16:24}px Caveat`,"#22252b",v?rot(cx,cy,90):"")},
+ aisle:a=>T(a.x,a.y1+16,a.letter,"font:700 20px Caveat","#22252b")+`<path d="M${a.x-8} ${a.y1+27} q8 3 16 0" fill="none" stroke="#22252b" stroke-width="1.2"/>`,
+ shelf:p=>`<g filter="url(#s-ink)"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="url(#s-hatch2)" stroke="#22252b" stroke-width="1.3"/></g>`+shelfName(p,"font:700 16px Caveat","#22252b"),
+ stage:p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;return `<rect x="${p.x+3}" y="${p.y+3}" width="${p.w-6}" height="${p.h-6}" fill="#e8b84a" opacity=".35" filter="url(#s-wash)"/><g filter="url(#s-ink)"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" stroke="#22252b" stroke-width="1.2" stroke-dasharray="12 4 2 4"/></g>`+T(cx,cy,p.name,"font:700 17px Caveat","#22252b",v?rot(cx,cy,-90):"")},
+ rack:r=>`<g filter="url(#s-ink)"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="url(#s-hatch)" stroke="#22252b" stroke-width="1.6"/>${[1,2].map(i=>`<line x1="${r.x+i*r.w/3}" y1="${r.y}" x2="${r.x+i*r.w/3}" y2="${r.y+r.h}" stroke="#22252b" stroke-width=".9"/>`).join("")}</g>`+`<rect x="${r.x+2}" y="${r.y+3}" width="${r.w-4}" height="14" fill="#f8fafb"/>`+["b","m","t"].map((l,i)=>T(r.x+(i+.5)*r.w/3,r.y+10,l,"font:700 13px Caveat","#22252b")).join(""),
+ box:(b,p,k)=>`<g filter="url(#s-ink)">${shp(b.shape,p.x,p.y,k,` fill="${b.shape==="triangle"?"#f3c3b8":"#f8fafb"}" stroke="${b.shape==="triangle"?"#c8402e":"#22252b"}" stroke-width="1.4"`)}</g>`,
+ hit:(p,k,b)=>`<g filter="url(#s-ink)" fill="none" stroke="#c8402e" stroke-width="2"><ellipse cx="${p.x}" cy="${p.y}" rx="${k+14}" ry="${k+11}" transform="rotate(-8 ${p.x} ${p.y})"/><path d="M${p.x-k-12} ${p.y+k+8} q-14 22 -6 44"/><path d="M${p.x-k-12} ${p.y+k+8} l-7 6 M${p.x-k-12} ${p.y+k+8} l1 9"/></g>`+T(p.x-k-12,p.y+k+66,"found!","font:700 20px Caveat","#c8402e"),
+ sel:(p,k)=>`<g filter="url(#s-ink)" fill="none" stroke="#22252b" stroke-width="1.3"><circle cx="${p.x}" cy="${p.y}" r="${k+9}"/><circle cx="${p.x}" cy="${p.y}" r="${k+12}"/></g>`,
+ walls:()=>`<g filter="url(#s-ink)" fill="none" stroke="#22252b"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" stroke-width="2.4"/><rect x="${W.x-5}" y="${W.y-5}" width="${W.w+10}" height="${W.h+10}" stroke-width="1.1"/></g>`,
+ props:()=>`<g opacity=".55"><circle cx="1010" cy="602" r="38" fill="none" stroke="#a5703a" stroke-width="5" filter="url(#s-wash)"/></g><g transform="rotate(-8 600 652)"><rect x="470" y="645" width="230" height="12" fill="#e8b84a" stroke="#22252b" stroke-width="1"/><polygon points="700,645 726,651 700,657" fill="#efd7b3" stroke="#22252b" stroke-width="1"/><polygon points="718,649 726,651 718,653" fill="#22252b"/><rect x="452" y="645" width="18" height="12" fill="#c8402e" stroke="#22252b" stroke-width="1"/></g>`,
+ pal:[["Page","#f8fafb","Map, cards"],["Desk","#e6eaee","Page background"],["Dot grid","#c9d2da","Grid dots, ruled lines"],["Ink","#22252b","All lines and text"],["Pencil red","#c8402e","Search hits, needs attention"],["Red wash","#f3c3b8","Attention fill"],["Ochre wash","#e8b84a","Stage zones, pencil"],["Coffee","#a5703a","Coffee ring prop"]],
+ sys:"<b>Type:</b> Caveat (handwritten map notes and titles only), Source Serif 4 (everything you read). <b>Depth:</b> none; washes and hatching do the work, tenants keep their own colors as watercolor. <b>Shapes:</b> fine, slightly wobbly ink lines, cross-hatching, loose washes. <b>Motion:</b> drawn: lines ink themselves in, the red circle and arrow are drawn stroke by stroke.",
+ map:[["Box","Ink-drawn symbol, shape = type","Opens the notebook page card"],["Rack","Hatched rectangle with b / m / t columns","Hover shows its aisles"],["Tenant space","Watercolor wash in the tenant's color","None"],["Search hit","Red pencil circle, arrow and note","Opens the box"],["Edit layout","Pencil mode: grey construction lines","Save inks it in"]],
+ trade:"Calm, human and very readable; tenant colors survive as washes. It looks hand-made rather than \"software\", which some buyers love and some won't. Textured lines cost a little more to draw on old tablets (they can switch to clean lines)."},
+
+/* ---------- 3. Stitched quilt ---------- */
+{id:"d3",name:"Stitched quilt",pitch:"A felt quilt of the warehouse: tenant spaces are felt patches with running stitches, racks are corduroy strips, loading zones are zippers, and boxes are sewn-on buttons. A found box gets a pin stuck next to it.",
+ defs:`<filter id="q-sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#0c1726" flood-opacity=".45"/></filter>
+ <filter id="q-felt" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="5"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .18 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+ <pattern id="q-cord" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#8a6440"/><rect width="4" height="8" fill="#7a5638"/></pattern>
+ <pattern id="q-ging" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#f6e2b0"/><rect width="6" height="12" fill="#e9b949" opacity=".55"/><rect width="12" height="6" fill="#e9b949" opacity=".55"/></pattern>
+ <pattern id="q-zip" width="6" height="7" patternUnits="userSpaceOnUse"><rect width="6" height="7" fill="#3a3f47"/><rect x="0" y="0" width="3" height="3.5" fill="#d8dbe0"/><rect x="3" y="3.5" width="3" height="3.5" fill="#d8dbe0"/></pattern>
+ <pattern id="q-denim" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#2f4a6d"/><line x1="0" y1="0" x2="0" y2="6" stroke="#3a5a83" stroke-width="2"/></pattern>`,
+ bg:()=>`<rect x="20" y="0" width="1080" height="700" fill="url(#q-denim)"/>`,
+ floor:()=>`<g filter="url(#q-sh)"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" rx="10" fill="#d3d8de"/></g><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" rx="10" fill="#d3d8de" filter="url(#q-felt)"/>`,
+ area:a=>`<g filter="url(#q-sh)"><rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" rx="8" fill="${a.color}"/></g><rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" rx="8" fill="${a.color}" filter="url(#q-felt)"/><rect x="${a.x+9}" y="${a.y+9}" width="${a.w-18}" height="${a.h-18}" rx="5" fill="none" stroke="#fff7ee" stroke-width="1.8" stroke-dasharray="6 5"/>`,
+ zone:a=>`<rect x="${a.x+4}" y="${a.y+4}" width="${a.w-8}" height="${a.h-8}" rx="8" fill="#bfc6ce"/><rect x="${a.x+10}" y="${a.y+10}" width="${a.w-20}" height="${a.h-20}" rx="5" fill="none" stroke="#6b7684" stroke-width="1.8" stroke-dasharray="6 5"/>`,
+ areaLabel:a=>T(a.x+a.lx*a.w,a.y+(a.fill?a.ly:Math.min(a.ly,.75))*a.h,a.name,`font:800 ${a.fill?Math.min(26,a.w/4.6):22}px Sniglet`,a.fill?"#fff7ee":"#4b5563"),
+ dock:d=>`<g filter="url(#q-sh)"><rect x="${d.x}" y="${d.y-1}" width="${d.w}" height="${d.h+2}" rx="2" fill="url(#q-zip)"/></g>`+(d.w>d.h?`<rect x="${d.x+d.w-2}" y="${d.y-3}" width="8" height="${d.h+6}" rx="2" fill="#c0c5cc" stroke="#3a3f47" stroke-width="1"/>`:""),
+ label:l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;return T(cx,cy,l.name,`font:800 ${v?13:19}px Sniglet`,"#2f4a6d",v?rot(cx,cy,90):"")},
+ aisle:a=>`<g filter="url(#q-sh)"><rect x="${a.x-12}" y="${a.y1+7}" width="24" height="22" rx="3" fill="#fff7ee"/></g><rect x="${a.x-9}" y="${a.y1+10}" width="18" height="16" rx="2" fill="none" stroke="#c94f5c" stroke-width="1" stroke-dasharray="3 2"/>`+T(a.x,a.y1+18.5,a.letter,"font:800 13px Sniglet","#c94f5c"),
+ shelf:p=>`<g filter="url(#q-sh)"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="3" fill="#7b5ea7"/></g><rect x="${p.x+3}" y="${p.y+3}" width="${p.w-6}" height="${p.h-6}" rx="2" fill="none" stroke="#fff7ee" stroke-width="1" stroke-dasharray="3 3"/>`+shelfName(p,"font:800 12px Sniglet","#3f2f5c"),
+ stage:p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;return `<g filter="url(#q-sh)"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="4" fill="url(#q-ging)"/></g>`+T(cx,cy,p.name,"font:800 13px Sniglet","#6b4c0f",v?rot(cx,cy,-90):"")},
+ rack:r=>`<g filter="url(#q-sh)"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="5" fill="url(#q-cord)"/></g><rect x="${r.x+4}" y="${r.y+4}" width="${r.w-8}" height="${r.h-8}" rx="3" fill="none" stroke="#f2d9b8" stroke-width="1.3" stroke-dasharray="5 4"/>`+[1,2].map(i=>`<line x1="${r.x+i*r.w/3}" y1="${r.y+20}" x2="${r.x+i*r.w/3}" y2="${r.y+r.h-6}" stroke="#f2d9b8" stroke-width="1" stroke-dasharray="4 4"/>`).join("")+["B","M","T"].map((l,i)=>T(r.x+(i+.5)*r.w/3,r.y+13,l,"font:800 10px Sniglet","#fff7ee")).join(""),
+ box:(b,p,k)=>{const c=b.shape==="triangle"?"#d1495b":"#e9b949",d=mix(c,.35,"#000000");return `<g filter="url(#q-sh)">${shp(b.shape,p.x,p.y,k+1,` fill="${c}" stroke="${d}" stroke-width="1.4"`)}</g>`+(k>7?[[-3,-3],[3,-3],[-3,3],[3,3]]:[[-2,0],[2,0]]).map(([dx,dy])=>`<circle cx="${p.x+dx}" cy="${p.y+dy+(b.shape==="triangle"?2:0)}" r="${k>7?1.6:1.1}" fill="${d}"/>`).join("")},
+ hit:(p,k)=>`<circle cx="${p.x}" cy="${p.y}" r="${k+12}" fill="none" stroke="#ffd166" stroke-width="2.4" stroke-dasharray="6 4"/><g filter="url(#q-sh)"><line x1="${p.x+k+4}" y1="${p.y-k-2}" x2="${p.x+k+26}" y2="${p.y-k-28}" stroke="#d8dbe0" stroke-width="2"/><circle cx="${p.x+k+28}" cy="${p.y-k-30}" r="7" fill="#d1495b"/></g><circle cx="${p.x+k+26}" cy="${p.y-k-32}" r="2" fill="#fff" opacity=".7"/>`,
+ sel:(p,k)=>`<circle cx="${p.x}" cy="${p.y}" r="${k+10}" fill="none" stroke="#fff7ee" stroke-width="2" stroke-dasharray="3 3"/>`,
+ walls:()=>`<rect x="${W.x+5}" y="${W.y+5}" width="${W.w-10}" height="${W.h-10}" rx="7" fill="none" stroke="#2f4a6d" stroke-width="2" stroke-dasharray="8 6"/>`,
+ props:()=>`<g filter="url(#q-sh)"><rect x="1036" y="560" width="22" height="40" rx="3" fill="#c9a36b"/><rect x="1038" y="568" width="18" height="24" fill="#d1495b"/><rect x="1032" y="556" width="30" height="6" rx="2" fill="#a17c47"/><rect x="1032" y="598" width="30" height="6" rx="2" fill="#a17c47"/></g><path d="M1047 600 q-10 30 -40 36" fill="none" stroke="#d1495b" stroke-width="1.4"/>`,
+ vb:"40 24 1030 640",
+ pal:[["Denim","#2f4a6d","Background, stitches on floor"],["Floor felt","#d3d8de","Warehouse floor"],["Gray felt","#bfc6ce","Office, truck zones"],["Thread","#fff7ee","Stitches, light text"],["Corduroy","#8a6440","Racks"],["Violet felt","#7b5ea7","Shelves"],["Gingham","#f6e2b0","Stage zones"],["Zipper","#3a3f47","Loading zones"],["Button gold","#e9b949","Boxes, buttons"],["Pin red","#d1495b","Search pin, needs attention, card"],["Thread gold","#ffd166","Search ring"]],
+ sys:"<b>Type:</b> Sniglet (title, patch names, tags), Mulish (everything you read). <b>Depth:</b> one soft shadow straight down under every fabric piece; felt texture on patches. <b>Shapes:</b> rounded patches, running stitches, buttons with holes. <b>Motion:</b> springy: a button pops on with a wobble, a stitch line sews itself around a found box.",
+ map:[["Box","Sewn-on button, shape = type","Opens the felt tag card"],["Rack","Corduroy strip with stitched columns","Hover shows its aisles"],["Loading zone","Zipper","None"],["Aisle","Woven name tag","Highlights the aisle"],["Search hit","Gold stitches and a pin","Opens the box"]],
+ trade:"The warmest and most unexpected; people will remember it. It's the furthest from \"industrial\", so it suits an in-house tool more than a pitch to other warehouses. Textures need restraint to keep small buttons readable."},
+
+/* ---------- 4. Swiss poster ---------- */
+{id:"d4",name:"Swiss poster",pitch:"International-style graphic design: a strict grid, huge numbers and letters, flat primary colors and nothing decorative. Racks are bold black bars with big numbers, aisles are big red letters, and a found box gets a red ring with a line out to its name.",
+ defs:`<pattern id="g-grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#e6e6e1" stroke-width="1"/></pattern>`,
+ bg:()=>`<rect x="20" y="0" width="1080" height="700" fill="#ffffff"/><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="url(#g-grid)"/>`,
+ floor:()=>"",
+ area:a=>`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${a.color}"/>`,
+ zone:a=>`<rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" fill="#ecece8"/>`,
+ areaLabel:a=>`<text x="${a.lx>.6?a.x+a.w*(a.lx-.2):a.x+12}" y="${a.y+a.h-14}" style="font:400 ${a.fill?Math.min(26,a.w/5.2):20}px 'Archivo Black';letter-spacing:-.5px" fill="${a.fill?"#ffffff":"#111111"}">${esc(a.name)}</text>`,
+ dock:d=>`<rect x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" fill="#e4002b"/>`,
+ label:l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;return T(cx,cy,l.name,`font:600 ${v?12:16}px Archivo`,"#e4002b",v?rot(cx,cy,90):"")},
+ aisle:a=>T(a.x,a.y1+18,a.letter,"font:400 22px 'Archivo Black'","#e4002b"),
+ shelf:p=>`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="#fff" stroke="#111" stroke-width="3"/>`+shelfName(p,"font:600 11px Archivo","#111"),
+ stage:p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="#ffcc00"/>`+T(cx,cy,p.name,"font:600 12px Archivo","#111",v?rot(cx,cy,-90):"")},
+ rack:r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#111"/>`+[1,2].map(i=>`<line x1="${r.x+i*r.w/3}" y1="${r.y+20}" x2="${r.x+i*r.w/3}" y2="${r.y+r.h}" stroke="#555" stroke-width="1"/>`).join("")+["B","M","T"].map((l,i)=>T(r.x+(i+.5)*r.w/3,r.y+11,l,"font:600 9px Archivo","#fff")).join("")+`<text x="${r.x+r.w/2}" y="${r.y-8}" text-anchor="middle" style="font:400 30px 'Archivo Black';letter-spacing:-1px" fill="#111">${esc(r.name.replace(/^Rack\s*/,""))}</text>`,
+ box:(b,p,k)=>shp(b.shape,p.x,p.y,k,b.spot?` fill="${b.shape==="triangle"?"#e4002b":"#fff"}"`:` fill="${b.shape==="triangle"?"#e4002b":"#111"}"`),
+ hit:(p,k,b)=>`<circle cx="${p.x}" cy="${p.y}" r="${k+9}" fill="none" stroke="#e4002b" stroke-width="4"/><line x1="${p.x+k+9}" y1="${p.y}" x2="${p.x+150}" y2="${p.y}" stroke="#e4002b" stroke-width="2"/><rect x="${p.x+150}" y="${p.y-13}" width="96" height="26" fill="#e4002b"/><text x="${p.x+158}" y="${p.y+5}" style="font:400 14px 'Archivo Black'" fill="#fff">${esc(b.label)}</text>`,
+ sel:(p,k)=>`<rect x="${p.x-k-8}" y="${p.y-k-8}" width="${2*k+16}" height="${2*k+16}" fill="none" stroke="#0055a4" stroke-width="3"/>`,
+ walls:()=>`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="none" stroke="#111" stroke-width="6"/>`,
+ vb:"50 4 1010 670",
+ pal:[["White","#ffffff","Background, cards"],["Grid","#e6e6e1","Floor grid"],["Zone gray","#ecece8","Office, truck zones"],["Black","#111111","Walls, racks, text"],["Signal red","#e4002b","Search hits, aisles, docks, buttons"],["Blue","#0055a4","Selected box"],["Yellow","#ffcc00","Stage zones"]],
+ sys:"<b>Type:</b> Archivo Black (title, rack numbers, aisle letters, area names), Archivo (everything you read). <b>Depth:</b> none at all; flat color and thick rules. <b>Shapes:</b> rectangles, circles and bars on a 50-unit grid, text set flush left. <b>Motion:</b> snappy and linear: the red line slides out to the found box's name, panels cut in without bounce.",
+ map:[["Box","Flat geometric shape (shapes already mean types)","Opens the card"],["Rack","Black bar with a huge number","Hover shows its aisles"],["Aisle","Big red letter","Search \"B\" highlights it"],["Search hit","Red ring with a leader line to its name","Opens the box"],["Selected box","Blue square frame","Card on the right"]],
+ trade:"The most professional and the easiest to read from across a room; it keeps tenants' own colors exactly. It has the least warmth and no props, so it relies on type and color for personality."},
+
+/* ---------- 5. Survey map ---------- */
+{id:"d5",name:"Survey map",pitch:"The warehouse as an old survey map of an island. Aisles are roads, tenants are territories, racks rise like ridges with contour lines (more boxes, more contours), and a found box is marked with an X. A compass rose sits in the sea.",
+ defs:`<pattern id="m-sea" width="40" height="16" patternUnits="userSpaceOnUse"><path d="M0 8 q10 -6 20 0 t20 0" fill="none" stroke="#a5c1c5" stroke-width="1.2"/></pattern>
+ ${K("area").filter(a=>a.fill).map(a=>`<pattern id="m-h-${a.id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><line x1="0" y1="0" x2="0" y2="5" stroke="${mix(a.color,.15)}" stroke-width="1.1"/></pattern>`).join("")}
+ <pattern id="m-field" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r=".9" fill="#7e8f5a"/></pattern>`,
+ bg:()=>`<rect x="-40" y="-60" width="1200" height="800" fill="#bcd3d6"/><rect x="-40" y="-60" width="1200" height="800" fill="url(#m-sea)"/>`+[14,24,34].map((o,i)=>`<rect x="${W.x-o}" y="${W.y-o}" width="${W.w+2*o}" height="${W.h+2*o}" rx="${o}" fill="none" stroke="#7fa3a8" stroke-width="${1.2-i*.3}"/>`).join(""),
+ floor:()=>`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="#e4ece0"/>`,
+ area:a=>`<rect x="${a.x+2}" y="${a.y+2}" width="${a.w-4}" height="${a.h-4}" fill="${mix(a.color,.8)}"/><rect x="${a.x+2}" y="${a.y+2}" width="${a.w-4}" height="${a.h-4}" fill="url(#m-h-${a.id})" opacity=".55"/><rect x="${a.x+2}" y="${a.y+2}" width="${a.w-4}" height="${a.h-4}" fill="none" stroke="${mix(a.color,.2,"#000000")}" stroke-width="1.6" stroke-dasharray="1 4" stroke-linecap="round"/>`,
+ zone:a=>`<rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" fill="url(#m-field)"/><rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" fill="none" stroke="#2b3a42" stroke-width="1.4" stroke-dasharray="1 4" stroke-linecap="round"/>`,
+ areaLabel:a=>T(a.x+a.lx*a.w,a.y+(a.fill?a.ly:Math.min(a.ly,.72))*a.h,a.name,`font:italic 400 ${a.fill?Math.min(26,a.w/4.4):22}px 'IM Fell English';letter-spacing:1.5px`,a.fill?mix(a.color,.45,"#000000"):"#2b3a42"),
+ dock:d=>`<rect x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" fill="#8b5a3c"/>`+(d.w>d.h?Array.from({length:Math.floor(d.w/8)},(_,i)=>`<line x1="${d.x+4+i*8}" y1="${d.y}" x2="${d.x+4+i*8}" y2="${d.y+d.h}" stroke="#e4ece0" stroke-width="1"/>`).join(""):""),
+ label:l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;return T(cx,cy,l.name,`font:italic 400 ${v?14:20}px 'IM Fell English'`,"#8b5a3c",v?rot(cx,cy,90):"")},
+ aisle:a=>`<line x1="${a.x}" y1="${a.y0+4}" x2="${a.x}" y2="${a.y1+4}" stroke="#c9a54a" stroke-width="5" stroke-linecap="round"/><line x1="${a.x}" y1="${a.y0+4}" x2="${a.x}" y2="${a.y1+4}" stroke="#f3e6b8" stroke-width="2" stroke-dasharray="6 5"/><path d="M${a.x-11} ${a.y1+9} h22 v12 q0 9 -11 13 q-11 -4 -11 -13 z" fill="#f7f3e3" stroke="#2b3a42" stroke-width="1.3"/>`+T(a.x,a.y1+20,a.letter,"font:400 14px 'IM Fell English'","#2b3a42"),
+ shelf:p=>`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="#2b3a42"/><rect x="${p.x+2}" y="${p.y+2}" width="${p.w-4}" height="${p.h-4}" fill="none" stroke="#e4ece0" stroke-width=".8"/>`+shelfName(p,"font:italic 400 13px 'IM Fell English'","#2b3a42"),
+ stage:p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="#f1e3a8" stroke="#8b5a3c" stroke-width="1.4"/>`+T(cx,cy,p.name,"font:italic 400 14px 'IM Fell English'","#6d4630",v?rot(cx,cy,-90):"")},
+ rack:r=>{const n=Math.min(4,onRack(r)+1);let g="";for(let i=n;i>=1;i--)g+=`<rect x="${r.x-i*5}" y="${r.y-i*5}" width="${r.w+i*10}" height="${r.h+i*10}" rx="${i*6}" fill="none" stroke="#9c8a5e" stroke-width=".9"/>`;
+  return g+`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3" fill="#cdb98a" stroke="#6d5a33" stroke-width="1.3"/>`+[1,2].map(i=>`<line x1="${r.x+i*r.w/3}" y1="${r.y+4}" x2="${r.x+i*r.w/3}" y2="${r.y+r.h-4}" stroke="#6d5a33" stroke-width=".8"/>`).join("")+Array.from({length:Math.floor(r.h/10)},(_,i)=>`<line x1="${r.x+1}" y1="${r.y+6+i*10}" x2="${r.x+5}" y2="${r.y+3+i*10}" stroke="#6d5a33" stroke-width=".7"/><line x1="${r.x+r.w-1}" y1="${r.y+6+i*10}" x2="${r.x+r.w-5}" y2="${r.y+3+i*10}" stroke="#6d5a33" stroke-width=".7"/>`).join("")+["b","m","t"].map((l,i)=>T(r.x+(i+.5)*r.w/3,r.y+12,l,"font:italic 400 11px 'IM Fell English'","#2b3a42")).join("")},
+ box:(b,p,k)=>shp(b.shape,p.x,p.y,k,` fill="${b.shape==="triangle"?"#c4472b":"#f7f3e3"}" stroke="#2b3a42" stroke-width="1.3"`),
+ hit:(p,k)=>`<circle cx="${p.x}" cy="${p.y}" r="${k+13}" fill="none" stroke="#c4472b" stroke-width="1.6" stroke-dasharray="2 3"/><g stroke="#c4472b" stroke-width="3.2" stroke-linecap="round"><line x1="${p.x+k+16}" y1="${p.y-k-16}" x2="${p.x+k+30}" y2="${p.y-k-30}"/><line x1="${p.x+k+30}" y1="${p.y-k-16}" x2="${p.x+k+16}" y2="${p.y-k-30}"/></g>`,
+ sel:(p,k)=>`<circle cx="${p.x}" cy="${p.y}" r="${k+9}" fill="none" stroke="#c9a54a" stroke-width="2.4"/>`,
+ walls:()=>`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="none" stroke="#2b3a42" stroke-width="2.4"/><rect x="${W.x+4}" y="${W.y+4}" width="${W.w-8}" height="${W.h-8}" fill="none" stroke="#2b3a42" stroke-width=".8"/>`,
+ props:()=>{const cx=1070,cy=630,r=26;return `<g><circle cx="${cx}" cy="${cy}" r="${r+6}" fill="#e4ece0" stroke="#2b3a42" stroke-width="1"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#2b3a42" stroke-width=".7"/><polygon points="${cx},${cy-r} ${cx+5},${cy} ${cx},${cy+r} ${cx-5},${cy}" fill="#2b3a42"/><polygon points="${cx-r},${cy} ${cx},${cy+5} ${cx+r},${cy} ${cx},${cy-5}" fill="#c9a54a" stroke="#2b3a42" stroke-width=".6"/><polygon points="${cx},${cy-r} ${cx+5},${cy} ${cx-5},${cy}" fill="#c4472b"/></g>`+T(cx,cy-r-14,"N","font:400 16px 'IM Fell English'","#2b3a42")},
+ vb:"30 -6 1090 700",
+ pal:[["Sea","#bcd3d6","Outside the building"],["Sea lines","#a5c1c5","Waves"],["Coast","#7fa3a8","Coastline rings"],["Land","#e4ece0","Floor"],["Ink","#2b3a42","Text, borders, shelves"],["Ridge","#cdb98a","Racks"],["Ridge line","#9c8a5e","Contours"],["Road gold","#c9a54a","Aisles, selected box"],["Field green","#7e8f5a","Office, truck zones"],["Quay brown","#8b5a3c","Loading zones"],["Parchment","#f7f3e3","Boxes, aisle shields"],["Vermilion","#c4472b","Search X, needs attention"]],
+ sys:"<b>Type:</b> IM Fell English (title, place names, aisle shields), Spectral (everything you read). <b>Depth:</b> none; engraving lines, hatching and contour rings. <b>Shapes:</b> fine engraved lines, dotted borders, shield road signs. <b>Motion:</b> floaty: the map pans gently to a found box, the X is stamped, contours ripple once.",
+ map:[["Box","Map symbol, shape = type","Opens the legend card"],["Rack","Ridge; contour rings show how full it is","Hover shows its aisles"],["Aisle","Road with a shield letter","Search \"B\" highlights the road"],["Tenant space","Hatched territory with a dotted border","None"],["Search hit","Red X marks the spot","Opens the box"]],
+ trade:"Charming and genuinely useful: contour rings show at a glance which racks are full. The old-map look is decorative; it needs care so it still feels like a work tool, and place-name lettering must stay short."}
+];
+
+const frame=S=>`<div class="frame ${S.id}"><div class="top"><b>Warehouse map</b><div class="search">Search by job, PO, city, note or aisle</div><span class="btn">Add box</span></div>
+ <div class="body"><div class="map">${plan(S)}</div><div class="side"><h4>Job 4412</h4><p class="where">Aisle B, middle level</p>
+ <dl><dt>PO</dt><dd>PO-77</dd><dt>City</dt><dd>Phoenix</dd><dt>Type</dt><dd>Pallet</dd><dt>Moved by</dt><dd>Sam, today 9:14</dd></dl><div class="acts"><span class="p">Move box</span><span>Mark shipped</span><span>Edit info</span></div></div></div></div>`;
+document.getElementById("jump").innerHTML=D.map((S,i)=>`<a href="#${S.id}">${i+1}. ${esc(S.name)}</a>`).join("");
+document.getElementById("out").innerHTML=D.map((S,i)=>`<section class="dir" id="${S.id}"><header><h2>${i+1}. ${esc(S.name)}</h2><p>${esc(S.pitch)}</p></header>${frame(S)}
+ <div class="sys"><div class="card"><h3>Palette (${S.pal.length} colors)</h3><div class="sw">${S.pal.map(([n,c,r])=>`<div><i style="background:${c}"></i><b>${esc(n)}</b> ${c}<br>${esc(r)}</div>`).join("")}</div><p class="note">${S.sys}</p></div>
+ <div class="card"><h3>What each thing becomes</h3><table><tr><th>Feature</th><th>Object</th><th>Clicking it</th></tr>${S.map.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table><p class="note"><b>Trade-off:</b> ${esc(S.trade)}</p></div></div></section>`).join("")+
+ `<section class="dir"><header><h2>Considered and dropped</h2></header><div class="card"><table><tr><th>Concept</th><th>Why it was dropped</th></tr>
+ <tr><td>Stained glass (lead lines and colored glass panes)</td><td>Beautiful, but lead lines everywhere make small boxes hard to read.</td></tr>
+ <tr><td>Harbour terminal (racks as container stacks, docks as quays)</td><td>Too close to A, Painted floor.</td></tr>
+ <tr><td>Label maker (every label as embossed plastic tape)</td><td>A nice detail, not a whole world; it could be added to the whiteboard or Swiss direction.</td></tr></table></div></section>`;
+</script>
+</body>
+</html>
