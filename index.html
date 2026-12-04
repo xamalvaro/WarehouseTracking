@@ -21,9 +21,15 @@
       <label><span class="sr">Month filter type</span><select id="mm"><option value="added">Added</option><option value="shipped">Shipped</option></select></label>
       <button type="button" id="rpt">Shipped report</button>
       <button type="button" id="csv">Export to Excel (CSV)</button>
+      <button type="button" id="editlayout">Edit layout</button>
+    </div>
+    <div id="editbar" class="editbar" hidden>
+      <strong>Editing the layout</strong>
+      <span class="adds">Add: <button type="button" data-add="rack">Rack</button><button type="button" data-add="shelf">Shelf</button><button type="button" data-add="stage">Stage zone</button><button type="button" data-add="area">Area</button><button type="button" data-add="dock">Loading zone</button><button type="button" data-add="label">Label</button></span>
+      <span class="ends"><button type="button" id="ed-undo" disabled>Undo</button><button type="button" id="ed-cancel">Cancel</button><button type="button" class="pri" id="ed-save">Save layout</button></span>
     </div>
     <div id="banner" class="banner" hidden></div>
-    <svg id="map" viewBox="40 20 1040 640" role="img" aria-label="Warehouse floor plan"></svg>
+    <svg id="map" viewBox="42 14 1044 650" role="img" aria-label="Warehouse floor plan"></svg>
     <div class="legend" id="legend"></div>
     <p class="mute" id="status" style="margin:6px 0 0"></p>
   </section>

@@ -15,8 +15,16 @@ service cloud.firestore {
         && request.resource.data.label.size() > 0 && request.resource.data.label.size() <= 80;
     }
     // Remembers when the 60-day cleanup last ran.
-    match /meta/{id} {
+    match /meta/cleanup {
       allow read, write: if allowed();
+    }
+    // The floor plan: racks, shelves, areas. Anyone on the allowed list can move things; it cannot be deleted.
+    match /meta/layout {
+      allow read: if allowed();
+      allow create, update: if allowed()
+        && request.resource.data.items is list && request.resource.data.items.size() <= 400
+        && request.resource.data.rev is int
+        && request.resource.data.updatedBy is string && request.resource.data.updatedBy.size() > 0;
     }
     match /{other=**} { allow read, write: if false; }
   }

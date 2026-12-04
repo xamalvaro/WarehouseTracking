@@ -14,6 +14,18 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 - Try it locally: `npm run dev`
 - Publish: `npm run build`, then `firebase deploy`
 
+## Changing the floor plan (racks, shelves, areas)
+You don't need code changes when the warehouse changes. Press **Edit layout** above the map.
+- Click anything to select it and drag it to move it. Drag the yellow square to resize it. Arrow keys nudge the selected item (hold Shift for 10 at a time).
+- **Add** puts a new rack, shelf, stage zone, area (tenant or zone), loading zone or label in the middle of the map.
+- The side panel edits the selected item: name, aisle names on each side of a rack, area color, exact position and size, Turn 90°, Duplicate and Delete.
+- Boxes on racks, shelves and stage zones move with them. A rack or shelf that still holds boxes can't be deleted until they are moved.
+- Nothing changes for anyone else until you press **Save layout**. If someone else saved first, you choose whose version to keep.
+- **Undo** steps back while editing. After saving, "Load the layout from before the last save" brings the previous version back; "Load the original map" goes back to the built-in one.
+- Best done on a computer or tablet; it works on a phone but the map is small.
+
+The layout is one document, `meta/layout`, in Firestore. Until someone saves, the app shows the built-in layout from `src/layout.js`.
+
 ## Updating an existing install
 Replace these files in your project with the ones in the update: `index.html`, `firestore.rules`, `firebase.json`, `package.json`, `src/main.js`, `src/style.css`, `src/data.js`, `src/retention.js`, `tests/emulator.test.js`, and add the new `src/csv.js` and `tests/unit.test.js`. **Delete `src/photos.js`.** **Do not replace `src/firebase.js`** (it holds your own project settings).
 
@@ -43,10 +55,11 @@ Run the tests: `npm run test:rules` (emulator tests). `npm run test:unit` runs t
 
 To click around the app against the emulators instead of your live data, run `npm run emulators` and open http://localhost:4000 to see the pretend database. (Pointing the app itself at the emulators needs a small change in `src/firebase.js`; ask before doing this.)
 
-What the tests check: strangers and signed-out visitors can read or change nothing; nobody can edit the allowed list from the app; boxes need a label and a name for who added them; the old photos collection is closed; the 60-day cleanup removes only shipped boxes older than 60 days, and runs at most once a day.
+What the tests check: strangers and signed-out visitors can read or change nothing; layouts save, keep the previous version, refuse a stale save and reject broken data; nobody can edit the allowed list from the app; boxes need a label and a name for who added them; the old photos collection is closed; the 60-day cleanup removes only shipped boxes older than 60 days, and runs at most once a day.
 
 ## Where things are
-- `src/main.js`: map, search, box panel. The racks, shelves and tenant spaces are the constants near the top (`RACKS`, `DEFSH`, `DEF`). Change them there if the warehouse changes.
+- `src/main.js`: map, search, box panel and the layout editor.
+- `src/layout.js`: the floor plan as data (the built-in layout, placing boxes on racks and shelves, cleaning up saved layouts).
 - `src/firebase.js`: Firebase settings and Google sign-in. `src/data.js`: all reading and writing of boxes. `src/csv.js`: builds the CSV export. `src/retention.js`: the 60-day rule. `tests/emulator.test.js`: the emulator tests. `tests/unit.test.js`: quick checks that need no emulator (`npm run test:unit`).
 - `firestore.rules`: who can read and write. Redeploy rules with `firebase deploy --only firestore:rules`.
 

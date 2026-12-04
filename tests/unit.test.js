@@ -29,3 +29,69 @@ test("retention: picks only shipped boxes older than 60 days", () => {
     { id: 4, status: "shipped", shippedAt: "" }, { id: 5, status: "shipped" }, { id: 6, status: "shipped", shippedAt: "garbage" }, null];
   assert.deepEqual(pickExpired(bs, now).map(b => b.id), [1]);
 });
+
+// ---------- Floor plan (src/layout.js) ----------
+import { DEFAULT_LAYOUT, normalize, boxPoint, placeAt, byId, makeItem, boxesOn, turn, aisleLabels, areaName, clone } from "../src/layout.js";
+
+test("layout: the built-in map keeps the ids boxes already point at", () => {
+  const L = normalize(null);
+  for (const id of ["R1", "R2", "R3", "R4", "R5", "S1", "S2", "S3", "S5", "TS", "SZ1", "SZ2"]) assert.ok(byId(L, id), id);
+  assert.equal(L.items[0].kind, "building");
+});
+test("layout: a box on a rack moves and stretches with the rack", () => {
+  const L = normalize(null), box = { spot: "R2", side: "w", level: "middle", pos: .5 };
+  const a = boxPoint(box, L);
+  const r = byId(L, "R2"); r.x += 100; r.y += 10; r.h *= 2;
+  const b = boxPoint(box, L);
+  assert.equal(b.x - a.x, 100);
+  assert.equal(b.y, r.y + r.h / 2 - 4);
+});
+test("layout: boxes on shelves and stage zones are listed, not drawn; a removed spot is not drawn", () => {
+  const L = normalize(null);
+  assert.equal(boxPoint({ spot: "S1" }, L).shelf, 1);
+  assert.equal(boxPoint({ spot: "GONE" }, L), null);
+  assert.deepEqual(boxPoint({ spot: "", x: 300, y: 400 }, L), { x: 300, y: 400, k: 10 });
+});
+test("layout: clicking a rack column sets the level and asks which aisle when it has two", () => {
+  const L = normalize(null), r = byId(L, "R2");
+  const p = placeAt({ x: r.x + r.w * 5 / 6, y: r.y + r.h / 4 }, "middle", L);
+  assert.equal(p.spot, "R2"); assert.equal(p.level, "top"); assert.equal(p.ask, true); assert.equal(p.pos, .25);
+  const one = placeAt({ x: byId(L, "R1").x + 2, y: 100 }, "middle", L);
+  assert.equal(one.level, "bottom"); assert.equal(one.ask, false); assert.equal(one.side, "e");
+  const floor = placeAt({ x: 600, y: 420 }, "top", L);
+  assert.equal(floor.spot, ""); assert.equal(floor.x, 600);
+  assert.equal(placeAt({ x: 450, y: 330 }, "top", L).spot, "SZ1");
+});
+test("layout: a turned (horizontal) rack still places and draws boxes", () => {
+  const L = normalize(null), i = L.items.findIndex(x => x.id === "R2");
+  L.items[i] = turn(L.items[i]);
+  const r = L.items[i];
+  assert.ok(r.w > r.h);
+  const p = placeAt({ x: r.x + r.w * .75, y: r.y + 2 }, "middle", L);
+  assert.equal(p.level, "bottom"); assert.equal(p.pos, .75);
+  const q = boxPoint({ ...p, side: "w" }, L);
+  assert.ok(q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h);
+  assert.equal(aisleLabels(L).filter(a => a.rack === "R2").length, 2);
+});
+test("layout: bad saved data is cleaned up and can never blank the map", () => {
+  assert.equal(normalize({ items: "nope" }).items.length, DEFAULT_LAYOUT.items.length);
+  const L = normalize({ items: [{ id: "R9", kind: "rack", x: "a", y: 5, w: -3, h: 99, sides: {} }, { id: "R9", kind: "rack" }, { kind: "shelf" }, { id: "Z", kind: "evil" }, { id: "A", kind: "area", color: "red;x" }] });
+  assert.equal(L.items[0].kind, "building");
+  const r = byId(L, "R9");
+  assert.equal(r.x, 0); assert.ok(r.w >= 6); assert.deepEqual(r.sides, { e: "Aisle" });
+  assert.equal(L.items.filter(i => i.id === "R9").length, 1);
+  assert.equal(byId(L, "A").color, "#8a9499");
+  assert.ok(!byId(L, "Z"));
+});
+test("layout: new items get unused ids and names; boxes block deleting", () => {
+  const L = normalize(null), s = makeItem("shelf", L), r = makeItem("rack", L);
+  assert.equal(s.id, "S4"); assert.equal(s.name, "Shelf 6");
+  assert.equal(r.id, "R6");
+  assert.equal(boxesOn("S1", [{ spot: "S1", status: "stored" }, { spot: "S1", status: "shipped" }, { spot: "S2" }]).length, 1);
+});
+test("layout: describes floor spots by area or nearest aisle", () => {
+  const L = normalize(null);
+  assert.equal(areaName({ x: 600, y: 200 }, L), "JK");
+  assert.equal(areaName({ x: 480, y: 100 }, L), "24hrOffice");
+  assert.match(areaName({ x: 300, y: 400 }, clone(L)), /^Open floor near /);
+});

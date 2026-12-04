@@ -56,6 +56,8 @@ describe("warehouse map against the emulators", () => {
         await assert.rejects(as(c, () => data.runCleanup(60)), DENIED);
         await assert.rejects(getDocs(collection(c.db, "boxes")), DENIED);
         await assert.rejects(getDocs(collection(c.db, "meta")), DENIED);
+        await assert.rejects(as(c, () => data.saveLayout([], 0, "Eve")), DENIED);
+        await assert.rejects(as(c, () => new Promise((ok, no) => data.watchLayout(ok, no))), DENIED);
       });
     }
     test("a stranger cannot add themselves to the allowed list", async () => {
@@ -106,6 +108,35 @@ describe("warehouse map against the emulators", () => {
       await as(alice, () => data.addBox(newBox({ label: "B" })));
       await as(alice, () => data.deleteBox(a));
       assert.deepEqual((await allDocs(alice, "boxes")).map(x => x.label), ["B"]);
+    });
+  });
+
+  describe("the floor plan", () => {
+    const watchOnce = () => new Promise((ok, no) => { const un = data.watchLayout(d => { un(); ok(d); }, no); });
+    const items = [{ id: "WALL", kind: "building", name: "Walls", x: 0, y: 0, w: 100, h: 100 }, { id: "R1", kind: "rack", name: "Rack 1", x: 5, y: 5, w: 20, h: 60, sides: { e: "Aisle A" } }];
+    test("before anyone saves, there is no stored layout (the app shows the built-in one)", async () => {
+      assert.equal(await as(alice, watchOnce), null);
+    });
+    test("an allowed person saves a layout; the next save keeps the previous one for restoring", async () => {
+      assert.equal(await as(alice, () => data.saveLayout(items, 0, "Alice")), 1);
+      const moved = [items[0], { ...items[1], x: 50 }];
+      assert.equal(await as(alice, () => data.saveLayout(moved, 1, "Pat")), 2);
+      const d = await as(alice, watchOnce);
+      assert.equal(d.rev, 2); assert.equal(d.updatedBy, "Pat"); assert.equal(d.items[1].x, 50);
+      assert.equal(d.prev.items[1].x, 5); assert.equal(d.prev.updatedBy, "Alice");
+    });
+    test("a save based on an old version is refused unless forced", async () => {
+      await as(alice, () => data.saveLayout(items, 0, "Alice"));
+      await assert.rejects(as(alice, () => data.saveLayout(items, 0, "Pat")), e => e.code === "layout/conflict");
+      assert.equal(await as(alice, () => data.saveLayout(items, 0, "Pat", true)), 2);
+    });
+    test("broken layouts are rejected and nobody can delete it", async () => {
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { rev: 1, items: "x", updatedBy: "A" }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { rev: 1, items: [], updatedBy: "" }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { rev: 1, items: Array(401).fill({ id: "x" }), updatedBy: "A" }), DENIED);
+      await as(alice, () => data.saveLayout(items, 0, "Alice"));
+      await assert.rejects(deleteDoc(doc(alice.db, "meta", "layout")), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "other"), { a: 1 }), DENIED);
     });
   });
 

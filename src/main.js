@@ -1,28 +1,23 @@
 import "./style.css";
 import {requireLogin} from "./firebase.js";
-import {watchStored,getShipped,addBox,updateBox,deleteBox,runCleanup} from "./data.js";
+import {watchStored,getShipped,addBox,updateBox,deleteBox,runCleanup,watchLayout,saveLayout} from "./data.js";
 import {toCsv} from "./csv.js";
 import {RETENTION_DAYS} from "./retention.js";
 
-const RACKS=[
-{id:"R1",name:"",x:82,y:57,w:48,h:310,v:1,sides:{e:"Aisle A"}},
-{id:"R2",name:"",x:214,y:57,w:46,h:260,v:1,sides:{w:"Aisle B",e:"Aisle C"}},
-{id:"R3",name:"",x:340,y:58,w:46,h:258,v:1,sides:{w:"Aisle D",e:"Aisle E"}},
-{id:"R4",name:"",x:803,y:135,w:48,h:182,v:1,sides:{w:"Aisle F",e:"Aisle G"}},
-{id:"R5",name:"",x:966,y:132,w:58,h:184,v:1,sides:{w:"Aisle H"}}];
-const DEFSH=[{id:"S1",name:"Shelf 1",x:153,y:437,w:68,h:14},{id:"S2",name:"Shelf 2",x:215,y:334,w:42,h:12},{id:"S3",name:"Shelf 3",x:340,y:334,w:45,h:12},{id:"S5",name:"Shelf 5",x:311,y:432,w:68,h:14},{id:"TS",name:"Shelf 4",x:697,y:453,w:16,h:170,ls:"e"},{id:"SZ1",name:"Stage zone 1",x:430,y:318,w:212,h:28,stage:1},{id:"SZ2",name:"Stage zone 2",x:666,y:451,w:31,h:172,stage:1}];
-const shelves=DEFSH;
-const SP=()=>RACKS.concat(shelves.map(s=>({...s,v:s.h>s.w?1:0,sides:{c:1}})));
-const AISLES=[["A",103,377],["B",204,326],["C",265,327],["D",335,327],["E",393,327],["F",790,327],["G",862,327],["H",958,327]];
-const DEF=[{id:"t1",name:"JK",color:"#3d49cc",x:430,y:55,w:286,h:263,lx:627},{id:"t3",name:"24hrOffice",color:"#00a2e8",x:430,y:55,w:107,h:131},{id:"t2a",name:"HumRo",color:"#ff7f27",x:430,y:186,w:107,h:132},{id:"t2b",name:"HumRo",color:"#ff7f27",x:427,y:451,w:239,h:172}];
-const OFFICE={x:82,y:455,w:345,h:168},TRUCK={x:718,y:452,w:310,h:175};
-const SHAPES=["square","circle","triangle","tall box","hexagon","diamond"],SHAPE_NAME={square:"Pallet",circle:"Un-palletized",triangle:"Needs attention","tall box":"Oversize",hexagon:"Box",diamond:"Stock items"},LVL=["bottom","middle","top"];
-const spaces=DEF;
+import {DEFAULT_LAYOUT,KINDS,LEVELS as LVL,normalize,clone,isVert,isSpot,holdsMany,spots,byId,sideName,aisleLabels,boxPoint,placeAt as placeOn,areaName,bounds,makeItem,boxesOn,turn,MIN} from "./layout.js";
+
+const SHAPES=["square","circle","triangle","tall box","hexagon","diamond"],SHAPE_NAME={square:"Pallet",circle:"Un-palletized",triangle:"Needs attention","tall box":"Oversize",hexagon:"Box",diamond:"Stock items"};
+// The floor plan. Starts as the built-in layout and is replaced by the saved one (meta/layout) when it loads.
+let L=normalize(DEFAULT_LAYOUT),layoutDoc=null,layoutRev=0;
+// While someone edits the layout: their working copy, the version they started from, undo steps and the selected item.
+let edit=null,frozenView=null;
+const cur=()=>edit?edit.L:L;
 let items=[],sel=null,view="list",draft=null,placing=null,col=null,shelfSel=null;
 // Stored boxes arrive live. Shipped boxes are fetched only when asked for (shipped list, month filter, report).
 let live=[],shipLoaded=false,shipLoading=false;const shipMap=new Map();
 function rebuild(){items=[...live.filter(i=>!shipMap.has(i.id)),...shipMap.values()].filter(i=>i.spot||typeof i.x==="number")}
 function refresh(){
+ if(edit){drawMap();return}
  if(sel&&!items.some(i=>i.id===sel)){sel=null;if(view==="detail")view="list"}
  if(view!=="form")render();else drawMap();
  if(document.body.classList.contains("rpt-open")&&$("rp-body"))drawReport();
@@ -37,29 +32,15 @@ async function ensureShipped(force){
 const dueDate=iso=>{const t=Date.parse(iso);return Number.isFinite(t)?new Date(t+RETENTION_DAYS*86400000).toLocaleDateString():""};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const inR=(p,r)=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
 
-function at(it){
- const s=SP().find(s=>s.id===it.spot);
- if(!s)return{x:it.x,y:it.y,k:10};
- if(s.sides.c)return{x:0,y:0,k:0,shelf:1};
- const i=Math.max(0,LVL.indexOf(it.level));
- return{x:s.x+(i+.5)*s.w/3,y:s.y+it.pos*s.h+(it.side==="e"?4:it.side==="w"?-4:0),k:5};
-}
-function area(p){
- for(const s of [...spaces].reverse())if(inR(p,s))return s.name;
- if(inR(p,OFFICE))return "Office space";
- if(inR(p,TRUCK))return "Truck pickup";
- let b="",bd=1e9;
- SP().forEach(s=>{const d=Math.hypot(p.x-s.x-s.w/2,p.y-s.y-s.h/2);if(d<bd){bd=d;b=s.name||Object.values(s.sides)[0]}});
- return "Open floor near "+b;
-}
+const at=it=>boxPoint(it,cur());
 function where(it){
- const s=SP().find(s=>s.id===it.spot);
- if(!s)return area(it);
- if(s.stage)return s.name;
- return [s.sides.c?s.name:s.sides[it.side],cap(it.level||"")+" level"].join(", ");
+ if(!it.spot)return areaName(it,cur());
+ const s=byId(cur(),it.spot);
+ if(!s||!isSpot(s))return "Not on the map (its rack or shelf was removed)";
+ if(s.kind==="stage")return s.name;
+ return [s.kind==="shelf"?s.name:sideName(s,it.side),cap(it.level||"")+" level"].join(", ");
 }
 function shape(sh,x,y,k){
  if(sh==="circle")return `<circle class="b" cx="${x}" cy="${y}" r="${k}"/>`;
@@ -78,49 +59,68 @@ const ym=iso=>{if(!iso)return"";const d=new Date(iso);return isNaN(d)?"":d.getFu
 const ymd=iso=>{if(!iso)return"";const d=new Date(iso);return isNaN(d)?"":d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
 const mOK=it=>{const v=$("mo").value;if(!v)return true;return $("mm").value==="shipped"?(shipped(it)&&ym(it.shippedAt)===v):ym(it.addedAt)===v};
 
+// Draws one layout item. In edit mode every item is wrapped so it can be picked and dragged.
+function itemSvg(p,shHit){
+ const cx=p.x+p.w/2,cy=p.y+p.h/2,v=isVert(p);let s="";
+ if(p.kind==="building")return `<rect class="wall" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`;
+ if(p.kind==="area")return p.fill?`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${esc(p.color)}"/>`:`<rect class="zone" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`;
+ if(p.kind==="dock")return `<rect class="dk" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`;
+ if(p.kind==="label"){const fs=Math.max(10,Math.min(28,Math.min(p.w,p.h)));return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="transparent"/><text class="lbl" style="font-size:${fs}px" x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central"${v?` transform="rotate(90 ${cx} ${cy})"`:""}>${esc(p.name)}</text>`}
+ if(p.kind==="rack"){
+  const lines=[1,2].map(i=>v?`<line class="rk" style="stroke-width:2" x1="${p.x+i*p.w/3}" y1="${p.y}" x2="${p.x+i*p.w/3}" y2="${p.y+p.h}"/>`:`<line class="rk" style="stroke-width:2" x1="${p.x}" y1="${p.y+i*p.h/3}" x2="${p.x+p.w}" y2="${p.y+i*p.h/3}"/>`).join("");
+  const cols=["B","M","T"].map((l,i)=>v?`<text class="cl" x="${p.x+(i+.5)*p.w/3}" y="${p.y+11}">${l}</text>`:`<text class="cl" x="${p.x+7}" y="${p.y+(i+.5)*p.h/3+3.5}">${l}</text>`).join("");
+  return `<rect class="rk" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>${lines}${cols}`;
+ }
+ if(shHit.has(p.id))s+=`<rect class="ring hit" x="${p.x-6}" y="${p.y-6}" width="${p.w+12}" height="${p.h+12}"/>`;
+ const dsp=edit?"":` data-sp="${esc(p.id)}"`;
+ if(p.kind==="stage")return s+`<g${dsp} style="cursor:pointer"><rect class="stg" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/><text class="st" style="fill:var(--dock)" x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central"${v?` transform="rotate(-90 ${cx} ${cy})"`:""}>${esc(p.name)}</text></g>`;
+ s+=`<rect class="sh"${dsp} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`;
+ if(!v||p.h<p.w*1.5)return s+`<text class="st" x="${cx}" y="${p.y+p.h+14}" text-anchor="middle">${esc(p.name)}</text>`;
+ const lx=p.ls==="e"?p.x+p.w+10:p.x-4;
+ return s+`<text class="st" transform="rotate(${p.ls==="e"?90:-90} ${lx} ${cy})" x="${lx}" y="${cy}" text-anchor="middle">${esc(p.name)}</text>`;
+}
+// Back to front: walls, areas, loading zones, labels, shelves and stage zones, racks.
+const LAYER=["building","area","dock","label","shelf","stage","rack"];
 function drawMap(){
- const t=terms(),lv=$("lv").value;
- const shHit=new Set();items.forEach(i=>{if(shipped(i))return;const q=SP().find(q=>q.id===i.spot);if(q&&q.sides.c&&((hit(i,t)&&mOK(i))||i.id===sel))shHit.add(q.id)});
- let s=`<rect class="wall" x="78" y="52" width="950" height="576"/>`;
- s+=`<rect class="zone" x="${OFFICE.x}" y="${OFFICE.y}" width="${OFFICE.w}" height="${OFFICE.h}"/><text class="zt" x="150" y="550">OFFICE SPACE</text>`;
- s+=`<rect class="zone" x="${TRUCK.x}" y="${TRUCK.y}" width="${TRUCK.w}" height="${TRUCK.h}"/><text class="zt" x="830" y="618">TRUCK PICKUP</text>`;
- spaces.forEach(z=>{
-  s+=`<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="${esc(z.color)}" fill-opacity="1"/>`;
- });
- spaces.forEach(z=>{s+=`<text class="tl" x="${z.lx??z.x+z.w/2}" y="${z.y+z.h/2}" text-anchor="middle" dominant-baseline="central">${esc(z.name)}</text>`});
- [[768,447,62],[860,444,62],[950,445,60]].forEach(d=>s+=`<rect class="dk" x="${d[0]}" y="${d[1]}" width="${d[2]}" height="7"/>`);
- s+=`<text class="zt" style="fill:var(--dock)" x="912" y="480" text-anchor="middle">Loading Zones</text><rect class="dk" x="1024" y="70" width="6" height="42"/><text class="st" style="fill:var(--dock)" transform="rotate(90 1042 52)" x="1042" y="52">Loading Zone</text>`;
- SP().forEach(p=>{
-  if(p.id[0]==="R"){const c=p.w/3;s+=`<rect class="rk" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`+[1,2].map(i=>`<line class="rk" style="stroke-width:2" x1="${p.x+i*c}" y1="${p.y}" x2="${p.x+i*c}" y2="${p.y+p.h}"/>`).join("")+["B","M","T"].map((l,i)=>`<text class="cl" x="${p.x+(i+.5)*c}" y="${p.y+11}">${l}</text>`).join("");return}
-  if(shHit.has(p.id))s+=`<rect class="ring hit" x="${p.x-6}" y="${p.y-6}" width="${p.w+12}" height="${p.h+12}"/>`;
-  if(p.stage){const cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<g data-sp="${p.id}" style="cursor:pointer"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="var(--field)" stroke="var(--dock)" stroke-width="3"/><text class="st" style="fill:var(--dock)" x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central"${p.h>p.w?` transform="rotate(-90 ${cx} ${cy})"`:""}>${esc(p.name)}</text></g>`;return}
-  s+=`<rect class="sh" data-sp="${p.id}" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`+(p.v?(p.ls==="e"?`<text class="st" transform="rotate(90 ${p.x+p.w+10} ${p.y+p.h/2})" x="${p.x+p.w+10}" y="${p.y+p.h/2}" text-anchor="middle">${esc(p.name)}</text>`:`<text class="st" transform="rotate(-90 ${p.x-4} ${p.y+p.h/2})" x="${p.x-4}" y="${p.y+p.h/2}" text-anchor="middle">${esc(p.name)}</text>`):`<text class="st" x="${p.x+p.w/2}" y="${p.y+p.h+14}" text-anchor="middle">${esc(p.name)}</text>`);
- });
- AISLES.forEach(a=>s+=`<text class="al" x="${a[1]}" y="${a[2]}" text-anchor="middle">Aisle ${a[0]}</text>`);
+ const t=terms(),lv=$("lv").value,M=cur();
+ const vb=frozenView||bounds(M);$("map").setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+ const shHit=new Set();if(!edit)items.forEach(i=>{if(shipped(i))return;const q=byId(M,i.spot);if(q&&holdsMany(q)&&((hit(i,t)&&mOK(i))||i.id===sel))shHit.add(q.id)});
+ let s="";
+ for(const k of LAYER){
+  for(const p of M.items.filter(i=>i.kind===k)){
+   const body=itemSvg(p,shHit);
+   s+=edit?`<g class="li${edit.sel===p.id?" on":""}" data-lid="${esc(p.id)}">${body}</g>`:body;
+  }
+  if(k==="area")M.items.filter(i=>i.kind==="area").forEach(z=>s+=`<text class="${z.fill?"tl":"zt"}" x="${z.x+z.lx*z.w}" y="${z.y+z.ly*z.h}" text-anchor="middle" dominant-baseline="central">${esc(z.name)}</text>`);
+ }
+ aisleLabels(M).forEach(a=>s+=`<text class="al" x="${a.x}" y="${a.y}" text-anchor="middle">${esc(a.text)}</text>`);
  items.filter(i=>!shipped(i)).forEach(it=>{
-  const q=at(it);if(q.shelf)return;const h=hit(it,t),lok=lv==="all"||it.level===lv;
-  const mo=mOK(it),dim=(t.length&&!h)||!lok||!mo;
-  s+=`<g class="box${dim?" dim":""}" data-id="${esc(it.id)}" tabindex="0" role="button" aria-label="${esc(it.label)}, ${esc(where(it))}">`;
+  const q=at(it);if(!q||q.shelf)return;const h=!edit&&hit(it,t),lok=lv==="all"||it.level===lv;
+  const mo=mOK(it),dim=edit||(t.length&&!h)||!lok||!mo;
+  s+=`<g class="box${dim?" dim":""}" data-id="${esc(it.id)}"${edit?"":` tabindex="0" role="button" aria-label="${esc(it.label)}, ${esc(where(it))}"`}>`;
   if(h&&lok&&mo)s+=`<circle class="ring hit" cx="${q.x}" cy="${q.y}" r="${q.k+12}"/>`;
-  if(it.id===sel)s+=`<circle class="ring sel" cx="${q.x}" cy="${q.y}" r="${q.k+11}" stroke-dasharray="5 4"/>`;
+  if(it.id===sel&&!edit)s+=`<circle class="ring sel" cx="${q.x}" cy="${q.y}" r="${q.k+11}" stroke-dasharray="5 4"/>`;
   s+=`${shape(it.shape,q.x,q.y,q.k)}<title>${esc(it.label)}</title></g>`;
  });
+ const e=edit&&byId(M,edit.sel);
+ if(e){const hs=Math.max(10,vb.w/90);s+=`<rect class="lsel" x="${e.x-3}" y="${e.y-3}" width="${e.w+6}" height="${e.h+6}"/><rect class="hdl" data-h="1" x="${e.x+e.w-hs/2}" y="${e.y+e.h-hs/2}" width="${hs}" height="${hs}"><title>Drag to resize</title></rect>`}
  $("map").innerHTML=s;
- const seen={};spaces.forEach(z=>seen[z.name]=z.color);
+ const seen={};M.items.forEach(z=>{if(z.kind==="area"&&z.fill)seen[z.name]=z.color});
  $("legend").innerHTML=Object.entries(seen).map(([n,c])=>`<span><i style="background:${esc(c)}"></i>${esc(n)}</span>`).join("")+`<span class="mute">Shapes:</span>${SHAPES.map(x=>`<span><svg width="18" height="18" viewBox="-12 -12 24 24" style="width:18px;height:18px;flex:none" fill="var(--box)" stroke="var(--boxline)" stroke-width="1.5" aria-hidden="true">${shape(x,0,0,7)}</svg>${SHAPE_NAME[x]}</span>`).join("")}<span><i style="background:var(--field);border:2px solid var(--dock)"></i>Stage zones</span><span><i style="background:var(--rack)"></i>Big racks (columns: bottom, middle, top)</span><span><i style="background:var(--shelf)"></i>Shelves</span><span class="mute">Boxes on shelves and in stage zones aren't drawn. Click one to see its boxes.</span>`;
 }
 
 function rowsHtml(l){return l.map(i=>`<button class="row" data-id="${esc(i.id)}">${esc(i.label)}${shipped(i)?" (shipped)":""}<small>${esc([i.po?"PO "+i.po:"",i.location,shipped(i)?"Last: "+(i.lastWhere||""):where(i)].filter(Boolean).join(" · "))}</small></button>`).join("")}
 let who="";try{who=localStorage.getItem("wm_name")||""}catch(e){}
 function setWho(n){who=n;try{localStorage.setItem("wm_name",n)}catch(e){}}
-function askName(cb){
+function askName(cb,why="so you can move this box"){
  const b=$("banner");b.hidden=false;
- b.innerHTML=`<label style="display:flex;gap:8px;align-items:center;margin:0;flex-wrap:wrap">Please enter your name so you can move this box <input id="nm" value="${esc(who)}" maxlength="60" style="width:160px;padding:5px;border:2px solid #1c2428;background:#fff;color:#1c2428"></label><span><button id="ng">Continue</button> <button id="nc">Cancel</button></span>`;
+ b.innerHTML=`<label style="display:flex;gap:8px;align-items:center;margin:0;flex-wrap:wrap">Please enter your name ${esc(why)} <input id="nm" value="${esc(who)}" maxlength="60" style="width:160px;padding:5px;border:2px solid #1c2428;background:#fff;color:#1c2428"></label><span><button id="ng">Continue</button> <button id="nc">Cancel</button></span>`;
  const go=()=>{const v=$("nm").value.trim();if(!v){$("nm").focus();return}setWho(v);b.hidden=true;cb(v)};
  $("ng").onclick=go;$("nm").onkeydown=e=>{if(e.key==="Enter")go()};$("nc").onclick=()=>{b.hidden=true};$("nm").focus();
 }
 function ask(msg,yes){const b=$("banner");b.hidden=false;b.innerHTML=`<span>${esc(msg)}</span><span><button id="cy">Yes</button> <button id="cn">Cancel</button></span>`;$("cy").onclick=()=>{b.hidden=true;yes()};$("cn").onclick=()=>{b.hidden=true}}
 function panel(){
+ if(edit){layoutPanel();return}
  const p=$("panel"),t=terms();
   if(view==="form"){
   const d=draft;
@@ -143,7 +143,7 @@ function panel(){
   return;
  }
  if(view==="shelf"){
-  const sh=shelves.find(x=>x.id===shelfSel),l=items.filter(i=>i.spot===shelfSel&&!shipped(i));
+  const sh=byId(L,shelfSel),l=items.filter(i=>i.spot===shelfSel&&!shipped(i));
   p.innerHTML=`<button id="bk">Back to list</button><h2 style="margin-top:12px">${esc(sh?sh.name:"Shelf")}</h2><p class="mute">${l.length} box${l.length===1?"":"es"} here. Boxes here aren't drawn on the map.</p>`+rowsHtml(l);
   $("bk").onclick=()=>{view="list";render()};
   p.querySelectorAll(".row").forEach(b=>b.onclick=()=>pick(b.dataset.id));return;
@@ -192,15 +192,7 @@ function startPlacing(pl){
  $("pc").onclick=stopPlacing;$("mapwrap").classList.add("placing");
 }
 function stopPlacing(){placing=null;$("banner").hidden=true;$("mapwrap").classList.remove("placing")}
-function nearest(p){let b=null,bd=1e9;SP().forEach(s=>{const d=Math.hypot(Math.max(s.x-p.x,0,p.x-s.x-s.w),Math.max(s.y-p.y,0,p.y-s.y-s.h));if(d<bd&&d<=(s.stage?0:36)){bd=d;b=s}});return b}
-function placeAt(p,lvl){
- const s=nearest(p);
- if(!s)return{spot:"",side:"",level:lvl,pos:0,x:Math.round(p.x),y:Math.round(p.y)};
- const k=Object.keys(s.sides);let side=k.length===1?k[0]:(p.x>s.x+s.w/2?"e":"w"),level=lvl,ask=false;
- if(s.id[0]==="R"&&inR(p,s)){level=LVL[Math.max(0,Math.min(2,Math.floor((p.x-s.x)/(s.w/3))))];ask=k.length>1}
- const f=s.v?(p.y-s.y)/s.h:(p.x-s.x)/s.w;
- return{spot:s.id,side,level,pos:Math.max(.03,Math.min(.97,+f.toFixed(3))),x:0,y:0,ask};
-}
+const placeAt=(p,lvl)=>placeOn(p,lvl,L);
 function svgPt(e){const m=$("map").getScreenCTM().inverse(),q=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return{x:q.x,y:q.y}}
 async function write(fn,msg){try{if(!col)throw 0;await fn();toast(msg);return true}catch(e){toast("Couldn't save: "+(e&&e.message?e.message:"you may have view-only access."));return false}}
 let tt;function toast(m){const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2800)}
@@ -239,12 +231,13 @@ function commit(pl,loc){
  else write(()=>col.doc(pl.id).update({...L,movedBy:pl.by,movedAt:now,updatedAt:now}),"Box moved");
 }
 map.addEventListener("click",e=>{
+ if(edit)return;
  if(placing){
   if(placing.asking)return;
   const pl=placing,lvl=pl.data?pl.data.level:((items.find(i=>i.id===pl.id)||{}).level||"middle");
   const loc=placeAt(svgPt(e),lvl);
   if(loc.ask){
-   pl.asking=true;const sp=SP().find(q=>q.id===loc.spot);
+   pl.asking=true;const sp=byId(L,loc.spot);
    $("banner").innerHTML=`<span>Which side of the rack?</span><span>`+Object.entries(sp.sides).map(([k,v])=>`<button data-k="${k}">${esc(v)}</button>`).join(" ")+` <button id="pc">Cancel</button></span>`;
    $("banner").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{loc.side=b.dataset.k;commit(pl,loc)});
    $("pc").onclick=stopPlacing;return;
@@ -253,7 +246,7 @@ map.addEventListener("click",e=>{
  }
  const g=e.target.closest(".box");if(g){pick(g.dataset.id);return}
  const z=e.target.closest("[data-sp]");
- if(z&&shelves.some(q=>q.id===z.dataset.sp)){shelfSel=z.dataset.sp;view="shelf";sel=null;render()}
+ if(z&&holdsMany(byId(L,z.dataset.sp)||{})){shelfSel=z.dataset.sp;view="shelf";sel=null;render()}
 });
 map.addEventListener("keydown",e=>{const g=e.target.closest(".box");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pick(g.dataset.id)}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&placing)stopPlacing()});
@@ -270,7 +263,152 @@ $("csv").onclick=()=>{
  a.href=url;a.download="warehouse-"+ymd(new Date().toISOString())+".csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  toast(`Exported ${rows.length} box${rows.length===1?"":"es"}.`);
 };
-$("add").onclick=()=>{draft={label:"",po:"",location:"",level:"middle",shape:"square",notes:"",link:""};view="form";render()};
+$("add").onclick=()=>{if(edit)return;draft={label:"",po:"",location:"",level:"middle",shape:"square",notes:"",link:""};view="form";render()};
+// ---------- Layout editor ----------
+// Anyone on the allowed list can rearrange the floor plan. Changes stay on their screen until they press
+// Save layout; then everyone sees them. Boxes on racks and shelves move with them.
+const SNAP=2,snap=v=>Math.round(v/SNAP)*SNAP;
+const sideWords=r=>isVert(r)?["left","right"]:["top","bottom"];
+function startEdit(by){
+ stopPlacing();sel=null;
+ edit={L:clone(L),baseRev:layoutRev,by,sel:null,undo:[],dirty:false};
+ document.body.classList.add("editing");$("editbar").hidden=false;$("mapwrap").querySelector(".bar").hidden=true;
+ render();$("ed-save").focus();
+}
+function endEdit(){
+ edit=null;frozenView=null;document.body.classList.remove("editing");$("editbar").hidden=true;$("mapwrap").querySelector(".bar").hidden=false;$("banner").hidden=true;view="list";render();
+}
+function snapshot(){edit.undo.push(clone(edit.L));if(edit.undo.length>60)edit.undo.shift();edit.dirty=true;$("ed-undo").disabled=false}
+function undo(){if(!edit||!edit.undo.length)return;edit.L=edit.undo.pop();if(edit.sel&&!byId(edit.L,edit.sel))edit.sel=null;$("ed-undo").disabled=!edit.undo.length;render()}
+function selectItem(id){edit.sel=id;render()}
+// Boxes that would end up off the map with this layout (their rack or shelf is gone).
+const orphans=M=>live.filter(b=>!shipped(b)&&b.spot&&!isSpot(byId(M,b.spot)||{}));
+async function saveEdit(force){
+ const lost=orphans(edit.L);
+ if(lost.length&&!force&&!edit.okLost){ask(`${lost.length} box${lost.length===1?" is":"es are"} on a rack or shelf this layout removes, so ${lost.length===1?"it":"they"} would show as "Not on the map". Save anyway?`,()=>{edit.okLost=true;saveEdit(false)});return}
+ const btn=$("ed-save");btn.disabled=true;
+ try{await saveLayout(edit.L.items,edit.baseRev,edit.by,force);toast("Layout saved. Everyone now sees it.");endEdit()}
+ catch(e){
+  btn.disabled=false;
+  if(e&&e.code==="layout/conflict"){
+   const b=$("banner");b.hidden=false;
+   b.innerHTML=`<span>Someone else saved a layout change while you were editing.</span><span><button id="cf-mine">Save mine over theirs</button> <button id="cf-theirs">Discard mine, show theirs</button></span>`;
+   $("cf-mine").onclick=()=>{b.hidden=true;saveEdit(true)};$("cf-theirs").onclick=()=>{b.hidden=true;endEdit()};
+  }else toast("Couldn't save the layout: "+(e&&e.message?e.message:"you may have view-only access."));
+ }
+}
+function cancelEdit(){if(edit.dirty)ask("Throw away your layout changes?",endEdit);else endEdit()}
+function addItem(kind){
+ const M=edit.L,b=bounds(M),c={x:b.x+b.w/2,y:b.y+b.h/2},it=makeItem(kind,M,c);
+ it.x=snap(it.x-it.w/2);it.y=snap(it.y-it.h/2);
+ snapshot();M.items.push(it);edit.sel=it.id;render();
+ toast(`${KINDS[kind]} added in the middle of the map. Drag it into place.`);
+}
+function removeItem(it){
+ const n=boxesOn(it.id,live).length;
+ if(n){toast(`${it.name} still has ${n} box${n===1?"":"es"}. Move ${n===1?"it":"them"} first, then delete it.`);return}
+ ask(`Delete ${it.name} from the map?`,()=>{snapshot();edit.L.items=edit.L.items.filter(i=>i!==it);edit.sel=null;render()});
+}
+function changeItem(fn){const it=byId(edit.L,edit.sel);if(!it)return;snapshot();fn(it);drawMap();syncFields()}
+function syncFields(){const it=edit&&byId(edit.L,edit.sel);if(!it)return;["x","y","w","h"].forEach(k=>{const f=$("le-"+k);if(f&&document.activeElement!==f)f.value=Math.round(it[k])})}
+
+function layoutPanel(){
+ const p=$("panel"),M=edit.L,it=byId(M,edit.sel);
+ if(!it){
+  const groups=["rack","shelf","stage","area","dock","label","building"].map(k=>[k,M.items.filter(i=>i.kind===k)]).filter(g=>g[1].length);
+  p.innerHTML=`<h2>Edit layout</h2>
+  <p>Click anything on the map to select it, then drag it to move it. Drag the yellow square to resize. Arrow keys nudge the selected item (hold Shift for bigger steps).</p>
+  <p class="hint">Boxes on racks, shelves and stage zones move with them. Nobody else sees your changes until you press Save layout.</p>
+  ${groups.map(([k,l])=>`<h3>${esc(k==="building"?"Walls":KINDS[k]+(l.length>1?(k==="shelf"?"ves":"s"):""))}</h3>${l.map(i=>`<button class="row" data-lid="${esc(i.id)}">${esc(i.name)}${i.kind==="rack"?`<small>${esc(Object.values(i.sides).join(" · "))}</small>`:""}</button>`).join("")}`).join("")}
+  <h3>Earlier versions</h3>
+  ${layoutDoc&&layoutDoc.prev&&layoutDoc.prev.items&&layoutDoc.prev.items.length?`<button id="le-prev">Load the layout from before the last save</button><p class="hint">Saved by ${esc(layoutDoc.prev.updatedBy||"someone")}${layoutDoc.prev.updatedAt?" on "+new Date(layoutDoc.prev.updatedAt).toLocaleString():""}. Press Save layout to keep it.</p>`:`<p class="hint">No earlier saved layout yet.</p>`}
+  <button id="le-orig">Load the original map</button><p class="hint">The layout the app first shipped with. Press Save layout to keep it.</p>`;
+  p.querySelectorAll("[data-lid]").forEach(b=>b.onclick=()=>selectItem(b.dataset.lid));
+  if($("le-prev"))$("le-prev").onclick=()=>{snapshot();edit.L=normalize({items:layoutDoc.prev.items});edit.sel=null;render();toast("Earlier layout loaded. Save layout to keep it.")};
+  $("le-orig").onclick=()=>{snapshot();edit.L=normalize(DEFAULT_LAYOUT);edit.sel=null;render();toast("Original map loaded. Save layout to keep it.")};
+  return;
+ }
+ const n=it.kind==="rack"||holdsMany(it)?boxesOn(it.id,live).length:0,sw=it.kind==="rack"?sideWords(it):null;
+ const numF=(k,l)=>`<label for="le-${k}">${l}<input id="le-${k}" type="number" step="1" value="${Math.round(it[k])}"></label>`;
+ p.innerHTML=`<button id="le-back">Back to all items</button><h2 style="margin-top:12px">${esc(it.name)}</h2>
+ <p class="mute">${esc(it.kind==="building"?"The outer walls":KINDS[it.kind])}${n?` · ${n} box${n===1?"":"es"} here`:""}</p>
+ <label for="le-name">${it.kind==="label"?"Text":"Name"}</label><input id="le-name" maxlength="60" value="${esc(it.name)}">
+ ${it.kind==="rack"?`<label for="le-sw">Aisle on the ${sw[0]} side</label><input id="le-sw" maxlength="60" value="${esc(it.sides.w||"")}">
+ <label for="le-se">Aisle on the ${sw[1]} side</label><input id="le-se" maxlength="60" value="${esc(it.sides.e||"")}"><p class="hint">Leave one empty if that side is against a wall.</p>`:""}
+ ${it.kind==="shelf"&&isVert(it)?`<label for="le-ls">Name shown on</label><select id="le-ls"><option value="w"${it.ls!=="e"?" selected":""}>Left side</option><option value="e"${it.ls==="e"?" selected":""}>Right side</option></select>`:""}
+ ${it.kind==="area"?`<label for="le-col">Color</label><input id="le-col" type="color" value="${esc(it.color)}">
+ <label class="chk"><input id="le-fill" type="checkbox"${it.fill?" checked":""}> Filled (a tenant's space)</label><p class="hint">Unfilled areas are drawn as an outline, like Office space.</p>
+ <label for="le-lx">Name position, left to right</label><input id="le-lx" type="range" min="0" max="100" value="${Math.round(it.lx*100)}">
+ <label for="le-ly">Name position, top to bottom</label><input id="le-ly" type="range" min="0" max="100" value="${Math.round(it.ly*100)}">`:""}
+ <div class="grid4">${numF("x","Left")}${numF("y","Top")}${numF("w","Width")}${numF("h","Height")}</div>
+ <div class="acts">${["rack","shelf","stage","dock","label"].includes(it.kind)?`<button id="le-turn">Turn 90°</button>`:""}
+ ${it.kind!=="building"?`<button id="le-dup">Duplicate</button>`:""}
+ ${it.kind==="area"?`<button id="le-front">Bring to front</button><button id="le-backz">Send to back</button>`:""}
+ ${it.kind!=="building"?`<button class="warn" id="le-del">Delete</button>`:""}</div>
+ ${it.kind==="rack"&&n?`<p class="hint">Turning a rack keeps its boxes at the same spot along it and on the same level.</p>`:""}`;
+ $("le-back").onclick=()=>{edit.sel=null;render()};
+ const on=(id,fn,ev="change")=>{const f=$(id);if(f)f.addEventListener(ev,()=>changeItem(x=>fn(x,f)))};
+ on("le-name",(x,f)=>{x.name=f.value.trim()||KINDS[x.kind];$("panel").querySelector("h2").textContent=x.name});
+ on("le-sw",(x,f)=>{setSide(x,"w",f.value)});on("le-se",(x,f)=>{setSide(x,"e",f.value)});
+ on("le-ls",(x,f)=>{x.ls=f.value});
+ on("le-col",(x,f)=>{x.color=f.value});on("le-fill",(x,f)=>{x.fill=f.checked});
+ on("le-lx",(x,f)=>{x.lx=f.value/100});on("le-ly",(x,f)=>{x.ly=f.value/100});
+ ["x","y","w","h"].forEach(k=>on("le-"+k,(x,f)=>{const v=Number(f.value);if(Number.isFinite(v))x[k]=k==="w"||k==="h"?Math.max(x.kind==="dock"?3:MIN,v):v}));
+ if($("le-turn"))$("le-turn").onclick=()=>{snapshot();Object.assign(it,turn(it));render()};
+ if($("le-dup"))$("le-dup").onclick=()=>{const c=makeItem(it.kind,edit.L);const d={...clone(it),id:c.id,name:it.kind==="label"||it.kind==="dock"||it.kind==="area"?it.name:c.name,x:it.x+20,y:it.y+20};snapshot();edit.L.items.push(d);edit.sel=d.id;render()};
+ if($("le-front"))$("le-front").onclick=()=>{snapshot();edit.L.items=edit.L.items.filter(i=>i!==it).concat(it);drawMap()};
+ if($("le-backz"))$("le-backz").onclick=()=>{snapshot();const r=edit.L.items.filter(i=>i!==it);r.splice(1,0,it);edit.L.items=r;drawMap()};
+ if($("le-del"))$("le-del").onclick=()=>removeItem(it);
+}
+function setSide(r,k,v){
+ v=v.trim();
+ if(v)r.sides[k]=v;else delete r.sides[k];
+ if(!r.sides.w&&!r.sides.e){r.sides[k]="Aisle";toast("A rack needs at least one aisle name.")}
+}
+
+// Dragging on the map: press on an item to select and move it, or on the yellow square to resize it.
+let drag=null;
+map.addEventListener("pointerdown",e=>{
+ if(!edit||e.button>0)return;
+ const h=e.target.closest(".hdl"),g=e.target.closest("[data-lid]");
+ const id=h?edit.sel:g&&g.dataset.lid;if(!id)return;
+ const it=byId(edit.L,id),p=svgPt(e);
+ e.preventDefault();map.setPointerCapture(e.pointerId);
+ frozenView=bounds(edit.L);
+ drag={id,mode:h?"size":"move",p,orig:{...it},before:clone(edit.L),moved:false};
+ if(edit.sel!==id){edit.sel=id;render()}
+});
+map.addEventListener("pointermove",e=>{
+ if(!drag)return;
+ const it=byId(edit.L,drag.id),p=svgPt(e),dx=p.x-drag.p.x,dy=p.y-drag.p.y,o=drag.orig;
+ if(!drag.moved&&Math.hypot(dx,dy)<2)return;drag.moved=true;
+ const lo=it.kind==="dock"?3:MIN;
+ if(drag.mode==="move"){it.x=snap(o.x+dx);it.y=snap(o.y+dy)}
+ else{it.w=Math.max(lo,snap(o.w+dx));it.h=Math.max(lo,snap(o.h+dy))}
+ drawMap();syncFields();
+});
+function endDrag(){
+ if(!drag)return;
+ if(drag.moved){edit.undo.push(drag.before);edit.dirty=true;$("ed-undo").disabled=false}
+ drag=null;frozenView=null;drawMap();
+}
+map.addEventListener("pointerup",endDrag);map.addEventListener("pointercancel",endDrag);
+document.addEventListener("keydown",e=>{
+ if(!edit)return;
+ const typing=/^(INPUT|SELECT|TEXTAREA)$/.test((e.target&&e.target.tagName)||"");
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!typing){e.preventDefault();undo();return}
+ if(typing)return;
+ if(e.key==="Escape"&&edit.sel&&$("banner").hidden){edit.sel=null;render();return}
+ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(!d||!edit.sel)return;
+ e.preventDefault();const k=e.shiftKey?10:1;
+ changeItem(it=>{it.x+=d[0]*k;it.y+=d[1]*k});
+});
+window.addEventListener("beforeunload",e=>{if(edit&&edit.dirty){e.preventDefault();e.returnValue=""}});
+$("editlayout").onclick=()=>{if(!col){toast("Sign in first to change the layout.");return}askName(n=>startEdit(n),"to change the layout")};
+$("ed-save").onclick=()=>saveEdit(false);$("ed-cancel").onclick=cancelEdit;$("ed-undo").onclick=undo;
+$("editbar").querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addItem(b.dataset.add));
+
 function render(){drawMap();panel()}
 
 render();
@@ -287,5 +425,9 @@ requireLogin().then(()=>{
   $("status").textContent="Shared with everyone who opens this page.";
   refresh();
  },()=>{$("status").textContent="Couldn't load boxes. Your Google account may not have access yet. Ask the admin to add it."});
+ watchLayout(d=>{
+  layoutDoc=d;L=normalize(d);layoutRev=d&&Number.isInteger(d.rev)?d.rev:0;
+  if(!edit)refresh();
+ },()=>{});
  runCleanup(RETENTION_DAYS).then(n=>{if(n){toast(`Removed ${n} shipped box${n===1?"":"es"} older than ${RETENTION_DAYS} days.`);if(shipLoaded)ensureShipped(true)}}).catch(()=>{});
 });
