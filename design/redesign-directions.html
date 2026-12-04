@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse map: three redesign directions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@800&family=Barlow:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Public+Sans:wght@400;600&display=swap">
+<style>
+/* The page around the mockups is plain on purpose, so the three directions are what you look at. */
+*{box-sizing:border-box}
+body{margin:0;background:#ececea;color:#1d1f21;font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 20px 60px}
+.intro h1{font-size:28px;margin:0 0 6px}
+.intro p{margin:0 0 6px;max-width:820px}
+nav.jump{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 8px}
+nav.jump a{color:#1d1f21;background:#fff;border:1px solid #c9c9c4;padding:6px 12px;text-decoration:none;font-weight:600}
+section.dir{margin-top:44px}
+.dir>header h2{font-size:24px;margin:0}
+.dir>header p{margin:4px 0 14px;max-width:900px}
+.frame{border-radius:6px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.08),0 10px 30px rgba(0,0,0,.12)}
+.sys{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;margin-top:16px}
+.card{background:#fff;border:1px solid #d6d6d1;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:15px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw div{width:104px;font-size:12px;line-height:1.3}
+.sw i{display:block;height:34px;border:1px solid rgba(0,0,0,.15);margin-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border-top:1px solid #e3e3de;padding:5px 6px;text-align:left;vertical-align:top}
+th{font-weight:600;color:#55585b}
+.note{font-size:14px;color:#44474a;margin:8px 0 0}
+@media (max-width:900px){.sys{grid-template-columns:1fr}}
+
+/* ---------- A: Painted floor ---------- */
+.A{--concrete:#d9d6cf;--grain:#c4c0b7;--ink:#1b1b19;--orange:#e2621b;--beam:#1f4e9c;--paint:#f2c230;--kraft:#b98a52;--kraftline:#5a3d1c;--tape:#e8d9b5;--red:#c8321e;--green:#2f8f4e;--light:#f4f1ea;background:var(--light);color:var(--ink);font-family:Barlow,sans-serif}
+.A .top{display:flex;gap:14px;align-items:center;padding:12px 16px;background:var(--ink);color:var(--light)}
+.A .top b{font:800 30px/1 "Big Shoulders Stencil Display",sans-serif;letter-spacing:.5px}
+.A .search{flex:1;display:flex;background:var(--light);border:3px solid var(--paint);box-shadow:4px 4px 0 var(--paint)}
+.A .search span{padding:8px 12px;color:#6b6760;font-weight:600}
+.A .btn{font:700 15px Barlow,sans-serif;padding:8px 14px;border:3px solid var(--ink);background:var(--paint);color:var(--ink);box-shadow:4px 4px 0 rgba(0,0,0,.55)}
+.A .body{display:grid;grid-template-columns:1fr 300px;gap:16px;padding:14px 16px 16px}
+.A .tag{background:var(--tape);border:3px solid var(--ink);box-shadow:5px 5px 0 rgba(27,27,25,.35);padding:14px;position:relative}
+.A .tag:before{content:"";position:absolute;left:-3px;right:-3px;top:58px;height:14px;background:repeating-linear-gradient(90deg,#d7c69b 0 6px,#cdbb8c 6px 12px);opacity:.7}
+.A .tag h4{font:800 28px/1 "Big Shoulders Stencil Display",sans-serif;margin:0 0 30px}
+.A .tag dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.A .tag dt{font-weight:700}.A .tag dd{margin:0}
+.A .where{background:var(--paint);border:3px solid var(--ink);font-weight:700;padding:6px 10px;margin:0 0 12px}
+.A .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.A .acts span{border:3px solid var(--ink);padding:5px 10px;font-weight:700;background:var(--light);box-shadow:3px 3px 0 rgba(0,0,0,.4)}
+.A .acts span.p{background:var(--ink);color:var(--light)}
+
+/* ---------- B: Blueprint revisions ---------- */
+.B{--sheet:#0f3057;--grid:#1b4677;--major:#24578f;--line:#eaf2fb;--cyan:#8fd3ff;--red:#ff6b5a;--amber:#ffc857;--dim:#9fb6cf;background:var(--sheet);color:var(--line);font-family:"IBM Plex Sans",sans-serif}
+.B .top{display:flex;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--major)}
+.B .top b{font:600 22px/1 "IBM Plex Mono",monospace}
+.B .search{flex:1;border:1.5px solid var(--line);padding:8px 12px;color:var(--dim);font-family:"IBM Plex Mono",monospace}
+.B .btn{border:1.5px solid var(--red);color:var(--red);padding:7px 12px;font:600 14px "IBM Plex Mono",monospace}
+.B .body{display:grid;grid-template-columns:1fr 300px;gap:16px;padding:14px 16px 16px}
+.B .side{border:1.5px solid var(--line);font-size:14px}
+.B .side h4{font:600 20px "IBM Plex Mono",monospace;margin:0;padding:10px 12px;border-bottom:1.5px solid var(--line)}
+.B .side .row{display:grid;grid-template-columns:96px 1fr;border-bottom:1px solid var(--major)}
+.B .side .row span{padding:6px 10px}.B .side .row span:first-child{color:var(--dim);border-right:1px solid var(--major);font-family:"IBM Plex Mono",monospace;font-size:12px}
+.B .side .acts{padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap}
+.B .side .acts span{border:1.5px solid var(--line);padding:4px 9px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+.B .side .acts span.p{background:var(--line);color:var(--sheet)}
+.B .tb{margin-top:12px;border:1.5px solid var(--line);display:grid;grid-template-columns:1fr 1fr;font:12px "IBM Plex Mono",monospace}
+.B .tb span{padding:5px 8px;border-top:1px solid var(--major)}.B .tb span:nth-child(-n+2){border-top:0}
+.B .tb span:nth-child(odd){border-right:1px solid var(--major)}
+.B .tb em{font-style:normal;color:var(--dim);display:block;font-size:10px}
+
+/* ---------- C: Model warehouse (isometric) ---------- */
+.C{--sky:#dfe7ec;--slab:#c6d0d7;--slabtop:#e4e9ed;--slabside:#a6b3bc;--rack:#2f7f72;--racktop:#46a593;--kraft:#c99a5b;--kraftside:#a77b42;--kraftdark:#87612f;--ink:#22303a;--pin:#ffffff;--hit:#ff5a36;--light:#f6f8f9;background:var(--sky);color:var(--ink);font-family:"Public Sans",sans-serif}
+.C .top{display:flex;gap:14px;align-items:center;padding:14px 16px}
+.C .top b{font:800 28px/1 "Bricolage Grotesque",sans-serif}
+.C .search{flex:1;background:var(--light);border-radius:999px;padding:9px 16px;color:#66737c;box-shadow:0 2px 0 rgba(34,48,58,.12),0 8px 18px rgba(34,48,58,.10)}
+.C .btn{background:var(--ink);color:var(--light);border-radius:999px;padding:9px 16px;font-weight:600;box-shadow:0 2px 0 rgba(0,0,0,.2),0 8px 16px rgba(34,48,58,.18)}
+.C .seg{display:flex;background:var(--light);border-radius:999px;padding:3px;font-size:14px;font-weight:600}
+.C .seg span{padding:5px 12px;border-radius:999px}.C .seg span.on{background:var(--ink);color:var(--light)}
+.C .body{display:grid;grid-template-columns:1fr 300px;gap:16px;padding:4px 16px 16px}
+.C .side{background:var(--light);border-radius:18px;padding:16px;box-shadow:0 2px 0 rgba(34,48,58,.10),0 14px 30px rgba(34,48,58,.14)}
+.C .side h4{font:800 26px/1.05 "Bricolage Grotesque",sans-serif;margin:0 0 8px}
+.C .chip{display:inline-block;background:var(--kraft);color:#2b1d0a;font-weight:600;border-radius:999px;padding:3px 10px;font-size:13px}
+.C .stack{display:flex;gap:6px;align-items:flex-end;margin:14px 0}
+.C .stack div{flex:1;border-radius:8px;background:#dde4e8;text-align:center;font-size:12px;padding:6px 0}
+.C .stack div.on{background:var(--kraft);color:#2b1d0a;font-weight:600}
+.C .side dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.C .side dt{font-weight:600}.C .side dd{margin:0}
+.C .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.C .acts span{border-radius:999px;padding:6px 12px;background:#dde4e8;font-weight:600;font-size:14px}.C .acts span.p{background:var(--ink);color:var(--light)}
+svg{display:block;width:100%;height:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="intro">
+  <h1>Warehouse map: three redesign directions</h1>
+  <p>Each mockup uses your real floor plan (the same layout data the app now stores) and the same sample boxes. Pick one, or combine parts of them. Nothing here is built into the app yet.</p>
+  <p class="note">Sample data only: the jobs, POs and cities are made up for the mockup.</p>
+  <nav class="jump"><a href="#a">A. Painted floor</a><a href="#b">B. Blueprint revisions</a><a href="#c">C. Model warehouse</a></nav>
+</div>
+
+<section class="dir" id="a">
+  <header><h2>A. Painted floor</h2><p>The map looks like your actual floor seen from the ceiling: orange-and-blue steel racks, yellow floor paint for aisles, kraft boxes on pallets, hazard tape at the docks. Warehouse staff recognise every piece without a legend. Editing the layout is "repainting the floor".</p></header>
+  <div class="frame A">
+    <div class="top"><b>Warehouse map</b><div class="search"><span>Search by job, PO, city, note or aisle</span></div><span class="btn">Add box</span></div>
+    <div class="body"><div id="mapA"></div>
+      <div><div class="tag"><h4>Job 4412</h4><p class="where">Aisle B, middle level</p><dl><dt>PO</dt><dd>PO-77</dd><dt>City</dt><dd>Phoenix</dd><dt>Type</dt><dd>Pallet</dd><dt>Moved by</dt><dd>Sam, today 9:14</dd></dl>
+      <div class="acts"><span class="p">Move box</span><span>Mark shipped</span><span>Edit info</span></div></div></div></div>
+  </div>
+  <div class="sys">
+    <div class="card"><h3>Palette (13 colors)</h3><div class="sw" id="swA"></div>
+    <p class="note"><b>Type:</b> Big Shoulders Stencil (titles, aisle letters, area names), Barlow (everything you read). <b>Depth:</b> hard offset shadows, light from the top left. <b>Shapes:</b> painted rectangles, stencil letters, steel and cardboard. <b>Motion:</b> snappy: a box drops onto its spot with a small bounce; shipped boxes slide out through the dock door.</p></div>
+    <div class="card"><h3>What each thing becomes</h3><table><tr><th>Feature</th><th>Object</th><th>Clicking it</th></tr>
+    <tr><td>Box</td><td>Kraft box (on a pallet if "Pallet")</td><td>Opens its shipping-tag card</td></tr>
+    <tr><td>Rack</td><td>Blue uprights, orange beams</td><td>Hover shows its aisles</td></tr>
+    <tr><td>Aisle</td><td>Yellow floor line and painted letter plate</td><td>Search "Aisle B" lights it</td></tr>
+    <tr><td>Shelf, stage zone</td><td>Wire shelf; green floor-tape square</td><td>Lists the boxes on it</td></tr>
+    <tr><td>Search hit</td><td>Yellow paint ring</td><td>Opens the box</td></tr>
+    <tr><td>Edit layout</td><td>Hazard-stripe "floor work" bar</td><td>Drag racks like moving real ones</td></tr></table></div>
+  </div>
+  <p class="note"><b>Trade-off:</b> the most instantly readable for warehouse staff, and it sells well to other warehouses because it looks like theirs. It is the least whimsical of the three. Night theme: lights-off floor with glowing paint lines.</p>
+</section>
+
+<section class="dir" id="b">
+  <header><h2>B. Blueprint revisions</h2><p>The map is a working drawing. Aisles are grid lines with lettered bubbles, search hits get a red revision cloud, and editing the layout means issuing a new revision: the title block shows the revision number, who drew it and when. That ties straight into the new layout editor, which already keeps a version number and the previous version.</p></header>
+  <div class="frame B">
+    <div class="top"><b>Warehouse map</b><div class="search">Search: job, PO, city, note, aisle</div><span class="btn">+ Add box</span></div>
+    <div class="body"><div id="mapB"></div>
+      <div><div class="side"><h4>Job 4412</h4><div class="row"><span>Location</span><span>Aisle B, middle level</span></div><div class="row"><span>PO</span><span>PO-77</span></div><div class="row"><span>City</span><span>Phoenix</span></div><div class="row"><span>Type</span><span>Pallet</span></div><div class="row"><span>Moved by</span><span>Sam, today 9:14</span></div>
+      <div class="acts"><span class="p">Move box</span><span>Mark shipped</span><span>Edit info</span></div></div>
+      <div class="tb"><span><em>Sheet</em>Main floor</span><span><em>Revision</em>Rev 7</span><span><em>Drawn by</em>Pat</span><span><em>Date</em>Dec 3, 2026</span></div></div></div>
+  </div>
+  <div class="sys">
+    <div class="card"><h3>Palette (8 colors)</h3><div class="sw" id="swB"></div>
+    <p class="note"><b>Type:</b> IBM Plex Mono (drawing notes, labels, buttons), IBM Plex Sans (reading text). <b>Depth:</b> none; line weight does the work (walls are double lines, racks single). <b>Shapes:</b> thin ink lines, hatching for tenant spaces. <b>Motion:</b> lines draw themselves in; a placed box is "stamped". Day theme: white paper with blue ink.</p></div>
+    <div class="card"><h3>What each thing becomes</h3><table><tr><th>Feature</th><th>Object</th><th>Clicking it</th></tr>
+    <tr><td>Box</td><td>Amber stamped symbol</td><td>Opens its detail sheet</td></tr>
+    <tr><td>Aisle</td><td>Grid line with a lettered bubble</td><td>Highlights the aisle</td></tr>
+    <tr><td>Search hit</td><td>Red revision cloud</td><td>Opens the box</td></tr>
+    <tr><td>Tenant space</td><td>Hatched area in the tenant's color</td><td>None (reference)</td></tr>
+    <tr><td>Loading zone</td><td>Door opening with swing arc</td><td>None</td></tr>
+    <tr><td>Edit layout</td><td>"Issue revision" with dimension lines</td><td>Save creates Rev 8</td></tr></table></div>
+  </div>
+  <p class="note"><b>Trade-off:</b> the most distinctive and the best fit for the layout editor; it reads as precise and professional to buyers. Tenant colors are muted into hatching, so they stand out less than today.</p>
+</section>
+
+<section class="dir" id="c">
+  <header><h2>C. Model warehouse</h2><p>A small 3D model of the building. Rack levels are real heights, so a box on the top level sits on the top shelf, and you see at a glance how full each rack is. Boxes are little kraft cubes and names float on pins. A "Plan" switch flips to the flat view for precise clicks and layout editing.</p></header>
+  <div class="frame C">
+    <div class="top"><b>Warehouse map</b><div class="search">Search by job, PO, city, note or aisle</div><div class="seg"><span class="on">3D</span><span>Plan</span></div><span class="btn">Add box</span></div>
+    <div class="body"><div id="mapC"></div>
+      <div><div class="side"><h4>Job 4412</h4><span class="chip">Aisle B</span>
+      <div class="stack"><div>Bottom</div><div class="on">Middle</div><div>Top</div></div>
+      <dl><dt>PO</dt><dd>PO-77</dd><dt>City</dt><dd>Phoenix</dd><dt>Type</dt><dd>Pallet</dd><dt>Moved by</dt><dd>Sam, today 9:14</dd></dl>
+      <div class="acts"><span class="p">Move box</span><span>Mark shipped</span><span>Edit info</span></div></div></div></div>
+  </div>
+  <div class="sys">
+    <div class="card"><h3>Palette (12 colors)</h3><div class="sw" id="swC"></div>
+    <p class="note"><b>Type:</b> Bricolage Grotesque (titles, pins), Public Sans (reading text). <b>Depth:</b> soft two-layer shadows falling down-left; three face shades per object (top light, sides darker). <b>Shapes:</b> rounded clay-like blocks. <b>Motion:</b> springy: boxes pop onto shelves, the camera eases to a search hit.</p></div>
+    <div class="card"><h3>What each thing becomes</h3><table><tr><th>Feature</th><th>Object</th><th>Clicking it</th></tr>
+    <tr><td>Box</td><td>Kraft cube on its real shelf height</td><td>Opens its card with a level picker</td></tr>
+    <tr><td>Rack</td><td>Three-shelf model rack</td><td>Shows how full each level is</td></tr>
+    <tr><td>Tenant space</td><td>Raised colored floor plate</td><td>None</td></tr>
+    <tr><td>Search hit</td><td>Orange pin over the box</td><td>Opens the box</td></tr>
+    <tr><td>Edit layout</td><td>Switches to Plan view</td><td>Edit as today</td></tr></table></div>
+  </div>
+  <p class="note"><b>Trade-off:</b> the most memorable, and it shows rack levels literally. It costs the most to build, boxes can hide behind racks (the Plan switch covers that), and it is harder to read on phones.</p>
+</section>
+
+<section class="dir"><header><h2>Concepts considered and dropped</h2></header>
+<div class="card"><table><tr><th>Concept</th><th>Why it was dropped</th></tr>
+<tr><td>Board game (boxes as game tokens on a felt board)</td><td>Fun, but too playful for something you want to sell to other warehouses.</td></tr>
+<tr><td>Shipping paperwork (everything as labels and manifests)</td><td>Great for the box card and the report, but the map itself barely changes. Its box-tag idea is folded into direction A.</td></tr>
+<tr><td>Radar screen (boxes as blips)</td><td>Black and neon green is a generic look, and nobody thinks of a warehouse as radar.</td></tr>
+<tr><td>Transit map (aisles as train lines)</td><td>Needs explaining. Boxes are not stations.</td></tr></table></div></section>
+</div>
+
+<script>
+const LAYOUT=[{"id":"WALL","kind":"building","name":"Warehouse walls","x":78,"y":52,"w":950,"h":576},{"id":"OFF","kind":"area","name":"Office space","x":82,"y":455,"w":345,"h":168,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.5},{"id":"TRK","kind":"area","name":"Truck pickup","x":718,"y":452,"w":310,"h":175,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.9},{"id":"t1","kind":"area","name":"JK","x":430,"y":55,"w":286,"h":263,"fill":true,"color":"#3d49cc","lx":0.689,"ly":0.5},{"id":"t3","kind":"area","name":"24hrOffice","x":430,"y":55,"w":107,"h":131,"fill":true,"color":"#00a2e8","lx":0.5,"ly":0.5},{"id":"t2a","kind":"area","name":"HumRo","x":430,"y":186,"w":107,"h":132,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"t2b","kind":"area","name":"HumRo","x":427,"y":451,"w":239,"h":172,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"D1","kind":"dock","name":"Loading zone","x":768,"y":447,"w":62,"h":7},{"id":"D2","kind":"dock","name":"Loading zone","x":860,"y":444,"w":62,"h":7},{"id":"D3","kind":"dock","name":"Loading zone","x":950,"y":445,"w":60,"h":7},{"id":"D4","kind":"dock","name":"Loading zone","x":1024,"y":70,"w":6,"h":42},{"id":"L1","kind":"label","name":"Loading zones","x":852,"y":466,"w":120,"h":20},{"id":"L2","kind":"label","name":"Loading zone","x":1034,"y":50,"w":16,"h":84},{"id":"R1","kind":"rack","name":"Rack 1","x":82,"y":57,"w":48,"h":310,"sides":{"e":"Aisle A"}},{"id":"R2","kind":"rack","name":"Rack 2","x":214,"y":57,"w":46,"h":260,"sides":{"w":"Aisle B","e":"Aisle C"}},{"id":"R3","kind":"rack","name":"Rack 3","x":340,"y":58,"w":46,"h":258,"sides":{"w":"Aisle D","e":"Aisle E"}},{"id":"R4","kind":"rack","name":"Rack 4","x":803,"y":135,"w":48,"h":182,"sides":{"w":"Aisle F","e":"Aisle G"}},{"id":"R5","kind":"rack","name":"Rack 5","x":966,"y":132,"w":58,"h":184,"sides":{"w":"Aisle H"}},{"id":"S1","kind":"shelf","name":"Shelf 1","x":153,"y":437,"w":68,"h":14},{"id":"S2","kind":"shelf","name":"Shelf 2","x":215,"y":334,"w":42,"h":12},{"id":"S3","kind":"shelf","name":"Shelf 3","x":340,"y":334,"w":45,"h":12},{"id":"S5","kind":"shelf","name":"Shelf 5","x":311,"y":432,"w":68,"h":14},{"id":"TS","kind":"shelf","name":"Shelf 4","x":697,"y":453,"w":16,"h":170,"ls":"e"},{"id":"SZ1","kind":"stage","name":"Stage zone 1","x":430,"y":318,"w":212,"h":28},{"id":"SZ2","kind":"stage","name":"Stage zone 2","x":666,"y":451,"w":31,"h":172}];
+const BOXES=[
+ {id:"b1",label:"Job 4412",spot:"R2",level:"middle",pos:.4,shape:"square",sel:1},
+ {id:"b2",label:"Job 5120",spot:"R1",level:"top",pos:.7,shape:"tall box"},
+ {id:"b4",label:"Job 77",x:300,y:400,shape:"hexagon"},
+ {id:"b5",label:"Job 9",spot:"R4",level:"bottom",pos:.3,shape:"circle"},
+ {id:"b6",label:"Job 610",spot:"R3",level:"middle",pos:.55,shape:"triangle",hit:1},
+ {id:"b7",label:"Job 88",spot:"R5",level:"top",pos:.2,shape:"diamond"},
+ {id:"b8",label:"Job 120",spot:"R2",level:"bottom",pos:.8,shape:"square"},
+ {id:"b9",label:"Job 451",x:890,y:390,shape:"square"},
+ {id:"b10",label:"Job 33",spot:"R4",level:"middle",pos:.65,shape:"square"},
+ {id:"b11",label:"Job 702",spot:"R5",level:"bottom",pos:.6,shape:"square"},
+ {id:"b12",label:"Job 19",spot:"R1",level:"bottom",pos:.25,shape:"square"}
+];
+const LV=["bottom","middle","top"],by=id=>LAYOUT.find(i=>i.id===id),K=k=>LAYOUT.filter(i=>i.kind===k);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function pt(b){if(!b.spot)return{x:b.x,y:b.y};const r=by(b.spot),i=LV.indexOf(b.level);return{x:r.x+(i+.5)*r.w/3,y:r.y+b.pos*r.h}}
+function shapePath(sh,x,y,k){
+ if(sh==="circle")return `<circle cx="${x}" cy="${y}" r="${k}"/>`;
+ if(sh==="triangle")return `<polygon points="${x},${y-k-2} ${x+k+2},${y+k} ${x-k-2},${y+k}"/>`;
+ if(sh==="tall box")return `<rect x="${x-k*.7}" y="${y-k*1.6}" width="${k*1.4}" height="${k*3.2}" rx="1.5"/>`;
+ if(sh==="diamond")return `<polygon points="${x},${y-k-3} ${x+k+3},${y} ${x},${y+k+3} ${x-k-3},${y}"/>`;
+ if(sh==="hexagon")return `<polygon points="${[0,1,2,3,4,5].map(i=>{const a=Math.PI/3*i;return (x+(k+1)*Math.cos(a)).toFixed(1)+","+(y+(k+1)*Math.sin(a)).toFixed(1)}).join(" ")}"/>`;
+ return `<rect x="${x-k}" y="${y-k}" width="${k*2}" height="${k*2}" rx="1.5"/>`;
+}
+const mix=(hex,t,to="#ffffff")=>{const a=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),b=[1,3,5].map(i=>parseInt(to.slice(i,i+2),16));return "#"+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+function aisles(){const o=[];K("rack").forEach(r=>["w","e"].forEach(k=>{if(r.sides[k])o.push({t:r.sides[k],letter:r.sides[k].replace(/^Aisle\s*/,""),x:k==="w"?r.x-12:r.x+r.w+12,y0:r.y,y1:r.y+r.h,r})}));return o}
+function swatches(id,list){document.getElementById(id).innerHTML=list.map(([n,c,role])=>`<div><i style="background:${c}"></i><b>${n}</b> ${c}<br>${role}</div>`).join("")}
+
+/* ---------- A: Painted floor ---------- */
+(function(){
+ const W=LAYOUT[0];let s=`<svg viewBox="50 24 1010 640" role="img" aria-label="Mockup A: painted floor"><defs>
+ <filter id="a-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .1  0 0 0 0 .1  0 0 0 0 .1  0 0 0 .22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+ <pattern id="a-haz" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#f2c230"/><rect width="7" height="14" fill="#1b1b19"/></pattern>
+ <pattern id="a-wire" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#ecebe6"/><path d="M0 0H6M0 0V6" stroke="#1f4e9c" stroke-width=".8" opacity=".6"/></pattern>
+ ${K("area").filter(a=>a.fill).map(a=>`<pattern id="a-h-${a.id}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="12" height="12" fill="${mix(a.color,.72)}"/><rect width="4" height="12" fill="${mix(a.color,.45)}"/></pattern>`).join("")}
+ </defs>`;
+ s+=`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="#d9d6cf"/><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="#d9d6cf" filter="url(#a-grain)" style="pointer-events:none"/>`;
+ // concrete slab joints
+ for(let x=W.x+190;x<W.x+W.w;x+=190)s+=`<line x1="${x}" y1="${W.y}" x2="${x}" y2="${W.y+W.h}" stroke="#c4c0b7" stroke-width="1.5"/>`;
+ for(let y=W.y+192;y<W.y+W.h;y+=192)s+=`<line x1="${W.x}" y1="${y}" x2="${W.x+W.w}" y2="${y}" stroke="#c4c0b7" stroke-width="1.5"/>`;
+ K("area").forEach(a=>{
+  if(a.fill)s+=`<rect x="${a.x+2}" y="${a.y+2}" width="${a.w-4}" height="${a.h-4}" fill="url(#a-h-${a.id})" stroke="${a.color}" stroke-width="4"/>`;
+  else if(a.name.startsWith("Truck"))s+=`<rect x="${a.x+5}" y="${a.y+5}" width="${a.w-10}" height="${a.h-10}" fill="none" stroke="url(#a-haz)" stroke-width="10"/>`;
+  else s+=`<rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" fill="#cfcbc3" stroke="#f2c230" stroke-width="4" stroke-dasharray="18 10"/>`;
+ });
+ K("area").forEach(a=>{const fs=a.fill?Math.min(34,a.w/4.2):30;s+=`<text x="${a.x+a.lx*a.w}" y="${a.y+(a.fill?a.ly:Math.min(a.ly,.72))*a.h}" text-anchor="middle" dominant-baseline="central" style="font:800 ${fs}px 'Big Shoulders Stencil Display'" fill="${a.fill?mix(a.color,.35,"#000000"):"#8f8a80"}">${esc(a.name)}</text>`});
+ K("dock").forEach(d=>s+=`<rect x="${d.x}" y="${d.y-1}" width="${d.w}" height="${d.h+2}" fill="url(#a-haz)" stroke="#1b1b19" stroke-width="1.5"/>`);
+ K("label").forEach(l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;s+=`<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" style="font:800 ${v?15:22}px 'Big Shoulders Stencil Display'" fill="#1b1b19"${v?` transform="rotate(90 ${cx} ${cy})"`:""}>${esc(l.name)}</text>`});
+ // aisle paint lines + letter plates
+ aisles().forEach(a=>{s+=`<line x1="${a.x}" y1="${a.y0}" x2="${a.x}" y2="${a.y1+4}" stroke="#f2c230" stroke-width="3" stroke-dasharray="14 8"/>
+  <rect x="${a.x-15}" y="${a.y1+6}" width="30" height="24" fill="#f2c230" stroke="#1b1b19" stroke-width="2"/><text x="${a.x}" y="${a.y1+19}" text-anchor="middle" dominant-baseline="central" style="font:800 19px 'Big Shoulders Stencil Display'" fill="#1b1b19">${esc(a.letter)}</text>`});
+ K("shelf").forEach(p=>{const v=p.h>p.w*1.5;s+=`<rect x="${p.x+3}" y="${p.y+3}" width="${p.w}" height="${p.h}" fill="rgba(27,27,25,.3)"/><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="url(#a-wire)" stroke="#1f4e9c" stroke-width="2.5"/>`;
+  s+=v?`<text transform="rotate(90 ${p.x+p.w+11} ${p.y+p.h/2})" x="${p.x+p.w+11}" y="${p.y+p.h/2}" text-anchor="middle" style="font:700 13px Barlow" fill="#1b1b19">${esc(p.name)}</text>`:`<text x="${p.x+p.w/2}" y="${p.y+p.h+15}" text-anchor="middle" style="font:700 13px Barlow" fill="#1b1b19">${esc(p.name)}</text>`});
+ K("stage").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect x="${p.x+2}" y="${p.y+2}" width="${p.w-4}" height="${p.h-4}" fill="rgba(47,143,78,.12)" stroke="#2f8f4e" stroke-width="5"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" style="font:800 16px 'Big Shoulders Stencil Display'" fill="#22693a"${v?` transform="rotate(-90 ${cx} ${cy})"`:""}>${esc(p.name)}</text>`});
+ K("rack").forEach(r=>{s+=`<rect x="${r.x+5}" y="${r.y+5}" width="${r.w}" height="${r.h}" fill="rgba(27,27,25,.28)"/><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#e9e6df"/>`;
+  for(let y=r.y+18;y<r.y+r.h-6;y+=34)s+=`<rect x="${r.x}" y="${y}" width="${r.w}" height="5" fill="#e2621b"/>`;
+  s+=[1,2].map(i=>`<line x1="${r.x+i*r.w/3}" y1="${r.y}" x2="${r.x+i*r.w/3}" y2="${r.y+r.h}" stroke="#9aa3ad" stroke-width="1.2"/>`).join("");
+  s+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="#1f4e9c" stroke-width="4"/>`;
+  [[r.x,r.y],[r.x+r.w-6,r.y],[r.x,r.y+r.h-6],[r.x+r.w-6,r.y+r.h-6]].forEach(([x,y])=>s+=`<rect x="${x}" y="${y}" width="6" height="6" fill="#1f4e9c"/>`);
+  s+=["B","M","T"].map((l,i)=>`<text x="${r.x+(i+.5)*r.w/3}" y="${r.y+14}" text-anchor="middle" style="font:700 10px Barlow" fill="#1f4e9c">${l}</text>`).join("")});
+ BOXES.forEach(b=>{const p=pt(b),k=b.spot?6:10;
+  if(b.hit)s+=`<circle cx="${p.x}" cy="${p.y}" r="${k+12}" fill="none" stroke="#f2c230" stroke-width="6"/><circle cx="${p.x}" cy="${p.y}" r="${k+16}" fill="none" stroke="#1b1b19" stroke-width="1.5"/>`;
+  if(b.sel)s+=`<circle cx="${p.x}" cy="${p.y}" r="${k+11}" fill="none" stroke="#1b1b19" stroke-width="3" stroke-dasharray="5 4"/>`;
+  s+=`<g fill="rgba(27,27,25,.35)" transform="translate(3 3)">${shapePath(b.shape,p.x,p.y,k)}</g>`;
+  if(b.shape==="square")s+=`<rect x="${p.x-k-1.5}" y="${p.y-k-1.5}" width="${2*k+3}" height="${2*k+3}" fill="#8a6a3f"/>`;
+  s+=`<g fill="${b.shape==="triangle"?"#c8321e":"#b98a52"}" stroke="#5a3d1c" stroke-width="1.8">${shapePath(b.shape,p.x,p.y,k)}</g>`;
+  if(b.shape==="square"||b.shape==="tall box")s+=`<line x1="${p.x}" y1="${p.y-k*(b.shape==="tall box"?1.6:1)+1}" x2="${p.x}" y2="${p.y+k*(b.shape==="tall box"?1.6:1)-1}" stroke="#e8d9b5" stroke-width="2.2"/>`;
+ });
+ s+=`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="none" stroke="#1b1b19" stroke-width="9"/>`;
+ // door gaps for docks on the wall
+ s+=`</svg>`;document.getElementById("mapA").innerHTML=s;
+ swatches("swA",[["Concrete","#d9d6cf","Floor"],["Slab joint","#c4c0b7","Floor lines"],["Wall ink","#1b1b19","Walls, text"],["Paint yellow","#f2c230","Aisles, highlights, buttons"],["Rack orange","#e2621b","Rack beams"],["Rack blue","#1f4e9c","Rack frames, shelves"],["Kraft","#b98a52","Boxes"],["Kraft line","#5a3d1c","Box outlines"],["Tape","#e8d9b5","Box tape, tag card"],["Pallet wood","#8a6a3f","Pallets"],["Safety red","#c8321e","Needs attention, delete"],["Floor tape green","#2f8f4e","Stage zones"],["Light","#f4f1ea","Light text, page"]]);
+})();
+
+/* ---------- B: Blueprint revisions ---------- */
+(function(){
+ const W=LAYOUT[0];let s=`<svg viewBox="40 14 1040 660" role="img" aria-label="Mockup B: blueprint"><defs>
+ <pattern id="b-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#1b4677" stroke-width=".8"/></pattern>
+ <pattern id="b-grid5" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="url(#b-grid)"/><path d="M100 0H0V100" fill="none" stroke="#24578f" stroke-width="1.2"/></pattern>
+ ${K("area").filter(a=>a.fill).map(a=>`<pattern id="b-h-${a.id}" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" stroke="${mix(a.color,.45)}" stroke-width="1.6"/></pattern>`).join("")}
+ <pattern id="b-sh" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#eaf2fb" stroke-width=".8"/></pattern>
+ </defs><rect x="0" y="0" width="1200" height="760" fill="url(#b-grid5)"/>`;
+ const L='stroke="#eaf2fb"';
+ K("area").forEach(a=>{if(a.fill)s+=`<rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" fill="url(#b-h-${a.id})" stroke="${mix(a.color,.45)}" stroke-width="1.5"/>`;else s+=`<rect x="${a.x+4}" y="${a.y+4}" width="${a.w-8}" height="${a.h-8}" fill="none" ${L} stroke-width="1.2" stroke-dasharray="10 4 2 4"/>`});
+ K("area").forEach(a=>{const x=a.x+a.lx*a.w,y=a.y+a.ly*a.h,t=esc(a.name),w=t.length*8.6+14;s+=`<rect x="${x-w/2}" y="${y-11}" width="${w}" height="22" fill="#0f3057" ${a.fill?`stroke="${mix(a.color,.45)}"`:L} stroke-width="1.2"/><text x="${x}" y="${y+1}" text-anchor="middle" dominant-baseline="central" style="font:600 14px 'IBM Plex Mono'" fill="#eaf2fb">${t}</text>`});
+ // walls: double line, with door openings for loading zones
+ s+=`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="none" ${L} stroke-width="7"/><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="none" stroke="#0f3057" stroke-width="3"/>`;
+ K("dock").forEach(d=>{if(d.w>d.h){s+=`<rect x="${d.x}" y="${d.y-2}" width="${d.w}" height="${d.h+4}" fill="#0f3057"/><path d="M${d.x} ${d.y+3} A ${d.w} ${d.w} 0 0 0 ${d.x+d.w} ${d.y+3-d.w}" fill="none" stroke="#ffc857" stroke-width="1.2" stroke-dasharray="4 3"/><line x1="${d.x+d.w}" y1="${d.y+3}" x2="${d.x+d.w}" y2="${d.y+3-d.w}" stroke="#ffc857" stroke-width="2"/>`}else{s+=`<rect x="${W.x+W.w-6}" y="${d.y}" width="12" height="${d.h}" fill="#0f3057"/><path d="M${W.x+W.w} ${d.y} A ${d.h} ${d.h} 0 0 0 ${W.x+W.w-d.h} ${d.y+d.h}" fill="none" stroke="#ffc857" stroke-width="1.2" stroke-dasharray="4 3"/><line x1="${W.x+W.w}" y1="${d.y+d.h}" x2="${W.x+W.w-d.h}" y2="${d.y+d.h}" stroke="#ffc857" stroke-width="2"/>`}});
+ K("label").forEach(l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;s+=`<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" style="font:600 ${v?12:15}px 'IBM Plex Mono'" fill="#ffc857"${v?` transform="rotate(90 ${cx+8} ${cy})"`:""}>${esc(l.name)}</text>`});
+ // aisle grid lines with bubbles
+ aisles().forEach(a=>{s+=`<line x1="${a.x}" y1="${a.y0-6}" x2="${a.x}" y2="${a.y1+8}" stroke="#8fd3ff" stroke-width="1" stroke-dasharray="16 4 3 4"/><circle cx="${a.x}" cy="${a.y1+22}" r="12" fill="#0f3057" stroke="#8fd3ff" stroke-width="1.5"/><text x="${a.x}" y="${a.y1+23}" text-anchor="middle" dominant-baseline="central" style="font:600 13px 'IBM Plex Mono'" fill="#8fd3ff">${esc(a.letter)}</text>`});
+ K("shelf").forEach(p=>{const v=p.h>p.w*1.5;s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="url(#b-sh)" ${L} stroke-width="1.5"/>`+(v?`<text transform="rotate(90 ${p.x+p.w+10} ${p.y+p.h/2})" x="${p.x+p.w+10}" y="${p.y+p.h/2}" text-anchor="middle" style="font:11px 'IBM Plex Mono'" fill="#eaf2fb">${esc(p.name)}</text>`:`<text x="${p.x+p.w/2}" y="${p.y+p.h+13}" text-anchor="middle" style="font:11px 'IBM Plex Mono'" fill="#eaf2fb">${esc(p.name)}</text>`)});
+ K("stage").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="#0f3057" stroke="#ffc857" stroke-width="1.5" stroke-dasharray="8 3 2 3"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" style="font:12px 'IBM Plex Mono'" fill="#ffc857"${v?` transform="rotate(-90 ${cx} ${cy})"`:""}>${esc(p.name)}</text>`});
+ K("rack").forEach(r=>{s+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#123a66" ${L} stroke-width="2"/>`+[1,2].map(i=>`<line x1="${r.x+i*r.w/3}" y1="${r.y}" x2="${r.x+i*r.w/3}" y2="${r.y+r.h}" ${L} stroke-width=".7"/>`).join("")+["B","M","T"].map((l,i)=>`<text x="${r.x+(i+.5)*r.w/3}" y="${r.y+12}" text-anchor="middle" style="font:9px 'IBM Plex Mono'" fill="#9fb6cf">${l}</text>`).join("")});
+ // dimension line on one rack (shows the edit language)
+ const r=by("R4");s+=`<g stroke="#ff6b5a" fill="#ff6b5a"><line x1="${r.x+r.w+34}" y1="${r.y}" x2="${r.x+r.w+34}" y2="${r.y+r.h}" stroke-width="1"/><line x1="${r.x+r.w+4}" y1="${r.y}" x2="${r.x+r.w+40}" y2="${r.y}" stroke-width=".8"/><line x1="${r.x+r.w+4}" y1="${r.y+r.h}" x2="${r.x+r.w+40}" y2="${r.y+r.h}" stroke-width=".8"/><path d="M${r.x+r.w+30} ${r.y+8}L${r.x+r.w+34} ${r.y}L${r.x+r.w+38} ${r.y+8}Z M${r.x+r.w+30} ${r.y+r.h-8}L${r.x+r.w+34} ${r.y+r.h}L${r.x+r.w+38} ${r.y+r.h-8}Z" stroke="none"/></g><text transform="rotate(-90 ${r.x+r.w+46} ${r.y+r.h/2})" x="${r.x+r.w+46}" y="${r.y+r.h/2}" text-anchor="middle" style="font:600 11px 'IBM Plex Mono'" fill="#ff6b5a">Rev 7: 20% longer</text>`;
+ const cloud=(x,y,rad)=>{let d="";const n=10;for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI;const p1=[x+rad*Math.cos(a1),y+rad*Math.sin(a1)];if(!i)d+=`M${(x+rad*Math.cos(a0)).toFixed(1)} ${(y+rad*Math.sin(a0)).toFixed(1)}`;d+=` A ${rad*.33} ${rad*.33} 0 0 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`}return d};
+ BOXES.forEach(b=>{const p=pt(b),k=b.spot?6:9;
+  if(b.hit)s+=`<path d="${cloud(p.x,p.y,k+16)}" fill="none" stroke="#ff6b5a" stroke-width="2"/><path d="M${p.x+k+16} ${p.y-k-12} l10 -10" stroke="#ff6b5a" stroke-width="1.5"/><polygon points="${p.x+k+26},${p.y-k-34} ${p.x+k+38},${p.y-k-14} ${p.x+k+14},${p.y-k-14}" fill="#0f3057" stroke="#ff6b5a" stroke-width="1.5"/><text x="${p.x+k+26}" y="${p.y-k-19}" text-anchor="middle" style="font:600 10px 'IBM Plex Mono'" fill="#ff6b5a">1</text>`;
+  if(b.sel)s+=`<rect x="${p.x-k-7}" y="${p.y-k-7}" width="${2*k+14}" height="${2*k+14}" fill="none" stroke="#eaf2fb" stroke-width="1.2" stroke-dasharray="3 2"/>`;
+  s+=`<g fill="${b.sel?"#ffc857":"#0f3057"}" stroke="#ffc857" stroke-width="1.8">${shapePath(b.shape,p.x,p.y,k)}</g>`});
+ s+=`</svg>`;document.getElementById("mapB").innerHTML=s;
+ swatches("swB",[["Sheet","#0f3057","Background"],["Grid","#1b4677","Minor grid"],["Major grid","#24578f","Major grid, dividers"],["Line white","#eaf2fb","Walls, racks, text"],["Note blue","#9fb6cf","Secondary text"],["Gridline cyan","#8fd3ff","Aisles"],["Stamp amber","#ffc857","Boxes, docks, stage zones"],["Redline","#ff6b5a","Search hits, edits, buttons"]]);
+})();
+
+/* ---------- C: Model warehouse (isometric) ---------- */
+(function(){
+ const c=Math.cos(Math.PI/6)*.62,sn=Math.sin(Math.PI/6)*.62,W=LAYOUT[0],ox=-30,oy=0;
+ const P=(x,y,z=0)=>[((x-W.x)-(y-W.y))*c+W.h*c+40+ox,((x-W.x)+(y-W.y))*sn-z*.62+120+oy];
+ const poly=(pts,f,st="",extra="")=>`<polygon points="${pts.map(p=>p.map(v=>v.toFixed(1)).join(",")).join(" ")}" fill="${f}"${st?` stroke="${st}" stroke-width="1" stroke-linejoin="round"`:""}${extra}/>`;
+ function cuboid(x,y,w,h,z0,z1,top,side1,side2,st){
+  return poly([P(x,y+h,z0),P(x+w,y+h,z0),P(x+w,y+h,z1),P(x,y+h,z1)],side1,st)+poly([P(x+w,y,z0),P(x+w,y+h,z0),P(x+w,y+h,z1),P(x+w,y,z1)],side2,st)+poly([P(x,y,z1),P(x+w,y,z1),P(x+w,y+h,z1),P(x,y+h,z1)],top,st);
+ }
+ let s=`<svg viewBox="0 60 1000 560" role="img" aria-label="Mockup C: model warehouse"><defs><filter id="c-sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="-6" dy="10" stdDeviation="8" flood-color="#22303a" flood-opacity=".22"/></filter><filter id="c-sh2" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="-2" dy="3" stdDeviation="1.5" flood-color="#22303a" flood-opacity=".35"/></filter></defs>`;
+ // slab
+ s+=`<g filter="url(#c-sh)">${cuboid(W.x,W.y,W.w,W.h,-22,0,"#e4e9ed","#a6b3bc","#b9c4cc")}</g>`;
+ // back walls (low)
+ s+=poly([P(W.x,W.y,0),P(W.x+W.w,W.y,0),P(W.x+W.w,W.y,26),P(W.x,W.y,26)],"#cfd8de")+poly([P(W.x,W.y,0),P(W.x,W.y+W.h,0),P(W.x,W.y+W.h,26),P(W.x,W.y,26)],"#bcc7cf");
+ const objs=[];
+ K("area").forEach(a=>{const z=a.fill?4:1.5;objs.push({d:-1e6+LAYOUT.indexOf(a),svg:a.fill?cuboid(a.x,a.y,a.w,a.h,0,z,mix(a.color,.55),mix(a.color,.15),mix(a.color,.3)):poly([P(a.x,a.y,1),P(a.x+a.w,a.y,1),P(a.x+a.w,a.y+a.h,1),P(a.x,a.y+a.h,1)],"#d6dde2","#9fadb7"),a})});
+ K("dock").forEach(d=>objs.push({d:-5e5,svg:poly([P(d.x,d.y,.5),P(d.x+d.w,d.y,.5),P(d.x+d.w,d.y+d.h,.5),P(d.x,d.y+d.h,.5)],"#ff5a36")}));
+ K("stage").concat(K("shelf")).forEach(p=>{const st=p.kind==="stage";objs.push({d:-4e5+p.x+p.y,svg:st?cuboid(p.x,p.y,p.w,p.h,0,2,"#fff3d6","#e0c98f","#ead6a3"):cuboid(p.x,p.y,p.w,p.h,0,22,"#7d6ac9","#5b4aa0","#6857b3")})});
+ K("rack").forEach(r=>{let g="";const H=[0,24,48],up="#2f7f72";
+  // uprights at the back first, then shelves, then the front uprights
+  g+=cuboid(r.x,r.y,4,4,0,66,"#46a593",up,"#3a9282")+cuboid(r.x+r.w-4,r.y,4,4,0,66,"#46a593",up,"#3a9282");
+  H.forEach((z,i)=>{g+=cuboid(r.x,r.y,r.w,r.h,z+4,z+7,"#46a593","#2f7f72","#3a9282");
+   BOXES.filter(b=>b.spot===r.id&&LV.indexOf(b.level)===i).forEach(b=>{const y=r.y+b.pos*r.h,tall=b.shape==="tall box",att=b.shape==="triangle";
+    g+=cuboid(r.x+6,y-9,r.w-12,18,z+7,z+7+(tall?17:15),att?"#ff8a6b":"#d8ad6f",att?"#c8321e":"#a77b42",att?"#e0472e":"#b98a52","#87612f");
+    if(b.sel){const q=P(r.x+r.w/2,y,z+30);g+=`<circle cx="${q[0]}" cy="${q[1]}" r="5" fill="#22303a"/>`}});
+  });
+  g+=cuboid(r.x,r.y+r.h-4,4,4,0,66,"#46a593",up,"#3a9282")+cuboid(r.x+r.w-4,r.y+r.h-4,4,4,0,66,"#46a593",up,"#3a9282");
+  objs.push({d:r.x+r.y+r.h,svg:`<g filter="url(#c-sh2)">${g}</g>`});
+ });
+ BOXES.filter(b=>!b.spot).forEach(b=>objs.push({d:b.x+b.y,svg:`<g filter="url(#c-sh2)">${cuboid(b.x-11,b.y-11,22,22,0,b.shape==="square"?4:0,"#a88457","#7c5f39","#8d6c44")+cuboid(b.x-10,b.y-10,20,20,b.shape==="square"?4:0,22,"#d8ad6f","#a77b42","#b98a52","#87612f")}</g>`}));
+ objs.sort((a,b)=>a.d-b.d).forEach(o=>s+=o.svg);
+ // pins
+ const pin=(x,y,z,t,col="#ffffff",tc="#22303a")=>{const q=P(x,y,z),w=t.length*7.4+18;return `<g filter="url(#c-sh2)"><line x1="${q[0]}" y1="${q[1]}" x2="${q[0]}" y2="${q[1]-20}" stroke="${col==="#ffffff"?"#22303a":col}" stroke-width="1.5"/><rect x="${q[0]-w/2}" y="${q[1]-40}" width="${w}" height="21" rx="10.5" fill="${col}"/><text x="${q[0]}" y="${q[1]-29}" text-anchor="middle" dominant-baseline="central" style="font:700 12.5px 'Bricolage Grotesque'" fill="${tc}">${esc(t)}</text></g>`};
+ K("area").forEach(a=>s+=pin(a.x+a.lx*a.w,a.y+a.ly*a.h,4,a.name));
+ aisles().forEach(a=>{const q=P(a.x,a.y1+14,0);s+=`<g><circle cx="${q[0]}" cy="${q[1]}" r="10" fill="#22303a"/><text x="${q[0]}" y="${q[1]+.5}" text-anchor="middle" dominant-baseline="central" style="font:800 11px 'Bricolage Grotesque'" fill="#fff">${esc(a.letter)}</text></g>`});
+ K("shelf").concat(K("stage")).forEach(p=>{const q=P(p.x+p.w/2,p.y+p.h/2,p.kind==="shelf"?22:2);s+=`<text x="${q[0]+(p.kind==="stage"&&p.h>p.w?-26:0)}" y="${q[1]-6+(p.kind==="stage"&&p.h>p.w?22:0)}" text-anchor="middle" style="font:600 10.5px 'Public Sans'" fill="#22303a">${esc(p.name)}</text>`});
+ const h=BOXES.find(b=>b.hit),hr=by(h.spot);s+=pin(hr.x+hr.w/2,hr.y+h.pos*hr.h,24*LV.indexOf(h.level)+30,h.label+": found","#ff5a36","#ffffff");
+ const sb=BOXES.find(b=>b.sel),sr=by(sb.spot);s+=pin(sr.x+sr.w/2,sr.y+sb.pos*sr.h,24*LV.indexOf(sb.level)+30,sb.label,"#22303a","#ffffff");
+ s+=`</svg>`;document.getElementById("mapC").innerHTML=s;
+ swatches("swC",[["Sky","#dfe7ec","Background"],["Slab top","#e4e9ed","Floor"],["Slab side","#a6b3bc","Floor edges"],["Rack green","#2f7f72","Rack frames"],["Rack top","#46a593","Shelf tops"],["Kraft","#d8ad6f","Box tops"],["Kraft side","#a77b42","Box sides"],["Shelf violet","#7d6ac9","Small shelves"],["Ink","#22303a","Text, pins, buttons"],["Found orange","#ff5a36","Search hits, docks"],["Alert red","#c8321e","Needs attention"],["Card white","#f6f8f9","Cards, light text"]]);
+})();
+</script>
+</body>
+</html>
