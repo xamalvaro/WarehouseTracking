@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warehouse map · Night shift prototype</title>
+<meta name="description" content="Prototype of the new Warehouse map: overview with rack fill, walk into an aisle, and a to-scale rack side view with pallets, oversize pallets and crates.">
+<script>(function(){var t=null;try{t=localStorage.getItem("ns-theme")}catch(e){}var d=matchMedia("(prefers-color-scheme: light)").matches?"day":"night";var h=document.documentElement;h.dataset.pref=(t==="day"||t==="night")?t:"auto";h.dataset.theme=h.dataset.pref==="auto"?d:t})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0e1320;--panel:#1a2133;--floor:#1f2638;--line:#2f3a55;--steel:#8794b3;--steel2:#6b7896;--ink:#e9edf5;--mist:#8d97ad;--amber:#ffb547;--amberT:#ffb547;--brick:#d0573f;--brickT:#ff8a73;--violet:#5a4a8a;--rackInk:#0e1320;--elev:#141a29;--lift:0 1px 0 rgba(255,255,255,.04) inset,0 12px 32px rgba(0,0,0,.35)}
+[data-theme=day]{color-scheme:light;--bg:#eef1f5;--panel:#ffffff;--floor:#dde3ea;--line:#c3ccd9;--steel:#5f6b86;--steel2:#7d89a3;--ink:#1a2133;--mist:#566179;--amberT:#8a5300;--brick:#c2452e;--brickT:#a3321d;--violet:#6a5aa0;--rackInk:#ffffff;--elev:#f7f9fb;--lift:0 1px 2px rgba(26,33,51,.08),0 8px 24px rgba(26,33,51,.08)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+h1,h2,h3,h4,.disp{font-family:Oxanium,system-ui,sans-serif;font-weight:700;letter-spacing:.01em;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.top{position:sticky;top:0;z-index:20;display:flex;gap:14px;align-items:center;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.brand b{font:700 18px Oxanium}
+.brand span{font-size:12px;color:var(--mist)}
+.srch{position:relative;flex:1;max-width:520px;margin-left:auto}
+.srch input{width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.srch input::placeholder{color:var(--mist)}
+.res{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--lift);list-style:none;margin:0;padding:4px;max-height:60vh;overflow:auto}
+.res button{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:7px}
+.res button:hover,.res button:focus-visible{background:var(--floor)}
+.res small{display:block;color:var(--mist)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:500;min-height:38px;white-space:nowrap}
+.btn:hover{border-color:var(--steel)}
+.btn.go{background:var(--amber);border-color:var(--amber);color:#1a1206;font-weight:600}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.wrap{max-width:1360px;margin:0 auto;padding:18px 20px 40px}
+.note{font-size:13px;color:var(--mist);margin:0 0 12px}
+.stage{position:relative;display:grid;overflow:hidden;border-radius:14px}
+.stage>.view{grid-area:1/1;min-width:0}
+.view[hidden]{display:none}
+.skip{position:absolute;inset:0;z-index:15;display:flex;align-items:flex-end;justify-content:center;padding:14px;background:transparent;border:0;cursor:pointer}
+.skip span{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--mist);box-shadow:var(--lift)}
+.skip[hidden]{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift);padding:14px 16px;min-width:0}
+.card h3{font-size:16px;margin-bottom:8px}
+/* overview */
+.ov{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.ovl{display:grid;gap:16px;min-width:0}
+.plancard{padding:10px;overflow:hidden;position:relative}
+.planhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:4px 6px 8px;flex-wrap:wrap}
+.planhead p{margin:0;font-size:13px;color:var(--mist)}
+#planwrap{will-change:transform}
+#planwrap svg{display:block;width:100%;height:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ovr{display:grid;gap:16px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--lift)}
+.tile b{display:block;font:700 26px/1.1 Oxanium}
+.tile span{font-size:12px;color:var(--mist)}
+.tile.warn b{color:var(--brickT)}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:44px 1fr 96px 44px;align-items:center;gap:10px;text-align:left;background:none;border:1px solid transparent;border-radius:9px;padding:6px 8px;min-height:48px}
+.row:hover,.row:focus-visible{background:var(--floor);border-color:var(--line)}
+.chip{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:8px;background:var(--steel2);color:var(--rackInk);font:700 18px Oxanium}
+.row .nm{font-weight:600;line-height:1.2}
+.row .nm small{display:block;font-weight:400;color:var(--mist);font-size:12px}
+.row .pc{font:600 14px Oxanium;text-align:right}
+.gauge{display:block;width:96px;height:36px}
+.legend{font-size:12px;color:var(--mist);margin:8px 0 0}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.list button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:7px 8px}
+.list button:hover,.list button:focus-visible{background:var(--floor)}
+.list b{font-weight:600}
+.list small{display:block;color:var(--mist);font-size:12.5px}
+.flagdot{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--brick);margin-right:6px;vertical-align:1px}
+/* plan svg */
+.p-floor{fill:var(--floor)}
+.p-wall{fill:none;stroke:var(--line);stroke-width:6}
+.p-zone{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:10 6}
+.p-txt{fill:var(--ink);font-family:Oxanium;font-weight:600}
+.p-mist{fill:var(--mist);font-family:"IBM Plex Sans"}
+.p-dock{fill:var(--amber)}
+.p-shelf{fill:var(--violet)}
+.p-stage{fill:var(--amber);fill-opacity:.12;stroke:var(--amber);stroke-opacity:.45;stroke-width:2}
+.p-stagetxt{fill:var(--amberT);font:600 11px "IBM Plex Sans"}
+.p-rack{fill:var(--steel2)}
+.p-rackname{fill:var(--rackInk);font:700 18px Oxanium}
+.p-letter{fill:var(--amberT);font:700 15px Oxanium}
+.p-badge{fill:var(--panel);stroke:var(--steel2);stroke-width:2}
+.p-badgetxt{fill:var(--ink);font:700 12px Oxanium}
+.lane{pointer-events:none;fill:var(--amber);fill-opacity:0;transition:fill-opacity .2s}
+.lane.on{fill-opacity:.16}
+.face{cursor:pointer;outline:none}
+.face rect{fill:var(--amber);fill-opacity:0;stroke:var(--amber);stroke-width:0;transition:fill-opacity .15s}
+.face:hover rect,.face:focus-visible rect{fill-opacity:.35;stroke-width:3}
+.face .hint{opacity:0;transition:opacity .15s;pointer-events:none}
+.face:hover .hint,.face:focus-visible .hint{opacity:1}
+.hint rect{fill:var(--panel)!important;fill-opacity:1!important;stroke:var(--amber)!important;stroke-width:1.5!important}
+.hint text{fill:var(--ink);font:600 12px "IBM Plex Sans"}
+.p-walkpt{fill:var(--amber)}
+/* aisle view */
+.avtop{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.avtop .ttl{flex:1;min-width:200px}
+.avtop h2{font-size:22px;line-height:1.2}
+.avtop p{margin:2px 0 0;font-size:13px;color:var(--mist)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.walks{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto;padding-bottom:2px}
+.walks button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 14px;font:600 14px Oxanium;white-space:nowrap;min-height:36px}
+.walks button[aria-selected=true]{background:var(--amber);border-color:var(--amber);color:#1a1206}
+.avgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.elevcard{padding:10px 10px 12px;overflow:hidden}
+.elevwrap{display:grid;grid-template-columns:auto minmax(0,1fr);background:var(--elev);border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.lvlcol{display:block;border-right:1px solid var(--line);background:var(--panel)}
+.scroller{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;outline:none}
+.scroller svg{display:block}
+.scroller.placing svg{cursor:crosshair}
+.e-bg{fill:var(--elev)}
+.e-floor{fill:var(--floor)}
+.e-beam{fill:var(--steel)}
+.e-post{fill:var(--steel2)}
+.e-limit{stroke:var(--mist);stroke-width:1.5;stroke-dasharray:6 5;fill:none}
+.e-end{fill:var(--mist);font:500 12px "IBM Plex Sans"}
+.e-wallbar{fill:var(--line)}
+.e-lvl{fill:var(--ink);font:700 14px Oxanium}
+.e-lvlsub{fill:var(--mist);font:500 11px "IBM Plex Sans"}
+.e-fix{fill:#ffd28a}
+.e-glow{pointer-events:none}
+[data-theme=day] .e-glow{display:none}
+[data-theme=day] .e-fix{fill:#ffffff;stroke:var(--line)}
+.it{cursor:pointer;outline:none}
+.it:focus-visible .selbox{stroke:var(--amber);stroke-width:3;stroke-dasharray:none;opacity:1}
+.selbox{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:5 4;opacity:0}
+.it.sel .selbox{opacity:1}
+.foundbox{fill:none;stroke:var(--amber);stroke-width:4;opacity:0}
+.it.found .foundbox{opacity:1;filter:url(#glow)}
+.strip{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:12px;color:var(--mist);margin:0 0 8px}
+.mini{position:relative;height:30px;border-radius:6px;background:var(--floor);border:1px solid var(--line);cursor:pointer;touch-action:none;overflow:hidden}
+.mini svg{position:absolute;inset:0;width:100%;height:100%}
+.mini .win{position:absolute;top:0;bottom:0;border:2px solid var(--amber);border-radius:5px;background:rgba(255,181,71,.12);pointer-events:none}
+.m-it{fill:var(--steel)}
+.m-bad{fill:var(--brick)}
+.msg{min-height:22px;font-size:13px;margin:8px 2px 0;color:var(--mist)}
+.msg.bad{color:var(--brickT)}
+.msg.ok{color:var(--amberT)}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0;font-size:14px}
+.dl dt{color:var(--mist)}
+.dl dd{margin:0}
+.warnbox{border:1px solid var(--brick);border-radius:8px;padding:8px 10px;color:var(--brickT);font-size:13.5px;margin:8px 0}
+.form{display:grid;gap:10px}
+.form label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
+.form input,.form select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lvrow{display:grid;grid-template-columns:1fr 84px 38px;gap:6px;align-items:end}
+.lvrow button{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);box-shadow:var(--lift);border-radius:10px;padding:10px 16px;z-index:30;max-width:calc(100vw - 32px)}
+.toast[hidden]{display:none}
+/* lower sections */
+section.sec{margin-top:34px}
+section.sec>h2{font-size:22px;margin-bottom:4px}
+section.sec>p{margin:0 0 14px;color:var(--mist);max-width:70ch}
+.sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.obj{background:var(--elev);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:6px;justify-items:center}
+.obj svg{display:block;width:100%;height:auto;max-width:200px}
+.obj b{font-family:Oxanium;font-weight:600;text-align:center}
+.obj small{color:var(--mist);text-align:center}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Oxanium;font-weight:600;color:var(--mist)}
+.tblwrap{overflow-x:auto}
+.check{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;align-items:center}
+.check svg{width:100%;height:auto;background:var(--elev);border-radius:10px;border:1px solid var(--line)}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.sw div{border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:12px}
+.sw i{display:block;height:38px}
+.sw span{display:block;padding:5px 8px}
+.sw small{color:var(--mist)}
+.typ p{margin:4px 0}
+@media (max-width:1060px){.ov{grid-template-columns:1fr}.ovl{display:contents}.plancard{order:1}.ovr{order:2}.two{order:3}.avgrid{grid-template-columns:1fr}}
+@media (max-width:700px){
+ .top{flex-wrap:wrap;padding:10px 14px;gap:8px}
+ .srch{order:3;flex-basis:100%;max-width:none}
+ .wrap{padding:14px 12px 32px}
+ .two{grid-template-columns:1fr}
+ .tiles{gap:8px}.tile b{font-size:22px}
+ .row{grid-template-columns:40px 1fr 80px 40px;gap:8px}.gauge{width:80px}
+ .avtop h2{font-size:19px}
+ .acts .btn{flex:1 1 auto;justify-content:center}
+ .check{grid-template-columns:1fr}
+}
+@media (max-height:500px) and (orientation:landscape){.top{position:static}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false" id="defs"></svg>
+<header class="top">
+ <div class="brand"><b>Warehouse map</b><span>GK Logistics · prototype with sample data</span></div>
+ <div class="srch" role="search">
+  <input id="q" type="search" autocomplete="off" placeholder="Find a job, PO or type" aria-label="Find a job, PO or item type" aria-controls="res">
+  <ul class="res" id="res" hidden></ul>
+ </div>
+ <button class="btn" id="theme" type="button" aria-label="Lights: follow device">Lights: auto</button>
+</header>
+
+<div class="wrap">
+ <p class="note">Prototype. Every job, count and time below is made-up sample data. Racks 4 and 5 are drawn the same size as the others for this demo only.</p>
+ <div class="stage" id="stage">
+  <div class="view ov" id="ov">
+   <div class="ovl">
+    <div class="card plancard">
+     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle.</p></div>
+     <div id="planwrap"></div>
+    </div>
+    <div class="two">
+     <div class="card"><h3>Recently moved</h3><ul class="list" id="recent"></ul></div>
+     <div class="card"><h3>Needs attention</h3><ul class="list" id="attn"></ul></div>
+    </div>
+   </div>
+   <div class="ovr" id="ovside">
+    <div class="tiles" id="tiles"></div>
+    <div class="card"><h3>Rack fill by aisle</h3><div class="rows" id="fill"></div><p class="legend">Each gauge shows the top, middle and bottom level, in that order. Amber means a level is more than 85% full.</p></div>
+   </div>
+  </div>
+  <div class="view" id="av" hidden>
+   <div class="avtop">
+    <button class="btn" id="back" type="button">‹ Overview</button>
+    <div class="ttl"><h2 id="avTitle"></h2><p id="avSub"></p></div>
+    <div class="acts">
+     <button class="btn" id="turn" type="button"></button>
+     <button class="btn" id="addHere" type="button">Add item here</button>
+     <button class="btn" id="editRack" type="button">Edit rack</button>
+    </div>
+   </div>
+   <div class="walks" id="walks" role="tablist" aria-label="Walkways"></div>
+   <div class="avgrid" id="avbody">
+    <div class="card elevcard">
+     <div class="strip"><span id="endL"></span><div class="mini" id="mini" aria-hidden="true"><svg id="miniSvg" preserveAspectRatio="none"></svg><div class="win" id="win"></div></div><span id="endR"></span></div>
+     <div class="elevwrap"><svg class="lvlcol" id="lvlcol" aria-hidden="true"></svg><div class="scroller" id="scroller" tabindex="0" aria-label="Rack side view. Scroll sideways to walk along the rack."></div></div>
+     <p class="msg" id="msg" aria-live="polite"></p>
+    </div>
+    <aside class="card" id="side" aria-live="polite"></aside>
+   </div>
+  </div>
+  <button class="skip" id="skip" type="button" hidden aria-label="Skip animation"><span>Tap to skip</span></button>
+ </div>
+
+ <section class="sec" id="looks">
+  <h2>Item looks</h2>
+  <p>Pallets, oversize pallets and crates each have their own look, and their size (Small, Medium or Large) comes from their dimensions. Boxes, un-palletized items and stock items keep one look. All drawn to the same scale, seen from the walkway.</p>
+  <div class="sheet" id="sheet"></div>
+  <h3 style="margin:18px 0 8px;font-size:16px">States</h3>
+  <div class="sheet" id="states"></div>
+ </section>
+
+ <section class="sec" id="rules">
+  <h2>Size check</h2>
+  <p>Type any dimensions in inches to see which size it is, how it looks and which levels it fits on.</p>
+  <div class="card check">
+   <div class="form">
+    <label>Type<select id="ckType"></select></label>
+    <div class="g3"><label>Length (in)<input id="ckL" type="number" min="1" max="200" value="40" inputmode="numeric"></label><label>Width (in)<input id="ckW" type="number" min="1" max="200" value="48" inputmode="numeric"></label><label>Height (in)<input id="ckH" type="number" min="1" max="200" value="48" inputmode="numeric"></label></div>
+    <div id="ckOut" aria-live="polite"></div>
+   </div>
+   <svg id="ckSvg" viewBox="0 0 220 220" role="img" aria-label="Preview of the item"></svg>
+  </div>
+  <div class="cols" style="margin-top:16px">
+   <div class="card"><h3>Sizes</h3><div class="tblwrap"><table><thead><tr><th>Size</th><th>Rule (inches)</th></tr></thead><tbody>
+    <tr><td>Small</td><td>Every side 25 or less</td></tr>
+    <tr><td>Medium</td><td>Between Small and Large, up to 40 × 48 × 50</td></tr>
+    <tr><td>Large</td><td>Beyond 40 × 48 × 50, up to 50 × 50 × 85</td></tr>
+    <tr><td>Bigger than Large</td><td>Over 50 × 50 × 85. Shown with a warning so someone checks it.</td></tr>
+   </tbody></table></div></div>
+   <div class="card"><h3>Rack levels (every rack starts like this)</h3><div class="tblwrap"><table><thead><tr><th>Level</th><th>Fits items up to</th></tr></thead><tbody>
+    <tr><td>Top</td><td>75 in tall</td></tr><tr><td>Middle</td><td>60 in tall</td></tr><tr><td>Bottom</td><td>90 in tall</td></tr>
+   </tbody></table></div><p class="legend">Rack length starts at 1,200 in, about 30 pallets (40 in side along the rack) per level. Rack 1 is longer, 1,440 in. Change any of this with Edit rack.</p></div>
+  </div>
+ </section>
+
+ <section class="sec" id="system">
+  <h2>Design system</h2>
+  <p>Night shift: the warehouse after hours, steel racks under amber work lamps. The lights-on version is the same building in daytime. It follows your device setting; the Lights button lets you preview either one.</p>
+  <div class="cols">
+   <div class="card"><h3>Palette</h3><div class="sw" id="swatches"></div></div>
+   <div class="card typ"><h3>Type and motion</h3>
+    <p><span class="disp" style="font-size:20px">Oxanium</span> for headings, rack names and aisle letters.</p>
+    <p>IBM Plex Sans for everything you read: details, lists, buttons.</p>
+    <p style="color:var(--mist)">Depth: flat floor and racks, one soft shadow under cards. Amber is kept for what you can act on and for found items; brick red only for problems.</p>
+    <p style="color:var(--mist)">Motion: walking into an aisle zooms into the walkway, tilts down to eye level and turns to the rack, about 1.4 seconds. Tap to skip. Switching walkways slides; turning around swings. With reduced motion on, these become a short fade.</p>
+   </div>
+  </div>
+ </section>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+/* ============ data ============ */
+const LAYOUT=[{"id":"WALL","kind":"building","name":"Warehouse walls","x":78,"y":52,"w":950,"h":576},{"id":"OFF","kind":"area","name":"Office space","x":82,"y":455,"w":345,"h":168,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.5},{"id":"TRK","kind":"area","name":"Truck pickup","x":718,"y":452,"w":310,"h":175,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.9},{"id":"t1","kind":"area","name":"JK","x":430,"y":55,"w":286,"h":263,"fill":true,"color":"#3d49cc","lx":0.689,"ly":0.5},{"id":"t3","kind":"area","name":"24hrOffice","x":430,"y":55,"w":107,"h":131,"fill":true,"color":"#00a2e8","lx":0.5,"ly":0.5},{"id":"t2a","kind":"area","name":"HumRo","x":430,"y":186,"w":107,"h":132,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"t2b","kind":"area","name":"HumRo","x":427,"y":451,"w":239,"h":172,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"D1","kind":"dock","name":"Loading zone","x":768,"y":447,"w":62,"h":7},{"id":"D2","kind":"dock","name":"Loading zone","x":860,"y":444,"w":62,"h":7},{"id":"D3","kind":"dock","name":"Loading zone","x":950,"y":445,"w":60,"h":7},{"id":"D4","kind":"dock","name":"Loading zone","x":1024,"y":70,"w":6,"h":42},{"id":"L1","kind":"label","name":"Loading zones","x":852,"y":466,"w":120,"h":20},{"id":"L2","kind":"label","name":"Loading zone","x":1034,"y":50,"w":16,"h":84},{"id":"R1","kind":"rack","name":"Rack 1","x":82,"y":57,"w":48,"h":310,"sides":{"e":"Aisle A"}},{"id":"R2","kind":"rack","name":"Rack 2","x":214,"y":57,"w":46,"h":260,"sides":{"w":"Aisle B","e":"Aisle C"}},{"id":"R3","kind":"rack","name":"Rack 3","x":340,"y":58,"w":46,"h":258,"sides":{"w":"Aisle D","e":"Aisle E"}},{"id":"R4","kind":"rack","name":"Rack 4","x":803,"y":135,"w":48,"h":182,"sides":{"w":"Aisle F","e":"Aisle G"}},{"id":"R5","kind":"rack","name":"Rack 5","x":966,"y":132,"w":58,"h":184,"sides":{"w":"Aisle H"}},{"id":"S1","kind":"shelf","name":"Shelf 1","x":153,"y":437,"w":68,"h":14},{"id":"S2","kind":"shelf","name":"Shelf 2","x":215,"y":334,"w":42,"h":12},{"id":"S3","kind":"shelf","name":"Shelf 3","x":340,"y":334,"w":45,"h":12},{"id":"S5","kind":"shelf","name":"Shelf 5","x":311,"y":432,"w":68,"h":14},{"id":"TS","kind":"shelf","name":"Shelf 4","x":697,"y":453,"w":16,"h":170,"ls":"e"},{"id":"SZ1","kind":"stage","name":"Stage zone 1","x":430,"y":318,"w":212,"h":28},{"id":"SZ2","kind":"stage","name":"Stage zone 2","x":666,"y":451,"w":31,"h":172}];
+const $=(q,el=document)=>el.querySelector(q);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RM=matchMedia("(prefers-reduced-motion: reduce)"),PHONE=matchMedia("(max-width: 700px)");
+const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
+
+const ITEMS_L=LAYOUT.map(o=>({...o})),BY=Object.fromEntries(ITEMS_L.map(o=>[o.id,o]));
+// Demo only: Racks 4 and 5 drawn the same width and length as the other racks.
+Object.assign(BY.R4,{y:57,w:46,h:260});
+Object.assign(BY.R5,{x:972,y:57,w:46,h:260});
+
+const BEAM=6;
+const RACKS={};
+["R1","R2","R3","R4","R5"].forEach(id=>RACKS[id]={id,name:BY[id].name,len:id==="R1"?1440:1200,
+ levels:[{id:"bottom",name:"Bottom",clear:90},{id:"middle",name:"Middle",clear:60},{id:"top",name:"Top",clear:75}]});
+const FACES={R1e:["R1","e","A","AB"],R2w:["R2","w","B","AB"],R2e:["R2","e","C","CD"],R3w:["R3","w","D","CD"],R3e:["R3","e","E","E"],R4w:["R4","w","F","F"],R4e:["R4","e","G","GH"],R5w:["R5","w","H","GH"]};
+Object.keys(FACES).forEach(k=>{const [rack,side,letter,walk]=FACES[k];FACES[k]={id:k,rack,side,letter,walk}});
+const WALKS=[{id:"AB",faces:["R1e","R2w"]},{id:"CD",faces:["R2e","R3w"]},{id:"E",faces:["R3e"]},{id:"F",faces:["R4w"]},{id:"GH",faces:["R4e","R5w"]}];
+WALKS.forEach(w=>{w.name=w.faces.map(f=>FACES[f].letter).join(" · ");
+ const r=w.faces.map(f=>BY[FACES[f].rack]),f0=FACES[w.faces[0]];
+ if(w.faces.length===2)w.x=(r[0].x+r[0].w+r[1].x)/2;
+ else w.x=f0.side==="e"?r[0].x+r[0].w+22:r[0].x-22;
+ w.y=r.reduce((a,b)=>a+b.y+b.h/2,0)/r.length;});
+const walkOf=f=>WALKS.find(w=>w.id===FACES[f].walk);
+const faceName=f=>`Aisle ${FACES[f].letter}`;
+
+const TYPES={pallet:{name:"Pallet",sized:1},oversize:{name:"Oversize pallet",sized:1},crate:{name:"Crate",sized:1},box:{name:"Box"},unpal:{name:"Un-palletized"},stock:{name:"Stock items"}};
+const SIZEN={S:"Small",M:"Medium",L:"Large",XL:"Bigger than Large"};
+function sizeOf(d){const a=Math.min(d.l,d.w),b=Math.max(d.l,d.w),h=d.h;
+ if(b>50||h>85)return"XL";if(b<=25&&h<=25)return"S";if(a>40||b>48||h>50)return"L";return"M"}
+const along=it=>Math.min(it.l,it.w);
+const levelOf=it=>RACKS[it.rack].levels.find(l=>l.id===it.level);
+function whereWords(it){const r=RACKS[it.rack],c=(it.at+along(it)/2)/r.len;return c<1/3?"near the back wall":c<2/3?"middle of the rack":"near the front"}
+function typeName(it){const t=TYPES[it.type];return t.sized?`${t.name} · ${SIZEN[sizeOf(it)]}`:t.name}
+function problems(it){const p=[],lv=levelOf(it),r=RACKS[it.rack];
+ if(!lv)p.push("Its level was removed");else if(it.h>lv.clear)p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
+ if(it.at+along(it)>r.len)p.push("Runs past the end of the rack");
+ if(TYPES[it.type].sized&&sizeOf(it)==="XL")p.push("Bigger than Large. Check whether it should be an oversize pallet");
+ return p}
+const needsAttn=it=>it.flag||problems(it).length>0;
+
+// Sample stock, generated the same way every time.
+let seed=20261204;const rnd=()=>(seed=(seed*48271)%2147483647)/2147483647;
+const pick=a=>a[Math.floor(rnd()*a.length)],between=(a,b)=>Math.round(a+rnd()*(b-a));
+const PEOPLE=["Sam","Ana","Lee","Jo","Max"];
+let ITEMS=[],nextJob=4100;
+function makeItem(lvl){
+ const r=rnd(),bottom=lvl.id==="bottom",cap=lvl.clear-4;
+ let type=r<.56?"pallet":r<.7?"crate":r<.78?(bottom?"oversize":"pallet"):r<.86?"box":r<.93?"unpal":"stock";
+ let l,w,h;const sz=rnd();
+ if(type==="pallet"){if(sz<.15){l=24;w=24;h=between(16,24)}else if(sz<.8||!bottom){l=40;w=48;h=between(30,Math.min(50,cap))}else{l=48;w=50;h=between(56,Math.min(80,cap))}}
+ else if(type==="oversize"){if(sz<.5){l=40;w=48;h=between(40,50)}else{l=50;w=50;h=between(60,84)}}
+ else if(type==="crate"){if(sz<.25){l=22;w=20;h=between(14,22)}else if(sz<.8||!bottom){l=36;w=44;h=between(28,Math.min(46,cap))}else{l=48;w=50;h=between(54,Math.min(70,cap))}}
+ else if(type==="box"){l=between(14,24);w=between(12,20);h=between(10,20)}
+ else if(type==="unpal"){l=between(28,44);w=between(26,40);h=between(20,Math.min(40,cap))}
+ else{l=between(30,46);w=between(20,24);h=between(12,30)}
+ return{type,l,w,h}}
+Object.values(FACES).forEach(f=>{const rack=RACKS[f.rack];
+ rack.levels.forEach(lvl=>{const target=.45+rnd()*.45,row=[];let used=0;
+  // Pick the items first, then spread the free space between them so the whole rack is in use.
+  for(;;){const d=makeItem(lvl),wd=along(d);if(used+wd+row.length*2>target*rack.len)break;row.push(d);used+=wd}
+  const wts=row.map(()=>rnd()<.15?6:rnd()+.2).concat([rnd()+.2]),tw=wts.reduce((a,b)=>a+b,0),free=rack.len-used-2*row.length;let x=0;
+  row.forEach((d,k)=>{x+=2+Math.floor(free*wts[k]/tw);
+   ITEMS.push({id:"i"+ITEMS.length,job:"Job "+(nextJob++),po:"PO-"+between(10000,99999),...d,rack:f.rack,side:f.side,level:lvl.id,at:x,flag:false,by:pick(PEOPLE),t:Date.now()-between(1,72*60)*60000,note:""});
+   x+=along(d)})})});
+// Hand-made examples so every state shows up.
+(function(){const onF=(rk,sd,lv)=>ITEMS.filter(i=>i.rack===rk&&i.side===sd&&i.level===lv);
+ const a=onF("R2","w","middle").find(i=>i.type==="pallet");if(a){Object.assign(a,{l:48,w:48,h:72,note:"Taller than the middle level allows"})}
+ const b=onF("R3","w","bottom").find(i=>i.type==="pallet");if(b){Object.assign(b,{type:"crate",l:52,w:50,h:88})}
+ [["R1","e","bottom",3],["R4","e","top",2],["R5","w","middle",4]].forEach(([rk,sd,lv,n])=>{const c=onF(rk,sd,lv)[n];if(c){c.flag=true;c.note="Damaged wrap, check before shipping"}});
+ // Fix any overlap caused by the resized examples.
+ Object.values(FACES).forEach(f=>RACKS[f.rack].levels.forEach(l=>{let end=0;onF(f.rack,f.side,l.id).sort((p,q)=>p.at-q.at).forEach(i=>{if(i.at<end)i.at=end+2;end=i.at+along(i)})}));
+ ITEMS=ITEMS.filter(i=>i.at+along(i)<=RACKS[i.rack].len);
+})();
+const onFace=(f,lv)=>ITEMS.filter(i=>i.rack===FACES[f].rack&&i.side===FACES[f].side&&(!lv||i.level===lv));
+const fillOf=(f,lv)=>Math.min(1,onFace(f,lv).reduce((a,i)=>a+along(i),0)/RACKS[FACES[f].rack].len);
+const faceOfItem=it=>Object.values(FACES).find(f=>f.rack===it.rack&&f.side===it.side).id;
+function when(t){const d=new Date(t),now=new Date(),day=d.toDateString()===now.toDateString()?"today":(new Date(now-864e5)).toDateString()===d.toDateString()?"yesterday":d.toLocaleDateString([], {weekday:"short"});
+ return `${day} ${d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}`}
+
+/* ============ drawing: items ============ */
+const C={card:"#a07b4c",cardD:"#5c4529",pine:"#c29a63",steel:"#8794b3",line:"#2f3a55",tote:"#5a4a8a",plate:"#e9edf5",ink:"#1a1206"};
+const R=(x,y,w,h,f,extra="")=>`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(0,w).toFixed(1)}" height="${Math.max(0,h).toFixed(1)}" fill="${f}"${extra}/>`;
+const LN=(x1,y1,x2,y2,c,w,extra="")=>`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="${w}"${extra}/>`;
+const ST=` stroke="${C.cardD}" stroke-width="1"`;
+function palletBase(x,y,w,bh){const t=bh*.28,bw=Math.max(2,w*.14);
+ return R(x,y,w,t,C.pine,ST)+[x,x+w/2-bw/2,x+w-bw].map(bx=>R(bx,y+t,bw,bh-2*t,C.cardD)).join("")+R(x,y+bh-t,w,t,C.pine,ST)}
+function pallet(x,y,w,h,s,k){const bh=Math.min(h*.35,Math.max(4,5.5*s)),ly=y,lh=h-bh,lx=x+w*.02,lw=w*.96;let g=palletBase(x,y+lh,w,bh);
+ const cols=Math.max(1,Math.round(lw/(22*s))),rows=Math.max(1,Math.round(lh/(20*s))),cw=lw/cols,ch=lh/rows;
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)g+=R(lx+c*cw,ly+r*ch,cw,ch,C.card,ST);
+ if(k==="S")g+=R(lx+lw/2-lw*.08,ly,lw*.16,lh*.3,"#c9a36a");
+ if(k==="M"||k==="L")g+=R(lx,ly,lw,lh,"#ffffff",` fill-opacity=".1"`)+LN(lx+lw*.1,ly+lh*.9,lx+lw*.55,ly+lh*.1,"#ffffff",Math.max(1,2*s),` stroke-opacity=".22"`);
+ if(k==="L")[.25,.75].forEach(f=>g+=R(lx+lw*f-Math.max(1,1.2*s),ly,Math.max(2,2.4*s),lh,C.line));
+ return g}
+function oversize(x,y,w,h,s,k){const bh=Math.min(h*.3,Math.max(4,5.5*s)),bw=w*.7,lh=h-bh;let g=palletBase(x+(w-bw)/2,y+lh,bw,bh);
+ const wrap=` stroke="${C.line}" stroke-width="1"`;
+ if(k==="S")g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${lh.toFixed(1)}" rx="${(lh*.22).toFixed(1)}" fill="${C.steel}"${wrap}/>`;
+ else{g+=R(x,y+lh*.42,w,lh*.58,C.steel,wrap);const uw=k==="L"?w*.74:w*.66,ux=k==="L"?x+w*.06:x+(w-uw)/2;g+=R(ux,y,uw,lh*.42,C.steel,wrap);
+  if(k==="L")[.3,.7].forEach(f=>g+=R(x+w*f-Math.max(1,1.2*s),y,Math.max(2,2.4*s),lh,C.line));}
+ for(let yy=y+10*s;yy<y+lh-3;yy+=10*s)g+=LN(x+2,yy,x+w-2,yy,"#ffffff",1,` stroke-opacity=".25"`);
+ const ay=y+lh-Math.max(4,4*s),a=Math.max(3,3*s);
+ g+=`<path d="M${(x+(w-bw)/2-2).toFixed(1)} ${ay.toFixed(1)}l-${a} ${a/2}l${a} ${a/2}zM${(x+(w+bw)/2+2).toFixed(1)} ${ay.toFixed(1)}l${a} ${a/2}l-${a} ${a/2}z" fill="${C.plate}" fill-opacity=".8"/>`;
+ return g}
+function crate(x,y,w,h,s,k){const sk=Math.max(3,4*s),bh=h-sk,b=Math.max(2,3*s);let g=R(x+w*.08,y+bh,w*.18,sk,C.cardD)+R(x+w*.74,y+bh,w*.18,sk,C.cardD);
+ g+=R(x,y,w,bh,C.pine);for(let yy=y+7*s;yy<y+bh-2;yy+=7*s)g+=LN(x,yy,x+w,yy,C.cardD,1,` stroke-opacity=".45"`);
+ if(k!=="S")g+=LN(x+b,y+bh-b,x+w-b,y+b,C.cardD,b*.9);
+ if(k==="L")g+=LN(x+b,y+b,x+w-b,y+bh-b,C.cardD,b*.9);
+ g+=`<rect x="${(x+b/2).toFixed(1)}" y="${(y+b/2).toFixed(1)}" width="${(w-b).toFixed(1)}" height="${(bh-b).toFixed(1)}" fill="none" stroke="${C.cardD}" stroke-width="${b.toFixed(1)}"/>`;
+ return g}
+function box(x,y,w,h,s){return R(x,y,w,h,C.card,ST)+R(x+w/2-w*.09,y,w*.18,h*.35,"#c9a36a")+LN(x,y+Math.max(2,h*.08),x+w,y+Math.max(2,h*.08),C.cardD,1,` stroke-opacity=".6"`)}
+function unpal(x,y,w,h,s){let g=R(x,y+h*.5,w*.58,h*.5,C.card,ST)+R(x+w*.5,y+h*.38,w*.5,h*.62,C.pine,ST);
+ g+=`<rect x="${(x+w*.14).toFixed(1)}" y="${y.toFixed(1)}" width="${(w*.56).toFixed(1)}" height="${(h*.52).toFixed(1)}" rx="${(Math.min(w,h)*.18).toFixed(1)}" fill="${C.steel}" stroke="${C.line}" stroke-width="1"/>`;
+ return g}
+function stock(x,y,w,h,s){const cols=Math.max(1,Math.round(w/(16*s))),rows=Math.max(1,Math.round(h/(12*s))),cw=w/cols,ch=h/rows;let g="";
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const tx=x+c*cw+.5,ty=y+r*ch+.5;g+=R(tx,ty,cw-1,ch-1,C.tote)+R(tx,ty,cw-1,Math.max(1.5,ch*.18),"#8b7cc0")+(cw>10&&ch>8?R(tx+cw*.3,ty+ch*.45,cw*.4,Math.max(2,ch*.2),C.plate,` fill-opacity=".85"`):"")}
+ return g}
+const DRAW={pallet,oversize,crate,box,unpal,stock};
+// One item seen from the walkway. x = left edge, yb = the level floor, s = pixels per inch.
+function drawItem(it,x,yb,s,o={}){
+ const w=Math.max(4,along(it)*s),h=Math.max(4,it.h*s),y=yb-h,sz=sizeOf(it),k=sz==="XL"?"L":sz,probs=o.probs||[];
+ let g=DRAW[it.type](x,y,w,h,s,k);
+ if(o.limitY!=null&&y<o.limitY)g+=R(x,y,w,o.limitY-y,"url(#hatch)");
+ if(o.label!==false&&w>=30&&h>=36){const pw=Math.min(w-6,40),cy=Math.max(y+24,y+Math.min(h*.45,h-12));g+=`<rect x="${(x+w/2-pw/2).toFixed(1)}" y="${(cy-7).toFixed(1)}" width="${pw.toFixed(1)}" height="14" rx="3" fill="${C.plate}"/><text x="${(x+w/2).toFixed(1)}" y="${(cy+4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${pw<32?9:11}" fill="${C.ink}">${esc(it.job.replace("Job ",""))}</text>`}
+ if(TYPES[it.type].sized&&w>=16&&h>=16){const t=sz==="XL"?"L+":sz,cw=t.length>1?17:12;g+=`<rect x="${(x+2).toFixed(1)}" y="${(y+2).toFixed(1)}" width="${cw}" height="12" rx="2" fill="${sz==="XL"?"#d0573f":C.line}"/><text x="${(x+2+cw/2).toFixed(1)}" y="${(y+11.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="9.5" fill="#e9edf5">${t}</text>`}
+ if(probs.length)g+=`<rect x="${(x-2).toFixed(1)}" y="${(y-2).toFixed(1)}" width="${(w+4).toFixed(1)}" height="${(h+4).toFixed(1)}" fill="none" stroke="#d0573f" stroke-width="2.5" stroke-dasharray="6 3"/><circle cx="${(x+w-6).toFixed(1)}" cy="${(y+h-8).toFixed(1)}" r="7" fill="#d0573f"/><text x="${(x+w-6).toFixed(1)}" y="${(y+h-4.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="11" fill="#fff">!</text>`;
+ if(it.flag){const px=x+w-3,py=y;g+=LN(px,py,px,py-16,"#e9edf5",1.5,` class="flagpole"`)+`<path d="M${px.toFixed(1)} ${(py-16).toFixed(1)}l-12 4l12 4z" fill="#d0573f"/>`}
+ g+=`<rect class="foundbox" x="${(x-5).toFixed(1)}" y="${(y-5).toFixed(1)}" width="${(w+10).toFixed(1)}" height="${(h+10).toFixed(1)}" rx="4"/><rect class="selbox" x="${(x-4).toFixed(1)}" y="${(y-4).toFixed(1)}" width="${(w+8).toFixed(1)}" height="${(h+8).toFixed(1)}" rx="3"/>`;
+ if(o.bare)return g;
+ const lab=`${it.job}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag?", needs attention":""}${probs.length?", problem: "+probs.join("; "):""}`;
+ return `<g class="it${o.cls?" "+o.cls:""}" data-id="${it.id}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`}
+const DEFS=`<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
+
+$("#defs").innerHTML=DEFS;
+/* ============ drawing: floor plan ============ */
+const T=(x,y,t,cls,extra="")=>`<text x="${x}" y="${y}" text-anchor="middle" class="${cls}"${extra}>${esc(t)}</text>`;
+function planSvg(){const K=k=>ITEMS_L.filter(o=>o.kind===k),W=K("building")[0];
+ let s=`<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan. Racks 1 to 5 with aisles A to H.">`;
+ s+=`<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
+ K("area").forEach(a=>{s+=a.fill?`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${a.color}" fill-opacity=".28" stroke="${a.color}" stroke-opacity=".6" stroke-width="2"/>`:`<rect class="p-zone" x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}"/>`});
+ K("area").forEach(a=>s+=T(a.x+a.lx*a.w,a.y+(a.fill?a.ly:Math.min(.72,a.ly))*a.h,a.name,a.fill?"p-txt":"p-mist",` font-size="${a.fill?Math.min(20,a.w/5.5):17}"`));
+ K("dock").forEach(d=>s+=`<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`);
+ K("label").forEach(l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;s+=T(cx,cy+4,l.name,"p-mist",` font-size="11"${v?` transform="rotate(90 ${cx} ${cy})"`:""}`)});
+ K("shelf").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect class="p-shelf" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`+T(cx,v?cy:p.y-5,p.name,"p-mist",` font-size="11"${v?` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w/2-6})"`:""}`)});
+ K("stage").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`+T(cx,cy+4,p.name,"p-stagetxt",v?` transform="rotate(-90 ${cx} ${cy})"`:"")});
+ WALKS.forEach(w=>{const r=w.faces.map(f=>BY[FACES[f].rack]),y0=Math.min(...r.map(q=>q.y)),y1=Math.max(...r.map(q=>q.y+q.h));s+=`<rect class="lane" data-walk="${w.id}" x="${w.x-18}" y="${y0}" width="36" height="${y1-y0}" rx="6"/>`});
+ Object.keys(RACKS).forEach(id=>{const r=BY[id],n=ITEMS.filter(i=>i.rack===id).length;
+  s+=`<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
+  s+=T(r.x+r.w/2,r.y+r.h/2+6,id.slice(1),"p-rackname");
+  s+=`<circle class="p-badge" cx="${r.x+r.w/2}" cy="${r.y+24}" r="15"/>`+T(r.x+r.w/2,r.y+28.5,n,"p-badgetxt");});
+ Object.values(FACES).forEach(f=>{const r=BY[f.rack],x=f.side==="w"?r.x:r.x+r.w/2,lx=f.side==="w"?r.x-12:r.x+r.w+12;
+  s+=T(lx,r.y+r.h-8,f.letter,"p-letter");
+  const hw=150,hx=Math.min(Math.max(x+r.w/4-hw/2,W.x+4),W.x+W.w-hw-4);
+  s+=`<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w/2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y+r.h+24}" width="${hw}" height="24" rx="5"/><text x="${hx+hw/2}" y="${r.y+r.h+40}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`});
+ s+=`<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
+ return s+`</svg>`}
+
+function gaugeSvg(f){const lv=RACKS[FACES[f].rack].levels,n=lv.length,bh=Math.min(9,(34-(n-1)*3)/n);let s=`<svg class="gauge" viewBox="0 0 96 36" aria-hidden="true">`;
+ lv.slice().reverse().forEach((l,i)=>{const p=fillOf(f,l.id),y=i*(bh+3)+(36-(n*bh+(n-1)*3))/2;s+=`<rect x="0" y="${y}" width="96" height="${bh}" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="${y}" width="${(96*p).toFixed(1)}" height="${bh}" rx="2" fill="${p>.85?"var(--amber)":"var(--steel)"}"/>`});
+ return s+`</svg>`}
+
+/* ============ overview ============ */
+function renderOverview(){
+ $("#planwrap").innerHTML=planSvg();
+ const all=ITEMS.length,cap=Object.values(FACES).reduce((a,f)=>a+RACKS[f.rack].len*RACKS[f.rack].levels.length,0),used=ITEMS.reduce((a,i)=>a+along(i),0),bad=ITEMS.filter(needsAttn);
+ $("#tiles").innerHTML=`<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round(used/cap*100)}%</b><span>rack space used</span></div><div class="tile${bad.length?" warn":""}"><b>${bad.length}</b><span>need attention</span></div>`;
+ $("#fill").innerHTML=Object.values(FACES).map(f=>{const all=onFace(f.id),p=all.reduce((a,i)=>a+along(i),0)/(RACKS[f.rack].len*RACKS[f.rack].levels.length);
+  return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p*100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length,"item","items")}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p*100)}%</span></button>`}).join("");
+ $("#recent").innerHTML=ITEMS.slice().sort((a,b)=>b.t-a.t).slice(0,6).map(i=>itemLi(i,false)).join("");
+ $("#attn").innerHTML=bad.length?bad.slice(0,8).map(i=>itemLi(i,true)).join(""):`<li class="legend">Nothing needs attention.</li>`;
+}
+function itemLi(i,why){const lv=levelOf(i),p=problems(i);
+ return `<li><button type="button" data-item="${i.id}"><b>${why?`<span class="flagdot" aria-hidden="true"></span>`:""}${esc(i.job)}</b> · ${esc(typeName(i))}<small>${why?esc(p[0]||i.note||"Flagged"):`${faceName(faceOfItem(i))}, ${lv?lv.name:"?"} level, ${whereWords(i)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`}
+
+/* ============ aisle view ============ */
+const st={view:"ov",face:null,sel:null,found:null,mode:"info",place:null,busy:false,draft:null};
+const SHORT=matchMedia("(max-height: 500px)");
+const scale=()=>SHORT.matches?.95:PHONE.matches?1.15:1.6;
+function geo(rack){const s=scale(),lv=rack.levels,base=[],lim=[];
+ const topItem=Math.max(0,...ITEMS.filter(i=>i.rack===rack.id&&i.level===lv[lv.length-1].id).map(i=>i.h-lv[lv.length-1].clear));
+ const top=34+topItem*s,floorY=top+(lv.reduce((a,l)=>a+l.clear,0)+BEAM*(lv.length-1))*s;
+ lv.forEach((l,i)=>{base[i]=i?lim[i-1]-BEAM*s:floorY;lim[i]=base[i]-l.clear*s});
+ return{s,base,lim,floorY,H:floorY+40,padL:28,W:56+rack.len*s}}
+function xOf(f,it,g){const r=RACKS[FACES[f].rack],d=FACES[f].side==="w"?it.at:r.len-it.at-along(it);return g.padL+d*g.s}
+function elevSvg(f){const F=FACES[f],r=RACKS[F.rack],g=geo(r),flip=F.side==="e";
+ let s=`<svg width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="${esc(faceName(f))} side of ${esc(r.name)}">`;
+ s+=`<rect class="e-bg" width="${g.W}" height="${g.H}"/>`;
+ for(let d=120;d<r.len;d+=240){const x=g.padL+d*g.s;s+=`<ellipse class="e-glow" cx="${x}" cy="8" rx="${150*g.s}" ry="${g.floorY*.95}" fill="url(#lamp)"/><rect class="e-fix" x="${x-16}" y="2" width="32" height="5" rx="2"/>`}
+ s+=`<rect class="e-floor" x="0" y="${g.floorY}" width="${g.W}" height="${g.H-g.floorY}"/>`;
+ const topY=g.lim[g.lim.length-1]-BEAM*g.s;
+ for(let d=0;d<=r.len;d+=96){const x=g.padL+Math.min(d,r.len)*g.s;s+=R(x-1.5*g.s,topY,3*g.s,g.floorY-topY,"",` class="e-post"`)}
+ s+=R(g.padL+r.len*g.s-1.5*g.s,topY,3*g.s,g.floorY-topY,"",` class="e-post"`);
+ r.levels.forEach((l,i)=>{if(i)s+=R(g.padL-2*g.s,g.base[i],r.len*g.s+4*g.s,BEAM*g.s,"",` class="e-beam"`)});
+ s+=`<line class="e-limit" x1="${g.padL}" x2="${g.padL+r.len*g.s}" y1="${g.lim[g.lim.length-1]}" y2="${g.lim[g.lim.length-1]}"/>`;
+ const wallX=flip?g.padL+r.len*g.s+8:0;s+=R(wallX,0,g.padL-8,g.floorY,"",` class="e-wallbar"`);
+ s+=`<text class="e-end" x="${flip?g.W-34:34}" y="${g.floorY+24}" text-anchor="${flip?"end":"start"}">Back wall</text><text class="e-end" x="${flip?34:g.W-34}" y="${g.floorY+24}" text-anchor="${flip?"start":"end"}">Front · docks</text>`;
+ r.levels.forEach((l,i)=>{s+=`<g class="lvl" data-level="${l.id}">`+onFace(f,l.id).map(it=>{const p=problems(it),cls=[it.id===st.sel?"sel":"",it.id===st.found?"found":""].filter(Boolean).join(" ");
+  return drawItem(it,xOf(f,it,g),g.base[i],g.s,{probs:p,limitY:it.h>l.clear?g.lim[i]:null,cls})}).join("")+`</g>`});
+ s+=`<g id="ghost" pointer-events="none"></g>`;
+ return s+`</svg>`}
+function lvlColSvg(f){const r=RACKS[FACES[f].rack],g=geo(r),w=PHONE.matches?58:78;let s=`<svg width="${w}" height="${g.H}" viewBox="0 0 ${w} ${g.H}">`;
+ r.levels.forEach((l,i)=>{const cy=(g.base[i]+g.lim[i])/2;s+=`<text class="e-lvl" x="${w/2}" y="${cy-6}" text-anchor="middle" font-size="${PHONE.matches?12:14}">${esc(l.name)}</text><text class="e-lvlsub" x="${w/2}" y="${cy+9}" text-anchor="middle">≤ ${l.clear} in</text><text class="e-lvlsub" x="${w/2}" y="${cy+23}" text-anchor="middle">${Math.round(fillOf(f,l.id)*100)}% full</text>`;
+  if(i)s+=`<rect x="0" y="${g.base[i]}" width="${w}" height="${BEAM*g.s}" fill="var(--line)"/>`});
+ return s+`<rect x="0" y="${g.floorY}" width="${w}" height="${g.H-g.floorY}" fill="var(--floor)"/></svg>`}
+function renderMini(f){const F=FACES[f],r=RACKS[F.rack],n=r.levels.length,rh=24/n;let s="";
+ r.levels.forEach((l,i)=>onFace(f,l.id).forEach(it=>{const d=F.side==="w"?it.at:r.len-it.at-along(it);s+=`<rect class="${needsAttn(it)?"m-bad":"m-it"}" x="${(d/r.len*1000).toFixed(1)}" y="${(3+(n-1-i)*rh).toFixed(1)}" width="${Math.max(2,along(it)/r.len*1000-2).toFixed(1)}" height="${(rh-2).toFixed(1)}"/>`}));
+ const m=$("#miniSvg");m.setAttribute("viewBox","0 0 1000 30");m.innerHTML=s;
+ $("#endL").textContent=F.side==="w"?"Back wall":"Front";$("#endR").textContent=F.side==="w"?"Front":"Back wall";syncWin()}
+function syncWin(){const sc=$("#scroller"),w=$("#win");if(!sc.scrollWidth)return;w.style.left=(sc.scrollLeft/sc.scrollWidth*100)+"%";w.style.width=Math.min(100,sc.clientWidth/sc.scrollWidth*100)+"%"}
+function renderAisle(){const f=st.face,F=FACES[f],r=RACKS[F.rack],w=walkOf(f),other=w.faces.find(x=>x!==f);
+ $("#avTitle").textContent=`${faceName(f)} · ${r.name}`;
+ $("#avSub").textContent=`Walkway ${w.name}. The back wall is on your ${F.side==="w"?"left":"right"}.`;
+ const t=$("#turn");t.hidden=!other;if(other){t.textContent=`Turn around ↻ ${faceName(other)}`;t.setAttribute("aria-label",`Turn around to ${faceName(other)}, ${RACKS[FACES[other].rack].name}`)}
+ $("#walks").innerHTML=WALKS.map(x=>`<button type="button" role="tab" data-walk="${x.id}" aria-selected="${x.id===w.id}">${x.name}</button>`).join("");
+ drawElev();renderSide()}
+function drawElev(){const sc=$("#scroller"),keep=sc.scrollLeft;sc.innerHTML=elevSvg(st.face);$("#lvlcol").outerHTML=lvlColSvg(st.face).replace("<svg",`<svg class="lvlcol" id="lvlcol" aria-hidden="true"`);sc.scrollLeft=keep;renderMini(st.face)}
+function scrollToFront(){const sc=$("#scroller");sc.scrollLeft=FACES[st.face].side==="w"?sc.scrollWidth:0;syncWin()}
+function scrollToItem(id,smooth){const sc=$("#scroller"),el=sc.querySelector(`.it[data-id="${id}"]`);if(!el)return;const bb=el.getBBox();sc.scrollTo({left:bb.x+bb.width/2-sc.clientWidth/2,behavior:smooth&&!RM.matches?"smooth":"auto"});syncWin()}
+
+function renderSide(){const el=$("#side"),f=st.face,r=RACKS[FACES[f].rack];
+ if(st.mode==="item"&&st.sel){const it=ITEMS.find(i=>i.id===st.sel),lv=levelOf(it),p=problems(it);
+  el.innerHTML=`<h3>${esc(it.job)}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x=>`<div class="warnbox">${esc(x)}</div>`).join("")}
+  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv?esc(lv.name):"?"} level, ${whereWords(it)}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>PO</dt><dd>${esc(it.po)}</dd><dt>Notes</dt><dd>${esc(it.note||"None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd></dl>
+  <div class="btns"><button class="btn" type="button" data-act="flag">${it.flag?"Clear attention flag":"Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;return}
+ if(st.mode==="place"){const d=st.draft;
+  el.innerHTML=`<h3>Add item here</h3><div class="form"><label>Type<select id="pType">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===d.type?" selected":""}>${v.name}</option>`).join("")}</select></label><div class="g3"><label>Length<input id="pL" type="number" min="1" max="200" value="${d.l}" inputmode="numeric"></label><label>Width<input id="pW" type="number" min="1" max="200" value="${d.w}" inputmode="numeric"></label><label>Height<input id="pH" type="number" min="1" max="200" value="${d.h}" inputmode="numeric"></label></div><p class="legend" id="pSize" style="margin:0"></p><p style="margin:0">Now click a level and a spot on the rack. Press Esc to stop.</p><div class="btns"><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
+  updDraftSize();return}
+ if(st.mode==="edit"){const D=st.rackDraft,lv=D.levels;
+  el.innerHTML=`<h3>Edit ${esc(r.name)}</h3><p class="legend" style="margin:0 0 8px">Changes apply to both sides of the rack.</p><form class="form" id="rackForm" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label>
+  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name and the tallest item it fits (in)</span>${lv.map((l,i)=>`<div class="lvrow"><label><span class="sr">Level ${i+1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><button type="button" data-act="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length<2?" disabled":""}>✕</button></div>`).join("")}</div>
+  <div class="btns"><button class="btn" type="button" data-act="addlvl"${lv.length>=6?" disabled":""}>Add a level on top</button></div><p class="msg bad" id="rackMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button><button class="btn" type="button" data-act="cancel">Cancel</button></div></form>`;return}
+ const items=onFace(f),bad=items.filter(needsAttn);
+ el.innerHTML=`<h3>${faceName(f)} side</h3><p style="margin:0 0 6px;color:var(--mist)">${esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length,"item","items")}</p>
+ <table><thead><tr><th>Level</th><th>Fits up to</th><th>Full</th></tr></thead><tbody>${r.levels.slice().reverse().map(l=>`<tr><td>${esc(l.name)}</td><td>${l.clear} in</td><td>${Math.round(fillOf(f,l.id)*100)}%</td></tr>`).join("")}</tbody></table>
+ ${bad.length?`<div class="warnbox">${plural(bad.length,"item needs","items need")} attention on this side.</div>`:""}
+ <p class="legend">Tap an item for details. Scroll sideways, or drag the strip above, to walk along the rack.</p>`}
+
+/* ============ motion ============ */
+let running=[];
+const anim=(el,k,o)=>{const a=el.animate(k,{fill:"both",easing:"cubic-bezier(.45,0,.2,1)",...o});running.push(a);return a};
+function skipAll(){running.forEach(a=>{try{a.finish()}catch(e){}})}
+async function play(fn){st.busy=true;$("#skip").hidden=false;running=[];fn();await Promise.all(running.map(a=>a.finished.catch(()=>{})));return()=>{running.forEach(a=>a.cancel());running=[];$("#skip").hidden=true;st.busy=false}}
+function planPoint(walk){const svg=$("#planwrap svg"),m=svg.getScreenCTM(),wr=$("#planwrap").getBoundingClientRect(),p=svg.createSVGPoint();p.x=walk.x;p.y=walk.y;const q=p.matrixTransform(m);return{x:q.x-wr.left,y:q.y-wr.top,w:wr.width,h:wr.height}}
+function zoomFrames(walk){const P=planPoint(walk),k=Math.max(3,Math.min(4.2,P.w/260)),dx=P.w/2-P.x,dy=P.h/2-P.y;
+ return{origin:`${P.x}px ${P.y}px`,k:[{transform:"translate(0px,0px) perspective(900px) rotateX(0deg) scale(1)",opacity:1},{transform:`translate(${dx}px,${dy}px) perspective(900px) rotateX(0deg) scale(${k})`,opacity:1,offset:.6},{transform:`translate(${dx}px,${dy}px) perspective(900px) rotateX(62deg) scale(${k*1.15})`,opacity:0}]}}
+function stageIntoView(){const top=$(".top"),h=getComputedStyle(top).position==="sticky"?top.offsetHeight:0,t=$("#stage").getBoundingClientRect().top;if(t<h||t>innerHeight*.6)window.scrollTo({top:scrollY+t-h-10,behavior:"auto"})}
+
+async function openFace(f,opt={}){if(st.busy)return;
+ const from=st.view,prev=st.face;st.face=f;st.mode=opt.found?"item":"info";st.sel=opt.found||null;st.found=opt.found||null;st.place=null;
+ const av=$("#av"),ov=$("#ov");
+ if(from==="ov"){stageIntoView();
+  const walk=walkOf(f),lane=$(`#planwrap .lane[data-walk="${walk.id}"]`);if(lane)lane.classList.add("on");
+  av.hidden=false;av.style.willChange="transform,opacity";renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
+  const done=await play(()=>{
+   if(RM.matches){anim(ov,[{opacity:1},{opacity:0}],{duration:180});anim(av,[{opacity:0},{opacity:1}],{duration:240,delay:150});return}
+   const z=zoomFrames(walk),pw=$("#planwrap");pw.style.transformOrigin=z.origin;
+   anim(pw,z.k,{duration:900});
+   anim($("#ovside"),[{opacity:1},{opacity:0}],{duration:280});anim($(".two"),[{opacity:1},{opacity:0}],{duration:280});anim($(".planhead"),[{opacity:1},{opacity:0}],{duration:280});
+   const dir=FACES[f].side==="w"?1:-1;
+   // The turn to the rack: a flat sweep in from the side you turn to (cheaper to draw than a 3D swing).
+   av.style.transformOrigin=dir>0?"100% 50%":"0% 50%";
+   anim(av,[{transform:`translateX(${dir*6}%) scaleX(.35)`,opacity:0},{transform:"translateX(0) scaleX(1)",opacity:1}],{duration:560,delay:660,easing:"cubic-bezier(.2,.7,.2,1)"});
+   ["#side",".strip"].forEach((q,i)=>anim($(q),[{transform:"translateY(10px)",opacity:0},{transform:"translateY(0)",opacity:1}],{duration:240,delay:1000+i*90,easing:"ease-out"}));
+  });
+  ov.hidden=true;done();av.style.willChange="";av.style.transformOrigin="";if(lane)lane.classList.remove("on");st.view="av";
+ }else{
+  const prevW=walkOf(prev),turn=prevW.id===walkOf(f).id;
+  const body=$("#avbody");let done;
+  if(RM.matches){done=await play(()=>anim(body,[{opacity:1},{opacity:0}],{duration:120}));done();renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();done=await play(()=>anim(body,[{opacity:0},{opacity:1}],{duration:180}))}
+  else if(turn){done=await play(()=>anim(body,[{transform:"scaleX(1)",opacity:1},{transform:"scaleX(.2)",opacity:0}],{duration:200,easing:"ease-in"}));done();renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
+   done=await play(()=>anim(body,[{transform:"scaleX(.2)",opacity:0},{transform:"scaleX(1)",opacity:1}],{duration:260,easing:"ease-out"}))}
+  else{const dir=WALKS.indexOf(walkOf(f))>WALKS.indexOf(prevW)?1:-1;
+   done=await play(()=>anim(body,[{transform:"translateX(0)",opacity:1},{transform:`translateX(${-dir*40}px)`,opacity:0}],{duration:160,easing:"ease-in"}));done();renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
+   done=await play(()=>anim(body,[{transform:`translateX(${dir*40}px)`,opacity:0},{transform:"translateX(0)",opacity:1}],{duration:220,easing:"ease-out"}))}
+  done()}
+ if(opt.found)setTimeout(()=>{if(st.found===opt.found){st.found=null;const e=$(`#scroller .it[data-id="${opt.found}"]`);if(e)e.classList.remove("found")}},4000);
+}
+async function backToOverview(){if(st.busy)return;const av=$("#av"),ov=$("#ov"),walk=walkOf(st.face);
+ st.place=null;st.mode="info";renderOverview();ov.hidden=false;
+ const done=await play(()=>{
+  if(RM.matches){anim(av,[{opacity:1},{opacity:0}],{duration:150});anim(ov,[{opacity:0},{opacity:1}],{duration:220,delay:100});return}
+  anim(av,[{opacity:1},{opacity:0}],{duration:200});
+  const z=zoomFrames(walk),pw=$("#planwrap");pw.style.transformOrigin=z.origin;
+  anim(pw,[z.k[2],{transform:z.k[1].transform,opacity:1,offset:.4},z.k[0]],{duration:620,delay:120});
+  ["#ovside",".two",".planhead"].forEach(q=>anim($(q),[{opacity:0},{opacity:1}],{duration:260,delay:480}));
+ });
+ av.hidden=true;done();st.view="ov";st.face=null;
+ const b=$(`#planwrap .face[data-face="${walk.faces[0]}"]`);if(b)b.focus({preventScroll:true})}
+
+/* ============ placing and editing ============ */
+function updDraftSize(){const d=st.draft,o=$("#pSize");if(!o)return;const t=TYPES[d.type];o.textContent=`${t.sized?SIZEN[sizeOf(d)]+" "+t.name.toLowerCase():t.name}, ${along(d)} in along the rack.${sizeOf(d)==="XL"&&t.sized?" Bigger than Large.":""}`}
+function svgPt(e){const svg=$("#scroller svg"),p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function placeAt(e){const f=st.face,F=FACES[f],r=RACKS[F.rack],g=geo(r),p=svgPt(e),d=st.draft,wd=along(d);
+ let li=r.levels.findIndex((l,i)=>p.y<=g.base[i]&&p.y>=g.lim[i]-(i===r.levels.length-1?40:BEAM*g.s));if(li<0)return null;
+ let dIn=(p.x-g.padL)/g.s-wd/2;dIn=Math.round(Math.max(0,Math.min(r.len-wd,dIn)));
+ const at=F.side==="w"?dIn:r.len-dIn-wd,lv=r.levels[li];
+ const hit=onFace(f,lv.id).find(i=>at<i.at+along(i)&&i.at<at+wd);
+ const tall=d.h>lv.clear;
+ return{lv,li,at,dIn,hit,tall,g}}
+function showGhost(e){const q=placeAt(e),gh=$("#ghost"),m=$("#msg");if(!gh)return q;if(!q){gh.innerHTML="";m.className="msg";m.textContent="Point at a level on the rack.";return q}
+ const it={...st.draft,id:"ghost",job:"New"};gh.innerHTML=`<g opacity=".75">${drawItem(it,q.g.padL+q.dIn*q.g.s,q.g.base[q.li],q.g.s,{bare:1,label:false,probs:q.hit||q.tall?["x"]:[]})}</g>`;
+ m.className="msg "+(q.hit||q.tall?"bad":"ok");
+ m.textContent=q.hit?`Overlaps ${q.hit.job} on the ${q.lv.name} level. Pick another spot.`:q.tall?`Too tall for the ${q.lv.name} level: ${st.draft.h} in, limit ${q.lv.clear} in. You can still place it; it will be marked.`:`${q.lv.name} level, ${whereWords({...st.draft,rack:FACES[st.face].rack,at:q.at})}. Click to place.`;
+ return q}
+function placeClick(e){const q=showGhost(e);if(!q||q.hit)return;const F=FACES[st.face];
+ const it={id:"n"+Date.now(),job:"Job "+(nextJob++),po:"PO-new",...st.draft,rack:F.rack,side:F.side,level:q.lv.id,at:q.at,flag:false,by:"You",t:Date.now(),note:""};
+ ITEMS.push(it);st.place=null;st.mode="item";st.sel=it.id;$("#scroller").classList.remove("placing");drawElev();renderSide();
+ toast(q.tall?`Placed ${it.job}, but it is taller than the ${q.lv.name} level allows.`:`Placed ${it.job} on the ${q.lv.name} level.`)}
+function syncDraft(){const form=$("#rackForm"),D=st.rackDraft;if(!form)return D;D.len=Math.round(+form.len.value);D.levels.forEach((l,i)=>{l.name=form["n"+i].value.trim();l.clear=Math.round(+form["c"+i].value)});return D}
+function saveRack(){const r=RACKS[FACES[st.face].rack],D=syncDraft(),msg=$("#rackMsg"),len=D.len,lv=D.levels;
+ if(!(len>=100&&len<=4000))return msg.textContent="Rack length must be between 100 and 4,000 in.";
+ if(lv.some(l=>!l.name))return msg.textContent="Every level needs a name.";
+ if(lv.some(l=>!(l.clear>=12&&l.clear<=200)))return msg.textContent="Level heights must be between 12 and 200 in.";
+ r.len=len;r.levels=lv.map(l=>({...l}));st.mode="info";drawElev();renderSide();
+ const bad=ITEMS.filter(i=>i.rack===r.id&&problems(i).length).length;toast(bad?`Saved. ${plural(bad,"item no longer fits","items no longer fit")} and ${bad===1?"is":"are"} marked.`:"Saved. Everything still fits.")}
+
+let toastT;function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,3800)}
+
+/* ============ search ============ */
+function search(q){q=q.trim().toLowerCase();if(!q)return[];const n=q.replace(/^job\s*/,"");
+ return ITEMS.filter(i=>i.job.toLowerCase().includes(n)||i.po.toLowerCase().includes(q)||typeName(i).toLowerCase().includes(q)||i.note.toLowerCase().includes(q)).slice(0,8)}
+function showRes(){const list=search($("#q").value),ul=$("#res");if(!$("#q").value.trim()){ul.hidden=true;return}
+ ul.innerHTML=list.length?list.map(i=>`<li><button type="button" data-item="${i.id}">${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level, ${whereWords(i)}</small></button></li>`).join(""):`<li class="legend" style="padding:8px 10px">No matches.</li>`;ul.hidden=false}
+function goToItem(id){$("#res").hidden=true;const it=ITEMS.find(i=>i.id===id);if(!it)return;const f=faceOfItem(it);
+ if(st.view==="av"&&st.face===f){st.sel=id;st.mode="item";st.found=id;drawElev();renderSide();scrollToItem(id,true);setTimeout(()=>{if(st.found===id){st.found=null;$(`#scroller .it[data-id="${id}"]`)?.classList.remove("found")}},4000)}
+ else openFace(f,{found:id})}
+
+/* ============ events ============ */
+document.addEventListener("click",e=>{const t=e.target;
+ const face=t.closest("[data-face]");if(face&&st.view==="ov"&&!st.busy){openFace(face.dataset.face);return}
+ const itb=t.closest("[data-item]");if(itb){goToItem(itb.dataset.item);return}
+ if(t.closest("#back")){backToOverview();return}
+ if(t.closest("#turn")){const w=walkOf(st.face),o=w.faces.find(x=>x!==st.face);if(o)openFace(o);return}
+ const wk=t.closest("#walks [data-walk]");if(wk){const w=WALKS.find(x=>x.id===wk.dataset.walk);if(walkOf(st.face).id!==w.id)openFace(w.faces[0]);return}
+ if(t.closest("#addHere")){st.mode="place";st.sel=null;st.draft=st.draft||{type:"pallet",l:40,w:48,h:48};st.place=true;$("#scroller").classList.add("placing");drawElev();renderSide();$("#msg").className="msg";$("#msg").textContent="Point at a level on the rack.";return}
+ if(t.closest("#editRack")){const r=RACKS[FACES[st.face].rack];st.rackDraft={len:r.len,levels:r.levels.map(l=>({...l}))};st.mode="edit";st.place=null;$("#scroller").classList.remove("placing");renderSide();$("#side input")?.focus();return}
+ const act=t.closest("[data-act]");if(act){const a=act.dataset.act,r=RACKS[FACES[st.face].rack];
+  if(a==="close"||a==="cancel"){st.mode="info";st.sel=null;st.place=null;$("#scroller").classList.remove("placing");$("#msg").textContent="";drawElev();renderSide()}
+  if(a==="flag"){const it=ITEMS.find(i=>i.id===st.sel);it.flag=!it.flag;if(it.flag&&!it.note)it.note="Flagged from the rack view";drawElev();renderSide()}
+  if(a==="addlvl"){const D=syncDraft();D.levels.push({id:"l"+Date.now(),name:"Level "+(D.levels.length+1),clear:60});renderSide();$(`#rackForm [name="n${D.levels.length-1}"]`)?.focus()}
+  if(a==="rmlvl"){const D=syncDraft(),i=+act.dataset.i,lv=D.levels[i],n=ITEMS.filter(x=>x.rack===r.id&&x.level===lv.id).length;
+   if(n){$("#rackMsg").textContent=`Move the ${plural(n,"item","items")} off the ${lv.name||"this"} level first.`;return}
+   D.levels.splice(i,1);renderSide()}
+  return}
+ const it=t.closest("#scroller .it");if(it&&!st.place){st.sel=it.dataset.id;st.mode="item";$$("#scroller .it.sel").forEach(x=>x.classList.remove("sel"));it.classList.add("sel");renderSide();return}
+ if(!t.closest("#res,#q"))$("#res").hidden=true;
+});
+function $$(q){return[...document.querySelectorAll(q)]}
+document.addEventListener("submit",e=>{if(e.target.id==="rackForm"){e.preventDefault();saveRack()}});
+document.addEventListener("keydown",e=>{
+ if(st.busy){skipAll();if(e.key!=="Tab")e.preventDefault();return}
+ if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches(".face,.it")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));return}
+ if(e.key==="Escape"){if(!$("#res").hidden){$("#res").hidden=true;return}if(st.view==="av"&&st.mode!=="info"){st.mode="info";st.sel=null;st.place=null;$("#scroller").classList.remove("placing");$("#msg").textContent="";drawElev();renderSide()}}
+ if(e.key==="Enter"&&e.target.id==="q"){const l=search(e.target.value);if(l[0])goToItem(l[0].id)}
+});
+$("#skip").addEventListener("pointerdown",e=>{e.preventDefault();skipAll()});
+$("#q").addEventListener("input",showRes);
+$("#scroller").addEventListener("scroll",()=>requestAnimationFrame(syncWin),{passive:true});
+$("#scroller").addEventListener("pointermove",e=>{if(st.place)showGhost(e)});
+$("#scroller").addEventListener("pointerleave",()=>{if(st.place&&$("#ghost"))$("#ghost").innerHTML=""});
+$("#scroller").addEventListener("click",e=>{if(st.place){e.stopPropagation();placeClick(e)}},true);
+document.addEventListener("input",e=>{if(st.mode==="place"&&["pType","pL","pW","pH"].includes(e.target.id)){const d=st.draft;d.type=$("#pType").value;d.l=Math.max(1,+$("#pL").value||1);d.w=Math.max(1,+$("#pW").value||1);d.h=Math.max(1,+$("#pH").value||1);updDraftSize()}});
+(function(){const m=$("#mini");let drag=false;const go=e=>{const b=m.getBoundingClientRect(),sc=$("#scroller"),f=(e.clientX-b.left)/b.width;sc.scrollLeft=f*sc.scrollWidth-sc.clientWidth/2;syncWin()};
+ m.addEventListener("pointerdown",e=>{drag=true;m.setPointerCapture(e.pointerId);go(e)});m.addEventListener("pointermove",e=>{if(drag)go(e)});m.addEventListener("pointerup",()=>drag=false);m.addEventListener("pointercancel",()=>drag=false)})();
+$("#planwrap").addEventListener("pointerover",e=>{const f=e.target.closest(".face");document.querySelectorAll("#planwrap .lane.on").forEach(l=>{if(!st.busy)l.classList.remove("on")});if(f)$(`#planwrap .lane[data-walk="${FACES[f.dataset.face].walk}"]`)?.classList.add("on")});
+[PHONE,SHORT].forEach(m=>m.addEventListener("change",()=>{if(st.view==="av")drawElev()}));
+
+/* ============ theme ============ */
+const html=document.documentElement,SYS=matchMedia("(prefers-color-scheme: light)");
+function applyTheme(){const p=html.dataset.pref;html.dataset.theme=p==="auto"?(SYS.matches?"day":"night"):p;const lbl={auto:"Lights: auto",day:"Lights on",night:"Night shift"}[p];$("#theme").textContent=lbl;$("#theme").setAttribute("aria-label",`${lbl}. Change lighting`)}
+$("#theme").addEventListener("click",()=>{const order=["auto","day","night"];html.dataset.pref=order[(order.indexOf(html.dataset.pref)+1)%3];try{html.dataset.pref==="auto"?localStorage.removeItem("ns-theme"):localStorage.setItem("ns-theme",html.dataset.pref)}catch(e){}applyTheme()});
+SYS.addEventListener("change",applyTheme);applyTheme();
+
+/* ============ object sheet, size check, palette ============ */
+function objSvg(it,s,o={}){const w=along(it)*s,h=it.h*s,VW=Math.max(140,w+40),VH=Math.max(120,h+44),x=(VW-w)/2,yb=VH-14;
+ return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${esc(o.alt||typeName(it))}"><rect x="0" y="${yb}" width="${VW}" height="14" fill="var(--floor)"/>${o.limit!=null?`<line class="e-limit" x1="6" x2="${VW-6}" y1="${yb-o.limit*s}" y2="${yb-o.limit*s}"/>`:""}${drawItem({job:"Job 4412",...it},x,yb,s,{bare:1,probs:o.probs||[],limitY:o.limit!=null&&it.h>o.limit?yb-o.limit*s:null,label:o.label})}</svg>`}
+const SAMPLES=[["pallet",[24,24,22],[40,48,48],[48,50,80]],["oversize",[25,24,24],[40,48,50],[50,50,84]],["crate",[22,20,20],[36,44,40],[48,50,70]]];
+$("#sheet").innerHTML=SAMPLES.flatMap(([t,...ds])=>ds.map(d=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${TYPES[t].name} · ${SIZEN[sizeOf(it)]}</b><small>${d.join(" × ")} in</small></div>`}))
+ .concat([["box",[20,16,16]],["unpal",[40,36,34]],["stock",[46,24,24]]].map(([t,d])=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${TYPES[t].name}</b><small>Any size · fits on every level and on shelves</small></div>`})).join("");
+(function(){const base={type:"pallet",l:40,w:48,h:48};
+ const sel=objSvg(base,1.7).replace('class="selbox"','class="selbox" style="opacity:1"'),found=objSvg(base,1.7).replace('class="foundbox"','class="foundbox" style="opacity:1;filter:url(#glow)"');
+ $("#states").innerHTML=[[sel,"Selected","You tapped it; details are open"],[found,"Found","Search result, glows for a few seconds"],[objSvg({...base,flag:true},1.7),"Needs attention","A flag anyone can set on any item"],[objSvg({...base,h:72},1.7,{probs:["x"],limit:60}),"Doesn't fit","72 in tall on a 60 in level"]]
+  .map(([s,b,sm])=>`<div class="obj">${s}<b>${b}</b><small>${sm}</small></div>`).join("")})();
+$("#ckType").innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join("");
+function check(){const it={type:$("#ckType").value,l:Math.max(1,+$("#ckL").value||1),w:Math.max(1,+$("#ckW").value||1),h:Math.max(1,+$("#ckH").value||1)},sz=sizeOf(it),t=TYPES[it.type];
+ const lv=RACKS.R2.levels,fits=lv.filter(l=>it.h<=l.clear).map(l=>l.name);
+ const s=Math.min(2.2,170/Math.max(along(it),it.h));$("#ckSvg").outerHTML=objSvg(it,s,{alt:"Preview of the item"}).replace("<svg",'<svg id="ckSvg"');
+ $("#ckOut").innerHTML=`<p style="margin:0;font:600 18px Oxanium">${t.sized?esc(SIZEN[sz]+" "+t.name.toLowerCase()):esc(t.name)}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length?`Fits on: ${fits.join(", ")}.`:"Too tall for every level."}</p>${sz==="XL"&&t.sized?`<div class="warnbox">Bigger than Large (over 50 × 50 × 85). Check whether it should be an oversize pallet.</div>`:""}`}
+["ckType","ckL","ckW","ckH"].forEach(id=>$("#"+id).addEventListener("input",check));check();
+$("#swatches").innerHTML=[["#0e1320","Night floor","#eef1f5","Day floor"],["#1a2133","Night panel","#ffffff","Day panel"],["#2f3a55","Lines","#c3ccd9","Day lines"],["#8794b3","Steel","#5f6b86","Day steel"],["#e9edf5","Night text","#1a2133","Day text"],["#ffb547","Amber: act, found",null,""],["#d0573f","Brick: problems",null,""],["#5a4a8a","Violet: shelves, totes",null,""],["#a07b4c","Cardboard",null,""],["#c29a63","Pine: pallets, crates",null,""],["#5c4529","Dark wood",null,""]]
+ .map(([a,an,b,bn])=>`<div><i style="background:${b?`linear-gradient(90deg,${a} 50%,${b} 50%)`:a}"></i><span>${an}${b?` / ${bn}`:""}<br><small>${a}${b?" · "+b:""}</small></span></div>`).join("");
+
+renderOverview();
+</script>
+<noscript><p style="padding:20px">This prototype needs JavaScript.</p></noscript>
+</body>
+</html>
