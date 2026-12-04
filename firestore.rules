@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only Google accounts listed in the "allowed" collection (document ID = email address) can use the map.
+    function allowed() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email));
+    }
+    match /boxes/{id} {
+      allow read, delete: if allowed();
+      allow create: if allowed() && request.resource.data.label is string
+        && request.resource.data.label.size() > 0 && request.resource.data.label.size() <= 80
+        && request.resource.data.movedBy is string && request.resource.data.movedBy.size() > 0;
+      allow update: if allowed() && request.resource.data.label is string
+        && request.resource.data.label.size() > 0 && request.resource.data.label.size() <= 80;
+    }
+    // Remembers when the 60-day cleanup last ran.
+    match /meta/{id} {
+      allow read, write: if allowed();
+    }
+    match /{other=**} { allow read, write: if false; }
+  }
+}

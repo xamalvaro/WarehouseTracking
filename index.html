@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Warehouse Map</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+</head>
+<body>
+<header>
+  <h1>Warehouse map</h1>
+  <div class="search"><input id="q" type="search" placeholder="Search by job, PO, location, note or aisle" aria-label="Search boxes" autocomplete="off"></div>
+  <button class="pri" id="add">Add box</button>
+</header>
+<main>
+  <section class="mapwrap" id="mapwrap">
+    <div class="bar">
+      <label>Level <select id="lv"><option value="all">All</option><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
+      <label><input type="checkbox" id="sh"> Show shipped in list</label>
+      <label>Month <input type="month" id="mo"></label>
+      <label><span class="sr">Month filter type</span><select id="mm"><option value="added">Added</option><option value="shipped">Shipped</option></select></label>
+      <button type="button" id="rpt">Shipped report</button>
+      <button type="button" id="csv">Export to Excel (CSV)</button>
+    </div>
+    <div id="banner" class="banner" hidden></div>
+    <svg id="map" viewBox="40 20 1040 640" role="img" aria-label="Warehouse floor plan"></svg>
+    <div class="legend" id="legend"></div>
+    <p class="mute" id="status" style="margin:6px 0 0"></p>
+  </section>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
