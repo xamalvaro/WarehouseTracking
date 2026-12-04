@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model warehouse: five more art directions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;600&family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Karla:wght@400;600&family=Fredoka:wght@500;700&family=Nunito+Sans:wght@400;700&family=Rubik+Mono+One&family=Work+Sans:wght@400;600&family=Oxanium:wght@600;700&family=IBM+Plex+Sans:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Public+Sans:wght@400;600&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ececea;color:#1d1f21;font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 20px 60px}
+.intro h1{font-size:28px;margin:0 0 6px}.intro p{margin:0 0 6px;max-width:860px}
+nav.jump{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
+nav.jump a{color:#1d1f21;background:#fff;border:1px solid #c9c9c4;padding:6px 12px;text-decoration:none;font-weight:600}
+section.dir{margin-top:44px}
+.dir>header h2{font-size:24px;margin:0}.dir>header p{margin:4px 0 14px;max-width:900px}
+.frame{border-radius:6px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.08),0 10px 30px rgba(0,0,0,.12);background:var(--bg);color:var(--ink);font-family:var(--fb)}
+.sys{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;margin-top:16px}
+.card{background:#fff;border:1px solid #d6d6d1;padding:14px 16px}.card h3{margin:0 0 8px;font-size:15px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}.sw div{width:104px;font-size:12px;line-height:1.3}.sw i{display:block;height:34px;border:1px solid rgba(0,0,0,.15);margin-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-top:1px solid #e3e3de;padding:5px 6px;text-align:left;vertical-align:top}th{font-weight:600;color:#55585b}
+.note{font-size:14px;color:#44474a;margin:8px 0 0}
+svg{display:block;width:100%;height:auto}
+
+/* Shared mock app, themed by each style's variables */
+.top{display:flex;gap:12px;align-items:center;padding:14px 16px;flex-wrap:wrap}
+.top b{font:var(--fdw) var(--fds)/1 var(--fd);color:var(--title,var(--ink))}
+.search{flex:1 1 260px;background:var(--panel);color:var(--mute);border:var(--bd);border-radius:var(--r);padding:9px 14px;box-shadow:var(--sh)}
+.btn{background:var(--acc);color:var(--accInk);border:var(--bd);border-radius:var(--r);padding:9px 14px;font-weight:600;box-shadow:var(--sh);white-space:nowrap}
+.seg{display:flex;background:var(--panel);color:var(--panelInk,var(--ink));border:var(--bd);border-radius:var(--r);padding:3px;font-size:14px;font-weight:600;box-shadow:var(--sh)}
+.seg span{padding:5px 12px;border-radius:var(--r)}.seg span.on{background:var(--ink2,var(--ink));color:var(--panel)}
+.body{display:grid;grid-template-columns:1fr 290px;gap:16px;padding:4px 16px 16px;align-items:start}
+.side{background:var(--panel);color:var(--panelInk,var(--ink));border:var(--bd);border-radius:calc(var(--r) * 1.6);padding:16px;box-shadow:var(--sh)}
+.side h4{font:var(--fdw) 26px/1.05 var(--fd);margin:0 0 8px}
+.chip{display:inline-block;background:var(--chip);color:var(--chipInk);font-weight:600;border-radius:var(--r);padding:3px 10px;font-size:13px}
+.stack{display:flex;gap:6px;margin:14px 0}.stack div{flex:1;border-radius:var(--r);background:var(--soft);text-align:center;font-size:12px;padding:6px 0}.stack div.on{background:var(--chip);color:var(--chipInk);font-weight:600}
+.side dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.side dt{font-weight:600}.side dd{margin:0}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.acts span{border-radius:var(--r);padding:6px 12px;background:var(--soft);font-weight:600;font-size:14px;border:var(--bd2,0)}.acts span.p{background:var(--ink2,var(--ink));color:var(--panel)}
+@media (max-width:900px){.sys,.body{grid-template-columns:1fr}}
+
+.s1{--bg:#2b2d42;--ink:#f4f4f4;--panel:#f4f4f4;--panelInk:#1a1c2c;--mute:#566c86;--acc:#ffcd75;--accInk:#1a1c2c;--chip:#ef7d57;--chipInk:#1a1c2c;--soft:#c2c3c7;--r:0px;--bd:4px solid #1a1c2c;--bd2:3px solid #1a1c2c;--sh:4px 4px 0 #1a1c2c;--fd:Silkscreen;--fdw:700;--fds:26px;--fb:"Space Grotesk",sans-serif;--ink2:#1a1c2c}
+.s1 .side h4{font-size:22px}
+.s2{--bg:#dfe3e6;--ink:#2d3142;--panel:#f7f7f4;--mute:#7a8089;--acc:#e4572e;--accInk:#fff;--chip:#d4a017;--chipInk:#2d3142;--soft:#e6e8e6;--r:3px;--bd:0;--sh:0 1px 1px rgba(45,49,66,.25),0 8px 18px rgba(45,49,66,.16);--fd:Fraunces;--fdw:800;--fds:30px;--fb:Karla,sans-serif}
+.s3{--bg:#cfe3ea;--ink:#33261b;--panel:#fffaf2;--mute:#8b7a68;--acc:#d6453d;--accInk:#fff;--chip:#e9b44c;--chipInk:#33261b;--soft:#efe5d6;--r:999px;--bd:0;--sh:0 3px 0 rgba(51,38,27,.18),0 10px 20px rgba(51,38,27,.12);--fd:Fredoka;--fdw:700;--fds:30px;--fb:"Nunito Sans",sans-serif}
+.s3 .side{border-radius:22px}
+.s4{--bg:#fbfbf8;--ink:#1d1d1b;--panel:#fbfbf8;--mute:#7c7c78;--acc:#ff48b0;--accInk:#1d1d1b;--chip:#ffe800;--chipInk:#1d1d1b;--soft:#efefe9;--r:0px;--bd:2px solid #1d1d1b;--sh:3px 3px 0 #0078bf;--fd:"Rubik Mono One";--fdw:400;--fds:24px;--fb:"Work Sans",sans-serif;--title:#0078bf}
+.s4 .side h4{font-size:20px}
+.s5{--bg:#0e1320;--ink:#e9edf5;--panel:#1a2133;--panelInk:#e9edf5;--mute:#8d97ad;--acc:#ffb547;--accInk:#1a1206;--chip:#ffb547;--chipInk:#1a1206;--soft:#273049;--r:8px;--bd:1px solid #2f3a55;--sh:0 10px 30px rgba(0,0,0,.45);--fd:Oxanium;--fdw:700;--fds:28px;--fb:"IBM Plex Sans",sans-serif;--ink2:#e9edf5}
+.s5 .acts span.p{color:#0e1320}.s5 .seg span.on{color:#0e1320}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="intro">
+  <h1>Model warehouse: five more art directions</h1>
+  <p>All five keep direction C's structure: a 3D view for finding boxes, with rack levels as real heights, plus a flat Plan view for placing boxes, editing the layout and phones. Only the art style changes. Each uses your real floor plan and the same sample boxes as before. Job 610 is the search result and Job 4412 is selected.</p>
+  <p class="note">Sample data only: the jobs, POs and cities are made up.</p>
+  <nav class="jump" id="jump"></nav>
+</div>
+<div id="out"></div>
+</div>
+
+<script>
+const LAYOUT=[{"id":"WALL","kind":"building","name":"Warehouse walls","x":78,"y":52,"w":950,"h":576},{"id":"OFF","kind":"area","name":"Office space","x":82,"y":455,"w":345,"h":168,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.5},{"id":"TRK","kind":"area","name":"Truck pickup","x":718,"y":452,"w":310,"h":175,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.9},{"id":"t1","kind":"area","name":"JK","x":430,"y":55,"w":286,"h":263,"fill":true,"color":"#3d49cc","lx":0.689,"ly":0.5},{"id":"t3","kind":"area","name":"24hrOffice","x":430,"y":55,"w":107,"h":131,"fill":true,"color":"#00a2e8","lx":0.5,"ly":0.5},{"id":"t2a","kind":"area","name":"HumRo","x":430,"y":186,"w":107,"h":132,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"t2b","kind":"area","name":"HumRo","x":427,"y":451,"w":239,"h":172,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"D1","kind":"dock","name":"Loading zone","x":768,"y":447,"w":62,"h":7},{"id":"D2","kind":"dock","name":"Loading zone","x":860,"y":444,"w":62,"h":7},{"id":"D3","kind":"dock","name":"Loading zone","x":950,"y":445,"w":60,"h":7},{"id":"D4","kind":"dock","name":"Loading zone","x":1024,"y":70,"w":6,"h":42},{"id":"L1","kind":"label","name":"Loading zones","x":852,"y":466,"w":120,"h":20},{"id":"L2","kind":"label","name":"Loading zone","x":1034,"y":50,"w":16,"h":84},{"id":"R1","kind":"rack","name":"Rack 1","x":82,"y":57,"w":48,"h":310,"sides":{"e":"Aisle A"}},{"id":"R2","kind":"rack","name":"Rack 2","x":214,"y":57,"w":46,"h":260,"sides":{"w":"Aisle B","e":"Aisle C"}},{"id":"R3","kind":"rack","name":"Rack 3","x":340,"y":58,"w":46,"h":258,"sides":{"w":"Aisle D","e":"Aisle E"}},{"id":"R4","kind":"rack","name":"Rack 4","x":803,"y":135,"w":48,"h":182,"sides":{"w":"Aisle F","e":"Aisle G"}},{"id":"R5","kind":"rack","name":"Rack 5","x":966,"y":132,"w":58,"h":184,"sides":{"w":"Aisle H"}},{"id":"S1","kind":"shelf","name":"Shelf 1","x":153,"y":437,"w":68,"h":14},{"id":"S2","kind":"shelf","name":"Shelf 2","x":215,"y":334,"w":42,"h":12},{"id":"S3","kind":"shelf","name":"Shelf 3","x":340,"y":334,"w":45,"h":12},{"id":"S5","kind":"shelf","name":"Shelf 5","x":311,"y":432,"w":68,"h":14},{"id":"TS","kind":"shelf","name":"Shelf 4","x":697,"y":453,"w":16,"h":170,"ls":"e"},{"id":"SZ1","kind":"stage","name":"Stage zone 1","x":430,"y":318,"w":212,"h":28},{"id":"SZ2","kind":"stage","name":"Stage zone 2","x":666,"y":451,"w":31,"h":172}];
+const BOXES=[
+ {id:"b1",label:"Job 4412",spot:"R2",level:"middle",pos:.4,shape:"square",sel:1},
+ {id:"b2",label:"Job 5120",spot:"R1",level:"top",pos:.7,shape:"tall box"},
+ {id:"b4",label:"Job 77",x:300,y:400,shape:"hexagon"},
+ {id:"b5",label:"Job 9",spot:"R4",level:"bottom",pos:.3,shape:"circle"},
+ {id:"b6",label:"Job 610",spot:"R3",level:"middle",pos:.55,shape:"triangle",hit:1},
+ {id:"b7",label:"Job 88",spot:"R5",level:"top",pos:.2,shape:"diamond"},
+ {id:"b8",label:"Job 120",spot:"R2",level:"bottom",pos:.8,shape:"square"},
+ {id:"b9",label:"Job 451",x:890,y:390,shape:"square"},
+ {id:"b10",label:"Job 33",spot:"R4",level:"middle",pos:.65,shape:"square"},
+ {id:"b11",label:"Job 702",spot:"R5",level:"bottom",pos:.6,shape:"square"},
+ {id:"b12",label:"Job 19",spot:"R1",level:"bottom",pos:.25,shape:"square"}
+];
+const LV=["bottom","middle","top"],by=id=>LAYOUT.find(i=>i.id===id),K=k=>LAYOUT.filter(i=>i.kind===k),W=LAYOUT[0];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const mix=(hex,t,to="#ffffff")=>{const a=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),b=[1,3,5].map(i=>parseInt(to.slice(i,i+2),16));return "#"+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+const shade=(hex,f)=>f>0?mix(hex,f):mix(hex,-f,"#000000");
+function aisles(){const o=[];K("rack").forEach(r=>["w","e"].forEach(k=>{if(r.sides[k])o.push({letter:r.sides[k].replace(/^Aisle\s*/,""),x:k==="w"?r.x-12:r.x+r.w+12,y1:r.y+r.h})}));return o}
+
+// ---------- One isometric renderer; each style only decides colors, edges, textures and labels ----------
+function render(S){
+ const k=.62,c=Math.cos(Math.PI/6)*k,sn=c*(S.ratio||Math.tan(Math.PI/6));
+ const P=(x,y,z=0)=>{let X=((x-W.x)-(y-W.y))*c+W.h*c+40,Y=((x-W.x)+(y-W.y))*sn-z*k+130;if(S.snap){X=Math.round(X/S.snap)*S.snap;Y=Math.round(Y/S.snap)*S.snap}return[X,Y]};
+ const poly=(pts,type,face,item)=>{const f=S.face(type,face,item)||{};return `<polygon points="${pts.map(p=>p.map(v=>v.toFixed(1)).join(",")).join(" ")}" fill="${f.fill||"none"}"${f.stroke?` stroke="${f.stroke}" stroke-width="${f.sw||1}" stroke-linejoin="round"`:""}${f.attr||""}/>`};
+ const cub=(x,y,w,h,z0,z1,type,item)=>poly([P(x,y+h,z0),P(x+w,y+h,z0),P(x+w,y+h,z1),P(x,y+h,z1)],type,"s",item)+poly([P(x+w,y,z0),P(x+w,y+h,z0),P(x+w,y+h,z1),P(x+w,y,z1)],type,"e",item)+poly([P(x,y,z1),P(x+w,y,z1),P(x+w,y+h,z1),P(x,y+h,z1)],type,"t",item);
+ const wrap=(kind,svg)=>S.wrap?S.wrap(kind,svg):svg;
+ let s="";
+ s+=wrap("slab",cub(W.x,W.y,W.w,W.h,-22,0,"slab"));
+ s+=poly([P(W.x,W.y,0),P(W.x+W.w,W.y,0),P(W.x+W.w,W.y,26),P(W.x,W.y,26)],"wall","s")+poly([P(W.x,W.y,0),P(W.x,W.y+W.h,0),P(W.x,W.y+W.h,26),P(W.x,W.y,26)],"wall","e");
+ if(S.floor)s+=S.floor(P);
+ const objs=[];
+ K("area").forEach(a=>objs.push({d:-1e6+LAYOUT.indexOf(a),svg:a.fill?wrap("area",cub(a.x,a.y,a.w,a.h,0,4,"area",a)):poly([P(a.x,a.y,1),P(a.x+a.w,a.y,1),P(a.x+a.w,a.y+a.h,1),P(a.x,a.y+a.h,1)],"zone","t",a)}));
+ K("dock").forEach(d=>objs.push({d:-5e5,svg:poly([P(d.x,d.y,.5),P(d.x+d.w,d.y,.5),P(d.x+d.w,d.y+d.h,.5),P(d.x,d.y+d.h,.5)],"dock","t")}));
+ K("stage").forEach(p=>objs.push({d:-4e5+p.x+p.y,svg:wrap("stage",cub(p.x,p.y,p.w,p.h,0,2,"stage",p))}));
+ K("shelf").forEach(p=>objs.push({d:-4e5+p.x+p.y,svg:wrap("shelf",cub(p.x,p.y,p.w,p.h,0,22,"shelf",p))}));
+ K("rack").forEach(r=>{let g="";const H=[0,24,48];
+  g+=cub(r.x,r.y,4,4,0,66,"post")+cub(r.x+r.w-4,r.y,4,4,0,66,"post");
+  H.forEach((z,i)=>{g+=cub(r.x,r.y,r.w,r.h,z+4,z+7,"deck");
+   BOXES.filter(b=>b.spot===r.id&&LV.indexOf(b.level)===i).forEach(b=>{const y=r.y+b.pos*r.h,t=b.shape==="triangle"?"att":b.hit?"att":"box";
+    g+=cub(r.x+6,y-9,r.w-12,18,z+7,z+7+(b.shape==="tall box"?17:15),b.hit?"hit":t,b)});
+  });
+  g+=cub(r.x,r.y+r.h-4,4,4,0,66,"post")+cub(r.x+r.w-4,r.y+r.h-4,4,4,0,66,"post");
+  objs.push({d:r.x+r.y+r.h,svg:wrap("rack",g)});
+ });
+ BOXES.filter(b=>!b.spot).forEach(b=>objs.push({d:b.x+b.y,svg:wrap("box",cub(b.x-11,b.y-11,22,22,0,4,"pallet",b)+cub(b.x-10,b.y-10,20,20,4,22,"box",b))}));
+ objs.sort((a,b)=>a.d-b.d).forEach(o=>s+=o.svg);
+ K("area").forEach(a=>s+=S.pin(P(a.x+a.lx*a.w,a.y+a.ly*a.h,4),a.name,"area"));
+ aisles().forEach(a=>s+=S.aisle(P(a.x,a.y1+14,0),a.letter));
+ K("shelf").concat(K("stage")).forEach(p=>{const v=p.kind==="stage"&&p.h>p.w,q=P(p.x+p.w/2,p.y+p.h/2,p.kind==="shelf"?22:2);s+=S.small([q[0]+(v?-26:0),q[1]-6+(v?22:0)],p.name)});
+ const h=BOXES.find(b=>b.hit),hr=by(h.spot);s+=S.pin(P(hr.x+hr.w/2,hr.y+h.pos*hr.h,24*LV.indexOf(h.level)+30),h.label+": found","hit");
+ const sb=BOXES.find(b=>b.sel),sr=by(sb.spot);s+=S.pin(P(sr.x+sr.w/2,sr.y+sb.pos*sr.h,24*LV.indexOf(sb.level)+30),sb.label,"sel");
+ // fit the view to the drawing
+ const pts=[[W.x,W.y],[W.x+W.w,W.y],[W.x,W.y+W.h],[W.x+W.w,W.y+W.h]].flatMap(([x,y])=>[P(x,y,-22),P(x,y,110)]);
+ const x0=Math.min(...pts.map(p=>p[0]))-20,x1=Math.max(...pts.map(p=>p[0]))+20,y0=Math.min(...pts.map(p=>p[1])),y1=Math.max(...pts.map(p=>p[1]))+24;
+ const clip=`<clipPath id="${S.id}-slab">${[[P(W.x,W.y,0),P(W.x+W.w,W.y,0),P(W.x+W.w,W.y+W.h,0),P(W.x,W.y+W.h,0)],[P(W.x,W.y+W.h,-22),P(W.x+W.w,W.y+W.h,-22),P(W.x+W.w,W.y+W.h,0),P(W.x,W.y+W.h,0)],[P(W.x+W.w,W.y,-22),P(W.x+W.w,W.y+W.h,-22),P(W.x+W.w,W.y+W.h,0),P(W.x+W.w,W.y,0)]].map(pp=>`<polygon points="${pp.map(p=>p.join(",")).join(" ")}"/>`).join("")}</clipPath>`;
+ return `<svg viewBox="${x0} ${y0} ${x1-x0} ${y1-y0}" role="img" aria-label="Mockup: ${esc(S.name)}"${S.svgAttr||""}><defs>${S.defs||""}${clip}</defs>${S.under?S.under(x0,y0,x1-x0,y1-y0):""}${s}${S.over?`<g clip-path="url(#${S.id}-slab)">${S.over(x0,y0,x1-x0,y1-y0)}</g>`:""}</svg>`;
+}
+const pill=(q,t,o)=>{const w=t.length*o.cw+o.px*2,hgt=o.h;return `<g${o.g||""}>${o.stem?`<line x1="${q[0]}" y1="${q[1]}" x2="${q[0]}" y2="${q[1]-o.stem}" stroke="${o.stemC}" stroke-width="${o.stemW||1.5}"/>`:""}<rect x="${q[0]-w/2}" y="${q[1]-o.stem-hgt}" width="${w}" height="${hgt}" rx="${o.rx}" fill="${o.bg}"${o.st?` stroke="${o.st}" stroke-width="${o.stw||1.5}"`:""}/><text x="${q[0]}" y="${q[1]-o.stem-hgt/2+.5}" text-anchor="middle" dominant-baseline="central" style="font:${o.font}" fill="${o.fg}">${esc(t)}</text></g>`};
+const circ=(q,t,r,bg,fg,font,st)=>`<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="${bg}"${st?` stroke="${st}" stroke-width="2"`:""}/><text x="${q[0]}" y="${q[1]+.5}" text-anchor="middle" dominant-baseline="central" style="font:${font}" fill="${fg}">${esc(t)}</text>`;
+const tint=(it,f)=>shade(it.color,f);
+
+const STYLES=[
+/* ---------- 1. Pixel ---------- */
+{id:"s1",name:"Pixel depot",pitch:"A tiny pixel-art game world. Every edge snaps to a 3-pixel grid with a thick dark outline, boxes are chunky crates and labels use a pixel font. Feels like managing a warehouse in a strategy game.",
+ ratio:.5,snap:3,svgAttr:' shape-rendering="crispEdges"',
+ face(t,f,it){const O="#1a1c2c",side=f==="t"?0:f==="s"?-.28:-.14,col={slab:"#94b0c2",wall:"#566c86",area:it&&it.color,zone:"#c2c3c7",dock:"#ef7d57",stage:"#ffcd75",shelf:"#5d275d",post:"#257179",deck:"#38b764",box:"#b86f50",pallet:"#733e39",att:"#b13e53",hit:"#ffcd75"}[t]||"#999";
+  if(t==="zone")return{fill:"#c2c3c7",stroke:"#566c86",sw:2};if(t==="dock")return{fill:col};
+  return{fill:f==="t"?col:shade(col,side),stroke:O,sw:t==="post"||t==="deck"?1.5:2}},
+ pin:(q,t,k)=>pill(q,t,{cw:k==="area"?8.2:8.6,px:8,h:20,rx:0,stem:k==="area"?14:22,stemC:"#1a1c2c",stemW:3,bg:k==="hit"?"#ffcd75":k==="sel"?"#1a1c2c":"#f4f4f4",fg:k==="sel"?"#f4f4f4":"#1a1c2c",st:"#1a1c2c",stw:3,font:"700 11px Silkscreen"}),
+ aisle:(q,l)=>`<rect x="${q[0]-10}" y="${q[1]-10}" width="20" height="20" fill="#1a1c2c"/><text x="${q[0]}" y="${q[1]+1}" text-anchor="middle" dominant-baseline="central" style="font:700 11px Silkscreen" fill="#ffcd75">${esc(l)}</text>`,
+ small:(q,t)=>`<rect x="${q[0]-t.length*3.6-4}" y="${q[1]-10}" width="${t.length*7.2+8}" height="13" fill="#f4f4f4" stroke="#1a1c2c" stroke-width="1.5"/><text x="${q[0]}" y="${q[1]-3}" text-anchor="middle" dominant-baseline="central" style="font:400 9px Silkscreen" fill="#1a1c2c">${esc(t)}</text>`,
+ pal:[["Night","#2b2d42","Background"],["Outline","#1a1c2c","All outlines, text"],["Floor","#94b0c2","Floor"],["Wall","#566c86","Walls, muted text"],["Rack green","#38b764","Rack decks"],["Rack teal","#257179","Rack posts"],["Crate","#b86f50","Boxes"],["Pallet","#733e39","Pallets"],["Alert","#b13e53","Needs attention"],["Gold","#ffcd75","Search hits, buttons"],["Coral","#ef7d57","Docks, chips"],["Plum","#5d275d","Shelves"],["Paper","#f4f4f4","Cards, light text"]],
+ sys:"<b>Type:</b> Silkscreen (title, map labels only), Space Grotesk (everything you read). <b>Depth:</b> flat colors with a 3-pixel outline; sides are fixed darker steps of the top color; hard 4px offset shadows on cards. <b>Shapes:</b> square pixels on a 2:1 grid. <b>Motion:</b> stepped: crates hop onto shelves in 3 frames, idle items bob 3px.",
+ trade:"Very memorable and fun for staff, and the pixel grid keeps the drawing crisp at any size. It reads as a game, which some warehouse buyers may not take seriously. Small pixel text is only usable for short labels, so details stay in normal type."},
+
+/* ---------- 2. Cut paper ---------- */
+{id:"s2",name:"Paper diorama",pitch:"A pop-up model cut from colored card. Edges are hand-cut and slightly uneven, every piece casts a soft double shadow, and a light paper grain sits over everything. New boxes fold up onto the shelf.",
+ defs:`<filter id="p-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G" result="d"/><feDropShadow in="d" dx="-1" dy="1.5" stdDeviation=".8" flood-color="#2d3142" flood-opacity=".35" result="a"/><feDropShadow in="a" dx="-5" dy="8" stdDeviation="6" flood-color="#2d3142" flood-opacity=".18"/></filter>
+ <filter id="p-pin" x="-20%" y="-40%" width="140%" height="200%"><feDropShadow dx="-1" dy="2" stdDeviation="1.2" flood-color="#2d3142" flood-opacity=".35"/></filter>
+ <filter id="p-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" seed="2"/><feColorMatrix values="0 0 0 0 .18  0 0 0 0 .19  0 0 0 0 .26  0 0 0 .16 0"/></filter>`,
+ wrap:(k,svg)=>`<g filter="url(#p-rough)">${svg}</g>`,
+ face(t,f,it){const d=f==="t"?0:f==="s"?-.22:-.1,col={slab:"#eceeea",wall:"#c9cfd3",area:it&&it.color&&mix(it.color,.35),dock:"#e4572e",stage:"#f2e3b3",shelf:"#6c7a96",post:"#a87d0e",deck:"#d4a017",box:"#c8a06a",pallet:"#8d6e45",att:"#e4572e",hit:"#e4572e"}[t]||"#999";
+  if(t==="zone")return{fill:"#e2e5e1",stroke:"#9aa5ad",sw:1.2,attr:' stroke-dasharray="6 4"'};return{fill:f==="t"?col:shade(col,d)}},
+ over:(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" filter="url(#p-grain)" style="pointer-events:none"/>`,
+ pin:(q,t,k)=>pill(q,t,{cw:7.6,px:9,h:22,rx:2,stem:k==="area"?16:22,stemC:"#2d3142",bg:k==="hit"?"#e4572e":k==="sel"?"#2d3142":"#f7f7f4",fg:k==="hit"||k==="sel"?"#fff":"#2d3142",g:' filter="url(#p-pin)"',font:"800 13px Fraunces"}),
+ aisle:(q,l)=>`<g filter="url(#p-pin)">${circ(q,l,10,"#f7f7f4","#2d3142","800 12px Fraunces")}</g>`,
+ small:(q,t)=>`<text x="${q[0]}" y="${q[1]}" text-anchor="middle" style="font:600 10.5px Karla" fill="#2d3142">${esc(t)}</text>`,
+ pal:[["Card blue-gray","#dfe3e6","Background"],["Floor card","#eceeea","Floor"],["Edge gray","#9aa5ad","Edges, zones"],["Ink","#2d3142","Text, shadows"],["Mustard","#d4a017","Rack decks, chips"],["Mustard dark","#a87d0e","Rack posts"],["Kraft","#c8a06a","Boxes"],["Kraft dark","#8d6e45","Pallets"],["Slate","#6c7a96","Shelves"],["Vermilion","#e4572e","Search hits, docks, buttons"],["Pale card","#f7f7f4","Cards, pins"]],
+ sys:"<b>Type:</b> Fraunces (title, pins, aisle letters), Karla (everything you read). <b>Depth:</b> two shadows on every piece: a tight edge shadow and a wide lift shadow, light from the top right. <b>Shapes:</b> hand-cut card with slightly wobbly edges, paper grain over everything. <b>Motion:</b> springy: boxes fold up from flat, cards pop up on a hinge.",
+ trade:"Warm, crafted and unlike any warehouse software. The rough-edge and grain effects cost more to draw, so it needs care on old tablets (the effects can switch off there). Muted colors make tenant spaces softer than today."},
+
+/* ---------- 3. Wooden toy ---------- */
+{id:"s3",name:"Wooden toy set",pitch:"A painted wooden play set on a maple board. Racks are lacquered red frames, boxes are pine blocks with visible grain, tenants are painted plates and labels are round pegs. Friendly and tactile.",
+ defs:`<pattern id="w-grain" width="140" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)"><rect width="140" height="40" fill="#e8c99b"/><path d="M0 8 Q35 4 70 9 T140 7 M0 19 Q40 23 80 18 T140 20 M0 31 Q30 28 70 33 T140 30" fill="none" stroke="#d4ae78" stroke-width="2.2"/></pattern>
+ <pattern id="w-pine" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="12" height="12" fill="#e9c48a"/><path d="M0 4H12M0 9H12" stroke="#d6a964" stroke-width="1.2"/></pattern>
+ <filter id="w-sh" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="-3" dy="6" stdDeviation="4" flood-color="#33261b" flood-opacity=".28"/></filter>`,
+ wrap:(k,svg)=>k==="slab"?svg:`<g filter="url(#w-sh)">${svg}</g>`,
+ face(t,f,it){const d=f==="t"?0:f==="s"?-.25:-.12;
+  if(t==="slab")return{fill:f==="t"?"url(#w-grain)":shade("#c9a272",d)};
+  if(t==="box")return{fill:f==="t"?"url(#w-pine)":shade("#e1b778",d),stroke:"#b98a4c",sw:.8};
+  const col={wall:"#e1c79e",area:it&&it.color&&tint(it,.1),dock:"#d6453d",stage:"#fff1c7",shelf:"#3e7cb1",post:"#a8322c",deck:"#d6453d",pallet:"#9c7446",att:"#e9b44c",hit:"#e9b44c"}[t]||"#999";
+  if(t==="zone")return{fill:"#e3cfa9",stroke:"#b8986b",sw:1.2};return{fill:f==="t"?col:shade(col,d)}},
+ pin:(q,t,k)=>pill(q,t,{cw:7.8,px:10,h:24,rx:12,stem:k==="area"?16:24,stemC:"#8b6a45",stemW:3,bg:k==="hit"?"#d6453d":k==="sel"?"#33261b":"#fffaf2",fg:k==="hit"||k==="sel"?"#fff":"#33261b",g:' filter="url(#w-sh)"',font:"700 13px Fredoka"}),
+ aisle:(q,l)=>`<g filter="url(#w-sh)">${circ(q,l,11,"#3e7cb1","#fff","700 12px Fredoka")}</g>`,
+ small:(q,t)=>`<text x="${q[0]}" y="${q[1]}" text-anchor="middle" style="font:700 10.5px 'Nunito Sans'" fill="#33261b">${esc(t)}</text>`,
+ pal:[["Sky","#cfe3ea","Background"],["Maple","#e8c99b","Floor board"],["Maple grain","#d4ae78","Wood grain"],["Pine","#e9c48a","Boxes"],["Lacquer red","#d6453d","Racks, buttons, search hits"],["Red dark","#a8322c","Rack posts"],["Toy blue","#3e7cb1","Shelves, aisle pegs"],["Honey","#e9b44c","Needs attention, chips"],["Walnut","#9c7446","Pallets"],["Bark","#33261b","Text"],["Cream peg","#fffaf2","Cards, pins"]],
+ sys:"<b>Type:</b> Fredoka (title, pegs, pins), Nunito Sans (everything you read). <b>Depth:</b> one soft shadow per piece, light from the top right; sides two shades darker. <b>Shapes:</b> rounded blocks and pegs with wood grain. <b>Motion:</b> bouncy: blocks drop and settle with a wobble, pins spring up.",
+ trade:"The friendliest of the five and easy on the eyes all day. Least \"serious\" next to Pixel, so it suits an in-house tool more than a sales demo. Wood grain textures need restraint so boxes stay readable."},
+
+/* ---------- 4. Risograph ---------- */
+{id:"s4",name:"Riso print",pitch:"A two-ink risograph print: fluorescent pink and blue overlapping on white paper, with a yellow third ink for found boxes. Shading comes from overprinting the inks, not gradients. Bold and graphic, like a screen-printed poster of your warehouse.",
+ defs:`<pattern id="r-dot" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="5" height="5" fill="#fbfbf8"/><circle cx="2.5" cy="2.5" r="1.3" fill="#0078bf"/></pattern>
+ <pattern id="r-dotp" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><rect width="5" height="5" fill="#fbfbf8"/><circle cx="2.5" cy="2.5" r="1.4" fill="#ff48b0"/></pattern>
+ <filter id="r-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .35 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>`,
+ face(t,f,it){const M=' style="mix-blend-mode:multiply"';
+  if(t==="slab")return{fill:f==="t"?"#fbfbf8":f==="s"?"url(#r-dot)":"#9cc9e6",stroke:"#0078bf",sw:1.2};
+  if(t==="wall")return{fill:f==="s"?"#cfe4f2":"#b3d6ec"};
+  if(t==="area"){const ink=it.color.toLowerCase()==="#3d49cc"?"#0078bf":it.color.toLowerCase()==="#00a2e8"?"#7fc2ea":"#ff48b0";return{fill:f==="t"?ink:shade(ink,-.2)}}
+  if(t==="zone")return{fill:"none",stroke:"#0078bf",sw:1.2,attr:' stroke-dasharray="2 3"'};
+  if(t==="dock")return{fill:"#ff48b0"};
+  if(t==="stage")return{fill:f==="t"?"#ffe800":"#ffd000",attr:M};
+  if(t==="shelf")return{fill:f==="t"?"#0078bf":"url(#r-dot)",stroke:"#0078bf",sw:1};
+  if(t==="post")return{fill:"#0078bf"};
+  if(t==="deck")return{fill:f==="t"?"#ff48b0":"#e0359a",attr:M};
+  if(t==="box"||t==="pallet")return{fill:f==="t"?"#fbfbf8":f==="s"?"url(#r-dotp)":"#ffc0e2",stroke:"#1d1d1b",sw:1};
+  if(t==="att")return{fill:f==="t"?"#ff48b0":"#1d1d1b",stroke:"#1d1d1b",sw:1};
+  if(t==="hit")return{fill:f==="t"?"#ffe800":"#f2c800",stroke:"#1d1d1b",sw:1.2};
+  return{fill:"#999"}},
+ over:(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fbfbf8" filter="url(#r-grain)" style="pointer-events:none;mix-blend-mode:multiply" opacity=".6"/>`,
+ pin:(q,t,k)=>pill(q,t,{cw:9.6,px:8,h:20,rx:0,stem:k==="area"?14:22,stemC:"#1d1d1b",bg:k==="hit"?"#ffe800":k==="sel"?"#1d1d1b":"#fbfbf8",fg:k==="sel"?"#fbfbf8":"#1d1d1b",st:"#1d1d1b",stw:2,font:"400 10px 'Rubik Mono One'"}),
+ aisle:(q,l)=>circ(q,l,10,"#0078bf","#fbfbf8","400 10px 'Rubik Mono One'"),
+ small:(q,t)=>`<text x="${q[0]}" y="${q[1]}" text-anchor="middle" style="font:600 10.5px 'Work Sans'" fill="#1d1d1b">${esc(t)}</text>`,
+ pal:[["Paper","#fbfbf8","Background, cards"],["Riso blue","#0078bf","Ink 1: walls, racks, shelves, title"],["Pale blue","#9cc9e6","Blue at 40%"],["Fluoro pink","#ff48b0","Ink 2: rack decks, docks, buttons"],["Pale pink","#ffc0e2","Pink at 30%"],["Yellow","#ffe800","Ink 3: search hits, stage zones"],["Black","#1d1d1b","Text, box outlines"]],
+ sys:"<b>Type:</b> Rubik Mono One (title, pins, aisle letters), Work Sans (everything you read). <b>Depth:</b> no shadows; shading by halftone dots and inks overprinting (multiply). <b>Shapes:</b> flat graphic shapes, slight print grain. <b>Motion:</b> snappy: a found box flashes yellow like a fresh print pass.",
+ trade:"The boldest and most poster-like; looks great on a big screen. Tenant colors are forced into three inks, so JK, 24hrOffice and HumRo are told apart by ink and name rather than their own colors. Bright pink may be too loud for some buyers."},
+
+/* ---------- 5. Night shift ---------- */
+{id:"s5",name:"Night shift",pitch:"The warehouse after hours, lit by warm ceiling lamps over each aisle. Racks are steel, boxes sit in pools of light, and a found box lights up amber. Doubles as the dark theme; the daytime version turns the lamps off and the sun on.",
+ defs:`<radialGradient id="n-lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".34"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient>
+ <filter id="n-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="n-sh" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="-3" dy="6" stdDeviation="4" flood-color="#000" flood-opacity=".5"/></filter>`,
+ wrap:(k,svg)=>k==="slab"||k==="area"?svg:`<g filter="url(#n-sh)">${svg}</g>`,
+ face(t,f,it){const d=f==="t"?0:f==="s"?-.35:-.18,col={slab:"#1f2638",wall:"#161c2b",area:it&&it.color&&mix(it.color,.55,"#0e1320"),dock:"#ffb547",stage:"#3a3320",shelf:"#5a4a8a",post:"#6b7896",deck:"#8794b3",box:"#a07b4c",pallet:"#5c4529",att:"#d0573f",hit:"#ffcc4d"}[t]||"#999";
+  if(t==="zone")return{fill:"#171d2c",stroke:"#3a4766",sw:1.2,attr:' stroke-dasharray="6 4"'};
+  if(t==="hit")return{fill:f==="t"?"#ffe08a":shade("#ffcc4d",d),attr:' filter="url(#n-glow)"'};
+  if(t==="dock")return{fill:col,attr:' filter="url(#n-glow)"'};
+  return{fill:f==="t"?col:shade(col,d)}},
+ floor(P){return K("rack").map(r=>{const q=P(r.x+r.w/2,r.y+r.h/2,0);return `<ellipse cx="${q[0]}" cy="${q[1]}" rx="${Math.max(90,r.h*.55)}" ry="${Math.max(45,r.h*.3)}" fill="url(#n-lamp)" style="mix-blend-mode:screen"/>`}).join("")},
+ pin:(q,t,k)=>pill(q,t,{cw:7.6,px:10,h:22,rx:6,stem:k==="area"?16:24,stemC:k==="hit"?"#ffb547":"#8d97ad",bg:k==="hit"?"#ffb547":k==="sel"?"#e9edf5":"#1a2133",fg:k==="hit"?"#1a1206":k==="sel"?"#0e1320":"#e9edf5",st:k==="area"?"#2f3a55":"",font:"700 12.5px Oxanium",g:k==="hit"?' filter="url(#n-glow)"':""}),
+ aisle:(q,l)=>circ(q,l,10,"#0e1320","#ffb547","700 11px Oxanium","#ffb547"),
+ small:(q,t)=>`<text x="${q[0]}" y="${q[1]}" text-anchor="middle" style="font:600 10.5px 'IBM Plex Sans'" fill="#c9d1e3">${esc(t)}</text>`,
+ pal:[["Night","#0e1320","Background"],["Floor","#1f2638","Floor"],["Panel","#1a2133","Cards, pins"],["Steel","#8794b3","Rack decks"],["Steel dark","#6b7896","Rack posts"],["Box","#a07b4c","Boxes"],["Lamp amber","#ffb547","Light, search hits, buttons"],["Found glow","#ffcc4d","Found box"],["Violet","#5a4a8a","Shelves"],["Brick","#d0573f","Needs attention"],["Mist","#8d97ad","Muted text"],["Moon","#e9edf5","Text"]],
+ sys:"<b>Type:</b> Oxanium (title, pins, aisle letters), IBM Plex Sans (everything you read). <b>Depth:</b> deep shadows, light pools from lamps over each rack; a found box glows. <b>Shapes:</b> steel and cardboard, crisp edges. <b>Motion:</b> calm: lamps fade up along the aisle toward a found box, then it pulses once.",
+ trade:"Atmospheric and easy on the eyes in a dim warehouse, and it gives the app a built-in dark theme. Light pools need care so they never hide a box; contrast must be checked in the daytime version too."}
+];
+
+const card=S=>`<div class="frame ${S.id}"><div class="top"><b>Warehouse map</b><div class="search">Search by job, PO, city, note or aisle</div><div class="seg"><span class="on">3D</span><span>Plan</span></div><span class="btn">Add box</span></div>
+ <div class="body"><div class="map">${render(S)}</div><div class="side"><h4>Job 4412</h4><span class="chip">Aisle B</span><div class="stack"><div>Bottom</div><div class="on">Middle</div><div>Top</div></div>
+ <dl><dt>PO</dt><dd>PO-77</dd><dt>City</dt><dd>Phoenix</dd><dt>Type</dt><dd>Pallet</dd><dt>Moved by</dt><dd>Sam, today 9:14</dd></dl><div class="acts"><span class="p">Move box</span><span>Mark shipped</span><span>Edit info</span></div></div></div></div>`;
+document.getElementById("jump").innerHTML=STYLES.map((S,i)=>`<a href="#${S.id}">${i+1}. ${esc(S.name)}</a>`).join("");
+document.getElementById("out").innerHTML=STYLES.map((S,i)=>`<section class="dir" id="${S.id}"><header><h2>${i+1}. ${esc(S.name)}</h2><p>${esc(S.pitch)}</p></header>${card(S)}
+ <div class="sys"><div class="card"><h3>Palette (${S.pal.length} colors)</h3><div class="sw">${S.pal.map(([n,c,r])=>`<div><i style="background:${c}"></i><b>${esc(n)}</b> ${c}<br>${esc(r)}</div>`).join("")}</div></div>
+ <div class="card"><h3>System</h3><p class="note" style="margin:0">${S.sys}</p><p class="note"><b>Trade-off:</b> ${esc(S.trade)}</p></div></div></section>`).join("")+
+ `<section class="dir"><header><h2>How they compare</h2></header><div class="card"><table><tr><th></th><th>Readable at a glance</th><th>Sales demo</th><th>Cost to build</th><th>Old tablets</th></tr>
+ <tr><td>Original C (clay)</td><td>High</td><td>High</td><td>Medium</td><td>Good</td></tr>
+ <tr><td>1. Pixel depot</td><td>Medium</td><td>Medium</td><td>Medium</td><td>Best</td></tr>
+ <tr><td>2. Paper diorama</td><td>High</td><td>High</td><td>Higher (textures)</td><td>Needs effects off</td></tr>
+ <tr><td>3. Wooden toy set</td><td>High</td><td>Medium</td><td>Medium</td><td>Good</td></tr>
+ <tr><td>4. Riso print</td><td>Medium (tenants by ink)</td><td>High</td><td>Medium</td><td>Good</td></tr>
+ <tr><td>5. Night shift</td><td>High in the dark, check daytime</td><td>High</td><td>Medium (plus day version)</td><td>Good</td></tr></table>
+ <p class="note">These are judgments, not measurements. The build step measures real frame times before anything ships.</p></div></section>`;
+</script>
+</body>
+</html>
