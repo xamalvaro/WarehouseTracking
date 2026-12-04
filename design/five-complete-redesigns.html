@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse map: five complete redesigns</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@800&family=Barlow:wght@400;600;700&family=Archivo+Black&family=Archivo:wght@400;600;700&family=Oxanium:wght@600;700&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&family=Permanent+Marker&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ececea;color:#1d1f21;font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:30px;margin:0 0 6px}
+.lead{max-width:900px;margin:0 0 10px}
+.card{background:#fff;border:1px solid #d6d6d1;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:16px}
+.card ul{margin:0;padding-left:20px}.card li{margin:3px 0}
+.note{font-size:14px;color:#44474a;margin:8px 0 0}
+nav.jump{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+nav.jump a{color:#1d1f21;background:#fff;border:1px solid #c9c9c4;padding:6px 12px;text-decoration:none;font-weight:600}
+section.v{margin-top:56px;border-top:3px solid #1d1f21;padding-top:18px}
+section.v>h2{font-size:26px;margin:0}
+section.v>.pitch{max-width:960px;margin:4px 0 16px;font-size:17px}
+.shots{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+.lbl{font:600 13px system-ui;color:#55585b;margin:0 0 6px}
+.info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-top:1px solid #e3e3de;padding:5px 6px;text-align:left;vertical-align:top}th{font-weight:600;color:#55585b}
+.sw{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.sw i{display:inline-block;width:26px;height:26px;border:1px solid rgba(0,0,0,.15)}
+.cmp td:first-child{font-weight:600}
+@media (max-width:1100px){.shots,.info{grid-template-columns:1fr}}
+svg{display:block;width:100%;height:auto}
+
+/* Device frames */
+.desk{border-radius:8px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.08),0 12px 30px rgba(0,0,0,.14)}
+.phone{width:360px;max-width:100%;border:10px solid #1d1f21;border-radius:34px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.18);height:720px;overflow-y:auto}
+.phone::-webkit-scrollbar{display:none}
+
+/* ===== V1 Rack elevation / Painted floor ===== */
+.p1{--ink:#1b1b19;--lt:#f4f1ea;--paint:#f2c230;--blue:#1f4e9c;--org:#e2621b;--kraft:#b98a52;--red:#c8321e;background:var(--lt);color:var(--ink);font-family:Barlow,sans-serif}
+.p1 .tb{display:flex;gap:10px;align-items:center;padding:10px 14px;background:var(--ink);color:var(--lt);flex-wrap:wrap}
+.p1 .tb b{font:800 26px/1 "Big Shoulders Stencil Display",sans-serif}
+.p1 .q{flex:1 1 200px;background:var(--lt);color:#6b6760;padding:7px 10px;border:3px solid var(--paint);font-weight:600}
+.p1 .bt{font:700 14px Barlow;padding:6px 10px;border:2px solid var(--lt);color:var(--lt);white-space:nowrap}.p1 .bt.y{background:var(--paint);color:var(--ink);border-color:var(--paint)}
+.p1 .fl{display:flex;gap:14px;padding:8px 14px;font-weight:600;font-size:14px;border-bottom:2px solid #d9d6cf;flex-wrap:wrap}
+.p1 .fl span{border:2px solid var(--ink);padding:2px 8px;background:#fff}
+.p1 .g{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;padding:12px 14px}
+.p1 .tag{background:#e8d9b5;border:3px solid var(--ink);box-shadow:5px 5px 0 rgba(27,27,25,.35);padding:12px}
+.p1 .tag h4{font:800 26px/1 "Big Shoulders Stencil Display";margin:0 0 8px}
+.p1 .where{background:var(--paint);border:3px solid var(--ink);font-weight:700;padding:5px 8px;margin:0 0 10px;font-size:15px}
+.p1 dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}.p1 dt{font-weight:700}.p1 dd{margin:0}
+.p1 .acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.p1 .acts span{border:2px solid var(--ink);padding:4px 8px;font-weight:700;font-size:13px;background:#fff;box-shadow:2px 2px 0 rgba(0,0,0,.4)}.p1 .acts span.k{background:var(--ink);color:var(--lt)}
+.p1 .drawer{margin:0 14px 14px;border:3px solid var(--ink);background:#fff;box-shadow:5px 5px 0 rgba(27,27,25,.25)}
+.p1 .drawer header{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:3px solid var(--ink);flex-wrap:wrap}
+.p1 .drawer header b{font:800 22px/1 "Big Shoulders Stencil Display"}
+.p1 .seg{display:flex;border:2px solid var(--ink);font-weight:700;font-size:13px}.p1 .seg span{padding:3px 9px}.p1 .seg span.on{background:var(--paint)}
+.p1 .drawer .hint{margin-left:auto;font-size:13px;color:#5c5850}
+
+/* ===== V2 Search first / Swiss ===== */
+.p2{--ink:#111;--red:#e4002b;--blue:#0055a4;--yel:#ffcc00;--gr:#ecece8;background:#fff;color:var(--ink);font-family:Archivo,sans-serif}
+.p2 .tb{display:flex;gap:18px;align-items:center;padding:12px 18px;border-bottom:3px solid var(--ink);flex-wrap:wrap}
+.p2 .tb b{font:400 22px/1 "Archivo Black"}
+.p2 .tb nav{display:flex;gap:16px;margin-left:auto;font-weight:700;font-size:14px;flex-wrap:wrap}.p2 .tb nav span.on{border-bottom:3px solid var(--red)}
+.p2 .hero{padding:22px 18px 8px}
+.p2 .big{display:flex;border:4px solid var(--ink);font:400 30px/1 "Archivo Black"}
+.p2 .big span{flex:1;padding:14px 16px}.p2 .big em{font-style:normal;background:var(--red);color:#fff;padding:14px 20px;font:700 18px Archivo;display:flex;align-items:center}
+.p2 .sub{font-size:14px;color:#555;margin:8px 0 0}
+.p2 .res{margin:16px 18px;border:4px solid var(--ink);display:grid;grid-template-columns:1.1fr 1fr .7fr}
+.p2 .res>div{padding:16px;border-right:3px solid var(--ink)}.p2 .res>div:last-child{border-right:0}
+.p2 .res h4{font:400 34px/1 "Archivo Black";margin:0 0 10px;letter-spacing:-1px}
+.p2 .loc{font:400 26px/1.1 "Archivo Black";color:var(--blue);margin:0 0 6px}
+.p2 .res p{margin:4px 0;font-size:14px}
+.p2 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.p2 .acts span{border:3px solid var(--ink);padding:6px 10px;font-weight:700;font-size:14px}.p2 .acts span.k{background:var(--red);border-color:var(--red);color:#fff}
+.p2 .more{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:0 18px 18px}
+.p2 .more h5{font:400 16px "Archivo Black";margin:0 0 6px}
+.p2 .row{display:flex;justify-content:space-between;border-top:2px solid var(--ink);padding:7px 0;font-size:14px}.p2 .row b{font-weight:700}
+
+/* ===== V3 Aisle walk / Night shift ===== */
+.p3{--bg:#0e1320;--pan:#1a2133;--ink:#e9edf5;--mist:#8d97ad;--amb:#ffb547;--line:#2f3a55;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",sans-serif}
+.p3 .tb{display:flex;gap:12px;align-items:center;padding:12px 16px;flex-wrap:wrap}
+.p3 .tb b{font:700 24px/1 Oxanium}
+.p3 .q{flex:1 1 200px;background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--mist)}
+.p3 .bt{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-weight:600;font-size:14px;white-space:nowrap}.p3 .bt.a{background:var(--amb);color:#1a1206;border-color:var(--amb)}
+.p3 .tabs{display:flex;gap:6px;padding:0 16px 10px;flex-wrap:wrap}
+.p3 .tabs span{border:1px solid var(--line);border-radius:8px;padding:6px 14px;font:700 15px Oxanium;color:var(--mist)}.p3 .tabs span.on{background:var(--amb);color:#1a1206;border-color:var(--amb)}
+.p3 .tabs small{display:block;font:400 11px "IBM Plex Sans";opacity:.8}
+.p3 .g{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;padding:0 16px 16px}
+.p3 .side{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:12px}
+.p3 .side h4{font:700 24px/1 Oxanium;margin:0 0 6px}
+.p3 .where{color:var(--amb);font-weight:600;margin:0 0 8px}
+.p3 dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}.p3 dt{font-weight:600}.p3 dd{margin:0}
+.p3 .acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.p3 .acts span{background:#273049;border-radius:8px;padding:5px 9px;font-weight:600;font-size:13px}.p3 .acts span.k{background:var(--amb);color:#1a1206}
+.p3 .face{font:600 13px Oxanium;color:var(--mist);margin:8px 0 4px;display:flex;justify-content:space-between}
+
+/* ===== V4 Rack board / Whiteboard ===== */
+.p4{--ink:#1f2328;--blue:#1f5fbf;--red:#d12f2f;--grn:#1f8a4c;--tape:#7fb2e5;--mag:#f4c430;--note:#ffe680;background:#d9dde0;color:var(--ink);font-family:"Atkinson Hyperlegible",sans-serif}
+.p4 .tb{display:flex;gap:10px;align-items:center;padding:12px 14px;flex-wrap:wrap}
+.p4 .tb b{font:400 26px/1 "Permanent Marker"}
+.p4 .q{flex:1 1 200px;background:#fff;border:2px solid var(--ink);border-radius:6px;padding:7px 10px;color:#6a7077}
+.p4 .bt{border:2px solid var(--ink);border-radius:6px;padding:6px 10px;font-weight:700;font-size:14px;background:#fff;white-space:nowrap}.p4 .bt.b{background:var(--blue);border-color:var(--blue);color:#fff}
+.p4 .g{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px;padding:0 14px 14px}
+.p4 .board{background:#fbfcfb;border:8px solid #b8bec4;border-radius:6px;padding:10px;display:grid;grid-template-columns:44px repeat(5,minmax(0,1fr)) minmax(0,1.1fr);gap:0}
+.p4 .board .h{font:400 18px "Permanent Marker";text-align:center;padding:2px 0 6px;border-bottom:3px solid var(--ink)}
+.p4 .board .h small{display:block;font:700 11px "Atkinson Hyperlegible";color:var(--blue)}
+.p4 .board .lv{font:400 13px "Permanent Marker";writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;color:var(--blue);border-bottom:2px dashed #c9cfd4;padding:4px 0}
+.p4 .cell{border-left:2px solid #c9cfd4;border-bottom:2px dashed #c9cfd4;padding:6px 5px;min-height:92px;display:flex;flex-direction:column;gap:5px;background:repeating-linear-gradient(90deg,transparent 0 100%)}
+.p4 .cell.rack{background:linear-gradient(90deg,rgba(127,178,229,.22),rgba(127,178,229,.22))}
+.p4 .mg{display:flex;gap:5px;align-items:center;background:var(--mag);border-radius:12px;padding:3px 7px;font-weight:700;font-size:12px;box-shadow:0 2px 2px rgba(0,0,0,.3);white-space:nowrap;overflow:hidden}
+.p4 .mg i{font-style:normal;background:#fff;border-radius:4px;padding:0 4px;font-size:10px;color:var(--blue)}
+.p4 .mg.r{background:#f39a9a}.p4 .mg.sel{outline:2px dashed var(--ink);outline-offset:2px}.p4 .mg.hit{box-shadow:0 0 0 3px var(--red)}
+.p4 .sub{font:400 13px "Permanent Marker";color:var(--grn);margin-top:4px}
+.p4 .note{background:var(--note);padding:12px;box-shadow:0 2px 2px rgba(0,0,0,.15),0 12px 18px rgba(0,0,0,.16);transform:rotate(1.2deg)}
+.p4 .note h4{font:400 24px/1 "Permanent Marker";margin:0 0 6px}
+.p4 .where{color:var(--red);font-weight:700;margin:0 0 8px}
+.p4 dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}.p4 dt{font-weight:700}.p4 dd{margin:0}
+.p4 .acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.p4 .acts span{border:2px solid var(--ink);border-radius:6px;padding:4px 8px;font-weight:700;font-size:13px}.p4 .acts span.k{background:var(--blue);border-color:var(--blue);color:#fff}
+
+/* ===== V5 Ops overview / Blueprint ===== */
+.p5{--bg:#0f3057;--grid:#1b4677;--maj:#24578f;--ln:#eaf2fb;--cy:#8fd3ff;--amb:#ffc857;--red:#ff6b5a;--dim:#9fb6cf;background:var(--bg);color:var(--ln);font-family:"IBM Plex Sans",sans-serif}
+.p5 .tb{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--maj);flex-wrap:wrap}
+.p5 .tb b{font:600 20px/1 "IBM Plex Mono"}
+.p5 .q{flex:1 1 200px;border:1.5px solid var(--ln);padding:7px 10px;color:var(--dim);font-family:"IBM Plex Mono"}
+.p5 .bt{border:1.5px solid var(--ln);padding:6px 10px;font:600 13px "IBM Plex Mono";white-space:nowrap}.p5 .bt.r{border-color:var(--red);color:var(--red)}
+.p5 .g{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:14px 16px}
+.p5 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.p5 .tile{border:1.5px solid var(--ln);padding:8px 10px}.p5 .tile em{display:block;font:normal 11px "IBM Plex Mono";color:var(--dim)}.p5 .tile b{font:600 26px/1.1 "IBM Plex Mono"}
+.p5 h5{font:600 13px "IBM Plex Mono";color:var(--dim);margin:12px 0 4px}
+.p5 .feed div{border-top:1px solid var(--maj);padding:6px 0;font-size:13px}.p5 .feed b{font-weight:600}.p5 .feed small{color:var(--dim);font-family:"IBM Plex Mono"}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Warehouse map: five complete redesigns</h1>
+<p class="lead">Each version reorganises the whole app: how you find a box, how racks and levels are shown, where the details and actions live, and how it works on a phone. Each has an art direction chosen to suit that structure. Everything the app does today stays.</p>
+<div class="card">
+  <h3>What changes in all five</h3>
+  <ul>
+    <li><b>Racks are drawn like real shelving.</b> Levels are stacked bottom to top, not as three side-by-side columns. On the floor plan, a rack is one solid bar.</li>
+    <li><b>Levels are editable per rack.</b> Every rack starts with Bottom, Middle and Top. In Edit layout you can add or remove levels and rename them, for example "Floor, 1, 2, 3".</li>
+    <li><b>Spot along a rack in plain words.</b> With no bays, a box's position along the rack is shown as "near the back wall", "middle of the rack" or "near the front", using the position already saved for each box.</li>
+    <li><b>Placing a box becomes two clear steps.</b> Pick the rack (or shelf, stage zone or floor), then click the level and spot on a side view of that rack. No more aiming at a thin column.</li>
+  </ul>
+  <p class="note">Sample data only: the jobs, POs, cities, names and counts are made up for the mockups.</p>
+</div>
+<nav class="jump" id="jump"></nav>
+<div id="out"></div>
+
+<section class="v" id="cmp"><h2>How they compare</h2>
+<div class="card" style="margin-top:12px;overflow-x:auto"><table class="cmp">
+<tr><th></th><th>Best for</th><th>Finding a box</th><th>Seeing levels</th><th>Phones and scanners</th><th>Build effort</th></tr>
+<tr><td>1. Rack elevation</td><td>Everyday use, closest to today</td><td>Search, then map and rack view</td><td>Very clear</td><td>Good</td><td>Lowest</td></tr>
+<tr><td>2. Search first</td><td>Scanning and quick lookups</td><td>Fastest: one scan</td><td>Clear (mini rack)</td><td>Best</td><td>Low</td></tr>
+<tr><td>3. Aisle walk</td><td>Staff on the floor</td><td>Search, or walk aisle by aisle</td><td>Very clear, both sides</td><td>Good (swipe aisles)</td><td>Medium</td></tr>
+<tr><td>4. Rack board</td><td>Seeing everything at once, moving boxes</td><td>Scan the board, or search</td><td>Clear (rows)</td><td>OK (one rack at a time)</td><td>Medium</td></tr>
+<tr><td>5. Ops overview</td><td>Managers, and selling to other warehouses</td><td>Search, then map</td><td>Fullness bars per level</td><td>OK</td><td>Medium</td></tr>
+</table><p class="note">These ratings are my judgment, not measurements.</p></div></section>
+</div>
+
+<script>
+const LAYOUT=[{"id":"WALL","kind":"building","name":"Warehouse walls","x":78,"y":52,"w":950,"h":576},{"id":"OFF","kind":"area","name":"Office space","x":82,"y":455,"w":345,"h":168,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.5},{"id":"TRK","kind":"area","name":"Truck pickup","x":718,"y":452,"w":310,"h":175,"fill":false,"color":"#8a9499","lx":0.5,"ly":0.9},{"id":"t1","kind":"area","name":"JK","x":430,"y":55,"w":286,"h":263,"fill":true,"color":"#3d49cc","lx":0.689,"ly":0.5},{"id":"t3","kind":"area","name":"24hrOffice","x":430,"y":55,"w":107,"h":131,"fill":true,"color":"#00a2e8","lx":0.5,"ly":0.5},{"id":"t2a","kind":"area","name":"HumRo","x":430,"y":186,"w":107,"h":132,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"t2b","kind":"area","name":"HumRo","x":427,"y":451,"w":239,"h":172,"fill":true,"color":"#ff7f27","lx":0.5,"ly":0.5},{"id":"D1","kind":"dock","name":"Loading zone","x":768,"y":447,"w":62,"h":7},{"id":"D2","kind":"dock","name":"Loading zone","x":860,"y":444,"w":62,"h":7},{"id":"D3","kind":"dock","name":"Loading zone","x":950,"y":445,"w":60,"h":7},{"id":"D4","kind":"dock","name":"Loading zone","x":1024,"y":70,"w":6,"h":42},{"id":"L1","kind":"label","name":"Loading zones","x":852,"y":466,"w":120,"h":20},{"id":"L2","kind":"label","name":"Loading zone","x":1034,"y":50,"w":16,"h":84},{"id":"R1","kind":"rack","name":"Rack 1","x":82,"y":57,"w":48,"h":310,"sides":{"e":"Aisle A"}},{"id":"R2","kind":"rack","name":"Rack 2","x":214,"y":57,"w":46,"h":260,"sides":{"w":"Aisle B","e":"Aisle C"}},{"id":"R3","kind":"rack","name":"Rack 3","x":340,"y":58,"w":46,"h":258,"sides":{"w":"Aisle D","e":"Aisle E"}},{"id":"R4","kind":"rack","name":"Rack 4","x":803,"y":135,"w":48,"h":182,"sides":{"w":"Aisle F","e":"Aisle G"}},{"id":"R5","kind":"rack","name":"Rack 5","x":966,"y":132,"w":58,"h":184,"sides":{"w":"Aisle H"}},{"id":"S1","kind":"shelf","name":"Shelf 1","x":153,"y":437,"w":68,"h":14},{"id":"S2","kind":"shelf","name":"Shelf 2","x":215,"y":334,"w":42,"h":12},{"id":"S3","kind":"shelf","name":"Shelf 3","x":340,"y":334,"w":45,"h":12},{"id":"S5","kind":"shelf","name":"Shelf 5","x":311,"y":432,"w":68,"h":14},{"id":"TS","kind":"shelf","name":"Shelf 4","x":697,"y":453,"w":16,"h":170,"ls":"e"},{"id":"SZ1","kind":"stage","name":"Stage zone 1","x":430,"y":318,"w":212,"h":28},{"id":"SZ2","kind":"stage","name":"Stage zone 2","x":666,"y":451,"w":31,"h":172}];
+const by=id=>LAYOUT.find(i=>i.id===id),K=k=>LAYOUT.filter(i=>i.kind===k),W=LAYOUT[0];
+const LV=["bottom","middle","top"],LVN=["Bottom","Middle","Top"];
+const BOXES=[
+ {label:"Job 4412",po:"PO-77",city:"Phoenix",spot:"R2",side:"w",level:"middle",pos:.4,shape:"square",by:"Sam",at:"9:14",sel:1},
+ {label:"Job 120",po:"PO-31",city:"Reno",spot:"R2",side:"w",level:"bottom",pos:.8,shape:"square",by:"Pat",at:"8:52"},
+ {label:"Job 207",po:"PO-48",city:"Mesa",spot:"R2",side:"w",level:"top",pos:.2,shape:"circle",by:"Lee",at:"Yesterday"},
+ {label:"Job 266",po:"PO-50",city:"Yuma",spot:"R2",side:"e",level:"top",pos:.6,shape:"square",by:"Lee",at:"Yesterday"},
+ {label:"Job 5120",po:"PO-12",city:"Tucson",spot:"R1",side:"e",level:"top",pos:.7,shape:"tall box",by:"Pat",at:"Mon"},
+ {label:"Job 19",po:"PO-09",city:"Flagstaff",spot:"R1",side:"e",level:"bottom",pos:.25,shape:"square",by:"Sam",at:"Mon"},
+ {label:"Job 545",po:"PO-61",city:"Prescott",spot:"R1",side:"e",level:"middle",pos:.5,shape:"hexagon",by:"Sam",at:"Tue"},
+ {label:"Job 610",po:"PO-66",city:"Reno",spot:"R3",side:"w",level:"middle",pos:.55,shape:"triangle",by:"Pat",at:"8:30",hit:1},
+ {label:"Job 318",po:"PO-40",city:"Mesa",spot:"R3",side:"e",level:"bottom",pos:.3,shape:"square",by:"Lee",at:"Tue"},
+ {label:"Job 9",po:"PO-02",city:"Phoenix",spot:"R4",side:"e",level:"bottom",pos:.3,shape:"circle",by:"Sam",at:"Wed"},
+ {label:"Job 33",po:"PO-05",city:"Tempe",spot:"R4",side:"w",level:"middle",pos:.65,shape:"square",by:"Pat",at:"Wed"},
+ {label:"Job 88",po:"PO-21",city:"Chandler",spot:"R5",side:"w",level:"top",pos:.2,shape:"diamond",by:"Lee",at:"Thu"},
+ {label:"Job 702",po:"PO-70",city:"Gilbert",spot:"R5",side:"w",level:"bottom",pos:.6,shape:"square",by:"Sam",at:"Thu"},
+ {label:"Job 77",po:"PO-07",city:"Sedona",x:300,y:400,shape:"hexagon",by:"Pat",at:"Fri"},
+ {label:"Job 451",po:"PO-45",city:"Peoria",x:890,y:390,shape:"square",by:"Lee",at:"Fri"},
+ {label:"Job 300",po:"PO-30",city:"Tucson",spot:"S1",shape:"square",by:"Sam",at:"Fri"},
+ {label:"Job 812",po:"PO-81",city:"Reno",spot:"SZ1",shape:"square",by:"Pat",at:"9:40"}
+];
+const SEL=BOXES.find(b=>b.sel),HIT=BOXES.find(b=>b.hit);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const mix=(hex,t,to="#ffffff")=>{const a=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),b=[1,3,5].map(i=>parseInt(to.slice(i,i+2),16));return "#"+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+const along=p=>p<.34?"near the back wall":p<.67?"middle of the rack":"near the front";
+const aisleOf=b=>{const r=by(b.spot);return r&&r.sides?r.sides[b.side]||Object.values(r.sides)[0]:""};
+const onRack=(id,side)=>BOXES.filter(b=>b.spot===id&&(!side||b.side===side));
+const T=(x,y,t,st,fill,ex="")=>`<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" style="${st}" fill="${fill}"${ex}>${esc(t)}</text>`;
+function shp(sh,x,y,k,a=""){
+ if(sh==="circle")return `<circle cx="${x}" cy="${y}" r="${k}"${a}/>`;
+ if(sh==="triangle")return `<polygon points="${x},${y-k-2} ${x+k+2},${y+k} ${x-k-2},${y+k}"${a}/>`;
+ if(sh==="tall box")return `<rect x="${x-k*.7}" y="${y-k*1.6}" width="${k*1.4}" height="${k*3.2}" rx="1.5"${a}/>`;
+ if(sh==="diamond")return `<polygon points="${x},${y-k-3} ${x+k+3},${y} ${x},${y+k+3} ${x-k-3},${y}"${a}/>`;
+ if(sh==="hexagon")return `<polygon points="${[0,1,2,3,4,5].map(i=>{const t=Math.PI/3*i;return (x+(k+1)*Math.cos(t)).toFixed(1)+","+(y+(k+1)*Math.sin(t)).toFixed(1)}).join(" ")}"${a}/>`;
+ return `<rect x="${x-k}" y="${y-k}" width="${k*2}" height="${k*2}" rx="1.5"${a}/>`;
+}
+const TYPE={square:"Pallet",circle:"Un-palletized",triangle:"Needs attention","tall box":"Oversize",hexagon:"Box",diamond:"Stock items"};
+
+// Floor plan: every rack is one solid bar. Options decide what each version shows on top.
+function plan(S,o={}){
+ let s=`<svg viewBox="${o.vb||"60 30 990 620"}" role="img" aria-label="Floor plan">`;
+ s+=`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="${S.floor}"/>`;
+ K("area").forEach(a=>{s+=a.fill?`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${S.tenant(a.color)}"${S.tenantStroke?` stroke="${S.tenantStroke(a.color)}" stroke-width="2"`:""}/>`:`<rect x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}" fill="${S.zone}" stroke="${S.zoneLine}" stroke-width="2" stroke-dasharray="10 6"/>`});
+ K("area").forEach(a=>s+=T(a.x+a.lx*a.w,a.y+(a.fill?a.ly:Math.min(.72,a.ly))*a.h,a.name,`font:${S.areaFont(a)}`,a.fill?S.tenantInk(a.color):S.zoneInk));
+ K("dock").forEach(d=>s+=`<rect x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" fill="${S.dock}"/>`);
+ K("shelf").forEach(p=>s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${S.shelf}" stroke="${S.shelfLine}" stroke-width="2"/>`);
+ K("stage").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${S.stage}" stroke="${S.stageLine}" stroke-width="2"/>`+T(cx,cy,p.name,`font:${S.smallFont}`,S.stageInk,v?` transform="rotate(-90 ${cx} ${cy})"`:"")});
+ K("rack").forEach(r=>{
+  const hl=o.hlRack===r.id;
+  if(o.corridor&&o.corridor.includes(r.id))s+=`<rect x="${r.x-4}" y="${r.y-4}" width="${r.w+8}" height="${r.h+8}" fill="none" stroke="${S.hl}" stroke-width="4"/>`;
+  s+=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${hl?S.rackHl:S.rack}"${S.rackLine?` stroke="${S.rackLine}" stroke-width="2"`:""}/>`;
+  if(o.meter){const n=3,bw=(r.w-12)/n;for(let i=0;i<n;i++){const c=BOXES.filter(b=>b.spot===r.id&&b.level===LV[i]).length,f=Math.min(1,c/3),bh=r.h-40;s+=`<rect x="${r.x+6+i*bw+2}" y="${r.y+30}" width="${bw-4}" height="${bh}" fill="none" stroke="${S.meterLine}" stroke-width="1"/><rect x="${r.x+6+i*bw+2}" y="${r.y+30+bh*(1-f)}" width="${bw-4}" height="${bh*f}" fill="${S.meter}"/>`;}}
+  if(o.badge){const n=onRack(r.id).length;s+=`<circle cx="${r.x+r.w/2}" cy="${r.y+24}" r="15" fill="${S.badge}" stroke="${S.badgeLine}" stroke-width="2.5"/>`+T(r.x+r.w/2,r.y+24.5,n,`font:${S.badgeFont}`,S.badgeInk)}
+  s+=T(r.x+r.w/2,r.y+r.h/2+(o.badge?10:0),r.name.replace("Rack ",""),`font:${S.rackFont}`,S.rackInk);
+  Object.entries(r.sides).forEach(([k,v])=>s+=T(k==="w"?r.x-12:r.x+r.w+12,r.y+r.h+14,v.replace("Aisle ",""),`font:${S.aisleFont}`,S.aisle));
+ });
+ if(o.floorBoxes!==false)BOXES.filter(b=>!b.spot).forEach(b=>s+=shp(b.shape,b.x,b.y,9,` fill="${S.box}" stroke="${S.boxLine}" stroke-width="2"`));
+ if(o.dot){const r=by(SEL.spot),y=r.y+SEL.pos*r.h,x=SEL.side==="w"?r.x-6:r.x+r.w+6;s+=`<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="${S.hl}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="5" fill="${S.hl}"/>`}
+ s+=`<rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="none" stroke="${S.wall}" stroke-width="${S.wallW||6}"/>`;
+ return s+(o.extra||"")+`</svg>`;
+}
+
+// Side view of one face of a rack: levels stacked bottom to top, boxes at their spot along it.
+function elevation(S,r,side,o={}){
+ const w=o.w||760,lh=o.lh||64,n=3,h=n*lh+40,flip=o.flip;
+ let s=`<svg viewBox="0 0 ${w} ${h+30}" role="img" aria-label="Side view of ${esc(r.name)}">`;
+ if(S.elevBg)s+=S.elevBg(w,h);
+ const x0=40,x1=w-24,L=x1-x0;
+ for(let i=0;i<n;i++){const y=h-12-i*lh;s+=`<rect x="${x0}" y="${y}" width="${L}" height="${S.beamH||6}" fill="${S.beam}"/>`;s+=T(20,y-lh/2+4,LVN[i],`font:${S.levelFont}`,S.levelInk,` transform="rotate(-90 20 ${y-lh/2+4})"`)}
+ [x0,x0+L/3,x0+2*L/3,x1].forEach((x,i)=>s+=`<rect x="${x-(i===0||i===3?4:2)}" y="${h-12-n*lh+8}" width="${i===0||i===3?8:4}" height="${n*lh}" fill="${S.post}"/>`);
+ onRack(r.id,side).forEach(b=>{const i=LV.indexOf(b.level),p=flip?1-b.pos:b.pos,cx=x0+12+p*(L-24),base=h-12-i*lh,bh=b.shape==="tall box"?lh-14:lh*.62,bw=Math.min(96,L/7.5);
+  if(b.hit)s+=`<rect x="${cx-bw/2-6}" y="${base-bh-6}" width="${bw+12}" height="${bh+12}" fill="none" stroke="${S.hit}" stroke-width="4"${S.hitExtra||""}/>`;
+  if(b.sel)s+=`<rect x="${cx-bw/2-6}" y="${base-bh-6}" width="${bw+12}" height="${bh+12}" fill="none" stroke="${S.sel}" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+  s+=`<rect x="${cx-bw/2}" y="${base-bh}" width="${bw}" height="${bh}" rx="${S.boxR||1}" fill="${b.shape==="triangle"?S.att:S.box}" stroke="${S.boxLine}" stroke-width="${S.boxLW||2}"${S.boxExtra||""}/>`;
+  s+=shp(b.shape,cx-bw/2+10,base-bh+10,4.5,` fill="${S.icon}"`);
+  s+=T(cx,base-bh/2+4,b.label.replace("Job ",""),`font:${S.boxFont}`,b.shape==="triangle"?S.attInk:S.boxInk);
+ });
+ s+=T(x0+60,h+16,flip?"Front ⟵":"⟵ Back wall",`font:${S.endFont}`,S.endInk)+T(x1-60,h+16,flip?"⟶ Back wall":"Front ⟶",`font:${S.endFont}`,S.endInk);
+ return s+`</svg>`;
+}
+// A small rack face icon with one level lit and a dot at the box's spot.
+function miniRack(S,lvl,pos){let s=`<svg viewBox="0 0 220 130" role="img" aria-label="Level and spot on the rack">`;for(let i=0;i<3;i++){const y=110-i*34,on=LV.indexOf(lvl)===i;s+=`<rect x="30" y="${y-28}" width="180" height="28" fill="${on?S.lit:S.unlit}"/><rect x="30" y="${y}" width="180" height="4" fill="${S.beam}"/>`+T(14,y-13,LVN[i][0],`font:${S.levelFont}`,S.levelInk)}
+ s+=`<circle cx="${30+pos*180}" cy="${110-LV.indexOf(lvl)*34-14}" r="8" fill="${S.dotC}"/>`+T(60,124,"Back wall","font:11px Archivo",S.levelInk)+T(190,124,"Front","font:11px Archivo",S.levelInk);return s+`</svg>`}
+
+/* ---------- style objects ---------- */
+const PF={floor:"#d9d6cf",tenant:c=>mix(c,.55),tenantStroke:c=>c,tenantInk:c=>mix(c,.35,"#000000"),zone:"#cfcbc3",zoneLine:"#f2c230",zoneInk:"#7d786f",areaFont:a=>`800 ${a.fill?Math.min(28,a.w/4.5):24}px 'Big Shoulders Stencil Display'`,dock:"#1b1b19",shelf:"#ecebe6",shelfLine:"#1f4e9c",stage:"#d6eadb",stageLine:"#2f8f4e",stageInk:"#22693a",smallFont:"800 13px 'Big Shoulders Stencil Display'",rack:"#1f4e9c",rackHl:"#e2621b",rackFont:"800 22px 'Big Shoulders Stencil Display'",rackInk:"#f4f1ea",aisleFont:"800 18px 'Big Shoulders Stencil Display'",aisle:"#1b1b19",hl:"#e2621b",box:"#b98a52",boxLine:"#5a3d1c",wall:"#1b1b19",badge:"#f2c230",badgeLine:"#1b1b19",badgeInk:"#1b1b19",badgeFont:"700 15px Barlow",
+ beam:"#e2621b",post:"#1f4e9c",levelFont:"700 12px Barlow",levelInk:"#1b1b19",hit:"#f2c230",sel:"#1b1b19",att:"#c8321e",attInk:"#fff",boxInk:"#1b1b19",icon:"#5a3d1c",boxFont:"700 15px Barlow",endFont:"600 12px Barlow",endInk:"#5c5850",elevBg:(w,h)=>`<rect width="${w}" height="${h+30}" fill="#f4f1ea"/>`};
+const SW={floor:"#ffffff",tenant:c=>c,tenantInk:()=>"#ffffff",zone:"#ecece8",zoneLine:"#ecece8",zoneInk:"#111",areaFont:a=>`400 ${a.fill?Math.min(24,a.w/5):20}px 'Archivo Black'`,dock:"#e4002b",shelf:"#fff",shelfLine:"#111",stage:"#ffcc00",stageLine:"#ffcc00",stageInk:"#111",smallFont:"600 11px Archivo",rack:"#111",rackHl:"#e4002b",rackFont:"400 20px 'Archivo Black'",rackInk:"#fff",aisleFont:"400 16px 'Archivo Black'",aisle:"#e4002b",hl:"#e4002b",box:"#111",boxLine:"#111",wall:"#111",beam:"#111",lit:"#0055a4",unlit:"#ecece8",dotC:"#e4002b",levelFont:"700 12px Archivo",levelInk:"#111"};
+const NS={floor:"#1f2638",tenant:c=>mix(c,.55,"#0e1320"),tenantInk:()=>"#e9edf5",zone:"#171d2c",zoneLine:"#3a4766",zoneInk:"#8d97ad",areaFont:a=>`700 ${a.fill?Math.min(22,a.w/5):18}px Oxanium`,dock:"#ffb547",shelf:"#5a4a8a",shelfLine:"#5a4a8a",stage:"#3a3320",stageLine:"#6b5a2a",stageInk:"#ffb547",smallFont:"600 11px 'IBM Plex Sans'",rack:"#6b7896",rackHl:"#ffb547",rackFont:"700 18px Oxanium",rackInk:"#0e1320",aisleFont:"700 15px Oxanium",aisle:"#ffb547",hl:"#ffb547",box:"#a07b4c",boxLine:"#5c4529",wall:"#3a4766",
+ beam:"#8794b3",post:"#6b7896",levelFont:"600 12px Oxanium",levelInk:"#8d97ad",hit:"#ffb547",hitExtra:' filter="url(#glow)"',sel:"#e9edf5",att:"#d0573f",attInk:"#fff",boxInk:"#1a1206",icon:"#3d2c17",boxFont:"700 14px Oxanium",endFont:"500 12px 'IBM Plex Sans'",endInk:"#8d97ad",boxR:3,
+ elevBg:(w,h)=>`<defs><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".22"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient><filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><rect width="${w}" height="${h+30}" fill="#141a29"/>${[.2,.5,.8].map(f=>`<ellipse cx="${w*f}" cy="20" rx="${w*.18}" ry="${h*.9}" fill="url(#lamp)"/><rect x="${w*f-18}" y="0" width="36" height="5" rx="2" fill="#ffd28a"/>`).join("")}`};
+const WB={floor:"#fbfcfb",tenant:c=>mix(c,.75),tenantStroke:c=>c,tenantInk:c=>mix(c,.25,"#000000"),zone:"#fbfcfb",zoneLine:"#1f2328",zoneInk:"#1f2328",areaFont:a=>`400 ${a.fill?Math.min(22,a.w/5):18}px 'Permanent Marker'`,dock:"#d12f2f",shelf:"#6cbf84",shelfLine:"#6cbf84",stage:"#fbfcfb",stageLine:"#1f8a4c",stageInk:"#1f8a4c",smallFont:"400 11px 'Permanent Marker'",rack:"#7fb2e5",rackHl:"#1f5fbf",rackFont:"400 18px 'Permanent Marker'",rackInk:"#1f2328",aisleFont:"400 14px 'Permanent Marker'",aisle:"#1f5fbf",hl:"#d12f2f",box:"#f4c430",boxLine:"#b88a12",wall:"#1f2328",wallW:5};
+const BP={floor:"#0f3057",tenant:c=>"#123a66",tenantStroke:c=>mix(c,.45),tenantInk:()=>"#eaf2fb",zone:"#0f3057",zoneLine:"#9fb6cf",zoneInk:"#9fb6cf",areaFont:a=>`600 ${a.fill?14:13}px 'IBM Plex Mono'`,dock:"#ffc857",shelf:"#0f3057",shelfLine:"#eaf2fb",stage:"#0f3057",stageLine:"#ffc857",stageInk:"#ffc857",smallFont:"11px 'IBM Plex Mono'",rack:"#123a66",rackHl:"#1d4f86",rackLine:"#eaf2fb",rackFont:"600 13px 'IBM Plex Mono'",rackInk:"#eaf2fb",aisleFont:"600 13px 'IBM Plex Mono'",aisle:"#8fd3ff",hl:"#ff6b5a",box:"#ffc857",boxLine:"#ffc857",wall:"#eaf2fb",wallW:4,meter:"#8fd3ff",meterLine:"#9fb6cf"};
+
+const R2=by("R2");
+const V=[
+/* ---------- 1 ---------- */
+{id:"v1",name:"1. Rack elevation",art:"Painted floor",
+ pitch:"Your current layout, done right. The floor plan stays on the left with a box count on each rack. Click a rack and a side view of it opens below, like standing in front of it: levels stacked bottom to top, each box sitting where it really is. Placing a box is pick a rack, then click the level and spot.",
+ desk:()=>`<div class="p1"><div class="tb"><b>Warehouse map</b><div class="q">Search by job, PO, city, note or aisle</div><span class="bt y">Add box</span><span class="bt">Shipped report</span><span class="bt">Export to Excel</span><span class="bt">Edit layout</span></div>
+ <div class="fl"><span>Level: All</span><span>☐ Show shipped</span><span>Month: Any</span></div>
+ <div class="g"><div>${plan(PF,{badge:1,hlRack:"R2",dot:1})}</div><div class="tag"><h4>Job 4412</h4><p class="where">Aisle B · Middle level · ${along(SEL.pos)}</p><dl><dt>PO</dt><dd>PO-77</dd><dt>City</dt><dd>Phoenix</dd><dt>Type</dt><dd>Pallet</dd><dt>Notes</dt><dd>None</dd><dt>Moved by</dt><dd>Sam, today 9:14</dd></dl><div class="acts"><span class="k">Move box</span><span>Mark shipped</span><span>Edit info</span><span>Remove</span></div></div></div>
+ <div class="drawer"><header><b>Rack 2</b><div class="seg"><span class="on">Aisle B side</span><span>Aisle C side</span></div><span class="hint">Click a level to place or move a box there</span></header>${elevation(PF,R2,"w")}</div></div>`,
+ phone:()=>`<div class="p1"><div class="tb"><b>Warehouse map</b><div class="q">Search</div></div><div style="padding:10px">${plan(PF,{badge:1,hlRack:"R2",dot:1})}</div><div class="drawer" style="margin:0 10px 10px"><header><b>Rack 2</b><div class="seg"><span class="on">B side</span><span>C side</span></div></header>${elevation(PF,R2,"w",{w:520,lh:70})}</div><div style="padding:0 10px 12px"><div class="tag"><h4>Job 4412</h4><p class="where">Aisle B · Middle · ${along(SEL.pos)}</p><div class="acts"><span class="k">Move box</span><span>Mark shipped</span><span>Edit</span></div></div></div></div>`,
+ why:["Levels look like a real rack: bottom is at the bottom. No more reading three thin columns.","Placing a box is two big targets (rack, then level and spot) instead of aiming at a 15-pixel column.","Each side of a rack has its own view, so \"which aisle is it on\" is never a guess.","Least change for your staff: the map, search and side panel stay where they are."],
+ tradeoff:"Two views (plan plus side view) take more screen height; on small laptops the side view sits below the fold until a rack is picked.",
+ artWhy:"Painted floor fits because the side view should look like real steel racking: orange beams, blue uprights, kraft boxes.",
+ pal:["#1b1b19","#f4f1ea","#d9d6cf","#f2c230","#e2621b","#1f4e9c","#b98a52","#c8321e","#2f8f4e"],
+ where:[["Find a box","Search bar at the top; result is ringed on the map and opens its rack"],["Place or move","Pick a rack on the map, then click the level and spot in the side view"],["Shelves, stage zones, floor","Click them on the map; shelves list their boxes"],["Level, shipped, month filters","Filter row under the top bar"],["Report, export, layout","Buttons in the top bar"]]},
+
+/* ---------- 2 ---------- */
+{id:"v2",name:"2. Search first",art:"Swiss poster",
+ pitch:"Built around the job people do most: \"where is this box?\" The screen opens on one huge search box, ready for the barcode scanner. A scan shows one big answer, Aisle B · Middle level, with a small map and a rack diagram showing exactly where. The full map is one tab away.",
+ desk:()=>`<div class="p2"><div class="tb"><b>Warehouse map</b><nav><span class="on">Find</span><span>Map</span><span>Add box</span><span>Shipped report</span><span>Export</span><span>Edit layout</span></nav></div>
+ <div class="hero"><div class="big"><span>PO-77</span><em>Find</em></div><p class="sub">Scan a barcode or type a job, PO, city, note or aisle. Filters: All levels · In stock · Any month</p></div>
+ <div class="res"><div><h4>Job 4412</h4><p class="loc">Aisle B<br>Middle level</p><p>Rack 2, ${along(SEL.pos)}</p><p>PO-77 · Phoenix · Pallet</p><p>Moved by Sam, today 9:14</p><div class="acts"><span class="k">Move box</span><span>Mark shipped</span><span>Edit info</span><span>Remove</span></div></div>
+ <div>${plan(SW,{hlRack:"R2",dot:1,floorBoxes:false})}</div><div>${miniRack(SW,SEL.level,SEL.pos)}<p style="font-weight:700;margin-top:8px">Middle level, ${along(SEL.pos)}</p></div></div>
+ <div class="more"><div><h5>Other matches</h5><div class="row"><span>No other box has PO-77</span></div></div><div><h5>Recently moved</h5><div class="row"><b>Job 812</b><span>Stage zone 1 · Pat 9:40</span></div><div class="row"><b>Job 4412</b><span>Aisle B, middle · Sam 9:14</span></div><div class="row"><b>Job 120</b><span>Aisle B, bottom · Pat 8:52</span></div></div></div></div>`,
+ phone:()=>`<div class="p2"><div class="tb"><b>Warehouse map</b></div><div class="hero"><div class="big" style="font-size:22px"><span>PO-77</span><em>Find</em></div></div>
+ <div class="res" style="grid-template-columns:1fr"><div style="border-right:0;border-bottom:3px solid #111"><h4 style="font-size:28px">Job 4412</h4><p class="loc">Aisle B · Middle</p><p>Rack 2, ${along(SEL.pos)}</p></div><div style="border-right:0;border-bottom:3px solid #111">${miniRack(SW,SEL.level,SEL.pos)}</div><div>${plan(SW,{hlRack:"R2",dot:1,floorBoxes:false})}<div class="acts"><span class="k">Move box</span><span>Mark shipped</span></div></div></div>
+ <div style="display:flex;border-top:3px solid #111;font-weight:700;font-size:14px;text-align:center"><span style="flex:1;padding:12px;background:#e4002b;color:#fff">Find</span><span style="flex:1;padding:12px">Map</span><span style="flex:1;padding:12px">Add</span><span style="flex:1;padding:12px">More</span></div></div>`,
+ why:["One scan, one answer: the location is the biggest thing on screen, readable from arm's length on a cart or scanner.","Works the same on a phone, tablet and desktop; nothing to pinch or zoom.","The rack diagram shows level and spot together, so nobody needs to learn a map legend.","The map is still there for planning, but day-to-day lookups never need it."],
+ tradeoff:"You don't see the whole warehouse at a glance unless you open the Map tab, so it's weaker for planning space.",
+ artWhy:"Swiss poster fits because the answer must be read instantly: huge type, strict grid, red for the result.",
+ pal:["#ffffff","#111111","#ecece8","#e4002b","#0055a4","#ffcc00"],
+ where:[["Find a box","The big search box; scanners type straight into it"],["Place or move","Move box opens the map tab with the box's rack open; pick the level and spot"],["Shelves, stage zones, floor","Map tab; search results list shelf and stage boxes too"],["Level, shipped, month filters","Under the search box"],["Report, export, layout","Top navigation (phone: More)"]]},
+
+/* ---------- 3 ---------- */
+{id:"v3",name:"3. Aisle walk",art:"Night shift",
+ pitch:"Shows the warehouse the way staff move through it: one walkway at a time. Pick a walkway tab (for example Aisles A and B, between Racks 1 and 2) and you see the rack on your left and the rack on your right, with their levels and boxes, as if you were standing in the aisle. A small map shows where the aisle is.",
+ desk:()=>`<div class="p3"><div class="tb"><b>Warehouse map</b><div class="q">Search by job, PO, city, note or aisle</div><span class="bt a">Add box</span><span class="bt">Shipped report</span><span class="bt">Export</span><span class="bt">Edit layout</span><span class="bt">Filters</span></div>
+ <div class="tabs"><span class="on">A · B<small>Racks 1 and 2</small></span><span>C · D<small>Racks 2 and 3</small></span><span>E<small>Rack 3</small></span><span>F<small>Rack 4</small></span><span>G · H<small>Racks 4 and 5</small></span><span>Shelves</span><span>Stage zones</span><span>Floor</span></div>
+ <div class="g"><div><div class="face"><span>On your left: Rack 1, Aisle A side</span><span>3 boxes</span></div>${elevation(NS,by("R1"),"e",{lh:58})}<div class="face"><span>On your right: Rack 2, Aisle B side</span><span>3 boxes</span></div>${elevation(NS,R2,"w",{lh:58})}</div>
+ <div><div class="side"><h4>Job 4412</h4><p class="where">Aisle B · Middle · ${along(SEL.pos)}</p><dl><dt>PO</dt><dd>PO-77</dd><dt>City</dt><dd>Phoenix</dd><dt>Type</dt><dd>Pallet</dd><dt>Moved by</dt><dd>Sam, 9:14</dd></dl><div class="acts"><span class="k">Move box</span><span>Mark shipped</span><span>Edit</span></div></div><div style="margin-top:12px">${plan(NS,{corridor:["R1","R2"],floorBoxes:false,dot:1})}</div></div></div></div>`,
+ phone:()=>`<div class="p3"><div class="tb"><b>Warehouse map</b><div class="q">Search</div></div><div class="tabs" style="flex-wrap:nowrap;overflow:hidden"><span class="on">A · B</span><span>C · D</span><span>E</span><span>F</span><span>G · H</span></div>
+ <div style="padding:0 10px"><div class="face"><span>Left: Rack 1, Aisle A side</span></div>${elevation(NS,by("R1"),"e",{w:520,lh:66})}<div class="face"><span>Right: Rack 2, Aisle B side</span></div>${elevation(NS,R2,"w",{w:520,lh:66})}
+ <div class="side" style="margin:10px 0"><h4>Job 4412</h4><p class="where">Aisle B · Middle</p><div class="acts"><span class="k">Move box</span><span>Mark shipped</span></div></div><p style="text-align:center;color:#8d97ad;font-size:13px">Swipe left or right for the next aisle</p></div></div>`,
+ why:["Matches how people physically find a box: walk to the aisle, look left or right, look at the right shelf.","Both faces of a rack are shown with their aisle names, so the side is obvious.","Levels and spots are big tap targets, great on a phone in the aisle (swipe between aisles).","Night shift doubles as a dark theme, easy on the eyes in a dim warehouse."],
+ tradeoff:"Walkways are views, not the whole floor, so planning space needs the small map or the layout editor. Walkway tabs are worked out from the layout (two rack faces that face each other), so unusual layouts need a quick check of the tabs.",
+ artWhy:"Night shift fits because you're \"standing in\" a lit aisle: lamps over each rack, the found box glows.",
+ pal:["#0e1320","#1a2133","#1f2638","#8794b3","#a07b4c","#ffb547","#d0573f","#5a4a8a","#e9edf5","#8d97ad"],
+ where:[["Find a box","Search at the top jumps to its walkway and lights the box"],["Place or move","Open the walkway, then click the level and spot on the left or right rack"],["Shelves, stage zones, floor","Their own tabs after the aisles"],["Level, shipped, month filters","Filters button"],["Report, export, layout","Top bar"]]},
+
+/* ---------- 4 ---------- */
+{id:"v4",name:"4. Rack board",art:"Dispatch whiteboard",
+ pitch:"Every rack becomes a column on a board, with its levels as rows from Top to Bottom and the boxes as magnets in order along the rack. Shelves, stage zones and open floor get their own columns. You see every box in the warehouse at once and move one by dragging its magnet to another cell.",
+ desk:()=>{const racks=K("rack");const cell=(id,lv)=>BOXES.filter(b=>b.spot===id&&b.level===lv).sort((a,b)=>a.pos-b.pos).map(b=>`<div class="mg${b.shape==="triangle"?" r":""}${b.sel?" sel":""}${b.hit?" hit":""}"><i>${esc(aisleOf(b).replace("Aisle ",""))}</i>${esc(b.label.replace("Job ",""))}</div>`).join("");
+  let g=`<div></div>`+racks.map(r=>`<div class="h">${esc(r.name)}<small>${esc(Object.values(r.sides).join(" · "))}</small></div>`).join("")+`<div class="h">Elsewhere<small>shelves · stage · floor</small></div>`;
+  ["top","middle","bottom"].forEach((lv,i)=>{g+=`<div class="lv">${LVN[2-i]}</div>`+racks.map(r=>`<div class="cell rack">${cell(r.id,lv)}</div>`).join("");
+   g+=`<div class="cell">${i===0?`<div class="sub">Shelf 1</div><div class="mg"><i>S1</i>300</div><div class="sub">Shelves 2 to 5</div><span style="font-size:12px;color:#6a7077">empty</span>`:i===1?`<div class="sub">Stage zone 1</div><div class="mg"><i>SZ1</i>812</div><div class="sub">Stage zone 2</div><span style="font-size:12px;color:#6a7077">empty</span>`:`<div class="sub">Open floor</div><div class="mg"><i>floor</i>77</div><div class="mg"><i>floor</i>451</div>`}</div>`});
+  return `<div class="p4"><div class="tb"><b>Warehouse board</b><div class="q">Search by job, PO, city, note or aisle</div><span class="bt b">Add box</span><span class="bt">Map</span><span class="bt">Shipped report</span><span class="bt">Export</span><span class="bt">Edit layout</span></div>
+  <div class="g"><div class="board">${g}</div><div><div class="note"><h4>Job 4412</h4><p class="where">Aisle B · Middle · ${along(SEL.pos)}</p><dl><dt>PO</dt><dd>PO-77</dd><dt>City</dt><dd>Phoenix</dd><dt>Type</dt><dd>Pallet</dd><dt>Moved by</dt><dd>Sam, 9:14</dd></dl><div class="acts"><span class="k">Move box</span><span>Mark shipped</span><span>Edit</span></div></div><div style="margin-top:16px;background:#fbfcfb;border:6px solid #b8bec4;border-radius:6px">${plan(WB,{hlRack:"R2",dot:1})}</div><p style="font-size:12px;margin:6px 2px">Drag a magnet to another cell to move it. The small map shows where the rack is.</p></div></div></div>`},
+ phone:()=>{const r=R2;const rows=["top","middle","bottom"].map((lv,i)=>`<div style="display:flex;gap:8px;align-items:stretch;border-bottom:2px dashed #c9cfd4;padding:8px 0"><div style="font:400 14px 'Permanent Marker';color:#1f5fbf;width:58px">${LVN[2-i]}</div><div style="display:flex;flex-direction:column;gap:6px;flex:1">${BOXES.filter(b=>b.spot===r.id&&b.level===lv).sort((a,b)=>a.pos-b.pos).map(b=>`<div class="mg${b.sel?" sel":""}" style="font-size:14px;padding:6px 10px"><i>${esc(aisleOf(b).replace("Aisle ",""))}</i>${esc(b.label)}</div>`).join("")||`<span style="color:#6a7077;font-size:13px">empty</span>`}</div></div>`).join("");
+  return `<div class="p4"><div class="tb"><b>Warehouse board</b><div class="q">Search</div></div><div style="display:flex;gap:6px;padding:0 12px 8px;font-weight:700;font-size:14px;overflow:hidden"><span class="bt">Rack 1</span><span class="bt b">Rack 2</span><span class="bt">Rack 3</span><span class="bt">Rack 4</span></div><div style="margin:0 10px;background:#fbfcfb;border:6px solid #b8bec4;border-radius:6px;padding:8px 10px"><div style="font:400 20px 'Permanent Marker'">Rack 2 <small style="font:700 12px 'Atkinson Hyperlegible';color:#1f5fbf">Aisle B · Aisle C</small></div>${rows}</div><div style="padding:12px"><div class="note"><h4>Job 4412</h4><p class="where">Aisle B · Middle</p><div class="acts"><span class="k">Move box</span><span>Mark shipped</span></div></div></div></div>`},
+ why:["Every box in the warehouse is visible at once, grouped the way racks are really loaded: top row is the top level.","Moving a box is dragging a magnet; no aiming at a map at all.","Easy to spot empty space (empty cells) and overloaded levels.","The board grows naturally when you add racks or levels in the layout editor (new columns or rows)."],
+ tradeoff:"It's a diagram, not a floor plan: where a rack physically is lives in the small map. With hundreds of boxes, cells get long and need scrolling.",
+ artWhy:"Dispatch whiteboard fits because this literally is a magnet board: columns taped out, boxes as magnets, details on a sticky note.",
+ pal:["#fbfcfb","#d9dde0","#b8bec4","#1f2328","#1f5fbf","#7fb2e5","#1f8a4c","#d12f2f","#f4c430","#ffe680"],
+ where:[["Find a box","Search highlights its magnet and dims the rest"],["Place or move","Drag the magnet to a cell (rack + level), or Move box then click a cell; the spot along the rack can be fine-tuned in the card"],["Shelves, stage zones, floor","The Elsewhere column"],["Level, shipped, month filters","Above the board"],["Report, export, layout","Top bar; Map button shows the floor plan"]]},
+
+/* ---------- 5 ---------- */
+{id:"v5",name:"5. Ops overview",art:"Blueprint",
+ pitch:"A control room for the warehouse. The floor plan shows each rack with a fill bar per level, so full and empty levels jump out. Beside it: counts, what moved recently, boxes that need attention and what shipped this month. Click a rack to see its levels and boxes.",
+ desk:()=>{const tip=`<g><rect x="270" y="80" width="250" height="150" fill="#0f3057" stroke="#eaf2fb" stroke-width="1.5"/>`+T(395,98,"Rack 2 · Aisle B / C","600 13px 'IBM Plex Mono'","#eaf2fb")+["top","middle","bottom"].map((lv,i)=>`<line x1="280" y1="${116+i*36}" x2="510" y2="${116+i*36}" stroke="#24578f"/>`+`<text x="286" y="${134+i*36}" style="font:600 12px 'IBM Plex Mono'" fill="#9fb6cf">${LVN[2-i]}</text>`+BOXES.filter(b=>b.spot==="R2"&&b.level===lv).map((b,j)=>`<rect x="${352+j*78}" y="${122+i*36}" width="72" height="22" fill="none" stroke="${b.sel?"#ff6b5a":"#ffc857"}" stroke-width="1.5"/><text x="${388+j*78}" y="${134+i*36}" text-anchor="middle" dominant-baseline="central" style="font:600 11px 'IBM Plex Mono'" fill="#ffc857">${esc(b.label.replace("Job ",""))}</text>`).join("")).join("")+`</g>`;
+  const s=`<div class="p5"><div class="tb"><b>Warehouse map</b><div class="q">Search: job, PO, city, note, aisle</div><span class="bt r">+ Add box</span><span class="bt">Shipped report</span><span class="bt">Export</span><span class="bt">Edit layout</span></div>
+  <div class="g"><div><svg viewBox="0 0 10 0" style="display:none"></svg>${plan(BP,{meter:1,hlRack:"R2",extra:tip})}</div>
+  <div><div class="tiles"><div class="tile"><em>Boxes stored</em><b>${BOXES.length}</b></div><div class="tile"><em>Moved today</em><b>4</b></div><div class="tile"><em>Needs attention</em><b style="color:#ff6b5a">1</b></div><div class="tile"><em>Shipped this month</em><b>6</b></div></div>
+  <p style="font-size:12px;color:#9fb6cf;margin:8px 0 0">Bars on each rack: how full the bottom, middle and top levels are (left to right).</p><h5>Recently moved</h5><div class="feed"><div><b>Job 812</b> to Stage zone 1 <small>Pat · 9:40</small></div><div><b>Job 4412</b> to Aisle B, middle <small>Sam · 9:14</small></div><div><b>Job 120</b> to Aisle B, bottom <small>Pat · 8:52</small></div><div><b>Job 610</b> to Aisle D, middle <small>Pat · 8:30</small></div></div>
+  <h5>Needs attention</h5><div class="feed"><div><b>Job 610</b> Aisle D, middle <small>marked Needs attention</small></div></div></div></div></div>`;return s},
+ phone:()=>`<div class="p5"><div class="tb"><b>Warehouse map</b><div class="q">Search</div></div><div style="padding:12px"><div class="tiles"><div class="tile"><em>Stored</em><b>${BOXES.length}</b></div><div class="tile"><em>Moved today</em><b>4</b></div><div class="tile"><em>Attention</em><b style="color:#ff6b5a">1</b></div><div class="tile"><em>Shipped (month)</em><b>6</b></div></div><div style="margin-top:12px">${plan(BP,{meter:1,hlRack:"R2"})}</div><h5>Recently moved</h5><div class="feed"><div><b>Job 812</b> to Stage zone 1 <small>Pat · 9:40</small></div><div><b>Job 4412</b> to Aisle B, middle <small>Sam · 9:14</small></div></div></div></div>`,
+ why:["Answers manager questions at a glance: which racks and levels are full, what moved today, what needs attention.","The fill bars replace the confusing B/M/T columns with something that actually means something: how full each level is.","\"Recently moved\" uses data you already save (who moved it and when), so it needs no new tracking.","Strong for selling to other warehouses: it looks like an operations product, not just a map."],
+ tradeoff:"Busier screen, and the counts invite questions about history. \"Moved today\" only knows each box's latest move; a full history log would need a new, small addition.",
+ artWhy:"Blueprint fits a control room: precise lines, numbers in monospace, red for things that need you.",
+ pal:["#0f3057","#1b4677","#24578f","#eaf2fb","#9fb6cf","#8fd3ff","#ffc857","#ff6b5a"],
+ where:[["Find a box","Search at the top; result is ringed on the plan"],["Place or move","Click a rack, then a level and spot in its popup"],["Shelves, stage zones, floor","Click them on the plan; their boxes list in the popup"],["Level, shipped, month filters","The tiles open them (e.g. Shipped this month)"],["Report, export, layout","Top bar"]]}
+];
+
+document.getElementById("jump").innerHTML=V.map(v=>`<a href="#${v.id}">${esc(v.name)}</a>`).join("")+`<a href="#cmp">Compare</a>`;
+document.getElementById("out").innerHTML=V.map(v=>`<section class="v" id="${v.id}"><h2>${esc(v.name)} <span style="font-weight:400;color:#55585b">· art direction: ${esc(v.art)}</span></h2><p class="pitch">${esc(v.pitch)}</p>
+ <div class="shots"><div><p class="lbl">Desktop</p><div class="desk">${v.desk()}</div></div><div><p class="lbl">Phone</p><div class="phone">${v.phone()}</div></div></div>
+ <div class="info"><div class="card"><h3>Why it's better than today</h3><ul>${v.why.map(w=>`<li>${esc(w)}</li>`).join("")}</ul><p class="note"><b>Trade-off:</b> ${esc(v.tradeoff)}</p></div>
+ <div class="card"><h3>Where everything lives</h3><table>${v.where.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join("")}</table><p class="note">Add, edit, ship, restore, remove, the 60-day cleanup, live updates and sign-in work as today.</p></div>
+ <div class="card"><h3>Art direction: ${esc(v.art)}</h3><p style="margin:0">${esc(v.artWhy)}</p><div class="sw">${v.pal.map(c=>`<i title="${c}" style="background:${c}"></i>`).join("")}</div></div></div></section>`).join("");
+</script>
+</body>
+</html>
