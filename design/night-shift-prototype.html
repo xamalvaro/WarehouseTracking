@@ -27,6 +27,26 @@ button{cursor:pointer}
 .srch input{width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
 .srch input::placeholder{color:var(--mist)}
 .res{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--lift);list-style:none;margin:0;padding:4px;max-height:60vh;overflow:auto}
+.fchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 6px 8px;border-bottom:1px solid var(--line)}
+.fchips>span{display:contents}
+.flab{font-size:12px;color:var(--mist);margin-right:2px}
+.fchip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 12px;min-height:34px;font-weight:500;white-space:nowrap}
+.fchip[aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#1a1206}
+.fchip small,.res .fchip small{display:inline;opacity:.75;margin-left:5px;font-size:12px}
+.res .fchip{display:inline-block;width:auto}
+.rcount{margin:6px 10px 2px;font-size:12px;color:var(--mist)}
+.rcount:empty{display:none}
+.rlist{list-style:none;margin:0;padding:0}
+.fbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:8px 10px;border:1px solid var(--amber);border-radius:10px;background:var(--panel);font-size:14px}
+.fbar .fchip{background:var(--amber);border-color:var(--amber);color:#1a1206}
+.fbar .cnt{color:var(--mist)}
+.fbar .clr{margin-left:auto}
+.filtering .p-load:not(.match){fill-opacity:.12}
+.filtering .p-load.match{fill:var(--amber);fill-opacity:.9}
+.filtering .it:not(.match){opacity:.18}
+.mini.filtering rect:not(.match){opacity:.25}
+.mini.filtering rect.match{fill:var(--amber)}
+.row .mt{color:var(--amberT);font-weight:600}
 .res button{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:7px}
 .res button:hover,.res button:focus-visible{background:var(--floor)}
 .res small{display:block;color:var(--mist)}
@@ -141,11 +161,9 @@ button{cursor:pointer}
 [data-theme=day] .e-glow{display:none}
 [data-theme=day] .e-fix{fill:#ffffff;stroke:var(--line)}
 .it{cursor:pointer;outline:none}
-.it:focus-visible .selbox{stroke:var(--amber);stroke-width:3;stroke-dasharray:none;opacity:1}
-.selbox{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:5 4;opacity:0}
-.it.sel .selbox{opacity:1}
-.foundbox{fill:none;stroke:var(--amber);stroke-width:4;opacity:0}
-.it.found .foundbox{opacity:1;filter:url(#glow)}
+.selbox{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:5 4;pointer-events:none}
+.focusbox{fill:none;stroke:var(--amber);stroke-width:3;pointer-events:none}
+.foundbox{fill:none;stroke:var(--amber);stroke-width:4;filter:url(#glow);pointer-events:none}
 .strip{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:12px;color:var(--mist);margin:0 0 8px}
 .mini{position:relative;height:30px;border-radius:6px;background:var(--floor);border:1px solid var(--line);cursor:pointer;touch-action:none;overflow:hidden}
 .mini svg{position:absolute;inset:0;width:100%;height:100%}
@@ -212,13 +230,18 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
  <div class="brand"><b>Warehouse map</b><span>GK Logistics · prototype with sample data</span></div>
  <div class="srch" role="search">
   <input id="q" type="search" autocomplete="off" placeholder="Find a job, PO or type" aria-label="Find a job, PO or item type" aria-controls="res">
-  <ul class="res" id="res" hidden></ul>
+  <div class="res" id="res" hidden>
+   <div class="fchips" role="group" aria-label="Filters"><span class="flab">Filter</span><span id="fchips"></span></div>
+   <p class="rcount" id="rcount" aria-live="polite"></p>
+   <ul class="rlist" id="rlist"></ul>
+  </div>
  </div>
  <button class="btn" id="theme" type="button" aria-label="Lights: follow device">Lights: auto</button>
 </header>
 
 <div class="wrap">
  <p class="note">Prototype. Every job, count and time below is made-up sample data. Racks 4 and 5 are drawn the same size as the others for this demo only.</p>
+ <div class="fbar" id="fbar" hidden></div>
  <div class="stage" id="stage">
   <div class="view ov" id="ov">
    <div class="ovl">
@@ -377,6 +400,7 @@ Object.values(FACES).forEach(f=>{const rack=RACKS[f.rack];
 (function(){const onF=(rk,sd,lv)=>ITEMS.filter(i=>i.rack===rk&&i.side===sd&&i.level===lv);
  const a=onF("R2","w","middle").find(i=>i.type==="pallet");if(a){Object.assign(a,{l:48,w:48,h:72,note:"Taller than the middle level allows"})}
  const b=onF("R3","w","bottom").find(i=>i.type==="pallet");if(b){Object.assign(b,{type:"crate",l:52,w:50,h:88})}
+ ITEMS.filter(i=>i.type==="stock").filter((_,k)=>k%15===3).forEach(c=>{c.flag=true;c.note="Count does not match the label"});
  [["R1","e","bottom",3],["R4","e","top",2],["R5","w","middle",4]].forEach(([rk,sd,lv,n])=>{const c=onF(rk,sd,lv)[n];if(c){c.flag=true;c.note="Damaged wrap, check before shipping"}});
  // Fix any overlap caused by the resized examples.
  Object.values(FACES).forEach(f=>RACKS[f.rack].levels.forEach(l=>{let end=0;onF(f.rack,f.side,l.id).sort((p,q)=>p.at-q.at).forEach(i=>{if(i.at<end)i.at=end+2;end=i.at+along(i)})}));
@@ -394,10 +418,11 @@ const R=(x,y,w,h,f,extra="")=>`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" wid
 const LN=(x1,y1,x2,y2,c,w,extra="")=>`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="${w}"${extra}/>`;
 const ST=` stroke="${C.cardD}" stroke-width="1"`;
 function palletBase(x,y,w,bh){const t=bh*.28,bw=Math.max(2,w*.14);
- return R(x,y,w,t,C.pine,ST)+[x,x+w/2-bw/2,x+w-bw].map(bx=>R(bx,y+t,bw,bh-2*t,C.cardD)).join("")+R(x,y+bh-t,w,t,C.pine,ST)}
+ return R(x,y,w,t,C.pine,ST)+`<path d="${[x,x+w/2-bw/2,x+w-bw].map(bx=>`M${bx.toFixed(1)} ${(y+t).toFixed(1)}h${bw.toFixed(1)}v${(bh-2*t).toFixed(1)}h-${bw.toFixed(1)}z`).join("")}" fill="${C.cardD}"/>`+R(x,y+bh-t,w,t,C.pine,ST)}
 function pallet(x,y,w,h,s,k){const bh=Math.min(h*.35,Math.max(4,5.5*s)),ly=y,lh=h-bh,lx=x+w*.02,lw=w*.96;let g=palletBase(x,y+lh,w,bh);
  const cols=Math.max(1,Math.round(lw/(22*s))),rows=Math.max(1,Math.round(lh/(20*s))),cw=lw/cols,ch=lh/rows;
- for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)g+=R(lx+c*cw,ly+r*ch,cw,ch,C.card,ST);
+ let seams="";for(let c=1;c<cols;c++)seams+=`M${(lx+c*cw).toFixed(1)} ${ly.toFixed(1)}v${lh.toFixed(1)}`;for(let r=1;r<rows;r++)seams+=`M${lx.toFixed(1)} ${(ly+r*ch).toFixed(1)}h${lw.toFixed(1)}`;
+ g+=R(lx,ly,lw,lh,C.card,ST)+(seams?`<path d="${seams}" stroke="${C.cardD}" stroke-width="1" fill="none"/>`:"");
  if(k==="S")g+=R(lx+lw/2-lw*.08,ly,lw*.16,lh*.3,"#c9a36a");
  if(k==="M"||k==="L")g+=R(lx,ly,lw,lh,"#ffffff",` fill-opacity=".1"`)+LN(lx+lw*.1,ly+lh*.9,lx+lw*.55,ly+lh*.1,"#ffffff",Math.max(1,2*s),` stroke-opacity=".22"`);
  if(k==="L")[.25,.75].forEach(f=>g+=R(lx+lw*f-Math.max(1,1.2*s),ly,Math.max(2,2.4*s),lh,C.line));
@@ -407,12 +432,12 @@ function overPallet(x,y,w,h,s){const k="L";const bh=Math.min(h*.3,Math.max(4,5.5
  if(k==="S")g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${lh.toFixed(1)}" rx="${(lh*.22).toFixed(1)}" fill="${C.steel}"${wrap}/>`;
  else{g+=R(x,y+lh*.42,w,lh*.58,C.steel,wrap);const uw=k==="L"?w*.74:w*.66,ux=k==="L"?x+w*.06:x+(w-uw)/2;g+=R(ux,y,uw,lh*.42,C.steel,wrap);
   if(k==="L")[.3,.7].forEach(f=>g+=R(x+w*f-Math.max(1,1.2*s),y,Math.max(2,2.4*s),lh,C.line));}
- for(let yy=y+10*s;yy<y+lh-3;yy+=10*s)g+=LN(x+2,yy,x+w-2,yy,"#ffffff",1,` stroke-opacity=".25"`);
+ let wl="";for(let yy=y+10*s;yy<y+lh-3;yy+=10*s)wl+=`M${(x+2).toFixed(1)} ${yy.toFixed(1)}H${(x+w-2).toFixed(1)}`;if(wl)g+=`<path d="${wl}" stroke="#ffffff" stroke-opacity=".25" stroke-width="1"/>`;
  const ay=y+lh-Math.max(4,4*s),a=Math.max(3,3*s);
  g+=`<path d="M${(x+(w-bw)/2-2).toFixed(1)} ${ay.toFixed(1)}l-${a} ${a/2}l${a} ${a/2}zM${(x+(w+bw)/2+2).toFixed(1)} ${ay.toFixed(1)}l${a} ${a/2}l-${a} ${a/2}z" fill="${C.plate}" fill-opacity=".8"/>`;
  return g}
 function crate(x,y,w,h,s,k){const sk=Math.max(3,4*s),bh=h-sk,b=Math.max(2,3*s);let g=R(x+w*.08,y+bh,w*.18,sk,C.cardD)+R(x+w*.74,y+bh,w*.18,sk,C.cardD);
- g+=R(x,y,w,bh,C.pine);for(let yy=y+7*s;yy<y+bh-2;yy+=7*s)g+=LN(x,yy,x+w,yy,C.cardD,1,` stroke-opacity=".45"`);
+ g+=R(x,y,w,bh,C.pine);let sl="";for(let yy=y+7*s;yy<y+bh-2;yy+=7*s)sl+=`M${x.toFixed(1)} ${yy.toFixed(1)}H${(x+w).toFixed(1)}`;if(sl)g+=`<path d="${sl}" stroke="${C.cardD}" stroke-opacity=".45" stroke-width="1"/>`;
  if(k==="XL"){const m=x+w/2;g+=R(m-b/2,y,b,bh,C.cardD);[[x,m],[m,x+w]].forEach(([a,c])=>g+=LN(a+b,y+bh-b,c-b,y+b,C.cardD,b*.9)+LN(a+b,y+b,c-b,y+bh-b,C.cardD,b*.9));
   if(w>40)g+=`<text x="${(x+w/2).toFixed(1)}" y="${(y+bh-b-4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${Math.min(10,w/9).toFixed(1)}" fill="${C.cardD}" letter-spacing="1" paint-order="stroke" stroke="${C.pine}" stroke-width="4" stroke-linejoin="round">OVERSIZE</text>`}
  else{if(k!=="S")g+=LN(x+b,y+bh-b,x+w-b,y+b,C.cardD,b*.9);
@@ -424,9 +449,14 @@ function unpal(x,y,w,h,s){let g=R(x,y+h*.5,w*.58,h*.5,C.card,ST)+R(x+w*.5,y+h*.3
  g+=`<rect x="${(x+w*.14).toFixed(1)}" y="${y.toFixed(1)}" width="${(w*.56).toFixed(1)}" height="${(h*.52).toFixed(1)}" rx="${(Math.min(w,h)*.18).toFixed(1)}" fill="${C.steel}" stroke="${C.line}" stroke-width="1"/>`;
  return g}
 function stock(x,y,w,h,s){const cols=Math.max(1,Math.round(w/(16*s))),rows=Math.max(1,Math.round(h/(12*s))),cw=w/cols,ch=h/rows;let g="";
- for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const tx=x+c*cw+.5,ty=y+r*ch+.5;g+=R(tx,ty,cw-1,ch-1,C.tote)+R(tx,ty,cw-1,Math.max(1.5,ch*.18),"#8b7cc0")+(cw>10&&ch>8?R(tx+cw*.3,ty+ch*.45,cw*.4,Math.max(2,ch*.2),C.plate,` fill-opacity=".85"`):"")}
- return g}
+ const box=(bx,by,bw,bh)=>`M${bx.toFixed(1)} ${by.toFixed(1)}h${bw.toFixed(1)}v${bh.toFixed(1)}h-${bw.toFixed(1)}z`;let body="",lip="",slot="";
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const tx=x+c*cw+.5,ty=y+r*ch+.5;body+=box(tx,ty,cw-1,ch-1);lip+=box(tx,ty,cw-1,Math.max(1.5,ch*.18));if(cw>10&&ch>8)slot+=box(tx+cw*.3,ty+ch*.45,cw*.4,Math.max(2,ch*.2))}
+ return `<path d="${body}" fill="${C.tote}"/><path d="${lip}" fill="#8b7cc0"/>`+(slot?`<path d="${slot}" fill="${C.plate}" fill-opacity=".85"/>`:"")}
 const DRAW={pallet:(x,y,w,h,s,k)=>k==="XL"?overPallet(x,y,w,h,s):pallet(x,y,w,h,s,k),crate,box,unpal,stock};
+const markBox=(k,x,y,w,h)=>{const p=k==="found"?5:4;return `<rect class="${k}box" x="${(x-p).toFixed(1)}" y="${(y-p).toFixed(1)}" width="${(w+2*p).toFixed(1)}" height="${(h+2*p).toFixed(1)}" rx="${p-1}"/>`};
+// Put one outline (sel, found or focus) on one item in the rack view, taking it off any other.
+function mark(k,id){document.querySelectorAll(`#scroller .${k}box`).forEach(e=>e.parentNode.removeChild(e));document.querySelectorAll(`#scroller .it.${k}`).forEach(e=>e.classList.toggle(k,false));
+ const g=id&&document.querySelector(`#scroller .it[data-id="${id}"]`);if(!g)return;const [x,y,w,h]=g.dataset.b.split(",").map(Number);g.classList.add(k);g.insertAdjacentHTML("beforeend",markBox(k,x,y,w,h))}
 // One item seen from the walkway. x = left edge, yb = the level floor, s = pixels per inch.
 function drawItem(it,x,yb,s,o={}){
  const w=Math.max(4,along(it)*s),h=Math.max(4,it.h*s),y=yb-h,sz=sizeOf(it),k=sz,probs=o.probs||[];
@@ -436,10 +466,10 @@ function drawItem(it,x,yb,s,o={}){
  if(TYPES[it.type].sized&&w>=16&&h>=16){const t=sz==="XL"?"OS":sz,cw=t.length>1?19:12;g+=`<rect x="${(x+2).toFixed(1)}" y="${(y+2).toFixed(1)}" width="${cw}" height="12" rx="2" fill="${C.line}"/><text x="${(x+2+cw/2).toFixed(1)}" y="${(y+11.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="9.5" fill="#e9edf5">${t}</text>`}
  if(probs.length)g+=`<rect x="${(x-2).toFixed(1)}" y="${(y-2).toFixed(1)}" width="${(w+4).toFixed(1)}" height="${(h+4).toFixed(1)}" fill="none" stroke="#d0573f" stroke-width="2.5" stroke-dasharray="6 3"/><circle cx="${(x+w-6).toFixed(1)}" cy="${(y+h-8).toFixed(1)}" r="7" fill="#d0573f"/><text x="${(x+w-6).toFixed(1)}" y="${(y+h-4.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="11" fill="#fff">!</text>`;
  if(it.flag){const px=x+w-3,py=y;g+=LN(px,py,px,py-16,"#e9edf5",1.5,` class="flagpole"`)+`<path d="M${px.toFixed(1)} ${(py-16).toFixed(1)}l-12 4l12 4z" fill="#d0573f"/>`}
- g+=`<rect class="foundbox" x="${(x-5).toFixed(1)}" y="${(y-5).toFixed(1)}" width="${(w+10).toFixed(1)}" height="${(h+10).toFixed(1)}" rx="4"/><rect class="selbox" x="${(x-4).toFixed(1)}" y="${(y-4).toFixed(1)}" width="${(w+8).toFixed(1)}" height="${(h+8).toFixed(1)}" rx="3"/>`;
+ const cls=o.cls||"";["found","sel"].forEach(k=>{if(o.boxes===k||cls.includes(k))g+=markBox(k,x,y,w,h)});
  if(o.bare)return g;
  const lab=`${it.job}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag?", needs attention":""}${probs.length?", problem: "+probs.join("; "):""}`;
- return `<g class="it${o.cls?" "+o.cls:""}" data-id="${it.id}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`}
+ return `<g class="it${cls?" "+cls:""}" data-id="${it.id}" data-b="${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${h.toFixed(1)}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`}
 const DEFS=`<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
 
 $("#defs").innerHTML=DEFS;
@@ -447,7 +477,7 @@ $("#defs").innerHTML=DEFS;
 const T=(x,y,t,cls,extra="")=>`<text x="${x}" y="${y}" text-anchor="middle" class="${cls}"${extra}>${esc(t)}</text>`;
 // Floor plan, seen from above: painted concrete, leased space hatched, racks showing what sits on them.
 function planSvg(){const K=k=>ITEMS_L.filter(o=>o.kind===k),W=K("building")[0];
- let s=`<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan. Racks 1 to 5 with aisles A to H.">`;
+ let s=`<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan. Racks 1 to 5 with aisles A to H."${filtering()?` class="filtering"`:""}>`;
  s+=`<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
  s+=T(W.x+W.w/2,W.y-7,"Back wall","p-tag");
  // Work lamps over each walkway (night only).
@@ -478,7 +508,7 @@ function planSvg(){const K=k=>ITEMS_L.filter(o=>o.kind===k),W=K("building")[0];
   // What is on each side, seen from above (all levels together: darker means more levels in use).
   ["w","e"].forEach(sd=>{const x0=sd==="w"?r.x+3:cx+1.5,ww=r.w/2-4.5;
    if(!FACES[id+sd]){s+=`<rect class="p-hatch" x="${x0-1}" y="${r.y+2}" width="${ww+2}" height="${r.h-4}"><title>No aisle on this side</title></rect>`;return}
-   ITEMS.filter(i=>i.rack===id&&i.side===sd).forEach(i=>{const y=r.y+i.at/R0.len*r.h,h=Math.max(1,along(i)/R0.len*r.h-.6);if(i.at+along(i)<=R0.len)s+=`<rect class="p-load" x="${x0}" y="${y.toFixed(1)}" width="${ww}" height="${h.toFixed(1)}"/>`})});
+   ITEMS.filter(i=>i.rack===id&&i.side===sd).forEach(i=>{const y=r.y+i.at/R0.len*r.h,h=Math.max(1,along(i)/R0.len*r.h-.6);if(i.at+along(i)<=R0.len)s+=`<rect class="p-load${filtering()&&matchF(i)?" match":""}" x="${x0}" y="${y.toFixed(1)}" width="${ww}" height="${h.toFixed(1)}"/>`})});
   for(let d=96;d<R0.len;d+=96){const y=r.y+d/R0.len*r.h;s+=`<line class="p-upr" x1="${r.x}" x2="${r.x+r.w}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`}
   s+=`<line class="p-spine" x1="${cx}" x2="${cx}" y1="${r.y}" y2="${r.y+r.h}"/>`;
   ITEMS.filter(i=>i.rack===id&&needsAttn(i)).forEach(i=>{s+=`<circle class="p-attn" cx="${i.side==="w"?r.x-5:r.x+r.w+5}" cy="${(r.y+(i.at+along(i)/2)/R0.len*r.h).toFixed(1)}" r="4.5"><title>${esc(i.job)} needs attention</title></circle>`});
@@ -495,12 +525,12 @@ function gaugeSvg(f){const lv=RACKS[FACES[f].rack].levels,n=lv.length,bh=Math.mi
  return s+`</svg>`}
 
 /* ============ overview ============ */
-function renderOverview(){
+function renderOverview(){st.dirty=false;
  $("#planwrap").innerHTML=planSvg();
  const all=ITEMS.length,cap=Object.values(FACES).reduce((a,f)=>a+RACKS[f.rack].len*RACKS[f.rack].levels.length,0),used=ITEMS.reduce((a,i)=>a+along(i),0),bad=ITEMS.filter(needsAttn);
  $("#tiles").innerHTML=`<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round(used/cap*100)}%</b><span>rack space used</span></div><div class="tile${bad.length?" warn":""}"><b>${bad.length}</b><span>need attention</span></div>`;
  $("#fill").innerHTML=Object.values(FACES).map(f=>{const all=onFace(f.id),p=all.reduce((a,i)=>a+along(i),0)/(RACKS[f.rack].len*RACKS[f.rack].levels.length);
-  return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p*100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length,"item","items")}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p*100)}%</span></button>`}).join("");
+  return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p*100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length,"item","items")}${filtering()?` · <span class="mt">${all.filter(matchF).length} match</span>`:""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p*100)}%</span></button>`}).join("");
  $("#recent").innerHTML=ITEMS.slice().sort((a,b)=>b.t-a.t).slice(0,6).map(i=>itemLi(i,false)).join("");
  $("#attn").innerHTML=bad.length?bad.slice(0,8).map(i=>itemLi(i,true)).join(""):`<li class="legend">Nothing needs attention.</li>`;
 }
@@ -508,7 +538,12 @@ function itemLi(i,why){const lv=levelOf(i),p=problems(i);
  return `<li><button type="button" data-item="${i.id}"><b>${why?`<span class="flagdot" aria-hidden="true"></span>`:""}${esc(i.job)}</b> · ${esc(typeName(i))}<small>${why?esc(p[0]||i.note||"Flagged"):`${faceName(faceOfItem(i))}, ${lv?lv.name:"?"} level, ${whereWords(i)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`}
 
 /* ============ aisle view ============ */
-const st={view:"ov",face:null,sel:null,found:null,mode:"info",place:null,busy:false,draft:null};
+// Search filters. Several can be on at once; an item must pass all of them.
+const FILTERS={attn:{name:"Needs attention",test:needsAttn},stock:{name:"Stock items",test:i=>i.type==="stock"}};
+const filtering=()=>st.filters.size>0;
+const matchF=i=>[...st.filters].every(k=>FILTERS[k].test(i));
+function filterWords(){const f=[...st.filters];if(!f.length)return"";if(f.length===2)return"Stock items that need attention";return FILTERS[f[0]].name}
+const st={filters:new Set(),dirty:true,view:"ov",face:null,sel:null,found:null,mode:"info",place:null,busy:false,draft:null};
 const SHORT=matchMedia("(max-height: 500px)");
 const scale=()=>SHORT.matches?.95:PHONE.matches?1.15:1.6;
 function geo(rack){const s=scale(),lv=rack.levels,base=[],lim=[];
@@ -518,7 +553,7 @@ function geo(rack){const s=scale(),lv=rack.levels,base=[],lim=[];
  return{s,base,lim,floorY,H:floorY+40,padL:28,W:56+rack.len*s}}
 function xOf(f,it,g){const r=RACKS[FACES[f].rack],d=FACES[f].side==="w"?it.at:r.len-it.at-along(it);return g.padL+d*g.s}
 function elevSvg(f){const F=FACES[f],r=RACKS[F.rack],g=geo(r),flip=F.side==="e";
- let s=`<svg width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="${esc(faceName(f))} side of ${esc(r.name)}">`;
+ let s=`<svg width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="${esc(faceName(f))} side of ${esc(r.name)}"${filtering()?` class="filtering"`:""}>`;
  s+=`<rect class="e-bg" width="${g.W}" height="${g.H}"/>`;
  for(let d=120;d<r.len;d+=240){const x=g.padL+d*g.s;s+=`<ellipse class="e-glow" cx="${x}" cy="8" rx="${150*g.s}" ry="${g.floorY*.95}" fill="url(#lamp)"/><rect class="e-fix" x="${x-16}" y="2" width="32" height="5" rx="2"/>`}
  s+=`<rect class="e-floor" x="0" y="${g.floorY}" width="${g.W}" height="${g.H-g.floorY}"/>`;
@@ -529,7 +564,7 @@ function elevSvg(f){const F=FACES[f],r=RACKS[F.rack],g=geo(r),flip=F.side==="e";
  s+=`<line class="e-limit" x1="${g.padL}" x2="${g.padL+r.len*g.s}" y1="${g.lim[g.lim.length-1]}" y2="${g.lim[g.lim.length-1]}"/>`;
  const wallX=flip?g.padL+r.len*g.s+8:0;s+=R(wallX,0,g.padL-8,g.floorY,"",` class="e-wallbar"`);
  s+=`<text class="e-end" x="${flip?g.W-34:34}" y="${g.floorY+24}" text-anchor="${flip?"end":"start"}">Back wall</text><text class="e-end" x="${flip?34:g.W-34}" y="${g.floorY+24}" text-anchor="${flip?"start":"end"}">Front · docks</text>`;
- r.levels.forEach((l,i)=>{s+=`<g class="lvl" data-level="${l.id}">`+onFace(f,l.id).map(it=>{const p=problems(it),cls=[it.id===st.sel?"sel":"",it.id===st.found?"found":""].filter(Boolean).join(" ");
+ r.levels.forEach((l,i)=>{s+=`<g class="lvl" data-level="${l.id}">`+onFace(f,l.id).map(it=>{const p=problems(it),cls=[it.id===st.sel?"sel":"",it.id===st.found?"found":"",filtering()&&matchF(it)?"match":""].filter(Boolean).join(" ");
   return drawItem(it,xOf(f,it,g),g.base[i],g.s,{probs:p,limitY:it.h>l.clear?g.lim[i]:null,cls})}).join("")+`</g>`});
  s+=`<g id="ghost" pointer-events="none"></g>`;
  return s+`</svg>`}
@@ -538,8 +573,8 @@ function lvlColSvg(f){const r=RACKS[FACES[f].rack],g=geo(r),w=PHONE.matches?58:7
   if(i)s+=`<rect x="0" y="${g.base[i]}" width="${w}" height="${BEAM*g.s}" fill="var(--line)"/>`});
  return s+`<rect x="0" y="${g.floorY}" width="${w}" height="${g.H-g.floorY}" fill="var(--floor)"/></svg>`}
 function renderMini(f){const F=FACES[f],r=RACKS[F.rack],n=r.levels.length,rh=24/n;let s="";
- r.levels.forEach((l,i)=>onFace(f,l.id).forEach(it=>{const d=F.side==="w"?it.at:r.len-it.at-along(it);s+=`<rect class="${needsAttn(it)?"m-bad":"m-it"}" x="${(d/r.len*1000).toFixed(1)}" y="${(3+(n-1-i)*rh).toFixed(1)}" width="${Math.max(2,along(it)/r.len*1000-2).toFixed(1)}" height="${(rh-2).toFixed(1)}"/>`}));
- const m=$("#miniSvg");m.setAttribute("viewBox","0 0 1000 30");m.innerHTML=s;
+ r.levels.forEach((l,i)=>onFace(f,l.id).forEach(it=>{const d=F.side==="w"?it.at:r.len-it.at-along(it);s+=`<rect class="${needsAttn(it)?"m-bad":"m-it"}${filtering()&&matchF(it)?" match":""}" x="${(d/r.len*1000).toFixed(1)}" y="${(3+(n-1-i)*rh).toFixed(1)}" width="${Math.max(2,along(it)/r.len*1000-2).toFixed(1)}" height="${(rh-2).toFixed(1)}"/>`}));
+ const m=$("#miniSvg");m.setAttribute("viewBox","0 0 1000 30");m.innerHTML=s;$("#mini").classList.toggle("filtering",filtering());
  $("#endL").textContent=F.side==="w"?"Back wall":"Front";$("#endR").textContent=F.side==="w"?"Front":"Back wall";syncWin()}
 function syncWin(){const sc=$("#scroller"),w=$("#win");if(!sc.scrollWidth)return;w.style.left=(sc.scrollLeft/sc.scrollWidth*100)+"%";w.style.width=Math.min(100,sc.clientWidth/sc.scrollWidth*100)+"%"}
 function renderAisle(){const f=st.face,F=FACES[f],r=RACKS[F.rack],w=walkOf(f),other=w.faces.find(x=>x!==f);
@@ -600,18 +635,19 @@ async function openFace(f,opt={}){if(st.busy)return;
   ov.hidden=true;done();av.style.willChange="";av.style.transformOrigin="";if(lane)lane.classList.remove("on");st.view="av";
  }else{
   const prevW=walkOf(prev),turn=prevW.id===walkOf(f).id;
-  const body=$("#avbody");let done;
-  if(RM.matches){done=await play(()=>anim(body,[{opacity:1},{opacity:0}],{duration:120}));done();renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();done=await play(()=>anim(body,[{opacity:0},{opacity:1}],{duration:180}))}
-  else if(turn){done=await play(()=>anim(body,[{transform:"scaleX(1)",opacity:1},{transform:"scaleX(.2)",opacity:0}],{duration:200,easing:"ease-in"}));done();renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
-   done=await play(()=>anim(body,[{transform:"scaleX(.2)",opacity:0},{transform:"scaleX(1)",opacity:1}],{duration:260,easing:"ease-out"}))}
-  else{const dir=WALKS.indexOf(walkOf(f))>WALKS.indexOf(prevW)?1:-1;
-   done=await play(()=>anim(body,[{transform:"translateX(0)",opacity:1},{transform:`translateX(${-dir*40}px)`,opacity:0}],{duration:160,easing:"ease-in"}));done();renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
-   done=await play(()=>anim(body,[{transform:`translateX(${dir*40}px)`,opacity:0},{transform:"translateX(0)",opacity:1}],{duration:220,easing:"ease-out"}))}
+  const body=$("#avbody");
+  // Draw the new side first (while nothing moves), then animate only its arrival, so no frame stalls mid-motion.
+  const dir=WALKS.indexOf(walkOf(f))>WALKS.indexOf(prevW)?1:-1;
+  renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
+  const done=await play(()=>{
+   if(RM.matches)anim(body,[{opacity:0},{opacity:1}],{duration:200});
+   else if(turn)anim(body,[{transform:"scaleX(.2)",opacity:0},{transform:"scaleX(1)",opacity:1}],{duration:300,easing:"cubic-bezier(.2,.7,.2,1)"});
+   else anim(body,[{transform:`translateX(${dir*48}px)`,opacity:0},{transform:"translateX(0)",opacity:1}],{duration:260,easing:"cubic-bezier(.2,.7,.2,1)"});});
   done()}
- if(opt.found)setTimeout(()=>{if(st.found===opt.found){st.found=null;const e=$(`#scroller .it[data-id="${opt.found}"]`);if(e)e.classList.remove("found")}},4000);
+ if(opt.found)setTimeout(()=>{if(st.found===opt.found){st.found=null;mark("found",null)}},4000);
 }
 async function backToOverview(){if(st.busy)return;const av=$("#av"),ov=$("#ov"),walk=walkOf(st.face);
- st.place=null;st.mode="info";renderOverview();ov.hidden=false;
+ st.place=null;st.mode="info";if(st.dirty)renderOverview();ov.hidden=false;
  const done=await play(()=>{
   if(RM.matches){anim(av,[{opacity:1},{opacity:0}],{duration:150});anim(ov,[{opacity:0},{opacity:1}],{duration:220,delay:100});return}
   anim(av,[{opacity:1},{opacity:0}],{duration:200});
@@ -639,25 +675,39 @@ function showGhost(e){const q=placeAt(e),gh=$("#ghost"),m=$("#msg");if(!gh)retur
  return q}
 function placeClick(e){const q=showGhost(e);if(!q||q.hit)return;const F=FACES[st.face];
  const it={id:"n"+Date.now(),job:"Job "+(nextJob++),po:"PO-new",...st.draft,rack:F.rack,side:F.side,level:q.lv.id,at:q.at,flag:false,by:"You",t:Date.now(),note:""};
- ITEMS.push(it);st.place=null;st.mode="item";st.sel=it.id;$("#scroller").classList.remove("placing");drawElev();renderSide();
+ ITEMS.push(it);st.dirty=true;st.place=null;st.mode="item";st.sel=it.id;$("#scroller").classList.remove("placing");drawElev();renderSide();
  toast(q.tall?`Placed ${it.job}, but it is taller than the ${q.lv.name} level allows.`:`Placed ${it.job} on the ${q.lv.name} level.`)}
 function syncDraft(){const form=$("#rackForm"),D=st.rackDraft;if(!form)return D;D.len=Math.round(+form.len.value);D.levels.forEach((l,i)=>{l.name=form["n"+i].value.trim();l.clear=Math.round(+form["c"+i].value)});return D}
 function saveRack(){const r=RACKS[FACES[st.face].rack],D=syncDraft(),msg=$("#rackMsg"),len=D.len,lv=D.levels;
  if(!(len>=100&&len<=4000))return msg.textContent="Rack length must be between 100 and 4,000 in.";
  if(lv.some(l=>!l.name))return msg.textContent="Every level needs a name.";
  if(lv.some(l=>!(l.clear>=12&&l.clear<=200)))return msg.textContent="Level heights must be between 12 and 200 in.";
- r.len=len;r.levels=lv.map(l=>({...l}));st.mode="info";drawElev();renderSide();
+ r.len=len;r.levels=lv.map(l=>({...l}));st.dirty=true;st.mode="info";drawElev();renderSide();
  const bad=ITEMS.filter(i=>i.rack===r.id&&problems(i).length).length;toast(bad?`Saved. ${plural(bad,"item no longer fits","items no longer fit")} and ${bad===1?"is":"are"} marked.`:"Saved. Everything still fits.")}
 
 let toastT;function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,3800)}
 
 /* ============ search ============ */
-function search(q){q=q.trim().toLowerCase();if(!q)return[];const n=q.replace(/^job\s*/,"");
- return ITEMS.filter(i=>i.job.toLowerCase().includes(n)||i.po.toLowerCase().includes(q)||typeName(i).toLowerCase().includes(q)||i.note.toLowerCase().includes(q)).slice(0,8)}
-function showRes(){const list=search($("#q").value),ul=$("#res");if(!$("#q").value.trim()){ul.hidden=true;return}
- ul.innerHTML=list.length?list.map(i=>`<li><button type="button" data-item="${i.id}">${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level, ${whereWords(i)}</small></button></li>`).join(""):`<li class="legend" style="padding:8px 10px">No matches.</li>`;ul.hidden=false}
-function goToItem(id){$("#res").hidden=true;const it=ITEMS.find(i=>i.id===id);if(!it)return;const f=faceOfItem(it);
- if(st.view==="av"&&st.face===f){st.sel=id;st.mode="item";st.found=id;drawElev();renderSide();scrollToItem(id,true);setTimeout(()=>{if(st.found===id){st.found=null;$(`#scroller .it[data-id="${id}"]`)?.classList.remove("found")}},4000)}
+const SHOWN=50;
+// All items that match the filters and the typed text (text is optional when a filter is on).
+function search(q){q=q.trim().toLowerCase();if(!q&&!filtering())return[];const n=q.replace(/^job\s*/,"");
+ return ITEMS.filter(i=>matchF(i)&&(!q||i.job.toLowerCase().includes(n)||i.po.toLowerCase().includes(q)||typeName(i).toLowerCase().includes(q)||i.note.toLowerCase().includes(q)))}
+function renderChips(){$("#fchips").innerHTML=Object.entries(FILTERS).map(([k,f])=>{const n=ITEMS.filter(f.test).length;return `<button class="fchip" type="button" data-filter="${k}" aria-pressed="${st.filters.has(k)}">${f.name}<small>${n}</small></button>`}).join("")}
+function showRes(){const q=$("#q").value.trim(),list=search(q),panel=$("#res");renderChips();
+ const cnt=$("#rcount"),ul=$("#rlist");
+ if(!q&&!filtering()){cnt.textContent="Type a job or PO, or pick a filter.";ul.innerHTML="";panel.hidden=false;return}
+ cnt.textContent=list.length?(list.length>SHOWN?`Showing ${SHOWN} of ${list.length} items. Type to narrow it down.`:plural(list.length,"item","items")+(filtering()?` · ${filterWords().toLowerCase()}`:"")):"";
+ ul.innerHTML=list.length?list.slice(0,SHOWN).map(i=>`<li><button type="button" data-item="${i.id}">${needsAttn(i)?`<span class="flagdot" aria-hidden="true"></span>`:""}${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level, ${whereWords(i)}</small></button></li>`).join(""):`<li class="legend" style="padding:8px 10px">No matches${filtering()?" with this filter":""}.</li>`;
+ panel.hidden=false}
+// Turn a filter on or off, then redraw whatever is on screen with matches standing out.
+function toggleFilter(k){st.filters.has(k)?st.filters.delete(k):st.filters.add(k);applyFilters()}
+function applyFilters(){const n=ITEMS.filter(matchF).length,bar=$("#fbar");
+ if(filtering()){bar.innerHTML=`<span>Filter on:</span>${[...st.filters].map(k=>`<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt">${plural(n,"item matches","items match")}</span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`;bar.hidden=false}
+ else{bar.hidden=true;bar.innerHTML=""}
+ if(st.view==="ov")renderOverview();else{st.dirty=true;drawElev()}
+ if(!$("#res").hidden)showRes()}
+function goToItem(id){$("#res").hidden=true;$("#q").blur();const it=ITEMS.find(i=>i.id===id);if(!it)return;const f=faceOfItem(it);
+ if(st.view==="av"&&st.face===f){st.sel=id;st.mode="item";st.found=id;drawElev();renderSide();scrollToItem(id,true);setTimeout(()=>{if(st.found===id){st.found=null;mark("found",null)}},4000)}
  else openFace(f,{found:id})}
 
 /* ============ events ============ */
@@ -671,13 +721,15 @@ document.addEventListener("click",e=>{const t=e.target;
  if(t.closest("#editRack")){const r=RACKS[FACES[st.face].rack];st.rackDraft={len:r.len,levels:r.levels.map(l=>({...l}))};st.mode="edit";st.place=null;$("#scroller").classList.remove("placing");renderSide();$("#side input")?.focus();return}
  const act=t.closest("[data-act]");if(act){const a=act.dataset.act,r=RACKS[FACES[st.face].rack];
   if(a==="close"||a==="cancel"){st.mode="info";st.sel=null;st.place=null;$("#scroller").classList.remove("placing");$("#msg").textContent="";drawElev();renderSide()}
-  if(a==="flag"){const it=ITEMS.find(i=>i.id===st.sel);it.flag=!it.flag;if(it.flag&&!it.note)it.note="Flagged from the rack view";drawElev();renderSide()}
+  if(a==="flag"){const it=ITEMS.find(i=>i.id===st.sel);it.flag=!it.flag;st.dirty=true;if(it.flag&&!it.note)it.note="Flagged from the rack view";drawElev();renderSide()}
   if(a==="addlvl"){const D=syncDraft();D.levels.push({id:"l"+Date.now(),name:"Level "+(D.levels.length+1),clear:60});renderSide();$(`#rackForm [name="n${D.levels.length-1}"]`)?.focus()}
   if(a==="rmlvl"){const D=syncDraft(),i=+act.dataset.i,lv=D.levels[i],n=ITEMS.filter(x=>x.rack===r.id&&x.level===lv.id).length;
    if(n){$("#rackMsg").textContent=`Move the ${plural(n,"item","items")} off the ${lv.name||"this"} level first.`;return}
    D.levels.splice(i,1);renderSide()}
   return}
- const it=t.closest("#scroller .it");if(it&&!st.place){st.sel=it.dataset.id;st.mode="item";$$("#scroller .it.sel").forEach(x=>x.classList.remove("sel"));it.classList.add("sel");renderSide();return}
+ const it=t.closest("#scroller .it");if(it&&!st.place){st.sel=it.dataset.id;st.mode="item";mark("sel",it.dataset.id);renderSide();return}
+ const fc=t.closest("[data-filter]");if(fc){toggleFilter(fc.dataset.filter);$(`#fchips [data-filter="${fc.dataset.filter}"]`)?.focus();return}
+ const uf=t.closest("[data-unfilter]");if(uf){if(uf.dataset.unfilter==="all")st.filters.clear();else st.filters.delete(uf.dataset.unfilter);applyFilters();return}
  if(!t.closest("#res,#q"))$("#res").hidden=true;
 });
 function $$(q){return[...document.querySelectorAll(q)]}
@@ -688,9 +740,11 @@ document.addEventListener("keydown",e=>{
  if(e.key==="Escape"){if(!$("#res").hidden){$("#res").hidden=true;return}if(st.view==="av"&&st.mode!=="info"){st.mode="info";st.sel=null;st.place=null;$("#scroller").classList.remove("placing");$("#msg").textContent="";drawElev();renderSide()}}
  if(e.key==="Enter"&&e.target.id==="q"){const l=search(e.target.value);if(l[0])goToItem(l[0].id)}
 });
+$("#scroller").addEventListener("focusin",e=>{const g=e.target.closest(".it");if(g&&g.matches(":focus-visible"))mark("focus",g.dataset.id)});
+$("#scroller").addEventListener("focusout",()=>mark("focus",null));
 $("#skip").addEventListener("pointerdown",e=>{e.preventDefault();skipAll()});
-$("#q").addEventListener("input",showRes);
-$("#scroller").addEventListener("scroll",()=>requestAnimationFrame(syncWin),{passive:true});
+$("#q").addEventListener("input",showRes);$("#q").addEventListener("focus",showRes);
+let winQ=false;$("#scroller").addEventListener("scroll",()=>{if(winQ)return;winQ=true;requestAnimationFrame(()=>{winQ=false;syncWin()})},{passive:true});
 $("#scroller").addEventListener("pointermove",e=>{if(st.place)showGhost(e)});
 $("#scroller").addEventListener("pointerleave",()=>{if(st.place&&$("#ghost"))$("#ghost").innerHTML=""});
 $("#scroller").addEventListener("click",e=>{if(st.place){e.stopPropagation();placeClick(e)}},true);
@@ -708,12 +762,12 @@ SYS.addEventListener("change",applyTheme);applyTheme();
 
 /* ============ object sheet, size check, palette ============ */
 function objSvg(it,s,o={}){const w=along(it)*s,h=it.h*s,VW=Math.max(140,w+40),VH=Math.max(120,h+44),x=(VW-w)/2,yb=VH-14;
- return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${esc(o.alt||typeName(it))}"><rect x="0" y="${yb}" width="${VW}" height="14" fill="var(--floor)"/>${o.limit!=null?`<line class="e-limit" x1="6" x2="${VW-6}" y1="${yb-o.limit*s}" y2="${yb-o.limit*s}"/>`:""}${drawItem({job:"Job 4412",...it},x,yb,s,{bare:1,probs:o.probs||[],limitY:o.limit!=null&&it.h>o.limit?yb-o.limit*s:null,label:o.label})}</svg>`}
+ return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${esc(o.alt||typeName(it))}"><rect x="0" y="${yb}" width="${VW}" height="14" fill="var(--floor)"/>${o.limit!=null?`<line class="e-limit" x1="6" x2="${VW-6}" y1="${yb-o.limit*s}" y2="${yb-o.limit*s}"/>`:""}${drawItem({job:"Job 4412",...it},x,yb,s,{bare:1,boxes:o.boxes,probs:o.probs||[],limitY:o.limit!=null&&it.h>o.limit?yb-o.limit*s:null,label:o.label})}</svg>`}
 const SAMPLES=[["pallet",[24,24,22],[40,48,48],[48,50,80],[64,52,80]],["crate",[22,20,20],[36,44,40],[48,50,70],[72,56,78]]];
 $("#sheet").innerHTML=SAMPLES.flatMap(([t,...ds])=>ds.map(d=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${esc(typeName(it))}</b><small>${d.join(" × ")} in</small></div>`}))
  .concat([["box",[20,16,16]],["unpal",[40,36,34]],["stock",[46,24,24]]].map(([t,d])=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${TYPES[t].name}</b><small>Any size · fits on every level and on shelves</small></div>`})).join("");
 (function(){const base={type:"pallet",l:40,w:48,h:48};
- const sel=objSvg(base,1.7).replace('class="selbox"','class="selbox" style="opacity:1"'),found=objSvg(base,1.7).replace('class="foundbox"','class="foundbox" style="opacity:1;filter:url(#glow)"');
+ const sel=objSvg(base,1.7,{boxes:"sel"}),found=objSvg(base,1.7,{boxes:"found"});
  $("#states").innerHTML=[[sel,"Selected","You tapped it; details are open"],[found,"Found","Search result, glows for a few seconds"],[objSvg({...base,flag:true},1.7),"Needs attention","A flag anyone can set on any item"],[objSvg({...base,h:72},1.7,{probs:["x"],limit:60}),"Doesn't fit","72 in tall on a 60 in level"]]
   .map(([s,b,sm])=>`<div class="obj">${s}<b>${b}</b><small>${sm}</small></div>`).join("")})();
 $("#ckType").innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join("");
