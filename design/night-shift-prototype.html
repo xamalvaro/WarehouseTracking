@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Warehouse map · Night shift prototype</title>
-<meta name="description" content="Prototype of the new Warehouse map: overview with rack fill, walk into an aisle, and a to-scale rack side view with pallets, oversize pallets and crates.">
+<meta name="description" content="Prototype of the new Warehouse map: overview with rack fill, walk into an aisle, and a to-scale rack side view with pallets and crates in Small, Medium, Large and Oversize.">
 <script>(function(){var t=null;try{t=localStorage.getItem("ns-theme")}catch(e){}var d=matchMedia("(prefers-color-scheme: light)").matches?"day":"night";var h=document.documentElement;h.dataset.pref=(t==="day"||t==="night")?t:"auto";h.dataset.theme=h.dataset.pref==="auto"?d:t})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -76,19 +76,32 @@ button{cursor:pointer}
 .flagdot{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--brick);margin-right:6px;vertical-align:1px}
 /* plan svg */
 .p-floor{fill:var(--floor)}
-.p-wall{fill:none;stroke:var(--line);stroke-width:6}
-.p-zone{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:10 6}
+.p-slab{fill:url(#slab)}
+.p-wall{fill:none;stroke:var(--steel2);stroke-width:7}
+.p-wallin{fill:none;stroke:var(--line);stroke-width:1.5}
+.p-zone{fill:none;stroke:var(--steel2);stroke-width:1.5;stroke-dasharray:8 6;opacity:.85}
+.p-lease{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.p-hatch{fill:url(#lease)}
 .p-txt{fill:var(--ink);font-family:Oxanium;font-weight:600}
 .p-mist{fill:var(--mist);font-family:"IBM Plex Sans"}
-.p-dock{fill:var(--amber)}
+.p-tag{fill:var(--mist);font:500 10px "IBM Plex Sans";letter-spacing:.06em;paint-order:stroke;stroke:var(--floor);stroke-width:4px;stroke-linejoin:round}
+.p-dock{fill:url(#dockstripe);stroke:var(--steel2);stroke-width:1}
+.p-stall{stroke:var(--mist);stroke-opacity:.35;stroke-width:1.5}
 .p-shelf{fill:var(--violet)}
-.p-stage{fill:var(--amber);fill-opacity:.12;stroke:var(--amber);stroke-opacity:.45;stroke-width:2}
-.p-stagetxt{fill:var(--amberT);font:600 11px "IBM Plex Sans"}
-.p-rack{fill:var(--steel2)}
-.p-rackname{fill:var(--rackInk);font:700 18px Oxanium}
-.p-letter{fill:var(--amberT);font:700 15px Oxanium}
-.p-badge{fill:var(--panel);stroke:var(--steel2);stroke-width:2}
-.p-badgetxt{fill:var(--ink);font:700 12px Oxanium}
+.p-bin{stroke:var(--elev);stroke-opacity:.55;stroke-width:1}
+.p-stage{fill:url(#stagedots);stroke:var(--steel2);stroke-width:1.5;stroke-dasharray:4 4}
+.p-stagetxt{fill:var(--mist);font:600 10.5px "IBM Plex Sans";paint-order:stroke;stroke:var(--floor);stroke-width:4px;stroke-linejoin:round}
+.p-rack{fill:var(--elev);stroke:var(--steel);stroke-width:2}
+.p-upr{stroke:var(--steel);stroke-width:1;stroke-opacity:.5}
+.p-spine{stroke:var(--steel);stroke-width:1.5}
+.p-load{fill:#a07b4c;fill-opacity:.5}
+.p-plate{fill:var(--panel);stroke:var(--steel);stroke-width:1.5}
+.p-rackname{fill:var(--ink);font:700 16px Oxanium}
+.p-count{fill:var(--mist);font:600 10px Oxanium}
+.p-attn{fill:var(--brick);stroke:var(--elev);stroke-width:1.5}
+.p-paint{stroke:var(--mist);stroke-opacity:.3;stroke-width:1.5;stroke-dasharray:10 8}
+.p-decal{fill:var(--bg);stroke:var(--amber);stroke-width:1.5}
+.p-letter{fill:var(--amberT);font:700 12px Oxanium}
 .lane{pointer-events:none;fill:var(--amber);fill-opacity:0;transition:fill-opacity .2s}
 .lane.on{fill-opacity:.16}
 .face{cursor:pointer;outline:none}
@@ -98,7 +111,6 @@ button{cursor:pointer}
 .face:hover .hint,.face:focus-visible .hint{opacity:1}
 .hint rect{fill:var(--panel)!important;fill-opacity:1!important;stroke:var(--amber)!important;stroke-width:1.5!important}
 .hint text{fill:var(--ink);font:600 12px "IBM Plex Sans"}
-.p-walkpt{fill:var(--amber)}
 /* aisle view */
 .avtop{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .avtop .ttl{flex:1;min-width:200px}
@@ -249,7 +261,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 
  <section class="sec" id="looks">
   <h2>Item looks</h2>
-  <p>Pallets, oversize pallets and crates each have their own look, and their size (Small, Medium or Large) comes from their dimensions. Boxes, un-palletized items and stock items keep one look. All drawn to the same scale, seen from the walkway.</p>
+  <p>Pallets and crates each have their own look in four sizes, Small, Medium, Large and Oversize, decided by their dimensions. Boxes, un-palletized items and stock items keep one look. All drawn to the same scale, seen from the walkway.</p>
   <div class="sheet" id="sheet"></div>
   <h3 style="margin:18px 0 8px;font-size:16px">States</h3>
   <div class="sheet" id="states"></div>
@@ -271,7 +283,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
     <tr><td>Small</td><td>Every side 25 or less</td></tr>
     <tr><td>Medium</td><td>Between Small and Large, up to 40 × 48 × 50</td></tr>
     <tr><td>Large</td><td>Beyond 40 × 48 × 50, up to 50 × 50 × 85</td></tr>
-    <tr><td>Bigger than Large</td><td>Over 50 × 50 × 85. Shown with a warning so someone checks it.</td></tr>
+    <tr><td>Oversize</td><td>Bigger than Large: any side over 50, or taller than 85</td></tr>
    </tbody></table></div></div>
    <div class="card"><h3>Rack levels (every rack starts like this)</h3><div class="tblwrap"><table><thead><tr><th>Level</th><th>Fits items up to</th></tr></thead><tbody>
     <tr><td>Top</td><td>75 in tall</td></tr><tr><td>Middle</td><td>60 in tall</td></tr><tr><td>Bottom</td><td>90 in tall</td></tr>
@@ -324,18 +336,17 @@ WALKS.forEach(w=>{w.name=w.faces.map(f=>FACES[f].letter).join(" · ");
 const walkOf=f=>WALKS.find(w=>w.id===FACES[f].walk);
 const faceName=f=>`Aisle ${FACES[f].letter}`;
 
-const TYPES={pallet:{name:"Pallet",sized:1},oversize:{name:"Oversize pallet",sized:1},crate:{name:"Crate",sized:1},box:{name:"Box"},unpal:{name:"Un-palletized"},stock:{name:"Stock items"}};
-const SIZEN={S:"Small",M:"Medium",L:"Large",XL:"Bigger than Large"};
+const TYPES={pallet:{name:"Pallet",sized:1},crate:{name:"Crate",sized:1},box:{name:"Box"},unpal:{name:"Un-palletized"},stock:{name:"Stock items"}};
+const SIZEN={S:"Small",M:"Medium",L:"Large",XL:"Oversize"};
 function sizeOf(d){const a=Math.min(d.l,d.w),b=Math.max(d.l,d.w),h=d.h;
  if(b>50||h>85)return"XL";if(b<=25&&h<=25)return"S";if(a>40||b>48||h>50)return"L";return"M"}
 const along=it=>Math.min(it.l,it.w);
 const levelOf=it=>RACKS[it.rack].levels.find(l=>l.id===it.level);
 function whereWords(it){const r=RACKS[it.rack],c=(it.at+along(it)/2)/r.len;return c<1/3?"near the back wall":c<2/3?"middle of the rack":"near the front"}
-function typeName(it){const t=TYPES[it.type];return t.sized?`${t.name} · ${SIZEN[sizeOf(it)]}`:t.name}
+function typeName(it){const t=TYPES[it.type];if(!t.sized)return t.name;const z=sizeOf(it);return z==="XL"?`Oversize ${t.name.toLowerCase()}`:`${t.name} · ${SIZEN[z]}`}
 function problems(it){const p=[],lv=levelOf(it),r=RACKS[it.rack];
  if(!lv)p.push("Its level was removed");else if(it.h>lv.clear)p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
  if(it.at+along(it)>r.len)p.push("Runs past the end of the rack");
- if(TYPES[it.type].sized&&sizeOf(it)==="XL")p.push("Bigger than Large. Check whether it should be an oversize pallet");
  return p}
 const needsAttn=it=>it.flag||problems(it).length>0;
 
@@ -346,11 +357,10 @@ const PEOPLE=["Sam","Ana","Lee","Jo","Max"];
 let ITEMS=[],nextJob=4100;
 function makeItem(lvl){
  const r=rnd(),bottom=lvl.id==="bottom",cap=lvl.clear-4;
- let type=r<.56?"pallet":r<.7?"crate":r<.78?(bottom?"oversize":"pallet"):r<.86?"box":r<.93?"unpal":"stock";
+ let type=r<.56?"pallet":r<.7?"crate":r<.78?"pallet":r<.86?"box":r<.93?"unpal":"stock";
  let l,w,h;const sz=rnd();
- if(type==="pallet"){if(sz<.15){l=24;w=24;h=between(16,24)}else if(sz<.8||!bottom){l=40;w=48;h=between(30,Math.min(50,cap))}else{l=48;w=50;h=between(56,Math.min(80,cap))}}
- else if(type==="oversize"){if(sz<.5){l=40;w=48;h=between(40,50)}else{l=50;w=50;h=between(60,84)}}
- else if(type==="crate"){if(sz<.25){l=22;w=20;h=between(14,22)}else if(sz<.8||!bottom){l=36;w=44;h=between(28,Math.min(46,cap))}else{l=48;w=50;h=between(54,Math.min(70,cap))}}
+ if(type==="pallet"){if(sz<.15){l=24;w=24;h=between(16,24)}else if(bottom&&sz>.9){l=between(56,72);w=52;h=between(60,84)}else if(sz<.8||!bottom){l=40;w=48;h=between(30,Math.min(50,cap))}else{l=48;w=50;h=between(56,Math.min(80,cap))}}
+ else if(type==="crate"){if(sz<.25){l=22;w=20;h=between(14,22)}else if(bottom&&sz>.88){l=between(60,80);w=56;h=between(56,84)}else if(sz<.8||!bottom){l=36;w=44;h=between(28,Math.min(46,cap))}else{l=48;w=50;h=between(54,Math.min(70,cap))}}
  else if(type==="box"){l=between(14,24);w=between(12,20);h=between(10,20)}
  else if(type==="unpal"){l=between(28,44);w=between(26,40);h=between(20,Math.min(40,cap))}
  else{l=between(30,46);w=between(20,24);h=between(12,30)}
@@ -392,7 +402,7 @@ function pallet(x,y,w,h,s,k){const bh=Math.min(h*.35,Math.max(4,5.5*s)),ly=y,lh=
  if(k==="M"||k==="L")g+=R(lx,ly,lw,lh,"#ffffff",` fill-opacity=".1"`)+LN(lx+lw*.1,ly+lh*.9,lx+lw*.55,ly+lh*.1,"#ffffff",Math.max(1,2*s),` stroke-opacity=".22"`);
  if(k==="L")[.25,.75].forEach(f=>g+=R(lx+lw*f-Math.max(1,1.2*s),ly,Math.max(2,2.4*s),lh,C.line));
  return g}
-function oversize(x,y,w,h,s,k){const bh=Math.min(h*.3,Math.max(4,5.5*s)),bw=w*.7,lh=h-bh;let g=palletBase(x+(w-bw)/2,y+lh,bw,bh);
+function overPallet(x,y,w,h,s){const k="L";const bh=Math.min(h*.3,Math.max(4,5.5*s)),bw=w*.7,lh=h-bh;let g=palletBase(x+(w-bw)/2,y+lh,bw,bh);
  const wrap=` stroke="${C.line}" stroke-width="1"`;
  if(k==="S")g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${lh.toFixed(1)}" rx="${(lh*.22).toFixed(1)}" fill="${C.steel}"${wrap}/>`;
  else{g+=R(x,y+lh*.42,w,lh*.58,C.steel,wrap);const uw=k==="L"?w*.74:w*.66,ux=k==="L"?x+w*.06:x+(w-uw)/2;g+=R(ux,y,uw,lh*.42,C.steel,wrap);
@@ -403,8 +413,10 @@ function oversize(x,y,w,h,s,k){const bh=Math.min(h*.3,Math.max(4,5.5*s)),bw=w*.7
  return g}
 function crate(x,y,w,h,s,k){const sk=Math.max(3,4*s),bh=h-sk,b=Math.max(2,3*s);let g=R(x+w*.08,y+bh,w*.18,sk,C.cardD)+R(x+w*.74,y+bh,w*.18,sk,C.cardD);
  g+=R(x,y,w,bh,C.pine);for(let yy=y+7*s;yy<y+bh-2;yy+=7*s)g+=LN(x,yy,x+w,yy,C.cardD,1,` stroke-opacity=".45"`);
- if(k!=="S")g+=LN(x+b,y+bh-b,x+w-b,y+b,C.cardD,b*.9);
- if(k==="L")g+=LN(x+b,y+b,x+w-b,y+bh-b,C.cardD,b*.9);
+ if(k==="XL"){const m=x+w/2;g+=R(m-b/2,y,b,bh,C.cardD);[[x,m],[m,x+w]].forEach(([a,c])=>g+=LN(a+b,y+bh-b,c-b,y+b,C.cardD,b*.9)+LN(a+b,y+b,c-b,y+bh-b,C.cardD,b*.9));
+  if(w>40)g+=`<text x="${(x+w/2).toFixed(1)}" y="${(y+bh-b-4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${Math.min(10,w/9).toFixed(1)}" fill="${C.cardD}" letter-spacing="1" paint-order="stroke" stroke="${C.pine}" stroke-width="4" stroke-linejoin="round">OVERSIZE</text>`}
+ else{if(k!=="S")g+=LN(x+b,y+bh-b,x+w-b,y+b,C.cardD,b*.9);
+ if(k==="L")g+=LN(x+b,y+b,x+w-b,y+bh-b,C.cardD,b*.9);}
  g+=`<rect x="${(x+b/2).toFixed(1)}" y="${(y+b/2).toFixed(1)}" width="${(w-b).toFixed(1)}" height="${(bh-b).toFixed(1)}" fill="none" stroke="${C.cardD}" stroke-width="${b.toFixed(1)}"/>`;
  return g}
 function box(x,y,w,h,s){return R(x,y,w,h,C.card,ST)+R(x+w/2-w*.09,y,w*.18,h*.35,"#c9a36a")+LN(x,y+Math.max(2,h*.08),x+w,y+Math.max(2,h*.08),C.cardD,1,` stroke-opacity=".6"`)}
@@ -414,46 +426,70 @@ function unpal(x,y,w,h,s){let g=R(x,y+h*.5,w*.58,h*.5,C.card,ST)+R(x+w*.5,y+h*.3
 function stock(x,y,w,h,s){const cols=Math.max(1,Math.round(w/(16*s))),rows=Math.max(1,Math.round(h/(12*s))),cw=w/cols,ch=h/rows;let g="";
  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const tx=x+c*cw+.5,ty=y+r*ch+.5;g+=R(tx,ty,cw-1,ch-1,C.tote)+R(tx,ty,cw-1,Math.max(1.5,ch*.18),"#8b7cc0")+(cw>10&&ch>8?R(tx+cw*.3,ty+ch*.45,cw*.4,Math.max(2,ch*.2),C.plate,` fill-opacity=".85"`):"")}
  return g}
-const DRAW={pallet,oversize,crate,box,unpal,stock};
+const DRAW={pallet:(x,y,w,h,s,k)=>k==="XL"?overPallet(x,y,w,h,s):pallet(x,y,w,h,s,k),crate,box,unpal,stock};
 // One item seen from the walkway. x = left edge, yb = the level floor, s = pixels per inch.
 function drawItem(it,x,yb,s,o={}){
- const w=Math.max(4,along(it)*s),h=Math.max(4,it.h*s),y=yb-h,sz=sizeOf(it),k=sz==="XL"?"L":sz,probs=o.probs||[];
+ const w=Math.max(4,along(it)*s),h=Math.max(4,it.h*s),y=yb-h,sz=sizeOf(it),k=sz,probs=o.probs||[];
  let g=DRAW[it.type](x,y,w,h,s,k);
  if(o.limitY!=null&&y<o.limitY)g+=R(x,y,w,o.limitY-y,"url(#hatch)");
  if(o.label!==false&&w>=30&&h>=36){const pw=Math.min(w-6,40),cy=Math.max(y+24,y+Math.min(h*.45,h-12));g+=`<rect x="${(x+w/2-pw/2).toFixed(1)}" y="${(cy-7).toFixed(1)}" width="${pw.toFixed(1)}" height="14" rx="3" fill="${C.plate}"/><text x="${(x+w/2).toFixed(1)}" y="${(cy+4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${pw<32?9:11}" fill="${C.ink}">${esc(it.job.replace("Job ",""))}</text>`}
- if(TYPES[it.type].sized&&w>=16&&h>=16){const t=sz==="XL"?"L+":sz,cw=t.length>1?17:12;g+=`<rect x="${(x+2).toFixed(1)}" y="${(y+2).toFixed(1)}" width="${cw}" height="12" rx="2" fill="${sz==="XL"?"#d0573f":C.line}"/><text x="${(x+2+cw/2).toFixed(1)}" y="${(y+11.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="9.5" fill="#e9edf5">${t}</text>`}
+ if(TYPES[it.type].sized&&w>=16&&h>=16){const t=sz==="XL"?"OS":sz,cw=t.length>1?19:12;g+=`<rect x="${(x+2).toFixed(1)}" y="${(y+2).toFixed(1)}" width="${cw}" height="12" rx="2" fill="${C.line}"/><text x="${(x+2+cw/2).toFixed(1)}" y="${(y+11.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="9.5" fill="#e9edf5">${t}</text>`}
  if(probs.length)g+=`<rect x="${(x-2).toFixed(1)}" y="${(y-2).toFixed(1)}" width="${(w+4).toFixed(1)}" height="${(h+4).toFixed(1)}" fill="none" stroke="#d0573f" stroke-width="2.5" stroke-dasharray="6 3"/><circle cx="${(x+w-6).toFixed(1)}" cy="${(y+h-8).toFixed(1)}" r="7" fill="#d0573f"/><text x="${(x+w-6).toFixed(1)}" y="${(y+h-4.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="11" fill="#fff">!</text>`;
  if(it.flag){const px=x+w-3,py=y;g+=LN(px,py,px,py-16,"#e9edf5",1.5,` class="flagpole"`)+`<path d="M${px.toFixed(1)} ${(py-16).toFixed(1)}l-12 4l12 4z" fill="#d0573f"/>`}
  g+=`<rect class="foundbox" x="${(x-5).toFixed(1)}" y="${(y-5).toFixed(1)}" width="${(w+10).toFixed(1)}" height="${(h+10).toFixed(1)}" rx="4"/><rect class="selbox" x="${(x-4).toFixed(1)}" y="${(y-4).toFixed(1)}" width="${(w+8).toFixed(1)}" height="${(h+8).toFixed(1)}" rx="3"/>`;
  if(o.bare)return g;
  const lab=`${it.job}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag?", needs attention":""}${probs.length?", problem: "+probs.join("; "):""}`;
  return `<g class="it${o.cls?" "+o.cls:""}" data-id="${it.id}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`}
-const DEFS=`<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
+const DEFS=`<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
 
 $("#defs").innerHTML=DEFS;
 /* ============ drawing: floor plan ============ */
 const T=(x,y,t,cls,extra="")=>`<text x="${x}" y="${y}" text-anchor="middle" class="${cls}"${extra}>${esc(t)}</text>`;
+// Floor plan, seen from above: painted concrete, leased space hatched, racks showing what sits on them.
 function planSvg(){const K=k=>ITEMS_L.filter(o=>o.kind===k),W=K("building")[0];
  let s=`<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan. Racks 1 to 5 with aisles A to H.">`;
- s+=`<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
- K("area").forEach(a=>{s+=a.fill?`<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${a.color}" fill-opacity=".28" stroke="${a.color}" stroke-opacity=".6" stroke-width="2"/>`:`<rect class="p-zone" x="${a.x+3}" y="${a.y+3}" width="${a.w-6}" height="${a.h-6}"/>`});
- K("area").forEach(a=>s+=T(a.x+a.lx*a.w,a.y+(a.fill?a.ly:Math.min(.72,a.ly))*a.h,a.name,a.fill?"p-txt":"p-mist",` font-size="${a.fill?Math.min(20,a.w/5.5):17}"`));
- K("dock").forEach(d=>s+=`<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`);
- K("label").forEach(l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;s+=T(cx,cy+4,l.name,"p-mist",` font-size="11"${v?` transform="rotate(90 ${cx} ${cy})"`:""}`)});
- K("shelf").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect class="p-shelf" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`+T(cx,v?cy:p.y-5,p.name,"p-mist",` font-size="11"${v?` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w/2-6})"`:""}`)});
+ s+=`<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
+ s+=T(W.x+W.w/2,W.y-7,"Back wall","p-tag");
+ // Work lamps over each walkway (night only).
+ WALKS.forEach(w=>{const r=w.faces.map(f=>BY[FACES[f].rack]),y0=Math.min(...r.map(q=>q.y)),y1=Math.max(...r.map(q=>q.y+q.h));
+  s+=`<ellipse class="e-glow" cx="${w.x}" cy="${(y0+y1)/2}" rx="70" ry="${(y1-y0)*.6}" fill="url(#lamp)"/>`});
+ K("area").forEach(a=>{if(a.fill)s+=`<rect class="p-lease" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect class="p-hatch" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect x="${a.x}" y="${a.y}" width="${a.w}" height="4" fill="${a.color}"/>`;
+  else s+=`<rect class="p-zone" x="${a.x+4}" y="${a.y+4}" width="${a.w-8}" height="${a.h-8}" rx="3"/>`});
+ K("area").forEach(a=>{const x=a.x+a.lx*a.w,y=a.y+(a.fill?a.ly:Math.min(.72,a.ly))*a.h,fs=a.fill?Math.min(18,a.w/6):16;
+  if(a.fill){s+=T(x,y,a.name,"p-txt",` font-size="${fs}"`)+T(x,y+13,"Leased","p-tag")}
+  else s+=T(x,y,a.name,"p-mist",` font-size="${fs}"`)});
+ K("dock").forEach(d=>{s+=`<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`;
+  if(d.w>d.h)s+=`<line class="p-stall" x1="${d.x}" y1="${d.y+d.h}" x2="${d.x}" y2="${d.y+d.h+64}"/><line class="p-stall" x1="${d.x+d.w}" y1="${d.y+d.h}" x2="${d.x+d.w}" y2="${d.y+d.h+64}"/>`});
+ K("label").forEach(l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;s+=T(cx,cy+4,l.name,"p-tag",v?` transform="rotate(90 ${cx} ${cy})"`:"")});
+ K("shelf").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2,n=Math.max(2,Math.round((v?p.h:p.w)/14));
+  s+=`<rect class="p-shelf" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="1.5"/>`;
+  for(let i=1;i<n;i++)s+=v?`<line class="p-bin" x1="${p.x}" x2="${p.x+p.w}" y1="${p.y+i*p.h/n}" y2="${p.y+i*p.h/n}"/>`:`<line class="p-bin" y1="${p.y}" y2="${p.y+p.h}" x1="${p.x+i*p.w/n}" x2="${p.x+i*p.w/n}"/>`;
+  s+=T(cx,v?cy:p.y-5,p.name,"p-mist",` font-size="10.5"${v?` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w/2-6})"`:""}`)});
  K("stage").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`+T(cx,cy+4,p.name,"p-stagetxt",v?` transform="rotate(-90 ${cx} ${cy})"`:"")});
- WALKS.forEach(w=>{const r=w.faces.map(f=>BY[FACES[f].rack]),y0=Math.min(...r.map(q=>q.y)),y1=Math.max(...r.map(q=>q.y+q.h));s+=`<rect class="lane" data-walk="${w.id}" x="${w.x-18}" y="${y0}" width="36" height="${y1-y0}" rx="6"/>`});
- Object.keys(RACKS).forEach(id=>{const r=BY[id],n=ITEMS.filter(i=>i.rack===id).length;
+ // Walkways: painted edge lines, the highlight used when you point at a rack, and the aisle letters at the entrance.
+ WALKS.forEach(w=>{const r=w.faces.map(f=>BY[FACES[f].rack]),y0=Math.min(...r.map(q=>q.y)),y1=Math.max(...r.map(q=>q.y+q.h)),
+   hw=w.faces.length===2?(r[1].x-(r[0].x+r[0].w))/2-6:16;
+  s+=`<line class="p-paint" x1="${w.x-hw}" x2="${w.x-hw}" y1="${y0+4}" y2="${y1}"/><line class="p-paint" x1="${w.x+hw}" x2="${w.x+hw}" y1="${y0+4}" y2="${y1}"/>`;
+  s+=`<rect class="lane" data-walk="${w.id}" x="${w.x-hw}" y="${y0}" width="${2*hw}" height="${y1-y0}" rx="4"/>`;
+  const tw=w.name.length>1?40:22;s+=`<rect class="p-decal" x="${w.x-tw/2}" y="${y1+6}" width="${tw}" height="18" rx="9"/>`+T(w.x,y1+19,w.name,"p-letter")});
+ let plates="";
+ Object.keys(RACKS).forEach(id=>{const r=BY[id],R0=RACKS[id],n=ITEMS.filter(i=>i.rack===id).length,cx=r.x+r.w/2,cy=r.y+r.h/2;
   s+=`<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
-  s+=T(r.x+r.w/2,r.y+r.h/2+6,id.slice(1),"p-rackname");
-  s+=`<circle class="p-badge" cx="${r.x+r.w/2}" cy="${r.y+24}" r="15"/>`+T(r.x+r.w/2,r.y+28.5,n,"p-badgetxt");});
- Object.values(FACES).forEach(f=>{const r=BY[f.rack],x=f.side==="w"?r.x:r.x+r.w/2,lx=f.side==="w"?r.x-12:r.x+r.w+12;
-  s+=T(lx,r.y+r.h-8,f.letter,"p-letter");
+  // What is on each side, seen from above (all levels together: darker means more levels in use).
+  ["w","e"].forEach(sd=>{const x0=sd==="w"?r.x+3:cx+1.5,ww=r.w/2-4.5;
+   if(!FACES[id+sd]){s+=`<rect class="p-hatch" x="${x0-1}" y="${r.y+2}" width="${ww+2}" height="${r.h-4}"><title>No aisle on this side</title></rect>`;return}
+   ITEMS.filter(i=>i.rack===id&&i.side===sd).forEach(i=>{const y=r.y+i.at/R0.len*r.h,h=Math.max(1,along(i)/R0.len*r.h-.6);if(i.at+along(i)<=R0.len)s+=`<rect class="p-load" x="${x0}" y="${y.toFixed(1)}" width="${ww}" height="${h.toFixed(1)}"/>`})});
+  for(let d=96;d<R0.len;d+=96){const y=r.y+d/R0.len*r.h;s+=`<line class="p-upr" x1="${r.x}" x2="${r.x+r.w}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`}
+  s+=`<line class="p-spine" x1="${cx}" x2="${cx}" y1="${r.y}" y2="${r.y+r.h}"/>`;
+  ITEMS.filter(i=>i.rack===id&&needsAttn(i)).forEach(i=>{s+=`<circle class="p-attn" cx="${i.side==="w"?r.x-5:r.x+r.w+5}" cy="${(r.y+(i.at+along(i)/2)/R0.len*r.h).toFixed(1)}" r="4.5"><title>${esc(i.job)} needs attention</title></circle>`});
+  plates+=`<rect class="p-plate" x="${r.x+6}" y="${cy-14}" width="${r.w-12}" height="28" rx="4"/>`+T(cx,cy+6,id.slice(1),"p-rackname");
+  plates+=`<rect class="p-plate" x="${r.x+7}" y="${r.y+6}" width="${r.w-14}" height="16" rx="8"><title>${plural(n,"item","items")} on ${esc(R0.name)}</title></rect>`+T(cx,r.y+17.5,n,"p-count");});
+ Object.values(FACES).forEach(f=>{const r=BY[f.rack],x=f.side==="w"?r.x:r.x+r.w/2;
   const hw=150,hx=Math.min(Math.max(x+r.w/4-hw/2,W.x+4),W.x+W.w-hw-4);
-  s+=`<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w/2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y+r.h+24}" width="${hw}" height="24" rx="5"/><text x="${hx+hw/2}" y="${r.y+r.h+40}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`});
- s+=`<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
+  s+=`<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w/2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y+r.h+30}" width="${hw}" height="24" rx="5"/><text x="${hx+hw/2}" y="${r.y+r.h+46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`});
+ s+=`<g pointer-events="none">${plates}</g>`;
+ s+=`<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x+6}" y="${W.y+6}" width="${W.w-12}" height="${W.h-12}"/>`;
  return s+`</svg>`}
-
 function gaugeSvg(f){const lv=RACKS[FACES[f].rack].levels,n=lv.length,bh=Math.min(9,(34-(n-1)*3)/n);let s=`<svg class="gauge" viewBox="0 0 96 36" aria-hidden="true">`;
  lv.slice().reverse().forEach((l,i)=>{const p=fillOf(f,l.id),y=i*(bh+3)+(36-(n*bh+(n-1)*3))/2;s+=`<rect x="0" y="${y}" width="96" height="${bh}" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="${y}" width="${(96*p).toFixed(1)}" height="${bh}" rx="2" fill="${p>.85?"var(--amber)":"var(--steel)"}"/>`});
  return s+`</svg>`}
@@ -587,7 +623,7 @@ async function backToOverview(){if(st.busy)return;const av=$("#av"),ov=$("#ov"),
  const b=$(`#planwrap .face[data-face="${walk.faces[0]}"]`);if(b)b.focus({preventScroll:true})}
 
 /* ============ placing and editing ============ */
-function updDraftSize(){const d=st.draft,o=$("#pSize");if(!o)return;const t=TYPES[d.type];o.textContent=`${t.sized?SIZEN[sizeOf(d)]+" "+t.name.toLowerCase():t.name}, ${along(d)} in along the rack.${sizeOf(d)==="XL"&&t.sized?" Bigger than Large.":""}`}
+function updDraftSize(){const d=st.draft,o=$("#pSize");if(!o)return;const t=TYPES[d.type];o.textContent=`${typeName(d)}, ${along(d)} in along the rack.`}
 function svgPt(e){const svg=$("#scroller svg"),p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
 function placeAt(e){const f=st.face,F=FACES[f],r=RACKS[F.rack],g=geo(r),p=svgPt(e),d=st.draft,wd=along(d);
  let li=r.levels.findIndex((l,i)=>p.y<=g.base[i]&&p.y>=g.lim[i]-(i===r.levels.length-1?40:BEAM*g.s));if(li<0)return null;
@@ -673,8 +709,8 @@ SYS.addEventListener("change",applyTheme);applyTheme();
 /* ============ object sheet, size check, palette ============ */
 function objSvg(it,s,o={}){const w=along(it)*s,h=it.h*s,VW=Math.max(140,w+40),VH=Math.max(120,h+44),x=(VW-w)/2,yb=VH-14;
  return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${esc(o.alt||typeName(it))}"><rect x="0" y="${yb}" width="${VW}" height="14" fill="var(--floor)"/>${o.limit!=null?`<line class="e-limit" x1="6" x2="${VW-6}" y1="${yb-o.limit*s}" y2="${yb-o.limit*s}"/>`:""}${drawItem({job:"Job 4412",...it},x,yb,s,{bare:1,probs:o.probs||[],limitY:o.limit!=null&&it.h>o.limit?yb-o.limit*s:null,label:o.label})}</svg>`}
-const SAMPLES=[["pallet",[24,24,22],[40,48,48],[48,50,80]],["oversize",[25,24,24],[40,48,50],[50,50,84]],["crate",[22,20,20],[36,44,40],[48,50,70]]];
-$("#sheet").innerHTML=SAMPLES.flatMap(([t,...ds])=>ds.map(d=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${TYPES[t].name} · ${SIZEN[sizeOf(it)]}</b><small>${d.join(" × ")} in</small></div>`}))
+const SAMPLES=[["pallet",[24,24,22],[40,48,48],[48,50,80],[64,52,80]],["crate",[22,20,20],[36,44,40],[48,50,70],[72,56,78]]];
+$("#sheet").innerHTML=SAMPLES.flatMap(([t,...ds])=>ds.map(d=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${esc(typeName(it))}</b><small>${d.join(" × ")} in</small></div>`}))
  .concat([["box",[20,16,16]],["unpal",[40,36,34]],["stock",[46,24,24]]].map(([t,d])=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${TYPES[t].name}</b><small>Any size · fits on every level and on shelves</small></div>`})).join("");
 (function(){const base={type:"pallet",l:40,w:48,h:48};
  const sel=objSvg(base,1.7).replace('class="selbox"','class="selbox" style="opacity:1"'),found=objSvg(base,1.7).replace('class="foundbox"','class="foundbox" style="opacity:1;filter:url(#glow)"');
@@ -684,7 +720,7 @@ $("#ckType").innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">
 function check(){const it={type:$("#ckType").value,l:Math.max(1,+$("#ckL").value||1),w:Math.max(1,+$("#ckW").value||1),h:Math.max(1,+$("#ckH").value||1)},sz=sizeOf(it),t=TYPES[it.type];
  const lv=RACKS.R2.levels,fits=lv.filter(l=>it.h<=l.clear).map(l=>l.name);
  const s=Math.min(2.2,170/Math.max(along(it),it.h));$("#ckSvg").outerHTML=objSvg(it,s,{alt:"Preview of the item"}).replace("<svg",'<svg id="ckSvg"');
- $("#ckOut").innerHTML=`<p style="margin:0;font:600 18px Oxanium">${t.sized?esc(SIZEN[sz]+" "+t.name.toLowerCase()):esc(t.name)}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length?`Fits on: ${fits.join(", ")}.`:"Too tall for every level."}</p>${sz==="XL"&&t.sized?`<div class="warnbox">Bigger than Large (over 50 × 50 × 85). Check whether it should be an oversize pallet.</div>`:""}`}
+ $("#ckOut").innerHTML=`<p style="margin:0;font:600 18px Oxanium">${esc(typeName(it))}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length?`Fits on: ${fits.join(", ")}.`:"Too tall for every level."}</p>${sz==="XL"&&t.sized?`<p class="legend">Oversize: bigger than Large (over 50 × 50 × 85).</p>`:""}`}
 ["ckType","ckL","ckW","ckH"].forEach(id=>$("#"+id).addEventListener("input",check));check();
 $("#swatches").innerHTML=[["#0e1320","Night floor","#eef1f5","Day floor"],["#1a2133","Night panel","#ffffff","Day panel"],["#2f3a55","Lines","#c3ccd9","Day lines"],["#8794b3","Steel","#5f6b86","Day steel"],["#e9edf5","Night text","#1a2133","Day text"],["#ffb547","Amber: act, found",null,""],["#d0573f","Brick: problems",null,""],["#5a4a8a","Violet: shelves, totes",null,""],["#a07b4c","Cardboard",null,""],["#c29a63","Pine: pallets, crates",null,""],["#5c4529","Dark wood",null,""]]
  .map(([a,an,b,bn])=>`<div><i style="background:${b?`linear-gradient(90deg,${a} 50%,${b} 50%)`:a}"></i><span>${an}${b?` / ${bn}`:""}<br><small>${a}${b?" · "+b:""}</small></span></div>`).join("");
