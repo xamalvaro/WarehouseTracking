@@ -21,7 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci
       - run: npm run format:check
       - run: npm run test:unit
@@ -35,11 +37,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with:
+          distribution: temurin
+          java-version: 21
       - uses: actions/cache@v4
-        with: { path: ~/.cache/firebase/emulators, key: firebase-emulators-${{ hashFiles('package-lock.json') }} }
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npm run test:rules
 
@@ -50,18 +58,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with:
+          distribution: temurin
+          java-version: 21
       - uses: actions/cache@v4
-        with: { path: ~/.cache/firebase/emulators, key: firebase-emulators-${{ hashFiles('package-lock.json') }} }
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Keep the screenshots when it fails
         if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: browser-screenshots, path: test-results/, retention-days: 7 }
+        with:
+          name: browser-screenshots
+          path: test-results/
+          retention-days: 7
 
   speed:
     name: Frame rate (60 fps on desktop and phone)
@@ -70,11 +87,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with:
+          distribution: temurin
+          java-version: 21
       - uses: actions/cache@v4
-        with: { path: ~/.cache/firebase/emulators, key: firebase-emulators-${{ hashFiles('package-lock.json') }} }
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:fps
