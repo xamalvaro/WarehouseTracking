@@ -4,10 +4,14 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: T3 "Publishing can't skip the build", then Batch 4 (floor-plan editor). See `docs/architecture-survey.md`.
+- Next up: T4 "Settle Needs a spot", then Batch 4 (floor-plan editor). See `docs/architecture-survey.md`.
 - Blocked / waiting on: Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub (this session can't delete branches).
 
 ## Log
+### 2026-12-06: T2 merged into `main`; T3 skipped
+- Done: T2 merged into `main`. T3 ("publishing can't skip the build") skipped by Alvaro: run `npm run build` before `npx firebase deploy` by hand.
+- Merge danger: two-way door; nothing users see.
+
 ### 2026-12-06: T2 tests run on every push
 - Done: `.github/workflows/tests.yml` runs four jobs on every push and pull request: quick checks (format, unit, production build), database rules, browser, frame rate. Browser screenshots are attached when that job fails. Playwright pinned in `package.json` (1.63.0). README updated.
 - Evidence: run 47680145376 all four jobs green; a throwaway branch with the delete rule loosened turned the rules job red (run 47680546890); browser tests 77/77 locally on the pinned Playwright.
