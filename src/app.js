@@ -331,10 +331,9 @@ async function openFace(f,opt={}){if(st.busy)return;if(!opt.found)rvAdd("f",f);
    const z=zoomFrames(walk),pw=$("#planwrap");pw.style.transformOrigin=z.origin;
    anim(pw,z.k,{duration:900});
    anim($("#ovside"),[{opacity:1},{opacity:0}],{duration:280});anim($(".two"),[{opacity:1},{opacity:0}],{duration:280});anim($(".planhead"),[{opacity:1},{opacity:0}],{duration:280});
-   const dir=FACES[f].side==="w"?1:-1;
-   // The turn to the rack: a flat sweep in from the side you turn to (cheaper to draw than a 3D swing).
-   av.style.transformOrigin=dir>0?"100% 50%":"0% 50%";
-   anim(av,[{transform:`translateX(${dir*6}%) scaleX(.35)`,opacity:0},{transform:"translateX(0) scaleX(1)",opacity:1}],{duration:560,delay:660,easing:"cubic-bezier(.2,.7,.2,1)"});
+   // The rack fades in as the floor plan zoom ends. Only opacity moves: stretching or sliding the whole
+   // aisle view missed frames on big screens, a fade keeps 60 fps.
+   anim(av,[{opacity:0},{opacity:1}],{duration:460,delay:660,easing:"ease-out"});
    ["#side",".strip"].forEach((q,i)=>anim($(q),[{transform:"translateY(10px)",opacity:0},{transform:"translateY(0)",opacity:1}],{duration:240,delay:1000+i*90,easing:"ease-out"}));
   });
   ov.hidden=true;done();av.style.willChange="";av.style.transformOrigin="";if(lane)lane.classList.remove("on");st.view="av";

@@ -1,0 +1,127 @@
+// Frame-rate check: does the map keep up with 60 frames a second while people use it?
+// Drives real input (clicks, taps, wheel and touch scrolls) and times every frame the browser paints.
+// Run against the emulators with dist-emu served:  node tests/fps.mjs http://localhost:4320/
+// "on time" is the share of 60 Hz screen refreshes (every 16.7 ms) that showed a new frame; a 50 ms stall misses 2.
+import { createRequire } from "node:module";
+import http from "node:http";
+import { readFileSync, existsSync } from "node:fs";
+import { join, extname } from "node:path";
+import { clearAll, clearAuth, allow, putMany, warehouse } from "./seed.mjs";
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require("playwright");
+// With no address given, serves the emulator build (dist-emu) itself.
+let BASE = process.argv.find(a => a.startsWith("http")), server = null;
+if (!BASE) {
+  const DIST = new URL("../dist-emu/", import.meta.url).pathname, TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+  server = http.createServer((q, r) => {
+    let f = join(DIST, decodeURIComponent(new URL(q.url, "http://x").pathname)); if (f.endsWith("/")) f += "index.html";
+    if (!f.startsWith(DIST) || !existsSync(f)) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" }); r.end(readFileSync(f));
+  });
+  await new Promise(ok => server.listen(4331, ok)); BASE = "http://localhost:4331/";
+}
+// --prove adds a 60 ms freeze every half second, to show the meter catches missed frames.
+const PROVE = process.argv.includes("--prove");
+
+await clearAll(); await clearAuth(); await allow("sam@example.com"); await putMany(warehouse());
+
+const RECORDER = () => {
+  window.__rec = { on: false, fr: [], lt: [] };
+  new PerformanceObserver(l => { if (window.__rec.on) for (const e of l.getEntries()) window.__rec.lt.push(e.duration); }).observe({ type: "longtask", buffered: false });
+  let last = 0;
+  const tick = t => { if (window.__rec.on && last) window.__rec.fr.push(t - last); last = t; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+};
+const FREEZER = () => { setInterval(() => { const t = performance.now(); while (performance.now() - t < 60); }, 500); };
+
+async function run(name, ctxOpts, throttle) {
+  const b = await chromium.launch({ args: ["--disable-gpu-vsync=false"] });
+  const ctx = await b.newContext(ctxOpts);
+  await ctx.addInitScript(RECORDER);
+  if (PROVE) await ctx.addInitScript(FREEZER);
+  const p = await ctx.newPage();
+  await p.goto(BASE); await p.waitForFunction(() => window.__testSignIn);
+  await p.evaluate(() => window.__testSignIn("sam@example.com", "Sam Rivera"));
+  await p.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
+  await p.waitForTimeout(1500);
+  const cdp = await ctx.newCDPSession(p);
+  if (throttle) await cdp.send("Emulation.setCPUThrottlingRate", { rate: throttle });
+  const touch = !!ctxOpts.hasTouch;
+  const results = [];
+  const measure = async (label, fn, settle = 600) => {
+    await p.evaluate(() => { window.__rec.fr = []; window.__rec.lt = []; window.__rec.on = true; });
+    const moved = await fn(); await p.waitForTimeout(settle);
+    const r = await p.evaluate(() => { window.__rec.on = false; return { fr: window.__rec.fr, lt: window.__rec.lt }; });
+    r.moved = moved;
+    const fr = r.fr, n = fr.length;
+    const missed = fr.reduce((a, x) => a + Math.max(0, Math.round(x / 16.67) - 1), 0);
+    const sorted = [...fr].sort((a, b) => a - b), p95 = sorted[Math.floor(n * 0.95)] || 0;
+    const secs = fr.reduce((a, x) => a + x, 0) / 1000;
+    results.push({ label, moved: r.moved, fps: Math.round(n / secs), smooth: Math.floor(n / (n + missed) * 100), missed, p95: Math.round(p95 * 10) / 10, worst: Math.round(Math.max(...fr)), longTasks: r.lt.length, longest: Math.round(Math.max(0, ...r.lt)) });
+  };
+  // dx, dy: how far to scroll the content (the finger or wheel travels the other way).
+  // Phones: a real finger drag (Chrome's synthetic touch gesture doesn't scroll here). Desktop: the mouse wheel.
+  const scrollGesture = async (x, y, dx, dy, reach = 300) => {
+    if (!touch) return cdp.send("Input.synthesizeScrollGesture", { x, y, xDistance: -dx, yDistance: -dy, speed: 1200, gestureSourceType: "mouse", repeatCount: 1 });
+    for (let left = 1; left > 0; ) {   // one thumb swipe at a time, kept inside the area being scrolled (reach)
+      const n = 18, sx = Math.sign(dx) * Math.min(reach, Math.abs(dx)), sy = Math.sign(dy) * Math.min(reach, Math.abs(dy));
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + sx / 2, y: y + sy / 2 }] });
+      for (let k = 1; k <= n; k++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + sx / 2 - sx * k / n, y: y + sy / 2 - sy * k / n }] }); await p.waitForTimeout(16); }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await p.waitForTimeout(60);
+      dx -= sx; dy -= sy; left = Math.abs(dx) + Math.abs(dy);
+    }
+  };
+  const vp = p.viewportSize();
+
+  await measure("sitting still", () => p.waitForTimeout(1500));
+  const pageY = () => p.evaluate(() => scrollY), rackX = () => p.evaluate(() => document.querySelector("#scroller").scrollLeft);
+  await measure("scrolling the overview page", async () => { const a = await pageY(); await scrollGesture(vp.width / 2, vp.height * 0.6, 0, 1400); const m = await pageY() - a; await scrollGesture(vp.width / 2, vp.height * 0.4, 0, -1400); return m; });
+  await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+  for (const face of ["R2w", "R4e"]) {
+    const strip = p.locator(`#planwrap .face[data-face="${face}"] rect`).first();   // the tappable strip beside the rack
+    await strip.scrollIntoViewIfNeeded(); const box = await strip.boundingBox();
+    // A real tap: the finger (or mouse button) stays down about 100 ms.
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await measure(`walking into rack side ${face}`, async () => {
+      if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+      else { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up(); }
+      await p.waitForSelector("#av:not([hidden])");
+    }, 1500);
+    const sc = await p.locator("#scroller").boundingBox();
+    const dir = (await rackX()) > 10 ? -1 : 1;
+    const along = d => async () => { const a = await rackX(); await scrollGesture(sc.x + sc.width / 2, Math.max(sc.y + 60, Math.min(sc.y + sc.height / 2, vp.height - 160)), d * (touch ? 900 : 4500), 0, sc.width * 0.7); return Math.abs(await rackX() - a); };
+    await measure(`scrolling along rack side ${face}`, along(dir));
+    await measure(`scrolling back along ${face}`, along(-dir));
+    await p.evaluate(() => scrollTo(0, 0));
+    await measure("back to the overview", async () => { await p.click("#back"); await p.waitForSelector("#av", { state: "hidden" }); }, 1200);
+  }
+  await measure("typing a search", async () => { await p.click("#q"); await p.keyboard.type("4212", { delay: 120 }); });
+  await p.fill("#q", ""); await p.keyboard.press("Escape").catch(() => {});
+  await measure("opening and closing Scan", async () => {
+    await p.click((await p.isVisible("#scanTop")) ? "#scanTop" : "#scanFab"); await p.waitForSelector("#scan:not([hidden])"); await p.waitForTimeout(500);
+    await p.click("#scanClose");
+  }, 900);
+  await measure("switching the lights", async () => { await p.click("#theme"); await p.waitForTimeout(500); await p.click("#theme"); }, 900);
+
+  console.log(`\n${name}`);
+  console.log("  " + "what".padEnd(32) + "fps".padStart(5) + "  on time".padStart(9) + "  missed".padStart(8) + "  p95 ms".padStart(8) + "  worst ms".padStart(10) + "  long tasks (longest ms)  scrolled px");
+  for (const r of results) console.log("  " + r.label.padEnd(32) + String(r.fps).padStart(5) + `${r.smooth}%`.padStart(9) + String(r.missed).padStart(8) + String(r.p95).padStart(8) + String(r.worst).padStart(10) + `  ${r.longTasks} (${r.longest})`.padEnd(25) + (r.moved == null ? "" : Math.round(r.moved)));
+  await b.close();
+  return results;
+}
+
+const all = {
+  desktop: await run("Desktop 1280×800", { viewport: { width: 1280, height: 800 } }),
+  phone: await run("Phone (iPhone 13 screen, touch)", { ...devices["iPhone 13"] }),
+  slowPhone: await run("Phone with the CPU slowed 4× (a mid-range phone)", { ...devices["iPhone 13"] }, 4)
+};
+// Pass: desktop and phone keep at least 95% of frames on time everywhere, and every scroll really moved.
+// The slowed-down phone is reported only: it stands in for an older phone, not a target.
+let bad = 0;
+for (const k of ["desktop", "phone"]) for (const r of all[k]) {
+  if (r.smooth < 95) { bad++; console.log(`FAIL ${k}: ${r.label} kept only ${r.smooth}% of frames on time`); }
+  if (r.moved === 0) { bad++; console.log(`FAIL ${k}: ${r.label} didn't move, so it measured nothing`); }
+}
+console.log(bad ? `\n${bad} problem(s)` : "\nok: 60 fps held on desktop and phone");
+if (server) server.close();
+process.exit(bad ? 1 : 0);
