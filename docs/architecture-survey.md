@@ -34,7 +34,7 @@ Report only. Nothing below has been changed yet. Each fix becomes one ticket, do
 
 ## Proposed tickets (in order)
 
-**T1: One source for the app code** (spot 1). Decide ADR 0005. If accepted: commit the script and latest prototype to `design/archive/`, remove the README instruction, reformat `src/app.js` once with no behavior change. Done when: full test suite passes on the reformatted file, and the README tells the truth. Two-way door.
+**T1: One source for the app code** (spot 1). *Done 2026-12-06 except the reformat (waiting on permission to install Prettier).* Decide ADR 0005. If accepted: commit the script and latest prototype to `design/archive/`, remove the README instruction, reformat `src/app.js` once with no behavior change. Done when: full test suite passes on the reformatted file, and the README tells the truth. Two-way door.
 
 **T2: Tests run on every push** (spot 2). Add Playwright to `package.json`; a GitHub Actions workflow runs unit, rules, browser and frame-rate tests on every push to any branch. Done when: a deliberately broken commit on a test branch shows a red check. Two-way door.
 

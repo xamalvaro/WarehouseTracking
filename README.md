@@ -46,8 +46,10 @@ Needs Java 21 or newer for the Firebase emulators (a pretend Firebase on your co
 Each test suite was checked by breaking the app on purpose (letting anyone delete stored items, sending whole records instead of changed fields, caching the page for 10 minutes) and confirming the tests fail. `node tests/e2e.mjs --mutate=swcache` repeats the last one.
 
 ## Where things are
+Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used everywhere), `coding-standards.md` and `docs/adr/` (why things are the way they are).
+
 - `src/main.js`: sign-in, the allowed-list check, offline start, the connection pill, install and updates.
-- `src/app.js`: the map, racks, scanning, labels, pick list and counts. **Generated** from the prototype, so make larger changes there and regenerate rather than hand-editing.
+- `src/app.js`: the map, racks, scanning, labels, pick list and counts. `index.html` and `src/style.css`: the page and its look. Edit these three directly (`docs/adr/0005-app-code-source.md`); `design/archive/` holds the prototype they came from, for history only.
 - `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, label numbers, the 60-day cleanup, bringing over old boxes).
 - `src/model.js`: item types and sizes, label codes, comparing records, converting old boxes.
 - `src/floorplan.js`, `src/layout.js`: the floor plan. `src/csv.js`: the CSV export.

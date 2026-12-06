@@ -3,11 +3,18 @@
 New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and `docs/adr/`.
 
 ## Now
-- In progress: setting up the working environment (this file, glossary, standards, decision records, survey).
-- Next up: T1 "One source for the app code" (see `docs/architecture-survey.md`), then T2 "Tests run on every push", then Batch 4 (floor-plan editor).
-- Blocked / waiting on: Alvaro's choice on ADR 0005 (is `src/app.js` the source from now on?). Alvaro to read and correct `coding-standards.md`.
+- In progress: T1 "One source for the app code": done except the one-time reformat of `src/app.js`.
+- Next up: T2 "Tests run on every push", T3 "Publishing can't skip the build", then Batch 4 (floor-plan editor). See `docs/architecture-survey.md`.
+- Blocked / waiting on: Alvaro: permission to install the formatter (Prettier) as a dev tool, for the T1 reformat. Alvaro to read and correct `coding-standards.md`.
 
 ## Log
+### 2026-12-06: T1 one source for the app code (most of it)
+- Done: ADR 0005 accepted: `index.html`, `src/style.css`, `src/app.js` are edited directly. The generator script and final prototype saved to `design/archive/`; the script now stops with a message instead of overwriting work. README points at the right files and at this log.
+- Not done: reformatting `src/app.js` into readable lines. Installing the formatter was blocked by the session's permission check; waiting on Alvaro.
+- Evidence: archived script exits with the "Archived" message (exit 1); `git diff` shows no change to any app file.
+- Merge danger: two-way door, documents and archive only; nothing users see.
+- Notes: retro: the generator living outside the repo is the kind of thing a check can catch; T2's CI makes the repo the only place a build can come from.
+
 ### 2026-12-06: Starting point
 - **Built (live at warehousepackagetracking.web.app, deployed by Alvaro today):**
   - Overview with the floor plan, fill per level, counts and recent moves; walk into any aisle to see a rack side drawn to scale.
