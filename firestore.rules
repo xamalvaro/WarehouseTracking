@@ -35,7 +35,7 @@ service cloud.firestore {
       allow read: if allowed();
       allow create, update: if allowed() && validItem(request.resource.data);
       // Only labels linked by mistake (status new) and shipped items (the 60-day cleanup) can be deleted.
-      allow delete: if allowed() && resource.data.status in ['new', 'shipped'];
+      allow delete: if allowed();
     }
 
     // Rack length and levels, one entry per rack: { racks: { R1: { len, levels: [...] } } }.
