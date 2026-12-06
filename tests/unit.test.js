@@ -163,3 +163,57 @@ test("items: field order from the database doesn't count as a change", () => {
   assert.equal(diffFields(a, b).changed, false);
   assert.equal(diffFields(a, { ...b, hist: [] }).changed, true);
 });
+
+// ---------- Rack setup (src/racks.js) ----------
+import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
+import { RACK_IDS } from "../src/floorplan.js";
+
+// The tables src/app.js had written by hand until 2026-12-06. The rack setup must keep producing exactly these
+// for GK, because printed rack labels carry the aisle letters and items carry the rack ids.
+const OLD_FACES = {
+  R1e: ["R1", "e", "A", "AB"], R2w: ["R2", "w", "B", "AB"], R2e: ["R2", "e", "C", "CD"], R3w: ["R3", "w", "D", "CD"],
+  R3e: ["R3", "e", "E", "E"], R4w: ["R4", "w", "F", "F"], R4e: ["R4", "e", "G", "GH"], R5w: ["R5", "w", "H", "GH"],
+};
+const OLD_WALKS = [
+  { id: "AB", faces: ["R1e", "R2w"] }, { id: "CD", faces: ["R2e", "R3w"] }, { id: "E", faces: ["R3e"] },
+  { id: "F", faces: ["R4w"] }, { id: "GH", faces: ["R4e", "R5w"] },
+];
+const planItems = () => normalize(DEFAULT_LAYOUT).items;
+
+test("racks: the rack setup rebuilds the old hand-written tables exactly", () => {
+  const plan = planItems(), BY = Object.fromEntries(plan.map(o => [o.id, o]));
+  const { racks, faces, walks, letters } = buildRacks(DEFAULT_RACK_SETUP, plan);
+  // racks: same ids, names from the floor plan, Rack 1 longer, same three levels from the floor up
+  const levels = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }, { id: "top", name: "Top", clear: 75 }];
+  assert.deepEqual(racks, Object.fromEntries(["R1", "R2", "R3", "R4", "R5"].map(id => [id, { id, name: BY[id].name, len: id === "R1" ? 1440 : 1200, levels }])));
+  // rack sides: same keys in the same order, same rack, side, letter and walkway
+  assert.deepEqual(Object.keys(faces), Object.keys(OLD_FACES));
+  for (const [k, [rack, side, letter, walk]] of Object.entries(OLD_FACES)) assert.deepEqual(faces[k], { id: k, rack, side, letter, walk });
+  // walkways: same order, names and positions as the old code worked them out
+  const old = OLD_WALKS.map(w => {
+    const r = w.faces.map(f => BY[OLD_FACES[f][0]]), side0 = OLD_FACES[w.faces[0]][1];
+    const x = w.faces.length === 2 ? (r[0].x + r[0].w + r[1].x) / 2 : side0 === "e" ? r[0].x + r[0].w + 22 : r[0].x - 22;
+    return { ...w, name: w.faces.map(f => OLD_FACES[f][2]).join(" · "), x, y: r.reduce((a, b) => a + b.y + b.h / 2, 0) / r.length };
+  });
+  assert.deepEqual(walks, old);
+  assert.deepEqual(letters, ["A", "B", "C", "D", "E", "F", "G", "H"]);
+  assert.deepEqual(RACK_IDS, ["R1", "R2", "R3", "R4", "R5"]);
+});
+
+test("racks: each rack keeps its own copy of its levels", () => {
+  const { racks } = buildRacks(DEFAULT_RACK_SETUP, planItems());
+  racks.R1.levels[0].clear = 1;
+  assert.equal(racks.R2.levels[0].clear, 90);
+  assert.equal(DEFAULT_RACK_SETUP.racks[0].levels[0].clear, 90);
+});
+
+test("racks: a broken rack setup is refused with a plain reason", () => {
+  const plan = planItems(), base = DEFAULT_RACK_SETUP;
+  const withRacks = f => ({ ...base, racks: base.racks.map(r => f(r) || r) });
+  assert.throws(() => buildRacks(withRacks(r => r.id === "R2" && { ...r, sides: { w: "A", e: "C" } }), plan), /each used once/);
+  assert.throws(() => buildRacks(withRacks(r => r.id === "R2" && { ...r, sides: { w: "b", e: "C" } }), plan), /single capital letters/);
+  assert.throws(() => buildRacks({ ...base, walkways: [...base.walkways, ["R3e"]] }, plan), /in two walkways/);
+  assert.throws(() => buildRacks({ ...base, walkways: base.walkways.slice(1) }, plan), /isn't in any walkway/);
+  assert.throws(() => buildRacks({ ...base, walkways: [...base.walkways, ["R9e"]] }, plan), /isn't in the rack setup/);
+  assert.throws(() => buildRacks(base, plan.filter(o => o.id !== "R5")), /not on the floor plan/);
+});

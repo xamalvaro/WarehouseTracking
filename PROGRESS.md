@@ -4,10 +4,17 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: T4 "Settle Needs a spot", then Batch 4 (floor-plan editor). See `docs/architecture-survey.md`.
+- Next up: Batch 4 step 2: the floor-plan editor (move/resize everything; add, rename, delete shelves, zones, tenant areas, labels; rack lengths and levels), with the rack setup saved in the database. Then step 3 (add/remove racks, admin only). T4 "Settle Needs a spot" later, by Alvaro's choice.
+- Step 2 must also handle (from the step-1 review): the floor plan's own copy of aisle names (`src/layout.js` `sides`) merged into the rack setup; `RACKS.R2` used by the size checker in `src/app.js`; the "Racks 1 to 5 with aisles A to H" screen-reader label; the `LETTER` table in `tests/e2e.mjs`.
 - Blocked / waiting on: Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub (this session can't delete branches).
 
 ## Log
+### 2026-12-06: Batch 4 step 1: racks are data (no visible change)
+- Done: `src/racks.js` holds the rack setup (racks, lengths, levels, aisle letters, walkways); `src/app.js` builds its tables from it instead of writing them by hand; the label-code reader takes its aisle letters from the setup. ADR 0006. Glossary: Rack setup.
+- Plan agreed with Alvaro: step 1 racks as data → step 2 editor (option A scope plus rack sizes) → step 3 add/remove racks (admin only) → multiple warehouses only when a buyer is real (selling is a someday idea).
+- Evidence: unit 21/21 incl. a test that the setup rebuilds the old tables exactly (fails when two aisle letters are swapped); browser 78/78 twice; rules 14/14; 60 fps; screenshots of old and new builds identical on desktop, phone and sideways except 12 pixels of a clock time. Fresh-context review: no behavior change found; its notes applied (patterns built once, glossary) or listed for step 2.
+- Merge danger: two-way door; the scanning code reader changed shape (same patterns, proven by tests).
+
 ### 2026-12-06: T2 merged into `main`; T3 skipped; flaky browser check fixed
 - Done: T2 merged into `main`. T3 ("publishing can't skip the build") skipped by Alvaro: run `npm run build` before `npx firebase deploy` by hand.
 - Fixed: `main`'s first GitHub run failed in the browser job (clicking the map right after printing labels). Cause: printing hides the app until the browser says printing is done; the test's fake printer never said so, leaving only the app's 1.5 s backup timer. The fake printer now behaves like a real one, and a new check makes sure the map is back right after printing.

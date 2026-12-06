@@ -12,12 +12,13 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 
 ## The building
 - **Floor plan**: the map of the building: racks, shelves, areas, docks. Database: `meta/layout`. *Code also:* layout.
-- **Rack**: a long shelving unit, R1 to R5, with levels.
+- **Rack**: a long shelving unit with levels, known by its id (GK has R1 to R5; see Rack setup).
 - **Level**: Top, Middle or Bottom. Each has a height limit ("fits items up to").
 - **Rack side**: one long side of a rack. *Code:* `face`, written like `R2w` (Rack 2, west side).
 - **Aisle**: the letter a rack side is called by when you face it: "Aisle B · Rack 2".
 - **Walkway**: the floor between two facing rack sides, named by both aisles: "Walkway A · B". *Code:* `walk`.
 - **Section**: the stretch between two rack posts. Numbered from the back wall (section 1) toward the docks.
+- **Rack setup**: the racks as data: each rack's length, levels and aisle letter on each side, and which rack sides share a walkway. *Code:* `src/racks.js` (`DEFAULT_RACK_SETUP`, `walkways`). Aisle letters and rack ids are printed on labels and stored on items, so they never change once in use.
 - **Spot**: where an item sits: rack, side, level and inches along the rack. *Code:* `rack`, `side`, `level`, `at`.
 - **Dock**: a loading door at the front.
 

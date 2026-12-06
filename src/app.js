@@ -3,6 +3,7 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT } from "./floorplan.js";
+import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Sync from "./sync.js";
 import { codeFor, B32 } from "./model.js";
 import { toCsv } from "./csv.js";
@@ -19,50 +20,15 @@ const ITEMS_L = LAYOUT.map(o => ({ ...o })),
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
 
 const BEAM = 6;
-const RACKS = {};
-["R1", "R2", "R3", "R4", "R5"].forEach(
-  id =>
-    (RACKS[id] = {
-      id,
-      name: BY[id].name,
-      len: id === "R1" ? 1440 : 1200,
-      levels: [
-        { id: "bottom", name: "Bottom", clear: 90 },
-        { id: "middle", name: "Middle", clear: 60 },
-        { id: "top", name: "Top", clear: 75 },
-      ],
-    }),
-);
+// Racks, rack sides ("faces") and walkways come from the rack setup (src/racks.js), not from this file.
+const { racks: RACKS, faces: FACES, walks: WALKS, letters: AISLE_LETTERS } = buildRacks(DEFAULT_RACK_SETUP, ITEMS_L);
 Sync.setBaseRacks(RACKS);
-const FACES = {
-  R1e: ["R1", "e", "A", "AB"],
-  R2w: ["R2", "w", "B", "AB"],
-  R2e: ["R2", "e", "C", "CD"],
-  R3w: ["R3", "w", "D", "CD"],
-  R3e: ["R3", "e", "E", "E"],
-  R4w: ["R4", "w", "F", "F"],
-  R4e: ["R4", "e", "G", "GH"],
-  R5w: ["R5", "w", "H", "GH"],
-};
-Object.keys(FACES).forEach(k => {
-  const [rack, side, letter, walk] = FACES[k];
-  FACES[k] = { id: k, rack, side, letter, walk };
-});
-const WALKS = [
-  { id: "AB", faces: ["R1e", "R2w"] },
-  { id: "CD", faces: ["R2e", "R3w"] },
-  { id: "E", faces: ["R3e"] },
-  { id: "F", faces: ["R4w"] },
-  { id: "GH", faces: ["R4e", "R5w"] },
-];
-WALKS.forEach(w => {
-  w.name = w.faces.map(f => FACES[f].letter).join(" · ");
-  const r = w.faces.map(f => BY[FACES[f].rack]),
-    f0 = FACES[w.faces[0]];
-  if (w.faces.length === 2) w.x = (r[0].x + r[0].w + r[1].x) / 2;
-  else w.x = f0.side === "e" ? r[0].x + r[0].w + 22 : r[0].x - 22;
-  w.y = r.reduce((a, b) => a + b.y + b.h / 2, 0) / r.length;
-});
+const FIRST_FACE = Object.keys(FACES)[0];
+// The aisle letters a rack label can start with (L-B2-03), as a pattern: [ABCDEFGH] for GK.
+const AISLE = `[${AISLE_LETTERS.join("")}]`;
+const LOC_CODE = new RegExp(`^L-(${AISLE})(\\d)-(\\d{1,2})$`), // a scanned rack label: L-B2-03
+  LOC_TYPED = new RegExp(`^L?-?(${AISLE})-?(\\d)-?(\\d{1,2})$`), // typed by hand: B2-3, b-2-03, L-B2-03
+  LOC_SHORT = new RegExp(`^${AISLE}\\d{3}$`); // B203 is a rack label typed short, not an item code
 const walkOf = f => WALKS.find(w => w.id === FACES[f].walk);
 const faceName = f => `Aisle ${FACES[f].letter}`;
 
@@ -1984,7 +1950,7 @@ function parseCode(raw) {
   if (m) t = m[1];
   t = t.toUpperCase();
   if (/^I-[0-9A-Z]{4}$/.test(t)) return { kind: "item", code: t };
-  let k = t.match(/^L-([A-H])(\d)-(\d{1,2})$/);
+  let k = t.match(LOC_CODE);
   if (k) return { kind: "loc", code: t, letter: k[1], lvl: +k[2], sec: +k[3] };
   k = t.match(/^D-(\d)$/);
   if (k) return { kind: "dock", code: t, n: +k[1] };
@@ -1996,8 +1962,8 @@ function parseTyped(t) {
     .toUpperCase()
     .replace(/[·\s_.]+/g, "-")
     .replace(/-+/g, "-");
-  if (/^[0-9A-Z]{4}$/.test(t) && !/^[A-H]\d{3}$/.test(t)) t = "I-" + t;
-  let m = t.match(/^L?-?([A-H])-?(\d)-?(\d{1,2})$/);
+  if (/^[0-9A-Z]{4}$/.test(t) && !LOC_SHORT.test(t)) t = "I-" + t;
+  let m = t.match(LOC_TYPED);
   if (m) t = `L-${m[1]}${m[2]}-${m[3].padStart(2, "0")}`;
   m = t.match(/^D(?:OCK)?-?(\d)$/);
   if (m) t = "D-" + m[1];
@@ -2751,7 +2717,15 @@ const AVERY = {
   5160: { id: "5160", w: 2.625, h: 1, cols: 3, rows: 10, top: 0.5, left: 0.1875, dx: 2.75, dy: 1 },
 };
 let BLANK_AT = null;
-const LB = { what: "rack", face: "R2w", count: 10, tpl: "5163", start: 1, page: 0, one: null };
+const LB = {
+  what: "rack",
+  face: FACES.R2w ? "R2w" : FIRST_FACE, // GK's labels start at aisle B
+  count: 10,
+  tpl: "5163",
+  start: 1,
+  page: 0,
+  one: null,
+};
 const hosted = () => /^https?:$/.test(location.protocol) && location.hostname !== "";
 const qrText = code => (hosted() ? `${location.origin}${location.pathname}#s=${code}` : code);
 const QRC = new Map();
@@ -3464,7 +3438,7 @@ function fillCtLv() {
 function renderCount() {
   const el = $("#countBody");
   if (!CT) {
-    const cur = st.view === "av" ? st.face : "R1e";
+    const cur = st.view === "av" ? st.face : FIRST_FACE;
     el.innerHTML = `<p style="margin-top:0">Walk one aisle side and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
   <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Aisle side<select name="f">${Object.values(
     FACES,

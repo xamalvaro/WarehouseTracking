@@ -43,4 +43,4 @@ Since 2026-12-06 all of these run on GitHub on every push (`.github/workflows/te
 
 **T4: Settle "Needs a spot"** (spot 4). Pick one name for code and database (proposal: status `unplaced`, shown as "Needs a spot"), migrate existing records, and decide who may delete one. One-way door (data migration): test on the emulators with a copy of live data first.
 
-Then Batch 4 (floor-plan editor), built as its own module rather than added to `src/app.js`, and spot 5 slices as Batch 4 touches each area.
+Then Batch 4 (floor-plan editor), built as its own module rather than added to `src/app.js`, and spot 5 slices as Batch 4 touches each area. *Batch 4 step 1 (racks as data, `src/racks.js`) done 2026-12-06.*
