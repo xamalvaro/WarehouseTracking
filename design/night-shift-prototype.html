@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Warehouse map · Night shift prototype</title>
 <meta name="description" content="Prototype of the new Warehouse map: overview with rack fill, walk into an aisle, and a to-scale rack side view with pallets and crates in Small, Medium, Large and Oversize.">
+<script>try{if(localStorage.getItem("ns-text")==="big")document.documentElement.dataset.text="big"}catch(e){}</script>
 <script>(function(){var t=null;try{t=localStorage.getItem("ns-theme")}catch(e){}var d=matchMedia("(prefers-color-scheme: light)").matches?"day":"night";var h=document.documentElement;h.dataset.pref=(t==="day"||t==="night")?t:"auto";h.dataset.theme=h.dataset.pref==="auto"?d:t})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -185,6 +186,67 @@ button{cursor:pointer}
 .lvrow{display:grid;grid-template-columns:1fr 84px 38px;gap:6px;align-items:end}
 .lvrow button{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
+/* batch 2: count, pick list, trends, guide, larger text */
+:root{--chart:#cf8a2a}
+[data-theme=day]{--chart:#b06c00}
+html[data-text=big] body{zoom:1.18}
+html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.tools .btn{min-height:40px}
+.taskbar{display:flex;gap:10px;align-items:center;border:2px solid var(--amber);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.taskbar span{flex:1;min-width:0}
+.taskbar small{display:block;color:var(--mist)}
+.ctbar{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:baseline;margin:6px 0 10px}
+.ctbar span{color:var(--mist);font-size:14px}
+.prog{grid-column:1/-1;height:8px;border-radius:4px;background:var(--floor);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--amber);border-radius:4px;transition:width .25s}
+.ctlist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.ctlist li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px;flex-wrap:wrap}
+.ctlist li>span,.ctlist li>label{flex:1;min-width:150px}
+.ctlist small{display:block;color:var(--mist)}
+.ctlist li.cthead{border:0;padding:8px 2px 0;font:600 13px "IBM Plex Sans";color:var(--mist)}
+.ctlist li.here{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 8%,var(--panel))}
+.ctlist li.miss{border-color:var(--brick)}
+.ctlist li.done{opacity:.6}
+.ctb{min-height:40px;padding:4px 12px}
+.ctb[aria-pressed=true][data-ct=here]{background:var(--amber);border-color:var(--amber);color:#1a1206}
+.ctb[aria-pressed=true][data-ct=miss]{background:var(--brick);border-color:var(--brick);color:#fff}
+.ctlist .chk{align-items:flex-start;min-height:0}
+.ctlist .chk input{margin-top:2px;flex:none}
+.shipbar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.shipbar label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
+.shipbar select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}
+#guidebox{width:min(780px,100%)}
+.gnav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.gintro{margin:0 0 10px;color:var(--mist)}
+.gsec{border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:0 14px}
+.gsec[open]{border-color:var(--amber)}
+.gsec summary{cursor:pointer;font:700 17px/1.3 Oxanium;padding:12px 0;min-height:44px;list-style-position:outside}
+.gsec ol,.gsec ul{padding-left:22px;margin:0 0 12px}
+.gsec li{margin:7px 0;line-height:1.5}
+.gsec p{margin:0 0 10px;line-height:1.5}
+.gsec .tip{background:var(--floor);border-radius:8px;padding:9px 12px;margin:0 0 12px;font-size:14.5px;line-height:1.45}
+.gsec h4{margin:12px 0 4px;font-size:15px}
+.gfig{display:block;width:100%;max-width:460px;height:auto;margin:4px 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--elev)}
+.tsub{margin:0 0 6px;font-size:13px;color:var(--mist)}
+.chartwrap{position:relative}
+.chartwrap svg{display:block;width:100%;height:auto;overflow:visible}
+.c-bar{fill:var(--chart)}
+.chart.hov .c-bar:not(.on){opacity:.5}
+.c-grid{stroke:var(--line);stroke-width:1}
+.c-base{stroke:var(--steel2);stroke-width:1}
+.c-lbl{fill:var(--mist);font:500 11px "IBM Plex Sans"}
+.c-val{fill:var(--ink);font:600 12px "IBM Plex Sans"}
+.c-hit{fill:transparent}
+.ttip{position:absolute;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:var(--lift);border-radius:8px;padding:5px 9px;font-size:13px;white-space:nowrap;transform:translate(-50%,calc(-100% - 6px));z-index:2}
+.ttip[hidden]{display:none}
+.tdata summary{cursor:pointer;font-size:13px;color:var(--mist);margin:6px 0;min-height:32px}
+.tdata table{font-size:13px}
+.picksheet{padding:.5in;font:11pt "IBM Plex Sans",sans-serif;color:#000;background:#fff}
+.picksheet h1{font:700 20pt Oxanium,sans-serif;margin:0 0 4pt}
+.picksheet table{width:100%;border-collapse:collapse;margin-top:10pt}
+.picksheet th,.picksheet td{border-bottom:1px solid #999;padding:6pt 4pt;text-align:left;vertical-align:top}
+.picksheet .wk td{font-weight:700;border-bottom:2px solid #000;padding-top:12pt}
 /* batch 1: drag, quick actions, history, find a spot, more filters */
 .qmenu{position:fixed;z-index:45;min-width:210px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift);padding:6px;display:grid}
 .qmenu[hidden]{display:none}
@@ -218,7 +280,8 @@ button{cursor:pointer}
 /* scanning */
 .scan{position:fixed;inset:0;z-index:40;background:rgba(8,11,19,.62);display:flex;align-items:center;justify-content:center;padding:16px}
 .scanbox{position:relative;width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:var(--lift);padding:14px 16px 18px}
-.scanhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.scanhead{display:flex;align-items:center;gap:10px;margin:-14px -16px 10px;padding:12px 16px 10px;position:sticky;top:-14px;z-index:3;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.scanhead h2{min-width:0}
 .scanhead h2{font-size:20px;flex:1}
 .cam{position:relative;background:#05070c;border-radius:12px;overflow:hidden;aspect-ratio:4/3;max-height:52vh;width:100%}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -296,8 +359,9 @@ button{cursor:pointer}
  #printArea .pg{break-after:page;page-break-after:always;overflow:hidden}
 }
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);box-shadow:var(--lift);border-radius:10px;padding:10px 16px;z-index:30;max-width:calc(100vw - 32px)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);box-shadow:var(--lift);border-radius:10px;padding:10px 16px;z-index:50;max-width:calc(100vw - 32px)}
 .toast[hidden]{display:none}
+.toast{pointer-events:none}.toast button{pointer-events:auto}
 /* lower sections */
 section.sec{margin-top:34px}
 section.sec>h2{font-size:22px;margin-bottom:4px}
@@ -358,6 +422,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
  </div>
  <button class="inhandpill" id="inhand" type="button"></button>
  <button class="btn go" id="scanTop" type="button">Scan</button>
+ <button class="btn" id="textSize" type="button" aria-pressed="false" aria-label="Larger text" title="Larger text">Aa</button>
  <button class="btn" id="theme" type="button" aria-label="Lights: follow device">Lights: auto</button>
 </header>
 
@@ -368,7 +433,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
   <div class="view ov" id="ov">
    <div class="ovl">
     <div class="card plancard">
-     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle.</p><button class="btn" id="spotOv" type="button">Find a spot</button></div>
+     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button></div></div>
      <div id="planwrap"></div>
     </div>
     <div class="two">
@@ -379,6 +444,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
    <div class="ovr" id="ovside">
     <div class="tiles" id="tiles"></div>
     <div class="card"><h3>Rack fill by aisle</h3><div class="rows" id="fill"></div><p class="legend">Each gauge shows the top, middle and bottom level, in that order. Amber means a level is more than 85% full.</p></div>
+    <div class="card trends"><h3>Trends</h3><div id="trends"></div></div>
    </div>
   </div>
   <div class="view" id="av" hidden>
@@ -389,6 +455,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
      <button class="btn" id="turn" type="button"></button>
      <button class="btn" id="addHere" type="button">Add item here</button>
      <button class="btn" id="spotAv" type="button">Find a spot</button>
+     <button class="btn" id="countAv" type="button">Count this side</button>
      <button class="btn" id="editRack" type="button">Edit rack</button>
     </div>
    </div>
@@ -408,7 +475,8 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
  <section class="sec" id="labels">
   <h2>Labels and scanning</h2>
   <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
-  <ol class="steps"><li>Stick a <b>rack label</b> on each section (every 8 ft). Each level has its own label; stick a section's labels together at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label or a dock label. It saves right away, with Undo.</li></ol>
+  <p><button class="btn go" type="button" data-guide="print">Step-by-step guide</button></p>
+  <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label or a dock label. It saves right away, with Undo.</li></ol>
   <div class="card">
    <div class="labform">
     <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="dock">Dock labels</option></select></label>
@@ -480,12 +548,206 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 <button class="fab" id="scanFab" type="button" aria-label="Scan a label">Scan</button>
 <div class="scan" id="scan" hidden role="dialog" aria-modal="true" aria-labelledby="scanTitle">
  <div class="scanbox" id="scanbox">
-  <div class="scanhead"><h2 id="scanTitle">Scan</h2><button class="btn" id="scanClose" type="button">Close</button></div>
+  <div class="scanhead"><h2 id="scanTitle">Scan</h2><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn" id="scanClose" type="button">Close</button></div>
   <div class="cam off" id="cam"><video id="video" playsinline muted autoplay></video><div class="reticle"></div><button class="btn torch" id="torch" type="button" hidden aria-pressed="false">Light</button><p class="camnote" id="camNote"></p></div>
   <div id="sstate" aria-live="polite"></div>
   <div class="scanopts"><label class="chk"><input type="checkbox" id="multi"> Move several at once</label><button class="btn" id="camToggle" type="button">Start camera</button></div>
   <form class="codeform" id="codeForm"><input id="codeIn" autocomplete="off" autocapitalize="characters" placeholder="Or type a code, like 7F3K" aria-label="Type a label code"><button class="btn" type="submit">Use code</button></form>
   <details class="demo" id="demoBox"><summary>No camera here? Try sample labels</summary><div class="dl2" id="demoLabels"></div></details>
+ </div>
+</div>
+<div class="scan" id="count" hidden role="dialog" aria-modal="true" aria-labelledby="countTitle">
+ <div class="scanbox" id="countbox">
+  <div class="scanhead"><h2 id="countTitle">Count</h2><button class="btn" type="button" data-guide="count">How counting works</button><button class="btn dclose" type="button" data-close="count">Close</button></div>
+  <div id="countBody"></div>
+ </div>
+</div>
+<div class="scan" id="pick" hidden role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+ <div class="scanbox" id="pickbox">
+  <div class="scanhead"><h2 id="pickTitle">Pick list</h2><button class="btn" type="button" data-guide="pick">How picking works</button><button class="btn dclose" type="button" data-close="pick">Close</button></div>
+  <div id="pickBody"></div>
+ </div>
+</div>
+<div class="scan" id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+ <div class="scanbox" id="guidebox">
+  <div class="scanhead"><h2 id="guideTitle">How to scan, step by step</h2><button class="btn dclose" type="button" data-close="guide">Close</button></div>
+  <p class="gintro">Tap a topic to open it. Start with the first three the first time; after that, "Move an item" is the one you'll use every day.</p>
+  <nav class="gnav" aria-label="Guide topics" id="gnav"></nav>
+
+  <details class="gsec" id="g-print"><summary>1. Print the labels</summary>
+   <p>You need three kinds of labels: <b>rack labels</b> (one for every level of every 8-ft section), <b>dock labels</b> (one per dock door) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
+   <ol>
+    <li>On the map page, scroll down to <b>Labels and scanning</b>.</li>
+    <li>Under <b>What to print</b>, pick <b>Rack labels for one aisle</b>, then pick the aisle. You get one label per level for every section of that aisle, in order: section 1 Top, Middle, Bottom, then section 2, and so on. (Aisle B with 13 sections and 3 levels is 39 labels on 4 sheets.)</li>
+    <li>Under <b>Avery sheet</b>, pick the sheets you have.</li>
+    <li>Using a sheet that already has some labels peeled off? Set <b>Start at label number</b> to the first empty spot. Spots count left to right, then top to bottom (on a 5163 sheet, spot 3 is the left label of the second row).</li>
+    <li>Tap <b>Print</b>. In the print window choose: printer paper <b>Letter</b>, scale <b>100%</b> or <b>Actual size</b> (never "Fit to page"), and turn <b>Headers and footers</b> off.</li>
+    <li><b>Test first:</b> print one sheet on plain paper, hold it on top of a label sheet against a window or light, and check that every code sits inside a label outline. If it's off, check the scale is 100%.</li>
+    <li>Put the label sheets in the paper tray. Check which side your printer prints on (often face down in the tray), then print for real.</li>
+    <li>Repeat for every aisle. Then print <b>Dock labels</b> (one for each dock), and a stack of <b>Blank item labels</b>: type how many under <b>How many</b> (start with about 50).</li>
+   </ol>
+   <p class="tip">Blank item labels are numbered once. When you print more, you always get new numbers, so two items never share a label. Throw away misprints rather than reprinting the same page.</p>
+  </details>
+
+  <details class="gsec" id="g-stick"><summary>2. Stick the labels up</summary>
+   <p>Section 1 is the one next to the back wall. Section numbers count up toward the front, where the docks are. Each label says its aisle, level and section ("Aisle B · Middle · Section 3 of 13").</p>
+   <svg class="gfig" viewBox="0 0 460 250" role="img" aria-label="Rack labels for section 1 and section 2, each stacked on the post at the back-wall end of its section, at chest height, Top label first.">
+<rect x="0" y="222" width="460" height="28" fill="var(--floor)"/>
+<rect x="0" y="0" width="22" height="222" fill="var(--steel2)" opacity=".35"/><text x="11" y="120" fill="var(--mist)" font-size="11" text-anchor="middle" transform="rotate(-90 11 120)">Back wall</text>
+<g fill="var(--steel)"><rect x="40" y="10" width="10" height="212"/><rect x="230" y="10" width="10" height="212"/><rect x="420" y="10" width="10" height="212"/>
+<rect x="40" y="18" width="390" height="7"/><rect x="40" y="70" width="390" height="7"/></g>
+<text x="135" y="50" fill="var(--mist)" font-size="12" text-anchor="middle">Top</text><text x="135" y="100" fill="var(--mist)" font-size="12" text-anchor="middle">Middle</text><text x="135" y="210" fill="var(--mist)" font-size="12" text-anchor="middle">Bottom</text>
+<g font-size="9" font-weight="700">
+<rect x="52" y="120" width="44" height="20" rx="2" fill="#fff" stroke="#000"/><rect x="55" y="123" width="14" height="14" fill="#000"/><text x="72" y="134" fill="#000">TOP</text>
+<rect x="52" y="142" width="44" height="20" rx="2" fill="#fff" stroke="#000"/><rect x="55" y="145" width="14" height="14" fill="#000"/><text x="72" y="156" fill="#000">MID</text>
+<rect x="52" y="164" width="44" height="20" rx="2" fill="#fff" stroke="#000"/><rect x="55" y="167" width="14" height="14" fill="#000"/><text x="72" y="178" fill="#000">BOT</text>
+<rect x="242" y="120" width="44" height="20" rx="2" fill="#fff" stroke="#000"/><rect x="245" y="123" width="14" height="14" fill="#000"/><text x="262" y="134" fill="#000">TOP</text>
+<rect x="242" y="142" width="44" height="20" rx="2" fill="#fff" stroke="#000"/><rect x="245" y="145" width="14" height="14" fill="#000"/><text x="262" y="156" fill="#000">MID</text>
+<rect x="242" y="164" width="44" height="20" rx="2" fill="#fff" stroke="#000"/><rect x="245" y="167" width="14" height="14" fill="#000"/><text x="262" y="178" fill="#000">BOT</text></g>
+<g stroke="var(--amberT)" stroke-width="2" fill="none"><path d="M110 152 H215"/><path d="M207 146 l8 6 -8 6"/><path d="M300 152 H405"/><path d="M397 146 l8 6 -8 6"/></g>
+<text x="160" y="146" fill="var(--amberT)" font-size="12" font-weight="600" text-anchor="middle">Section 1</text><text x="352" y="146" fill="var(--amberT)" font-size="12" font-weight="600" text-anchor="middle">Section 2</text>
+<g stroke="var(--mist)" stroke-width="1.5"><path d="M448 152 V222"/><path d="M443 152 H453"/></g><text x="446" y="240" fill="var(--mist)" font-size="11" text-anchor="end">chest height, about 4 to 5 ft</text>
+</svg>
+   <ol>
+    <li>Take the three labels for section 1 of one aisle (Top, Middle, Bottom).</li>
+    <li>Find the upright post at the <b>back-wall end</b> of that section, on the side that faces the walkway.</li>
+    <li>Stick them in a column on that post at <b>chest height</b> (about 4 to 5 ft up), with <b>Top</b> on top, then Middle, then Bottom. The small bars on each label show which level it is: the filled bar is that level.</li>
+    <li>Move along to the next post (8 ft over) and stick section 2's labels the same way. Keep going to the front.</li>
+    <li>Do the same for every aisle. Both sides of a rack get their own labels: Aisle A and Aisle B are the two sides of the same walkway.</li>
+    <li>Stick each <b>dock label</b> on the wall beside its dock door, at chest height.</li>
+    <li>Keep the <b>blank item labels</b> at receiving, ready for new arrivals.</li>
+   </ol>
+   <p class="tip">Stick labels on a clean, dry, flat surface and press firmly for a few seconds. On stretch-wrapped pallets, put the item label where the wrap is flat and tight, facing the aisle, so you can scan it without moving the pallet.</p>
+  </details>
+
+  <details class="gsec" id="g-phone"><summary>3. Set up your phone (once)</summary>
+   <h4>iPhone (Safari)</h4>
+   <ol>
+    <li>Open the map site in <b>Safari</b>.</li>
+    <li>Tap <b>Scan</b> (the round orange button at the bottom right).</li>
+    <li>When it asks to use the camera, tap <b>Allow</b>.</li>
+    <li>If you tapped "Don't Allow" by mistake: tap the <b>aA</b> or page-settings button in the address bar, then <b>Website Settings</b>, set <b>Camera</b> to <b>Allow</b>, and reload the page.</li>
+    <li>Optional but handy: tap <b>Share</b>, then <b>Add to Home Screen</b>, so the map opens like an app.</li>
+   </ol>
+   <h4>Android (Chrome)</h4>
+   <ol>
+    <li>Open the map site in <b>Chrome</b>.</li>
+    <li>Tap <b>Scan</b>, then tap <b>Allow</b> when it asks to use the camera.</li>
+    <li>If you blocked it: tap the icon to the left of the web address, then <b>Permissions</b>, set <b>Camera</b> to <b>Allow</b>, and reload the page.</li>
+    <li>Optional: tap the <b>⋮</b> menu, then <b>Add to Home screen</b> (or <b>Install app</b>).</li>
+   </ol>
+   <p class="tip">The camera only works when the site is opened from its real web address (starting with https). In this preview the camera may be blocked: use <b>Type a code</b> or <b>Try sample labels</b> in the scanner instead.</p>
+  </details>
+
+  <details class="gsec" id="g-move"><summary>4. Move an item (every day)</summary>
+   <ol>
+    <li>Tap <b>Scan</b>: the orange button at the bottom right on a phone, or at the top right on a computer. The camera opens.</li>
+    <li>Point the phone at the <b>item's label</b>, about 6 to 12 in (15 to 30 cm) away, so the square code sits inside the orange frame. Hold still for a moment.</li>
+    <li>The phone buzzes and shows <b>In hand: Job 4102</b> with where it is now. The screen now says <b>Now scan where it goes</b>.</li>
+    <li>Move the item to its new spot.</li>
+    <li>Scan the <b>rack label</b> for the level and section where you put it (for example, the Middle label of section 3).</li>
+    <li>A big <b>✓ Moved Job 4102</b> appears with the new location. It's saved right away. There's nothing else to tap.</li>
+    <li>Made a mistake? Tap <b>Undo</b> on that card. The item goes back to where it was on the map.</li>
+    <li>Ready for the next one: scan the next item label. The camera stays on until you tap <b>Close</b>.</li>
+   </ol>
+   <p class="tip">The map finds the exact spot inside that section by itself, in the first gap where the item fits. You can also drag items on the rack picture to fine-tune.</p>
+  </details>
+
+  <details class="gsec" id="g-new"><summary>5. Put away a new arrival</summary>
+   <ol>
+    <li>Stick a <b>blank item label</b> on it, facing out.</li>
+    <li>Tap <b>Scan</b> and scan that label. The screen says <b>New label</b> and asks what it's on.</li>
+    <li>Type the <b>job number</b> (numbers only, like 4521). Add the PO if you have it.</li>
+    <li>Pick the <b>type</b> (pallet, crate, box, un-palletized or stock items) and enter the <b>length, width and height in inches</b>. The size decides which levels it fits on.</li>
+    <li>Tap <b>Save and pick it up</b>. It's now in hand.</li>
+    <li>Put it on the rack and scan that spot's <b>rack label</b>. Done.</li>
+   </ol>
+   <p class="tip">Not sure where it fits? Before step 6, tap <b>Find a spot</b> on the map. It lists sections with room for that size, best fit first.</p>
+  </details>
+
+  <details class="gsec" id="g-ship"><summary>6. Ship something</summary>
+   <ol>
+    <li>Tap <b>Scan</b> and scan the <b>item</b>.</li>
+    <li>Take it to the dock and scan the <b>dock label</b> by that door.</li>
+    <li><b>✓ Shipped</b> appears. It's taken off the rack on the map. Tap <b>Undo</b> if it was the wrong one.</li>
+   </ol>
+   <p class="tip">If someone scans an item that already shipped, the map says when and from which dock. If it really came back, tap <b>It came back: pick it up</b> and scan where it goes.</p>
+  </details>
+
+  <details class="gsec" id="g-several"><summary>7. Move several items at once</summary>
+   <ol>
+    <li>In the scanner, tick <b>Move several at once</b>.</li>
+    <li>Scan each item's label. They all show under <b>In hand</b>.</li>
+    <li>Scan one <b>rack label</b> (or a dock label to ship them all). Everything that fits goes there.</li>
+    <li>If some didn't fit, the map says which ones and offers another spot nearby.</li>
+    <li>Untick <b>Move several at once</b> when you're done, to go back to one at a time.</li>
+   </ol>
+  </details>
+
+  <details class="gsec" id="g-problems"><summary>8. When the scanner says…</summary>
+   <ul>
+    <li><b>"No room in section 3"</b>: that level of that section is full for this size. Tap the suggested spot (<b>Put it on Top, section 4</b>), tap <b>Choose on screen</b> to pick the spot yourself on the rack picture, or scan a different rack label.</li>
+    <li><b>"Too tall for the Middle level"</b>: the item is taller than that level allows. Tap the suggested level that fits, or <b>Place anyway</b> if it really is there. It will then show under Needs attention.</li>
+    <li><b>"That rack label is out of date"</b>: the rack was changed (a level added or removed, or its length changed). Print new labels for that aisle and replace the old ones.</li>
+    <li><b>"Not a Warehouse map label"</b>: you scanned some other barcode, like a shipping label. Find the map's square label.</li>
+    <li><b>Scanned the wrong item?</b> Tap <b>✕</b> next to it under In hand. Nothing moves.</li>
+   </ul>
+  </details>
+
+  <details class="gsec" id="g-lookup"><summary>9. See what's in a section</summary>
+   <ol>
+    <li>With nothing in hand, scan a <b>rack label</b>.</li>
+    <li>The scanner lists everything on that level of that section.</li>
+    <li>Tap <b>Pick up</b> next to one to move it, or <b>Show on the rack</b> to see it on the map.</li>
+   </ol>
+  </details>
+
+  <details class="gsec" id="g-count"><summary>10. Count an aisle</summary>
+   <ol>
+    <li>Tap <b>Count</b> on the map (or <b>Count this side</b> inside an aisle).</li>
+    <li>Pick the aisle side and the levels (all, or one level), then tap <b>Start count</b>.</li>
+    <li>Tap <b>Scan labels</b> and walk the aisle from the back wall to the front, scanning every item label you see. Each one is ticked off. A scanner gun works too, with the list open.</li>
+    <li>No label, or it won't scan? Tap <b>Here</b> next to it on the list. Not there? Tap <b>Missing</b>.</li>
+    <li>Items that are here but the map says are somewhere else show under <b>Out of place</b>. Tap <b>Move it here on the map</b> and click where it really is.</li>
+    <li>Tap <b>Finish count</b>. Check the summary, choose what to flag, then tap <b>Save count</b>. Missing items show under Needs attention so someone can look for them.</li>
+   </ol>
+   <p class="tip">You can stop halfway and come back: the count is kept on this device until you save or stop it. Undo works on a saved count, too.</p>
+  </details>
+
+  <details class="gsec" id="g-pick"><summary>11. Pick for shipping</summary>
+   <ol>
+    <li>Build the list: open an item and tap <b>Add to pick list</b>, or tap <b>Pick list</b> on the map and type job numbers (like 4102, 4217).</li>
+    <li>The list is sorted in walking order, walkway by walkway, so you don't double back.</li>
+    <li>Tap <b>Scan to pick</b> and scan each item as you pull it. It's ticked off. (Or tick the box by hand.)</li>
+    <li>At the dock, scan the <b>dock label</b>: everything you picked is shipped at once, with Undo.</li>
+    <li>Prefer paper? Tap <b>Print pick list</b> for a printed list in the same order.</li>
+   </ol>
+  </details>
+
+  <details class="gsec" id="g-gun"><summary>12. Use a scanner gun (optional)</summary>
+   <ol>
+    <li>Use a Bluetooth or USB scanner that reads <b>QR codes</b> (2D). Many cheap ones read only 1D barcodes, so check.</li>
+    <li>Set it to <b>keyboard mode</b> (often called HID), with <b>Enter</b> sent after each scan. Most scanners do this out of the box.</li>
+    <li>Pair it with the phone, tablet or computer like a keyboard (Bluetooth settings), or plug it in.</li>
+    <li>Open the map and just scan. There's no need to tap Scan first: the scanner window opens by itself.</li>
+    <li>If nothing happens, tap an empty part of the page first. A scan typed into a text box is treated as typing.</li>
+   </ol>
+  </details>
+
+  <details class="gsec" id="g-camera"><summary>13. Use the phone's own camera app</summary>
+   <p>Once the map is online at its real web address, every label's code is a web link. Point the normal <b>Camera</b> app at a label and tap the link that appears: the map opens with that item in hand, or shows that section. It's handy for someone who hasn't opened the map yet. (In this preview, codes aren't links yet.)</p>
+  </details>
+
+  <details class="gsec" id="g-trouble"><summary>14. Trouble scanning</summary>
+   <ul>
+    <li><b>Nothing happens:</b> move the phone a little closer or farther (6 to 12 in), keep the whole code inside the orange frame, and hold still for a second.</li>
+    <li><b>Too dark:</b> tap <b>Light</b> on the camera picture if your phone shows it (many iPhones don't), or move to better light.</li>
+    <li><b>Glare from shrink wrap:</b> tilt the phone a little so the shine moves off the code.</li>
+    <li><b>Label damaged:</b> type the characters printed under the code into <b>Type a code</b>: 4 characters for an item (like 7F3K), or the aisle-level-section for a rack (like B2-03).</li>
+    <li><b>Black camera picture:</b> another app may be using the camera, or the permission is off (see "Set up your phone"). Close the scanner and open it again.</li>
+    <li><b>Scanned the wrong thing:</b> tap ✕ under In hand, or Undo after a move.</li>
+   </ul>
+  </details>
  </div>
 </div>
 <div id="printArea" aria-hidden="true"></div>
@@ -702,6 +964,7 @@ function renderOverview(){st.dirty=false;
  $("#fill").innerHTML=Object.values(FACES).map(f=>{const all=onFace(f.id),p=all.reduce((a,i)=>a+along(i),0)/(RACKS[f.rack].len*RACKS[f.rack].levels.length);
   return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p*100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length,"item","items")}${filtering()?` · <span class="mt">${all.filter(matchF).length} match</span>`:""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p*100)}%</span></button>`}).join("");
  $("#recent").innerHTML=ITEMS.slice().sort((a,b)=>b.t-a.t).slice(0,6).map(i=>itemLi(i,false)).join("");
+ renderTrends();
  $("#attn").innerHTML=bad.length?bad.slice(0,8).map(i=>itemLi(i,true)).join(""):`<li class="legend">Nothing needs attention.</li>`;
 }
 function itemLi(i,why){const lv=levelOf(i),p=problems(i);
@@ -776,7 +1039,7 @@ function renderSide(){const el=$("#side"),f=st.face,r=RACKS[FACES[f].rack];
  if(st.mode==="item"&&st.sel){const it=ITEMS.find(i=>i.id===st.sel),lv=levelOf(it),p=problems(it);
   el.innerHTML=`<h3>${esc(it.job)}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x=>`<div class="warnbox">${esc(x)}</div>`).join("")}
   <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv?esc(lv.name):"?"} level, ${whereWords(it)}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>PO</dt><dd>${esc(it.po)}</dd><dt>Notes</dt><dd>${esc(it.note||"None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
-  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="flag">${it.flag?"Clear attention flag":"Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;return}
+  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id)?"Remove from pick list":"Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag?"Clear attention flag":"Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;return}
  if(st.mode==="place"&&st.moving){const it=findAny(st.moving);
   el.innerHTML=`<h3>Moving ${esc(it.job)}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))} · ${along(it)} in along the rack, ${it.h} in tall</p><p>Now: ${esc(whereText(it))}.</p>
   <p class="legend">Click a free spot on any level. To put it on another aisle, pick a walkway above or Turn around first.</p>
@@ -804,7 +1067,7 @@ function zoomFrames(walk){const P=planPoint(walk),k=Math.max(3,Math.min(4.2,P.w/
  return{origin:`${P.x}px ${P.y}px`,k:[{transform:"translate(0px,0px) perspective(900px) rotateX(0deg) scale(1)",opacity:1},{transform:`translate(${dx}px,${dy}px) perspective(900px) rotateX(0deg) scale(${k})`,opacity:1,offset:.6},{transform:`translate(${dx}px,${dy}px) perspective(900px) rotateX(62deg) scale(${k*1.15})`,opacity:0}]}}
 function stageIntoView(){const top=$(".top"),h=getComputedStyle(top).position==="sticky"?top.offsetHeight:0,t=$("#stage").getBoundingClientRect().top;if(t<h||t>innerHeight*.6)window.scrollTo({top:scrollY+t-h-10,behavior:"auto"})}
 
-async function openFace(f,opt={}){if(st.busy)return;
+async function openFace(f,opt={}){if(st.busy)return;if(!opt.found)rvAdd("f",f);
  const from=st.view,prev=st.face;st.face=f;st.mode=opt.found?"item":"info";st.sel=opt.found||null;st.found=opt.found||null;st.place=null;
  if(st.moving){st.mode="place";st.place=true;st.sel=null;st.found=null}
  const av=$("#av"),ov=$("#ov");
@@ -890,7 +1153,9 @@ function showRes(){const q=$("#q").value.trim(),list=search(q),panel=$("#res");r
  if(!q&&!filtering()&&spaceOn()){const G=gaps().sort((a,b)=>b.w-a.w),tot=G.reduce((t,g)=>t+g.w,0);
   cnt.textContent=`${plural(G.length,"empty space","empty spaces")} of ${GAPMIN} in or more · ${Math.round(tot/12).toLocaleString()} ft along the racks in all. Biggest first.`;
   ul.innerHTML=G.slice(0,SHOWN).map(g=>`<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(g.lv.name)} level · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`).join("");panel.hidden=false;return}
- if(!q&&!filtering()){cnt.textContent="Type a job or PO, or pick a filter.";ul.innerHTML="";panel.hidden=false;return}
+ if(!q&&!filtering()){const R=RV.filter(x=>x.k==="f"?FACES[x.id]:ITEMS.some(i=>i.id===x.id));
+  cnt.textContent=R.length?"Recently viewed":"Type a job or PO, or pick a filter.";
+  ul.innerHTML=R.map(x=>{if(x.k==="f")return `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RACKS[FACES[x.id].rack].name}<small>Aisle side</small></button></li>`;const i=ITEMS.find(y=>y.id===x.id);return `<li><button type="button" data-item="${i.id}">${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level, ${whereWords(i)}</small></button></li>`}).join("");panel.hidden=false;return}
  cnt.textContent=list.length?(list.length>SHOWN?`Showing ${SHOWN} of ${list.length} items. Type to narrow it down.`:plural(list.length,"item","items")+(filtering()?` · ${filterWords().toLowerCase()}`:"")):"";
  ul.innerHTML=list.length?list.slice(0,SHOWN).map(i=>`<li><button type="button" data-item="${i.id}">${needsAttn(i)?`<span class="flagdot" aria-hidden="true"></span>`:""}${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level, ${whereWords(i)}</small></button></li>`).join(""):`<li class="legend" style="padding:8px 10px">No matches${filtering()?" with this filter":""}.</li>`;
  panel.hidden=false}
@@ -901,7 +1166,7 @@ function applyFilters(){const n=ITEMS.filter(matchF).length,bar=$("#fbar");
  else{bar.hidden=true;bar.innerHTML=""}
  if(st.view==="ov")renderOverview();else{st.dirty=true;drawElev()}
  if(!$("#res").hidden)showRes()}
-function goToItem(id){$("#res").hidden=true;$("#q").blur();const it=ITEMS.find(i=>i.id===id);if(!it)return;const f=faceOfItem(it);
+function goToItem(id){rvAdd("i",id);$("#res").hidden=true;$("#q").blur();const it=ITEMS.find(i=>i.id===id);if(!it)return;const f=faceOfItem(it);
  if(st.view==="av"&&st.face===f){st.sel=id;st.mode="item";st.found=id;drawElev();renderSide();scrollToItem(id,true);setTimeout(()=>{if(st.found===id){st.found=null;mark("found",null)}},4000)}
  else openFace(f,{found:id})}
 
@@ -909,6 +1174,7 @@ function goToItem(id){$("#res").hidden=true;$("#q").blur();const it=ITEMS.find(i
 document.addEventListener("click",e=>{const t=e.target;
  const face=t.closest("[data-face]");if(face&&st.view==="ov"&&!st.busy){openFace(face.dataset.face);return}
  const itb=t.closest("[data-item]");if(itb){goToItem(itb.dataset.item);return}
+ const rvf=t.closest("[data-rvface]");if(rvf){$("#res").hidden=true;$("#q").blur();if(!(st.view==="av"&&st.face===rvf.dataset.rvface))openFace(rvf.dataset.rvface);return}
  const gp=t.closest("[data-gap]");if(gp){const [f,lv,a,b]=gp.dataset.gap.split("|"),F=FACES[f],r=RACKS[F.rack];$("#res").hidden=true;$("#q").blur();showSection({F,r,lv:r.levels.find(l=>l.id===lv),a:+a,b:+b,sec:Math.floor(+a/SEC)+1},false);return}
  if(t.closest("#back")){backToOverview();return}
  const pk=t.closest('[data-act="pickup"]');if(pk&&st.sel){carryAdd(st.sel);openScan({camera:true});return}
@@ -919,6 +1185,7 @@ document.addEventListener("click",e=>{const t=e.target;
  if(t.closest("#editRack")){const r=RACKS[FACES[st.face].rack];st.rackDraft={len:r.len,levels:r.levels.map(l=>({...l}))};st.mode="edit";st.place=null;$("#scroller").classList.remove("placing");renderSide();$("#side input")?.focus();return}
  const act=t.closest("[data-act]");if(act){const a=act.dataset.act,r=RACKS[FACES[st.face].rack];
   if(a==="move"&&st.sel){startMove(st.sel);return}
+  if(a==="addpick"&&st.sel){togglePick(st.sel);renderSide();return}
   if(a==="findspot"){openSpot(st.moving||st.sel);return}
   if(a==="close"||a==="cancel"){st.mode="info";st.sel=null;st.place=null;st.moving=null;$("#scroller").classList.remove("placing");$("#msg").textContent="";drawElev();renderSide()}
   if(a==="flag"){const it=ITEMS.find(i=>i.id===st.sel);it.flag=!it.flag;st.dirty=true;saveDemo();if(it.flag&&!it.note)it.note="Flagged from the rack view";drawElev();renderSide()}
@@ -935,6 +1202,7 @@ document.addEventListener("click",e=>{const t=e.target;
 function $$(q){return[...document.querySelectorAll(q)]}
 document.addEventListener("submit",e=>{if(e.target.id==="rackForm"){e.preventDefault();saveRack()}});
 document.addEventListener("keydown",e=>{
+ for(const d of ["guide","count","pick"])if(!$("#"+d).hidden){if(e.key==="Escape"){e.preventDefault();closeDlg(d)}return}
  if(!$("#spot").hidden){if(e.key==="Escape"){e.preventDefault();closeSpot()}return}
  if(!$("#qmenu").hidden&&e.key==="Escape"){e.preventDefault();closeQuick();return}
  if(!$("#scan").hidden){if(e.key==="Escape"){e.preventDefault();closeScan()}return}
@@ -999,11 +1267,12 @@ function whereText(it){if(it.shippedAt)return `shipped ${when(it.shippedAt)}`;if
 
 // ---- saved demo data (the real app keeps this in the database) ----
 const SAVE_KEY="ns-demo-v2";
-function saveDemo(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({items:ITEMS,shipped:SHIPPED,newbies:NEWBIES,log:LOG.slice(-40),seq:SEQ,nextJob,carry:SC.carry,racks:Object.fromEntries(Object.values(RACKS).map(r=>[r.id,{len:r.len,levels:r.levels}]))}))}catch(e){}}
+function saveDemo(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({items:ITEMS,shipped:SHIPPED,newbies:NEWBIES,log:LOG.slice(-40),seq:SEQ,nextJob,carry:SC.carry,ct:CT,pl:PL,counts:COUNTS,racks:Object.fromEntries(Object.values(RACKS).map(r=>[r.id,{len:r.len,levels:r.levels}]))}))}catch(e){}}
 function loadDemo(){let d=null;try{d=JSON.parse(localStorage.getItem(SAVE_KEY)||"null")}catch(e){}if(!d||!Array.isArray(d.items))return;
  ITEMS=d.items;SHIPPED=d.shipped||[];NEWBIES=d.newbies||[];LOG=d.log||[];SEQ=d.seq||SEQ;nextJob=d.nextJob||nextJob;SC.carry=(d.carry||[]).filter(id=>findAny(id));
+ CT=d.ct||null;COUNTS=d.counts||{};PL=d.pl||{ids:[],picked:[]};PL.ids=PL.ids.filter(id=>findAny(id));PL.picked=PL.picked.filter(id=>PL.ids.includes(id));
  Object.entries(d.racks||{}).forEach(([id,r])=>{if(RACKS[id]){RACKS[id].len=r.len;RACKS[id].levels=r.levels}})}
-$("#resetDemo").addEventListener("click",()=>{if(!confirm("Put back the original sample data? Your moves and labels in this demo are cleared."))return;try{localStorage.removeItem(SAVE_KEY)}catch(e){}location.reload()});
+$("#resetDemo").addEventListener("click",()=>{if(!confirm("Put back the original sample data? Your moves and labels in this demo are cleared."))return;try{localStorage.removeItem(SAVE_KEY);localStorage.removeItem("ns-recent")}catch(e){}location.reload()});
 
 // ---- reading codes ----
 function parseCode(raw){let t=String(raw||"").trim();const m=t.match(/[#?&/]s[=/]([A-Za-z0-9-]+)/);if(m)t=m[1];t=t.toUpperCase();
@@ -1049,19 +1318,25 @@ function altSpot(ids,L){const it=findAny(ids[0]),r=L.r,n=secCount(r),lvs=r.level
  return null}
 function undoLast(){const a=LOG.pop();if(!a)return;a.moves.slice().reverse().forEach(m=>{const it=findAny(m.id);if(it)restore(it,m.from)});
  if(a.kind==="link"){NEWBIES=NEWBIES.filter(i=>i.id!==a.id);SC.carry=SC.carry.filter(x=>x!==a.id)}
+ if(a.kind==="count"){a.flags.slice().reverse().forEach(f=>{const it=findAny(f.id);if(it){it.flag=f.flag;it.note=f.note}});if(a.prev)COUNTS[a.face]=a.prev;else delete COUNTS[a.face];CT=a.ct}
  SC.view={type:"ok",big:"Undone",text:a.kind==="ship"?"Back on the rack where it was.":a.kind==="link"?"The label is blank again.":"Back where it was."};changed()}
 
 // After any change: save, and redraw whatever is on screen.
-function changed(){st.dirty=true;saveDemo();if(st.view==="av"){drawElev();renderSide()}else renderOverview();renderInHand();if(!$("#scan").hidden)renderScan();if(!$("#res").hidden)showRes();renderLabels()}
+function changed(){st.dirty=true;saveDemo();if(st.view==="av"){drawElev();renderSide()}else renderOverview();renderInHand();if(!$("#scan").hidden)renderScan();if(!$("#res").hidden)showRes();renderLabels();if(!$("#count").hidden)renderCount();if(!$("#pick").hidden)renderPick()}
 
 // ---- what a scan does ----
 let lastScan="",lastScanT=0;
 function handleCode(raw,src){const p=typeof raw==="object"?raw:src==="typed"?parseTyped(raw):parseCode(raw);
+ // With the count or pick list open (scanner closed), a scanner-gun scan ticks the list in place.
+ const dlgTask=$("#scan").hidden?(!$("#count").hidden&&CT&&!CT.done?"count":!$("#pick").hidden?"pick":null):null;
+ if(dlgTask&&p&&p.kind==="item"){const was=SC.task;SC.task=dlgTask;const done=taskItem(p.code);SC.task=was;if(done){dlgTask==="count"?renderCount():renderPick();const v=SC.view;toast(v.big?`${v.big}. ${v.text||""}`:v.text);SC.view=null;return}}
  if($("#scan").hidden)openScan({camera:false});
  if(p&&p.code===lastScan&&Date.now()-lastScanT<2500&&src==="camera")return;
  if(p){lastScan=p.code;lastScanT=Date.now()}
  try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
  if(!p){SC.view={type:"bad",big:"Not a Warehouse map label",text:"Scan an item label, a rack label or a dock label."};return renderScan()}
+ if(SC.task&&p.kind==="item"&&taskItem(p.code))return renderScan();
+ if(SC.task==="pick"&&p.kind==="dock"&&pickDock(p.n))return;
  if(p.kind==="item")onItem(p.code);else if(p.kind==="loc")onLoc(p);else onDock(p.n)}
 function carryAdd(id){if(SC.multi){if(!SC.carry.includes(id))SC.carry.push(id)}else SC.carry=[id];saveDemo();renderInHand()}
 function onItem(code){const it=byCode(code);
@@ -1088,7 +1363,7 @@ let scanOpener=null;
 function openScan(o={}){const sh=$("#scan");if(sh.hidden){scanOpener=document.activeElement;sh.hidden=false;document.body.style.overflow="hidden";
  if(!RM.matches)$("#scanbox").animate(PHONE.matches?[{transform:"translateY(24px)",opacity:0},{transform:"none",opacity:1}]:[{transform:"scale(.97)",opacity:0},{transform:"none",opacity:1}],{duration:200,easing:"cubic-bezier(.2,.7,.2,1)"});}
  $("#multi").checked=SC.multi;renderDemo();renderScan();if(o.camera)camStart();else camUi();$("#scanClose").focus({preventScroll:true})}
-function closeScan(){camStop();$("#scan").hidden=true;document.body.style.overflow="";SC.view=null;if(scanOpener&&scanOpener.focus)scanOpener.focus({preventScroll:true})}
+function closeScan(){SC.task=null;camStop();$("#scan").hidden=true;document.body.style.overflow="";SC.view=null;if(scanOpener&&scanOpener.focus)scanOpener.focus({preventScroll:true})}
 function itemRow(it,btn){return `<li><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span>${btn||""}</li>`}
 function renderScan(){const el=$("#sstate"),v=SC.view;let h="";
  if(SC.carry.length){h+=`<div class="inhand"><b>In hand</b>${SC.carry.map(id=>{const it=findAny(id);return `<div class="ih"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(it.job)}">✕</button></div>`}).join("")}</div>`}
@@ -1103,6 +1378,7 @@ function renderScan(){const el=$("#sstate"),v=SC.view;let h="";
     <button class="btn" type="button" data-sc="screen">Choose on screen</button></div></div>`}}
   else if(v.type==="bad")h+=`<div class="scard bad pop"><b class="big">${esc(v.big)}</b><p>${esc(v.text)}</p></div>`;
   else if(v.type==="info")h+=`<div class="scard info pop"><p>${esc(v.text)}</p></div>`;
+  else if(v.type==="pickadd"){const it=findAny(v.id);h+=`<div class="scard info pop"><b class="big">${esc(it.job)} isn't on the pick list</b><p>${esc(whereText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`}
   else if(v.type==="shipped"){const it=findAny(v.id);h+=`<div class="scard info pop"><b class="big">${esc(it.job)} was shipped</b><p>${esc(whereText(it))}, from Dock ${it.dock}. If it came back, pick it up and scan where it goes.</p><div class="btns"><button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`}
   else if(v.type==="loc"){const L=locInfo(parseCode(v.code));if(L.err)h+=`<div class="scard bad"><p>${esc(L.err)}</p></div>`;else{const its=ITEMS.filter(i=>i.rack===L.F.rack&&i.side===L.F.side&&i.level===L.lv.id&&i.at<L.b&&i.at+along(i)>L.a).sort((p,q)=>p.at-q.at);
    h+=`<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length?`${plural(its.length,"item","items")} here. Pick one up to move it, or scan an item first and then this label to put it here.`:"Empty. Scan an item first, then this label, to put it here."}</p>${its.length?`<ul>${its.map(i=>itemRow(i,`<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>`:""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the rack</button></div></div>`}}
@@ -1112,10 +1388,10 @@ function renderScan(){const el=$("#sstate"),v=SC.view;let h="";
    <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button></div></form></div>`}}
  // The result of the last scan comes first, then what to scan next.
  const res=h.indexOf('<div class="scard'),hand=res<0?h:h.slice(0,res),out=res<0?"":h.slice(res),done=v&&/^(ok|partial|problem)$/.test(v.type);
- const next=SC.carry.length?`<p class="prompt">${SC.multi?"Scan more items, or where they go.":"Now scan where it goes."}</p>`:v&&v.type==="new"?"":`<p class="prompt">${done?"Next: scan another item.":"Scan an item, a rack label or a dock label."}</p>`;
- h=done?out+next+hand:next+hand+out;
+ const next=SC.carry.length?`<p class="prompt">${SC.multi?"Scan more items, or where they go.":"Now scan where it goes."}</p>`:v&&v.type==="new"?"":`<p class="prompt">${SC.task?taskPrompt():done?"Next: scan another item.":"Scan an item, a rack label or a dock label."}</p>`;
+ h=taskBar()+(done?out+next+hand:next+hand+out);
  el.innerHTML=h;renderInHand()}
-function renderInHand(){const n=SC.carry.length,b=$("#inhand");b.classList.toggle("on",n>0);b.textContent=n?`In hand: ${n===1?findAny(SC.carry[0])?.job:plural(n,"item","items")}`:"";
+function renderInHand(){const pb=$("#pickOv");if(pb)pb.textContent=PL.ids.length?`Pick list · ${PL.ids.filter(id=>!findAny(id)?.shippedAt).length}`:"Pick list";const n=SC.carry.length,b=$("#inhand");b.classList.toggle("on",n>0);b.textContent=n?`In hand: ${n===1?findAny(SC.carry[0])?.job:plural(n,"item","items")}`:"";
  $("#scanFab").textContent=n?`Scan · ${n} in hand`:"Scan"}
 // Sample rack labels: one section with room and one that is full, so both outcomes can be tried.
 function demoLocs(){let room=null,full=null;
@@ -1167,6 +1443,8 @@ $("#scanbox").addEventListener("click",e=>{const t=e.target;
  const c=t.closest("[data-carry]");if(c){carryAdd(c.dataset.carry);SC.view=null;renderScan();return}
  const b=t.closest("[data-sc]");if(!b)return;const a=b.dataset.sc,v=SC.view,pr=v&&v.problem;
  if(a==="undo")undoLast();
+ if(a==="tasklist"){const k=SC.task;closeScan();k==="count"?openCount():openPick();return}
+ if(a==="pickadd"&&v){if(!PL.ids.includes(v.id))PL.ids.push(v.id);if(!PL.picked.includes(v.id))PL.picked.push(v.id);const t=pickStats();SC.view={type:"ok",big:`Picked ${findAny(v.id).job}`,text:`${t.picked} of ${t.n} picked.`};saveDemo();renderScan();renderInHand();return}
  if(a==="alt"&&pr&&pr.alt)doPlace(pr.ids,pr.alt.L,pr.alt.lvId,false);
  if(a==="force"&&pr)doPlace(pr.ids,pr.L,pr.L.lv.id,true);
  if(a==="unship"){carryAdd(v.id);SC.view=null;renderScan()}
@@ -1227,10 +1505,11 @@ new ResizeObserver(fitPage).observe($("#pgwrap"));
 $("#pgPrev").addEventListener("click",()=>{LB.page--;renderLabels()});$("#pgNext").addEventListener("click",()=>{LB.page++;renderLabels()});
 $("#pgwrap").addEventListener("click",e=>{const l=e.target.closest(".lab");if(l)handleCode(l.dataset.code,"demo")});
 $("#pgwrap").addEventListener("keydown",e=>{const l=e.target.closest(".lab");if(l&&(e.key==="Enter"||e.key===" ")){e.preventDefault();handleCode(l.dataset.code,"demo")}});
-$("#labPrint").addEventListener("click",()=>{const T=AVERY[LB.tpl],pg=pages();if(!pg.length)return;$("#printArea").innerHTML=pg.map(p=>pageHtml(p,T,false)).join("");document.body.classList.add("printing");
- const done=()=>{document.body.classList.remove("printing");$("#printArea").innerHTML="";removeEventListener("afterprint",done)};addEventListener("afterprint",done);
- window.print();setTimeout(()=>{if(document.body.classList.contains("printing"))done()},1500);
+$("#labPrint").addEventListener("click",()=>{const T=AVERY[LB.tpl],pg=pages();if(!pg.length)return;printNow(pg.map(p=>pageHtml(p,T,false)).join(""));
  if(LB.what==="blank"&&!LB.one){SEQ.blank+=labelList().length;saveDemo();renderLabels();toast("Sent to the printer. If nothing opened, open this page in your browser to print.")}});
+function printNow(html){$("#printArea").innerHTML=html;document.body.classList.add("printing");
+ const done=()=>{document.body.classList.remove("printing");$("#printArea").innerHTML="";removeEventListener("afterprint",done)};addEventListener("afterprint",done);
+ window.print();setTimeout(()=>{if(document.body.classList.contains("printing"))done()},1500)}
 function printOne(id){labSeen=true;LB.one=id;LB.page=0;renderLabels();$("#labels").scrollIntoView({behavior:RM.matches?"auto":"smooth",block:"start"})}
 
 
@@ -1248,7 +1527,7 @@ function moveTo(id,d){const it=findAny(id);if(!it)return;const from=snap(it),fw=
 function startMove(id){const it=findAny(id);if(!it||st.view!=="av")return;closeQuick();st.moving=id;st.draft={type:it.type,l:it.l,w:it.w,h:it.h};st.place=true;st.mode="place";st.sel=null;
  $("#scroller").classList.add("placing");drawElev();renderSide();$("#msg").className="msg";$("#msg").textContent=`Point at a free spot for ${it.job}.`}
 function endMove(){st.moving=null;st.place=null;st.mode="info";$("#scroller").classList.remove("placing");$("#msg").textContent=""}
-$("#toast").addEventListener("click",e=>{if(e.target.closest("[data-undo]")){undoLast();SC.view=null;toast("Undone. It is back where it was.")}});
+$("#toast").addEventListener("click",e=>{if(e.target.closest("[data-undo]")){const k=LOG.length&&LOG[LOG.length-1].kind;undoLast();SC.view=null;toast(k==="count"?"Undone. The flags are cleared and the count is open again.":k==="ship"?"Undone. Back on the rack.":"Undone. It is back where it was.")}});
 
 // Drag an item to move it. Mouse: press and drag. Touch: press and hold, then drag (a quick swipe still scrolls).
 // Hold without dragging, or right-click, for quick actions.
@@ -1277,12 +1556,12 @@ SCR.addEventListener("click",e=>{if(Date.now()-noClick<400){e.stopPropagation();
 SCR.addEventListener("contextmenu",e=>{const g=e.target.closest(".it");if(!g||st.place)return;e.preventDefault();if(drag||Date.now()-noCtx<800)return;openQuick(g.dataset.id,e.clientX,e.clientY)});
 
 function openQuick(id,x,y){const it=findAny(id),m=$("#qmenu");if(!it)return;st.sel=id;st.mode="item";mark("sel",id);renderSide();m.dataset.id=id;
- m.innerHTML=`<p class="qh">${esc(it.job)}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag?"Clear attention flag":"Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button>`;
+ m.innerHTML=`<p class="qh">${esc(it.job)}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag?"Clear attention flag":"Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id)?"Remove from pick list":"Add to pick list"}</button>`;
  // Open beside the finger or pointer, never under it.
  m.hidden=false;const w=m.offsetWidth,h=m.offsetHeight,top=y-h-16>=8?y-h-16:y+16;m.style.left=Math.max(8,Math.min(innerWidth-w-8,x-w/2))+"px";m.style.top=Math.max(8,Math.min(innerHeight-h-8,top))+"px";m.querySelector("button").focus({preventScroll:true})}
 function closeQuick(){$("#qmenu").hidden=true}
 $("#qmenu").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(!b)return;e.stopPropagation();if(Date.now()-noCtx<450)return;const id=$("#qmenu").dataset.id,a=b.dataset.q,it=findAny(id);closeQuick();
- if(a==="move")startMove(id);if(a==="spot")openSpot(id);if(a==="print")printOne(id);if(a==="pickup"){carryAdd(id);openScan({camera:true})}
+ if(a==="move")startMove(id);if(a==="spot")openSpot(id);if(a==="addpick"){togglePick(id);renderSide()}if(a==="print")printOne(id);if(a==="pickup"){carryAdd(id);openScan({camera:true})}
  if(a==="flag"){it.flag=!it.flag;if(it.flag&&!it.note)it.note="Flagged from the rack view";changed()}});
 $("#qmenu").addEventListener("keydown",e=>{if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;e.preventDefault();const b=[...$("#qmenu").querySelectorAll("button")],i=b.indexOf(document.activeElement);b[(i+(e.key==="ArrowDown"?1:b.length-1))%b.length].focus()});
 document.addEventListener("pointerdown",e=>{if(!$("#qmenu").hidden&&!e.target.closest("#qmenu"))closeQuick()},true);
@@ -1320,6 +1599,162 @@ $("#spotbox").addEventListener("click",e=>{const t=e.target;if(t.closest("[data-
  if(b.dataset.do==="move"){const was=st.view==="av"?st.face:null;if(st.moving)endMove();moveTo(id,{rack:s.F.rack,side:s.F.side,level:s.lv.id,at:s.x});if(was&&was!==s.F.id)openFace(s.F.id,{found:id});return}
  if(id){const it=findAny(id);st.moving=id;st.draft={type:it.type,l:it.l,w:it.w,h:it.h}}else{st.moving=null;st.draft={...SP.d}}
  showSection(s,true)});
+
+/* ============ dialogs ============ */
+const DLGS=["guide","count","pick"],dlgOpener={};
+function openDlg(id){const d=$("#"+id);if(d.hidden){dlgOpener[id]=document.activeElement;d.hidden=false;document.body.style.overflow="hidden";
+ if(!RM.matches)d.querySelector(".scanbox").animate([{transform:"scale(.97)",opacity:0},{transform:"none",opacity:1}],{duration:180,easing:"cubic-bezier(.2,.7,.2,1)"})}
+ d.querySelector(".dclose").focus({preventScroll:true})}
+function closeDlg(id){$("#"+id).hidden=true;if(DLGS.every(x=>$("#"+x).hidden)&&$("#scan").hidden&&$("#spot").hidden)document.body.style.overflow="";const o=dlgOpener[id];if(o&&o.isConnected&&o.focus)o.focus({preventScroll:true})}
+DLGS.forEach(id=>$("#"+id).addEventListener("click",e=>{if(e.target.id===id||e.target.closest(`[data-close="${id}"]`))closeDlg(id)}));
+
+/* ============ step-by-step guide ============ */
+$("#gnav").innerHTML=[...document.querySelectorAll("#guide .gsec")].map(d=>`<button class="fchip" type="button" data-gopen="${d.id.slice(2)}">${esc(d.querySelector("summary").textContent.replace(/^\d+\.\s*/,""))}</button>`).join("");
+function openGuide(sec){openDlg("guide");const d=$("#g-"+sec);if(!d)return;d.open=true;requestAnimationFrame(()=>{d.scrollIntoView({block:"start",behavior:"auto"});d.querySelector("summary").focus({preventScroll:true})})}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-guide]");if(g){openGuide(g.dataset.guide);return}const o=e.target.closest("[data-gopen]");if(o)openGuide(o.dataset.gopen)});
+
+/* ============ count mode ============ */
+let CT=null,COUNTS={},PL={ids:[],picked:[]};
+// Walking order for a count: section by section from the back wall, top level first (the way the labels are stuck up).
+function countList(f,lv){return onFace(f).filter(i=>lv==="all"||i.level===lv).sort((a,b)=>secOf(a)-secOf(b)||lvIdx(b)-lvIdx(a)||a.at-b.at).map(i=>i.id)}
+function startCount(f,lv){CT={face:f,lv,ids:countList(f,lv),seen:[],miss:[],extra:[],t0:Date.now(),done:false};saveDemo();renderCount()}
+const ctName=()=>`${faceName(CT.face)}${CT.lv==="all"?"":`, ${RACKS[FACES[CT.face].rack].levels.find(l=>l.id===CT.lv)?.name||"?"} level`}`;
+function ctStats(){const n=CT.ids.length,seen=CT.seen.length,miss=CT.miss.length;return{n,seen,miss,left:n-seen-miss,extra:CT.extra.length}}
+function openCount(){openDlg("count");renderCount()}
+function fillCtLv(){const f=$("#ctForm [name=f]").value,r=RACKS[FACES[f].rack];$("#ctForm [name=lv]").innerHTML=`<option value="all">All levels</option>`+r.levels.slice().reverse().map(l=>`<option value="${l.id}">${esc(l.name)} level</option>`).join("")}
+function renderCount(){const el=$("#countBody");
+ if(!CT){const cur=st.view==="av"?st.face:"R1e";
+  el.innerHTML=`<p style="margin-top:0">Walk one aisle side and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
+  <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Aisle side<select name="f">${Object.values(FACES).map(f=>`<option value="${f.id}"${f.id===cur?" selected":""}>${faceName(f.id)} · ${RACKS[f.rack].name}</option>`).join("")}</select></label><label>Levels<select name="lv"></select></label></div><div class="btns"><button class="btn go" type="submit">Start count</button></div></form>
+  <h4 class="hh">Last counts</h4><ul class="hist">${Object.values(FACES).map(f=>{const c=COUNTS[f.id];return `<li>${faceName(f.id)}<small>${c?`${when(c.t)} · ${c.found} of ${c.total} found${c.missing?` · ${c.missing} missing`:""}${c.extra?` · ${c.extra} out of place`:""}`:"Not counted yet"}</small></li>`}).join("")}</ul>`;
+  fillCtLv();return}
+ // Out-of-place items that were moved onto this side are now counted as here.
+ CT.extra=CT.extra.filter(id=>{const it=findAny(id);if(it&&!it.shippedAt&&it.rack&&faceOfItem(it)===CT.face&&(CT.lv==="all"||it.level===CT.lv)){if(!CT.ids.includes(id))CT.ids.push(id);if(!CT.seen.includes(id))CT.seen.push(id);return false}return true});
+ const S=ctStats(),bar=`<div class="ctbar"><b>${esc(ctName())}</b><span>${S.seen+S.miss} of ${S.n} checked · ${S.seen} here${S.miss?` · ${S.miss} missing`:""}${S.extra?` · ${S.extra} out of place`:""}</span><div class="prog" role="progressbar" aria-label="Checked" aria-valuemin="0" aria-valuemax="${S.n}" aria-valuenow="${S.seen+S.miss}"><i style="width:${((S.seen+S.miss)/Math.max(1,S.n)*100).toFixed(1)}%"></i></div></div>`;
+ if(CT.done){const left=S.left;
+  el.innerHTML=bar+`<div class="scard info"><b class="big">Count of ${esc(ctName())}</b><p>${S.seen} of ${S.n} found.${S.miss?` ${S.miss} marked missing.`:""}${left?` ${left} not checked.`:""}${S.extra?` ${S.extra} out of place.`:""}${!S.miss&&!left&&!S.extra?" Everything is where the map says.":""}</p></div>
+  <div style="display:grid;gap:4px;margin:8px 0">${S.miss?`<label class="chk"><input type="checkbox" id="ctFlagMiss" checked> Flag the ${plural(S.miss,"missing item","missing items")} as Needs attention</label>`:""}${left?`<label class="chk"><input type="checkbox" id="ctFlagLeft"> Also flag the ${plural(left,"item","items")} not checked</label>`:""}${S.extra?`<label class="chk"><input type="checkbox" id="ctFlagX" checked> Flag the ${plural(S.extra,"out-of-place item","out-of-place items")}</label>`:""}</div>
+  <div class="btns"><button class="btn go" type="button" data-ct="save">Save count</button><button class="btn" type="button" data-ct="back">Back to the list</button></div>`;return}
+ let sec=0,h=bar+`<div class="btns"><button class="btn go" type="button" data-ct="scan">Scan labels</button><button class="btn" type="button" data-ct="finish">Finish count</button><button class="btn" type="button" data-ct="cancel">Stop without saving</button></div>`;
+ if(CT.extra.length)h+=`<h4 class="hh">Out of place: found here, but the map says somewhere else</h4><ul class="ctlist">${CT.extra.map(id=>{const it=findAny(id);return `<li class="miss"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>Map says: ${esc(whereText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${id}">Move it here on the map</button></li>`}).join("")}</ul>`;
+ h+=`<ul class="ctlist">`+CT.ids.map(id=>{const it=findAny(id);if(!it)return"";const sc=secOf(it),head=sc!==sec?(sec=sc,`<li class="cthead">Section ${sc}</li>`):"",stt=CT.seen.includes(id)?"here":CT.miss.includes(id)?"miss":"";
+  return head+`<li class="${stt}"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(levelOf(it)?.name||"?")} level · label ${esc(it.code.slice(2))}</small></span><button class="btn ctb" type="button" data-ct="here" data-id="${id}" aria-pressed="${stt==="here"}">Here</button><button class="btn ctb" type="button" data-ct="miss" data-id="${id}" aria-pressed="${stt==="miss"}">Missing</button></li>`}).join("")+`</ul>`;
+ el.innerHTML=h}
+function saveCount(){const S=ctStats(),fm=$("#ctFlagMiss")?.checked,fl=$("#ctFlagLeft")?.checked,fx=$("#ctFlagX")?.checked,flags=[],day=new Date().toLocaleDateString([], {month:"short",day:"numeric"});
+ const flag=(id,note)=>{const it=findAny(id);if(!it)return;flags.push({id,flag:it.flag,note:it.note});it.flag=true;it.note=note};
+ const left=CT.ids.filter(id=>!CT.seen.includes(id)&&!CT.miss.includes(id));
+ if(fm)CT.miss.forEach(id=>flag(id,`Not found in the count on ${day}`));
+ if(fl)left.forEach(id=>flag(id,`Not checked in the count on ${day}`));
+ if(fx)CT.extra.forEach(id=>{const it=findAny(id);flag(id,`Found on ${faceName(CT.face)} in the count on ${day}; the map said ${whereText(it)}`)});
+ const prev=COUNTS[CT.face];COUNTS[CT.face]={t:Date.now(),found:S.seen,total:S.n,missing:S.miss,extra:S.extra};
+ LOG.push({kind:"count",moves:[],flags,face:CT.face,prev,ct:CT,t:Date.now()});
+ const nm=ctName();CT=null;changed();renderCount();toast(`Count saved for ${nm}. ${flags.length?`${plural(flags.length,"item","items")} flagged.`:"Nothing needed flagging."}`,{undo:true})}
+$("#count").addEventListener("change",e=>{if(e.target.name==="f")fillCtLv()});
+$("#count").addEventListener("submit",e=>{if(e.target.id!=="ctForm")return;e.preventDefault();startCount(e.target.f.value,e.target.lv.value);$("#countBody button")?.focus()});
+$("#count").addEventListener("click",e=>{const b=e.target.closest("[data-ct]");if(!b||!CT)return;const a=b.dataset.ct,id=b.dataset.id;
+ if(a==="here"){CT.miss=CT.miss.filter(x=>x!==id);CT.seen=CT.seen.includes(id)?CT.seen.filter(x=>x!==id):[...CT.seen,id]}
+ if(a==="miss"){CT.seen=CT.seen.filter(x=>x!==id);CT.miss=CT.miss.includes(id)?CT.miss.filter(x=>x!==id):[...CT.miss,id]}
+ if(a==="scan"){closeDlg("count");SC.task="count";openScan({camera:true});return}
+ if(a==="finish")CT.done=true;
+ if(a==="back")CT.done=false;
+ if(a==="cancel"){if(!confirm("Stop this count? What you checked so far is not saved."))return;CT=null}
+ if(a==="save"){saveCount();return}
+ if(a==="fix"){const f=CT.face;closeDlg("count");(async()=>{if(!(st.view==="av"&&st.face===f))await openFace(f);startMove(id)})();return}
+ saveDemo();renderCount();($(`#countBody [data-ct="${a}"]${id?`[data-id="${id}"]`:""}`)||$("#countBody button"))?.focus({preventScroll:true})});
+$("#countOv").addEventListener("click",openCount);
+$("#countAv").addEventListener("click",openCount);
+
+// What a scan means while counting or picking. Returns true when it was handled.
+function taskItem(code){const it=byCode(code);if(!it)return false;
+ if(SC.task==="count"&&CT&&!CT.done){
+  if(it.shippedAt){SC.view={type:"bad",big:`${it.job} is listed as shipped`,text:"If it's really here, finish the count, then scan it outside the count and tap It came back."};return true}
+  if(CT.ids.includes(it.id)){if(CT.seen.includes(it.id)){SC.view={type:"info",text:`${it.job} was already counted.`};return true}
+   CT.miss=CT.miss.filter(x=>x!==it.id);CT.seen.push(it.id);saveDemo();const S=ctStats();SC.view={type:"ok",big:`Counted ${it.job}`,text:`${S.seen+S.miss} of ${S.n} checked on ${ctName()}.`};return true}
+  if(!CT.extra.includes(it.id))CT.extra.push(it.id);saveDemo();SC.view={type:"bad",big:`${it.job} is out of place`,text:`The map says it is on ${whereText(it)}. It's on the out-of-place list for this count.`};return true}
+ if(SC.task==="pick"){
+  if(it.shippedAt){SC.view={type:"info",text:`${it.job} was already shipped (${whereText(it)}).`};return true}
+  if(!PL.ids.includes(it.id)){SC.view={type:"pickadd",id:it.id};return true}
+  if(PL.picked.includes(it.id)){SC.view={type:"info",text:`${it.job} is already picked.`};return true}
+  PL.picked.push(it.id);saveDemo();renderInHand();const t=pickStats();SC.view={type:"ok",big:`Picked ${it.job}`,text:`${t.picked} of ${t.n} picked.${t.picked===t.n?" All picked: scan a dock label to ship them.":""}`};return true}
+ return false}
+function taskBar(){if(SC.task==="count"&&CT){const S=ctStats();return `<div class="taskbar"><span><b>Counting ${esc(ctName())}</b><small>${S.seen+S.miss} of ${S.n} checked${S.extra?` · ${S.extra} out of place`:""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>`}
+ if(SC.task==="pick"){const t=pickStats();return `<div class="taskbar"><span><b>Picking</b><small>${t.picked} of ${t.n} picked${t.shipped?` · ${t.shipped} shipped`:""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>`}return""}
+const taskPrompt=()=>SC.task==="count"?`Scan each item label on ${CT?ctName():"this aisle"}.`:"Scan each item on the pick list, then a dock label to ship them.";
+
+/* ============ pick list ============ */
+function pickStats(){const its=PL.ids.map(findAny).filter(Boolean),sh=its.filter(i=>i.shippedAt).length;return{n:its.length-sh,picked:its.filter(i=>!i.shippedAt&&PL.picked.includes(i.id)).length,shipped:sh}}
+// Walking order: walkway by walkway; down one and back up the next, so nobody doubles back.
+function pickOrder(ids){const wi=it=>WALKS.findIndex(w=>w.id===FACES[faceOfItem(it)].walk);
+ return ids.map(findAny).filter(Boolean).sort((a,b)=>{if(!!a.shippedAt!==!!b.shippedAt)return a.shippedAt?1:-1;const wa=wi(a),wb=wi(b);if(wa!==wb)return wa-wb;const da=RACKS[a.rack].len-a.at,db=RACKS[b.rack].len-b.at;return wa%2?db-da:da-db})}
+function togglePick(id){const it=findAny(id);if(PL.ids.includes(id)){PL.ids=PL.ids.filter(x=>x!==id);PL.picked=PL.picked.filter(x=>x!==id);toast(`Removed ${it.job} from the pick list.`)}
+ else{PL.ids.push(id);toast(`Added ${it.job} to the pick list (${plural(PL.ids.length,"item","items")}).`)}saveDemo();renderInHand();if(!$("#pick").hidden)renderPick()}
+function openPick(){openDlg("pick");renderPick()}
+function renderPick(){const el=$("#pickBody"),its=pickOrder(PL.ids),t=pickStats(),keep=$("#pickIn")?.value||"",msg=$("#pickMsg")?.textContent||"";
+ let h=`<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" inputmode="numeric" placeholder="Add job numbers, like 4102, 4217" aria-label="Job numbers to add"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
+ if(!its.length)h+=`<p class="legend">The list is empty. Add job numbers above, or open an item and tap <b>Add to pick list</b>.</p>`;
+ else{h+=`<div class="ctbar"><b>${plural(t.n,"item","items")} to pick</b><span>${t.picked} picked${t.shipped?` · ${t.shipped} shipped`:""}</span><div class="prog"><i style="width:${(t.picked/Math.max(1,t.n)*100).toFixed(1)}%"></i></div></div>
+  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button><button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
+  let w=null;h+=`<ul class="ctlist">`+its.map(it=>{const wk=it.shippedAt?"ship":FACES[faceOfItem(it)].walk,head=wk!==w?(w=wk,`<li class="cthead">${wk==="ship"?"Shipped":`Walkway ${esc(WALKS.find(x=>x.id===wk).name)}`}</li>`):"",pk=PL.picked.includes(it.id);
+   return head+`<li class="${it.shippedAt?"done":pk?"here":""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk||it.shippedAt?" checked":""}${it.shippedAt?" disabled":""}><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(it.job)} from the list">✕</button></li>`}).join("")+`</ul>`;
+  const ready=its.filter(i=>!i.shippedAt&&PL.picked.includes(i.id)).length;
+  if(ready)h+=`<div class="shipbar"><label>Ship from<select id="pickDock">${ITEMS_L.filter(o=>o.kind==="dock").map((_,k)=>`<option value="${k+1}">Dock ${k+1}</option>`).join("")}</select></label><button class="btn go" type="button" data-pk="ship">Ship ${plural(ready,"picked item","picked items")}</button></div>`;
+  if(t.shipped)h+=`<div class="btns" style="margin-top:10px"><button class="btn" type="button" data-pk="clearshipped">Clear shipped from the list</button></div>`}
+ el.innerHTML=h;$("#pickIn").value=keep;$("#pickMsg").textContent=msg}
+function pickDock(n){const ids=PL.picked.filter(id=>{const it=findAny(id);return it&&!it.shippedAt&&it.rack});if(!ids.length||!BY["D"+n])return false;
+ const moved=shipItems(ids,n);SC.view={type:"ok",big:`Shipped ${moved.length>1?plural(moved.length,"picked item","picked items"):findAny(moved[0].id).job}`,text:`from Dock ${n}.`,undo:true};changed();return true}
+$("#pick").addEventListener("submit",e=>{if(e.target.id!=="pickAdd")return;e.preventDefault();const nums=($("#pickIn").value.match(/\d{3,8}/g)||[]),add=[],miss=[],dup=[];
+ nums.forEach(n=>{const it=ITEMS.find(i=>i.job==="Job "+n);if(!it)miss.push(n);else if(PL.ids.includes(it.id))dup.push(n);else{PL.ids.push(it.id);add.push(n)}});
+ $("#pickIn").value="";saveDemo();renderInHand();renderPick();
+ $("#pickMsg").className="msg "+(miss.length?"bad":"ok");$("#pickMsg").textContent=nums.length?[add.length?`Added ${plural(add.length,"job","jobs")}.`:"",dup.length?`Already on the list: ${dup.join(", ")}.`:"",miss.length?`Not on any rack: ${miss.join(", ")}.`:""].filter(Boolean).join(" "):"Type one or more job numbers.";$("#pickIn").focus()});
+$("#pick").addEventListener("change",e=>{const c=e.target.closest('[data-pk="tick"]');if(!c)return;const id=c.dataset.id;PL.picked=c.checked?[...new Set([...PL.picked,id])]:PL.picked.filter(x=>x!==id);saveDemo();renderPick();$(`#pickBody [data-pk="tick"][data-id="${id}"]`)?.focus({preventScroll:true})});
+$("#pick").addEventListener("click",e=>{const b=e.target.closest("[data-pk]");if(!b||b.dataset.pk==="tick")return;const a=b.dataset.pk,id=b.dataset.id;
+ if(a==="scan"){closeDlg("pick");SC.task="pick";openScan({camera:true});return}
+ if(a==="rm"){PL.ids=PL.ids.filter(x=>x!==id);PL.picked=PL.picked.filter(x=>x!==id)}
+ if(a==="clear"){if(!confirm("Clear the whole pick list?"))return;PL={ids:[],picked:[]}}
+ if(a==="clearshipped"){PL.ids=PL.ids.filter(x=>!findAny(x)?.shippedAt);PL.picked=PL.picked.filter(x=>PL.ids.includes(x))}
+ if(a==="print"){printPick();return}
+ if(a==="ship"){const n=+$("#pickDock").value,ids=PL.picked.filter(x=>{const it=findAny(x);return it&&!it.shippedAt});const moved=shipItems(ids,n);changed();toast(`Shipped ${plural(moved.length,"item","items")} from Dock ${n}.`,{undo:true});return}
+ saveDemo();renderInHand();renderPick()});
+function printPick(){const its=pickOrder(PL.ids).filter(i=>!i.shippedAt);let w=null;
+ printNow(`<div class="picksheet"><h1>Pick list</h1><p>${esc(new Date().toLocaleString([], {dateStyle:"medium",timeStyle:"short"}))} · ${plural(its.length,"item","items")} · in walking order</p><table><thead><tr><th style="width:24pt">✓</th><th>Job</th><th>What</th><th>Where</th><th>Label</th></tr></thead><tbody>${its.map(i=>{const wk=FACES[faceOfItem(i)].walk,head=wk!==w?(w=wk,`<tr class="wk"><td colspan="5">Walkway ${esc(WALKS.find(x=>x.id===wk).name)}</td></tr>`):"";return head+`<tr><td>☐</td><td>${esc(i.job)}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`}).join("")}</tbody></table></div>`)}
+$("#pickOv").addEventListener("click",openPick);
+
+/* ============ trends ============ */
+// Moves per day for the last 7 days, from every recorded move (last moves, history and shipping).
+function trendData(){const days=[],t0=new Date();t0.setHours(0,0,0,0);for(let k=6;k>=0;k--){const d=new Date(t0);d.setDate(d.getDate()-k);days.push({d,n:0})}
+ const seen=new Set(),add=(id,t)=>{if(!t)return;const key=id+":"+Math.round(t/1000);if(seen.has(key))return;seen.add(key);for(let k=6;k>=0;k--)if(t>=days[k].d.getTime()){if(k<6||t<days[6].d.getTime()+864e5)days[k].n++;return}};
+ [...ITEMS,...SHIPPED].forEach(it=>{add(it.id,it.t);(it.hist||[]).forEach(h=>add(it.id,h.t));if(it.shippedAt)add(it.id,it.shippedAt)});return days}
+const dayName=(d,k)=>k===6?"Today":d.toLocaleDateString([], {weekday:"short"});
+function trendSvg(days){const W=320,H=150,pl=30,pt=18,pb=24,ih=H-pt-pb,mx=Math.max(1,...days.map(x=>x.n)),step=mx<=4?1:mx<=10?5:mx<=40?10:mx<=100?25:50,top=Math.ceil(mx/step)*step,cw=(W-pl)/7,bw=cw*.58,y=v=>pt+ih-v/top*ih,peak=days.reduce((a,b,k)=>b.n>days[a].n?k:a,0);
+ let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Moves per day for the last 7 days: ${days.map((x,k)=>`${dayName(x.d,k)} ${x.n}`).join(", ")}.">`;
+ [top/2,top].forEach(v=>{s+=`<line class="c-grid" x1="${pl}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="c-lbl" x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`});
+ days.forEach((x,k)=>{const cx=pl+cw*k+cw/2,x0=cx-bw/2,y0=y(x.n),h=pt+ih-y0,r=Math.min(4,h);
+  if(x.n)s+=`<path class="c-bar" data-i="${k}" d="M${x0} ${pt+ih}V${y0+r}Q${x0} ${y0} ${x0+r} ${y0}H${x0+bw-r}Q${x0+bw} ${y0} ${x0+bw} ${y0+r}V${pt+ih}Z"/>`;
+  if(k===6||k===peak)s+=`<text class="c-val" x="${cx}" y="${y0-5}" text-anchor="middle">${x.n}</text>`;
+  s+=`<text class="c-lbl" x="${cx}" y="${H-7}" text-anchor="middle"${k===6?' font-weight="700"':""}>${dayName(x.d,k)}</text><rect class="c-hit" data-i="${k}" x="${pl+cw*k}" y="0" width="${cw}" height="${H}"/>`});
+ return s+`<line class="c-base" x1="${pl}" x2="${W}" y1="${pt+ih}" y2="${pt+ih}"/></svg>`}
+function renderTrends(){const days=trendData(),all=[];
+ Object.values(FACES).forEach(F=>RACKS[F.rack].levels.forEach(l=>all.push({f:F.id,l,p:fillOf(F.id,l.id)})));
+ const full=all.sort((a,b)=>b.p-a.p).slice(0,3),old=ITEMS.slice().sort((a,b)=>a.t-b.t).slice(0,3),wk=days.reduce((a,b)=>a+b.n,0);
+ $("#trends").innerHTML=`<p class="tsub">Moves recorded each day, last 7 days · ${wk} in all</p><div class="chartwrap">${trendSvg(days)}<div class="ttip" hidden></div></div>
+ <details class="tdata"><summary>Show as a table</summary><table><thead><tr><th>Day</th><th>Moves</th></tr></thead><tbody>${days.map((x,k)=>`<tr><td>${dayName(x.d,k)} ${x.d.toLocaleDateString([], {month:"short",day:"numeric"})}</td><td>${x.n}</td></tr>`).join("")}</tbody></table></details>
+ <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x=>`<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(x.l.name)} level<small>${Math.round(x.p*100)}% full · ${RACKS[FACES[x.f].rack].name}</small></button></li>`).join("")}</ul>
+ <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i=>`<li><button type="button" data-item="${i.id}"><b>${esc(i.job)}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level</small></button></li>`).join("")}</ul>`;
+ const wrap=$("#trends .chartwrap"),tip=wrap.querySelector(".ttip"),svg=wrap.querySelector("svg");
+ const show=e=>{const h=e.target.closest(".c-hit");if(!h){hide();return}const k=+h.dataset.i,x=days[k],b=svg.getBoundingClientRect(),wb=wrap.getBoundingClientRect(),vb=320,sc=b.width/vb,bar=svg.querySelector(`.c-bar[data-i="${k}"]`);
+  svg.classList.add("hov");svg.querySelectorAll(".c-bar.on").forEach(n=>n.classList.remove("on"));if(bar)bar.classList.add("on");
+  tip.textContent=`${dayName(x.d,k)} ${x.d.toLocaleDateString([], {month:"short",day:"numeric"})} · ${plural(x.n,"move","moves")}`;tip.hidden=false;
+  const r=h.getBoundingClientRect(),by=bar?bar.getBoundingClientRect().top:b.top+b.height*.8;tip.style.left=Math.max(70,Math.min(wb.width-70,r.left+r.width/2-wb.left))+"px";tip.style.top=(by-wb.top)+"px"},hide=()=>{tip.hidden=true;svg.classList.remove("hov")};
+ svg.addEventListener("pointermove",show);svg.addEventListener("pointerleave",hide);svg.addEventListener("pointerdown",show)}
+
+/* ============ recently viewed ============ */
+let RV=[];try{RV=JSON.parse(localStorage.getItem("ns-recent")||"[]")}catch(e){}
+function rvAdd(k,id){RV=[{k,id},...RV.filter(x=>!(x.k===k&&x.id===id))].slice(0,6);try{localStorage.setItem("ns-recent",JSON.stringify(RV))}catch(e){}}
+
+/* ============ larger text ============ */
+function syncText(){const big=html.dataset.text==="big",b=$("#textSize");b.setAttribute("aria-pressed",String(big));b.title=big?"Normal text size":"Larger text";b.setAttribute("aria-label",big?"Larger text is on":"Larger text")}
+$("#textSize").addEventListener("click",()=>{if(html.dataset.text==="big")delete html.dataset.text;else html.dataset.text="big";try{html.dataset.text?localStorage.setItem("ns-text","big"):localStorage.removeItem("ns-text")}catch(e){}syncText();fitPage();if(st.view==="av"){drawElev()}});
+syncText();
 loadDemo();renderInHand();
 new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){labSeen=true;o.disconnect();renderLabels()}},{rootMargin:"200px"}).observe($("#labels"));
 renderOverview();fromLink();
