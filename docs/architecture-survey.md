@@ -30,8 +30,8 @@ Since 2026-12-06 all of these run on GitHub on every push (`.github/workflows/te
 | 4 | **"Needs a spot" has four names**, and any coworker can delete such an item, including real stock brought over from the old map. | Medium: one-way door (deletion) | Medium | Small–medium |
 | 5 | **`src/app.js` is one 1,045-line file**: drawing, scanning, labels, pick list, counts and forms share one set of globals; 55 lines are over 300 characters. Batch 4 would make it bigger. | Medium: slow, error-prone changes for people and agents | High | Large: done in slices, one module per ticket |
 | 6 | **No type checking or linter.** | Low–medium | Medium | Small to start (the small modules first) |
-| 8 | **Known security advisories in packages** (`npm audit`: 19, 4 high, all in `@grpc/grpc-js`). Checked 2026-12-06: the built site contains no grpc code; the flagged copy (1.9.16) comes with Firebase's database library and is only used when that library runs in Node (our tests), not on phones. | Low for the live map | Low | Small: take the fix when Firebase updates; never `npm audit fix --force` |
 | 7 | **Clutter:** two old update `.zip` files in the root; old design pages next to the live prototype. | Low | Low | Tiny |
+| 8 | **Known security advisories in packages** (`npm audit`: 19, 4 high, all in `@grpc/grpc-js`). Checked 2026-12-06: the built site contains no grpc code; the flagged copy (1.9.16) comes with Firebase's database library and is only used when that library runs in Node (our tests), not on phones. | Low for the live map | Low | Small: take the fix when Firebase updates; never `npm audit fix --force` |
 
 ## Proposed tickets (in order)
 
