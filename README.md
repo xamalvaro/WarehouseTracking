@@ -35,11 +35,14 @@ The old `boxes` collection stays as it was, read-only, so nothing is lost. Delet
 - If two people change the same item while one is offline, each field keeps whichever change reached the database last. Changes to different fields of the same item are both kept.
 
 ## Testing
+**GitHub runs every test on every push** (`.github/workflows/tests.yml`): quick checks (format, unit, build), database rules, browser and frame rate. A red ✗ next to a commit on GitHub names the part that failed; for the browser tests the screenshots are attached to that run for 7 days. Merge into `main` and publish only when it's a green ✓.
+
+To run them on your own computer:
 Needs Java 21 or newer for the Firebase emulators (a pretend Firebase on your computer; project `demo-warehouse`, never your live data).
 
 - `npm run test:unit`: quick checks, no emulator (labels, sizes, CSV, the 60-day rule, bringing over old boxes, the floor plan).
 - `npm run test:rules`: the database rules and the syncing code, with pretend people on and off the allowed list, and two phones editing at once.
-- `npm run test:e2e`: the whole app in a real browser against the emulators. Needs Playwright once: `npm i -D playwright` and `npx playwright install chromium`. It signs two people in at once and checks live updates, scanning, shipping and undo, blank labels, the pick list, counts, CSV, offline use, installing and updating, cache headers from `firebase.json`, and the layout on desktop, phone and sideways phone. Screenshots go to `test-results/`.
+- `npm run test:e2e`: the whole app in a real browser against the emulators. Needs the test browser once per computer: `npx playwright install chromium`. It signs two people in at once and checks live updates, scanning, shipping and undo, blank labels, the pick list, counts, CSV, offline use, installing and updating, cache headers from `firebase.json`, and the layout on desktop, phone and sideways phone. Screenshots go to `test-results/`.
 
 - `npm run test:fps`: frame rate. Uses real clicks, finger swipes and mouse-wheel scrolls on desktop, a phone screen, and a phone screen with the CPU slowed 4×, and times every frame. Fails if desktop or phone shows a fresh frame on fewer than 95% of 60 Hz screen refreshes in any step (walking into a rack, scrolling along it, going back, search, Scan, lights), or if a scroll didn't move. The slowed phone is reported, not judged. `node tests/fps.mjs --prove` adds a 60 ms freeze twice a second to show the check catches it.
 

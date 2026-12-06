@@ -1,6 +1,6 @@
 // End-to-end checks of the built app (npm run build:emu) against the Firebase emulators, in a real browser.
 // Two people on two devices at once, scanning, offline use, installing, and the layout on desktop and phones.
-// Run with:  npm run test:e2e      (needs Playwright: npm i -D playwright && npx playwright install chromium)
+// Run with:  npm run test:e2e      (first time on a computer: npx playwright install chromium)
 // Add --mutate=<name> to break one thing on purpose and see the checks catch it.
 import http from "node:http";
 import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -10,7 +10,7 @@ import { clearAll, clearAuth, allow, put, putMany, get, list, warehouse } from "
 import { codeFor, BLANK_START } from "../src/model.js";
 
 const require = createRequire(import.meta.url);
-let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is not installed: npm i -D playwright && npx playwright install chromium"); process.exit(2); }
+let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is missing: run npm install, then npx playwright install chromium"); process.exit(2); }
 const { chromium, devices } = pw;
 const DIST = new URL("../dist-emu/", import.meta.url).pathname, PORT = 4330, BASE = `http://localhost:${PORT}/`;
 const SHOTS = process.env.SHOTS || new URL("../test-results/", import.meta.url).pathname;

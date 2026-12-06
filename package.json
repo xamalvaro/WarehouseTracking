@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "firebase-tools": "^15.38.1",
+    "playwright": "1.63.0",
     "prettier": "3.10.2",
     "vite": "^7.0.0"
   }

@@ -1,0 +1,80 @@
+# Runs every test on every push and pull request. A red mark on GitHub names the job that failed.
+# No secrets needed: the tests use the Firebase emulators (project "demo-warehouse"), never the live project.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    name: Quick checks (format, unit, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run test:unit
+      - name: Production build (no src/firebase.js here, so the site would show "Settings missing")
+        run: npm run build
+
+  rules:
+    name: Database rules and syncing (emulators)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/firebase/emulators, key: firebase-emulators-${{ hashFiles('package-lock.json') }} }
+      - run: npm ci
+      - run: npm run test:rules
+
+  browser:
+    name: Browser (two people, scanning, offline, install, layouts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/firebase/emulators, key: firebase-emulators-${{ hashFiles('package-lock.json') }} }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Keep the screenshots when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: browser-screenshots, path: test-results/, retention-days: 7 }
+
+  speed:
+    name: Frame rate (60 fps on desktop and phone)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/firebase/emulators, key: firebase-emulators-${{ hashFiles('package-lock.json') }} }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:fps
