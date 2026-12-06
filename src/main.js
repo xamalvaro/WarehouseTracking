@@ -32,9 +32,17 @@ function gate(title, msg, opts = {}) {
 }
 function openUp() { $("gate").hidden = true; document.body.classList.remove("locked"); }
 
-const app = firebaseApp();
-if (!app) gate("Settings missing", "src/firebase.js is missing. Copy src/firebase.example.js to src/firebase.js and paste your Firebase web app settings into it.");
-else boot(app);
+const cfg = settings && settings.firebaseConfig;
+const FIX = "Open src/firebase.js, paste the settings from Firebase console > Project settings > Your apps > Web app (apiKey starts with AIza), then run npm run build and npx firebase deploy again.";
+if (!EMU && !getApps().length && !cfg) gate("Settings missing", "src/firebase.js is missing. Copy src/firebase.example.js to src/firebase.js. " + FIX);
+else if (!EMU && cfg && !/^AIza/.test(cfg.apiKey || "")) gate("Settings incomplete", "The Firebase apiKey in src/firebase.js is empty or isn't a Firebase key. " + FIX);
+else {
+  try { boot(firebaseApp()); }
+  catch (e) {
+    const bad = e && /invalid-api-key|api-key/.test(e.code || e.message || "");
+    gate(bad ? "Settings incorrect" : "Couldn't start", bad ? "Firebase didn't accept the apiKey in src/firebase.js. " + FIX : (e && e.message) || "Reload to try again.");
+  }
+}
 
 function boot(app) {
   const auth = getAuth(app);
