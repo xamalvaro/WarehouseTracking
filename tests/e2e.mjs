@@ -49,7 +49,7 @@ const browser = await chromium.launch();
 // One person on one device: signs in through the emulator and waits for the map.
 async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...ctxOpts });
-  await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; window.confirm = () => true; });
+  await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; dispatchEvent(new Event("afterprint")); /* like a real browser once its print dialog closes */ }; window.confirm = () => true; });
   const page = await ctx.newPage();
   const errors = [];
   // Sign-in preloads Google's script from apis.google.com; this test machine can't reach it (the live site can).
@@ -156,6 +156,7 @@ await sam.page.click("#labPrint");
 }
 const nextPv = await until(async () => { const c = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code"); return c === codeFor(BLANK_START + 3) && c; });
 ok("the next sheet gets new numbers", !!nextPv);
+ok("the map shows again as soon as printing is done", await sam.page.evaluate(() => !document.body.classList.contains("printing") && !!document.querySelector("#planwrap").offsetParent));
 await openScan(sam.page);
 await typeCode(sam.page, codeFor(BLANK_START + 1));
 await sam.page.waitForSelector("#newForm");
