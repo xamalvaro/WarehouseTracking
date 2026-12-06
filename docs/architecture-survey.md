@@ -18,7 +18,7 @@ Report only. Nothing below has been changed yet. Each fix becomes one ticket, do
 | 60 fps on desktop and phone | `tests/fps.mjs` |
 | 60-day delete removes only old shipped items | unit + emulator |
 
-**Gap:** none of these run by themselves. They run only when someone types the commands. Playwright (needed by the browser tests) isn't even in `package.json`.
+Since 2026-12-06 all of these run on GitHub on every push (`.github/workflows/tests.yml`).
 
 ## Trouble spots, ranked by risk × payoff
 
@@ -30,13 +30,14 @@ Report only. Nothing below has been changed yet. Each fix becomes one ticket, do
 | 4 | **"Needs a spot" has four names**, and any coworker can delete such an item, including real stock brought over from the old map. | Medium: one-way door (deletion) | Medium | Small–medium |
 | 5 | **`src/app.js` is one 1,045-line file**: drawing, scanning, labels, pick list, counts and forms share one set of globals; 55 lines are over 300 characters. Batch 4 would make it bigger. | Medium: slow, error-prone changes for people and agents | High | Large: done in slices, one module per ticket |
 | 6 | **No type checking or linter.** | Low–medium | Medium | Small to start (the small modules first) |
+| 8 | **Known security advisories in packages** (`npm audit`: 19, 4 high, all in `@grpc/grpc-js`). Checked 2026-12-06: the built site contains no grpc code; the flagged copy (1.9.16) comes with Firebase's database library and is only used when that library runs in Node (our tests), not on phones. | Low for the live map | Low | Small: take the fix when Firebase updates; never `npm audit fix --force` |
 | 7 | **Clutter:** two old update `.zip` files in the root; old design pages next to the live prototype. | Low | Low | Tiny |
 
 ## Proposed tickets (in order)
 
 **T1: One source for the app code** (spot 1). *Done 2026-12-06.* Decide ADR 0005. If accepted: commit the script and latest prototype to `design/archive/`, remove the README instruction, reformat `src/app.js` once with no behavior change. Done when: full test suite passes on the reformatted file, and the README tells the truth. Two-way door.
 
-**T2: Tests run on every push** (spot 2). Add Playwright to `package.json`; a GitHub Actions workflow runs unit, rules, browser and frame-rate tests on every push to any branch. Done when: a deliberately broken commit on a test branch shows a red check. Two-way door.
+**T2: Tests run on every push** (spot 2). *Done 2026-12-06.* Add Playwright to `package.json`; a GitHub Actions workflow runs unit, rules, browser and frame-rate tests on every push to any branch. Done when: a deliberately broken commit on a test branch shows a red check. Two-way door.
 
 **T3: Publishing can't skip the build** (spot 3). `firebase deploy` builds first (a `predeploy` step in `firebase.json`), and the build stops with a clear message if `src/firebase.js` is missing or has no key. Done when: deploying with an empty key fails before anything is uploaded. Two-way door.
 

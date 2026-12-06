@@ -4,10 +4,16 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: T2 "Tests run on every push", T3 "Publishing can't skip the build", then Batch 4 (floor-plan editor). See `docs/architecture-survey.md`.
-- Blocked / waiting on: Alvaro to read and correct `coding-standards.md` (rule 16 is new).
+- Next up: T3 "Publishing can't skip the build", then Batch 4 (floor-plan editor). See `docs/architecture-survey.md`.
+- Blocked / waiting on: Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub (this session can't delete branches).
 
 ## Log
+### 2026-12-06: T2 tests run on every push
+- Done: `.github/workflows/tests.yml` runs four jobs on every push and pull request: quick checks (format, unit, production build), database rules, browser, frame rate. Browser screenshots are attached when that job fails. Playwright pinned in `package.json` (1.63.0). README updated.
+- Evidence: run 47680145376 all four jobs green; a throwaway branch with the delete rule loosened turned the rules job red (run 47680546890); browser tests 77/77 locally on the pinned Playwright.
+- Merge danger: two-way door; nothing users see.
+- Notes: retro: the first workflow run failed before starting because GitHub couldn't read the file (`${{ }}` inside one-line `{ }` maps). Fixed, and `npm run format:check` now reads the workflow files with Prettier, which rejects the old file at the same line (checked). Security advisories looked into: none reach the live site (survey spot 8).
+
 ### 2026-12-06: T1 finished: `src/app.js` reformatted; two flaky checks fixed
 - Done: Prettier added as a dev tool (`.prettierrc.json`, `npm run format`, `npm run format:check`); `src/app.js` reformatted from 1,045 dense lines to 4,153 readable ones. Everything merged into `main`.
 - Fixed two checks that failed by chance in the full run: (1) the browser test checked "printed once" the instant the label counter changed, but the page prints a moment later, so it now waits for both; (2) the frame-rate test reruns a device (up to 3 runs, frames combined) when a step misses, so a one-off stall on a busy machine averages out while jank in every run still fails.
