@@ -1,0 +1,45 @@
+# Glossary
+
+Use these exact words on screen, in code, comments, tests and docs. Where the code still uses an older name, it's listed as *code:* so it can be found; new code uses the glossary word.
+
+## Things in the warehouse
+- **Item**: one thing stored in the warehouse, with an item label. Database: `items/{id}`. Never call it a "box" (that's a type, or an old box).
+- **Type**: what kind of item: Pallet, Crate, Box, Un-palletized, Stock items. *Code:* `pallet`, `crate`, `box`, `unpal`, `stock`.
+- **Size**: Small, Medium, Large or Oversize, worked out from the item's length, width and height. All sizes are whole inches.
+- **Job**: the job number an item belongs to. Digits only, required.
+- **PO**: purchase order number. Optional.
+- **Old box**: a record from the previous map, in `boxes`. Read-only. Turned into items once by **Bring over**.
+
+## The building
+- **Floor plan**: the map of the building: racks, shelves, areas, docks. Database: `meta/layout`. *Code also:* layout.
+- **Rack**: a long shelving unit, R1 to R5, with levels.
+- **Level**: Top, Middle or Bottom. Each has a height limit ("fits items up to").
+- **Rack side**: one long side of a rack. *Code:* `face`, written like `R2w` (Rack 2, west side).
+- **Aisle**: the letter a rack side is called by when you face it: "Aisle B · Rack 2".
+- **Walkway**: the floor between two facing rack sides, named by both aisles: "Walkway A · B". *Code:* `walk`.
+- **Section**: the stretch between two rack posts. Numbered from the back wall (section 1) toward the docks.
+- **Spot**: where an item sits: rack, side, level and inches along the rack. *Code:* `rack`, `side`, `level`, `at`.
+- **Dock**: a loading door at the front.
+
+## Labels and scanning
+- **Label**: a printed sticker with a QR code.
+  - **Item label**: belongs to one item.
+  - **Blank item label**: an item label printed ahead of time, not yet linked to an item.
+  - **Rack label**: names one aisle, level and section.
+  - **Dock label**: names one dock.
+- **Code**: the text in an item label's QR code, like `I-7KQ2`. Made from a label number.
+- **Label number**: the number behind a code. Handed out by `meta/seq`; each phone holds 20 so it can label items offline.
+- **Link**: scanning a blank item label for the first time, which creates the item it belongs to.
+- **Move**: scan an item label, then a rack label (or dock label).
+
+## Item states
+- **Needs a spot**: has a label but isn't on a rack yet. *Database:* status `new`. *Code:* `NEWBIES`. ⚠ Four names today; to be settled (see survey).
+- **Stored**: on a rack. *Database:* status `stored`.
+- **Shipped**: has left the building. Deleted automatically 60 days after shipping.
+
+## Working together
+- **Pick list**: the shared list of items to pull. Database: `meta/picklist`.
+- **Count**: checking one rack side: items found against items expected. Database: `meta/counts`.
+- **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`.
+- **Overview** / **Aisle view**: the two main screens: the whole floor plan, and one rack side. *Code:* `ov`, `av`.
+- **Offline**: no connection. Changes wait on the phone and are sent when it's back ("Offline · 2 waiting").

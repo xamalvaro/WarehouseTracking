@@ -1,0 +1,29 @@
+# Coding standards
+
+Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross out what you disagree with, add what's missing. Rules nobody reads don't count.
+
+## Words and privacy
+1. Use `GLOSSARY.md` words everywhere: screen text, function names, database fields, tests, docs. New idea → new glossary line first.
+2. No customer names, addresses or photos anywhere: not on the map, not in test data, not in screenshots. Test people use `@example.com`.
+3. `src/firebase.js` (the project settings) is never committed. `src/firebase.example.js` is the template.
+
+## Data
+4. Only `src/sync.js` talks to the database. Screens never import Firebase.
+5. An item field exists in three places that change together: `FIELDS` in `src/model.js`, `validItem` in `firestore.rules`, and a test in `tests/emulator.test.js`.
+6. Lengths are whole inches. Times are milliseconds since 1970 (`Date.now()`).
+7. Saves send only the fields that changed, never a whole record (two people editing one item must both keep their change).
+8. Deleting is a one-way door. Loosening any delete rule needs an emulator test that proves a stranger and a signed-out visitor still can't.
+
+## Screens
+9. Plain, short, sentence-case text. Buttons say exactly what they do. No technical words on screen ("sync", "Firestore", "cache").
+10. Works on a phone held upright, a phone held sideways and a desktop. Tap targets at least 44 px.
+11. Animate only `transform` and `opacity`. Whole-screen changes (a view appearing) use opacity only. `npm run test:fps` must pass.
+
+## Tests
+12. Every new thing a person can do gets a browser check that does it through the screen (`tests/e2e.mjs`), not through internal functions.
+13. A bug fix starts with a test that fails because of the bug.
+14. A new check must be shown to fail once (break the code on purpose) before it's trusted.
+15. Before handing back: unit, rules and browser tests all pass, run after the last change.
+
+## Publishing
+16. Publish with `npm run build` then `npx firebase deploy`, from `main` only.
