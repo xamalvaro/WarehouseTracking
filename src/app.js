@@ -1,0 +1,1046 @@
+// The warehouse map. Started by main.js once someone on the allowed list is signed in.
+// Shared data (items, racks, pick list, counts) lives in Firestore through sync.js;
+// what's in your hand, Undo and an unfinished count stay on this device.
+import qrcode from "qrcode-generator";
+import {LAYOUT} from "./floorplan.js";
+import * as Sync from "./sync.js";
+import {codeFor,B32} from "./model.js";
+import {toCsv} from "./csv.js";
+/* ============ data ============ */
+const ME=()=>Sync.me();
+const $=(q,el=document)=>el.querySelector(q);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RM=matchMedia("(prefers-reduced-motion: reduce)"),PHONE=matchMedia("(max-width: 700px)");
+const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
+
+const ITEMS_L=LAYOUT.map(o=>({...o})),BY=Object.fromEntries(ITEMS_L.map(o=>[o.id,o]));
+
+const BEAM=6;
+const RACKS={};
+["R1","R2","R3","R4","R5"].forEach(id=>RACKS[id]={id,name:BY[id].name,len:id==="R1"?1440:1200,
+ levels:[{id:"bottom",name:"Bottom",clear:90},{id:"middle",name:"Middle",clear:60},{id:"top",name:"Top",clear:75}]});
+Sync.setBaseRacks(RACKS);
+const FACES={R1e:["R1","e","A","AB"],R2w:["R2","w","B","AB"],R2e:["R2","e","C","CD"],R3w:["R3","w","D","CD"],R3e:["R3","e","E","E"],R4w:["R4","w","F","F"],R4e:["R4","e","G","GH"],R5w:["R5","w","H","GH"]};
+Object.keys(FACES).forEach(k=>{const [rack,side,letter,walk]=FACES[k];FACES[k]={id:k,rack,side,letter,walk}});
+const WALKS=[{id:"AB",faces:["R1e","R2w"]},{id:"CD",faces:["R2e","R3w"]},{id:"E",faces:["R3e"]},{id:"F",faces:["R4w"]},{id:"GH",faces:["R4e","R5w"]}];
+WALKS.forEach(w=>{w.name=w.faces.map(f=>FACES[f].letter).join(" · ");
+ const r=w.faces.map(f=>BY[FACES[f].rack]),f0=FACES[w.faces[0]];
+ if(w.faces.length===2)w.x=(r[0].x+r[0].w+r[1].x)/2;
+ else w.x=f0.side==="e"?r[0].x+r[0].w+22:r[0].x-22;
+ w.y=r.reduce((a,b)=>a+b.y+b.h/2,0)/r.length;});
+const walkOf=f=>WALKS.find(w=>w.id===FACES[f].walk);
+const faceName=f=>`Aisle ${FACES[f].letter}`;
+
+const TYPES={pallet:{name:"Pallet",sized:1},crate:{name:"Crate",sized:1},box:{name:"Box"},unpal:{name:"Un-palletized"},stock:{name:"Stock items"}};
+const SIZEN={S:"Small",M:"Medium",L:"Large",XL:"Oversize"};
+function sizeOf(d){const a=Math.min(d.l,d.w),b=Math.max(d.l,d.w),h=d.h;
+ if(b>50||h>85)return"XL";if(b<=25&&h<=25)return"S";if(a>40||b>48||h>50)return"L";return"M"}
+const along=it=>Math.min(it.l,it.w);
+const levelOf=it=>RACKS[it.rack].levels.find(l=>l.id===it.level);
+function whereWords(it){const r=RACKS[it.rack],c=(it.at+along(it)/2)/r.len;return c<1/3?"near the back wall":c<2/3?"middle of the rack":"near the front"}
+function typeName(it){const t=TYPES[it.type];if(!t.sized)return t.name;const z=sizeOf(it);return z==="XL"?`Oversize ${t.name.toLowerCase()}`:`${t.name} · ${SIZEN[z]}`}
+function problems(it){const p=[],lv=levelOf(it),r=RACKS[it.rack];
+ if(!lv)p.push("Its level was removed");else if(it.h>lv.clear)p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
+ if(it.at+along(it)>r.len)p.push("Runs past the end of the rack");
+ return p}
+const needsAttn=it=>it.flag||problems(it).length>0;
+
+let ITEMS=[];
+const onFace=(f,lv)=>ITEMS.filter(i=>i.rack===FACES[f].rack&&i.side===FACES[f].side&&(!lv||i.level===lv));
+const fillOf=(f,lv)=>Math.min(1,onFace(f,lv).reduce((a,i)=>a+along(i),0)/RACKS[FACES[f].rack].len);
+const faceOfItem=it=>Object.values(FACES).find(f=>f.rack===it.rack&&f.side===it.side).id;
+function when(t){const d=new Date(t),now=new Date();if(now-d>6*864e5)return d.toLocaleDateString([], {month:"short",day:"numeric"});const day=d.toDateString()===now.toDateString()?"today":(new Date(now-864e5)).toDateString()===d.toDateString()?"yesterday":d.toLocaleDateString([], {weekday:"short"});
+ return `${day} ${d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}`}
+
+/* ============ drawing: items ============ */
+const C={card:"#a07b4c",cardD:"#5c4529",pine:"#c29a63",steel:"#8794b3",line:"#2f3a55",tote:"#5a4a8a",plate:"#e9edf5",ink:"#1a1206"};
+const R=(x,y,w,h,f,extra="")=>`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(0,w).toFixed(1)}" height="${Math.max(0,h).toFixed(1)}" fill="${f}"${extra}/>`;
+const LN=(x1,y1,x2,y2,c,w,extra="")=>`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="${w}"${extra}/>`;
+const ST=` stroke="${C.cardD}" stroke-width="1"`;
+function palletBase(x,y,w,bh){const t=bh*.28,bw=Math.max(2,w*.14);
+ return R(x,y,w,t,C.pine,ST)+`<path d="${[x,x+w/2-bw/2,x+w-bw].map(bx=>`M${bx.toFixed(1)} ${(y+t).toFixed(1)}h${bw.toFixed(1)}v${(bh-2*t).toFixed(1)}h-${bw.toFixed(1)}z`).join("")}" fill="${C.cardD}"/>`+R(x,y+bh-t,w,t,C.pine,ST)}
+function pallet(x,y,w,h,s,k){const bh=Math.min(h*.35,Math.max(4,5.5*s)),ly=y,lh=h-bh,lx=x+w*.02,lw=w*.96;let g=palletBase(x,y+lh,w,bh);
+ const cols=Math.max(1,Math.round(lw/(22*s))),rows=Math.max(1,Math.round(lh/(20*s))),cw=lw/cols,ch=lh/rows;
+ let seams="";for(let c=1;c<cols;c++)seams+=`M${(lx+c*cw).toFixed(1)} ${ly.toFixed(1)}v${lh.toFixed(1)}`;for(let r=1;r<rows;r++)seams+=`M${lx.toFixed(1)} ${(ly+r*ch).toFixed(1)}h${lw.toFixed(1)}`;
+ g+=R(lx,ly,lw,lh,C.card,ST)+(seams?`<path d="${seams}" stroke="${C.cardD}" stroke-width="1" fill="none"/>`:"");
+ if(k==="S")g+=R(lx+lw/2-lw*.08,ly,lw*.16,lh*.3,"#c9a36a");
+ if(k==="M"||k==="L")g+=R(lx,ly,lw,lh,"#ffffff",` fill-opacity=".1"`)+LN(lx+lw*.1,ly+lh*.9,lx+lw*.55,ly+lh*.1,"#ffffff",Math.max(1,2*s),` stroke-opacity=".22"`);
+ if(k==="L")[.25,.75].forEach(f=>g+=R(lx+lw*f-Math.max(1,1.2*s),ly,Math.max(2,2.4*s),lh,C.line));
+ return g}
+function overPallet(x,y,w,h,s){const k="L";const bh=Math.min(h*.3,Math.max(4,5.5*s)),bw=w*.7,lh=h-bh;let g=palletBase(x+(w-bw)/2,y+lh,bw,bh);
+ const wrap=` stroke="${C.line}" stroke-width="1"`;
+ if(k==="S")g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${lh.toFixed(1)}" rx="${(lh*.22).toFixed(1)}" fill="${C.steel}"${wrap}/>`;
+ else{g+=R(x,y+lh*.42,w,lh*.58,C.steel,wrap);const uw=k==="L"?w*.74:w*.66,ux=k==="L"?x+w*.06:x+(w-uw)/2;g+=R(ux,y,uw,lh*.42,C.steel,wrap);
+  if(k==="L")[.3,.7].forEach(f=>g+=R(x+w*f-Math.max(1,1.2*s),y,Math.max(2,2.4*s),lh,C.line));}
+ let wl="";for(let yy=y+10*s;yy<y+lh-3;yy+=10*s)wl+=`M${(x+2).toFixed(1)} ${yy.toFixed(1)}H${(x+w-2).toFixed(1)}`;if(wl)g+=`<path d="${wl}" stroke="#ffffff" stroke-opacity=".25" stroke-width="1"/>`;
+ const ay=y+lh-Math.max(4,4*s),a=Math.max(3,3*s);
+ g+=`<path d="M${(x+(w-bw)/2-2).toFixed(1)} ${ay.toFixed(1)}l-${a} ${a/2}l${a} ${a/2}zM${(x+(w+bw)/2+2).toFixed(1)} ${ay.toFixed(1)}l${a} ${a/2}l-${a} ${a/2}z" fill="${C.plate}" fill-opacity=".8"/>`;
+ return g}
+function crate(x,y,w,h,s,k){const sk=Math.max(3,4*s),bh=h-sk,b=Math.max(2,3*s);let g=R(x+w*.08,y+bh,w*.18,sk,C.cardD)+R(x+w*.74,y+bh,w*.18,sk,C.cardD);
+ g+=R(x,y,w,bh,C.pine);let sl="";for(let yy=y+7*s;yy<y+bh-2;yy+=7*s)sl+=`M${x.toFixed(1)} ${yy.toFixed(1)}H${(x+w).toFixed(1)}`;if(sl)g+=`<path d="${sl}" stroke="${C.cardD}" stroke-opacity=".45" stroke-width="1"/>`;
+ if(k==="XL"){const m=x+w/2;g+=R(m-b/2,y,b,bh,C.cardD);[[x,m],[m,x+w]].forEach(([a,c])=>g+=LN(a+b,y+bh-b,c-b,y+b,C.cardD,b*.9)+LN(a+b,y+b,c-b,y+bh-b,C.cardD,b*.9));
+  if(w>40)g+=`<text x="${(x+w/2).toFixed(1)}" y="${(y+bh-b-4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${Math.min(10,w/9).toFixed(1)}" fill="${C.cardD}" letter-spacing="1" paint-order="stroke" stroke="${C.pine}" stroke-width="4" stroke-linejoin="round">OVERSIZE</text>`}
+ else{if(k!=="S")g+=LN(x+b,y+bh-b,x+w-b,y+b,C.cardD,b*.9);
+ if(k==="L")g+=LN(x+b,y+b,x+w-b,y+bh-b,C.cardD,b*.9);}
+ g+=`<rect x="${(x+b/2).toFixed(1)}" y="${(y+b/2).toFixed(1)}" width="${(w-b).toFixed(1)}" height="${(bh-b).toFixed(1)}" fill="none" stroke="${C.cardD}" stroke-width="${b.toFixed(1)}"/>`;
+ return g}
+function box(x,y,w,h,s){return R(x,y,w,h,C.card,ST)+R(x+w/2-w*.09,y,w*.18,h*.35,"#c9a36a")+LN(x,y+Math.max(2,h*.08),x+w,y+Math.max(2,h*.08),C.cardD,1,` stroke-opacity=".6"`)}
+function unpal(x,y,w,h,s){let g=R(x,y+h*.5,w*.58,h*.5,C.card,ST)+R(x+w*.5,y+h*.38,w*.5,h*.62,C.pine,ST);
+ g+=`<rect x="${(x+w*.14).toFixed(1)}" y="${y.toFixed(1)}" width="${(w*.56).toFixed(1)}" height="${(h*.52).toFixed(1)}" rx="${(Math.min(w,h)*.18).toFixed(1)}" fill="${C.steel}" stroke="${C.line}" stroke-width="1"/>`;
+ return g}
+function stock(x,y,w,h,s){const cols=Math.max(1,Math.round(w/(16*s))),rows=Math.max(1,Math.round(h/(12*s))),cw=w/cols,ch=h/rows;let g="";
+ const box=(bx,by,bw,bh)=>`M${bx.toFixed(1)} ${by.toFixed(1)}h${bw.toFixed(1)}v${bh.toFixed(1)}h-${bw.toFixed(1)}z`;let body="",lip="",slot="";
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const tx=x+c*cw+.5,ty=y+r*ch+.5;body+=box(tx,ty,cw-1,ch-1);lip+=box(tx,ty,cw-1,Math.max(1.5,ch*.18));if(cw>10&&ch>8)slot+=box(tx+cw*.3,ty+ch*.45,cw*.4,Math.max(2,ch*.2))}
+ return `<path d="${body}" fill="${C.tote}"/><path d="${lip}" fill="#8b7cc0"/>`+(slot?`<path d="${slot}" fill="${C.plate}" fill-opacity=".85"/>`:"")}
+const DRAW={pallet:(x,y,w,h,s,k)=>k==="XL"?overPallet(x,y,w,h,s):pallet(x,y,w,h,s,k),crate,box,unpal,stock};
+const markBox=(k,x,y,w,h)=>{const p=k==="found"?5:4;return `<rect class="${k}box" x="${(x-p).toFixed(1)}" y="${(y-p).toFixed(1)}" width="${(w+2*p).toFixed(1)}" height="${(h+2*p).toFixed(1)}" rx="${p-1}"/>`};
+// Put one outline (sel, found or focus) on one item in the rack view, taking it off any other.
+function mark(k,id){document.querySelectorAll(`#scroller .${k}box`).forEach(e=>e.parentNode.removeChild(e));document.querySelectorAll(`#scroller .it.${k}`).forEach(e=>e.classList.toggle(k,false));
+ const g=id&&document.querySelector(`#scroller .it[data-id="${id}"]`);if(!g)return;const [x,y,w,h]=g.dataset.b.split(",").map(Number);g.classList.add(k);g.insertAdjacentHTML("beforeend",markBox(k,x,y,w,h))}
+// One item seen from the walkway. x = left edge, yb = the level floor, s = pixels per inch.
+function drawItem(it,x,yb,s,o={}){
+ const w=Math.max(4,along(it)*s),h=Math.max(4,it.h*s),y=yb-h,sz=sizeOf(it),k=sz,probs=o.probs||[];
+ let g=DRAW[it.type](x,y,w,h,s,k);
+ if(o.limitY!=null&&y<o.limitY)g+=R(x,y,w,o.limitY-y,"url(#hatch)");
+ if(o.label!==false&&w>=30&&h>=36){const pw=Math.min(w-6,40),cy=Math.max(y+24,y+Math.min(h*.45,h-12));g+=`<rect x="${(x+w/2-pw/2).toFixed(1)}" y="${(cy-7).toFixed(1)}" width="${pw.toFixed(1)}" height="14" rx="3" fill="${C.plate}"/><text x="${(x+w/2).toFixed(1)}" y="${(cy+4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${pw<32?9:11}" fill="${C.ink}">${esc(it.job.replace("Job ",""))}</text>`}
+ if(TYPES[it.type].sized&&w>=16&&h>=16){const t=sz==="XL"?"OS":sz,cw=t.length>1?19:12;g+=`<rect x="${(x+2).toFixed(1)}" y="${(y+2).toFixed(1)}" width="${cw}" height="12" rx="2" fill="${C.line}"/><text x="${(x+2+cw/2).toFixed(1)}" y="${(y+11.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="9.5" fill="#e9edf5">${t}</text>`}
+ if(probs.length)g+=`<rect x="${(x-2).toFixed(1)}" y="${(y-2).toFixed(1)}" width="${(w+4).toFixed(1)}" height="${(h+4).toFixed(1)}" fill="none" stroke="#d0573f" stroke-width="2.5" stroke-dasharray="6 3"/><circle cx="${(x+w-6).toFixed(1)}" cy="${(y+h-8).toFixed(1)}" r="7" fill="#d0573f"/><text x="${(x+w-6).toFixed(1)}" y="${(y+h-4.5).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="11" fill="#fff">!</text>`;
+ if(it.flag){const px=x+w-3,py=y;g+=LN(px,py,px,py-16,"#e9edf5",1.5,` class="flagpole"`)+`<path d="M${px.toFixed(1)} ${(py-16).toFixed(1)}l-12 4l12 4z" fill="#d0573f"/>`}
+ const cls=o.cls||"";["found","sel"].forEach(k=>{if(o.boxes===k||cls.includes(k))g+=markBox(k,x,y,w,h)});
+ if(o.bare)return g;
+ const lab=`${it.job}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag?", needs attention":""}${probs.length?", problem: "+probs.join("; "):""}`;
+ return `<g class="it${cls?" "+cls:""}" data-id="${it.id}" data-b="${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${h.toFixed(1)}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`}
+const DEFS=`<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
+
+$("#defs").innerHTML=DEFS;
+/* ============ drawing: floor plan ============ */
+const T=(x,y,t,cls,extra="")=>`<text x="${x}" y="${y}" text-anchor="middle" class="${cls}"${extra}>${esc(t)}</text>`;
+// Floor plan, seen from above: painted concrete, leased space hatched, racks showing what sits on them.
+const svgCls=()=>{const c=[filtering()?"filtering":"",spaceOn()?"spacing":""].filter(Boolean).join(" ");return c?` class="${c}"`:""};
+function planSvg(){const K=k=>ITEMS_L.filter(o=>o.kind===k),W=K("building")[0];
+ let s=`<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan. Racks 1 to 5 with aisles A to H."${svgCls()}>`;
+ s+=`<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
+ s+=T(W.x+W.w/2,W.y-7,"Back wall","p-tag");
+ // Work lamps over each walkway (night only).
+ WALKS.forEach(w=>{const r=w.faces.map(f=>BY[FACES[f].rack]),y0=Math.min(...r.map(q=>q.y)),y1=Math.max(...r.map(q=>q.y+q.h));
+  s+=`<ellipse class="e-glow" cx="${w.x}" cy="${(y0+y1)/2}" rx="70" ry="${(y1-y0)*.6}" fill="url(#lamp)"/>`});
+ K("area").forEach(a=>{if(a.fill)s+=`<rect class="p-lease" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect class="p-hatch" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect x="${a.x}" y="${a.y}" width="${a.w}" height="4" fill="${a.color}"/>`;
+  else s+=`<rect class="p-zone" x="${a.x+4}" y="${a.y+4}" width="${a.w-8}" height="${a.h-8}" rx="3"/>`});
+ K("area").forEach(a=>{const x=a.x+a.lx*a.w,y=a.y+(a.fill?a.ly:Math.min(.72,a.ly))*a.h,fs=a.fill?Math.min(18,a.w/6):16;
+  if(a.fill){s+=T(x,y,a.name,"p-txt",` font-size="${fs}"`)+T(x,y+13,"Leased","p-tag")}
+  else s+=T(x,y,a.name,"p-mist",` font-size="${fs}"`)});
+ K("dock").forEach(d=>{s+=`<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`;
+  if(d.w>d.h)s+=`<line class="p-stall" x1="${d.x}" y1="${d.y+d.h}" x2="${d.x}" y2="${d.y+d.h+64}"/><line class="p-stall" x1="${d.x+d.w}" y1="${d.y+d.h}" x2="${d.x+d.w}" y2="${d.y+d.h+64}"/>`});
+ K("label").forEach(l=>{const v=l.h>l.w,cx=l.x+l.w/2,cy=l.y+l.h/2;s+=T(cx,cy+4,l.name,"p-tag",v?` transform="rotate(90 ${cx} ${cy})"`:"")});
+ K("shelf").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2,n=Math.max(2,Math.round((v?p.h:p.w)/14));
+  s+=`<rect class="p-shelf" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="1.5"/>`;
+  for(let i=1;i<n;i++)s+=v?`<line class="p-bin" x1="${p.x}" x2="${p.x+p.w}" y1="${p.y+i*p.h/n}" y2="${p.y+i*p.h/n}"/>`:`<line class="p-bin" y1="${p.y}" y2="${p.y+p.h}" x1="${p.x+i*p.w/n}" x2="${p.x+i*p.w/n}"/>`;
+  s+=T(cx,v?cy:p.y-5,p.name,"p-mist",` font-size="10.5"${v?` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w/2-6})"`:""}`)});
+ K("stage").forEach(p=>{const v=p.h>p.w,cx=p.x+p.w/2,cy=p.y+p.h/2;s+=`<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`+T(cx,cy+4,p.name,"p-stagetxt",v?` transform="rotate(-90 ${cx} ${cy})"`:"")});
+ // Walkways: painted edge lines, the highlight used when you point at a rack, and the aisle letters at the entrance.
+ WALKS.forEach(w=>{const r=w.faces.map(f=>BY[FACES[f].rack]),y0=Math.min(...r.map(q=>q.y)),y1=Math.max(...r.map(q=>q.y+q.h)),
+   hw=w.faces.length===2?(r[1].x-(r[0].x+r[0].w))/2-6:16;
+  s+=`<line class="p-paint" x1="${w.x-hw}" x2="${w.x-hw}" y1="${y0+4}" y2="${y1}"/><line class="p-paint" x1="${w.x+hw}" x2="${w.x+hw}" y1="${y0+4}" y2="${y1}"/>`;
+  s+=`<rect class="lane" data-walk="${w.id}" x="${w.x-hw}" y="${y0}" width="${2*hw}" height="${y1-y0}" rx="4"/>`;
+  const tw=w.name.length>1?40:22;s+=`<rect class="p-decal" x="${w.x-tw/2}" y="${y1+6}" width="${tw}" height="18" rx="9"/>`+T(w.x,y1+19,w.name,"p-letter")});
+ let plates="";
+ Object.keys(RACKS).forEach(id=>{const r=BY[id],R0=RACKS[id],n=ITEMS.filter(i=>i.rack===id).length,cx=r.x+r.w/2,cy=r.y+r.h/2;
+  s+=`<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
+  // What is on each side, seen from above (all levels together: darker means more levels in use).
+  ["w","e"].forEach(sd=>{const x0=sd==="w"?r.x+3:cx+1.5,ww=r.w/2-4.5;
+   if(!FACES[id+sd]){s+=`<rect class="p-hatch" x="${x0-1}" y="${r.y+2}" width="${ww+2}" height="${r.h-4}"><title>No aisle on this side</title></rect>`;return}
+   ITEMS.filter(i=>i.rack===id&&i.side===sd).forEach(i=>{const y=r.y+i.at/R0.len*r.h,h=Math.max(1,along(i)/R0.len*r.h-.6);if(i.at+along(i)<=R0.len)s+=`<rect class="p-load${filtering()&&matchF(i)?" match":""}" x="${x0}" y="${y.toFixed(1)}" width="${ww}" height="${h.toFixed(1)}"/>`});
+   // Empty space: each level's free runs drawn see-through, so darker means free on more levels.
+   if(spaceOn())R0.levels.forEach(l=>gapsOn(id+sd,l.id).forEach(([a,b])=>{s+=`<rect class="p-gap" x="${x0}" y="${(r.y+a/R0.len*r.h).toFixed(1)}" width="${ww}" height="${((b-a)/R0.len*r.h).toFixed(1)}"/>`}))});
+  for(let d=96;d<R0.len;d+=96){const y=r.y+d/R0.len*r.h;s+=`<line class="p-upr" x1="${r.x}" x2="${r.x+r.w}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`}
+  s+=`<line class="p-spine" x1="${cx}" x2="${cx}" y1="${r.y}" y2="${r.y+r.h}"/>`;
+  ITEMS.filter(i=>i.rack===id&&needsAttn(i)).forEach(i=>{s+=`<circle class="p-attn" cx="${i.side==="w"?r.x-5:r.x+r.w+5}" cy="${(r.y+(i.at+along(i)/2)/R0.len*r.h).toFixed(1)}" r="4.5"><title>${esc(i.job)} needs attention</title></circle>`});
+  plates+=`<rect class="p-plate" x="${r.x+6}" y="${cy-14}" width="${r.w-12}" height="28" rx="4"/>`+T(cx,cy+6,id.slice(1),"p-rackname");
+  plates+=`<rect class="p-plate" x="${r.x+7}" y="${r.y+6}" width="${r.w-14}" height="16" rx="8"><title>${plural(n,"item","items")} on ${esc(R0.name)}</title></rect>`+T(cx,r.y+17.5,n,"p-count");});
+ Object.values(FACES).forEach(f=>{const r=BY[f.rack],x=f.side==="w"?r.x:r.x+r.w/2;
+  const hw=150,hx=Math.min(Math.max(x+r.w/4-hw/2,W.x+4),W.x+W.w-hw-4);
+  s+=`<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w/2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y+r.h+30}" width="${hw}" height="24" rx="5"/><text x="${hx+hw/2}" y="${r.y+r.h+46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`});
+ s+=`<g pointer-events="none">${plates}</g>`;
+ s+=`<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x+6}" y="${W.y+6}" width="${W.w-12}" height="${W.h-12}"/>`;
+ return s+`</svg>`}
+function gaugeSvg(f){const lv=RACKS[FACES[f].rack].levels,n=lv.length,bh=Math.min(9,(34-(n-1)*3)/n);let s=`<svg class="gauge" viewBox="0 0 96 36" aria-hidden="true">`;
+ lv.slice().reverse().forEach((l,i)=>{const p=fillOf(f,l.id),y=i*(bh+3)+(36-(n*bh+(n-1)*3))/2;s+=`<rect x="0" y="${y}" width="96" height="${bh}" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="${y}" width="${(96*p).toFixed(1)}" height="${bh}" rx="2" fill="${p>.85?"var(--amber)":"var(--steel)"}"/>`});
+ return s+`</svg>`}
+
+/* ============ overview ============ */
+function renderOverview(){st.dirty=false;
+ $("#planwrap").innerHTML=planSvg();
+ const all=ITEMS.length,cap=Object.values(FACES).reduce((a,f)=>a+RACKS[f.rack].len*RACKS[f.rack].levels.length,0),used=ITEMS.reduce((a,i)=>a+along(i),0),bad=ITEMS.filter(needsAttn);
+ $("#tiles").innerHTML=`<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round(used/cap*100)}%</b><span>rack space used</span></div><div class="tile${bad.length?" warn":""}"><b>${bad.length}</b><span>need attention</span></div>`;
+ $("#fill").innerHTML=Object.values(FACES).map(f=>{const all=onFace(f.id),p=all.reduce((a,i)=>a+along(i),0)/(RACKS[f.rack].len*RACKS[f.rack].levels.length);
+  return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p*100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length,"item","items")}${filtering()?` · <span class="mt">${all.filter(matchF).length} match</span>`:""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p*100)}%</span></button>`}).join("");
+ $("#recent").innerHTML=ITEMS.slice().sort((a,b)=>b.t-a.t).slice(0,6).map(i=>itemLi(i,false)).join("");
+ renderTrends();
+ $("#attn").innerHTML=bad.length?bad.slice(0,8).map(i=>itemLi(i,true)).join(""):`<li class="legend">Nothing needs attention.</li>`;
+}
+function itemLi(i,why){const lv=levelOf(i),p=problems(i);
+ return `<li><button type="button" data-item="${i.id}"><b>${why?`<span class="flagdot" aria-hidden="true"></span>`:""}${esc(i.job)}</b> · ${esc(typeName(i))}<small>${why?esc(p[0]||i.note||"Flagged"):`${faceName(faceOfItem(i))}, ${lv?lv.name:"?"} level, ${whereWords(i)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`}
+
+/* ============ aisle view ============ */
+// Search filters. Several can be on at once; an item must pass all of them.
+// Filters in the same group widen the list (Bottom or Top); filters in different groups narrow it (Oversize and Bottom).
+const lvIdx=i=>RACKS[i.rack].levels.findIndex(l=>l.id===i.level),DAY=864e5,today0=()=>new Date().setHours(0,0,0,0);
+const FILTERS={attn:{name:"Needs attention",g:"Status",test:needsAttn},stock:{name:"Stock items",g:"Items",test:i=>i.type==="stock"},xl:{name:"Oversize",g:"Items",test:i=>!!TYPES[i.type].sized&&sizeOf(i)==="XL"},
+ today:{name:"Moved today",g:"Moved",test:i=>i.t>=today0()},old:{name:"Sitting over 30 days",g:"Moved",test:i=>Date.now()-i.t>30*DAY},
+ lb:{name:"Bottom level",g:"Level",test:i=>lvIdx(i)===0},lm:{name:"Middle level",g:"Level",test:i=>{const k=lvIdx(i);return k>0&&k<RACKS[i.rack].levels.length-1}},lt:{name:"Top level",g:"Level",test:i=>lvIdx(i)===RACKS[i.rack].levels.length-1},
+ space:{name:"Empty space",g:"Space",space:true}};
+const FGROUPS=["Status","Items","Moved","Level","Space"];
+const itemF=()=>[...st.filters].filter(k=>!FILTERS[k].space);
+const filtering=()=>itemF().length>0,spaceOn=()=>st.filters.has("space");
+const matchF=i=>{const by={};itemF().forEach(k=>(by[FILTERS[k].g]=by[FILTERS[k].g]||[]).push(k));return Object.values(by).every(ks=>ks.some(k=>FILTERS[k].test(i)))};
+function filterWords(){const f=itemF();if(!f.length)return spaceOn()?"Empty space":"";if(f.length===2&&f.includes("attn")&&f.includes("stock"))return"Stock items that need attention";return f.map(k=>FILTERS[k].name).join(" · ")}
+// Free runs along one level of one rack side, wide enough for a small pallet (24 in), keeping 2 in from the neighbours.
+const GAPMIN=24;
+function gapsOn(f,lvId){const r=RACKS[FACES[f].rack],its=onFace(f,lvId).sort((a,b)=>a.at-b.at),out=[];let x=0,first=true;
+ for(const i of its){const a=first?0:x+2,b=i.at-2;if(b-a>=GAPMIN)out.push([a,b]);x=Math.max(x,i.at+along(i));first=false}
+ const a=first?0:x+2;if(r.len-a>=GAPMIN)out.push([a,r.len]);return out}
+function gaps(){const out=[];Object.values(FACES).forEach(F=>RACKS[F.rack].levels.forEach((lv,li)=>gapsOn(F.id,lv.id).forEach(([a,b])=>out.push({f:F.id,lv,li,a,b,w:b-a}))));return out}
+const st={filters:new Set(),dirty:true,view:"ov",face:null,sel:null,found:null,mode:"info",place:null,busy:false,draft:null};
+const SHORT=matchMedia("(max-height: 500px)");
+const scale=()=>SHORT.matches?.95:PHONE.matches?1.15:1.6;
+function geo(rack){const s=scale(),lv=rack.levels,base=[],lim=[];
+ const topItem=Math.max(0,...ITEMS.filter(i=>i.rack===rack.id&&i.level===lv[lv.length-1].id).map(i=>i.h-lv[lv.length-1].clear));
+ const top=34+topItem*s,floorY=top+(lv.reduce((a,l)=>a+l.clear,0)+BEAM*(lv.length-1))*s;
+ lv.forEach((l,i)=>{base[i]=i?lim[i-1]-BEAM*s:floorY;lim[i]=base[i]-l.clear*s});
+ return{s,base,lim,floorY,H:floorY+40,padL:28,W:56+rack.len*s}}
+function xOf(f,it,g){const r=RACKS[FACES[f].rack],d=FACES[f].side==="w"?it.at:r.len-it.at-along(it);return g.padL+d*g.s}
+// ---- drawing only what's near the screen ----
+// A rack side can hold a few hundred items. Only the part within about one screen of what you see is drawn;
+// more is drawn as you scroll (ensureWin). Lamps are big blurred shapes, so they follow the same rule.
+const WIN={f:null,x0:0,x1:0};
+let WANT=null,PREP=null,DV=0,LASTCW=0;
+const scW=()=>{const w=$("#scroller").clientWidth;if(w)LASTCW=w;return w||LASTCW||Math.max(240,innerWidth-(PHONE.matches?90:420))};
+function winAround(left){const cw=scW(),m=Math.max(360,cw*.75);return{x0:left-m,x1:left+cw+m}}
+function lampSvg(r,g,win){let s="";for(let d=120;d<r.len;d+=240){const x=g.padL+d*g.s,rx=150*g.s;if(x+rx<win.x0||x-rx>win.x1)continue;
+ s+=`<ellipse class="e-glow" cx="${x}" cy="8" rx="${rx}" ry="${g.floorY*.95}" fill="url(#lamp)"/><rect class="e-fix" x="${x-16}" y="2" width="32" height="5" rx="2"/>`}return s}
+function itemOne(f,it,i,l,g){const p=problems(it),cls=[it.id===st.sel?"sel":"",it.id===st.found?"found":"",filtering()&&matchF(it)?"match":""].filter(Boolean).join(" ");
+ return drawItem(it,xOf(f,it,g),g.base[i],g.s,{probs:p,limitY:it.h>l.clear?g.lim[i]:null,cls})}
+const inWin=(win,x,w)=>x+w>=win.x0&&x<=win.x1;
+function gapSvg(f,g,win){const F=FACES[f],r=RACKS[F.rack];let s="";
+ if(spaceOn())r.levels.forEach((l,i)=>gapsOn(f,l.id).forEach(([a,b])=>{const d=F.side==="w"?a:r.len-b,x=g.padL+d*g.s,w=(b-a)*g.s,y=g.lim[i]+4,h=g.base[i]-g.lim[i]-4;if(!inWin(win,x,w))return;
+  s+=`<g class="gap" pointer-events="none"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4"/>${w>70?`<text x="${(x+w/2).toFixed(1)}" y="${(g.base[i]-10).toFixed(1)}" text-anchor="middle">${b-a} in free</text>`:""}</g>`}));
+ return s}
+function itemSvg(f,g,win){const r=RACKS[FACES[f].rack];let s="";
+ r.levels.forEach((l,i)=>{s+=`<g class="lvl" data-level="${l.id}">`+onFace(f,l.id).filter(it=>it.id===st.sel||inWin(win,xOf(f,it,g),along(it)*g.s)).map(it=>itemOne(f,it,i,l,g)).join("")+`</g>`});
+ return s+`<g class="gaps">${gapSvg(f,g,win)}</g>`}
+// Draws more of the rack as you scroll near the edge of what's drawn: only the new strip is added,
+// and items far behind are removed, so each step is small.
+function ensureWin(){if(st.view!=="av"||!st.face||(drag&&drag.on))return;const sc=$("#scroller"),l=sc.scrollLeft,cw=sc.clientWidth,pad=cw*.5;
+ if(WIN.f===st.face&&l-pad>=WIN.x0&&l+cw+pad<=WIN.x1)return;
+ const A=$("#winA"),B=$("#winB");if(!A||!B)return;const f=st.face,win=winAround(l),r=RACKS[FACES[f].rack],g=geo(r);
+ r.levels.forEach((lv,i)=>{const grp=B.querySelector(`.lvl[data-level="${lv.id}"]`);if(!grp)return;const have=new Set();
+  for(const el of [...grp.children]){const b=(el.dataset.b||"").split(",").map(Number);if(el.dataset.id!==st.sel&&!inWin(win,b[0],b[2]))el.remove();else have.add(el.dataset.id)}
+  const add=onFace(f,lv.id).filter(it=>!have.has(it.id)&&inWin(win,xOf(f,it,g),along(it)*g.s)).map(it=>itemOne(f,it,i,lv,g)).join("");
+  if(add)grp.insertAdjacentHTML("beforeend",add)});
+ const gp=B.querySelector(".gaps");if(gp&&spaceOn())gp.innerHTML=gapSvg(f,g,win);
+ A.innerHTML=lampSvg(r,g,win);Object.assign(WIN,{f},win)}
+// Where the view starts when you walk in: at the front (dock end), or centred on a found item.
+function itemLeft(f,id){const it=findAny(id);if(!it||!it.rack||it.rack!==FACES[f].rack)return null;const g=geo(RACKS[FACES[f].rack]);return xOf(f,it,g)+along(it)*g.s/2-scW()/2}
+function aimAt(f,found){const g=geo(RACKS[FACES[f].rack]),cw=scW(),max=Math.max(0,g.W-cw),l=found?itemLeft(f,found):null;return Math.max(0,Math.min(max,l!=null?l:FACES[f].side==="w"?max:0))}
+// Pre-draw on press: the rack is drawn while your finger or mouse button is still down, so the walk-in starts at once.
+const verKey=()=>[DV,st.sel,st.found,st.mode,[...st.filters].join(","),scale(),svgCls()].join("|");
+function prep(f){if(!FACES[f]||st.view!=="ov"||st.busy)return;const left=aimAt(f,null),win=winAround(left);
+ $("#scroller").innerHTML=elevSvg(f,win);PREP={f,ver:verKey(),win}}
+let prepT=0,prepAt=null;
+document.addEventListener("pointerdown",e=>{const t=e.target.closest&&e.target.closest("[data-face]");if(!t||st.view!=="ov"||st.busy||e.button>0)return;
+ prepAt={x:e.clientX,y:e.clientY};clearTimeout(prepT);prepT=setTimeout(()=>{if(prepAt)prep(t.dataset.face)},e.pointerType==="mouse"?0:40)},{capture:true,passive:true});
+document.addEventListener("pointermove",e=>{if(prepAt&&Math.hypot(e.clientX-prepAt.x,e.clientY-prepAt.y)>8){prepAt=null;clearTimeout(prepT)}},{passive:true});
+document.addEventListener("pointercancel",()=>{prepAt=null;clearTimeout(prepT)},{passive:true});
+function elevSvg(f,win){const F=FACES[f],r=RACKS[F.rack],g=geo(r),flip=F.side==="e";
+ let s=`<svg width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="${esc(faceName(f))} side of ${esc(r.name)}"${svgCls()}>`;
+ s+=`<rect class="e-bg" width="${g.W}" height="${g.H}"/>`;
+ s+=`<g id="winA">${lampSvg(r,g,win)}</g>`;
+ s+=`<rect class="e-floor" x="0" y="${g.floorY}" width="${g.W}" height="${g.H-g.floorY}"/>`;
+ const topY=g.lim[g.lim.length-1]-BEAM*g.s;
+ for(let d=0;d<=r.len;d+=96){const x=g.padL+Math.min(d,r.len)*g.s;s+=R(x-1.5*g.s,topY,3*g.s,g.floorY-topY,"",` class="e-post"`)}
+ s+=R(g.padL+r.len*g.s-1.5*g.s,topY,3*g.s,g.floorY-topY,"",` class="e-post"`);
+ r.levels.forEach((l,i)=>{if(i)s+=R(g.padL-2*g.s,g.base[i],r.len*g.s+4*g.s,BEAM*g.s,"",` class="e-beam"`)});
+ s+=`<line class="e-limit" x1="${g.padL}" x2="${g.padL+r.len*g.s}" y1="${g.lim[g.lim.length-1]}" y2="${g.lim[g.lim.length-1]}"/>`;
+ const wallX=flip?g.padL+r.len*g.s+8:0;s+=R(wallX,0,g.padL-8,g.floorY,"",` class="e-wallbar"`);
+ s+=`<text class="e-end" x="${flip?g.W-34:34}" y="${g.floorY+24}" text-anchor="${flip?"end":"start"}">Back wall</text><text class="e-end" x="${flip?34:g.W-34}" y="${g.floorY+24}" text-anchor="${flip?"start":"end"}">Front · docks</text>`;
+ s+=`<g id="winB">${itemSvg(f,g,win)}</g>`;
+ s+=`<g id="ghost" pointer-events="none"></g>`;
+ return s+`</svg>`}
+function lvlColSvg(f){const r=RACKS[FACES[f].rack],g=geo(r),w=PHONE.matches?58:78;let s=`<svg width="${w}" height="${g.H}" viewBox="0 0 ${w} ${g.H}">`;
+ r.levels.forEach((l,i)=>{const cy=(g.base[i]+g.lim[i])/2;s+=`<text class="e-lvl" x="${w/2}" y="${cy-6}" text-anchor="middle" font-size="${PHONE.matches?12:14}">${esc(l.name)}</text><text class="e-lvlsub" x="${w/2}" y="${cy+9}" text-anchor="middle">≤ ${l.clear} in</text><text class="e-lvlsub" x="${w/2}" y="${cy+23}" text-anchor="middle">${Math.round(fillOf(f,l.id)*100)}% full</text>`;
+  if(i)s+=`<rect x="0" y="${g.base[i]}" width="${w}" height="${BEAM*g.s}" fill="var(--line)"/>`});
+ return s+`<rect x="0" y="${g.floorY}" width="${w}" height="${g.H-g.floorY}" fill="var(--floor)"/></svg>`}
+function renderMini(f){const F=FACES[f],r=RACKS[F.rack],n=r.levels.length,rh=24/n;let s="";
+ r.levels.forEach((l,i)=>onFace(f,l.id).forEach(it=>{const d=F.side==="w"?it.at:r.len-it.at-along(it);s+=`<rect class="${needsAttn(it)?"m-bad":"m-it"}${filtering()&&matchF(it)?" match":""}" x="${(d/r.len*1000).toFixed(1)}" y="${(3+(n-1-i)*rh).toFixed(1)}" width="${Math.max(2,along(it)/r.len*1000-2).toFixed(1)}" height="${(rh-2).toFixed(1)}"/>`}));
+ const m=$("#miniSvg");m.setAttribute("viewBox","0 0 1000 30");m.innerHTML=s;$("#mini").classList.toggle("filtering",filtering());
+ $("#endL").textContent=F.side==="w"?"Back wall":"Front";$("#endR").textContent=F.side==="w"?"Front":"Back wall";syncWin()}
+function syncWin(){const sc=$("#scroller"),w=$("#win");if(!sc.scrollWidth)return;w.style.left=(sc.scrollLeft/sc.scrollWidth*100)+"%";w.style.width=Math.min(100,sc.clientWidth/sc.scrollWidth*100)+"%"}
+function renderAisle(){const f=st.face,F=FACES[f],r=RACKS[F.rack],w=walkOf(f),other=w.faces.find(x=>x!==f);
+ $("#avTitle").textContent=`${faceName(f)} · ${r.name}`;
+ $("#avSub").textContent=`Walkway ${w.name}. The back wall is on your ${F.side==="w"?"left":"right"}.`;
+ const t=$("#turn");t.hidden=!other;if(other){t.textContent=`Turn around ↻ ${faceName(other)}`;t.setAttribute("aria-label",`Turn around to ${faceName(other)}, ${RACKS[FACES[other].rack].name}`)}
+ $("#walks").innerHTML=WALKS.map(x=>`<button type="button" role="tab" data-walk="${x.id}" aria-selected="${x.id===w.id}">${x.name}</button>`).join("");
+ $("#scroller").classList.toggle("placing",!!st.place);drawElev();renderSide()}
+function drawElev(){const sc=$("#scroller"),f=st.face,keep=WANT!=null?WANT:sc.scrollLeft,cw=scW();WANT=null;
+ if(PREP&&PREP.f===f&&PREP.ver===verKey()&&PREP.win.x0<=keep&&keep+cw<=PREP.win.x1&&sc.querySelector("#winB"))Object.assign(WIN,{f},PREP.win);
+ else{const win=winAround(keep);sc.innerHTML=elevSvg(f,win);Object.assign(WIN,{f},win)}PREP=null;$("#lvlcol").outerHTML=lvlColSvg(st.face).replace("<svg",`<svg class="lvlcol" id="lvlcol" aria-hidden="true"`);sc.scrollLeft=keep;renderMini(st.face)}
+function scrollToFront(){const sc=$("#scroller");sc.scrollLeft=FACES[st.face].side==="w"?sc.scrollWidth:0;syncWin()}
+function scrollToItem(id,smooth){const sc=$("#scroller"),l=itemLeft(st.face,id);if(l==null)return;sc.scrollTo({left:l,behavior:smooth&&!RM.matches?"smooth":"auto"});syncWin()}
+
+function renderSide(){const el=$("#side"),f=st.face,r=RACKS[FACES[f].rack];
+ if(st.mode==="item"&&st.sel){const it=ITEMS.find(i=>i.id===st.sel),lv=levelOf(it),p=problems(it);
+  el.innerHTML=`<h3>${esc(it.job)}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x=>`<div class="warnbox">${esc(x)}</div>`).join("")}
+  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv?esc(lv.name):"?"} level, ${whereWords(it)}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>PO</dt><dd>${esc(it.po)}</dd><dt>Notes</dt><dd>${esc(it.note||"None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
+  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id)?"Remove from pick list":"Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag?"Clear attention flag":"Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;return}
+ if(st.mode==="place"&&st.moving){const it=findAny(st.moving);
+  el.innerHTML=`<h3>Moving ${esc(it.job)}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))} · ${along(it)} in along the rack, ${it.h} in tall</p><p>Now: ${esc(whereText(it))}.</p>
+  <p class="legend">Click a free spot on any level. To put it on another aisle, pick a walkway above or Turn around first.</p>
+  <div class="btns"><button class="btn" type="button" data-act="findspot">Find a spot for it</button><button class="btn" type="button" data-act="cancel">Cancel move</button></div>`;return}
+ if(st.mode==="place"){const d=st.draft;
+  el.innerHTML=`<h3>Add item here</h3><div class="form"><div class="g2"><label>Job number<input id="pJob" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="4521" value="${esc(d.job||"")}"></label><label>PO (optional)<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po||"")}"></label></div><label>Type<select id="pType">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===d.type?" selected":""}>${v.name}</option>`).join("")}</select></label><div class="g3"><label>Length<input id="pL" type="number" min="1" max="200" value="${d.l}" inputmode="numeric"></label><label>Width<input id="pW" type="number" min="1" max="200" value="${d.w}" inputmode="numeric"></label><label>Height<input id="pH" type="number" min="1" max="200" value="${d.h}" inputmode="numeric"></label></div><p class="legend" id="pSize" style="margin:0"></p><p style="margin:0">Now click a level and a spot on the rack. Press Esc to stop.</p><div class="btns"><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
+  updDraftSize();return}
+ if(st.mode==="edit"){const D=st.rackDraft,lv=D.levels;
+  el.innerHTML=`<h3>Edit ${esc(r.name)}</h3><p class="legend" style="margin:0 0 8px">Changes apply to both sides of the rack.</p><form class="form" id="rackForm" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label>
+  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name and the tallest item it fits (in)</span>${lv.map((l,i)=>`<div class="lvrow"><label><span class="sr">Level ${i+1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><button type="button" data-act="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length<2?" disabled":""}>✕</button></div>`).join("")}</div>
+  <div class="btns"><button class="btn" type="button" data-act="addlvl"${lv.length>=6?" disabled":""}>Add a level on top</button></div><p class="msg bad" id="rackMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button><button class="btn" type="button" data-act="cancel">Cancel</button></div></form>`;return}
+ const items=onFace(f),bad=items.filter(needsAttn);
+ el.innerHTML=`<h3>${faceName(f)} side</h3><p style="margin:0 0 6px;color:var(--mist)">${esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length,"item","items")}</p>
+ <table><thead><tr><th>Level</th><th>Fits up to</th><th>Full</th></tr></thead><tbody>${r.levels.slice().reverse().map(l=>`<tr><td>${esc(l.name)}</td><td>${l.clear} in</td><td>${Math.round(fillOf(f,l.id)*100)}%</td></tr>`).join("")}</tbody></table>
+ ${bad.length?`<div class="warnbox">${plural(bad.length,"item needs","items need")} attention on this side.</div>`:""}
+ <p class="legend">Tap an item for details. Scroll sideways, or drag the strip above, to walk along the rack.</p>`}
+
+/* ============ motion ============ */
+let running=[];
+const anim=(el,k,o)=>{const a=el.animate(k,{fill:"both",easing:"cubic-bezier(.45,0,.2,1)",...o});running.push(a);return a};
+function skipAll(){running.forEach(a=>{try{a.finish()}catch(e){}})}
+async function play(fn){st.busy=true;$("#skip").hidden=false;running=[];fn();await Promise.all(running.map(a=>a.finished.catch(()=>{})));return()=>{running.forEach(a=>a.cancel());running=[];$("#skip").hidden=true;st.busy=false}}
+function planPoint(walk){const svg=$("#planwrap svg"),m=svg.getScreenCTM(),wr=$("#planwrap").getBoundingClientRect(),p=svg.createSVGPoint();p.x=walk.x;p.y=walk.y;const q=p.matrixTransform(m);return{x:q.x-wr.left,y:q.y-wr.top,w:wr.width,h:wr.height}}
+function zoomFrames(walk){const P=planPoint(walk),k=Math.max(3,Math.min(4.2,P.w/260)),dx=P.w/2-P.x,dy=P.h/2-P.y;
+ return{origin:`${P.x}px ${P.y}px`,k:[{transform:"translate(0px,0px) perspective(900px) rotateX(0deg) scale(1)",opacity:1},{transform:`translate(${dx}px,${dy}px) perspective(900px) rotateX(0deg) scale(${k})`,opacity:1,offset:.6},{transform:`translate(${dx}px,${dy}px) perspective(900px) rotateX(62deg) scale(${k*1.15})`,opacity:0}]}}
+function stageIntoView(){const top=$(".top"),h=getComputedStyle(top).position==="sticky"?top.offsetHeight:0,t=$("#stage").getBoundingClientRect().top;if(t<h||t>innerHeight*.6)window.scrollTo({top:scrollY+t-h-10,behavior:"auto"})}
+
+async function openFace(f,opt={}){if(st.busy)return;if(!opt.found)rvAdd("f",f);
+ const from=st.view,prev=st.face;st.face=f;st.mode=opt.found?"item":"info";st.sel=opt.found||null;st.found=opt.found||null;st.place=null;
+ if(st.moving){st.mode="place";st.place=true;st.sel=null;st.found=null}
+ const av=$("#av"),ov=$("#ov");
+ if(from==="ov"){stageIntoView();
+  const walk=walkOf(f),lane=$(`#planwrap .lane[data-walk="${walk.id}"]`);if(lane)lane.classList.add("on");
+  av.hidden=false;av.style.willChange="transform,opacity";WANT=aimAt(f,opt.found);renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
+  const done=await play(()=>{
+   if(RM.matches){anim(ov,[{opacity:1},{opacity:0}],{duration:180});anim(av,[{opacity:0},{opacity:1}],{duration:240,delay:150});return}
+   const z=zoomFrames(walk),pw=$("#planwrap");pw.style.transformOrigin=z.origin;
+   anim(pw,z.k,{duration:900});
+   anim($("#ovside"),[{opacity:1},{opacity:0}],{duration:280});anim($(".two"),[{opacity:1},{opacity:0}],{duration:280});anim($(".planhead"),[{opacity:1},{opacity:0}],{duration:280});
+   const dir=FACES[f].side==="w"?1:-1;
+   // The turn to the rack: a flat sweep in from the side you turn to (cheaper to draw than a 3D swing).
+   av.style.transformOrigin=dir>0?"100% 50%":"0% 50%";
+   anim(av,[{transform:`translateX(${dir*6}%) scaleX(.35)`,opacity:0},{transform:"translateX(0) scaleX(1)",opacity:1}],{duration:560,delay:660,easing:"cubic-bezier(.2,.7,.2,1)"});
+   ["#side",".strip"].forEach((q,i)=>anim($(q),[{transform:"translateY(10px)",opacity:0},{transform:"translateY(0)",opacity:1}],{duration:240,delay:1000+i*90,easing:"ease-out"}));
+  });
+  ov.hidden=true;done();av.style.willChange="";av.style.transformOrigin="";if(lane)lane.classList.remove("on");st.view="av";
+ }else{
+  const prevW=walkOf(prev),turn=prevW.id===walkOf(f).id;
+  const body=$("#avbody");
+  // Draw the new side first (while nothing moves), then animate only its arrival, so no frame stalls mid-motion.
+  const dir=WALKS.indexOf(walkOf(f))>WALKS.indexOf(prevW)?1:-1;
+  WANT=aimAt(f,opt.found);renderAisle();if(opt.found)scrollToItem(opt.found);else scrollToFront();
+  const done=await play(()=>{
+   if(RM.matches)anim(body,[{opacity:0},{opacity:1}],{duration:200});
+   else if(turn)anim(body,[{transform:"scaleX(.2)",opacity:0},{transform:"scaleX(1)",opacity:1}],{duration:300,easing:"cubic-bezier(.2,.7,.2,1)"});
+   else anim(body,[{transform:`translateX(${dir*48}px)`,opacity:0},{transform:"translateX(0)",opacity:1}],{duration:260,easing:"cubic-bezier(.2,.7,.2,1)"});});
+  done()}
+ if(opt.found)setTimeout(()=>{if(st.found===opt.found){st.found=null;mark("found",null)}},4000);
+}
+async function backToOverview(){if(st.busy)return;const av=$("#av"),ov=$("#ov"),walk=walkOf(st.face);
+ st.place=null;st.moving=null;$("#scroller").classList.remove("placing");st.mode="info";if(st.dirty)renderOverview();ov.hidden=false;
+ const done=await play(()=>{
+  if(RM.matches){anim(av,[{opacity:1},{opacity:0}],{duration:150});anim(ov,[{opacity:0},{opacity:1}],{duration:220,delay:100});return}
+  anim(av,[{opacity:1},{opacity:0}],{duration:200});
+  const z=zoomFrames(walk),pw=$("#planwrap");pw.style.transformOrigin=z.origin;
+  anim(pw,[z.k[2],{transform:z.k[1].transform,opacity:1,offset:.4},z.k[0]],{duration:620,delay:120});
+  ["#ovside",".two",".planhead"].forEach(q=>anim($(q),[{opacity:0},{opacity:1}],{duration:260,delay:480}));
+ });
+ av.hidden=true;done();st.view="ov";st.face=null;
+ const b=$(`#planwrap .face[data-face="${walk.faces[0]}"]`);if(b)b.focus({preventScroll:true})}
+
+/* ============ placing and editing ============ */
+function updDraftSize(){const d=st.draft,o=$("#pSize");if(!o)return;const t=TYPES[d.type];o.textContent=`${typeName(d)}, ${along(d)} in along the rack.`}
+function svgPt(e){const svg=$("#scroller svg"),p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function placeAt(e){const f=st.face,F=FACES[f],r=RACKS[F.rack],g=geo(r),p=svgPt(e),d=st.draft,wd=along(d);
+ let li=r.levels.findIndex((l,i)=>p.y<=g.base[i]&&p.y>=g.lim[i]-(i===r.levels.length-1?40:BEAM*g.s));if(li<0)return null;
+ let dIn=(p.x-g.padL)/g.s-wd/2;dIn=Math.round(Math.max(0,Math.min(r.len-wd,dIn)));
+ const at=F.side==="w"?dIn:r.len-dIn-wd,lv=r.levels[li];
+ const hit=onFace(f,lv.id).find(i=>i.id!==st.moving&&at<i.at+along(i)&&i.at<at+wd);
+ const tall=d.h>lv.clear;
+ return{lv,li,at,dIn,hit,tall,g}}
+function showGhost(e){const q=placeAt(e),gh=$("#ghost"),m=$("#msg");if(!gh)return q;if(!q){gh.innerHTML="";m.className="msg";m.textContent="Point at a level on the rack.";return q}
+ const it={...st.draft,id:"ghost",job:"New"};gh.innerHTML=`<g opacity=".75">${drawItem(it,q.g.padL+q.dIn*q.g.s,q.g.base[q.li],q.g.s,{bare:1,label:false,probs:q.hit||q.tall?["x"]:[]})}</g>`;
+ m.className="msg "+(q.hit||q.tall?"bad":"ok");
+ m.textContent=q.hit?`Overlaps ${q.hit.job} on the ${q.lv.name} level. Pick another spot.`:q.tall?`Too tall for the ${q.lv.name} level: ${st.draft.h} in, limit ${q.lv.clear} in. You can still place it; it will be marked.`:`${q.lv.name} level, ${whereWords({...st.draft,rack:FACES[st.face].rack,at:q.at})}. ${st.moving?(drag&&drag.on?"Let go to move it here.":"Click to move it here."):"Click to place."}`;
+ return q}
+function placeClick(e){const q=showGhost(e);if(!q||q.hit)return;const F=FACES[st.face];
+ if(st.moving){const id=st.moving;endMove();moveTo(id,{rack:F.rack,side:F.side,level:q.lv.id,at:q.at});return}
+ const job=String(st.draft.job||"").trim().replace(/^job\s*/i,"");
+ if(!/^\d{1,8}$/.test(job)){const m=$("#msg");m.className="msg bad";m.textContent="Type the job number first (digits only), then click the spot.";const j=$("#pJob");if(j)j.focus();return}
+ const it={type:st.draft.type,l:st.draft.l,w:st.draft.w,h:st.draft.h,id:Sync.newId(),job:"Job "+job,po:String(st.draft.po||"").trim().slice(0,40)||"None",rack:F.rack,side:F.side,level:q.lv.id,at:q.at,flag:false,by:ME(),t:Date.now(),note:"",addedAt:Date.now()};
+ st.draft.job="";st.draft.po="";
+ it.code=nextItemCode();ITEMS.push(it);st.dirty=true;persist();st.place=null;st.mode="item";st.sel=it.id;$("#scroller").classList.remove("placing");drawElev();renderSide();
+ toast(q.tall?`Placed ${it.job}, but it is taller than the ${q.lv.name} level allows.`:`Placed ${it.job} on the ${q.lv.name} level.`)}
+function syncDraft(){const form=$("#rackForm"),D=st.rackDraft;if(!form)return D;D.len=Math.round(+form.len.value);D.levels.forEach((l,i)=>{l.name=form["n"+i].value.trim();l.clear=Math.round(+form["c"+i].value)});return D}
+function saveRack(){const r=RACKS[FACES[st.face].rack],D=syncDraft(),msg=$("#rackMsg"),len=D.len,lv=D.levels;
+ if(!(len>=100&&len<=4000))return msg.textContent="Rack length must be between 100 and 4,000 in.";
+ if(lv.some(l=>!l.name))return msg.textContent="Every level needs a name.";
+ if(lv.some(l=>!(l.clear>=12&&l.clear<=200)))return msg.textContent="Level heights must be between 12 and 200 in.";
+ r.len=len;r.levels=lv.map(l=>({...l}));st.dirty=true;persist();st.mode="info";drawElev();renderSide();
+ const bad=ITEMS.filter(i=>i.rack===r.id&&problems(i).length).length;toast(bad?`Saved. ${plural(bad,"item no longer fits","items no longer fit")} and ${bad===1?"is":"are"} marked.`:"Saved. Everything still fits.")}
+
+let toastT;function toast(t,o={}){const el=$("#toast");el.innerHTML=esc(t)+(o.undo?`<button class="btn tundo" type="button" data-undo>Undo</button>`:"");el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,o.undo?8000:3800)}
+
+/* ============ search ============ */
+const SHOWN=50;
+// All items that match the filters and the typed text (text is optional when a filter is on).
+function search(q){q=q.trim().toLowerCase();if(!q&&!filtering())return[];const n=q.replace(/^job\s*/,"");
+ return ITEMS.filter(i=>matchF(i)&&(!q||i.job.toLowerCase().includes(n)||i.code.toLowerCase().includes(q.replace(/^i-/,""))||i.po.toLowerCase().includes(q)||typeName(i).toLowerCase().includes(q)||i.note.toLowerCase().includes(q)))}
+function renderChips(){$("#fchips").innerHTML=FGROUPS.map(g=>`<span class="fgrp" role="group" aria-label="${g}"><span class="flab">${g}</span>${Object.entries(FILTERS).filter(([,f])=>f.g===g).map(([k,f])=>{const n=f.space?gaps().length:ITEMS.filter(f.test).length;return `<button class="fchip" type="button" data-filter="${k}" aria-pressed="${st.filters.has(k)}">${f.name}<small>${n}</small></button>`}).join("")}</span>`).join("")}
+const gapWords=G=>{const r=RACKS[FACES[G.f].rack];return whereWords({rack:FACES[G.f].rack,at:G.a,l:G.w,w:G.w})};
+function showRes(){const q=$("#q").value.trim(),list=search(q),panel=$("#res");renderChips();
+ const cnt=$("#rcount"),ul=$("#rlist");
+ if(!q&&!filtering()&&spaceOn()){const G=gaps().sort((a,b)=>b.w-a.w),tot=G.reduce((t,g)=>t+g.w,0);
+  cnt.textContent=`${plural(G.length,"empty space","empty spaces")} of ${GAPMIN} in or more · ${Math.round(tot/12).toLocaleString()} ft along the racks in all. Biggest first.`;
+  ul.innerHTML=G.slice(0,SHOWN).map(g=>`<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(g.lv.name)} level · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`).join("");panel.hidden=false;return}
+ if(!q&&!filtering()){const R=RV.filter(x=>x.k==="f"?FACES[x.id]:ITEMS.some(i=>i.id===x.id));
+  cnt.textContent=R.length?"Recently viewed":"Type a job or PO, or pick a filter.";
+  ul.innerHTML=R.map(x=>{if(x.k==="f")return `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RACKS[FACES[x.id].rack].name}<small>Aisle side</small></button></li>`;const i=ITEMS.find(y=>y.id===x.id);return `<li><button type="button" data-item="${i.id}">${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level, ${whereWords(i)}</small></button></li>`}).join("");panel.hidden=false;return}
+ cnt.textContent=list.length?(list.length>SHOWN?`Showing ${SHOWN} of ${list.length} items. Type to narrow it down.`:plural(list.length,"item","items")+(filtering()?` · ${filterWords().toLowerCase()}`:"")):"";
+ ul.innerHTML=list.length?list.slice(0,SHOWN).map(i=>`<li><button type="button" data-item="${i.id}">${needsAttn(i)?`<span class="flagdot" aria-hidden="true"></span>`:""}${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level, ${whereWords(i)}</small></button></li>`).join(""):`<li class="legend" style="padding:8px 10px">No matches${filtering()?" with this filter":""}.</li>`;
+ panel.hidden=false}
+// Turn a filter on or off, then redraw whatever is on screen with matches standing out.
+function toggleFilter(k){st.filters.has(k)?st.filters.delete(k):st.filters.add(k);applyFilters()}
+function applyFilters(){const n=ITEMS.filter(matchF).length,bar=$("#fbar");
+ if(st.filters.size){bar.innerHTML=`<span>Filter on:</span>${[...st.filters].map(k=>`<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt">${[filtering()?plural(n,"item matches","items match"):"",spaceOn()?plural(gaps().length,"empty space","empty spaces")+" shown":""].filter(Boolean).join(" · ")}</span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`;bar.hidden=false}
+ else{bar.hidden=true;bar.innerHTML=""}
+ if(st.view==="ov")renderOverview();else{st.dirty=true;drawElev()}
+ if(!$("#res").hidden)showRes()}
+function goToItem(id){rvAdd("i",id);$("#res").hidden=true;$("#q").blur();const it=ITEMS.find(i=>i.id===id);if(!it)return;const f=faceOfItem(it);
+ if(st.view==="av"&&st.face===f){st.sel=id;st.mode="item";st.found=id;drawElev();renderSide();scrollToItem(id,true);setTimeout(()=>{if(st.found===id){st.found=null;mark("found",null)}},4000)}
+ else openFace(f,{found:id})}
+
+/* ============ events ============ */
+document.addEventListener("click",e=>{const t=e.target;
+ const face=t.closest("[data-face]");if(face&&st.view==="ov"&&!st.busy){openFace(face.dataset.face);return}
+ const itb=t.closest("[data-item]");if(itb){goToItem(itb.dataset.item);return}
+ const rvf=t.closest("[data-rvface]");if(rvf){$("#res").hidden=true;$("#q").blur();if(!(st.view==="av"&&st.face===rvf.dataset.rvface))openFace(rvf.dataset.rvface);return}
+ const gp=t.closest("[data-gap]");if(gp){const [f,lv,a,b]=gp.dataset.gap.split("|"),F=FACES[f],r=RACKS[F.rack];$("#res").hidden=true;$("#q").blur();showSection({F,r,lv:r.levels.find(l=>l.id===lv),a:+a,b:+b,sec:Math.floor(+a/SEC)+1},false);return}
+ if(t.closest("#back")){backToOverview();return}
+ const pk=t.closest('[data-act="pickup"]');if(pk&&st.sel){carryAdd(st.sel);openScan({camera:true});return}
+ const po=t.closest('[data-act="printone"]');if(po&&st.sel){printOne(st.sel);return}
+ if(t.closest("#turn")){const w=walkOf(st.face),o=w.faces.find(x=>x!==st.face);if(o)openFace(o);return}
+ const wk=t.closest("#walks [data-walk]");if(wk){const w=WALKS.find(x=>x.id===wk.dataset.walk);if(walkOf(st.face).id!==w.id)openFace(w.faces[0]);return}
+ if(t.closest("#addHere")){st.mode="place";st.sel=null;st.draft=st.draft||{type:"pallet",l:40,w:48,h:48};st.place=true;$("#scroller").classList.add("placing");drawElev();renderSide();$("#msg").className="msg";$("#msg").textContent="Point at a level on the rack.";return}
+ if(t.closest("#editRack")){const r=RACKS[FACES[st.face].rack];st.rackDraft={len:r.len,levels:r.levels.map(l=>({...l}))};st.mode="edit";st.place=null;$("#scroller").classList.remove("placing");renderSide();$("#side input")?.focus();return}
+ const act=t.closest("[data-act]");if(act){const a=act.dataset.act,r=RACKS[FACES[st.face].rack];
+  if(a==="move"&&st.sel){startMove(st.sel);return}
+  if(a==="addpick"&&st.sel){togglePick(st.sel);renderSide();return}
+  if(a==="findspot"){openSpot(st.moving||st.sel);return}
+  if(a==="close"||a==="cancel"){st.mode="info";st.sel=null;st.place=null;st.moving=null;$("#scroller").classList.remove("placing");$("#msg").textContent="";drawElev();renderSide()}
+  if(a==="flag"){const it=ITEMS.find(i=>i.id===st.sel);it.flag=!it.flag;st.dirty=true;persist();if(it.flag&&!it.note)it.note="Flagged from the rack view";drawElev();renderSide()}
+  if(a==="addlvl"){const D=syncDraft();D.levels.push({id:"l"+Date.now(),name:"Level "+(D.levels.length+1),clear:60});renderSide();$(`#rackForm [name="n${D.levels.length-1}"]`)?.focus()}
+  if(a==="rmlvl"){const D=syncDraft(),i=+act.dataset.i,lv=D.levels[i],n=ITEMS.filter(x=>x.rack===r.id&&x.level===lv.id).length;
+   if(n){$("#rackMsg").textContent=`Move the ${plural(n,"item","items")} off the ${lv.name||"this"} level first.`;return}
+   D.levels.splice(i,1);renderSide()}
+  return}
+ const it=t.closest("#scroller .it");if(it&&!st.place){st.sel=it.dataset.id;st.mode="item";mark("sel",it.dataset.id);renderSide();return}
+ const fc=t.closest("[data-filter]");if(fc){toggleFilter(fc.dataset.filter);$(`#fchips [data-filter="${fc.dataset.filter}"]`)?.focus();return}
+ const uf=t.closest("[data-unfilter]");if(uf){if(uf.dataset.unfilter==="all")st.filters.clear();else st.filters.delete(uf.dataset.unfilter);applyFilters();return}
+ if(!t.closest("#res,#q"))$("#res").hidden=true;
+});
+function $$(q){return[...document.querySelectorAll(q)]}
+document.addEventListener("submit",e=>{if(e.target.id==="rackForm"){e.preventDefault();saveRack()}});
+document.addEventListener("keydown",e=>{
+ for(const d of ["guide","count","pick"])if(!$("#"+d).hidden){if(e.key==="Escape"){e.preventDefault();closeDlg(d)}return}
+ if(!$("#spot").hidden){if(e.key==="Escape"){e.preventDefault();closeSpot()}return}
+ if(!$("#qmenu").hidden&&e.key==="Escape"){e.preventDefault();closeQuick();return}
+ if(!$("#scan").hidden){if(e.key==="Escape"){e.preventDefault();closeScan()}return}
+ if(st.busy){skipAll();if(e.key!=="Tab")e.preventDefault();return}
+ if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches(".face,.it")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));return}
+ if(e.key==="Escape"){if(!$("#res").hidden){$("#res").hidden=true;return}if(st.view==="av"&&st.mode!=="info"){st.mode="info";st.sel=null;st.place=null;st.moving=null;$("#scroller").classList.remove("placing");$("#msg").textContent="";drawElev();renderSide()}}
+ if(e.key==="Enter"&&e.target.id==="q"){const l=search(e.target.value);if(l[0])goToItem(l[0].id)}
+});
+$("#scroller").addEventListener("focusin",e=>{const g=e.target.closest(".it");if(g&&g.matches(":focus-visible"))mark("focus",g.dataset.id)});
+$("#scroller").addEventListener("focusout",()=>mark("focus",null));
+$("#skip").addEventListener("pointerdown",e=>{e.preventDefault();skipAll()});
+$("#q").addEventListener("input",showRes);$("#q").addEventListener("focus",showRes);
+let winQ=false;$("#scroller").addEventListener("scroll",()=>{if(winQ)return;winQ=true;requestAnimationFrame(()=>{winQ=false;syncWin();ensureWin()})},{passive:true});
+$("#scroller").addEventListener("pointermove",e=>{if(st.place)showGhost(e)});
+$("#scroller").addEventListener("pointerleave",()=>{if(st.place&&$("#ghost"))$("#ghost").innerHTML=""});
+$("#scroller").addEventListener("click",e=>{if(st.place){e.stopPropagation();placeClick(e)}},true);
+document.addEventListener("input",e=>{if(st.mode==="place"&&["pJob","pPO"].includes(e.target.id)){st.draft.job=$("#pJob").value;st.draft.po=$("#pPO").value;return}
+ if(st.mode==="place"&&["pType","pL","pW","pH"].includes(e.target.id)){const d=st.draft;d.type=$("#pType").value;d.l=Math.max(1,+$("#pL").value||1);d.w=Math.max(1,+$("#pW").value||1);d.h=Math.max(1,+$("#pH").value||1);updDraftSize()}});
+(function(){const m=$("#mini");let drag=false;const go=e=>{const b=m.getBoundingClientRect(),sc=$("#scroller"),f=(e.clientX-b.left)/b.width;sc.scrollLeft=f*sc.scrollWidth-sc.clientWidth/2;syncWin()};
+ m.addEventListener("pointerdown",e=>{drag=true;m.setPointerCapture(e.pointerId);go(e)});m.addEventListener("pointermove",e=>{if(drag)go(e)});m.addEventListener("pointerup",()=>drag=false);m.addEventListener("pointercancel",()=>drag=false)})();
+$("#planwrap").addEventListener("pointerover",e=>{const f=e.target.closest(".face");document.querySelectorAll("#planwrap .lane.on").forEach(l=>{if(!st.busy)l.classList.remove("on")});if(f)$(`#planwrap .lane[data-walk="${FACES[f.dataset.face].walk}"]`)?.classList.add("on")});
+[PHONE,SHORT].forEach(m=>m.addEventListener("change",()=>{if(st.view==="av")drawElev()}));
+
+/* ============ theme ============ */
+const html=document.documentElement,SYS=matchMedia("(prefers-color-scheme: light)");
+function applyTheme(){const p=html.dataset.pref;html.dataset.theme=p==="auto"?(SYS.matches?"day":"night"):p;const lbl={auto:"Lights: auto",day:"Lights on",night:"Night shift"}[p];$("#theme").textContent=lbl;$("#theme").setAttribute("aria-label",`${lbl}. Change lighting`)}
+$("#theme").addEventListener("click",()=>{const order=["auto","day","night"];html.dataset.pref=order[(order.indexOf(html.dataset.pref)+1)%3];try{html.dataset.pref==="auto"?localStorage.removeItem("ns-theme"):localStorage.setItem("ns-theme",html.dataset.pref)}catch(e){}applyTheme()});
+SYS.addEventListener("change",applyTheme);applyTheme();
+
+/* ============ object sheet, size check, palette ============ */
+function objSvg(it,s,o={}){const w=along(it)*s,h=it.h*s,VW=Math.max(140,w+40),VH=Math.max(120,h+44),x=(VW-w)/2,yb=VH-14;
+ return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${esc(o.alt||typeName(it))}"><rect x="0" y="${yb}" width="${VW}" height="14" fill="var(--floor)"/>${o.limit!=null?`<line class="e-limit" x1="6" x2="${VW-6}" y1="${yb-o.limit*s}" y2="${yb-o.limit*s}"/>`:""}${drawItem({job:"Job 4412",...it},x,yb,s,{bare:1,boxes:o.boxes,probs:o.probs||[],limitY:o.limit!=null&&it.h>o.limit?yb-o.limit*s:null,label:o.label})}</svg>`}
+const SAMPLES=[["pallet",[24,24,22],[40,48,48],[48,50,80],[64,52,80]],["crate",[22,20,20],[36,44,40],[48,50,70],[72,56,78]]];
+$("#sheet").innerHTML=SAMPLES.flatMap(([t,...ds])=>ds.map(d=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${esc(typeName(it))}</b><small>${d.join(" × ")} in</small></div>`}))
+ .concat([["box",[20,16,16]],["unpal",[40,36,34]],["stock",[46,24,24]]].map(([t,d])=>{const it={type:t,l:d[0],w:d[1],h:d[2]};return `<div class="obj">${objSvg(it,1.7)}<b>${TYPES[t].name}</b><small>Any size · fits on every level and on shelves</small></div>`})).join("");
+(function(){const base={type:"pallet",l:40,w:48,h:48};
+ const sel=objSvg(base,1.7,{boxes:"sel"}),found=objSvg(base,1.7,{boxes:"found"});
+ $("#states").innerHTML=[[sel,"Selected","You tapped it; details are open"],[found,"Found","Search result, glows for a few seconds"],[objSvg({...base,flag:true},1.7),"Needs attention","A flag anyone can set on any item"],[objSvg({...base,h:72},1.7,{probs:["x"],limit:60}),"Doesn't fit","72 in tall on a 60 in level"]]
+  .map(([s,b,sm])=>`<div class="obj">${s}<b>${b}</b><small>${sm}</small></div>`).join("")})();
+$("#ckType").innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join("");
+function check(){const it={type:$("#ckType").value,l:Math.max(1,+$("#ckL").value||1),w:Math.max(1,+$("#ckW").value||1),h:Math.max(1,+$("#ckH").value||1)},sz=sizeOf(it),t=TYPES[it.type];
+ const lv=RACKS.R2.levels,fits=lv.filter(l=>it.h<=l.clear).map(l=>l.name);
+ const s=Math.min(2.2,170/Math.max(along(it),it.h));$("#ckSvg").outerHTML=objSvg(it,s,{alt:"Preview of the item"}).replace("<svg",'<svg id="ckSvg"');
+ $("#ckOut").innerHTML=`<p style="margin:0;font:600 18px Oxanium">${esc(typeName(it))}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length?`Fits on: ${fits.join(", ")}.`:"Too tall for every level."}</p>${sz==="XL"&&t.sized?`<p class="legend">Oversize: bigger than Large (over 50 × 50 × 85).</p>`:""}`}
+["ckType","ckL","ckW","ckH"].forEach(id=>$("#"+id).addEventListener("input",check));check();
+
+
+/* ============ labels, scanning and moving ============ */
+const SEC=96; // a rack section is 8 ft, the spacing of the uprights
+const secCount=r=>Math.ceil(r.len/SEC);
+const secOf=it=>Math.floor((it.at+along(it)/2)/SEC)+1;
+const faceByLetter=c=>Object.values(FACES).find(f=>f.letter===c);
+const locCode=(f,lvNo,n)=>`L-${FACES[f].letter}${lvNo}-${String(n).padStart(2,"0")}`;
+let SHIPPED=[],NEWBIES=[],LOG=[];
+const SC={carry:[],multi:false,view:null,camOn:false};
+const findAny=id=>ITEMS.find(i=>i.id===id)||SHIPPED.find(i=>i.id===id)||NEWBIES.find(i=>i.id===id);
+const byCode=c=>ITEMS.find(i=>i.code===c)||SHIPPED.find(i=>i.code===c)||NEWBIES.find(i=>i.code===c);
+// New labels get numbers handed out by the database, so two phones never print the same code.
+function nextItemCode(){return Sync.takeCode(c=>!!byCode(c))}
+const blankCode=k=>codeFor(600000+k);
+function whereText(it){if(it.shippedAt)return `shipped ${when(it.shippedAt)}`;if(!it.rack)return "new, not on a rack yet";const f=faceOfItem(it),lv=levelOf(it);return `${faceName(f)}, ${lv?lv.name:"?"} level, section ${secOf(it)}`}
+
+// ---- saving ----
+// Shared data goes to the database (sync.js sends only what changed). In hand, Undo and an
+// unfinished count are kept on this device, for this person only.
+const LOCAL_KEY="wm-local-v1";
+function persist(){Sync.push({items:[...ITEMS,...NEWBIES,...SHIPPED],racks:RACKS,pl:PL,counts:COUNTS});saveLocal()}
+function saveLocal(){try{localStorage.setItem(LOCAL_KEY,JSON.stringify({uid:Sync.uid(),log:LOG.slice(-40),carry:SC.carry,ct:CT}))}catch(e){}}
+function loadLocal(){let d=null;try{d=JSON.parse(localStorage.getItem(LOCAL_KEY)||"null")}catch(e){}if(!d||d.uid!==Sync.uid())return;
+ LOG=Array.isArray(d.log)?d.log:[];SC.carry=(d.carry||[]).filter(id=>findAny(id));CT=d.ct||null}
+
+// ---- changes from the database: someone else's phone, or this one catching up after being offline ----
+let started=false,remoteLater=false;
+export function fromServer(d){
+ if(d.items){const all=new Map([...ITEMS,...NEWBIES,...SHIPPED].map(i=>[i.id,i]));
+  d.items.forEach((doc,id)=>{if(!doc){all.delete(id);return}const cur=all.get(id);
+   if(cur){Object.keys(cur).forEach(k=>{if(k!=="id"&&!(k in doc))delete cur[k]});Object.assign(cur,doc)}else all.set(id,{...doc,id})});
+  ITEMS=[];NEWBIES=[];SHIPPED=[];all.forEach(it=>(it.shippedAt?SHIPPED:!it.rack?NEWBIES:ITEMS).push(it))}
+ if(d.racks)Object.entries(d.racks).forEach(([id,r])=>{if(RACKS[id]){RACKS[id].len=r.len;RACKS[id].levels=r.levels}});
+ if(d.pl){PL.ids=d.pl.ids.slice();PL.picked=d.pl.picked.filter(id=>PL.ids.includes(id))}
+ if(d.counts)COUNTS=d.counts;
+ if(started)redrawRemote()}
+const typing=el=>{const a=document.activeElement;return a&&el.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)};
+function redrawRemote(){st.dirty=true;DV++;
+ if(drag&&drag.on){remoteLater=true;return}remoteLater=false;
+ if(st.view==="av"){if(st.mode==="item"&&!ITEMS.some(i=>i.id===st.sel)){st.mode="info";st.sel=null}
+  drawElev();if(!(st.mode==="place"||st.mode==="edit")||!typing($("#side")))renderSide()}
+ else renderOverview();
+ renderInHand();if(!$("#scan").hidden&&!typing($("#scanbox")))renderScan();if(!$("#res").hidden)showRes();renderLabels();
+ if(!$("#count").hidden&&!typing($("#countbox")))renderCount();if(!$("#pick").hidden&&!typing($("#pickbox")))renderPick()}
+
+// ---- reading codes ----
+function parseCode(raw){let t=String(raw||"").trim();const m=t.match(/[#?&/]s[=/]([A-Za-z0-9-]+)/);if(m)t=m[1];t=t.toUpperCase();
+ if(/^I-[0-9A-Z]{4}$/.test(t))return{kind:"item",code:t};
+ let k=t.match(/^L-([A-H])(\d)-(\d{1,2})$/);if(k)return{kind:"loc",code:t,letter:k[1],lvl:+k[2],sec:+k[3]};
+ k=t.match(/^D-(\d)$/);if(k)return{kind:"dock",code:t,n:+k[1]};
+ return null}
+function parseTyped(t){t=String(t).trim().toUpperCase().replace(/[·\s_.]+/g,"-").replace(/-+/g,"-");
+ if(/^[0-9A-Z]{4}$/.test(t)&&!/^[A-H]\d{3}$/.test(t))t="I-"+t;
+ let m=t.match(/^L?-?([A-H])-?(\d)-?(\d{1,2})$/);if(m)t=`L-${m[1]}${m[2]}-${m[3].padStart(2,"0")}`;
+ m=t.match(/^D(?:OCK)?-?(\d)$/);if(m)t="D-"+m[1];
+ return parseCode(t)}
+function locInfo(p){const F=faceByLetter(p.letter);if(!F)return{err:`There is no aisle ${p.letter}.`};const r=RACKS[F.rack],lv=r.levels[p.lvl-1],n=secCount(r);
+ if(!lv)return{err:`${r.name} no longer has a level ${p.lvl}. Print new labels for ${faceName(F.id)}.`};
+ if(p.sec<1||p.sec>n)return{err:`${faceName(F.id)} has sections 1 to ${n}, so section ${p.sec} no longer exists. Print new labels for it.`};
+ return{F,r,lv,sec:p.sec,a:(p.sec-1)*SEC,b:Math.min(r.len,p.sec*SEC)}}
+const locName=L=>`${faceName(L.F.id)}, ${L.lv.name} level, section ${L.sec}`;
+
+// ---- finding room and moving ----
+// First free spot in [a,b) on one level of one rack side, keeping 2 in between items.
+function freeAt(f,lvId,a,b,wd,skip=[]){const F=FACES[f];let x=a;
+ const its=ITEMS.filter(i=>i.rack===F.rack&&i.side===F.side&&i.level===lvId&&!skip.includes(i.id)).sort((p,q)=>p.at-q.at);
+ for(const i of its){const e=i.at+along(i);if(e+2<=x)continue;if(i.at>=x+wd+2)break;x=Math.max(x,e+2)}
+ return x+wd<=b?x:null}
+const snap=it=>({...(it.shippedAt?{where:"shipped",shippedAt:it.shippedAt,dock:it.dock}:!it.rack?{where:"new"}:{where:"rack",rack:it.rack,side:it.side,level:it.level,at:it.at,by:it.by,t:it.t}),hl:(it.hist||[]).length});
+function listOf(it){return ITEMS.includes(it)?ITEMS:SHIPPED.includes(it)?SHIPPED:NEWBIES}
+function restore(it,s){if(s.hl!=null&&it.hist)it.hist.length=Math.min(it.hist.length,s.hl);const from=listOf(it);from.splice(from.indexOf(it),1);delete it.shippedAt;delete it.dock;
+ if(s.where==="shipped"){it.shippedAt=s.shippedAt;it.dock=s.dock;SHIPPED.push(it)}
+ else if(s.where==="new"){it.rack=null;NEWBIES.push(it)}
+ else{Object.assign(it,{rack:s.rack,side:s.side,level:s.level,at:s.at,by:s.by,t:s.t});ITEMS.push(it)}}
+function placeItems(ids,L,lvId,force){const placed=[],left=[],tall=[],lv=L.r.levels.find(l=>l.id===lvId);
+ ids.forEach(id=>{const it=findAny(id);if(!it)return;if(it.h>lv.clear&&!force){tall.push(id);return}
+  const x=freeAt(L.F.id,lvId,L.a,L.b,along(it),[id]);if(x==null){left.push(id);return}
+  const from=snap(it),fw=whereText(it);restore(it,{where:"rack",rack:L.F.rack,side:L.F.side,level:lvId,at:x,by:ME(),t:Date.now()});addHist(it,fw,"scan");placed.push({id,from})});
+ if(placed.length)LOG.push({kind:"move",moves:placed,t:Date.now()});
+ return{placed,left,tall}}
+function shipItems(ids,dock){const moves=[];ids.forEach(id=>{const it=findAny(id);if(!it||it.shippedAt||!it.rack)return;const fw=whereText(it);moves.push({id,from:snap(it)});restore(it,{where:"shipped",shippedAt:Date.now(),dock});addHist(it,fw,"ship")});
+ if(moves.length)LOG.push({kind:"ship",moves,t:Date.now()});return moves}
+// Another spot for items that did not fit: the nearest section on a level tall enough, with room for the first one.
+function altSpot(ids,L){const it=findAny(ids[0]),r=L.r,n=secCount(r),lvs=r.levels.filter(l=>it.h<=l.clear).sort((p,q)=>(p.id===L.lv.id?-1:0)-(q.id===L.lv.id?-1:0));
+ for(let d=0;d<n;d++)for(const sg of d?[1,-1]:[1])for(const lv of lvs){const sec=L.sec+d*sg;if(sec<1||sec>n)continue;if(!d&&lv.id===L.lv.id)continue;
+  const a=(sec-1)*SEC,b=Math.min(r.len,sec*SEC);if(freeAt(L.F.id,lv.id,a,b,along(it),[it.id])!=null)return{L:{...L,sec,a,b,lv},lvId:lv.id}}
+ return null}
+function undoLast(){const a=LOG.pop();if(!a)return;a.moves.slice().reverse().forEach(m=>{const it=findAny(m.id);if(it)restore(it,m.from)});
+ if(a.kind==="link"){NEWBIES=NEWBIES.filter(i=>i.id!==a.id);SC.carry=SC.carry.filter(x=>x!==a.id)}
+ if(a.kind==="count"){a.flags.slice().reverse().forEach(f=>{const it=findAny(f.id);if(it){it.flag=f.flag;it.note=f.note}});if(a.prev)COUNTS[a.face]=a.prev;else delete COUNTS[a.face];CT=a.ct}
+ SC.view={type:"ok",big:"Undone",text:a.kind==="ship"?"Back on the rack where it was.":a.kind==="link"?"The label is blank again.":"Back where it was."};changed()}
+
+// After any change: save, and redraw whatever is on screen.
+function changed(){st.dirty=true;DV++;persist();if(st.view==="av"){drawElev();renderSide()}else renderOverview();renderInHand();if(!$("#scan").hidden)renderScan();if(!$("#res").hidden)showRes();renderLabels();if(!$("#count").hidden)renderCount();if(!$("#pick").hidden)renderPick()}
+
+// ---- what a scan does ----
+let lastScan="",lastScanT=0;
+function handleCode(raw,src){const p=typeof raw==="object"?raw:src==="typed"?parseTyped(raw):parseCode(raw);
+ // With the count or pick list open (scanner closed), a scanner-gun scan ticks the list in place.
+ const dlgTask=$("#scan").hidden?(!$("#count").hidden&&CT&&!CT.done?"count":!$("#pick").hidden?"pick":null):null;
+ if(dlgTask&&p&&p.kind==="item"){const was=SC.task;SC.task=dlgTask;const done=taskItem(p.code);SC.task=was;if(done){dlgTask==="count"?renderCount():renderPick();const v=SC.view;toast(v.big?`${v.big}. ${v.text||""}`:v.text);SC.view=null;return}}
+ if($("#scan").hidden)openScan({camera:false});
+ if(p&&p.code===lastScan&&Date.now()-lastScanT<2500&&src==="camera")return;
+ if(p){lastScan=p.code;lastScanT=Date.now()}
+ try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
+ if(!p){SC.view={type:"bad",big:"Not a Warehouse map label",text:"Scan an item label, a rack label or a dock label."};return renderScan()}
+ if(SC.task&&p.kind==="item"&&taskItem(p.code))return renderScan();
+ if(SC.task==="pick"&&p.kind==="dock"&&pickDock(p.n))return;
+ if(p.kind==="item")onItem(p.code);else if(p.kind==="loc")onLoc(p);else onDock(p.n)}
+function carryAdd(id){if(SC.multi){if(!SC.carry.includes(id))SC.carry.push(id)}else SC.carry=[id];persist();renderInHand()}
+function onItem(code){const it=byCode(code);
+ if(!it){SC.view={type:"new",code};return renderScan()}
+ if(it.shippedAt){SC.view={type:"shipped",id:it.id};return renderScan()}
+ const had=SC.carry.length&&!SC.multi&&SC.carry[0]!==it.id?findAny(SC.carry[0]):null;
+ carryAdd(it.id);SC.view=had?{type:"info",text:`You put down ${had.job} (it stays where it was). Now carrying ${it.job}.`}:null;renderScan()}
+function onLoc(p){const L=locInfo(p);if(L.err){SC.view={type:"bad",big:"That rack label is out of date",text:L.err};return renderScan()}
+ if(!SC.carry.length){SC.view={type:"loc",code:p.code};return renderScan()}
+ doPlace(SC.carry.slice(),L,L.lv.id,false)}
+function doPlace(ids,L,lvId,force){const res=placeItems(ids,L,lvId,force),Lv={...L,lv:L.r.levels.find(l=>l.id===lvId)};
+ SC.carry=SC.carry.filter(id=>!res.placed.some(m=>m.id===id));
+ const done=res.placed.map(m=>findAny(m.id).job),rest=res.tall.concat(res.left);
+ SC.view={type:rest.length?(done.length?"partial":"problem"):"ok",big:done.length?`Moved ${done.length>1?plural(done.length,"item","items"):done[0]}`:"",text:done.length?`to ${locName(Lv)}.`:"",undo:done.length>0,
+  problem:rest.length?{ids:rest,L:Lv,tall:res.tall.length>0,alt:altSpot(rest,Lv)}:null};
+ changed()}
+function onDock(n){const d=BY["D"+n];if(!d){SC.view={type:"bad",big:"Unknown dock",text:`There is no dock ${n}.`};return renderScan()}
+ if(!SC.carry.length){SC.view={type:"info",text:`Dock ${n}. To ship something, scan the item first, then this label.`};return renderScan()}
+ const moved=shipItems(SC.carry,n);SC.carry=SC.carry.filter(id=>!moved.some(m=>m.id===id));
+ SC.view={type:"ok",big:`Shipped ${moved.length>1?plural(moved.length,"item","items"):findAny(moved[0].id).job}`,text:`from Dock ${n}.`,undo:true};changed()}
+
+// ---- the scanner sheet ----
+let scanOpener=null;
+function openScan(o={}){const sh=$("#scan");if(sh.hidden){scanOpener=document.activeElement;sh.hidden=false;document.body.style.overflow="hidden";
+ if(!RM.matches)$("#scanbox").animate(PHONE.matches?[{transform:"translateY(24px)",opacity:0},{transform:"none",opacity:1}]:[{transform:"scale(.97)",opacity:0},{transform:"none",opacity:1}],{duration:200,easing:"cubic-bezier(.2,.7,.2,1)"});}
+ $("#multi").checked=SC.multi;renderScan();if(o.camera)camStart();else camUi();$("#scanClose").focus({preventScroll:true})}
+function closeScan(){SC.task=null;camStop();$("#scan").hidden=true;document.body.style.overflow="";SC.view=null;if(scanOpener&&scanOpener.focus)scanOpener.focus({preventScroll:true})}
+function itemRow(it,btn){return `<li><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span>${btn||""}</li>`}
+function renderScan(){const el=$("#sstate"),v=SC.view;let h="";
+ if(SC.carry.length){h+=`<div class="inhand"><b>In hand</b>${SC.carry.map(id=>{const it=findAny(id);return `<div class="ih"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(it.job)}">✕</button></div>`}).join("")}</div>`}
+ if(v){
+  if(v.type==="ok"||v.type==="partial"||v.type==="problem"){
+   if(v.big)h+=`<div class="scard ok pop"><b class="big">✓ ${esc(v.big)}</b>${v.text?`<p>${esc(v.text)}</p>`:""}${v.undo?`<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>`:""}</div>`;
+   const pr=v.problem;if(pr){const it=findAny(pr.ids[0]),many=pr.ids.length>1;
+    h+=`<div class="scard bad pop"><b class="big">${pr.tall?`${esc(many?plural(pr.ids.length,"item is","items are"):it.job+" is")} too tall for the ${esc(pr.L.lv.name)} level`:`No room in section ${pr.L.sec}`}</b>
+    <p>${pr.tall?`${esc(it.job)} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.`:`${esc(locName(pr.L))} is full for ${many?"these":"this one"} (${along(it)} in along the rack).`}</p><div class="btns">
+    ${pr.alt?`<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.alt.L.lv.name)}, section ${pr.alt.L.sec}</button>`:""}
+    ${pr.tall?`<button class="btn" type="button" data-sc="force">Place anyway (it will be marked)</button>`:""}
+    <button class="btn" type="button" data-sc="screen">Choose on screen</button></div></div>`}}
+  else if(v.type==="bad")h+=`<div class="scard bad pop"><b class="big">${esc(v.big)}</b><p>${esc(v.text)}</p></div>`;
+  else if(v.type==="info")h+=`<div class="scard info pop"><p>${esc(v.text)}</p>${v.undo?`<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>`:""}</div>`;
+  else if(v.type==="pickadd"){const it=findAny(v.id);h+=`<div class="scard info pop"><b class="big">${esc(it.job)} isn't on the pick list</b><p>${esc(whereText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`}
+  else if(v.type==="shipped"){const it=findAny(v.id);h+=`<div class="scard info pop"><b class="big">${esc(it.job)} was shipped</b><p>${esc(whereText(it))}, from Dock ${it.dock}. If it came back, pick it up and scan where it goes.</p><div class="btns"><button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`}
+  else if(v.type==="loc"){const L=locInfo(parseCode(v.code));if(L.err)h+=`<div class="scard bad"><p>${esc(L.err)}</p></div>`;else{const its=ITEMS.filter(i=>i.rack===L.F.rack&&i.side===L.F.side&&i.level===L.lv.id&&i.at<L.b&&i.at+along(i)>L.a).sort((p,q)=>p.at-q.at);
+   h+=`<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length?`${plural(its.length,"item","items")} here. Pick one up to move it, or scan an item first and then this label to put it here.`:"Empty. Scan an item first, then this label, to put it here."}</p>${its.length?`<ul>${its.map(i=>itemRow(i,`<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>`:""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the rack</button></div></div>`}}
+  else if(v.type==="new"){h+=`<div class="scard info pop"><b class="big">New label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
+   <form class="form" id="newForm" novalidate><div class="g3"><label>Job number<input name="job" inputmode="numeric" autocomplete="off" required></label><label>PO (optional)<input name="po" autocomplete="off"></label><label>Type<select name="type">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${t.name}</option>`).join("")}</select></label></div>
+   <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="200" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="200" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="200" value="48" inputmode="numeric"></label></div>
+   <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button></div></form></div>`}}
+ // The result of the last scan comes first, then what to scan next.
+ const res=h.indexOf('<div class="scard'),hand=res<0?h:h.slice(0,res),out=res<0?"":h.slice(res),done=v&&/^(ok|partial|problem)$/.test(v.type);
+ const next=SC.carry.length?`<p class="prompt">${SC.multi?"Scan more items, or where they go.":"Now scan where it goes."}</p>`:v&&v.type==="new"?"":`<p class="prompt">${SC.task?taskPrompt():done?"Next: scan another item.":"Scan an item, a rack label or a dock label."}</p>`;
+ h=taskBar()+(done?out+next+hand:next+hand+out);
+ el.innerHTML=h;renderInHand()}
+function renderInHand(){const pb=$("#pickOv");if(pb)pb.textContent=PL.ids.length?`Pick list · ${PL.ids.filter(id=>!findAny(id)?.shippedAt).length}`:"Pick list";const n=SC.carry.length,b=$("#inhand");b.classList.toggle("on",n>0);b.textContent=n?`In hand: ${n===1?findAny(SC.carry[0])?.job:plural(n,"item","items")}`:"";
+ $("#scanFab").textContent=n?`Scan · ${n} in hand`:"Scan"}
+// Sample rack labels: one section with room and one that is full, so both outcomes can be tried.
+
+// ---- camera ----
+const Cam={stream:null,timer:0,det:null,busy:false,cv:null};
+function camNote(t){$("#camNote").textContent=t||""}
+function camUi(){$("#cam").classList.toggle("off",!SC.camOn);$("#camToggle").textContent=SC.camOn?"Stop camera":"Start camera";if(!SC.camOn&&!$("#camNote").textContent)camNote("Camera is off. Start it, type a code, or use a scanner gun.")}
+async function camStart(){if(SC.camOn)return;camNote("Starting the camera…");
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camNote("This browser can't use the camera here. Type the code, or open the site in Chrome or Safari.");return camUi()}
+ try{Cam.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}
+ catch(e){camNote(e&&e.name==="NotAllowedError"?"Camera access is blocked. Allow the camera for this site in your browser settings, or type the code.":e&&e.name==="NotFoundError"?"No camera found. Type the code instead.":"The camera couldn't start here. Type the code instead.");return camUi()}
+ if($("#scan").hidden){camStop();return}
+ const v=$("#video");v.srcObject=Cam.stream;try{await v.play()}catch(e){}
+ SC.camOn=true;camNote("");camUi();
+ if(!Cam.det&&"BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();if(f.includes("qr_code"))Cam.det=new BarcodeDetector({formats:["qr_code"]})}catch(e){}}
+ if(!Cam.det&&!window.jsQR)import("jsqr").then(m=>{window.jsQR=m.default}).catch(()=>camNote("The code reader couldn't load. Check the connection, or type the code."));
+ const tr=Cam.stream.getVideoTracks()[0],caps=tr&&tr.getCapabilities?tr.getCapabilities():{};$("#torch").hidden=!caps.torch;
+ clearInterval(Cam.timer);Cam.timer=setInterval(scanFrame,125)}
+function camStop(){clearInterval(Cam.timer);Cam.timer=0;if(Cam.stream){Cam.stream.getTracks().forEach(t=>t.stop());Cam.stream=null}const v=$("#video");v.srcObject=null;SC.camOn=false;$("#torch").hidden=true;$("#torch").setAttribute("aria-pressed","false");camNote("");camUi()}
+// About 8 looks per second at the middle of the picture: quick to catch a label, easy on the battery.
+async function scanFrame(){const v=$("#video");if(Cam.busy||!SC.camOn||v.readyState<2)return;Cam.busy=true;
+ try{let txt=null;if(Cam.det){const r=await Cam.det.detect(v);if(r&&r[0])txt=r[0].rawValue}
+  else if(window.jsQR){const vw=v.videoWidth,vh=v.videoHeight,side=Math.min(vw,vh)*.8,N=420;if(!Cam.cv){Cam.cv=document.createElement("canvas");Cam.cv.width=Cam.cv.height=N;Cam.cx=Cam.cv.getContext("2d",{willReadFrequently:true})}
+   Cam.cx.drawImage(v,(vw-side)/2,(vh-side)/2,side,side,0,0,N,N);const im=Cam.cx.getImageData(0,0,N,N),r=window.jsQR(im.data,N,N,{inversionAttempts:"dontInvert"});if(r)txt=r.data}
+  if(txt)handleCode(txt,"camera")}catch(e){}finally{Cam.busy=false}}
+$("#torch").addEventListener("click",async()=>{const b=$("#torch"),on=b.getAttribute("aria-pressed")!=="true",tr=Cam.stream&&Cam.stream.getVideoTracks()[0];if(!tr)return;try{await tr.applyConstraints({advanced:[{torch:on}]});b.setAttribute("aria-pressed",String(on))}catch(e){}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&SC.camOn){camStop();SC.resume=true}else if(!document.hidden&&SC.resume&&!$("#scan").hidden){SC.resume=false;camStart()}});
+
+// ---- scanner events ----
+$("#scanTop").addEventListener("click",()=>openScan({camera:true}));
+$("#scanFab").addEventListener("click",()=>openScan({camera:true}));
+$("#inhand").addEventListener("click",()=>openScan({camera:true}));
+$("#scanClose").addEventListener("click",closeScan);
+$("#scan").addEventListener("click",e=>{if(e.target.id==="scan")closeScan()});
+$("#camToggle").addEventListener("click",()=>SC.camOn?camStop():camStart());
+$("#multi").addEventListener("change",e=>{SC.multi=e.target.checked;if(!SC.multi&&SC.carry.length>1)SC.carry=SC.carry.slice(-1);persist();renderScan()});
+$("#codeForm").addEventListener("submit",e=>{e.preventDefault();const v=$("#codeIn").value;if(!v.trim())return;$("#codeIn").value="";handleCode(v,"typed")});
+$("#scanbox").addEventListener("click",e=>{const t=e.target;
+ const pd=t.closest("[data-putdown]");if(pd){SC.carry=SC.carry.filter(id=>id!==pd.dataset.putdown);SC.view=null;persist();renderScan();return}
+ const c=t.closest("[data-carry]");if(c){carryAdd(c.dataset.carry);SC.view=null;renderScan();return}
+ const b=t.closest("[data-sc]");if(!b)return;const a=b.dataset.sc,v=SC.view,pr=v&&v.problem;
+ if(a==="undo")undoLast();
+ if(a==="tasklist"){const k=SC.task;closeScan();k==="count"?openCount():openPick();return}
+ if(a==="pickadd"&&v){if(!PL.ids.includes(v.id))PL.ids.push(v.id);if(!PL.picked.includes(v.id))PL.picked.push(v.id);const t=pickStats();SC.view={type:"ok",big:`Picked ${findAny(v.id).job}`,text:`${t.picked} of ${t.n} picked.`};persist();renderScan();renderInHand();return}
+ if(a==="alt"&&pr&&pr.alt)doPlace(pr.ids,pr.alt.L,pr.alt.lvId,false);
+ if(a==="force"&&pr)doPlace(pr.ids,pr.L,pr.L.lv.id,true);
+ if(a==="unship"){carryAdd(v.id);SC.view=null;renderScan()}
+ if(a==="screen"&&pr){const it=findAny(pr.ids[0]);closeScan();st.draft={type:it.type,l:it.l,w:it.w,h:it.h};st.moving=it.id;showSection(pr.L,true)}
+ if(a==="show"){const L=locInfo(parseCode(b.dataset.code));closeScan();if(!L.err)showSection(L,false)}});
+$("#scanbox").addEventListener("submit",e=>{if(e.target.id!=="newForm")return;e.preventDefault();const f=e.target,job=f.job.value.trim().replace(/^job\s*/i,""),msg=$("#newMsg");
+ if(!/^\d{1,8}$/.test(job)){msg.textContent="Enter the job number (digits only).";f.job.focus();return}
+ const d={type:f.type.value,l:Math.round(+f.l.value),w:Math.round(+f.w.value),h:Math.round(+f.h.value)};if([d.l,d.w,d.h].some(x=>!(x>=1&&x<=200))){msg.textContent="Sizes must be between 1 and 200 in.";return}
+ const it={id:Sync.newId(),addedAt:Date.now(),code:SC.view.code,job:"Job "+job,po:f.po.value.trim()||"None",...d,rack:null,flag:false,by:ME(),t:Date.now(),note:""};
+ NEWBIES.push(it);LOG.push({kind:"link",id:it.id,moves:[],t:Date.now()});carryAdd(it.id);SC.view={type:"info",text:`Linked label ${it.code.slice(2)} to ${it.job}. Now scan where it goes.`,undo:true};changed()});
+// Open the rack view at a section; optionally start "Add item here" for an item that needs a spot.
+async function showSection(L,place){if(st.view==="av"&&st.face===L.F.id){}else await openFace(L.F.id);
+ const g=geo(L.r),F=L.F,x0=g.padL+(F.side==="w"?L.a:L.r.len-L.b)*g.s,w=(L.b-L.a)*g.s,sc=$("#scroller"),li=L.r.levels.findIndex(l=>l.id===L.lv.id);
+ sc.scrollTo({left:x0+w/2-sc.clientWidth/2});syncWin();
+ sc.querySelector("svg").insertAdjacentHTML("beforeend",`<rect class="secmark" x="${x0}" y="${g.lim[li]}" width="${w}" height="${g.base[li]-g.lim[li]}" fill="var(--amber)" fill-opacity=".18" stroke="var(--amber)" stroke-width="3" pointer-events="none"/>`);
+ setTimeout(()=>sc.querySelectorAll(".secmark").forEach(e=>e.parentNode.removeChild(e)),4000);
+ if(place){st.mode="place";st.place=true;st.sel=null;sc.classList.add("placing");renderSide();$("#msg").className="msg";$("#msg").textContent=st.moving?`Pick a spot for ${findAny(st.moving)?.job}.`:"Pick a spot for the new item."}}
+
+// A hand-held scanner gun types the code fast and presses Enter: treat that as a scan.
+let kb="",kbT=0,kbS=0;
+document.addEventListener("keydown",e=>{const tg=e.target;if(tg&&tg.matches&&tg.matches("input,textarea,select"))return;const now=performance.now();
+ if(e.key==="Enter"){if(kb.length>=3&&(now-kbS)/kb.length<35){const p=parseCode(kb);if(p){e.preventDefault();e.stopImmediatePropagation();kb="";handleCode(p,"gun");return}}kb="";return}
+ if(e.key.length===1){if(now-kbT>80){kb="";kbS=now}kb+=e.key;kbT=now}},true);
+// A label scanned with the phone's own camera opens the site with #s=CODE.
+function fromLink(){const m=(location.hash+location.search).match(/[#&?]s=([A-Za-z0-9-]+)/);if(!m)return;try{history.replaceState(null,"",location.pathname)}catch(e){}handleCode(m[1],"link")}
+addEventListener("hashchange",fromLink);
+
+// ---- printing labels ----
+const AVERY={"5163":{id:"5163",w:4,h:2,cols:2,rows:5,top:.5,left:.15625,dx:4.1875,dy:2},"5160":{id:"5160",w:2.625,h:1,cols:3,rows:10,top:.5,left:.1875,dx:2.75,dy:1}};
+let BLANK_AT=null;
+const LB={what:"rack",face:"R2w",count:10,tpl:"5163",start:1,page:0,one:null};
+const hosted=()=>/^https?:$/.test(location.protocol)&&location.hostname!=="";
+const qrText=code=>hosted()?`${location.origin}${location.pathname}#s=${code}`:code;
+const QRC=new Map();
+function qrSvg(text){if(QRC.has(text))return QRC.get(text);const q=qrcode(0,"M");q.addData(text);q.make();const n=q.getModuleCount(),m=3;let d="";
+ for(let r=0;r<n;r++){let c=0;while(c<n){if(!q.isDark(r,c)){c++;continue}let e=c;while(e<n&&q.isDark(r,e))e++;d+=`M${c+m} ${r+m}h${e-c}v1h-${e-c}z`;c=e}}
+ const svg=`<svg viewBox="0 0 ${n+2*m} ${n+2*m}" shape-rendering="crispEdges" aria-hidden="true"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;QRC.set(text,svg);return svg}
+const lvBars=(r,no)=>`<span class="lvbars" aria-hidden="true">${r.levels.map((_,i)=>`<i class="${r.levels.length-i===no?"on":""}"></i>`).join("")}</span>`;
+function labelList(){if(LB.one){const it=findAny(LB.one);return it?[itemLab(it)]:[]}
+ if(LB.what==="rack"){const F=FACES[LB.face],r=RACKS[F.rack],n=secCount(r),out=[];for(let s=1;s<=n;s++)for(let li=r.levels.length;li>=1;li--)out.push({code:locCode(F.id,li,s),k:`Aisle ${F.letter} · ${r.name}`,big:r.levels[li-1].name,bars:lvBars(r,li),sub:`Section ${s} of ${n}`,sm:locCode(F.id,li,s)});return out}
+ if(LB.what==="dock")return ITEMS_L.filter(o=>o.kind==="dock").map((d,k)=>({code:`D-${k+1}`,k:"Dock",big:`Dock ${k+1}`,sub:"Scan an item, then this, to ship it",sm:`D-${k+1}`}));
+ if(LB.what==="blank"){const b0=BLANK_AT??Sync.blankNext();return Array.from({length:Math.max(1,Math.min(300,LB.count|0))},(_,k)=>{const c=codeFor(b0+k);return{code:c,k:"Warehouse map",big:c.slice(2),sub:"Scan to set up",sm:"Blank item label"}})}
+ return onFace(LB.face).slice().sort((a,b)=>a.at-b.at).map(itemLab)}
+const itemLab=it=>({code:it.code,k:"Warehouse map",big:it.job.replace("Job ",""),sub:typeName(it),sm:`Label ${it.code.slice(2)} · ${it.l}×${it.w}×${it.h} in`});
+function pages(){const T=AVERY[LB.tpl],per=T.cols*T.rows,start=Math.max(1,Math.min(per,LB.start|0)),slots=[...Array(start-1).fill(null),...labelList()],out=[];for(let i=0;i<slots.length;i+=per)out.push(slots.slice(i,i+per));return out}
+function pageHtml(pg,T,live){return `<div class="pg">${pg.map((lab,k)=>{if(!lab)return"";const c=k%T.cols,r=Math.floor(k/T.cols);
+ return `<div class="lab t${T.id}" ${live?`role="button" tabindex="0" aria-label="Use the ${esc(lab.big)} label as a scan" `:""}data-code="${lab.code}" style="left:${T.left+c*T.dx}in;top:${T.top+r*T.dy}in;width:${T.w}in;height:${T.h}in"><div class="qr">${qrSvg(qrText(lab.code))}</div><div class="tx"><span class="k">${esc(lab.k)}</span><span class="big">${lab.bars||""}${esc(lab.big)}</span><span class="sub">${esc(lab.sub)}</span><span class="sm">${esc(lab.sm)}</span></div></div>`}).join("")}</div>`}
+// The label sheet is drawn only once the Labels section is near the screen, so opening the page stays quick.
+let labSeen=false;
+function renderLabels(){if(!labSeen)return;const sel=$("#labFace");if(!sel.options.length){sel.innerHTML=Object.values(FACES).map(f=>`<option value="${f.id}">${faceName(f.id)} · ${RACKS[f.rack].name}</option>`).join("");sel.value=LB.face}
+ $("#labFaceL").hidden=!(LB.what==="rack"||LB.what==="items")||!!LB.one;$("#labCountL").hidden=LB.what!=="blank"||!!LB.one;
+ const T=AVERY[LB.tpl],list=labelList(),pg=pages();LB.page=Math.min(LB.page,Math.max(0,pg.length-1));$("#labStart").max=T.cols*T.rows;
+ $("#labSum").textContent=LB.one?`One label for ${findAny(LB.one)?.job}. `+`Pick "Start at label number" to use a spot on a partly used sheet.`:`${plural(list.length,"label","labels")} on ${plural(pg.length,"sheet","sheets")}.${LB.what==="blank"?` Blank labels are numbered once: next time you print, you get new numbers.`:""}`;
+ $("#pgNo").textContent=pg.length?`Sheet ${LB.page+1} of ${pg.length}`:"";$("#pgPrev").disabled=LB.page<=0;$("#pgNext").disabled=LB.page>=pg.length-1;
+ $("#pgwrap").innerHTML=pg.length?pageHtml(pg[LB.page],T,LB.what!=="blank"||!!LB.one):"";fitPage()}
+function fitPage(){const w=$("#pgwrap"),p=w.querySelector(".pg");if(p)p.style.transform=`scale(${w.clientWidth/816})`}
+new ResizeObserver(fitPage).observe($("#pgwrap"));
+["labWhat","labFace","labCount","labTpl","labStart"].forEach(id=>$("#"+id).addEventListener("input",()=>{LB.one=null;LB.what=$("#labWhat").value;LB.face=$("#labFace").value;LB.count=+$("#labCount").value||1;LB.tpl=$("#labTpl").value;LB.start=+$("#labStart").value||1;LB.page=0;renderLabels()}));
+$("#pgPrev").addEventListener("click",()=>{LB.page--;renderLabels()});$("#pgNext").addEventListener("click",()=>{LB.page++;renderLabels()});
+$("#pgwrap").addEventListener("click",e=>{const l=e.target.closest(".lab");if(l)handleCode(l.dataset.code,"preview")});
+$("#pgwrap").addEventListener("keydown",e=>{const l=e.target.closest(".lab");if(l&&(e.key==="Enter"||e.key===" ")){e.preventDefault();handleCode(l.dataset.code,"preview")}});
+$("#labPrint").addEventListener("click",async()=>{const T=AVERY[LB.tpl],blank=LB.what==="blank"&&!LB.one;
+ // Blank labels: claim their numbers first, so nobody else prints the same ones.
+ if(blank){const b=$("#labPrint");b.disabled=true;try{BLANK_AT=await Sync.reserveBlank(labelList().length)}catch(e){toast(e&&e.message?e.message:"Couldn't get label numbers. Try again.");return}finally{b.disabled=false}}
+ const pg=pages();if(!pg.length)return;printNow(pg.map(p=>pageHtml(p,T,false)).join(""));
+ if(blank){BLANK_AT=null;renderLabels();toast("Sent to the printer. If nothing opened, open this page in your browser to print.")}});
+function printNow(html){$("#printArea").innerHTML=html;document.body.classList.add("printing");
+ const done=()=>{document.body.classList.remove("printing");$("#printArea").innerHTML="";removeEventListener("afterprint",done)};addEventListener("afterprint",done);
+ window.print();setTimeout(()=>{if(document.body.classList.contains("printing"))done()},1500)}
+function printOne(id){labSeen=true;LB.one=id;LB.page=0;renderLabels();$("#labels").scrollIntoView({behavior:RM.matches?"auto":"smooth",block:"start"})}
+
+
+/* ============ moving in the rack view, history, quick actions, find a spot ============ */
+function addHist(it,from,how){(it.hist=it.hist||[]).push({from,to:whereText(it),by:ME(),t:Date.now(),how});if(it.hist.length>HIST_MAX)it.hist.splice(0,it.hist.length-HIST_MAX)}
+const HIST_MAX=50;
+function histHtml(it){const H=(it.hist||[]).slice().reverse();
+ return `<h4 class="hh">History</h4><ul class="hist">${H.slice(0,5).map(h=>`<li>${h.how==="ship"?"Shipped":`Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how==="scan"?" · scanned":""}</small></li>`).join("")}${H.length>5?`<li><small>and ${plural(H.length-5,"earlier move","earlier moves")}</small></li>`:""}${H.length?"":`<li>Put here<small>${esc(it.by)}, ${when(it.t)}</small></li>`}</ul>`}
+// One move from the screen: saved, written in the item's history, and undoable.
+function moveTo(id,d){const it=findAny(id);if(!it)return;const from=snap(it),fw=whereText(it);
+ restore(it,{where:"rack",...d,by:ME(),t:Date.now()});addHist(it,fw,"screen");LOG.push({kind:"move",moves:[{id,from}],t:Date.now()});
+ SC.carry=SC.carry.filter(x=>x!==id);
+ if(st.view==="av"&&faceOfItem(it)===st.face){st.sel=id;st.mode="item"}
+ changed();const lv=levelOf(it);
+ toast(`Moved ${it.job} to ${faceName(faceOfItem(it))}, ${lv.name} level, section ${secOf(it)}.${it.h>lv.clear?" It is too tall there, so it is marked.":""}`,{undo:true})}
+function startMove(id){const it=findAny(id);if(!it||st.view!=="av")return;closeQuick();st.moving=id;st.draft={type:it.type,l:it.l,w:it.w,h:it.h};st.place=true;st.mode="place";st.sel=null;
+ $("#scroller").classList.add("placing");drawElev();renderSide();$("#msg").className="msg";$("#msg").textContent=`Point at a free spot for ${it.job}.`}
+function endMove(){st.moving=null;st.place=null;st.mode="info";$("#scroller").classList.remove("placing");$("#msg").textContent=""}
+$("#toast").addEventListener("click",e=>{if(e.target.closest("[data-undo]")){const k=LOG.length&&LOG[LOG.length-1].kind;undoLast();SC.view=null;toast(k==="count"?"Undone. The flags are cleared and the count is open again.":k==="ship"?"Undone. Back on the rack.":"Undone. It is back where it was.")}});
+
+// Drag an item to move it. Mouse: press and drag. Touch: press and hold, then drag (a quick swipe still scrolls).
+// Hold without dragging, or right-click, for quick actions.
+let drag=null,noClick=0,noCtx=0;const SCR=$("#scroller");
+SCR.addEventListener("pointerdown",e=>{if(st.place||st.busy||e.button>0)return;const g=e.target.closest(".it");if(!g)return;
+ drag={id:g.dataset.id,g,x0:e.clientX,y0:e.clientY,pid:e.pointerId,touch:e.pointerType!=="mouse",on:false,moved:false,last:e};
+ if(drag.touch)drag.timer=setTimeout(()=>{if(!drag||drag.on)return;try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}startDrag(drag.last)},400)});
+SCR.addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.pid)return;drag.last=e;const d=Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0);
+ if(!drag.on){if(drag.touch){if(d>10){clearTimeout(drag.timer);drag=null}return}if(d<6)return;startDrag(e)}
+ if(d>10)drag.moved=true;
+ const b=SCR.getBoundingClientRect();if(e.clientX<b.left+44)SCR.scrollLeft-=16;else if(e.clientX>b.right-44)SCR.scrollLeft+=16;
+ showGhost(e)});
+SCR.addEventListener("touchmove",e=>{if(drag&&drag.on)e.preventDefault()},{passive:false});
+function startDrag(e){const it=findAny(drag.id);if(!it)return;drag.on=true;st.moving=drag.id;st.draft={type:it.type,l:it.l,w:it.w,h:it.h};
+ const g=SCR.querySelector(`.it[data-id="${drag.id}"]`);if(g){drag.g=g;g.classList.add("lifted")}SCR.classList.add("dragging");try{SCR.setPointerCapture(drag.pid)}catch(_){}showGhost(e)}
+function endDrag(e,drop){try{endDrag0(e,drop)}finally{if(remoteLater&&!drag)redrawRemote();else ensureWin()}}
+function endDrag0(e,drop){const d=drag;drag=null;if(!d)return;clearTimeout(d.timer);if(!d.on)return;noClick=Date.now();if(d.touch)noCtx=noClick;
+ SCR.classList.remove("dragging");d.g.classList.remove("lifted");const q=drop?placeAt(e):null,gh=$("#ghost");if(gh)gh.innerHTML="";st.moving=null;const m=$("#msg");m.className="msg";m.textContent="";
+ if(d.touch&&!d.moved){openQuick(d.id,e.clientX,e.clientY);return}
+ if(!q)return;const it=findAny(d.id);
+ if(q.hit){m.className="msg bad";m.textContent=`Can't go there: it would overlap ${q.hit.job}. ${it.job} stayed where it was.`;return}
+ if(q.lv.id===it.level&&q.at===it.at)return;
+ const F=FACES[st.face];moveTo(d.id,{rack:F.rack,side:F.side,level:q.lv.id,at:q.at})}
+SCR.addEventListener("pointerup",e=>{if(drag&&e.pointerId===drag.pid)endDrag(e,true)});
+SCR.addEventListener("pointercancel",e=>{if(drag&&e.pointerId===drag.pid)endDrag(e,false)});
+SCR.addEventListener("click",e=>{if(Date.now()-noClick<400){e.stopPropagation();e.preventDefault()}},true);
+SCR.addEventListener("contextmenu",e=>{const g=e.target.closest(".it");if(!g||st.place)return;e.preventDefault();if(drag||Date.now()-noCtx<800)return;openQuick(g.dataset.id,e.clientX,e.clientY)});
+
+function openQuick(id,x,y){const it=findAny(id),m=$("#qmenu");if(!it)return;st.sel=id;st.mode="item";mark("sel",id);renderSide();m.dataset.id=id;
+ m.innerHTML=`<p class="qh">${esc(it.job)}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag?"Clear attention flag":"Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id)?"Remove from pick list":"Add to pick list"}</button>`;
+ // Open beside the finger or pointer, never under it.
+ m.hidden=false;const w=m.offsetWidth,h=m.offsetHeight,top=y-h-16>=8?y-h-16:y+16;m.style.left=Math.max(8,Math.min(innerWidth-w-8,x-w/2))+"px";m.style.top=Math.max(8,Math.min(innerHeight-h-8,top))+"px";m.querySelector("button").focus({preventScroll:true})}
+function closeQuick(){$("#qmenu").hidden=true}
+$("#qmenu").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(!b)return;e.stopPropagation();if(Date.now()-noCtx<450)return;const id=$("#qmenu").dataset.id,a=b.dataset.q,it=findAny(id);closeQuick();
+ if(a==="move")startMove(id);if(a==="spot")openSpot(id);if(a==="addpick"){togglePick(id);renderSide()}if(a==="print")printOne(id);if(a==="pickup"){carryAdd(id);openScan({camera:true})}
+ if(a==="flag"){it.flag=!it.flag;if(it.flag&&!it.note)it.note="Flagged from the rack view";changed()}});
+$("#qmenu").addEventListener("keydown",e=>{if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;e.preventDefault();const b=[...$("#qmenu").querySelectorAll("button")],i=b.indexOf(document.activeElement);b[(i+(e.key==="ArrowDown"?1:b.length-1))%b.length].focus()});
+document.addEventListener("pointerdown",e=>{if(!$("#qmenu").hidden&&!e.target.closest("#qmenu"))closeQuick()},true);
+
+// Find a spot: every section with room, best first: least wasted height, then closest to the docks.
+function findSpots(d,o={}){const wd=along(d),all=[];
+ for(const F of Object.values(FACES)){const r=RACKS[F.rack],n=secCount(r);
+  r.levels.forEach((lv,li)=>{if(d.h>lv.clear)return;
+   for(let k=1;k<=n;k++){const a=(k-1)*SEC,b=Math.min(r.len,k*SEC),x=freeAt(F.id,lv.id,a,b,wd,o.skip||[]);if(x==null)continue;
+    const front=r.len-b;all.push({F,r,lv,li,sec:k,a,b,x,head:lv.clear-d.h,front,score:(lv.clear-d.h)+front/24})}})}
+ all.sort((p,q)=>p.score-q.score);
+ const per={},list=[];for(const s of all){if((per[s.F.id]=(per[s.F.id]||0)+1)>2)continue;list.push(s);if(list.length>=(o.n||6))break}
+ return{list,total:all.length}}
+const SP={for:null,d:{type:"pallet",l:40,w:48,h:48},list:[]};let spotOpener=null;
+function openSpot(id){closeQuick();SP.for=id&&findAny(id)?id:null;if(SP.for){const it=findAny(id);SP.d={type:it.type,l:it.l,w:it.w,h:it.h}}
+ spotOpener=document.activeElement;$("#spot").hidden=false;document.body.style.overflow="hidden";renderSpot();
+ if(!RM.matches)$("#spotbox").animate([{transform:"scale(.97)",opacity:0},{transform:"none",opacity:1}],{duration:180,easing:"cubic-bezier(.2,.7,.2,1)"});
+ $("#spotClose").focus({preventScroll:true})}
+function closeSpot(){$("#spot").hidden=true;document.body.style.overflow="";if(spotOpener&&spotOpener.isConnected&&spotOpener.focus)spotOpener.focus({preventScroll:true})}
+function renderSpot(){const it=SP.for&&findAny(SP.for),d=SP.d,num=(n,l)=>`<label>${l} (in)<input name="${n}" type="number" min="1" max="200" value="${d[n]}" inputmode="numeric"></label>`;
+ $("#spotBody").innerHTML=(it?`<div class="scard info"><p><b>${esc(it.job)}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
+  :`<form class="form" id="spotForm" novalidate><label>Type<select name="type">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}"${k===d.type?" selected":""}>${t.name}</option>`).join("")}</select></label><div class="g3">${num("l","Length")}${num("w","Width")}${num("h","Height")}</div></form>`)+`<div id="spotList" aria-live="polite"></div>`;
+ renderSpotList()}
+function renderSpotList(){const it=SP.for&&findAny(SP.for),{list,total}=findSpots(SP.d,{skip:it?[it.id]:[]});SP.list=list;
+ $("#spotList").innerHTML=`<p class="rcount" style="margin:14px 0 8px">${total?`${plural(total,"section has","sections have")} room for ${it?"it":"this"}. Best first: least wasted height, then closest to the docks.`:`No section has room for ${it?"it":"this size"}. Try a smaller size, or make room first.`}</p>
+ <ul class="spots">${list.map((s,k)=>`<li><span><b>${faceName(s.F.id)} · ${esc(s.lv.name)} level · section ${s.sec}</b><small>${s.head?`${s.head} in to spare above`:"Fits the height exactly"} · ${whereWords({rack:s.F.rack,at:s.a,l:s.b-s.a,w:s.b-s.a})}</small></span>${it?`<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>`:""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>`}
+$("#spotOv").addEventListener("click",()=>openSpot(SC.carry[0]||null));
+$("#spotAv").addEventListener("click",()=>openSpot(st.moving||SC.carry[0]||null));
+$("#spotClose").addEventListener("click",closeSpot);
+$("#spot").addEventListener("click",e=>{if(e.target.id==="spot")closeSpot()});
+$("#spotbox").addEventListener("submit",e=>e.preventDefault());
+$("#spotbox").addEventListener("input",e=>{const f=e.target.form;if(!f||f.id!=="spotForm")return;const v=n=>Math.max(1,Math.min(200,Math.round(+f[n].value)||1));SP.d={type:f.type.value,l:v("l"),w:v("w"),h:v("h")};renderSpotList()});
+$("#spotbox").addEventListener("click",e=>{const t=e.target;if(t.closest("[data-spotsize]")){SP.for=null;renderSpot();return}
+ const b=t.closest("[data-spot]");if(!b)return;const s=SP.list[+b.dataset.spot],id=SP.for;closeSpot();
+ if(b.dataset.do==="move"){const was=st.view==="av"?st.face:null;if(st.moving)endMove();moveTo(id,{rack:s.F.rack,side:s.F.side,level:s.lv.id,at:s.x});if(was&&was!==s.F.id)openFace(s.F.id,{found:id});return}
+ if(id){const it=findAny(id);st.moving=id;st.draft={type:it.type,l:it.l,w:it.w,h:it.h}}else{st.moving=null;st.draft={...SP.d}}
+ showSection(s,true)});
+
+/* ============ dialogs ============ */
+const DLGS=["guide","count","pick"],dlgOpener={};
+function openDlg(id){const d=$("#"+id);if(d.hidden){dlgOpener[id]=document.activeElement;d.hidden=false;document.body.style.overflow="hidden";
+ if(!RM.matches)d.querySelector(".scanbox").animate([{transform:"scale(.97)",opacity:0},{transform:"none",opacity:1}],{duration:180,easing:"cubic-bezier(.2,.7,.2,1)"})}
+ d.querySelector(".dclose").focus({preventScroll:true})}
+function closeDlg(id){$("#"+id).hidden=true;if(DLGS.every(x=>$("#"+x).hidden)&&$("#scan").hidden&&$("#spot").hidden)document.body.style.overflow="";const o=dlgOpener[id];if(o&&o.isConnected&&o.focus)o.focus({preventScroll:true})}
+DLGS.forEach(id=>$("#"+id).addEventListener("click",e=>{if(e.target.id===id||e.target.closest(`[data-close="${id}"]`))closeDlg(id)}));
+
+/* ============ step-by-step guide ============ */
+$("#gnav").innerHTML=[...document.querySelectorAll("#guide .gsec")].map(d=>`<button class="fchip" type="button" data-gopen="${d.id.slice(2)}">${esc(d.querySelector("summary").textContent.replace(/^\d+\.\s*/,""))}</button>`).join("");
+function openGuide(sec){openDlg("guide");const d=$("#g-"+sec);if(!d)return;d.open=true;requestAnimationFrame(()=>{d.scrollIntoView({block:"start",behavior:"auto"});d.querySelector("summary").focus({preventScroll:true})})}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-guide]");if(g){openGuide(g.dataset.guide);return}const o=e.target.closest("[data-gopen]");if(o)openGuide(o.dataset.gopen)});
+
+/* ============ count mode ============ */
+let CT=null,COUNTS={},PL={ids:[],picked:[]};
+// Walking order for a count: section by section from the back wall, top level first (the way the labels are stuck up).
+function countList(f,lv){return onFace(f).filter(i=>lv==="all"||i.level===lv).sort((a,b)=>secOf(a)-secOf(b)||lvIdx(b)-lvIdx(a)||a.at-b.at).map(i=>i.id)}
+function startCount(f,lv){CT={face:f,lv,ids:countList(f,lv),seen:[],miss:[],extra:[],t0:Date.now(),done:false};persist();renderCount()}
+const ctName=()=>`${faceName(CT.face)}${CT.lv==="all"?"":`, ${RACKS[FACES[CT.face].rack].levels.find(l=>l.id===CT.lv)?.name||"?"} level`}`;
+function ctStats(){const n=CT.ids.length,seen=CT.seen.length,miss=CT.miss.length;return{n,seen,miss,left:n-seen-miss,extra:CT.extra.length}}
+function openCount(){openDlg("count");renderCount()}
+function fillCtLv(){const f=$("#ctForm [name=f]").value,r=RACKS[FACES[f].rack];$("#ctForm [name=lv]").innerHTML=`<option value="all">All levels</option>`+r.levels.slice().reverse().map(l=>`<option value="${l.id}">${esc(l.name)} level</option>`).join("")}
+function renderCount(){const el=$("#countBody");
+ if(!CT){const cur=st.view==="av"?st.face:"R1e";
+  el.innerHTML=`<p style="margin-top:0">Walk one aisle side and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
+  <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Aisle side<select name="f">${Object.values(FACES).map(f=>`<option value="${f.id}"${f.id===cur?" selected":""}>${faceName(f.id)} · ${RACKS[f.rack].name}</option>`).join("")}</select></label><label>Levels<select name="lv"></select></label></div><div class="btns"><button class="btn go" type="submit">Start count</button></div></form>
+  <h4 class="hh">Last counts</h4><ul class="hist">${Object.values(FACES).map(f=>{const c=COUNTS[f.id];return `<li>${faceName(f.id)}<small>${c?`${when(c.t)} · ${c.found} of ${c.total} found${c.missing?` · ${c.missing} missing`:""}${c.extra?` · ${c.extra} out of place`:""}`:"Not counted yet"}</small></li>`}).join("")}</ul>`;
+  fillCtLv();return}
+ // Out-of-place items that were moved onto this side are now counted as here.
+ CT.extra=CT.extra.filter(id=>{const it=findAny(id);if(it&&!it.shippedAt&&it.rack&&faceOfItem(it)===CT.face&&(CT.lv==="all"||it.level===CT.lv)){if(!CT.ids.includes(id))CT.ids.push(id);if(!CT.seen.includes(id))CT.seen.push(id);return false}return true});
+ const S=ctStats(),bar=`<div class="ctbar"><b>${esc(ctName())}</b><span>${S.seen+S.miss} of ${S.n} checked · ${S.seen} here${S.miss?` · ${S.miss} missing`:""}${S.extra?` · ${S.extra} out of place`:""}</span><div class="prog" role="progressbar" aria-label="Checked" aria-valuemin="0" aria-valuemax="${S.n}" aria-valuenow="${S.seen+S.miss}"><i style="width:${((S.seen+S.miss)/Math.max(1,S.n)*100).toFixed(1)}%"></i></div></div>`;
+ if(CT.done){const left=S.left;
+  el.innerHTML=bar+`<div class="scard info"><b class="big">Count of ${esc(ctName())}</b><p>${S.seen} of ${S.n} found.${S.miss?` ${S.miss} marked missing.`:""}${left?` ${left} not checked.`:""}${S.extra?` ${S.extra} out of place.`:""}${!S.miss&&!left&&!S.extra?" Everything is where the map says.":""}</p></div>
+  <div style="display:grid;gap:4px;margin:8px 0">${S.miss?`<label class="chk"><input type="checkbox" id="ctFlagMiss" checked> Flag the ${plural(S.miss,"missing item","missing items")} as Needs attention</label>`:""}${left?`<label class="chk"><input type="checkbox" id="ctFlagLeft"> Also flag the ${plural(left,"item","items")} not checked</label>`:""}${S.extra?`<label class="chk"><input type="checkbox" id="ctFlagX" checked> Flag the ${plural(S.extra,"out-of-place item","out-of-place items")}</label>`:""}</div>
+  <div class="btns"><button class="btn go" type="button" data-ct="save">Save count</button><button class="btn" type="button" data-ct="back">Back to the list</button></div>`;return}
+ let sec=0,h=bar+`<div class="btns"><button class="btn go" type="button" data-ct="scan">Scan labels</button><button class="btn" type="button" data-ct="finish">Finish count</button><button class="btn" type="button" data-ct="cancel">Stop without saving</button></div>`;
+ if(CT.extra.length)h+=`<h4 class="hh">Out of place: found here, but the map says somewhere else</h4><ul class="ctlist">${CT.extra.map(id=>{const it=findAny(id);return `<li class="miss"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>Map says: ${esc(whereText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${id}">Move it here on the map</button></li>`}).join("")}</ul>`;
+ h+=`<ul class="ctlist">`+CT.ids.map(id=>{const it=findAny(id);if(!it)return"";const sc=secOf(it),head=sc!==sec?(sec=sc,`<li class="cthead">Section ${sc}</li>`):"",stt=CT.seen.includes(id)?"here":CT.miss.includes(id)?"miss":"";
+  return head+`<li class="${stt}"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(levelOf(it)?.name||"?")} level · label ${esc(it.code.slice(2))}</small></span><button class="btn ctb" type="button" data-ct="here" data-id="${id}" aria-pressed="${stt==="here"}">Here</button><button class="btn ctb" type="button" data-ct="miss" data-id="${id}" aria-pressed="${stt==="miss"}">Missing</button></li>`}).join("")+`</ul>`;
+ el.innerHTML=h}
+function saveCount(){const S=ctStats(),fm=$("#ctFlagMiss")?.checked,fl=$("#ctFlagLeft")?.checked,fx=$("#ctFlagX")?.checked,flags=[],day=new Date().toLocaleDateString([], {month:"short",day:"numeric"});
+ const flag=(id,note)=>{const it=findAny(id);if(!it)return;flags.push({id,flag:it.flag,note:it.note});it.flag=true;it.note=note};
+ const left=CT.ids.filter(id=>!CT.seen.includes(id)&&!CT.miss.includes(id));
+ if(fm)CT.miss.forEach(id=>flag(id,`Not found in the count on ${day}`));
+ if(fl)left.forEach(id=>flag(id,`Not checked in the count on ${day}`));
+ if(fx)CT.extra.forEach(id=>{const it=findAny(id);flag(id,`Found on ${faceName(CT.face)} in the count on ${day}; the map said ${whereText(it)}`)});
+ const prev=COUNTS[CT.face];COUNTS[CT.face]={t:Date.now(),found:S.seen,total:S.n,missing:S.miss,extra:S.extra};
+ LOG.push({kind:"count",moves:[],flags,face:CT.face,prev,ct:CT,t:Date.now()});
+ const nm=ctName();CT=null;changed();renderCount();toast(`Count saved for ${nm}. ${flags.length?`${plural(flags.length,"item","items")} flagged.`:"Nothing needed flagging."}`,{undo:true})}
+$("#count").addEventListener("change",e=>{if(e.target.name==="f")fillCtLv()});
+$("#count").addEventListener("submit",e=>{if(e.target.id!=="ctForm")return;e.preventDefault();startCount(e.target.f.value,e.target.lv.value);$("#countBody button")?.focus()});
+$("#count").addEventListener("click",e=>{const b=e.target.closest("[data-ct]");if(!b||!CT)return;const a=b.dataset.ct,id=b.dataset.id;
+ if(a==="here"){CT.miss=CT.miss.filter(x=>x!==id);CT.seen=CT.seen.includes(id)?CT.seen.filter(x=>x!==id):[...CT.seen,id]}
+ if(a==="miss"){CT.seen=CT.seen.filter(x=>x!==id);CT.miss=CT.miss.includes(id)?CT.miss.filter(x=>x!==id):[...CT.miss,id]}
+ if(a==="scan"){closeDlg("count");SC.task="count";openScan({camera:true});return}
+ if(a==="finish")CT.done=true;
+ if(a==="back")CT.done=false;
+ if(a==="cancel"){if(!confirm("Stop this count? What you checked so far is not saved."))return;CT=null}
+ if(a==="save"){saveCount();return}
+ if(a==="fix"){const f=CT.face;closeDlg("count");(async()=>{if(!(st.view==="av"&&st.face===f))await openFace(f);startMove(id)})();return}
+ persist();renderCount();($(`#countBody [data-ct="${a}"]${id?`[data-id="${id}"]`:""}`)||$("#countBody button"))?.focus({preventScroll:true})});
+$("#countOv").addEventListener("click",openCount);
+$("#countAv").addEventListener("click",openCount);
+
+// What a scan means while counting or picking. Returns true when it was handled.
+function taskItem(code){const it=byCode(code);if(!it)return false;
+ if(SC.task==="count"&&CT&&!CT.done){
+  if(it.shippedAt){SC.view={type:"bad",big:`${it.job} is listed as shipped`,text:"If it's really here, finish the count, then scan it outside the count and tap It came back."};return true}
+  if(CT.ids.includes(it.id)){if(CT.seen.includes(it.id)){SC.view={type:"info",text:`${it.job} was already counted.`};return true}
+   CT.miss=CT.miss.filter(x=>x!==it.id);CT.seen.push(it.id);persist();const S=ctStats();SC.view={type:"ok",big:`Counted ${it.job}`,text:`${S.seen+S.miss} of ${S.n} checked on ${ctName()}.`};return true}
+  if(!CT.extra.includes(it.id))CT.extra.push(it.id);persist();SC.view={type:"bad",big:`${it.job} is out of place`,text:`The map says it is on ${whereText(it)}. It's on the out-of-place list for this count.`};return true}
+ if(SC.task==="pick"){
+  if(it.shippedAt){SC.view={type:"info",text:`${it.job} was already shipped (${whereText(it)}).`};return true}
+  if(!PL.ids.includes(it.id)){SC.view={type:"pickadd",id:it.id};return true}
+  if(PL.picked.includes(it.id)){SC.view={type:"info",text:`${it.job} is already picked.`};return true}
+  PL.picked.push(it.id);persist();renderInHand();const t=pickStats();SC.view={type:"ok",big:`Picked ${it.job}`,text:`${t.picked} of ${t.n} picked.${t.picked===t.n?" All picked: scan a dock label to ship them.":""}`};return true}
+ return false}
+function taskBar(){if(SC.task==="count"&&CT){const S=ctStats();return `<div class="taskbar"><span><b>Counting ${esc(ctName())}</b><small>${S.seen+S.miss} of ${S.n} checked${S.extra?` · ${S.extra} out of place`:""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>`}
+ if(SC.task==="pick"){const t=pickStats();return `<div class="taskbar"><span><b>Picking</b><small>${t.picked} of ${t.n} picked${t.shipped?` · ${t.shipped} shipped`:""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>`}return""}
+const taskPrompt=()=>SC.task==="count"?`Scan each item label on ${CT?ctName():"this aisle"}.`:"Scan each item on the pick list, then a dock label to ship them.";
+
+/* ============ pick list ============ */
+function pickStats(){const its=PL.ids.map(findAny).filter(Boolean),sh=its.filter(i=>i.shippedAt).length;return{n:its.length-sh,picked:its.filter(i=>!i.shippedAt&&PL.picked.includes(i.id)).length,shipped:sh}}
+// Walking order: walkway by walkway; down one and back up the next, so nobody doubles back.
+function pickOrder(ids){const wi=it=>WALKS.findIndex(w=>w.id===FACES[faceOfItem(it)].walk);
+ return ids.map(findAny).filter(Boolean).sort((a,b)=>{if(!!a.shippedAt!==!!b.shippedAt)return a.shippedAt?1:-1;const wa=wi(a),wb=wi(b);if(wa!==wb)return wa-wb;const da=RACKS[a.rack].len-a.at,db=RACKS[b.rack].len-b.at;return wa%2?db-da:da-db})}
+function togglePick(id){const it=findAny(id);if(PL.ids.includes(id)){PL.ids=PL.ids.filter(x=>x!==id);PL.picked=PL.picked.filter(x=>x!==id);toast(`Removed ${it.job} from the pick list.`)}
+ else{PL.ids.push(id);toast(`Added ${it.job} to the pick list (${plural(PL.ids.length,"item","items")}).`)}persist();renderInHand();if(!$("#pick").hidden)renderPick()}
+function openPick(){openDlg("pick");renderPick()}
+function renderPick(){const el=$("#pickBody"),its=pickOrder(PL.ids),t=pickStats(),keep=$("#pickIn")?.value||"",msg=$("#pickMsg")?.textContent||"";
+ let h=`<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" inputmode="numeric" placeholder="Add job numbers, like 4102, 4217" aria-label="Job numbers to add"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
+ if(!its.length)h+=`<p class="legend">The list is empty. Add job numbers above, or open an item and tap <b>Add to pick list</b>.</p>`;
+ else{h+=`<div class="ctbar"><b>${plural(t.n,"item","items")} to pick</b><span>${t.picked} picked${t.shipped?` · ${t.shipped} shipped`:""}</span><div class="prog"><i style="width:${(t.picked/Math.max(1,t.n)*100).toFixed(1)}%"></i></div></div>
+  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button><button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
+  let w=null;h+=`<ul class="ctlist">`+its.map(it=>{const wk=it.shippedAt?"ship":FACES[faceOfItem(it)].walk,head=wk!==w?(w=wk,`<li class="cthead">${wk==="ship"?"Shipped":`Walkway ${esc(WALKS.find(x=>x.id===wk).name)}`}</li>`):"",pk=PL.picked.includes(it.id);
+   return head+`<li class="${it.shippedAt?"done":pk?"here":""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk||it.shippedAt?" checked":""}${it.shippedAt?" disabled":""}><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(it.job)} from the list">✕</button></li>`}).join("")+`</ul>`;
+  const ready=its.filter(i=>!i.shippedAt&&PL.picked.includes(i.id)).length;
+  if(ready)h+=`<div class="shipbar"><label>Ship from<select id="pickDock">${ITEMS_L.filter(o=>o.kind==="dock").map((_,k)=>`<option value="${k+1}">Dock ${k+1}</option>`).join("")}</select></label><button class="btn go" type="button" data-pk="ship">Ship ${plural(ready,"picked item","picked items")}</button></div>`;
+  if(t.shipped)h+=`<div class="btns" style="margin-top:10px"><button class="btn" type="button" data-pk="clearshipped">Clear shipped from the list</button></div>`}
+ el.innerHTML=h;$("#pickIn").value=keep;$("#pickMsg").textContent=msg}
+function pickDock(n){const ids=PL.picked.filter(id=>{const it=findAny(id);return it&&!it.shippedAt&&it.rack});if(!ids.length||!BY["D"+n])return false;
+ const moved=shipItems(ids,n);SC.view={type:"ok",big:`Shipped ${moved.length>1?plural(moved.length,"picked item","picked items"):findAny(moved[0].id).job}`,text:`from Dock ${n}.`,undo:true};changed();return true}
+$("#pick").addEventListener("submit",e=>{if(e.target.id!=="pickAdd")return;e.preventDefault();const nums=($("#pickIn").value.match(/\d{3,8}/g)||[]),add=[],miss=[],dup=[];
+ nums.forEach(n=>{const it=ITEMS.find(i=>i.job==="Job "+n);if(!it)miss.push(n);else if(PL.ids.includes(it.id))dup.push(n);else{PL.ids.push(it.id);add.push(n)}});
+ $("#pickIn").value="";persist();renderInHand();renderPick();
+ $("#pickMsg").className="msg "+(miss.length?"bad":"ok");$("#pickMsg").textContent=nums.length?[add.length?`Added ${plural(add.length,"job","jobs")}.`:"",dup.length?`Already on the list: ${dup.join(", ")}.`:"",miss.length?`Not on any rack: ${miss.join(", ")}.`:""].filter(Boolean).join(" "):"Type one or more job numbers.";$("#pickIn").focus()});
+$("#pick").addEventListener("change",e=>{const c=e.target.closest('[data-pk="tick"]');if(!c)return;const id=c.dataset.id;PL.picked=c.checked?[...new Set([...PL.picked,id])]:PL.picked.filter(x=>x!==id);persist();renderPick();$(`#pickBody [data-pk="tick"][data-id="${id}"]`)?.focus({preventScroll:true})});
+$("#pick").addEventListener("click",e=>{const b=e.target.closest("[data-pk]");if(!b||b.dataset.pk==="tick")return;const a=b.dataset.pk,id=b.dataset.id;
+ if(a==="scan"){closeDlg("pick");SC.task="pick";openScan({camera:true});return}
+ if(a==="rm"){PL.ids=PL.ids.filter(x=>x!==id);PL.picked=PL.picked.filter(x=>x!==id)}
+ if(a==="clear"){if(!confirm("Clear the whole pick list?"))return;PL={ids:[],picked:[]}}
+ if(a==="clearshipped"){PL.ids=PL.ids.filter(x=>!findAny(x)?.shippedAt);PL.picked=PL.picked.filter(x=>PL.ids.includes(x))}
+ if(a==="print"){printPick();return}
+ if(a==="ship"){const n=+$("#pickDock").value,ids=PL.picked.filter(x=>{const it=findAny(x);return it&&!it.shippedAt});const moved=shipItems(ids,n);changed();toast(`Shipped ${plural(moved.length,"item","items")} from Dock ${n}.`,{undo:true});return}
+ persist();renderInHand();renderPick()});
+function printPick(){const its=pickOrder(PL.ids).filter(i=>!i.shippedAt);let w=null;
+ printNow(`<div class="picksheet"><h1>Pick list</h1><p>${esc(new Date().toLocaleString([], {dateStyle:"medium",timeStyle:"short"}))} · ${plural(its.length,"item","items")} · in walking order</p><table><thead><tr><th style="width:24pt">✓</th><th>Job</th><th>What</th><th>Where</th><th>Label</th></tr></thead><tbody>${its.map(i=>{const wk=FACES[faceOfItem(i)].walk,head=wk!==w?(w=wk,`<tr class="wk"><td colspan="5">Walkway ${esc(WALKS.find(x=>x.id===wk).name)}</td></tr>`):"";return head+`<tr><td>☐</td><td>${esc(i.job)}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`}).join("")}</tbody></table></div>`)}
+$("#pickOv").addEventListener("click",openPick);
+
+/* ============ trends ============ */
+// Moves per day for the last 7 days, from every recorded move (last moves, history and shipping).
+function trendData(){const days=[],t0=new Date();t0.setHours(0,0,0,0);for(let k=6;k>=0;k--){const d=new Date(t0);d.setDate(d.getDate()-k);days.push({d,n:0})}
+ const seen=new Set(),add=(id,t)=>{if(!t)return;const key=id+":"+Math.round(t/1000);if(seen.has(key))return;seen.add(key);for(let k=6;k>=0;k--)if(t>=days[k].d.getTime()){if(k<6||t<days[6].d.getTime()+864e5)days[k].n++;return}};
+ [...ITEMS,...SHIPPED].forEach(it=>{add(it.id,it.t);(it.hist||[]).forEach(h=>add(it.id,h.t));if(it.shippedAt)add(it.id,it.shippedAt)});return days}
+const dayName=(d,k)=>k===6?"Today":d.toLocaleDateString([], {weekday:"short"});
+function trendSvg(days){const W=320,H=150,pl=30,pt=18,pb=24,ih=H-pt-pb,mx=Math.max(1,...days.map(x=>x.n)),step=mx<=4?1:mx<=10?5:mx<=40?10:mx<=100?25:50,top=Math.ceil(mx/step)*step,cw=(W-pl)/7,bw=cw*.58,y=v=>pt+ih-v/top*ih,peak=days.reduce((a,b,k)=>b.n>days[a].n?k:a,0);
+ let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Moves per day for the last 7 days: ${days.map((x,k)=>`${dayName(x.d,k)} ${x.n}`).join(", ")}.">`;
+ [top/2,top].forEach(v=>{s+=`<line class="c-grid" x1="${pl}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="c-lbl" x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`});
+ days.forEach((x,k)=>{const cx=pl+cw*k+cw/2,x0=cx-bw/2,y0=y(x.n),h=pt+ih-y0,r=Math.min(4,h);
+  if(x.n)s+=`<path class="c-bar" data-i="${k}" d="M${x0} ${pt+ih}V${y0+r}Q${x0} ${y0} ${x0+r} ${y0}H${x0+bw-r}Q${x0+bw} ${y0} ${x0+bw} ${y0+r}V${pt+ih}Z"/>`;
+  if(k===6||k===peak)s+=`<text class="c-val" x="${cx}" y="${y0-5}" text-anchor="middle">${x.n}</text>`;
+  s+=`<text class="c-lbl" x="${cx}" y="${H-7}" text-anchor="middle"${k===6?' font-weight="700"':""}>${dayName(x.d,k)}</text><rect class="c-hit" data-i="${k}" x="${pl+cw*k}" y="0" width="${cw}" height="${H}"/>`});
+ return s+`<line class="c-base" x1="${pl}" x2="${W}" y1="${pt+ih}" y2="${pt+ih}"/></svg>`}
+function renderTrends(){const days=trendData(),all=[];
+ Object.values(FACES).forEach(F=>RACKS[F.rack].levels.forEach(l=>all.push({f:F.id,l,p:fillOf(F.id,l.id)})));
+ const full=all.sort((a,b)=>b.p-a.p).slice(0,3),old=ITEMS.slice().sort((a,b)=>a.t-b.t).slice(0,3),wk=days.reduce((a,b)=>a+b.n,0);
+ $("#trends").innerHTML=`<p class="tsub">Moves recorded each day, last 7 days · ${wk} in all</p><div class="chartwrap">${trendSvg(days)}<div class="ttip" hidden></div></div>
+ <details class="tdata"><summary>Show as a table</summary><table><thead><tr><th>Day</th><th>Moves</th></tr></thead><tbody>${days.map((x,k)=>`<tr><td>${dayName(x.d,k)} ${x.d.toLocaleDateString([], {month:"short",day:"numeric"})}</td><td>${x.n}</td></tr>`).join("")}</tbody></table></details>
+ <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x=>`<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(x.l.name)} level<small>${Math.round(x.p*100)}% full · ${RACKS[FACES[x.f].rack].name}</small></button></li>`).join("")}</ul>
+ <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i=>`<li><button type="button" data-item="${i.id}"><b>${esc(i.job)}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name||"?")} level</small></button></li>`).join("")}</ul>`;
+ const wrap=$("#trends .chartwrap"),tip=wrap.querySelector(".ttip"),svg=wrap.querySelector("svg");
+ const show=e=>{const h=e.target.closest(".c-hit");if(!h){hide();return}const k=+h.dataset.i,x=days[k],b=svg.getBoundingClientRect(),wb=wrap.getBoundingClientRect(),vb=320,sc=b.width/vb,bar=svg.querySelector(`.c-bar[data-i="${k}"]`);
+  svg.classList.add("hov");svg.querySelectorAll(".c-bar.on").forEach(n=>n.classList.remove("on"));if(bar)bar.classList.add("on");
+  tip.textContent=`${dayName(x.d,k)} ${x.d.toLocaleDateString([], {month:"short",day:"numeric"})} · ${plural(x.n,"move","moves")}`;tip.hidden=false;
+  const r=h.getBoundingClientRect(),by=bar?bar.getBoundingClientRect().top:b.top+b.height*.8;tip.style.left=Math.max(70,Math.min(wb.width-70,r.left+r.width/2-wb.left))+"px";tip.style.top=(by-wb.top)+"px"},hide=()=>{tip.hidden=true;svg.classList.remove("hov")};
+ svg.addEventListener("pointermove",show);svg.addEventListener("pointerleave",hide);svg.addEventListener("pointerdown",show)}
+
+/* ============ recently viewed ============ */
+let RV=[];try{RV=JSON.parse(localStorage.getItem("ns-recent")||"[]")}catch(e){}
+function rvAdd(k,id){RV=[{k,id},...RV.filter(x=>!(x.k===k&&x.id===id))].slice(0,6);try{localStorage.setItem("ns-recent",JSON.stringify(RV))}catch(e){}}
+
+/* ============ larger text ============ */
+function syncText(){const big=html.dataset.text==="big",b=$("#textSize");b.setAttribute("aria-pressed",String(big));b.title=big?"Normal text size":"Larger text";b.setAttribute("aria-label",big?"Larger text is on":"Larger text")}
+$("#textSize").addEventListener("click",()=>{if(html.dataset.text==="big")delete html.dataset.text;else html.dataset.text="big";try{html.dataset.text?localStorage.setItem("ns-text","big"):localStorage.removeItem("ns-text")}catch(e){}syncText();fitPage();if(st.view==="av"){drawElev()}});
+syncText();
+// ---- data and account section ----
+function csvExport(){const rows=[...ITEMS,...NEWBIES].map(it=>{const F=it.rack?faceOfItem(it):null,lv=it.rack?levelOf(it):null;
+  return [it.job,it.po,it.code,typeName(it),`${it.l} x ${it.w} x ${it.h}`,F?FACES[F].letter:"",lv?lv.name:"",it.rack?secOf(it):"",whereText(it),needsAttn(it)?"Yes":"",it.note||"",it.by||"",it.t?new Date(it.t).toLocaleString():"",it.addedAt?new Date(it.addedAt).toLocaleDateString():""]});
+ const csv=toCsv(["Job","PO","Label","Type","Size (in)","Aisle","Level","Section","Where","Needs attention","Notes","Last moved by","Last moved","Added"],rows);
+ const a=document.createElement("a"),d=new Date(),p=n=>String(n).padStart(2,"0");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+ a.download=`warehouse-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+$("#csvBtn").addEventListener("click",csvExport);
+$("#signOut").addEventListener("click",()=>Sync.signOutNow());
+$("#importBtn").addEventListener("click",async()=>{const b=$("#importBtn");if(!confirm(`Copy ${b.dataset.n||"the"} boxes from the old map into this one? The old map's data is left as it was.`))return;
+ b.disabled=true;try{const r=await Sync.importOld({racks:RACKS,faces:FACES,sec:SEC});b.hidden=true;toast(`Brought over ${plural(r.placed,"box","boxes")} onto racks${r.waiting?`, and ${r.waiting} waiting for a spot (Scan shows them as new)`:""}.`)}
+ catch(e){toast(e&&e.message?e.message:"Couldn't copy the old boxes. Try again.")}finally{b.disabled=false}});
+export function showImport(n){const b=$("#importBtn");b.hidden=!n;b.dataset.n=n||"";b.textContent=`Bring over ${plural(n,"box","boxes")} from the old map`}
+export const _peek=id=>JSON.parse(JSON.stringify(findAny(id)||null));
+export function account(name){$("#who").textContent=`Signed in as ${name}.`}
+export function start(){loadLocal();renderInHand();
+new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){labSeen=true;o.disconnect();renderLabels()}},{rootMargin:"200px"}).observe($("#labels"));
+renderOverview();started=true;fromLink()}

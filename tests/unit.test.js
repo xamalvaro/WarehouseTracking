@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cell, toCsv } from "../src/csv.js";
-import { pickExpired } from "../src/retention.js";
 
 test("csv: plain text, commas, quotes and line breaks", () => {
   assert.equal(cell("Job 1"), "Job 1");
@@ -23,11 +22,73 @@ test("csv: header, rows, byte-order mark and Windows line endings", () => {
   const out = toCsv(["Job", "PO"], [["A", "1"], ["B,2", ""]]);
   assert.equal(out, "﻿Job,PO\r\nA,1\r\n\"B,2\",\r\n");
 });
-test("retention: picks only shipped boxes older than 60 days", () => {
-  const now = Date.parse("2026-10-20T12:00:00Z"), d = n => new Date(now - n * 86400000).toISOString();
+// ---------- Items, label codes and old boxes (src/model.js) ----------
+import { codeFor, toDoc, diffFields, cleanRack, convertOld, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START } from "../src/model.js";
+
+test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
+  const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
   const bs = [{ id: 1, status: "shipped", shippedAt: d(61) }, { id: 2, status: "shipped", shippedAt: d(59) }, { id: 3, status: "stored", shippedAt: d(90) },
-    { id: 4, status: "shipped", shippedAt: "" }, { id: 5, status: "shipped" }, { id: 6, status: "shipped", shippedAt: "garbage" }, null];
-  assert.deepEqual(pickExpired(bs, now).map(b => b.id), [1]);
+    { id: 4, status: "shipped", shippedAt: "" }, { id: 5, status: "shipped" }, { id: 6, status: "shipped", shippedAt: "garbage" }, null,
+    { id: 7, status: "shipped", shippedAt: new Date(d(70)).toISOString() }];
+  assert.deepEqual(pickExpiredItems(bs, now).map(b => b.id), [1, 7]);
+});
+
+test("codes: every number gets its own 4-character code, in every range that is handed out", () => {
+  const seen = new Set();
+  for (let n = 0; n < 1048576; n++) seen.add(codeFor(n));
+  assert.equal(seen.size, 1048576);
+  for (const n of [0, ITEM_START, FALLBACK_START, BLANK_START, 1048575]) assert.match(codeFor(n), /^I-[0-9A-HJKMNP-TV-Z]{4}$/);
+});
+
+test("items: the saved record has only known fields, a worked-out status and short history", () => {
+  const it = { id: "x", code: "I-7F3K", job: "Job 1", po: "None", type: "pallet", l: 40, w: 48, h: 50, rack: "R2", side: "w", level: "top", at: 10,
+    flag: false, by: "Sam R.", t: 1, junk: "no", hist: Array.from({ length: 80 }, (_, k) => ({ t: k })) };
+  const d = toDoc(it);
+  assert.equal(d.status, "stored"); assert.equal(d.junk, undefined); assert.equal(d.id, undefined); assert.equal(d.hist.length, 50); assert.equal(d.hist[0].t, 30);
+  assert.equal(toDoc({ ...it, shippedAt: 5, dock: 1 }).status, "shipped");
+  const n = toDoc({ ...it, rack: null });
+  assert.equal(n.status, "new"); assert.equal(n.rack, null); assert.ok(!("level" in n) && !("at" in n) && !("side" in n));
+});
+
+test("items: only changed fields are sent, and removed fields are deleted", () => {
+  assert.deepEqual(diffFields(null, { a: 1 }), { set: { a: 1 }, removed: [], changed: true });
+  assert.equal(diffFields({ a: 1, h: [{ t: 1 }] }, { a: 1, h: [{ t: 1 }] }).changed, false);
+  const d = diffFields({ a: 1, b: 2, shippedAt: 9 }, { a: 1, b: 3, h: [] });
+  assert.deepEqual(d.set, { b: 3, h: [] }); assert.deepEqual(d.removed, ["shippedAt"]);
+});
+
+test("racks: good sizes pass, broken ones are ignored", () => {
+  const ok = { len: 1200, levels: [{ id: "bottom", name: "Bottom", clear: 90 }] };
+  assert.deepEqual(cleanRack(ok), ok);
+  for (const bad of [null, {}, { ...ok, len: 50 }, { ...ok, levels: [] }, { ...ok, levels: [{ id: "x", name: "X", clear: 5 }] }, { ...ok, levels: Array(7).fill(ok.levels[0]) }])
+    assert.equal(cleanRack(bad), null);
+});
+
+test("old boxes: rack boxes keep their side, level and rough position without overlapping; others wait for a spot", () => {
+  const lv = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }, { id: "top", name: "Top", clear: 75 }];
+  const racks = { R2: { len: 1200, levels: lv } }, faces = { R2w: { rack: "R2", side: "w" }, R2e: { rack: "R2", side: "e" } };
+  let n = 0; const id = () => "n" + n++;
+  const boxes = [
+    { label: "Job 1", shape: "square", spot: "R2", side: "w", level: "top", pos: .5, status: "stored", movedBy: "Sam", movedAt: "2026-01-02T00:00:00Z", notes: "fragile", location: "Reno" },
+    { label: "Job 2", shape: "tall box", spot: "R2", side: "w", level: "top", pos: .5, status: "stored" },
+    { label: "Job 3", shape: "hexagon", spot: "S1", side: "c", level: "middle", pos: .5, status: "stored" },
+    { label: "Job 4", shape: "triangle", spot: "R2", side: "e", level: "gone", status: "stored" },
+    { label: "Job 5", shape: "square", spot: "R2", side: "w", level: "top", status: "shipped" }
+  ];
+  const out = convertOld(boxes, { racks, faces, codes: ["I-AAAA", "I-BBBB", "I-CCCC", "I-DDDD"], id, layoutName: s => ({ S1: "Shelf 1", R2: "Rack 2" })[s],
+    existing: [{ rack: "R2", side: "w", level: "top", at: 600, l: 40, w: 48 }] });
+  assert.equal(out.length, 4);
+  const [a, b, c, d] = out;
+  assert.equal(a.rack, "R2"); assert.equal(a.side, "w"); assert.equal(a.level, "top"); assert.equal(a.code, "I-AAAA"); assert.equal(a.by, "Sam");
+  assert.equal(a.t, Date.parse("2026-01-02T00:00:00Z")); assert.match(a.note, /fragile\. Destination: Reno\. Copied from the old map/);
+  // Nothing overlaps: the existing item at 600-640 and the two copied boxes.
+  const spans = [[600, 640], [a.at, a.at + 40], [b.at, b.at + 48]].sort((x, y) => x[0] - y[0]);
+  for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] >= spans[i - 1][1] + 2, "overlap " + JSON.stringify(spans));
+  assert.ok(Math.abs(a.at - 580) < 80 && Math.abs(b.at - 576) < 140, "near the old middle position");
+  assert.equal(b.type, "pallet"); assert.ok(Math.max(b.l, b.w) > 50, "tall box becomes an oversize pallet");
+  assert.equal(c.rack, null); assert.equal(c.type, "box"); assert.match(c.note, /Was on Shelf 1/);
+  assert.equal(d.rack, null); assert.equal(d.flag, true); assert.match(d.note, /Was on Rack 2/);
+  for (const it of out) assert.equal(toDoc(it).status, it.rack ? "stored" : "new");
 });
 
 // ---------- Floor plan (src/layout.js) ----------
@@ -94,4 +155,11 @@ test("layout: describes floor spots by area or nearest aisle", () => {
   assert.equal(areaName({ x: 600, y: 200 }, L), "JK");
   assert.equal(areaName({ x: 480, y: 100 }, L), "24hrOffice");
   assert.match(areaName({ x: 300, y: 400 }, clone(L)), /^Open floor near /);
+});
+
+test("items: field order from the database doesn't count as a change", () => {
+  const a = { hist: [{ from: "x", to: "y", by: "S", t: 1, how: "scan" }], job: "Job 1" };
+  const b = { job: "Job 1", hist: [{ how: "scan", t: 1, by: "S", to: "y", from: "x" }] };
+  assert.equal(diffFields(a, b).changed, false);
+  assert.equal(diffFields(a, { ...b, hist: [] }).changed, true);
 });

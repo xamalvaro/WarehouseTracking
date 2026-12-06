@@ -1,68 +1,67 @@
 # Warehouse map
 
+The GK Logistics warehouse map: racks drawn to scale, items placed by scanning their labels, a pick list and rack counts. Several phones can use it at once and see each other's changes within a second or two. It keeps working without signal, and can be installed on a phone like an app.
+
 Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google sign-in, Hosting).
 
 ## One-time setup
-1. Create a Firebase project at console.firebase.google.com.
-2. Build > Authentication > Get started > turn on the Google provider.
-3. Build > Firestore Database > Create database (production mode).
-4. Project settings > Your apps > add a Web app. Copy its config into `src/firebase.js`.
-5. In Firestore, create a collection `allowed`. Add one document per coworker, using their Google email address as the document ID (the fields can be empty). Only these people can open the map.
-6. Install tools: `npm install` and `npm install -g firebase-tools`, then `firebase login` and `firebase use --add`.
+1. In the Firebase console (project `warehousepackagetracking`): Authentication has the Google provider turned on, and Firestore is created.
+2. Copy `src/firebase.example.js` to `src/firebase.js` and paste in the web app settings from Project settings > Your apps. **`src/firebase.js` is never committed** (it is in `.gitignore`).
+3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map.
+4. `npm install`, then `npx firebase login` and `npx firebase use warehousepackagetracking`.
 
 ## Run and deploy
-- Try it locally: `npm run dev`
-- Publish: `npm run build`, then `firebase deploy`
+- Try it on your computer: `npm run dev`
+- Publish the site **and** the new database rules: `npm run build`, then `npx firebase deploy`
+- Only the rules: `npx firebase deploy --only firestore:rules`
 
-## Changing the floor plan (racks, shelves, areas)
-You don't need code changes when the warehouse changes. Press **Edit layout** above the map.
-- Click anything to select it and drag it to move it. Drag the yellow square to resize it. Arrow keys nudge the selected item (hold Shift for 10 at a time).
-- **Add** puts a new rack, shelf, stage zone, area (tenant or zone), loading zone or label in the middle of the map.
-- The side panel edits the selected item: name, aisle names on each side of a rack, area color, exact position and size, Turn 90°, Duplicate and Delete.
-- Boxes on racks, shelves and stage zones move with them. A rack or shelf that still holds boxes can't be deleted until they are moved.
-- Nothing changes for anyone else until you press **Save layout**. If someone else saved first, you choose whose version to keep.
-- **Undo** steps back while editing. After saving, "Load the layout from before the last save" brings the previous version back; "Load the original map" goes back to the built-in one.
-- Best done on a computer or tablet; it works on a phone but the map is small.
+After a deploy, phones that already have the map show **"A new version is ready. Tap to update."** at the bottom. Tapping it reloads into the new version. Nobody is pulled out mid-scan.
 
-The layout is one document, `meta/layout`, in Firestore. Until someone saves, the app shows the built-in layout from `src/layout.js`.
+## Bringing over the boxes from the old map
+The old map kept boxes in the `boxes` collection. The new map keeps items in `items` and never changes `boxes`.
 
-## Updating an existing install
-Replace these files in your project with the ones in the update: `index.html`, `firestore.rules`, `firebase.json`, `package.json`, `src/main.js`, `src/style.css`, `src/data.js`, `src/retention.js`, `tests/emulator.test.js`, and add the new `src/csv.js` and `tests/unit.test.js`. **Delete `src/photos.js`.** **Do not replace `src/firebase.js`** (it holds your own project settings).
+Open the new map, scroll to **Data and account**, and press **Bring over N boxes from the old map** (it only shows while there is something to bring over). It does this once for everyone:
+- Each box gets a type from its old shape and a default size, and a new label number.
+- Boxes on racks are placed on the rack side and level nearest their old spot. A box that doesn't fit, or wasn't on a rack, goes to **Needs a spot**, with a note saying where it was.
+- The brought-over items need labels: Labels and scanning > What to print > **Labels for items already on a rack**, one aisle at a time.
 
-Then run `npm run build` and `firebase deploy`. That publishes the site and the new `firestore.rules`.
+The old `boxes` collection stays as it was, read-only, so nothing is lost. Delete it in the console once you're happy.
 
-**Delete the old photos** (after deploying): Firebase console > Firestore Database > Data > the `photos` collection > the three dots > Delete collection. The new version no longer reads or writes photos, so nothing breaks if you do this later. Boxes keep an unused `photoIds` field, which is harmless.
+## Without signal, and installing
+- The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online.
+- Signing in needs a connection the first time on each phone.
+- Printing blank labels needs a connection (it reserves the label numbers so two phones never print the same one).
+- Install on a phone: Chrome > menu > **Install app** (Android); Safari > Share > **Add to Home Screen** (iPhone).
+- If two people change the same item while one is offline, each field keeps whichever change reached the database last. Changes to different fields of the same item are both kept.
 
-## What changed in this version
-- **Photos are removed** (privacy). No photo buttons, no photo storage, no photo rules.
-- **Box types.** The shape on the map now has a meaning, shown in the form, the box details, search and the map legend: Square = Pallet, Circle = Un-palletized, Triangle = Needs attention, Tall box = Oversize, Hexagon = Box, Diamond = Stock items. New boxes start as Square (Pallet).
-- **Export to Excel (CSV)** button: downloads every box currently in the warehouse (not shipped ones) as `warehouse-YYYY-MM-DD.csv`, with job, PO, destination city, position, type, notes, added date, last moved by, last moved, and the inventory-log link. Text that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so Excel cannot run it as a formula. The file contains the same data as the map, so treat it as a copy that does not follow the 60-day delete.
-- **60-day cleanup**: a shipped box is deleted 60 days after the shipped date. Boxes still in the warehouse are never deleted. It runs when someone opens the app, at most about once a day.
-- Faster load: the map loads only boxes in the warehouse. Shipped boxes load when you tick "Show shipped", use the month filter, or open the Shipped report.
-- Job, PO and Location (city) fields, all searchable. Month filter (added or shipped in a month). Shipped report with "Print or save as PDF".
+## Testing
+Needs Java 21 or newer for the Firebase emulators (a pretend Firebase on your computer; project `demo-warehouse`, never your live data).
 
-## Storage limits (Firestore free plan)
-Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. Boxes are small text records, so a warehouse with hundreds of boxes uses a tiny fraction of that. Watch **Firestore > Usage** in the Firebase console now and then. Firestore is not backed up unless you turn on Firestore backups, which needs the paid Blaze plan.
+- `npm run test:unit`: quick checks, no emulator (labels, sizes, CSV, the 60-day rule, bringing over old boxes, the floor plan).
+- `npm run test:rules`: the database rules and the syncing code, with pretend people on and off the allowed list, and two phones editing at once.
+- `npm run test:e2e`: the whole app in a real browser against the emulators. Needs Playwright once: `npm i -D playwright` and `npx playwright install chromium`. It signs two people in at once and checks live updates, scanning, shipping and undo, blank labels, the pick list, counts, CSV, offline use, installing and updating, cache headers from `firebase.json`, and the layout on desktop, phone and sideways phone. Screenshots go to `test-results/`.
 
-## Testing against the Firebase emulators
-The emulators are a pretend Firebase that runs on your computer. The test uses the real `src/data.js` and the real `firestore.rules`, with three pretend people: one on the allowed list, one signed in but not on it, and one signed out. It never touches your live project (the project name starts with `demo-`).
-
-One-time setup:
-1. Install Java 21 or newer (Windows: `winget install EclipseAdoptium.Temurin.21.JDK`, then close and reopen PowerShell). Check with `java -version`.
-2. In the project folder: `npm install` and `npm install --save-dev firebase-tools`.
-
-Run the tests: `npm run test:rules` (emulator tests). `npm run test:unit` runs the quick checks. Every line should say `ok`. A failing line names the rule that is wrong.
-
-To click around the app against the emulators instead of your live data, run `npm run emulators` and open http://localhost:4000 to see the pretend database. (Pointing the app itself at the emulators needs a small change in `src/firebase.js`; ask before doing this.)
-
-What the tests check: strangers and signed-out visitors can read or change nothing; layouts save, keep the previous version, refuse a stale save and reject broken data; nobody can edit the allowed list from the app; boxes need a label and a name for who added them; the old photos collection is closed; the 60-day cleanup removes only shipped boxes older than 60 days, and runs at most once a day.
+Each test suite was checked by breaking the app on purpose (letting anyone delete stored items, sending whole records instead of changed fields, caching the page for 10 minutes) and confirming the tests fail. `node tests/e2e.mjs --mutate=swcache` repeats the last one.
 
 ## Where things are
-- `src/main.js`: map, search, box panel and the layout editor.
-- `src/layout.js`: the floor plan as data (the built-in layout, placing boxes on racks and shelves, cleaning up saved layouts).
-- `src/firebase.js`: Firebase settings and Google sign-in. `src/data.js`: all reading and writing of boxes. `src/csv.js`: builds the CSV export. `src/retention.js`: the 60-day rule. `tests/emulator.test.js`: the emulator tests. `tests/unit.test.js`: quick checks that need no emulator (`npm run test:unit`).
-- `firestore.rules`: who can read and write. Redeploy rules with `firebase deploy --only firestore:rules`.
+- `src/main.js`: sign-in, the allowed-list check, offline start, the connection pill, install and updates.
+- `src/app.js`: the map, racks, scanning, labels, pick list and counts. **Generated** from the prototype, so make larger changes there and regenerate rather than hand-editing.
+- `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, label numbers, the 60-day cleanup, bringing over old boxes).
+- `src/model.js`: item types and sizes, label codes, comparing records, converting old boxes.
+- `src/floorplan.js`, `src/layout.js`: the floor plan. `src/csv.js`: the CSV export.
+- `src/sw-template.js`, `vite.config.js`: the offline worker, built with a version fingerprint on each build.
+- `firestore.rules`: who can read and write what. `firebase.json`: hosting and cache headers.
+
+## Database
+- `items/{id}`: one per item. Only items with status `new` (a label linked by mistake) or `shipped` can be deleted.
+- `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, rack-side counts.
+- `meta/seq`: the next label numbers. Each phone reserves 20 at a time, so it can label items offline.
+- `meta/layout`: the floor plan (optional; the built-in one is used until saved).
+- Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
+
+## Storage limits (Firestore free plan)
+Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. There is no automatic backup unless you turn on Firestore backups (paid Blaze plan); **Export to Excel (CSV)** gives you a copy any time.
 
 ## Not done yet
-- The emulator tests cover the rules and the database code. Click through the live site once after each deploy (add, move, ship, restore, export) and repeat the "stranger" test: a Google account that is not on the allowed list must see "Couldn't load boxes".
-- No automatic backup. In the Firebase console you can set up Firestore backups, which needs the paid Blaze plan.
+- The floor-plan editor from the old map is not in this version yet. The saved floor plan is still used.
+- Not tested here: the real Google sign-in popup, real phone cameras, and the live site. After the first deploy, sign in on a phone, scan one label, and check a Google account that is not on the allowed list sees "No access yet".

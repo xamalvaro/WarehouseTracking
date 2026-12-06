@@ -2,3 +2,7 @@ node_modules/
 dist/
 .firebase/
 *.log
+src/firebase.js
+dist-emu/
+test-results/
+dist-before/

@@ -1,0 +1,242 @@
+// Keeps the map and the database in step.
+// - Listens to items, rack sizes, the pick list and counts, so every phone sees changes within a second or two.
+// - Sends only what changed (field by field), so two people working on different items never overwrite each other.
+// - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
+import {
+  collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
+  getDoc, getDocs, getCountFromServer, arrayUnion, arrayRemove
+} from "firebase/firestore";
+import { signOut } from "firebase/auth";
+import {
+  toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, convertOld, RETENTION_DAYS
+} from "./model.js";
+import { LAYOUT } from "./floorplan.js";
+
+let db = null, auth = null, user = null;
+const known = new Map();          // item id -> the record as last read from or sent to the database
+let baseRacks = {}, knownRacks = null, knownPl = null, knownCounts = null;
+let seq = { item: ITEM_START, blank: BLANK_START };
+let onData = () => {}, onStatus = () => {};
+const status = { cache: [true, true, true], pending: [0, 0], error: "" };
+
+// ---- set up (main.js) ----
+export function init(d, a, u) { db = d; auth = a; user = u; }
+export const uid = () => (user ? user.uid : "");
+// Who did it, as shown in history and "Moved by": first name and last initial.
+export function me() {
+  const n = (user && user.displayName || "").trim().split(/\s+/).filter(Boolean);
+  if (!n.length) return user && user.email ? user.email.split("@")[0].slice(0, 30) : "Someone";
+  return n.length > 1 ? `${n[0]} ${n[n.length - 1][0]}.` : n[0];
+}
+export const newId = () => doc(collection(db, "items")).id;
+export async function signOutNow() { await signOut(auth); location.reload(); }
+// The rack sizes the app starts with, so the first save doesn't send every rack.
+export function setBaseRacks(r) { baseRacks = pickRacks(r); }
+const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, { len: x.len, levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })) }]));
+// The map gets its own copy of every record, so changing an item on screen never changes what we last sent.
+const copy = v => v == null ? v : JSON.parse(JSON.stringify(v));
+
+function report() {
+  const offline = (typeof navigator !== "undefined" && navigator.onLine === false) || status.cache.every(Boolean);
+  onStatus({ offline, waiting: status.pending[0] + status.pending[1], error: status.error });
+}
+function failed(e) {
+  status.error = e && e.code === "permission-denied" ? "A change was refused by the database. Reload the page." : "A change couldn't be saved: " + (e && e.message || "unknown error");
+  report();
+}
+const send = p => { p.catch(failed); };
+
+// ---- listening ----
+// Resolves once the first item list is in (from the server, or from this phone's copy when offline).
+export function listen(dataFn, statusFn) {
+  onData = dataFn; onStatus = statusFn;
+  const items = collection(db, "items"), inQ = [new Set(), new Set()];
+  // Items in the warehouse, plus anything shipped in the last 8 days (for Trends and Undo).
+  const qs = [query(items, where("status", "in", ["stored", "new"])), query(items, where("shippedAt", ">=", Date.now() - 8 * 864e5))];
+  let first = 0, ready;
+  const firstIn = new Promise(r => { ready = r; });
+  const unsubs = qs.map((q, i) => onSnapshot(q, { includeMetadataChanges: true }, snap => {
+    const changed = new Map();
+    snap.docChanges({ includeMetadataChanges: true }).forEach(ch => {
+      const id = ch.doc.id;
+      if (ch.type === "removed") { inQ[i].delete(id); if (!inQ[1 - i].has(id)) gone(id); return; }
+      inQ[i].add(id);
+      // Our own change that hasn't reached the server yet: the map already shows it.
+      if (ch.doc.metadata.hasPendingWrites && known.has(id)) return;
+      const d = ch.doc.data();
+      if (same(known.get(id), d) && ch.type !== "added") return;
+      known.set(id, d); changed.set(id, copy(d));
+    });
+    status.cache[i] = snap.metadata.fromCache;
+    status.pending[i] = snap.docs.filter(d => d.metadata.hasPendingWrites).length;
+    if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) status.error = "";
+    if (changed.size) onData({ items: changed });
+    report();
+    if (!(first & (1 << i))) { first |= 1 << i; if (first === 3) ready(); }
+  }, e => { status.error = e.code === "permission-denied" ? "This account can't read the map anymore." : "Lost the live connection: " + e.message; report(); ready(); }));
+
+  unsubs.push(onSnapshot(doc(db, "meta", "racks"), { includeMetadataChanges: true }, s => {
+    status.cache[2] = s.metadata.fromCache; report();
+    if (s.metadata.hasPendingWrites && knownRacks) return;
+    const raw = s.exists() && s.data().racks || {}, out = {};
+    knownRacks = { ...baseRacks };
+    for (const [id, r] of Object.entries(raw)) { const c = cleanRack(r); if (c && baseRacks[id]) { out[id] = c; knownRacks[id] = c; } }
+    onData({ racks: copy(out) });
+  }, () => {}));
+  unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
+    if (s.metadata.hasPendingWrites && knownPl) return;
+    const d = s.exists() ? s.data() : {}, ids = Array.isArray(d.ids) ? d.ids.filter(x => typeof x === "string") : [];
+    knownPl = { ids, picked: (Array.isArray(d.picked) ? d.picked : []).filter(x => ids.includes(x)) };
+    onData({ pl: { ids: knownPl.ids.slice(), picked: knownPl.picked.slice() } });
+  }, () => {}));
+  unsubs.push(onSnapshot(doc(db, "meta", "counts"), { includeMetadataChanges: true }, s => {
+    if (s.metadata.hasPendingWrites && knownCounts) return;
+    const f = s.exists() && s.data().faces || {};
+    knownCounts = JSON.parse(JSON.stringify(f));
+    onData({ counts: JSON.parse(JSON.stringify(f)) });
+  }, () => {}));
+  unsubs.push(onSnapshot(doc(db, "meta", "seq"), s => {
+    const d = s.exists() ? s.data() : {};
+    seq = { item: Number.isInteger(d.item) ? d.item : ITEM_START, blank: Number.isInteger(d.blank) ? d.blank : BLANK_START };
+  }, () => {}));
+  if (typeof window !== "undefined") { addEventListener("online", report); addEventListener("offline", report); }
+  refill();
+  return { firstIn, stop: () => unsubs.forEach(u => u()) };
+}
+
+// An item left both lists: deleted (an undone new label, the 60-day cleanup) or shipped more than 8 days ago.
+async function gone(id) {
+  let s = null;
+  try { s = await getDoc(doc(db, "items", id)); } catch (e) { return; }
+  if (s.exists()) return;
+  known.delete(id); onData({ items: new Map([[id, null]]) });
+}
+
+// ---- sending ----
+export function push({ items, racks, pl, counts }) {
+  if (!db) return;
+  const here = new Set();
+  for (const it of items) {
+    here.add(it.id);
+    const d = toDoc(it), k = known.get(it.id), df = diffFields(k, d);
+    if (!df.changed) continue;
+    known.set(it.id, copy(d));
+    const ref = doc(db, "items", it.id);
+    if (!k) send(setDoc(ref, d));
+    else { const u = { ...df.set }; df.removed.forEach(f => { u[f] = deleteField(); }); send(updateDoc(ref, u)); }
+  }
+  // A new item that disappeared from the map was undone (a label linked by mistake).
+  for (const [id, k] of known) if (!here.has(id) && k.status === "new") { known.delete(id); send(deleteDoc(doc(db, "items", id))); }
+
+  if (racks && knownRacks) {
+    const now = pickRacks(racks), set = {};
+    for (const [id, r] of Object.entries(now)) if (!same(knownRacks[id], r)) { set[id] = r; knownRacks[id] = r; }
+    if (Object.keys(set).length) send(setDoc(doc(db, "meta", "racks"), { racks: set, updatedBy: me(), updatedAt: Date.now() }, { merge: true }));
+  }
+  if (pl && knownPl) {
+    const add = pl.ids.filter(x => !knownPl.ids.includes(x)), rem = knownPl.ids.filter(x => !pl.ids.includes(x));
+    const addP = pl.picked.filter(x => !knownPl.picked.includes(x)), remP = knownPl.picked.filter(x => !pl.picked.includes(x));
+    if (add.length + rem.length + addP.length + remP.length) {
+      const ref = doc(db, "meta", "picklist"), b = writeBatch(db), up = {}, down = {};
+      if (add.length) up.ids = arrayUnion(...add);
+      if (addP.length) up.picked = arrayUnion(...addP);
+      if (rem.length) down.ids = arrayRemove(...rem);
+      if (remP.length) down.picked = arrayRemove(...remP);
+      if (Object.keys(up).length) b.set(ref, up, { merge: true });
+      if (Object.keys(down).length) b.set(ref, down, { merge: true });
+      knownPl = { ids: pl.ids.slice(), picked: pl.picked.slice() };
+      send(b.commit());
+    }
+  }
+  if (counts && knownCounts) {
+    const set = {}, del = {};
+    for (const [f, c] of Object.entries(counts)) if (!same(knownCounts[f], c)) set[f] = c;
+    for (const f of Object.keys(knownCounts)) if (!(f in counts)) del["faces." + f] = deleteField();
+    if (Object.keys(set).length) send(setDoc(doc(db, "meta", "counts"), { faces: set }, { merge: true }));
+    if (Object.keys(del).length) send(updateDoc(doc(db, "meta", "counts"), del));
+    knownCounts = JSON.parse(JSON.stringify(counts));
+  }
+}
+
+// ---- label numbers ----
+// Each phone keeps a few item-label numbers reserved, so it can label new arrivals offline.
+const codesKey = () => "wm-codes-" + uid();
+function loadCodes() { try { const l = JSON.parse(localStorage.getItem(codesKey()) || "[]"); return Array.isArray(l) ? l.filter(Number.isInteger) : []; } catch (e) { return []; } }
+function saveCodes(l) { try { localStorage.setItem(codesKey(), JSON.stringify(l)); } catch (e) { /* private mode: numbers are reserved again next time */ } }
+async function reserve(field, n, start) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
+  const ref = doc(db, "meta", "seq");
+  const go = runTransaction(db, async tx => {
+    const s = await tx.get(ref), d = s.exists() ? s.data() : {};
+    const at = Number.isInteger(d[field]) ? d[field] : start;
+    tx.set(ref, { [field]: at + n }, { merge: true });
+    return at;
+  });
+  const timeout = new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 12000));
+  return Promise.race([go, timeout]);
+}
+let refilling = null;
+function refill() {
+  if (refilling || !db || loadCodes().length >= 8) return refilling;
+  refilling = reserve("item", 20, ITEM_START)
+    .then(at => { saveCodes([...loadCodes(), ...Array.from({ length: 20 }, (_, k) => at + k)]); })
+    .catch(() => {}).finally(() => { refilling = null; });
+  return refilling;
+}
+export function takeCode(isUsed) {
+  const list = loadCodes();
+  while (list.length) { const c = codeFor(list.shift()); saveCodes(list); if (!isUsed(c)) { refill(); return c; } }
+  refill();
+  // Offline with no reserved numbers left: a random number from a range nobody hands out.
+  for (;;) { const c = codeFor(FALLBACK_START + Math.floor(Math.random() * (BLANK_START - FALLBACK_START))); if (!isUsed(c)) return c; }
+}
+export const blankNext = () => seq.blank;
+export async function reserveBlank(n) {
+  try { const at = await reserve("blank", n, BLANK_START); seq.blank = Math.max(seq.blank, at + n); return at; }
+  catch (e) { throw new Error("Connect to the internet to print blank labels, so no two sheets get the same numbers."); }
+}
+
+// ---- 60-day cleanup: shipped items are deleted 60 days after they ship ----
+export async function cleanup(days = RETENTION_DAYS) {
+  const ref = doc(db, "meta", "cleanup");
+  const last = await getDoc(ref);
+  const t = last.exists() ? Date.parse(last.data().lastRun) : 0;
+  if (Number.isFinite(t) && Date.now() - t < 20 * 3600000) return 0;
+  await setDoc(ref, { lastRun: new Date().toISOString() }); // claim first so two people don't both clean
+  const cut = Date.now() - days * 864e5;
+  const old = pickExpiredItems((await getDocs(query(collection(db, "items"), where("shippedAt", "<", cut)))).docs.map(d => ({ id: d.id, ...d.data() })), Date.now(), days);
+  let n = 0;
+  for (const it of old) { try { await deleteDoc(doc(db, "items", it.id)); known.delete(it.id); n++; } catch (e) { /* next run */ } }
+  return n;
+}
+
+// ---- boxes from the old map ----
+// How many boxes the old map still has in the warehouse, or 0 once they have been brought over.
+export async function oldBoxCount() {
+  try {
+    const m = await getDoc(doc(db, "meta", "migrated"));
+    if (m.exists()) return 0;
+    return (await getCountFromServer(query(collection(db, "boxes"), where("status", "==", "stored")))).data().count;
+  } catch (e) { return 0; }
+}
+export async function importOld({ racks, faces }) {
+  const m = await getDoc(doc(db, "meta", "migrated"));
+  if (m.exists()) throw new Error("The old boxes were already brought over.");
+  const boxes = (await getDocs(query(collection(db, "boxes"), where("status", "==", "stored")))).docs.map(d => ({ id: d.id, ...d.data() }));
+  if (!boxes.length) return { placed: 0, waiting: 0 };
+  const nums = [];
+  for (let left = boxes.length; left > 0; left -= 500) { const n = Math.min(500, left), at = await reserve("item", n, ITEM_START); for (let k = 0; k < n; k++) nums.push(at + k); }
+  const names = Object.fromEntries(LAYOUT.map(o => [o.id, o.name]));
+  const items = convertOld(boxes, {
+    racks: pickRacks(racks), faces, codes: nums.map(codeFor), id: newId,
+    layoutName: id => names[id] || "an area", existing: [...known.values()]
+  });
+  for (let i = 0; i < items.length; i += 400) {
+    const b = writeBatch(db);
+    items.slice(i, i + 400).forEach(it => { const d = toDoc(it); known.set(it.id, d); b.set(doc(db, "items", it.id), d); });
+    await b.commit();
+  }
+  await setDoc(doc(db, "meta", "migrated"), { at: new Date().toISOString(), by: me(), n: items.length });
+  onData({ items: new Map(items.map(it => [it.id, copy(known.get(it.id))])) });
+  return { placed: items.filter(i => i.rack).length, waiting: items.filter(i => !i.rack).length };
+}

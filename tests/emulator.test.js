@@ -1,171 +1,231 @@
-// Runs the real src/data.js and the real firestore.rules against the Firebase emulators.
+// Runs the real src/sync.js and the real firestore.rules against the Firebase emulators.
 // Nothing here can touch your live project: the project id starts with "demo-".
 // Run with:  npm run test:rules
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from "firebase/auth";
-import { getFirestore, connectFirestoreEmulator, collection, doc, getDocs, setDoc, updateDoc, deleteDoc, terminate } from "firebase/firestore";
-import * as data from "../src/data.js";
+import {
+  getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, terminate
+} from "firebase/firestore";
+import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
+import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
 
-const PROJECT = "demo-warehouse";
 const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const AU = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
 const [fsHost, fsPort] = FS.split(":");
 const DENIED = /permission|PERMISSION_DENIED/i;
-const DAY = 86400000, ago = d => new Date(Date.now() - d * DAY).toISOString();
+const DAY = 86400000;
+// Each phone keeps reserved label numbers in its browser storage; Node has none, so give it a simple one.
+const store = new Map();
+globalThis.localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+let n = 0;
 
-// A signed-in (or signed-out) browser session, like one person using the app.
+// A signed-in (or signed-out) browser session, like one person on one phone. Each gets its own copy of sync.js.
 async function client(name, email) {
-  const app = initializeApp({ projectId: PROJECT, apiKey: "fake-key", authDomain: "localhost" }, name);
+  const app = initializeApp({ projectId: PROJECT, apiKey: "fake-key", authDomain: "localhost" }, name + n++);
   const auth = getAuth(app);
   connectAuthEmulator(auth, "http://" + AU, { disableWarnings: true });
   const db = getFirestore(app);
   connectFirestoreEmulator(db, fsHost, Number(fsPort));
-  if (email) await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: name, email, email_verified: true })));
-  return { app, db };
+  let user = null;
+  if (email) user = (await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: name, email, email_verified: true, name: name[0].toUpperCase() + name.slice(1) + " Tester" })))).user;
+  const sync = await import("../src/sync.js?" + name + n++);
+  sync.init(db, auth, user);
+  return { app, db, sync, user };
 }
-const as = (c, fn) => { data._useDb(c.db); return fn(); };
-
-// Emulator-only helpers that bypass the rules, used to set up and reset test data.
-const base = `http://${FS}/v1/projects/${PROJECT}/databases/(default)/documents`;
-const clearAll = () => fetch(`http://${FS}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" });
-const allow = email => fetch(`${base}/allowed?documentId=${encodeURIComponent(email)}`, { method: "POST", headers: { Authorization: "Bearer owner", "content-type": "application/json" }, body: "{\"fields\":{}}" });
-const newBox = (o = {}) => ({ label: "Job 1", po: "PO-1", location: "Reno", status: "stored", movedBy: "Sam", spot: "S1", side: "c", level: "middle", pos: .5, x: 0, y: 0, addedAt: ago(1), ...o });
-const allDocs = async (c, name) => (await getDocs(collection(c.db, name))).docs.map(d => ({ id: d.id, ...d.data() }));
-const stored = () => new Promise((ok, no) => { const un = data.watchStored(l => { un(); ok(l); }, no); });
+const item = (o = {}) => ({ code: "I-7F3K", job: "Job 4100", po: "PO-1", note: "", type: "pallet", l: 40, w: 48, h: 50, rack: "R2", side: "w", level: "top", at: 10,
+  flag: false, by: "Alice T.", t: Date.now(), addedAt: Date.now(), status: "stored", ...o });
+const wait = async (fn, ms = 5000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 50)); } };
 
 describe("warehouse map against the emulators", () => {
-  let alice, bob, nobody;
-  // Each test starts with an empty database and brand-new sessions. Fresh sessions matter: the app
-  // remembers boxes it has seen, so reusing one across tests would show boxes from earlier tests.
+  let alice, ana, bob, nobody;
   beforeEach(async () => {
-    await clearAll(); await allow("alice@example.com");
+    store.clear(); await clearAll(); await allow("alice@example.com"); await allow("ana@example.com");
     alice = await client("alice", "alice@example.com"); // on the allowed list
+    ana = await client("ana", "ana@example.com");       // also on the list: a second phone
     bob = await client("bob", "bob@example.com");       // signed in but NOT on the list
     nobody = await client("nobody", null);              // not signed in
   });
-  afterEach(async () => { for (const c of [alice, bob, nobody]) { await terminate(c.db); await deleteApp(c.app); } });
+  afterEach(async () => { for (const c of [alice, ana, bob, nobody]) { await terminate(c.db); await deleteApp(c.app); } });
 
   describe("who can get in", () => {
     for (const [who, get] of [["a signed-in stranger", () => bob], ["a signed-out visitor", () => nobody]]) {
       test(`${who} cannot read or write anything`, async () => {
+        await put("items/a", item());
         const c = get();
-        await assert.rejects(as(c, () => data.getShipped()), DENIED);
-        await assert.rejects(as(c, () => data.addBox(newBox())), DENIED);
-        await assert.rejects(as(c, () => data.runCleanup(60)), DENIED);
+        await assert.rejects(getDocs(collection(c.db, "items")), DENIED);
+        await assert.rejects(getDoc(doc(c.db, "items", "a")), DENIED);
+        await assert.rejects(setDoc(doc(c.db, "items", "b"), item()), DENIED);
+        await assert.rejects(updateDoc(doc(c.db, "items", "a"), { job: "Job 1" }), DENIED);
+        await assert.rejects(deleteDoc(doc(c.db, "items", "a")), DENIED);
+        for (const m of ["racks", "picklist", "counts", "seq", "layout", "cleanup", "migrated"]) await assert.rejects(getDoc(doc(c.db, "meta", m)), DENIED);
+        await assert.rejects(setDoc(doc(c.db, "meta", "seq"), { item: 9000 }), DENIED);
         await assert.rejects(getDocs(collection(c.db, "boxes")), DENIED);
-        await assert.rejects(getDocs(collection(c.db, "meta")), DENIED);
-        await assert.rejects(as(c, () => data.saveLayout([], 0, "Eve")), DENIED);
-        await assert.rejects(as(c, () => new Promise((ok, no) => data.watchLayout(ok, no))), DENIED);
       });
     }
-    test("a stranger cannot add themselves to the allowed list", async () => {
+    test("nobody can edit the allowed list from the app, and unknown collections are closed", async () => {
       await assert.rejects(setDoc(doc(bob.db, "allowed", "bob@example.com"), {}), DENIED);
-      await assert.rejects(getDocs(collection(bob.db, "boxes")), DENIED);
-    });
-    test("even an allowed person cannot edit the allowed list from the app", async () => {
       await assert.rejects(setDoc(doc(alice.db, "allowed", "friend@example.com"), {}), DENIED);
       await assert.rejects(getDocs(collection(alice.db, "allowed")), DENIED);
-    });
-    test("unknown collections are closed, including the old photos collection", async () => {
+      await assert.rejects(setDoc(doc(alice.db, "photos", "x"), { a: 1 }), DENIED);
       await assert.rejects(setDoc(doc(alice.db, "other", "x"), { a: 1 }), DENIED);
-      await assert.rejects(setDoc(doc(alice.db, "photos", "x"), { boxId: "b", data: "x" }), DENIED);
-      await assert.rejects(getDocs(collection(alice.db, "photos")), DENIED);
     });
-    test("a stranger cannot delete or change an existing box", async () => {
-      const id = await as(alice, () => data.addBox(newBox()));
-      await assert.rejects(deleteDoc(doc(bob.db, "boxes", id)), DENIED);
-      await assert.rejects(updateDoc(doc(bob.db, "boxes", id), { label: "hacked" }), DENIED);
-      assert.equal((await allDocs(alice, "boxes"))[0].label, "Job 1");
-    });
-  });
-
-  describe("what an allowed person can do", () => {
-    test("add, list, mark shipped, find it as shipped, restore", async () => {
-      const id = await as(alice, () => data.addBox(newBox()));
-      assert.equal((await as(alice, stored)).length, 1);
-      const now = new Date().toISOString();
-      await as(alice, () => data.updateBox(id, { status: "shipped", shippedAt: now, movedBy: "Pat", movedAt: now, updatedAt: now }));
-      assert.equal((await as(alice, stored)).length, 0);
-      const sh = await as(alice, () => data.getShipped());
-      assert.deepEqual(sh.map(b => b.id), [id]);
-      await as(alice, () => data.updateBox(id, { status: "stored", shippedAt: "", movedBy: "Pat", updatedAt: now }));
-      assert.equal((await as(alice, stored)).length, 1);
-      assert.equal((await as(alice, () => data.getShipped())).length, 0);
-    });
-    test("bad boxes are rejected: no name of who added it, empty label, label over 80 characters", async () => {
-      await assert.rejects(as(alice, () => data.addBox(newBox({ movedBy: "" }))), DENIED);
-      const { movedBy, ...noMover } = newBox();
-      await assert.rejects(as(alice, () => data.addBox(noMover)), DENIED);
-      await assert.rejects(as(alice, () => data.addBox(newBox({ label: "" }))), DENIED);
-      await assert.rejects(as(alice, () => data.addBox(newBox({ label: "x".repeat(81) }))), DENIED);
-      const id = await as(alice, () => data.addBox(newBox()));
-      await assert.rejects(as(alice, () => data.updateBox(id, { label: "" })), DENIED);
-    });
-    test("deleting a box removes it", async () => {
-      const a = await as(alice, () => data.addBox(newBox({ label: "A" })));
-      await as(alice, () => data.addBox(newBox({ label: "B" })));
-      await as(alice, () => data.deleteBox(a));
-      assert.deepEqual((await allDocs(alice, "boxes")).map(x => x.label), ["B"]);
+    test("the old map's boxes can be read but not changed", async () => {
+      await put("boxes/b1", { label: "Job 1", status: "stored", movedBy: "Sam" });
+      assert.equal((await getDocs(collection(alice.db, "boxes"))).size, 1);
+      await assert.rejects(updateDoc(doc(alice.db, "boxes", "b1"), { label: "x" }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "boxes", "b2"), { label: "Job 2", movedBy: "Sam" }), DENIED);
+      await assert.rejects(deleteDoc(doc(alice.db, "boxes", "b1")), DENIED);
     });
   });
 
-  describe("the floor plan", () => {
-    const watchOnce = () => new Promise((ok, no) => { const un = data.watchLayout(d => { un(); ok(d); }, no); });
-    const items = [{ id: "WALL", kind: "building", name: "Walls", x: 0, y: 0, w: 100, h: 100 }, { id: "R1", kind: "rack", name: "Rack 1", x: 5, y: 5, w: 20, h: 60, sides: { e: "Aisle A" } }];
-    test("before anyone saves, there is no stored layout (the app shows the built-in one)", async () => {
-      assert.equal(await as(alice, watchOnce), null);
+  describe("items", () => {
+    test("a good item saves; broken ones are refused", async () => {
+      await setDoc(doc(alice.db, "items", "ok"), item());
+      await setDoc(doc(alice.db, "items", "new"), item({ rack: null, side: undefined, status: "new" }).side === undefined ? (({ side, level, at, ...r }) => r)(item({ rack: null, status: "new" })) : null);
+      await setDoc(doc(alice.db, "items", "shipped"), item({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
+      const bad = {
+        "an unknown field": item({ owner: "x" }), "a made-up type": item({ type: "barrel" }), "no job": item({ job: "" }), "a long job": item({ job: "x".repeat(81) }),
+        "a bad code": item({ code: "7F3K" }), "a size of 0": item({ h: 0 }), "a huge size": item({ l: 999 }), "stored but not on a rack": item({ rack: null }),
+        "shipped without a date": item({ status: "shipped" }), "a ship date while stored": item({ shippedAt: 5 }), "a made-up status": item({ status: "lost" }),
+        "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
+      };
+      for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
+      assert.equal((await list("items")).length, 3);
     });
-    test("an allowed person saves a layout; the next save keeps the previous one for restoring", async () => {
-      assert.equal(await as(alice, () => data.saveLayout(items, 0, "Alice")), 1);
-      const moved = [items[0], { ...items[1], x: 50 }];
-      assert.equal(await as(alice, () => data.saveLayout(moved, 1, "Pat")), 2);
-      const d = await as(alice, watchOnce);
-      assert.equal(d.rev, 2); assert.equal(d.updatedBy, "Pat"); assert.equal(d.items[1].x, 50);
-      assert.equal(d.prev.items[1].x, 5); assert.equal(d.prev.updatedBy, "Alice");
-    });
-    test("a save based on an old version is refused unless forced", async () => {
-      await as(alice, () => data.saveLayout(items, 0, "Alice"));
-      await assert.rejects(as(alice, () => data.saveLayout(items, 0, "Pat")), e => e.code === "layout/conflict");
-      assert.equal(await as(alice, () => data.saveLayout(items, 0, "Pat", true)), 2);
-    });
-    test("broken layouts are rejected and nobody can delete it", async () => {
-      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { rev: 1, items: "x", updatedBy: "A" }), DENIED);
-      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { rev: 1, items: [], updatedBy: "" }), DENIED);
-      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { rev: 1, items: Array(401).fill({ id: "x" }), updatedBy: "A" }), DENIED);
-      await as(alice, () => data.saveLayout(items, 0, "Alice"));
-      await assert.rejects(deleteDoc(doc(alice.db, "meta", "layout")), DENIED);
-      await assert.rejects(setDoc(doc(alice.db, "meta", "other"), { a: 1 }), DENIED);
+    test("only new (linked by mistake) and shipped items can be deleted", async () => {
+      await put("items/s", item()); await put("items/n", (({ side, level, at, ...r }) => r)(item({ rack: null, status: "new" }))); await put("items/x", item({ status: "shipped", shippedAt: 1 }));
+      await assert.rejects(deleteDoc(doc(alice.db, "items", "s")), DENIED);
+      await deleteDoc(doc(alice.db, "items", "n")); await deleteDoc(doc(alice.db, "items", "x"));
+      assert.deepEqual((await list("items")).map(i => i.id), ["s"]);
     });
   });
 
-  describe("the 60-day cleanup", () => {
-    async function seed() {
-      const old = await as(alice, () => data.addBox(newBox({ label: "OLD", status: "shipped", shippedAt: ago(70) })));
-      const recent = await as(alice, () => data.addBox(newBox({ label: "RECENT", status: "shipped", shippedAt: ago(10) })));
-      const edge = await as(alice, () => data.addBox(newBox({ label: "DAY59", status: "shipped", shippedAt: ago(59) })));
-      const inStock = await as(alice, () => data.addBox(newBox({ label: "STORED", status: "stored", shippedAt: ago(200) })));
-      return { old, recent, edge, inStock };
-    }
-    test("removes only shipped boxes older than 60 days", async () => {
-      const ids = await seed();
-      assert.equal(await as(alice, () => data.runCleanup(60)), 1);
-      const left = (await allDocs(alice, "boxes")).map(b => b.label).sort();
-      assert.deepEqual(left, ["DAY59", "RECENT", "STORED"]);
-      assert.ok(!left.includes("OLD") && ids.old);
+  describe("live sync between two phones", () => {
+    test("a move on one phone shows on the other, and only changed fields are sent", async () => {
+      await put("items/a", item({ hist: [] }));
+      const seen = { alice: new Map(), ana: new Map() };
+      const la = alice.sync.listen(d => d.items && d.items.forEach((v, k) => seen.alice.set(k, v)), () => {});
+      const lb = ana.sync.listen(d => d.items && d.items.forEach((v, k) => seen.ana.set(k, v)), () => {});
+      await la.firstIn; await lb.firstIn;
+      assert.equal(seen.ana.get("a").level, "top");
+      // Alice moves it; at the same moment Ana flags it. Both changes must survive.
+      const mine = { ...seen.alice.get("a"), id: "a", level: "middle", at: 300, hist: [{ from: "x", to: "y", by: "Alice T.", t: 1, how: "drag" }] };
+      const hers = { ...seen.ana.get("a"), id: "a", flag: true };
+      alice.sync.push({ items: [mine] }); ana.sync.push({ items: [hers] });
+      const d = await wait(async () => { const x = await get("items/a"); return x && x.level === "middle" && x.flag === true && x; });
+      assert.equal(d.at, 300); assert.equal(d.hist.length, 1);
+      await wait(() => { const x = seen.ana.get("a"); return x && x.level === "middle" && x.flag; });
+      await wait(() => { const x = seen.alice.get("a"); return x && x.flag; });
+      la.stop(); lb.stop();
     });
-    test("runs at most once a day", async () => {
-      await seed();
-      assert.equal(await as(alice, () => data.runCleanup(60)), 1);
-      await as(alice, () => data.addBox(newBox({ label: "OLD2", status: "shipped", shippedAt: ago(90) })));
-      assert.equal(await as(alice, () => data.runCleanup(60)), 0);
-      assert.ok((await allDocs(alice, "boxes")).some(b => b.label === "OLD2"));
+    test("an undone new label is deleted; shipping and unshipping set and clear the ship date", async () => {
+      const la = alice.sync.listen(() => {}, () => {}); await la.firstIn;
+      const n1 = { id: "n1", ...(({ side, level, at, ...r }) => r)(item({ rack: null })) };
+      alice.sync.push({ items: [n1] });
+      await wait(async () => (await get("items/n1"))?.status === "new");
+      alice.sync.push({ items: [] });
+      await wait(async () => !(await get("items/n1")));
+      const s = { id: "s1", ...item() };
+      alice.sync.push({ items: [s] }); await wait(async () => (await get("items/s1"))?.status === "stored");
+      alice.sync.push({ items: [{ ...s, shippedAt: Date.now(), dock: 2 }] });
+      await wait(async () => (await get("items/s1"))?.status === "shipped");
+      alice.sync.push({ items: [s] });
+      const back = await wait(async () => { const x = await get("items/s1"); return x?.status === "stored" && x; });
+      assert.ok(!("shippedAt" in back) && !("dock" in back));
+      la.stop();
     });
-    test("with nothing expired it removes nothing", async () => {
-      await as(alice, () => data.addBox(newBox({ status: "shipped", shippedAt: ago(5) })));
-      assert.equal(await as(alice, () => data.runCleanup(60)), 0);
-      assert.equal((await allDocs(alice, "boxes")).length, 1);
+    test("rack sizes, the pick list and counts are shared, field by field", async () => {
+      const got = { alice: {}, ana: {} };
+      const la = alice.sync.listen(d => Object.assign(got.alice, d), () => {}), lb = ana.sync.listen(d => Object.assign(got.ana, d), () => {});
+      const racks = { R2: { id: "R2", len: 1200, levels: [{ id: "bottom", name: "Bottom", clear: 90 }] }, R3: { id: "R3", len: 1200, levels: [{ id: "bottom", name: "Bottom", clear: 90 }] } };
+      alice.sync.setBaseRacks(racks); ana.sync.setBaseRacks(racks);
+      await la.firstIn; await lb.firstIn;
+      await wait(() => got.alice.pl && got.ana.pl && got.alice.counts && got.ana.counts && got.alice.racks && got.ana.racks);
+      // Different racks edited on two phones at once: both kept.
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1300 } } });
+      ana.sync.push({ items: [], racks: { ...racks, R3: { ...racks.R3, len: 900 } } });
+      await wait(async () => { const r = (await get("meta/racks"))?.racks; return r && r.R2?.len === 1300 && r.R3?.len === 900; });
+      await wait(() => got.ana.racks?.R2?.len === 1300 && got.alice.racks?.R3?.len === 900);
+      // Pick list: two people add different items at the same time; both stay.
+      alice.sync.push({ items: [], pl: { ids: ["a"], picked: [] } }); ana.sync.push({ items: [], pl: { ids: ["b"], picked: [] } });
+      await wait(async () => { const p = await get("meta/picklist"); return p && p.ids.includes("a") && p.ids.includes("b"); });
+      await wait(() => got.alice.pl.ids.length === 2 && got.ana.pl.ids.length === 2);
+      alice.sync.push({ items: [], pl: { ids: ["b"], picked: ["b"] } });
+      await wait(async () => { const p = await get("meta/picklist"); return p.ids.join() === "b" && p.picked.join() === "b"; });
+      // Counts per aisle side; a removed count (Undo) is deleted.
+      alice.sync.push({ items: [], counts: { R2w: { t: 1, found: 3, total: 4, missing: 1, extra: 0 } } });
+      await wait(async () => (await get("meta/counts"))?.faces?.R2w?.found === 3);
+      await wait(() => got.ana.counts?.R2w?.found === 3);
+      alice.sync.push({ items: [], counts: {} });
+      await wait(async () => { const c = await get("meta/counts"); return c && !c.faces.R2w; });
+      la.stop(); lb.stop();
+    });
+    test("broken meta data is refused", async () => {
+      await assert.rejects(setDoc(doc(alice.db, "meta", "racks"), { racks: "x" }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "racks"), { racks: {}, extra: 1 }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "picklist"), { ids: "a" }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "picklist"), { ids: Array(501).fill("x") }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "counts"), { faces: [] }), DENIED);
+    });
+  });
+
+  describe("label numbers", () => {
+    test("two phones never get the same item or blank label numbers", async () => {
+      const la = alice.sync.listen(() => {}, () => {}), lb = ana.sync.listen(() => {}, () => {});
+      await la.firstIn; await lb.firstIn;
+      const [a, b] = await Promise.all([alice.sync.reserveBlank(30), ana.sync.reserveBlank(30)]);
+      assert.notEqual(a, b); assert.ok(Math.abs(a - b) >= 30); assert.ok(Math.min(a, b) >= BLANK_START);
+      // Item labels: each phone takes from its own reserved block.
+      await wait(async () => (await get("meta/seq"))?.item >= ITEM_START + 40);
+      const used = new Set(), codes = [];
+      for (let i = 0; i < 15; i++) { codes.push(alice.sync.takeCode(c => used.has(c))); codes.push(ana.sync.takeCode(c => used.has(c))); }
+      assert.equal(new Set(codes).size, 30);
+      const firstBlock = new Set(Array.from({ length: 60 }, (_, k) => codeFor(ITEM_START + k)));
+      assert.ok(codes.every(c => firstBlock.has(c)), "codes come from the reserved numbers");
+      la.stop(); lb.stop();
+    });
+    test("label numbers only go up, a limited amount at a time", async () => {
+      await setDoc(doc(alice.db, "meta", "seq"), { item: 5020 });
+      await setDoc(doc(alice.db, "meta", "seq"), { item: 5040 }, { merge: true });
+      await assert.rejects(setDoc(doc(alice.db, "meta", "seq"), { item: 5000 }, { merge: true }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "seq"), { item: 9000 }, { merge: true }), DENIED);
+      await setDoc(doc(alice.db, "meta", "seq"), { blank: BLANK_START + 300 }, { merge: true });
+      await assert.rejects(setDoc(doc(alice.db, "meta", "seq"), { blank: 10 }, { merge: true }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "seq"), { item: 5050, other: 1 }, { merge: true }), DENIED);
+    });
+  });
+
+  describe("60-day cleanup and the old map", () => {
+    test("cleanup deletes only items shipped more than 60 days ago, at most once a day", async () => {
+      const now = Date.now();
+      await put("items/old", item({ status: "shipped", shippedAt: now - 61 * DAY }));
+      await put("items/recent", item({ status: "shipped", shippedAt: now - 10 * DAY }));
+      await put("items/here", item({ t: now - 400 * DAY }));
+      assert.equal(await alice.sync.cleanup(), 1);
+      assert.deepEqual((await list("items")).map(i => i.id).sort(), ["here", "recent"]);
+      await put("items/old2", item({ status: "shipped", shippedAt: now - 90 * DAY }));
+      assert.equal(await alice.sync.cleanup(), 0, "already ran today");
+    });
+    test("old boxes are brought over once, with unique labels, and the old data is left alone", async () => {
+      await put("boxes/b1", { label: "Job 1", shape: "square", status: "stored", spot: "R2", side: "w", level: "top", pos: .3, movedBy: "Sam" });
+      await put("boxes/b2", { label: "Job 2", shape: "hexagon", status: "stored", spot: "S1", side: "c", level: "middle", pos: .5, movedBy: "Sam" });
+      await put("boxes/b3", { label: "Job 3", shape: "square", status: "shipped", spot: "R2", side: "w", level: "top", movedBy: "Sam" });
+      const la = alice.sync.listen(() => {}, () => {}); await la.firstIn;
+      assert.equal(await alice.sync.oldBoxCount(), 2);
+      const lv = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }, { id: "top", name: "Top", clear: 75 }];
+      const racks = { R2: { id: "R2", len: 1200, levels: lv } }, faces = { R2w: { rack: "R2", side: "w" }, R2e: { rack: "R2", side: "e" } };
+      const r = await alice.sync.importOld({ racks, faces });
+      assert.deepEqual(r, { placed: 1, waiting: 1 });
+      const items = await list("items");
+      assert.equal(items.length, 2); assert.equal(new Set(items.map(i => i.code)).size, 2);
+      assert.ok(items.find(i => i.job === "Job 1" && i.status === "stored" && i.rack === "R2"));
+      assert.ok(items.find(i => i.job === "Job 2" && i.status === "new" && /Was on Shelf 1/.test(i.note)));
+      assert.equal((await list("boxes")).length, 3, "old boxes untouched");
+      assert.equal(await alice.sync.oldBoxCount(), 0);
+      await assert.rejects(alice.sync.importOld({ racks, faces }), /already/);
+      la.stop();
     });
   });
 });

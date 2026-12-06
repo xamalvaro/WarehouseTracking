@@ -6,19 +6,90 @@ service cloud.firestore {
       return request.auth != null
         && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email));
     }
+    function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
+    function num(v, lo, hi) { return v is number && v >= lo && v <= hi; }
+    function opt(d, k) { return !(k in d); }
+
+    // Items on the map: pallets, crates, boxes, un-palletized and stock items.
+    // Every field is checked, so a broken or oversized record can never be saved.
+    function validItem(d) {
+      return d.keys().hasOnly(['code', 'job', 'po', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
+                               'by', 't', 'hist', 'addedAt', 'shippedAt', 'dock', 'status'])
+        && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
+        && str(d.job, 1, 80) && str(d.po, 0, 40)
+        && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']
+        && num(d.l, 1, 400) && num(d.w, 1, 400) && num(d.h, 1, 400)
+        && d.status in ['stored', 'new', 'shipped']
+        && str(d.by, 1, 60) && d.t is number
+        && d.flag is bool
+        && (opt(d, 'note') || str(d.note, 0, 300))
+        && (opt(d, 'hist') || (d.hist is list && d.hist.size() <= 60))
+        && (opt(d, 'addedAt') || d.addedAt is number)
+        && (opt(d, 'dock') || d.dock is number)
+        && (d.status == 'shipped') == ('shippedAt' in d && d.shippedAt is number)
+        && (d.rack == null
+              ? d.status != 'stored'
+              : (str(d.rack, 1, 40) && d.side in ['e', 'w', 'c'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
+    }
+    match /items/{id} {
+      allow read: if allowed();
+      allow create, update: if allowed() && validItem(request.resource.data);
+      // Only labels linked by mistake (status new) and shipped items (the 60-day cleanup) can be deleted.
+      allow delete: if allowed() && resource.data.status in ['new', 'shipped'];
+    }
+
+    // Rack length and levels, one entry per rack: { racks: { R1: { len, levels: [...] } } }.
+    match /meta/racks {
+      allow read: if allowed();
+      allow create, update: if allowed()
+        && request.resource.data.keys().hasOnly(['racks', 'updatedBy', 'updatedAt'])
+        && request.resource.data.racks is map && request.resource.data.racks.size() <= 50;
+    }
+    // The shared pick list: item ids, and which of them are picked.
+    match /meta/picklist {
+      allow read: if allowed();
+      allow create, update: if allowed()
+        && request.resource.data.keys().hasOnly(['ids', 'picked'])
+        && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
+        && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
+    }
+    // The last count of each aisle side.
+    match /meta/counts {
+      allow read: if allowed();
+      allow create, update: if allowed()
+        && request.resource.data.keys().hasOnly(['faces'])
+        && request.resource.data.faces is map && request.resource.data.faces.size() <= 100;
+    }
+    // Label numbers handed out so far. They only ever go up, a few hundred at a time,
+    // so two phones never print the same label.
+    match /meta/seq {
+      allow read: if allowed();
+      allow create: if allowed() && request.resource.data.keys().hasOnly(['item', 'blank'])
+        && (opt(request.resource.data, 'item') || num(request.resource.data.item, 0, 1048575))
+        && (opt(request.resource.data, 'blank') || num(request.resource.data.blank, 0, 1048575));
+      allow update: if allowed() && request.resource.data.keys().hasOnly(['item', 'blank'])
+        && (opt(request.resource.data, 'item') || (request.resource.data.item is int
+              && request.resource.data.item >= resource.data.get('item', 5000)
+              && request.resource.data.item <= resource.data.get('item', 5000) + 1000))
+        && (opt(request.resource.data, 'blank') || (request.resource.data.blank is int
+              && request.resource.data.blank >= resource.data.get('blank', 600000)
+              && request.resource.data.blank <= resource.data.get('blank', 600000) + 1000));
+    }
+    // Set once the old map's boxes have been copied in.
+    match /meta/migrated {
+      allow read: if allowed();
+      allow create: if allowed();
+    }
+
+    // The old map's boxes. Kept readable so they can be brought over; nothing new is written there.
     match /boxes/{id} {
-      allow read, delete: if allowed();
-      allow create: if allowed() && request.resource.data.label is string
-        && request.resource.data.label.size() > 0 && request.resource.data.label.size() <= 80
-        && request.resource.data.movedBy is string && request.resource.data.movedBy.size() > 0;
-      allow update: if allowed() && request.resource.data.label is string
-        && request.resource.data.label.size() > 0 && request.resource.data.label.size() <= 80;
+      allow read: if allowed();
     }
     // Remembers when the 60-day cleanup last ran.
     match /meta/cleanup {
       allow read, write: if allowed();
     }
-    // The floor plan: racks, shelves, areas. Anyone on the allowed list can move things; it cannot be deleted.
+    // The floor plan: racks, shelves, areas. Read by the map; saved layouts from the old editor still apply.
     match /meta/layout {
       allow read: if allowed();
       allow create, update: if allowed()

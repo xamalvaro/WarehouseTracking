@@ -1,0 +1,375 @@
+// End-to-end checks of the built app (npm run build:emu) against the Firebase emulators, in a real browser.
+// Two people on two devices at once, scanning, offline use, installing, and the layout on desktop and phones.
+// Run with:  npm run test:e2e      (needs Playwright: npm i -D playwright && npx playwright install chromium)
+// Add --mutate=<name> to break one thing on purpose and see the checks catch it.
+import http from "node:http";
+import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { extname, join } from "node:path";
+import { createRequire } from "node:module";
+import { clearAll, clearAuth, allow, put, putMany, get, list, warehouse } from "./seed.mjs";
+import { codeFor, BLANK_START } from "../src/model.js";
+
+const require = createRequire(import.meta.url);
+let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is not installed: npm i -D playwright && npx playwright install chromium"); process.exit(2); }
+const { chromium, devices } = pw;
+const DIST = new URL("../dist-emu/", import.meta.url).pathname, PORT = 4330, BASE = `http://localhost:${PORT}/`;
+const SHOTS = process.env.SHOTS || new URL("../test-results/", import.meta.url).pathname;
+mkdirSync(SHOTS, { recursive: true });
+const MUT = (process.argv.find(a => a.startsWith("--mutate=")) || "").slice(9);
+
+// ---- a tiny web server for dist-emu; /sw.js can be changed on the fly to test updates ----
+let swExtra = "";
+// Cache headers come from firebase.json, the same rules the live site is served with.
+const HOSTING = JSON.parse(readFileSync(new URL("../firebase.json", import.meta.url), "utf8")).hosting;
+if (MUT === "swcache") HOSTING.headers.forEach(h => h.headers.forEach(x => { if (x.value === "no-cache") x.value = "public, max-age=600"; }));
+// Firebase-style globs: ** any folders, * one name, @(a|b) one of.
+const globRe = g => new RegExp("^" + g.split(/(\*\*\/|\*\*|\*|@\([^)]*\))/).map(t =>
+  t === "**/" ? "(?:.*/)?" : t === "**" ? ".*" : t === "*" ? "[^/]*" : t.startsWith("@(") ? "(?:" + t.slice(2, -1) + ")" : t.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("") + "$");
+const cacheFor = paths => { let v = ""; for (const h of HOSTING.headers) if (paths.some(p => globRe(h.source).test(p))) for (const x of h.headers) if (x.key.toLowerCase() === "cache-control") v = x.value; return v; };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const server = http.createServer((q, r) => {
+  const asked = decodeURIComponent(new URL(q.url, BASE).pathname);
+  let p = asked; if (p === "/") p = "/index.html";
+  const f = join(DIST, p);
+  if (!f.startsWith(DIST) || !existsSync(f)) { r.writeHead(404); return r.end("not found"); }
+  let body = readFileSync(f);
+  if (p === "/sw.js") body = body.toString() + swExtra;
+  const cc = cacheFor([asked, p]);
+  r.writeHead(200, { "content-type": TYPES[extname(p)] || "application/octet-stream", ...(cc ? { "cache-control": cc } : {}) });
+  r.end(body);
+});
+await new Promise(ok => server.listen(PORT, ok));
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra = "") => { if (cond) { pass++; console.log("ok   " + name); } else { fail++; console.log("FAIL " + name + (extra ? "  -> " + extra : "")); } };
+const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 120)); } };
+const OFFLINE_NOISE = /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED|Failed to fetch|net::ERR|WebChannelConnection|transport errored|Failed to load resource/i;
+
+const browser = await chromium.launch();
+// One person on one device: signs in through the emulator and waits for the map.
+async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...ctxOpts });
+  await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; window.confirm = () => true; });
+  const page = await ctx.newPage();
+  const errors = [];
+  // Sign-in preloads Google's script from apis.google.com; this test machine can't reach it (the live site can).
+  page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url)) errors.push(m.text() + " @ " + url); });
+  page.on("pageerror", e => errors.push("page error: " + e.message));
+  await page.goto(BASE);
+  await page.waitForFunction(() => window.__testSignIn);
+  if (signIn) {
+    await page.evaluate(([e, n]) => window.__testSignIn(e, n), [email, name]);
+    await page.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
+  }
+  return { ctx, page, errors };
+}
+const typeCode = async (p, c) => { await p.fill("#codeIn", c); await p.press("#codeIn", "Enter"); };
+const openScan = async p => { if (await p.isHidden("#scan")) await p.click((await p.isVisible("#scanTop")) ? "#scanTop" : "#scanFab"); await p.waitForSelector("#scan:not([hidden])"); };
+const closeScan = async p => { if (await p.isVisible("#scan")) await p.click("#scanClose"); };
+const search = async (p, q) => { await p.fill("#q", q); await p.waitForTimeout(250); return p.textContent("#res"); };
+const clearSearch = async p => { await p.fill("#q", ""); await p.press("#q", "Escape"); };
+const tiles = p => p.textContent("#tiles");
+
+// ================= setup =================
+await clearAll(); await clearAuth();
+await allow("sam@example.com"); await allow("ana@example.com");
+const seeded = warehouse();
+await putMany(seeded);
+// Something shipped 61 days ago: the 60-day cleanup should remove it when the first person opens the map.
+await put("items/oldship", { code: codeFor(900), job: "Job 1", po: "None", type: "box", l: 10, w: 10, h: 10, rack: "R2", side: "w", level: "top", at: 0, flag: false, by: "Lee K.", t: 1, status: "shipped", shippedAt: Date.now() - 61 * 864e5 });
+const first = seeded[0][1], firstId = seeded[0][0].split("/")[1];   // Job 4100, Rack 1, Aisle A, bottom
+// A section with room for a 48 in wide item: [aisle letter, level number, section, rack, side, level id].
+const LETTER = { R1e: "A", R2w: "B", R2e: "C", R3w: "D", R3e: "E", R4w: "F", R4e: "G", R5w: "H" }, LV = ["bottom", "middle", "top"];
+function roomy(items, skip = [], notFace = "") {
+  for (const [face, letter] of Object.entries(LETTER)) for (let li = 0; li < 3; li++) {
+    if (face === notFace) continue;
+    const rack = face.slice(0, 2), side = face[2], len = rack === "R1" ? 1440 : 1200;
+    const on = items.filter(i => i.rack === rack && i.side === side && i.level === LV[li] && i.status !== "shipped").map(i => [i.at, i.at + Math.min(i.l, i.w)]);
+    for (let sec = 1; sec * 96 <= len; sec++) {
+      const key = letter + (li + 1) + "-" + sec; if (skip.includes(key)) continue;
+      for (let x = (sec - 1) * 96; x + 50 <= sec * 96; x += 2) if (on.every(([a, b]) => x + 52 <= a || x >= b + 2)) return { code: `L-${letter}${li + 1}-${String(sec).padStart(2, "0")}`, rack, side, level: LV[li], sec, letter, key, name: `Aisle ${letter}, ${["Bottom", "Middle", "Top"][li]} level` };
+    }
+  }
+  return null;
+}
+const dest = roomy(seeded.map(([, d]) => d), [], first.rack + first.side);
+
+// ================= who gets in =================
+{
+  const out = await person(null, null, {}, { signIn: false });
+  await out.page.waitForSelector("#gateBtn:not([hidden])");
+  ok("signed out: the sign-in button shows and the map is covered", await out.page.isVisible("#gateBtn") && await out.page.evaluate(() => document.body.classList.contains("locked")));
+  await out.page.screenshot({ path: SHOTS + "gate-desktop.png" });
+  await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger"));
+  await out.page.waitForFunction(() => /No access/.test(document.querySelector("#gateTitle").textContent), null, { timeout: 10000 }).catch(() => {});
+  ok("someone not on the allowed list is told so, with a way to switch accounts", /No access/.test(await out.page.textContent("#gateTitle")) && await out.page.isVisible("#gateOut"));
+  ok("a stranger sees no warehouse data", !(await out.page.evaluate(() => document.querySelector("#tiles").textContent.match(/\d/))));
+  await out.ctx.close();
+}
+
+// ================= two people at once =================
+const sam = await person("sam@example.com", "Sam Rivera");
+const ana = await person("ana@example.com", "Ana Torres", { ...devices["iPhone 13"] });
+ok("the map shows every item from the database", (await tiles(sam.page)).startsWith(seeded.length + "items on racks"), await tiles(sam.page) + " vs " + seeded.length);
+ok("the 60-day cleanup removed the item shipped 61 days ago", await until(async () => !(await get("items/oldship"))));
+ok("signed-in name shows in the Data section", /Sam R\. \(sam@example\.com\)/.test(await sam.page.textContent("#who")));
+
+// Sam scans an item, then a rack label.
+await openScan(sam.page);
+await typeCode(sam.page, first.code);
+await typeCode(sam.page, dest.code);
+const moved = await until(async () => { const d = await get("items/" + firstId); return d && d.rack === dest.rack && d.level === dest.level && d; });
+ok("a scanned move is saved to the database", !!moved);
+ok("the move records who did it and how", moved && moved.by === "Sam R." && moved.hist && moved.hist.length === 1 && moved.hist[0].how === "scan" && moved.hist[0].by === "Sam R.", JSON.stringify(moved && moved.hist));
+ok("it landed inside the scanned section", moved && moved.side === dest.side && moved.at >= (dest.sec - 1) * 96 && moved.at + Math.min(first.l, first.w) <= dest.sec * 96, JSON.stringify(dest));
+const seenByAna = await until(async () => (await search(ana.page, first.job.replace("Job ", ""))).includes(dest.name), 8000);
+ok("the other phone sees the move within seconds, without reloading", !!seenByAna, await ana.page.textContent("#res"));
+await sam.page.click('#sstate [data-sc="undo"]');
+ok("Undo puts it back in the database", !!(await until(async () => { const d = await get("items/" + firstId); return d && d.rack === "R1" && d.level === "bottom" && d.at === first.at && (d.hist || []).length === 0; })), JSON.stringify(await get("items/" + firstId)));
+ok("…and on the other phone", !!(await until(async () => /Aisle A, Bottom level/.test(await search(ana.page, first.job.replace("Job ", ""))))));
+ok("the search list says where things are in plain words", /near the back wall|middle of the rack|near the front/.test(await ana.page.textContent("#res")));
+await clearSearch(ana.page);
+
+// Ship from a dock, then undo.
+await typeCode(sam.page, first.code); await typeCode(sam.page, "D-1");
+const shipped = await until(async () => { const d = await get("items/" + firstId); return d && d.status === "shipped" && d; });
+ok("scanning a dock label ships it", shipped && typeof shipped.shippedAt === "number" && shipped.dock === 1);
+await sam.page.click('#sstate [data-sc="undo"]');
+const back = await until(async () => { const d = await get("items/" + firstId); return d && d.status === "stored" && d; });
+ok("Undo un-ships it and clears the ship date", back && !("shippedAt" in back) && !("dock" in back));
+await closeScan(sam.page);
+
+// Blank labels: numbers are claimed in the database when printed; scanning one links a new arrival.
+await sam.page.locator("#labels").scrollIntoViewIfNeeded();
+await sam.page.selectOption("#labWhat", "blank"); await sam.page.fill("#labCount", "3"); await sam.page.dispatchEvent("#labCount", "input");
+const pv = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code");
+ok("the blank label preview starts at the next free number", pv === codeFor(BLANK_START), pv);
+ok("blank labels in the preview can't be tapped as scans (their numbers aren't claimed yet)", !(await sam.page.locator("#pgwrap .lab[role=button]").count()));
+await sam.page.click("#labPrint");
+ok("printing claims the label numbers", !!(await until(async () => (await get("meta/seq"))?.blank === BLANK_START + 3)) && await sam.page.evaluate(() => window.__printed) === 1);
+const nextPv = await until(async () => { const c = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code"); return c === codeFor(BLANK_START + 3) && c; });
+ok("the next sheet gets new numbers", !!nextPv);
+await openScan(sam.page);
+await typeCode(sam.page, codeFor(BLANK_START + 1));
+await sam.page.waitForSelector("#newForm");
+await sam.page.fill('#newForm [name="job"]', "9100"); await sam.page.selectOption('#newForm [name="type"]', "crate");
+await sam.page.fill('#newForm [name="l"]', "30"); await sam.page.fill('#newForm [name="w"]', "30"); await sam.page.fill('#newForm [name="h"]', "30");
+await sam.page.click('#newForm button[type="submit"]');
+const linked = await until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
+ok("a new arrival is saved as new, waiting for a spot", linked && linked.status === "new" && linked.job === "Job 9100" && linked.rack === null && linked.by === "Sam R.");
+await sam.page.click('#sstate [data-sc="undo"]', { timeout: 3000 }).catch(() => {});
+ok("Undo of a wrongly linked label deletes it", !!(await until(async () => !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)))));
+await closeScan(sam.page);
+
+// Add item here: the job number is required; the label number comes from the database.
+await sam.page.locator("#planwrap").scrollIntoViewIfNeeded();
+await sam.page.click('#planwrap .face[data-face="R2e"]', { force: true });
+await sam.page.waitForSelector("#av:not([hidden])"); await sam.page.waitForFunction(() => !document.querySelector("#skip").offsetParent);
+await sam.page.click("#addHere");
+const emptySpot = async () => sam.page.evaluate(() => {
+  // A spot on the top level with nothing on it, in screen coordinates.
+  const svg = document.querySelector("#scroller svg"), top = svg.querySelector('.lvl[data-level="top"]'), sc = document.querySelector("#scroller");
+  const taken = [...top.querySelectorAll(".it")].map(g => g.dataset.b.split(",").map(Number));
+  const vb = sc.getBoundingClientRect(), m = svg.getScreenCTM();
+  const y0 = Math.min(...taken.map(b => b[1] + b[3])) - 20;
+  for (let x = sc.scrollLeft + 60; x < sc.scrollLeft + vb.width - 60; x += 8) if (taken.every(b => x + 60 < b[0] || x - 60 > b[0] + b[2])) return { x: m.a * x + m.e, y: m.d * y0 + m.f };
+  return null;
+});
+let spot = await emptySpot();
+if (!spot) { await sam.page.evaluate(() => { const s = document.querySelector("#scroller"); s.scrollLeft = s.scrollWidth / 2; }); await sam.page.waitForTimeout(300); spot = await emptySpot(); }
+ok("found an empty spot to add into", !!spot);
+const before = (await list("items")).length;
+if (spot) await sam.page.mouse.click(spot.x, spot.y);
+ok("without a job number, nothing is added and the job box is pointed out", /job number/i.test(await sam.page.textContent("#msg")) && (await list("items")).length === before);
+await sam.page.fill("#pJob", "9200"); await sam.page.fill("#pPO", "PO-77");
+if (spot) await sam.page.mouse.click(spot.x, spot.y);
+const added = await until(async () => (await list("items")).find(i => i.job === "Job 9200"));
+ok("Add item here saves the item with its job and PO", added && added.po === "PO-77" && added.rack === "R2" && added.side === "e" && added.status === "stored", JSON.stringify(added) + " msg: " + await sam.page.textContent("#msg") + " spot " + JSON.stringify(spot));
+const reservedCodes = new Set(Array.from({ length: 80 }, (_, k) => codeFor(5000 + k)));
+ok("its label number was handed out by the database", added && reservedCodes.has(added.code), added && added.code);
+ok("…and the other phone sees it", !!(await until(async () => /Job 9200/.test(await search(ana.page, "9200")))));
+await clearSearch(ana.page);
+
+// A change from someone else doesn't wipe what you're typing.
+await sam.page.click("#addHere").catch(() => {});
+if (await sam.page.isHidden("#pJob")) await sam.page.click("#addHere");
+await sam.page.fill("#pJob", "93");
+await putMany([[`items/${seeded[5][0].split("/")[1]}`, { ...seeded[5][1], flag: true, note: "checked by Ana" }]]);
+await sam.page.waitForTimeout(1500);
+ok("typing in a form survives a live update", await sam.page.inputValue("#pJob").catch(() => "") === "93");
+await sam.page.keyboard.press("Escape");
+
+// Rack size edited on one device shows on the other.
+await sam.page.click('[data-act="cancel"]').catch(() => {});
+await sam.page.click("#editRack");
+await sam.page.fill('#rackForm [name="len"]', "1300"); await sam.page.click('#rackForm button[type="submit"]');
+ok("an edited rack length is saved", !!(await until(async () => (await get("meta/racks"))?.racks?.R2?.len === 1300)));
+await ana.page.evaluate(() => document.querySelector('#fill [data-face="R2w"]').click());
+await ana.page.waitForSelector("#av:not([hidden])");
+ok("the other phone uses the new rack length", !!(await until(async () => /1,300 in long/.test(await ana.page.textContent("#side")))));
+await ana.page.click("#back"); await ana.page.waitForSelector("#ov:not([hidden])");
+
+// Pick list is shared.
+await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])");
+await sam.page.click("#pickOv");
+await sam.page.fill("#pickIn", `${seeded[10][1].job.replace("Job ", "")}, ${seeded[20][1].job.replace("Job ", "")}`); await sam.page.press("#pickIn", "Enter");
+ok("the pick list is saved", !!(await until(async () => (await get("meta/picklist"))?.ids?.length === 2)));
+await ana.page.click("#pickOv");
+ok("the other phone sees the same pick list", !!(await until(async () => (await ana.page.textContent("#pickBody")).includes(seeded[10][1].job))));
+await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [data-close="pick"]');
+
+// CSV export.
+const [dl] = await Promise.all([sam.page.waitForEvent("download"), sam.page.click("#csvBtn")]);
+const csv = readFileSync(await dl.path(), "utf8");
+const inWh = (await list("items")).filter(i => i.status !== "shipped").length, rows = csv.split("\r\n").filter(Boolean).length;
+ok("Export to Excel downloads every item in the warehouse", dl.suggestedFilename().startsWith("warehouse-") && rows === 1 + inWh, `${rows} rows for ${inWh} items`);
+
+// ================= offline =================
+await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
+ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
+ana.page.__offline = true;
+await ana.ctx.setOffline(true);
+const it2 = seeded[30][1], it2Id = seeded[30][0].split("/")[1];
+await openScan(ana.page);
+const dest2 = roomy(await list("items"), [dest.key], it2.rack + it2.side);
+await typeCode(ana.page, it2.code); await typeCode(ana.page, dest2.code);
+await closeScan(ana.page);
+ok("offline: the pill says changes are waiting", !!(await until(async () => /Offline · 1 waiting/.test(await ana.page.textContent("#net")) && await ana.page.isVisible("#net"))));
+await ana.page.screenshot({ path: SHOTS + "phone-offline.png" });
+ok("offline: nothing reached the database yet", (await get("items/" + it2Id)).level === it2.level);
+// Reload while offline: the saved copy of the page and the data open.
+await ana.page.reload();
+await ana.page.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {});
+ok("offline: the map opens again after a reload", await ana.page.evaluate(() => !!(window.__app && window.__app.ready)) && await ana.page.isHidden("#gate"));
+ok("offline: it still shows the warehouse and the waiting move", (await tiles(ana.page)).includes("items on racks") && (await search(ana.page, it2.job.replace("Job ", ""))).includes(dest2.name));
+await clearSearch(ana.page);
+await ana.ctx.setOffline(false);
+ok("back online: the waiting move is sent", !!(await until(async () => { const d = await get("items/" + it2Id); return d.rack === dest2.rack && d.side === dest2.side && d.level === dest2.level && d; }, 20000)));
+ok("back online: the pill goes away", !!(await until(async () => await ana.page.isHidden("#net"), 20000)));
+ok("back online: the other person sees it", !!(await until(async () => (await search(sam.page, it2.job.replace("Job ", ""))).includes(dest2.name), 10000)));
+ana.page.__offline = false;
+await clearSearch(sam.page);
+
+// ================= installable app and updates =================
+{
+  // Phones must always ask for the newest page and worker, or a deploy never reaches them; built files never change.
+  const asset = readdirSync(join(DIST, "assets")).find(f => f.endsWith(".js"));
+  const cc = async u => (await fetch(BASE + u)).headers.get("cache-control") || "";
+  for (const u of ["", "index.html", "sw.js", "manifest.webmanifest"]) ok(`/${u} is checked for a new version on every visit`, /no-cache/.test(await cc(u)), await cc(u));
+  ok("built files are kept for a year", /immutable/.test(await cc("assets/" + asset)));
+}
+{
+  const cdp = await ana.ctx.newCDPSession(ana.page);
+  const inst = await cdp.send("Page.getInstallabilityErrors").catch(e => ({ installabilityErrors: [{ errorId: e.message }] }));
+  ok("Chrome finds nothing stopping an install", inst.installabilityErrors.length === 0, JSON.stringify(inst.installabilityErrors));
+  const man = await (await fetch(BASE + "manifest.webmanifest")).json();
+  ok("the manifest has a name, a start page and 192 and 512 px icons", man.name && man.start_url === "/" && man.display === "standalone" && ["192x192", "512x512"].every(s => man.icons.some(i => i.sizes === s)));
+  for (const i of man.icons) ok(`icon ${i.src} is served`, (await fetch(BASE + i.src.slice(1))).ok);
+  // A new deploy: the phone offers the update, and taking it reloads into the new version.
+  swExtra = "\n// deploy 2\n";
+  await ana.page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+  const offered = await until(async () => await ana.page.isVisible("#updbar"), 15000);
+  ok("a new version is offered with one tap", !!offered);
+  const nav = ana.page.waitForEvent("framenavigated", { timeout: 15000 }).catch(() => null);
+  if (offered) await ana.page.click("#updbar");
+  ok("tapping it reloads into the new version", !!(await nav) && !!(await until(async () => (await ana.page.evaluate(async () => { const r = await fetch("/sw.js"); return r.text(); })).includes("deploy 2"))));
+  await ana.page.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {});
+  ok("the map works after the update", await ana.page.evaluate(() => !!(window.__app && window.__app.ready)));
+  const sw = await (await fetch(BASE + "sw.js")).text();
+  ok("the service worker never caches database or sign-in traffic", !/firestore|googleapis\.com\/identity|securetoken/.test(sw) && /u\.origin === location\.origin/.test(sw));
+  ok("the page itself is always fetched fresh when online", /r\.mode === "navigate"\) \{ e\.respondWith\(page\(r\)\)/.test(sw) && /async function page\(r\) \{\s*try \{\s*const res = await fetch\(r\)/.test(sw));
+}
+
+// ================= quick rack drawing =================
+{
+  const p = sam.page;
+  await p.evaluate(() => { const g = document.querySelector('#planwrap .face[data-face="R1e"]'); g.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" })); });
+  await p.waitForTimeout(100);
+  const pre = await p.evaluate(() => document.querySelectorAll("#scroller .it").length);
+  ok("pressing a rack side draws it before the click", pre > 0);
+  await p.evaluate(() => document.querySelector('#planwrap .face[data-face="R1e"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await p.waitForSelector("#av:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent);
+  const onFace = (await list("items")).filter(i => i.rack === "R1" && i.side === "e" && i.status === "stored");
+  const drawn = await p.evaluate(() => document.querySelectorAll("#scroller .it").length);
+  ok("only the part of the rack near the screen is drawn", drawn > 0 && drawn < onFace.length, `${drawn} of ${onFace.length}`);
+  const far = onFace.slice().sort((a, b) => a.at - b.at)[0];  // nearest the back wall: far from the front, where the view starts
+  ok("an item at the far end isn't drawn yet", !(await p.locator(`#scroller .it[data-id="${far.id}"]`).count()));
+  await p.evaluate(async () => { const s = document.querySelector("#scroller"), dir = s.scrollLeft > 10 ? -1 : 1; for (let k = 0; k < 80; k++) { s.scrollLeft += dir * 60; await new Promise(r => requestAnimationFrame(r)); } });
+  await p.waitForTimeout(200);
+  ok("scrolling to it draws it", (await p.locator(`#scroller .it[data-id="${far.id}"]`).count()) === 1);
+  // Every item whose spot is on screen right now must be drawn: compare with the database.
+  const gap = await p.evaluate(items => {
+    const s = document.querySelector("#scroller"), svg = s.querySelector("svg"), m = svg.getScreenCTM(), r = s.getBoundingClientRect();
+    const sx = Number(svg.getAttribute("width")) / svg.viewBox.baseVal.width || 1, padL = 28, S = (svg.viewBox.baseVal.width - 56) / 1440;
+    const missing = [];
+    for (const it of items) { const d = 1440 - it.at - Math.min(it.l, it.w), x = m.a * (padL + d * S) + m.e, w = m.a * Math.min(it.l, it.w) * S;
+      if (x + w > r.left + 4 && x < r.right - 4 && !s.querySelector(`.it[data-id="${it.id}"]`)) missing.push(it.id); }
+    return missing;
+  }, onFace);
+  ok("whatever is on screen is drawn (no gaps while scrolling)", gap.length === 0, gap.join(","));
+  // Search for an item far along another rack: the view opens on it, drawn and centred.
+  const target = (await list("items")).filter(i => i.rack === "R3" && i.side === "w" && i.status === "stored").sort((a, b) => a.at - b.at)[1];
+  await p.click("#back"); await p.waitForSelector("#av[hidden]", { state: "attached" });
+  await p.fill("#q", target.job.replace("Job ", "")); await p.waitForTimeout(250);
+  await p.click(`#rlist [data-item="${target.id}"]`, { timeout: 5000 }).catch(e => console.log("   (result click: " + e.message.split("\n")[0] + ")"));
+  await p.waitForSelector("#av:not([hidden])", { timeout: 8000 }).catch(() => {}); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(400);
+  const box = await p.evaluate(id => { const g = document.querySelector(`#scroller .it[data-id="${id}"]`), s = document.querySelector("#scroller").getBoundingClientRect(); if (!g) return null; const b = g.getBoundingClientRect(); return { inView: b.left >= s.left - 2 && b.right <= s.right + 2 }; }, target.id);
+  ok("a found item far along the rack is drawn and in view", box && box.inView, JSON.stringify(box) + " " + await p.textContent("#avTitle") + " / " + target.job + " " + target.rack + target.side + " res:" + (await p.textContent("#res")).slice(0, 200));
+  if (await p.isVisible("#av")) { await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); }
+}
+
+// ================= layout on desktop, phone and sideways =================
+for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 } }], ["phone", devices["iPhone 13"]], ["sideways", devices["iPhone 13 landscape"]]]) {
+  const v = await person("sam@example.com", "Sam Rivera", opts);
+  const p = v.page;
+  const bad = await p.evaluate(() => {
+    const out = [], W = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > W + 1) out.push("page scrolls sideways");
+    for (const el of document.querySelectorAll("header.top > *, header.top button, #data button, #data p")) {
+      const b = el.getBoundingClientRect(); if (!b.width) continue;
+      if (b.left < -1 || b.right > W + 1) out.push("off screen: " + (el.id || el.className || el.tagName));
+    }
+    // Header buttons must not sit on top of each other.
+    const hs = [...document.querySelectorAll("header.top > *")].filter(e => e.getBoundingClientRect().width);
+    for (let i = 0; i < hs.length; i++) for (let j = i + 1; j < hs.length; j++) {
+      const a = hs[i].getBoundingClientRect(), b = hs[j].getBoundingClientRect();
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push("overlap: " + (hs[i].id || hs[i].className) + " / " + (hs[j].id || hs[j].className));
+    }
+    return out;
+  });
+  ok(`${name}: nothing off screen or overlapping in the header`, bad.length === 0, bad.join("; "));
+  // With the offline pill showing too.
+  v.page.__offline = true; await v.ctx.setOffline(true);
+  await until(async () => await p.isVisible("#net"), 8000);
+  const bad2 = await p.evaluate(() => { const W = document.documentElement.clientWidth, n = document.querySelector("#net").getBoundingClientRect(); return document.documentElement.scrollWidth > W + 1 || n.right > W + 1 || n.left < 0; });
+  ok(`${name}: the offline pill fits`, await p.isVisible("#net") && !bad2);
+  await p.screenshot({ path: SHOTS + `overview-${name}.png` });
+  await p.locator("#data").scrollIntoViewIfNeeded(); await p.screenshot({ path: SHOTS + `data-${name}.png` });
+  await v.ctx.setOffline(false); v.page.__offline = false;
+  await p.evaluate(() => document.querySelector('#planwrap .face[data-face="R2w"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await p.waitForSelector("#av:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(300);
+  await p.screenshot({ path: SHOTS + `aisle-${name}.png` });
+  ok(`${name}: no errors in the console`, v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
+  await v.ctx.close();
+}
+
+// ================= old map's boxes =================
+{
+  await clearAll(); await allow("sam@example.com");
+  await put("boxes/b1", { label: "Job 1", shape: "square", status: "stored", spot: "R2", side: "w", level: "top", pos: .3, movedBy: "Sam" });
+  await put("boxes/b2", { label: "Job 2", shape: "hexagon", status: "stored", spot: "S1", side: "c", level: "middle", pos: .5, movedBy: "Sam" });
+  const v = await person("sam@example.com", "Sam Rivera");
+  await v.page.locator("#data").scrollIntoViewIfNeeded();
+  ok("the old map's boxes can be brought over", !!(await until(async () => /Bring over 2 boxes/.test(await v.page.textContent("#importBtn")) && await v.page.isVisible("#importBtn"))));
+  await v.page.click("#importBtn");
+  ok("…and they arrive on the map", !!(await until(async () => (await list("items")).length === 2)) && !!(await until(async () => (await tiles(v.page)).includes("1"))));
+  ok("…the button goes away afterwards", await v.page.isHidden("#importBtn"));
+  ok(`no errors in the console (old boxes)`, v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
+  await v.ctx.close();
+}
+
+ok("no errors in the console (Sam)", sam.errors.length === 0, sam.errors.slice(0, 3).join(" | "));
+ok("no errors in the console (Ana)", ana.errors.length === 0, ana.errors.slice(0, 3).join(" | "));
+await browser.close(); server.close();
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
