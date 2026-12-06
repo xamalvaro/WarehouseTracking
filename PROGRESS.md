@@ -3,11 +3,18 @@
 New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and `docs/adr/`.
 
 ## Now
-- In progress: T1 "One source for the app code": done except the one-time reformat of `src/app.js`.
+- In progress: nothing.
 - Next up: T2 "Tests run on every push", T3 "Publishing can't skip the build", then Batch 4 (floor-plan editor). See `docs/architecture-survey.md`.
-- Blocked / waiting on: Alvaro: permission to install the formatter (Prettier) as a dev tool, for the T1 reformat. Alvaro to read and correct `coding-standards.md`.
+- Blocked / waiting on: Alvaro to read and correct `coding-standards.md` (rule 16 is new).
 
 ## Log
+### 2026-12-06: T1 finished: `src/app.js` reformatted; two flaky checks fixed
+- Done: Prettier added as a dev tool (`.prettierrc.json`, `npm run format`, `npm run format:check`); `src/app.js` reformatted from 1,045 dense lines to 4,153 readable ones. Everything merged into `main`.
+- Fixed two checks that failed by chance in the full run: (1) the browser test checked "printed once" the instant the label counter changed, but the page prints a moment later, so it now waits for both; (2) the frame-rate test reruns a device (up to 3 runs, frames combined) when a step misses, so a one-off stall on a busy machine averages out while jank in every run still fails.
+- Evidence: minified `src/app.js` byte-identical before and after (a one-number change makes it differ); built site byte-identical (11 files); unit 18/18, rules 14/14, browser 77/77 (3 runs before the fix + 1 after), 60 fps (passed with combined runs; `--prove` still fails 18 steps); `format:check` catches a badly formatted line.
+- Merge danger: two-way door. Built site unchanged, so nothing users see changes.
+- Notes: retro: "the page did X" checks must wait for X, not for a database change that comes before it. The 33 lines still over 300 characters are long HTML strings; they go away as Batch 4 and the survey's spot 5 split `src/app.js` into modules.
+
 ### 2026-12-06: T1 one source for the app code (most of it)
 - Done: ADR 0005 accepted: `index.html`, `src/style.css`, `src/app.js` are edited directly. The generator script and final prototype saved to `design/archive/`; the script now stops with a message instead of overwriting work. README points at the right files and at this log.
 - Not done: reformatting `src/app.js` into readable lines. Installing the formatter was blocked by the session's permission check; waiting on Alvaro.

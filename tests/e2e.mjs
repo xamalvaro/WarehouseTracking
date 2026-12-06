@@ -146,7 +146,14 @@ const pv = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-cod
 ok("the blank label preview starts at the next free number", pv === codeFor(BLANK_START), pv);
 ok("blank labels in the preview can't be tapped as scans (their numbers aren't claimed yet)", !(await sam.page.locator("#pgwrap .lab[role=button]").count()));
 await sam.page.click("#labPrint");
-ok("printing claims the label numbers", !!(await until(async () => (await get("meta/seq"))?.blank === BLANK_START + 3)) && await sam.page.evaluate(() => window.__printed) === 1);
+{
+  // The database counter changes when the server saves it; the page prints only after its own copy of
+  // that save is confirmed, a moment later. So wait for both, not just the counter.
+  const claimed = await until(async () => (await get("meta/seq"))?.blank === BLANK_START + 3);
+  await until(() => sam.page.evaluate(() => window.__printed >= 1));
+  const seq = await get("meta/seq"), printed = await sam.page.evaluate(() => window.__printed);
+  ok("printing claims the label numbers", !!claimed && printed === 1, `meta/seq.blank=${seq && seq.blank} (want ${BLANK_START + 3}), printed=${printed}`);
+}
 const nextPv = await until(async () => { const c = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code"); return c === codeFor(BLANK_START + 3) && c; });
 ok("the next sheet gets new numbers", !!nextPv);
 await openScan(sam.page);

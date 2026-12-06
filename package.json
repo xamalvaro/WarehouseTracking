@@ -11,7 +11,9 @@
     "test:unit": "node --test tests/unit.test.js",
     "build:emu": "vite build --mode emu --outDir dist-emu",
     "test:e2e": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/e2e.mjs\"",
-    "test:fps": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/fps.mjs\""
+    "test:fps": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/fps.mjs\"",
+    "format": "prettier --write src/app.js",
+    "format:check": "prettier --check src/app.js"
   },
   "dependencies": {
     "firebase": "^12.0.0",
@@ -20,6 +22,7 @@
   },
   "devDependencies": {
     "firebase-tools": "^15.38.1",
+    "prettier": "3.10.2",
     "vite": "^7.0.0"
   }
 }
