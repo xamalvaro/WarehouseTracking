@@ -4,11 +4,17 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: Batch 4 step 2: the floor-plan editor (move/resize everything; add, rename, delete shelves, zones, tenant areas, labels; rack lengths and levels), with the rack setup saved in the database. Then step 3 (add/remove racks, admin only). T4 "Settle Needs a spot" later, by Alvaro's choice.
-- Step 2 must also handle (from the step-1 review): the floor plan's own copy of aisle names (`src/layout.js` `sides`) merged into the rack setup; `RACKS.R2` used by the size checker in `src/app.js`; the "Racks 1 to 5 with aisles A to H" screen-reader label; the `LETTER` table in `tests/e2e.mjs`.
-- Blocked / waiting on: Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub (this session can't delete branches).
+- Next up: Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
+- Blocked / waiting on: **Alvaro to make himself an admin before this reaches the live site**: in the Firebase console, add `admin` = `true` (boolean) to his `allowed/{email}` document, or nobody can change rack sizes any more. Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
 
 ## Log
+### 2026-12-07: Batch 4 step 2 planned; ticket 1: admins, walkways from the floor plan
+- Grilled with Alvaro: admins only edit (the floor plan and rack sizes); drawing size separate from real rack length; docks move, resize and add (never deleted or renumbered); edit mode with Save, Undo and a "someone else saved" choice; walkways worked out from the plan. Spec and 3 tickets in `docs/specs/batch4-step2-editor.md`.
+- Done (ticket 1): admins (`admin: true` in the allowed-list entry; rules guard `meta/racks` and `meta/layout`; Edit rack shown to admins only), ADR 0007. Walkways worked out from where racks stand; aisle names only in the rack setup; old box functions removed from `src/layout.js`. Step-1 leftovers done: size check uses every rack, screen-reader label from data, browser tests take letters from the setup. Glossary: Admin, Walkway, Rack setup.
+- Evidence: unit 18/18, rules 17/17, browser 81/81, 60 fps, format check; each new check shown failing first (rules before `admin()`; browser checks with Edit rack always shown, never shown, and the Rack-2-only size check; walkway tests on the old one-pass pairing and on the reviewed code). Fresh-context review: fixed touching racks making a walkway (negative width), racks not in the setup not blocking, a rack with no aisle crashing, ADR 0006 half amended; other notes went into the spec.
+- Merge danger: **one-way-ish for people**: after deploy, only admins can change rack sizes, so Alvaro must set his admin flag first (see Now). Rules change is easy to roll back. Walkways for GK unchanged (pinned by a test).
+- Notes: retro: twice I wrote walkway test expectations by hand that were wrong (the code was right); for geometry tests, sketch the plan's numbers in the test comment first.
+
 ### 2026-12-06: Batch 4 step 1: racks are data (no visible change)
 - Done: `src/racks.js` holds the rack setup (racks, lengths, levels, aisle letters, walkways); `src/app.js` builds its tables from it instead of writing them by hand; the label-code reader takes its aisle letters from the setup. ADR 0006. Glossary: Rack setup.
 - Plan agreed with Alvaro: step 1 racks as data → step 2 editor (option A scope plus rack sizes) → step 3 add/remove racks (admin only) → multiple warehouses only when a buyer is real (selling is a someday idea).

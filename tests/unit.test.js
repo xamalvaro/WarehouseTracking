@@ -198,6 +198,15 @@ test("racks: walkways are worked out from where the racks stand on the floor pla
   // A rack in between blocks the view: Rack 5 moved between Rack 3 and Rack 4.
   const p = moved("R4", () => ({ x: 470 })).map(o => (o.id === "R5" ? { ...o, x: 400, y: 132 } : o));
   assert.ok(!walksOf(p).includes("EF"));
+  // Racks touching (or nearly): no room to walk, so no shared walkway.
+  assert.deepEqual(walksOf(moved("R2", () => ({ x: 130 + 23 }))).slice(0, 2).sort(), ["A", "B"]);
+  assert.deepEqual(walksOf(moved("R2", () => ({ x: 130 + 24 }))).slice(0, 1), ["AB"]);
+  // Any rack on the floor plan blocks the view, even one the rack setup doesn't list yet.
+  const extra = [...planItems(), { id: "R6", kind: "rack", name: "Rack 6", x: 160, y: 57, w: 20, h: 200 }];
+  assert.deepEqual(walksOf(extra).slice(0, 2).sort(), ["A", "B"]);
+  // A rack with no aisle on either side is refused with a plain reason, not a crash.
+  const noSides = { racks: DEFAULT_RACK_SETUP.racks.map(r => (r.id === "R3" ? { ...r, sides: undefined } : r)) };
+  assert.throws(() => buildRacks(noSides, planItems()), /Rack R3 has no aisle/);
   // Each rack side is in exactly one walkway, whatever the plan.
   for (const plan of [planItems(), p, moved("R1", () => ({ x: 900 }))]) {
     const { faces, walks } = buildRacks(DEFAULT_RACK_SETUP, plan);

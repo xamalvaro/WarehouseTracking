@@ -23,8 +23,10 @@ export const DEFAULT_RACK_SETUP = {
 };
 
 const SIDES = ["w", "e"]; // w = left (west) side of the rack on the floor plan, e = right (east) side
-// Two facing rack sides share a walkway when at most this far apart on the floor plan (GK: 80 to 115; lone sides 417).
-export const WALKWAY_MAX = 160;
+// Two facing rack sides share a walkway when this far apart on the floor plan (GK: 80 to 115; lone sides 417).
+// Closer than WALKWAY_MIN there's no room to walk (and no room to draw the walkway).
+export const WALKWAY_MIN = 24,
+  WALKWAY_MAX = 160;
 
 // Builds { racks, faces, walks, letters } from a rack setup and the floor-plan items (for names and positions).
 // racks: { R1: { id, name, len, levels } }
@@ -36,6 +38,7 @@ export function buildRacks(setup, planItems) {
     faces = {};
   for (const r of setup.racks) {
     if (!plan[r.id]) throw new Error(`Rack ${r.id} is in the rack setup but not on the floor plan.`);
+    if (!r.sides || !SIDES.some(side => r.sides[side])) throw new Error(`Rack ${r.id} has no aisle on either side.`);
     racks[r.id] = { id: r.id, name: plan[r.id].name, len: r.len, levels: r.levels.map(l => ({ ...l })) };
     for (const side of SIDES) if (r.sides[side]) faces[r.id + side] = { id: r.id + side, rack: r.id, side, letter: r.sides[side] };
   }
@@ -58,9 +61,12 @@ export function buildRacks(setup, planItems) {
 
 // Which rack sides share a walkway, from where the racks stand: a rack's east side and the west side of the
 // nearest rack to its right share one when the two racks are alongside each other (their lengths overlap),
-// no other rack is between them, and they're at most WALKWAY_MAX apart. Every other side has a walkway of its own.
+// no other rack on the plan is between them, and they're WALKWAY_MIN to WALKWAY_MAX apart. A side shares a walkway
+// with at most one other side; every other side has a walkway of its own.
 function walkways(faces, plan) {
-  const ids = [...new Set(Object.values(faces).map(f => f.rack))];
+  const ids = Object.values(plan)
+    .filter(o => o.kind === "rack")
+    .map(o => o.id);
   const alongside = (a, b) => a.y < b.y + b.h && b.y < a.y + a.h;
   // The nearest rack across from a rack's side, if any.
   const across = (id, side) => {
@@ -78,7 +84,7 @@ function walkways(faces, plan) {
   const partner = {};
   for (const f of Object.values(faces)) {
     const o = f.side === "e" && across(f.rack, "e");
-    if (o && o.gap <= WALKWAY_MAX && faces[o.id + "w"] && across(o.id, "w").id === f.rack) partner[f.id] = o.id + "w";
+    if (o && o.gap >= WALKWAY_MIN && o.gap <= WALKWAY_MAX && faces[o.id + "w"] && across(o.id, "w").id === f.rack) partner[f.id] = o.id + "w";
   }
   const taken = new Set(Object.values(partner));
   return Object.keys(faces)
