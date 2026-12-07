@@ -92,69 +92,34 @@ test("old boxes: rack boxes keep their side, level and rough position without ov
 });
 
 // ---------- Floor plan (src/layout.js) ----------
-import { DEFAULT_LAYOUT, normalize, boxPoint, placeAt, byId, makeItem, boxesOn, turn, aisleLabels, areaName, clone } from "../src/layout.js";
+import { DEFAULT_LAYOUT, normalize, byId, makeItem, turn, bounds } from "../src/layout.js";
 
-test("layout: the built-in map keeps the ids boxes already point at", () => {
+test("layout: the built-in floor plan keeps the ids items and old boxes point at", () => {
   const L = normalize(null);
-  for (const id of ["R1", "R2", "R3", "R4", "R5", "S1", "S2", "S3", "S5", "TS", "SZ1", "SZ2"]) assert.ok(byId(L, id), id);
+  for (const id of ["R1", "R2", "R3", "R4", "R5", "S1", "S2", "S3", "S5", "TS", "SZ1", "SZ2", "D1", "D2", "D3", "D4"]) assert.ok(byId(L, id), id);
   assert.equal(L.items[0].kind, "building");
-});
-test("layout: a box on a rack moves and stretches with the rack", () => {
-  const L = normalize(null), box = { spot: "R2", side: "w", level: "middle", pos: .5 };
-  const a = boxPoint(box, L);
-  const r = byId(L, "R2"); r.x += 100; r.y += 10; r.h *= 2;
-  const b = boxPoint(box, L);
-  assert.equal(b.x - a.x, 100);
-  assert.equal(b.y, r.y + r.h / 2 - 4);
-});
-test("layout: boxes on shelves and stage zones are listed, not drawn; a removed spot is not drawn", () => {
-  const L = normalize(null);
-  assert.equal(boxPoint({ spot: "S1" }, L).shelf, 1);
-  assert.equal(boxPoint({ spot: "GONE" }, L), null);
-  assert.deepEqual(boxPoint({ spot: "", x: 300, y: 400 }, L), { x: 300, y: 400, k: 10 });
-});
-test("layout: clicking a rack column sets the level and asks which aisle when it has two", () => {
-  const L = normalize(null), r = byId(L, "R2");
-  const p = placeAt({ x: r.x + r.w * 5 / 6, y: r.y + r.h / 4 }, "middle", L);
-  assert.equal(p.spot, "R2"); assert.equal(p.level, "top"); assert.equal(p.ask, true); assert.equal(p.pos, .25);
-  const one = placeAt({ x: byId(L, "R1").x + 2, y: 100 }, "middle", L);
-  assert.equal(one.level, "bottom"); assert.equal(one.ask, false); assert.equal(one.side, "e");
-  const floor = placeAt({ x: 600, y: 420 }, "top", L);
-  assert.equal(floor.spot, ""); assert.equal(floor.x, 600);
-  assert.equal(placeAt({ x: 450, y: 330 }, "top", L).spot, "SZ1");
-});
-test("layout: a turned (horizontal) rack still places and draws boxes", () => {
-  const L = normalize(null), i = L.items.findIndex(x => x.id === "R2");
-  L.items[i] = turn(L.items[i]);
-  const r = L.items[i];
-  assert.ok(r.w > r.h);
-  const p = placeAt({ x: r.x + r.w * .75, y: r.y + 2 }, "middle", L);
-  assert.equal(p.level, "bottom"); assert.equal(p.pos, .75);
-  const q = boxPoint({ ...p, side: "w" }, L);
-  assert.ok(q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h);
-  assert.equal(aisleLabels(L).filter(a => a.rack === "R2").length, 2);
 });
 test("layout: bad saved data is cleaned up and can never blank the map", () => {
   assert.equal(normalize({ items: "nope" }).items.length, DEFAULT_LAYOUT.items.length);
-  const L = normalize({ items: [{ id: "R9", kind: "rack", x: "a", y: 5, w: -3, h: 99, sides: {} }, { id: "R9", kind: "rack" }, { kind: "shelf" }, { id: "Z", kind: "evil" }, { id: "A", kind: "area", color: "red;x" }] });
+  const L = normalize({ items: [{ id: "R9", kind: "rack", x: "a", y: 5, w: -3, h: 99, sides: { e: "Aisle Q" } }, { id: "R9", kind: "rack" }, { kind: "shelf" }, { id: "Z", kind: "evil" }, { id: "A", kind: "area", color: "red;x" }] });
   assert.equal(L.items[0].kind, "building");
   const r = byId(L, "R9");
-  assert.equal(r.x, 0); assert.ok(r.w >= 6); assert.deepEqual(r.sides, { e: "Aisle" });
+  assert.equal(r.x, 0); assert.ok(r.w >= 6);
+  assert.ok(!("sides" in r)); // aisle letters live in the rack setup only (an old saved floor plan still has names here)
   assert.equal(L.items.filter(i => i.id === "R9").length, 1);
   assert.equal(byId(L, "A").color, "#8a9499");
   assert.ok(!byId(L, "Z"));
 });
-test("layout: new items get unused ids and names; boxes block deleting", () => {
+test("layout: new items get unused ids and names; turning keeps the middle in place", () => {
   const L = normalize(null), s = makeItem("shelf", L), r = makeItem("rack", L);
   assert.equal(s.id, "S4"); assert.equal(s.name, "Shelf 6");
   assert.equal(r.id, "R6");
-  assert.equal(boxesOn("S1", [{ spot: "S1", status: "stored" }, { spot: "S1", status: "shipped" }, { spot: "S2" }]).length, 1);
+  const t = turn({ id: "S1", x: 100, y: 100, w: 60, h: 10 });
+  assert.deepEqual([t.x, t.y, t.w, t.h], [125, 75, 10, 60]);
 });
-test("layout: describes floor spots by area or nearest aisle", () => {
-  const L = normalize(null);
-  assert.equal(areaName({ x: 600, y: 200 }, L), "JK");
-  assert.equal(areaName({ x: 480, y: 100 }, L), "24hrOffice");
-  assert.match(areaName({ x: 300, y: 400 }, clone(L)), /^Open floor near /);
+test("layout: the shown part of the map holds every item", () => {
+  const L = normalize(null), b = bounds(L);
+  for (const i of L.items) assert.ok(i.x >= b.x && i.y >= b.y && i.x + i.w <= b.x + b.w && i.y + i.h <= b.y + b.h, i.id);
 });
 
 test("items: field order from the database doesn't count as a change", () => {
@@ -212,8 +177,30 @@ test("racks: a broken rack setup is refused with a plain reason", () => {
   const withRacks = f => ({ ...base, racks: base.racks.map(r => f(r) || r) });
   assert.throws(() => buildRacks(withRacks(r => r.id === "R2" && { ...r, sides: { w: "A", e: "C" } }), plan), /each used once/);
   assert.throws(() => buildRacks(withRacks(r => r.id === "R2" && { ...r, sides: { w: "b", e: "C" } }), plan), /single capital letters/);
-  assert.throws(() => buildRacks({ ...base, walkways: [...base.walkways, ["R3e"]] }, plan), /in two walkways/);
-  assert.throws(() => buildRacks({ ...base, walkways: base.walkways.slice(1) }, plan), /isn't in any walkway/);
-  assert.throws(() => buildRacks({ ...base, walkways: [...base.walkways, ["R9e"]] }, plan), /isn't in the rack setup/);
   assert.throws(() => buildRacks(base, plan.filter(o => o.id !== "R5")), /not on the floor plan/);
+});
+
+test("racks: walkways are worked out from where the racks stand on the floor plan", () => {
+  const walksOf = plan => buildRacks(DEFAULT_RACK_SETUP, plan).walks.map(w => w.id);
+  const moved = (id, f) => planItems().map(o => (o.id === id ? { ...o, ...f(o) } : o));
+  assert.deepEqual(walksOf(planItems()), ["AB", "CD", "E", "F", "GH"]);
+  // Rack 4 moved next to Rack 3: E and F now face each other, and G is now far from H.
+  assert.deepEqual(walksOf(moved("R4", () => ({ x: 470 }))), ["AB", "CD", "EF", "G", "H"]);
+  // Racks in a different order: Rack 3 moved west of Rack 2 (Rack 1 out of the way) pairs E with B.
+  const swapped = moved("R1", () => ({ x: 900 })).map(o => (o.id === "R3" ? { ...o, x: 214 - 46 - 80 } : o));
+  assert.deepEqual(walksOf(swapped).slice(0, 3), ["D", "EB", "C"]);
+  // A side across from a rack side with no aisle (Rack 1's west side) has a walkway of its own.
+  assert.deepEqual(walksOf(moved("R2", () => ({ x: 82 - 46 - 80 }))).slice(0, 3), ["B", "C", "A"]);
+  // Too far apart (more than 160 across), or not alongside each other (lengths don't overlap): a walkway each.
+  assert.deepEqual(walksOf(moved("R1", () => ({ x: 214 - 48 - 161 }))).slice(0, 3), ["A", "B", "CD"]);
+  assert.deepEqual(walksOf(moved("R1", () => ({ x: 214 - 48 - 160 }))).slice(0, 2), ["AB", "CD"]);
+  assert.deepEqual(walksOf(moved("R2", () => ({ y: 57 + 310 + 5 }))).slice(0, 4), ["A", "B", "C", "D"]);
+  // A rack in between blocks the view: Rack 5 moved between Rack 3 and Rack 4.
+  const p = moved("R4", () => ({ x: 470 })).map(o => (o.id === "R5" ? { ...o, x: 400, y: 132 } : o));
+  assert.ok(!walksOf(p).includes("EF"));
+  // Each rack side is in exactly one walkway, whatever the plan.
+  for (const plan of [planItems(), p, moved("R1", () => ({ x: 900 }))]) {
+    const { faces, walks } = buildRacks(DEFAULT_RACK_SETUP, plan);
+    assert.deepEqual(walks.flatMap(w => w.faces).sort(), Object.keys(faces).sort());
+  }
 });

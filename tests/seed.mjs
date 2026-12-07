@@ -58,7 +58,8 @@ function unval(v) {
   if ("mapValue" in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, unval(x)]));
   return undefined;
 }
-export const allow = email => put(`allowed/${encodeURIComponent(email)}`, {});
+// An account on the allowed list. Admins ({ admin: true }) can also change rack sizes and the floor plan.
+export const allow = (email, extra = {}) => put(`allowed/${encodeURIComponent(email)}`, extra);
 
 // A full warehouse of made-up items, the same every time (racks 1 to 5, both sides, every level 45-90% full).
 const FACES = [["R1", "e"], ["R2", "w"], ["R2", "e"], ["R3", "w"], ["R3", "e"], ["R4", "w"], ["R4", "e"], ["R5", "w"]];

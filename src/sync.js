@@ -1,5 +1,5 @@
 // Keeps the map and the database in step.
-// - Listens to items, rack sizes, the pick list and counts, so every phone sees changes within a second or two.
+// - Listens to items, rack sizes, the pick list, counts and whether you're an admin, so every phone sees changes within a second or two.
 // - Sends only what changed (field by field), so two people working on different items never overwrite each other.
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 import {
@@ -95,6 +95,10 @@ export function listen(dataFn, statusFn) {
     knownCounts = JSON.parse(JSON.stringify(f));
     onData({ counts: JSON.parse(JSON.stringify(f)) });
   }, () => {}));
+  // Your own allowed-list entry: { admin: true } lets you change rack sizes and the floor plan.
+  if (user && user.email) unsubs.push(onSnapshot(doc(db, "allowed", user.email), s => {
+    onData({ admin: s.exists() && s.data().admin === true });
+  }, () => onData({ admin: false })));
   unsubs.push(onSnapshot(doc(db, "meta", "seq"), s => {
     const d = s.exists() ? s.data() : {};
     seq = { item: Number.isInteger(d.item) ? d.item : ITEM_START, blank: Number.isInteger(d.blank) ? d.blank : BLANK_START };

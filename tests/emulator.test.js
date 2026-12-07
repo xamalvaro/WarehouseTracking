@@ -36,14 +36,15 @@ async function client(name, email) {
 }
 const item = (o = {}) => ({ code: "I-7F3K", job: "Job 4100", po: "PO-1", note: "", type: "pallet", l: 40, w: 48, h: 50, rack: "R2", side: "w", level: "top", at: 10,
   flag: false, by: "Alice T.", t: Date.now(), addedAt: Date.now(), status: "stored", ...o });
+const plan = () => ({ items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
 const wait = async (fn, ms = 5000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 50)); } };
 
 describe("warehouse map against the emulators", () => {
   let alice, ana, bob, nobody;
   beforeEach(async () => {
-    store.clear(); await clearAll(); await allow("alice@example.com"); await allow("ana@example.com");
-    alice = await client("alice", "alice@example.com"); // on the allowed list
-    ana = await client("ana", "ana@example.com");       // also on the list: a second phone
+    store.clear(); await clearAll(); await allow("alice@example.com", { admin: true }); await allow("ana@example.com");
+    alice = await client("alice", "alice@example.com"); // on the allowed list, and an admin
+    ana = await client("ana", "ana@example.com");       // also on the list (not an admin): a second phone
     bob = await client("bob", "bob@example.com");       // signed in but NOT on the list
     nobody = await client("nobody", null);              // not signed in
   });
@@ -61,6 +62,8 @@ describe("warehouse map against the emulators", () => {
         await assert.rejects(deleteDoc(doc(c.db, "items", "a")), DENIED);
         for (const m of ["racks", "picklist", "counts", "seq", "layout", "cleanup", "migrated"]) await assert.rejects(getDoc(doc(c.db, "meta", m)), DENIED);
         await assert.rejects(setDoc(doc(c.db, "meta", "seq"), { item: 9000 }), DENIED);
+        await assert.rejects(setDoc(doc(c.db, "meta", "racks"), { racks: {} }), DENIED);
+        await assert.rejects(setDoc(doc(c.db, "meta", "layout"), plan()), DENIED);
         await assert.rejects(getDocs(collection(c.db, "boxes")), DENIED);
       });
     }
@@ -77,6 +80,30 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(updateDoc(doc(alice.db, "boxes", "b1"), { label: "x" }), DENIED);
       await assert.rejects(setDoc(doc(alice.db, "boxes", "b2"), { label: "Job 2", movedBy: "Sam" }), DENIED);
       await assert.rejects(deleteDoc(doc(alice.db, "boxes", "b1")), DENIED);
+    });
+  });
+
+  describe("admins", () => {
+    test("only admins change rack sizes and the floor plan", async () => {
+      await assert.rejects(setDoc(doc(ana.db, "meta", "racks"), { racks: { R2: { len: 900 } } }), DENIED);
+      await assert.rejects(setDoc(doc(ana.db, "meta", "layout"), plan()), DENIED);
+      await setDoc(doc(alice.db, "meta", "racks"), { racks: { R2: { len: 900 } } });
+      await setDoc(doc(alice.db, "meta", "layout"), plan());
+      assert.equal((await getDoc(doc(ana.db, "meta", "layout"))).data().rev, 1); // everyone can still read them
+    });
+    test("you can see your own allowed-list entry (to know if you're an admin), nobody else's", async () => {
+      assert.equal((await getDoc(doc(alice.db, "allowed", "alice@example.com"))).data().admin, true);
+      assert.deepEqual((await getDoc(doc(ana.db, "allowed", "ana@example.com"))).data(), {});
+      await assert.rejects(getDoc(doc(ana.db, "allowed", "alice@example.com")), DENIED);
+      await assert.rejects(getDoc(doc(nobody.db, "allowed", "alice@example.com")), DENIED);
+    });
+    test("the map is told who is an admin, and when that changes", async () => {
+      const got = { alice: {}, ana: {} };
+      const la = alice.sync.listen(d => Object.assign(got.alice, d), () => {}), lb = ana.sync.listen(d => Object.assign(got.ana, d), () => {});
+      await wait(() => got.alice.admin === true && got.ana.admin === false);
+      await allow("ana@example.com", { admin: true });
+      await wait(() => got.ana.admin === true);
+      la.stop(); lb.stop();
     });
   });
 
@@ -141,6 +168,7 @@ describe("warehouse map against the emulators", () => {
       const la = alice.sync.listen(d => Object.assign(got.alice, d), () => {}), lb = ana.sync.listen(d => Object.assign(got.ana, d), () => {});
       const racks = { R2: { id: "R2", len: 1200, levels: [{ id: "bottom", name: "Bottom", clear: 90 }] }, R3: { id: "R3", len: 1200, levels: [{ id: "bottom", name: "Bottom", clear: 90 }] } };
       alice.sync.setBaseRacks(racks); ana.sync.setBaseRacks(racks);
+      await allow("ana@example.com", { admin: true }); // two admins changing rack sizes at once
       await la.firstIn; await lb.firstIn;
       await wait(() => got.alice.pl && got.ana.pl && got.alice.counts && got.ana.counts && got.alice.racks && got.ana.racks);
       // Different racks edited on two phones at once: both kept.

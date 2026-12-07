@@ -1,5 +1,5 @@
-// The racks as data: each rack's length, levels and the aisle letter on each long side, and which
-// rack sides face each other across a walkway. buildRacks() turns this into the tables the screens use.
+// The racks as data: each rack's length, levels and the aisle letter on each long side. buildRacks() turns
+// this into the tables the screens use, working out the walkways from where the racks stand on the floor plan.
 // No Firebase and no page here, so it is unit-tested (tests/unit.test.js).
 //
 // Aisle letters are printed inside every rack label (L-B2-03 = aisle B, level 2, section 3), so a letter
@@ -20,16 +20,16 @@ export const DEFAULT_RACK_SETUP = {
     { id: "R4", len: 1200, levels: LEVELS, sides: { w: "F", e: "G" } },
     { id: "R5", len: 1200, levels: LEVELS, sides: { w: "H" } },
   ],
-  // Rack sides that share a walkway, west to east. A side alone has a wall or open floor across from it.
-  walkways: [["R1e", "R2w"], ["R2e", "R3w"], ["R3e"], ["R4w"], ["R4e", "R5w"]],
 };
 
 const SIDES = ["w", "e"]; // w = left (west) side of the rack on the floor plan, e = right (east) side
+// Two facing rack sides share a walkway when at most this far apart on the floor plan (GK: 80 to 115; lone sides 417).
+export const WALKWAY_MAX = 160;
 
 // Builds { racks, faces, walks, letters } from a rack setup and the floor-plan items (for names and positions).
 // racks: { R1: { id, name, len, levels } }
 // faces: { R1e: { id, rack, side, letter, walk } }, in rack order, west side first (a "face" is a rack side)
-// walks: [{ id: "AB", name: "A · B", faces: ["R1e", "R2w"], x, y }], x and y = middle of the walkway on the plan
+// walks: [{ id: "AB", name: "A · B", faces: ["R1e", "R2w"], x, y }], west to east; x and y = middle of the walkway on the plan
 export function buildRacks(setup, planItems) {
   const plan = Object.fromEntries(planItems.map(o => [o.id, o]));
   const racks = {},
@@ -43,20 +43,45 @@ export function buildRacks(setup, planItems) {
   const bad = letters.find((c, i) => !/^[A-Z]$/.test(c) || letters.indexOf(c) !== i);
   if (bad !== undefined) throw new Error(`Aisle letters must be single capital letters, each used once ("${bad}").`);
 
-  const walks = setup.walkways.map(ids => {
-    ids.forEach(f => {
-      if (!faces[f]) throw new Error(`Walkway names rack side ${f}, which isn't in the rack setup.`);
-      if (faces[f].walk) throw new Error(`Rack side ${f} is in two walkways.`);
-    });
+  const walks = walkways(faces, plan).map(ids => {
     const id = ids.map(f => faces[f].letter).join("");
     ids.forEach(f => (faces[f].walk = id));
     const r = ids.map(f => plan[faces[f].rack]),
       f0 = faces[ids[0]];
     const x = ids.length === 2 ? (r[0].x + r[0].w + r[1].x) / 2 : f0.side === "e" ? r[0].x + r[0].w + 22 : r[0].x - 22;
     const y = r.reduce((a, b) => a + b.y + b.h / 2, 0) / r.length;
-    return { id, faces: [...ids], name: ids.map(f => faces[f].letter).join(" · "), x, y };
+    return { id, faces: ids, name: ids.map(f => faces[f].letter).join(" · "), x, y };
   });
-  const lost = Object.keys(faces).find(f => !faces[f].walk);
-  if (lost) throw new Error(`Rack side ${lost} isn't in any walkway.`);
+  walks.sort((a, b) => a.x - b.x || a.y - b.y);
   return { racks, faces, walks, letters };
+}
+
+// Which rack sides share a walkway, from where the racks stand: a rack's east side and the west side of the
+// nearest rack to its right share one when the two racks are alongside each other (their lengths overlap),
+// no other rack is between them, and they're at most WALKWAY_MAX apart. Every other side has a walkway of its own.
+function walkways(faces, plan) {
+  const ids = [...new Set(Object.values(faces).map(f => f.rack))];
+  const alongside = (a, b) => a.y < b.y + b.h && b.y < a.y + a.h;
+  // The nearest rack across from a rack's side, if any.
+  const across = (id, side) => {
+    const a = plan[id];
+    let best = null,
+      gap = Infinity;
+    for (const o of ids) {
+      const b = plan[o];
+      if (o === id || !alongside(a, b)) continue;
+      const d = side === "e" ? b.x - (a.x + a.w) : a.x - (b.x + b.w);
+      if (d >= 0 && d < gap) [best, gap] = [o, d];
+    }
+    return best && { id: best, gap };
+  };
+  const partner = {};
+  for (const f of Object.values(faces)) {
+    const o = f.side === "e" && across(f.rack, "e");
+    if (o && o.gap <= WALKWAY_MAX && faces[o.id + "w"] && across(o.id, "w").id === f.rack) partner[f.id] = o.id + "w";
+  }
+  const taken = new Set(Object.values(partner));
+  return Object.keys(faces)
+    .filter(f => !taken.has(f))
+    .map(f => (partner[f] ? [f, partner[f]] : [f]));
 }

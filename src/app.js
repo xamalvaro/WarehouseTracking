@@ -15,6 +15,8 @@ const esc = s =>
 const RM = matchMedia("(prefers-reduced-motion: reduce)"),
   PHONE = matchMedia("(max-width: 700px)");
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// "A", "A and B", "A, B and C"
+const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
 const ITEMS_L = LAYOUT.map(o => ({ ...o })),
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
@@ -316,7 +318,7 @@ const svgCls = () => {
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0];
-  let s = `<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan. Racks 1 to 5 with aisles A to H."${svgCls()}>`;
+  let s = `<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
   s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
   // Work lamps over each walkway (night only).
@@ -1818,8 +1820,8 @@ function check() {
     },
     sz = sizeOf(it),
     t = TYPES[it.type];
-  const lv = RACKS.R2.levels,
-    fits = lv.filter(l => it.h <= l.clear).map(l => l.name);
+  // Level names (on any rack) tall enough for it, lowest first.
+  const fits = [...new Set(Object.values(RACKS).flatMap(r => r.levels.filter(l => it.h <= l.clear).map(l => l.name)))];
   const s = Math.min(2.2, 170 / Math.max(along(it), it.h));
   $("#ckSvg").outerHTML = objSvg(it, s, { alt: "Preview of the item" }).replace("<svg", '<svg id="ckSvg"');
   $("#ckOut").innerHTML =
@@ -1879,8 +1881,18 @@ function loadLocal() {
 
 // ---- changes from the database: someone else's phone, or this one catching up after being offline ----
 let started = false,
-  remoteLater = false;
+  remoteLater = false,
+  ADMIN = false;
 export function fromServer(d) {
+  // Admins (set in the Firebase console) can change rack sizes; the database refuses everyone else.
+  if ("admin" in d) {
+    ADMIN = d.admin;
+    $("#editRack").hidden = !ADMIN;
+    if (!ADMIN && st.mode === "edit") {
+      st.mode = "info";
+      if (started) renderSide();
+    }
+  }
   if (d.items) {
     const all = new Map([...ITEMS, ...NEWBIES, ...SHIPPED].map(i => [i.id, i]));
     d.items.forEach((doc, id) => {

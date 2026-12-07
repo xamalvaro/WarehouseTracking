@@ -8,6 +8,8 @@ import { extname, join } from "node:path";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START } from "../src/model.js";
+import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
+import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is missing: run npm install, then npx playwright install chromium"); process.exit(2); }
@@ -72,22 +74,22 @@ const tiles = p => p.textContent("#tiles");
 
 // ================= setup =================
 await clearAll(); await clearAuth();
-await allow("sam@example.com"); await allow("ana@example.com");
+await allow("sam@example.com", { admin: true }); await allow("ana@example.com"); // Sam is an admin, Ana isn't
 const seeded = warehouse();
 await putMany(seeded);
 // Something shipped 61 days ago: the 60-day cleanup should remove it when the first person opens the map.
 await put("items/oldship", { code: codeFor(900), job: "Job 1", po: "None", type: "box", l: 10, w: 10, h: 10, rack: "R2", side: "w", level: "top", at: 0, flag: false, by: "Lee K.", t: 1, status: "shipped", shippedAt: Date.now() - 61 * 864e5 });
 const first = seeded[0][1], firstId = seeded[0][0].split("/")[1];   // Job 4100, Rack 1, Aisle A, bottom
 // A section with room for a 48 in wide item: [aisle letter, level number, section, rack, side, level id].
-const LETTER = { R1e: "A", R2w: "B", R2e: "C", R3w: "D", R3e: "E", R4w: "F", R4e: "G", R5w: "H" }, LV = ["bottom", "middle", "top"];
+// Rack sides, letters, lengths and levels come from the rack setup the app uses.
+const SETUP = buildRacks(DEFAULT_RACK_SETUP, normalize(DEFAULT_LAYOUT).items);
 function roomy(items, skip = [], notFace = "") {
-  for (const [face, letter] of Object.entries(LETTER)) for (let li = 0; li < 3; li++) {
+  for (const { id: face, rack, side, letter } of Object.values(SETUP.faces)) for (const [li, lv] of SETUP.racks[rack].levels.entries()) {
     if (face === notFace) continue;
-    const rack = face.slice(0, 2), side = face[2], len = rack === "R1" ? 1440 : 1200;
-    const on = items.filter(i => i.rack === rack && i.side === side && i.level === LV[li] && i.status !== "shipped").map(i => [i.at, i.at + Math.min(i.l, i.w)]);
-    for (let sec = 1; sec * 96 <= len; sec++) {
+    const on = items.filter(i => i.rack === rack && i.side === side && i.level === lv.id && i.status !== "shipped").map(i => [i.at, i.at + Math.min(i.l, i.w)]);
+    for (let sec = 1; sec * 96 <= SETUP.racks[rack].len; sec++) {
       const key = letter + (li + 1) + "-" + sec; if (skip.includes(key)) continue;
-      for (let x = (sec - 1) * 96; x + 50 <= sec * 96; x += 2) if (on.every(([a, b]) => x + 52 <= a || x >= b + 2)) return { code: `L-${letter}${li + 1}-${String(sec).padStart(2, "0")}`, rack, side, level: LV[li], sec, letter, key, name: `Aisle ${letter}, ${["Bottom", "Middle", "Top"][li]} level` };
+      for (let x = (sec - 1) * 96; x + 50 <= sec * 96; x += 2) if (on.every(([a, b]) => x + 52 <= a || x >= b + 2)) return { code: `L-${letter}${li + 1}-${String(sec).padStart(2, "0")}`, rack, side, level: lv.id, sec, letter, key, name: `Aisle ${letter}, ${lv.name} level` };
     }
   }
   return null;
@@ -209,16 +211,28 @@ await sam.page.keyboard.press("Escape");
 
 // Rack size edited on one device shows on the other.
 await sam.page.click('[data-act="cancel"]').catch(() => {});
+ok("an admin sees Edit rack", await sam.page.isVisible("#editRack"));
 await sam.page.click("#editRack");
 await sam.page.fill('#rackForm [name="len"]', "1300"); await sam.page.click('#rackForm button[type="submit"]');
 ok("an edited rack length is saved", !!(await until(async () => (await get("meta/racks"))?.racks?.R2?.len === 1300)));
 await ana.page.evaluate(() => document.querySelector('#fill [data-face="R2w"]').click());
 await ana.page.waitForSelector("#av:not([hidden])");
 ok("the other phone uses the new rack length", !!(await until(async () => /1,300 in long/.test(await ana.page.textContent("#side")))));
+ok("someone who isn't an admin doesn't see Edit rack", await ana.page.isHidden("#editRack"));
 await ana.page.click("#back"); await ana.page.waitForSelector("#ov:not([hidden])");
 
-// Pick list is shared.
+// The size check looks at the levels of every rack, not just one: give Rack 4 a tall level for a moment.
 await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])");
+{
+  const lv = SETUP.racks.R4.levels, R2 = { len: 1300, levels: SETUP.racks.R2.levels };
+  await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: [...lv, { id: "l9", name: "Tall", clear: 150 }] } } });
+  // Typed again until the new level has arrived from the database.
+  ok("the size check finds a level on any rack", !!(await until(async () => { await sam.page.fill("#ckH", "120"); return /Fits on: Tall\./.test(await sam.page.textContent("#ckOut")); })));
+  await sam.page.fill("#ckH", "48");
+  await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: lv } } });
+}
+
+// Pick list is shared.
 await sam.page.click("#pickOv");
 await sam.page.fill("#pickIn", `${seeded[10][1].job.replace("Job ", "")}, ${seeded[20][1].job.replace("Job ", "")}`); await sam.page.press("#pickIn", "Enter");
 ok("the pick list is saved", !!(await until(async () => (await get("meta/picklist"))?.ids?.length === 2)));

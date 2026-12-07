@@ -16,9 +16,9 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Level**: Top, Middle or Bottom. Each has a height limit ("fits items up to").
 - **Rack side**: one long side of a rack. *Code:* `face`, written like `R2w` (Rack 2, west side).
 - **Aisle**: the letter a rack side is called by when you face it: "Aisle B · Rack 2".
-- **Walkway**: the floor between two facing rack sides, named by both aisles: "Walkway A · B". *Code:* `walk`.
+- **Walkway**: the floor between two facing rack sides, named by both aisles: "Walkway A · B". Worked out from where the racks stand on the floor plan; a rack side with nothing close across from it has a walkway of its own ("E"). *Code:* `walk`.
 - **Section**: the stretch between two rack posts. Numbered from the back wall (section 1) toward the docks.
-- **Rack setup**: the racks as data: each rack's length, levels and aisle letter on each side, and which rack sides share a walkway. *Code:* `src/racks.js` (`DEFAULT_RACK_SETUP`, `walkways`). Aisle letters and rack ids are printed on labels and stored on items, so they never change once in use.
+- **Rack setup**: the racks as data: each rack's length, levels and aisle letter on each side. The only place aisle letters are kept. *Code:* `src/racks.js` (`DEFAULT_RACK_SETUP`, `buildRacks`). Aisle letters and rack ids are printed on labels and stored on items, so they never change once in use.
 - **Spot**: where an item sits: rack, side, level and inches along the rack. *Code:* `rack`, `side`, `level`, `at`.
 - **Dock**: a loading door at the front.
 
@@ -42,5 +42,6 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Pick list**: the shared list of items to pull. Database: `meta/picklist`.
 - **Count**: checking one rack side: items found against items expected. Database: `meta/counts`.
 - **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`.
+- **Admin**: someone on the allowed list who can also change rack sizes and the floor plan. Database: `admin: true` in their `allowed/{email}` entry, set in the Firebase console.
 - **Overview** / **Aisle view**: the two main screens: the whole floor plan, and one rack side. *Code:* `ov`, `av`.
 - **Offline**: no connection. Changes wait on the phone and are sent when it's back ("Offline · 2 waiting").

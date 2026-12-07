@@ -7,7 +7,7 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 ## One-time setup
 1. In the Firebase console (project `warehousepackagetracking`): Authentication has the Google provider turned on, and Firestore is created.
 2. Copy `src/firebase.example.js` to `src/firebase.js` and paste in the web app settings from Project settings > Your apps. **`src/firebase.js` is never committed** (it is in `.gitignore`).
-3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map.
+3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map. To make someone an **admin** (can change rack sizes and, soon, the floor plan), add a field `admin` (boolean) set to `true` in their document. Changes take effect within seconds; nobody can change the list from the app.
 4. `npm install`, then `npx firebase login` and `npx firebase use warehousepackagetracking`.
 
 ## Run and deploy
