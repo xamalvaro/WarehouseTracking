@@ -256,3 +256,40 @@ test("racks: walkways are worked out from where the racks stand on the floor pla
     assert.deepEqual(walks.flatMap(w => w.faces).sort(), Object.keys(faces).sort());
   }
 });
+
+// ---------- Edit floor plan: adding, renaming, turning, deleting (ticket 3) ----------
+import { MAX_DOCKS, CHANGEABLE } from "../src/layout.js";
+
+test("edit floor plan: a new thing is centred on the point it's added at", () => {
+  const L = normalize(null);
+  const s = makeItem("shelf", L, { x: 500, y: 300 }); // a shelf is 68 × 14: x 466..534, y 293..307
+  assert.deepEqual([s.x, s.y, s.w, s.h], [466, 293, 68, 14]);
+});
+test("edit floor plan: a tenant area is filled and coloured; a zone is outlined", () => {
+  const L = normalize(null);
+  const t = makeItem("area", L), z = makeItem("area", { items: [...L.items, t] }, undefined, { fill: false });
+  assert.equal(t.fill, true); assert.equal(t.name, "New tenant area"); assert.match(t.color, /^#[0-9a-f]{6}$/);
+  assert.equal(z.fill, false); assert.equal(z.name, "New zone");
+  // Both survive a save and a load unchanged.
+  const back = normalize({ items: [...L.items, t, z] }).items;
+  assert.deepEqual(byId({ items: back }, t.id), t); assert.deepEqual(byId({ items: back }, z.id), z);
+  assert.notEqual(t.id, z.id);
+});
+test("edit floor plan: a new dock goes last, so the docks before it keep their numbers", () => {
+  const L = normalize(null), d = makeItem("dock", L);
+  assert.equal(d.id, "D5");
+  const items = [...L.items, d], docks = items.filter(i => i.kind === "dock").map(i => i.id);
+  assert.deepEqual(docks, ["D1", "D2", "D3", "D4", "D5"]);
+});
+test("edit floor plan: only shelves, stage zones, areas and labels are renamed, turned or deleted", () => {
+  assert.deepEqual([...CHANGEABLE].sort(), ["area", "label", "shelf", "stage"]);
+});
+test("edit floor plan: a blank name or more docks than a dock label can hold can't be saved", () => {
+  const items = normalize(null).items;
+  assert.match(planProblems(items.map(i => (i.id === "S1" ? { ...i, name: "  " } : i))).join(" "), /needs a name/);
+  let L = { items: [...items] };
+  while (L.items.filter(i => i.kind === "dock").length < MAX_DOCKS) L = { items: [...L.items, makeItem("dock", L)] };
+  assert.equal(MAX_DOCKS, 9);
+  assert.deepEqual(planProblems(L.items), []);
+  assert.match(planProblems([...L.items, makeItem("dock", L)]).join(" "), /at most 9 docks/i);
+});

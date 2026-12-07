@@ -448,3 +448,16 @@ body.locked{overflow:hidden}
 .labform label{min-width:0}
 .labform select,.labform input{width:100%;min-width:0;text-overflow:ellipsis}
 .updbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;border:1px solid var(--amber);background:var(--panel);color:var(--ink);border-radius:999px;padding:10px 18px;font:600 14px "IBM Plex Sans",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer}
+/* edit floor plan: the side panel for what's selected (src/editor.js) */
+.edpanel{display:grid;gap:8px}
+.edpanel h3{margin:0}
+.edpanel h3:focus{outline:none}
+.edpanel .legend{margin:0}
+.edpanel .btn{min-height:44px}
+.edfill{border:0;margin:0;padding:0;display:grid;gap:4px}
+.edfill legend{font-size:13px;color:var(--mist);padding:0;margin-bottom:2px}
+.edfill .chk{min-height:44px}
+.edfill input{width:20px;height:20px;accent-color:var(--amber);margin:0}
+.edpanel input[type=color]{padding:3px;height:44px;cursor:pointer}
+.edadd{padding-top:2px}
+.edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}

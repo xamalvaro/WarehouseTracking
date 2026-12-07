@@ -276,7 +276,7 @@ await sam.page.keyboard.press("Escape");
 await sam.page.click('[data-act="cancel"]').catch(() => {});
 ok("an admin sees Edit rack", await sam.page.isVisible("#editRack"));
 await sam.page.click("#editRack");
-await sam.page.fill('#rackForm [name="len"]', "1300"); await sam.page.click('#rackForm button[type="submit"]');
+await sam.page.fill('#side .rackform [name="len"]', "1300"); await sam.page.click('#side .rackform button[type="submit"]');
 ok("an edited rack length is saved", !!(await until(async () => (await get("meta/racks"))?.racks?.R2?.len === 1300)));
 await ana.page.evaluate(() => document.querySelector('#fill [data-face="R2w"]').click());
 await ana.page.waitForSelector("#av:not([hidden])");
@@ -417,6 +417,91 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   ok("…and nothing was saved", (await saved()).rev === 5);
   if (await P.isVisible("#edbar")) await edAct("cancel");
 
+  // ---- ticket 3: Add, rename, turn, delete; area colour and tenant area or zone; a rack's length and levels ----
+  {
+    const addOne = async what => { await edAct("add"); await P.click(`#edbar [data-ed-add="${what}"]`); };
+    const planTexts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
+    const panelText = () => P.textContent("#edpanel");
+    await P.click("#editPlan");
+    ok("the side panel opens with the editor and says nothing is selected", await P.isVisible("#edpanel") && /Nothing selected/.test(await panelText()));
+    await edAct("add");
+    const choices = await P.locator("#edbar [data-ed-add]").allTextContents();
+    ok("Add offers shelf, stage zone, tenant area, zone, label and dock", JSON.stringify(choices) === JSON.stringify(["Shelf", "Stage zone", "Tenant area", "Zone", "Label", "Dock"]), JSON.stringify(choices));
+    const before = await P.locator("#planwrap [data-ed]").count();
+    await P.click('#edbar [data-ed-add="shelf"]');
+    ok("Add › Shelf puts a new shelf on the plan, selected, with its name in the side panel", (await P.locator("#planwrap [data-ed]").count()) === before + 1 && /Shelf 6/.test(await P.textContent("#edSel")) && (await P.inputValue("#edName")) === "Shelf 6" && (await P.isHidden("#edbar [data-ed-add]")));
+    ok("…placed in the middle of the warehouse", JSON.stringify(await selBox()) === JSON.stringify([519, 333, 68, 14]), JSON.stringify(await selBox()));
+    ok("…with keyboard focus on it, so arrow keys move it", (await P.evaluate(() => document.activeElement?.dataset?.ed)) === "S4");
+    // Rename: the plan shows the new name as it's typed (one letter at a time, as a person types).
+    await P.fill("#edName", ""); await P.locator("#edName").pressSequentially("Returns shelf");
+    ok("renaming a shelf shows the new name on the plan", (await planTexts(P)).includes("Returns shelf") && /Returns shelf/.test(await P.textContent("#edpanel h3")));
+    // Turn a quarter turn: around its middle.
+    await P.click('#edpanel [data-ed-act="turn"]');
+    ok("Turn a quarter turn stands the shelf on end around its middle", JSON.stringify(await selBox()) === JSON.stringify([546, 306, 14, 68]), JSON.stringify(await selBox()));
+    await edAct("undo");
+    ok("Undo turns it back", JSON.stringify(await selBox()) === JSON.stringify([519, 333, 68, 14]));
+    await edAct("undo");
+    ok("…and the next Undo takes back the whole name at once", (await planTexts(P)).includes("Shelf 6") && !(await planTexts(P)).includes("Returns shelf") && (await P.inputValue("#edName")) === "Shelf 6");
+    await P.fill("#edName", "Returns shelf");
+    // Delete, and Undo brings it back.
+    await P.click('#planwrap [data-ed="S2"]');
+    await P.click('#edpanel [data-ed-act="delete"]');
+    ok("Delete takes a shelf off the plan", (await P.locator('#planwrap [data-ed="S2"]').count()) === 0 && /Shelf 2 deleted/.test(await P.textContent("#edbar")) && /Nothing selected/.test(await panelText()));
+    await edAct("undo");
+    ok("…and Undo brings it back", (await P.locator('#planwrap [data-ed="S2"]').count()) === 1);
+    // A tenant area: filled, with a colour; switched to a zone it's outlined and has no colour.
+    await addOne("tenant");
+    ok("Add › Tenant area gives a filled area with a colour", /Tenant area/.test(await panelText()) && await P.isVisible("#edColor") && (await P.inputValue("#edName")) === "New tenant area");
+    await P.fill("#edName", "Test Builders");
+    await P.fill("#edColor", "#aa3300");
+    ok("its colour shows on the plan", (await P.locator('#planwrap rect[fill="#aa3300"]').count()) === 1);
+    await P.check('#edpanel [name="edFill"][value="0"]');
+    ok("switched to a zone it's outlined, without a colour", await P.isHidden("#edColor") && (await P.locator('#planwrap rect[fill="#aa3300"]').count()) === 0 && /Zone/.test(await P.textContent("#edpanel .edkind")));
+    await P.check('#edpanel [name="edFill"][value="1"]');
+    await addOne("zone");
+    ok("Add › Zone gives an outlined area", (await P.inputValue("#edName")) === "New zone" && await P.isHidden("#edColor"));
+    await P.fill("#edName", "Overflow");
+    await addOne("label");
+    await P.fill("#edName", "Fire exit");
+    await addOne("stage");
+    ok("Add › Stage zone gets the next stage zone number", (await P.inputValue("#edName")) === "Stage zone 3");
+    // A dock: the next number, and it can't be renamed, turned or deleted.
+    await addOne("dock");
+    ok("Add › Dock gives Dock 5, which can't be renamed, turned or deleted", /Dock 5/.test(await P.textContent("#edpanel h3")) && (await P.locator("#edpanel #edName, #edpanel [data-ed-act]").count()) === 0 && /never|not renamed or deleted/.test(await panelText()));
+    // Racks and the walls can't be turned or deleted either.
+    await P.click('#planwrap [data-ed="R2"]');
+    ok("a rack can't be renamed, turned or deleted", (await P.locator("#edpanel #edName, #edpanel [data-ed-act]").count()) === 0);
+    // A selected rack opens its length and levels form; Save rack saves it straight away, the plan stays a draft.
+    const racks0 = await get("meta/racks");
+    ok("a selected rack opens its length and levels form", (await P.inputValue('#edpanel .rackform [name="len"]')) === "1300");
+    await P.click('#edpanel .rackform [data-rk="addlvl"]');
+    ok("…which can add a level", (await P.locator("#edpanel .rackform .lvrow").count()) === SETUP.racks.R2.levels.length + 1);
+    await P.click('#edpanel .rackform [data-rk="rmlvl"][data-i="' + SETUP.racks.R2.levels.length + '"]');
+    await P.fill('#edpanel .rackform [name="len"]', "1250");
+    await P.click('#edpanel .rackform button[type="submit"]');
+    ok("Save rack saves the rack's length while the floor plan is still being edited", !!(await until(async () => (await get("meta/racks"))?.racks?.R2?.len === 1250)) && await P.isVisible("#edbar") && (await saved()).rev === 5 && (await P.inputValue('#edpanel .rackform [name="len"]')) === "1250");
+    // A blank name can't be saved.
+    await P.click('#planwrap [data-ed="S3"]');
+    await P.fill("#edName", "");
+    await edAct("save");
+    ok("a shelf with no name can't be saved", /needs a name/.test(await P.textContent("#edbar")) && (await saved()).rev === 5);
+    await P.fill("#edName", "Shelf 3");
+    await P.screenshot({ path: SHOTS + "edit-floor-plan-add-desktop.png" });
+    // Save: every phone shows what was added and renamed.
+    await edAct("save");
+    const s6 = await until(async () => { const d = await saved(); return d && d.rev === 6 && d; });
+    const kinds = s6 ? s6.items.filter(i => !normalize(DEFAULT_LAYOUT).items.some(o => o.id === i.id)).map(i => `${i.kind}:${i.name}${i.kind === "area" ? ":" + i.fill + ":" + i.color : ""}`) : [];
+    ok("Save sends what was added, named as typed", JSON.stringify(kinds) === JSON.stringify(["shelf:Returns shelf", "area:Test Builders:true:#aa3300", "area:Overflow:false:#8a9499", "label:Fire exit", "stage:Stage zone 3", "dock:Loading zone"]), JSON.stringify(kinds));
+    ok("the other phone shows them without reloading", !!(await until(async () => { const t = await planTexts(ana.page); return ["Returns shelf", "Test Builders", "Overflow", "Fire exit", "Stage zone 3"].every(n => t.includes(n)); })) && (await ana.page.locator("#planwrap .p-dock").count()) === 5);
+    // Nine docks is the most a dock label can number.
+    await P.click("#editPlan");
+    for (let d = 6; d <= 9; d++) await addOne("dock");
+    await edAct("add");
+    ok("Add › Dock is turned off at 9 docks", await P.isDisabled('#edbar [data-ed-add="dock"]') && /9 is the most/.test(await P.textContent('#edbar [data-ed-add="dock"]')));
+    await edAct("cancel");
+    await put("meta/racks", racks0);
+  }
+
   // On a phone: the corner handles are big enough for a thumb, and the editor fits the screen.
   {
     const v = await person("sam@example.com", "Sam Rivera", { ...devices["iPhone 13"] });
@@ -428,6 +513,9 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     ok("phone: corner handles are at least 44 px", hs.length === 4 && hs.every(([w, h]) => w >= 43.5 && h >= 43.5), JSON.stringify(hs));
     const wide = await p.evaluate(() => { const W = document.documentElement.clientWidth; return document.documentElement.scrollWidth > W + 1 || [...document.querySelectorAll("#edbar button")].some(b => b.getBoundingClientRect().right > W + 1); });
     ok("phone: the editor fits the screen", !wide);
+    await p.click('#planwrap [data-ed="S1"]');
+    const pn = await p.evaluate(() => { const W = document.documentElement.clientWidth, P = document.getElementById("edpanel"); return { fits: P.getBoundingClientRect().right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...P.querySelectorAll("button, input")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
+    ok("phone: the side panel fits the screen, its buttons and fields 44 px tall", pn.fits && pn.tall, JSON.stringify(pn));
     await p.screenshot({ path: SHOTS + "edit-floor-plan-phone.png" });
     await p.click('#edbar [data-ed-act="cancel"]');
     ok("phone: no errors in the console (editor)", v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
@@ -435,7 +523,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   }
 
   // Back to GK's floor plan for the checks that follow.
-  await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 6, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => (await walkNames(ana.page)).includes("G · H") && (await walkNames(P)).includes("G · H"));
 }
 

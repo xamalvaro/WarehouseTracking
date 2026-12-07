@@ -1,11 +1,35 @@
 // Edit floor plan (admins only): select anything on the floor plan, drag it to move it, drag a corner handle to
-// resize it, nudge it with the arrow keys (Shift = 10). Undo steps back; Cancel throws everything away; Save sends the
+// resize it, nudge it with the arrow keys (Shift = 10). Add puts a new shelf, stage zone, area, label or dock in the
+// middle of the warehouse; the side panel renames, turns and deletes what's selected (shelves, stage zones, areas and
+// labels), sets an area's colour and whether it's a tenant area or a zone, and shows a rack's length and levels form.
+// Undo steps back; Cancel throws everything away; Save sends the
 // whole plan, and if another admin saved while you were editing, you choose whose version to keep (ADR 0008).
 // Changes show only on this screen until Save.
 //
 // The map (app.js) still draws the plan: while editing it draws the draft from here, with overlay() on top
 // (the tap targets, the selection outline and the corner handles). Talks to the database only through the save hook.
-import { moveItem, resizeItem, planProblems, normalize, clone } from "./layout.js";
+import {
+  moveItem,
+  resizeItem,
+  planProblems,
+  normalize,
+  clone,
+  makeItem,
+  turn,
+  KINDS,
+  CHANGEABLE,
+  MAX_DOCKS,
+} from "./layout.js";
+
+// What the Add menu offers. An area is a tenant area (filled, coloured) or a zone (outlined).
+const ADD = [
+  { key: "shelf", kind: "shelf", name: "Shelf" },
+  { key: "stage", kind: "stage", name: "Stage zone" },
+  { key: "tenant", kind: "area", name: "Tenant area" },
+  { key: "zone", kind: "area", name: "Zone", opts: { fill: false } },
+  { key: "label", kind: "label", name: "Label" },
+  { key: "dock", kind: "dock", name: "Dock" },
+];
 
 const E = {
   on: false,
@@ -24,6 +48,8 @@ const E = {
   session: 0, // counts editing sessions, so a slow save from a cancelled one can't touch the next
   bad: [], // why the plan can't be saved
   note: "",
+  adding: false, // the Add menu is open
+  typing: null, // the panel field being typed in ("S1 name"): one Undo step for each field typed into
 };
 let H = null;
 
@@ -34,13 +60,17 @@ const dirty = () => JSON.stringify(E.draft) !== E.baseJson;
 // What to call an item: docks are numbered in plan order (Dock 1 is D-1 on the dock labels).
 const label = it =>
   it.kind === "dock" ? `Dock ${E.draft.filter(i => i.kind === "dock").indexOf(it) + 1}` : it.name || "Item";
+const kindName = it =>
+  it.kind === "area" ? (it.fill ? "Tenant area" : "Zone") : it.kind === "dock" ? "Dock" : KINDS[it.kind];
+const docks = () => E.draft.filter(i => i.kind === "dock").length;
 
 export const editing = () => E.on;
 // While dragging, the shown part of the plan stays put, so the item stays under the finger.
 export const box = () => (E.drag ? E.vb : null);
 
 // hooks from app.js:
-//   wrap, card, bar, startBtn: page elements
+//   wrap, card, bar, panel, startBtn: page elements
+//   rackForm(el, rackId): put the rack's length and levels form in el (it saves on its own, with Save rack)
 //   plan(): the items shown now        show(items): draw these items (with overlay())
 //   box(): the shown part of the plan  save(items, baseRev): Sync.saveLayout
 //   end(items | null): editing ended; show these, or the latest saved plan
@@ -58,6 +88,10 @@ export function setup(hooks) {
   });
   document.addEventListener("keydown", key);
   H.bar.addEventListener("click", barClick);
+  H.panel.addEventListener("click", barClick);
+  H.panel.addEventListener("input", panelInput);
+  H.panel.addEventListener("change", panelChange);
+  H.panel.addEventListener("focusout", () => (E.typing = null));
   addEventListener("beforeunload", e => {
     if (E.on && dirty()) {
       e.preventDefault();
@@ -83,13 +117,17 @@ export function start(saved) {
     slow: false,
     bad: [],
     note: "",
+    adding: false,
+    typing: null,
   });
   E.baseJson = JSON.stringify(E.draft);
   H.card.classList.add("editing");
   H.wrap.classList.add("editing");
   H.bar.hidden = false;
+  H.panel.hidden = false;
   render();
   bar();
+  panel();
   H.bar.querySelector(".edlead").focus({ preventScroll: true });
 }
 
@@ -116,6 +154,9 @@ function end(items) {
   H.wrap.classList.remove("editing");
   H.bar.hidden = true;
   H.bar.innerHTML = "";
+  H.panel.hidden = true;
+  H.panel.innerHTML = "";
+  H.panel.inert = false;
   H.end(items);
   H.startBtn.focus({ preventScroll: true });
 }
@@ -127,6 +168,9 @@ function render() {
 // Called by app.js after every redraw of the plan: keyboard focus goes back where it was.
 export function afterDraw() {
   if (!E.on || !E.focus) return;
+  // Only when the redraw took focus away from the plan: typing in the side panel, or a button, keeps it.
+  const a = document.activeElement;
+  if (a && a !== document.body && !H.wrap.contains(a)) return;
   const el = H.wrap.querySelector(`[data-ed="${E.focus}"]`);
   if (el && document.activeElement !== el) el.focus({ preventScroll: true });
 }
@@ -195,18 +239,110 @@ function bar() {
   if (E.saving && E.slow)
     h += `<p class="msg bad" role="alert">Still trying to save. The connection may be down: wait, or press Cancel. If the save goes through later, every phone will show it.</p>`;
   else if (E.bad.length) h += `<p class="msg bad" role="alert">${E.bad.map(esc).join(" ")}</p>`;
-  else if (E.note) h += `<p class="msg ok">${esc(E.note)}</p>`;
-  h += `<div class="btns"><button class="btn" type="button" data-ed-act="undo"${E.undo.length && !E.saving ? "" : " disabled"}>Undo</button><button class="btn" type="button" data-ed-act="cancel"${cancelOff}>Cancel</button><button class="btn go" type="button" data-ed-act="save"${off}>${E.saving ? "Saving…" : "Save"}</button><button class="btn" type="button" data-ed-act="prev"${prev && !E.saving ? "" : " disabled"}>Go back to the version before the last save</button></div>`;
+  else if (E.note) h += `<p class="msg ok" role="status">${esc(E.note)}</p>`;
+  h += `<div class="btns"><button class="btn" type="button" data-ed-act="add" aria-expanded="${E.adding}" aria-controls="edAdd"${off}>Add</button><button class="btn" type="button" data-ed-act="undo"${E.undo.length && !E.saving ? "" : " disabled"}>Undo</button><button class="btn" type="button" data-ed-act="cancel"${cancelOff}>Cancel</button><button class="btn go" type="button" data-ed-act="save"${off}>${E.saving ? "Saving…" : "Save"}</button><button class="btn" type="button" data-ed-act="prev"${prev && !E.saving ? "" : " disabled"}>Go back to the version before the last save</button></div>`;
+  if (E.adding && !E.saving) {
+    const full = docks() >= MAX_DOCKS;
+    h += `<div class="btns edadd" id="edAdd" role="group" aria-label="Add to the floor plan">${ADD.map(
+      a =>
+        `<button class="btn" type="button" data-ed-add="${a.key}"${a.key === "dock" && full ? " disabled" : ""}>${a.name}${a.key === "dock" && full ? ` (${MAX_DOCKS} is the most)` : ""}</button>`,
+    ).join("")}</div>`;
+  }
   H.bar.innerHTML = h;
+  H.panel.inert = E.saving;
   // Keep keyboard focus on the same button after the bar is redrawn.
   const again = act && H.bar.querySelector(`[data-ed-act="${act}"]:not([disabled])`);
   if (again) again.focus({ preventScroll: true });
 }
 
+// The side panel: what's selected, and what can be changed about it. Drawn again only when the selection changes
+// (or Undo, Add, Delete), so typing in it, or a half-filled rack form, isn't wiped by a drag.
+function panel() {
+  if (!E.on) return;
+  const it = E.sel && find(E.sel);
+  E.typing = null;
+  let h;
+  if (!it)
+    h = `<h3 tabindex="-1">Nothing selected</h3><p class="legend">Tap or click anything on the floor plan to change it, or press Add to put something new on it.</p>`;
+  else {
+    h = `<h3 tabindex="-1">${esc(label(it))}</h3><p class="legend edkind">${esc(kindName(it))}</p>`;
+    if (CHANGEABLE.has(it.kind)) {
+      h += `<div class="form"><label>Name<input id="edName" value="${esc(it.name)}" maxlength="60" autocomplete="off" required></label>`;
+      if (it.kind === "area") {
+        const r = (v, on, text) =>
+          `<label class="chk"><input type="radio" name="edFill" value="${v}"${on ? " checked" : ""}>${text}</label>`;
+        h += `<fieldset class="edfill"><legend>Shown as</legend>${r(1, it.fill, "Tenant area: filled, marked leased")}${r(0, !it.fill, "Zone: outlined")}</fieldset>`;
+        if (it.fill) h += `<label>Colour<input id="edColor" type="color" value="${esc(it.color)}"></label>`;
+      }
+      h += `</div><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
+    } else if (it.kind === "rack")
+      h += `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p><div class="edrack"></div>`;
+    else if (it.kind === "dock")
+      h += `<p class="legend">Docks can be moved and resized, not renamed or deleted: dock labels (D-1) and shipped items carry the number.</p>`;
+    else h += `<p class="legend">Drag an edge of the walls to move them, or a corner to resize them.</p>`;
+  }
+  H.panel.innerHTML = h;
+  if (it && it.kind === "rack") H.rackForm(H.panel.querySelector(".edrack"), it.id);
+}
+// Typing a name or picking a colour: the plan shows it as you go; Undo takes back the whole field at once.
+function panelInput(e) {
+  const it = E.sel && find(E.sel),
+    f = { edName: "name", edColor: "color" }[e.target.id];
+  if (!E.on || E.saving || !it || !f) return;
+  if (E.typing !== it.id + " " + f) {
+    snapshot();
+    E.typing = it.id + " " + f;
+  }
+  replace(it.id, { ...it, [f]: e.target.value.slice(0, 60) });
+  E.bad = [];
+  E.note = "";
+  render();
+  bar();
+  H.panel.querySelector("h3").textContent = label(find(it.id));
+}
+function panelChange(e) {
+  const it = E.sel && find(E.sel);
+  if (!E.on || E.saving || !it) return;
+  if (e.target.id === "edName" && e.target.value.trim() !== e.target.value) {
+    replace(it.id, { ...it, name: e.target.value.trim() });
+    e.target.value = it.name.trim();
+    render();
+    bar();
+  }
+  if (e.target.name === "edFill") {
+    const fill = e.target.value === "1";
+    change(() => replace(it.id, { ...it, fill }));
+    panel();
+    H.panel.querySelector(`[name="edFill"][value="${fill ? 1 : 0}"]`).focus();
+  }
+}
+
+// Add: a new one in the middle of the warehouse, selected, so it can be dragged (or nudged) where it goes.
+function add(key) {
+  const a = ADD.find(x => x.key === key),
+    W = E.draft.find(i => i.kind === "building");
+  if (!a || (a.kind === "dock" && docks() >= MAX_DOCKS)) return;
+  let it = makeItem(a.kind, { items: E.draft }, { x: W.x + W.w / 2, y: W.y + W.h / 2 }, a.opts);
+  // Added twice in a row: the second one sits a little apart, so both can be seen and picked.
+  while (E.draft.some(i => i.x === it.x && i.y === it.y)) it = moveItem(it, 12, 12);
+  E.adding = false;
+  change(() => {
+    E.draft = [...E.draft, it];
+    E.sel = E.focus = it.id;
+  });
+  E.note = `${label(it)} added in the middle of the floor plan. Drag it where it goes.`;
+  bar();
+  panel();
+  afterDraw(); // the Add menu just closed: keyboard focus goes to the new one, so arrow keys move it
+}
+
 /* ---- changing the draft ---- */
-function change(fn) {
+function snapshot() {
   E.undo.push(JSON.stringify(E.draft));
   if (E.undo.length > 200) E.undo.shift();
+}
+function change(fn) {
+  snapshot();
   fn();
   E.bad = [];
   E.note = "";
@@ -221,6 +357,7 @@ function select(id) {
   E.focus = id;
   render();
   bar();
+  panel();
 }
 function undo() {
   if (!E.undo.length || E.saving) return;
@@ -230,6 +367,7 @@ function undo() {
   E.note = "";
   render();
   bar();
+  panel();
 }
 
 /* ---- pointer: tap to select, drag to move, drag a corner handle to resize ---- */
@@ -250,6 +388,7 @@ function down(e) {
       E.sel = E.focus = null;
       render();
       bar();
+      panel();
     }
     return;
   }
@@ -324,15 +463,33 @@ function key(e) {
     E.sel = E.focus = null;
     render();
     bar();
+    panel();
   }
 }
 
 /* ---- Undo, Cancel, Save, whose version to keep, the version before the last save ---- */
 function barClick(e) {
+  const ad = e.target.closest("[data-ed-add]");
+  if (ad && !ad.disabled && !E.saving) return add(ad.dataset.edAdd);
   const b = e.target.closest("[data-ed-act]");
   if (!b || b.disabled) return;
-  const a = b.dataset.edAct;
-  if (a === "undo") undo();
+  const a = b.dataset.edAct,
+    it = E.sel && find(E.sel);
+  if (a === "add") {
+    E.adding = !E.adding;
+    bar();
+    if (E.adding) H.bar.querySelector("[data-ed-add]").focus({ preventScroll: true });
+  } else if ((a === "turn" || a === "delete") && it && CHANGEABLE.has(it.kind) && !E.saving) {
+    if (a === "turn") return change(() => replace(it.id, turn(it)));
+    change(() => {
+      E.draft = E.draft.filter(i => i.id !== it.id);
+      E.sel = E.focus = null;
+    });
+    E.note = `${label(it)} deleted. Undo brings it back.`;
+    bar();
+    panel();
+    H.panel.querySelector("h3").focus({ preventScroll: true });
+  } else if (a === "undo") undo();
   else if (a === "cancel") {
     if (dirty() && !confirm("Throw away your changes to the floor plan?")) return;
     end(null);
@@ -355,6 +512,7 @@ function barClick(e) {
     });
     E.note = "This is the floor plan from before the last save. Press Save to keep it, or Undo to go back.";
     bar();
+    panel();
   }
 }
 
