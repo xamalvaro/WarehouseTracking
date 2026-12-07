@@ -31,7 +31,7 @@ Order: P1 → P2 → P3 → P4 → P5. P2 is documents only and can go any time.
   - Change: the header shows the signed-in account: a small button with the person's first name and initial (e.g. "Sam R."), and the full email on desktop. Tapping it opens a small menu: the full email, "Sign out", "Switch account". On a phone held upright it shows initials only so it fits next to Scan (tap targets 44 px, standard 10).
   - Checks: browser: the email shown is the one signed in, on desktop, phone and sideways; Sign out from the menu goes back to the sign-in screen; nothing in the header overlaps (screenshots at the three sizes).
 
-- [ ] **P5. "Not authorized" page.**
+- [x] **P5. "Not authorized" page.** (Done 2026-12-07; served at `/not-authorized.html`. Also covers someone taken off the list while using the map.)
   - Today a Google account not on the allowed list sees the "No access yet" card on the sign-in screen.
   - Change: send them to a separate page, `not-authorized.html` (served as `/not-authorized`), that says: "You are not authorized to use this site. If there was a mistake, please contact ______." The contact is left **blank on purpose**: one place in the page (a clearly marked spot in the HTML, mentioned in the README) to fill in later once Alvaro decides who it is. The page shows which account was refused, and has **Sign out and try another account**. It loads no warehouse data.
   - The person is signed out of the map before the page shows, so going back doesn't show anything. Offline with a phone that never opened the map keeps its "No connection" message (that isn't a refusal).

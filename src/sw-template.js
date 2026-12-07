@@ -34,7 +34,8 @@ self.addEventListener("fetch", e => {
 async function page(r) {
   try {
     const res = await fetch(r);
-    if (res.ok) (await caches.open(CACHE)).put("/", res.clone());
+    // Only the map itself is saved as the offline copy, never another page (like "not authorized").
+    if (res.ok && (u => u.pathname === "/" || u.pathname === "/index.html")(new URL(r.url))) (await caches.open(CACHE)).put("/", res.clone());
     return res;
   } catch (e) {
     return (await caches.match("/", { cacheName: CACHE })) || (await caches.match("/")) || new Response("Offline, and this phone has no saved copy of the map yet.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });

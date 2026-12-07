@@ -86,7 +86,11 @@ export function listen(dataFn, statusFn) {
     if (changed.size) onData({ items: changed });
     report();
     if (!(first & (1 << i))) { first |= 1 << i; if (first === 3) ready(); }
-  }, e => { status.error = e.code === "permission-denied" ? "This account can't read the map anymore." : "Lost the live connection: " + e.message; report(); ready(); }));
+  }, e => {
+    // Refused while reading items: this account was taken off the allowed list.
+    if (e.code === "permission-denied") { ready(); onStatus({ refused: true }); return; }
+    status.error = "Lost the live connection: " + e.message; report(); ready();
+  }));
 
   unsubs.push(onSnapshot(doc(db, "meta", "racks"), { includeMetadataChanges: true }, s => {
     status.cache[2] = s.metadata.fromCache; report();

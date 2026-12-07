@@ -45,7 +45,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 ## Working together
 - **Pick list**: the shared list of items to pull. Database: `meta/picklist`.
 - **Count**: checking one rack side: items found against items expected. Database: `meta/counts`.
-- **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`.
+- **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`. Anyone not on it is signed out and sent to the **Not authorized** page (`public/not-authorized.html`).
 - **Admin**: someone on the allowed list who can also change rack sizes and the floor plan. Database: `admin: true` in their `allowed/{email}` entry, set in the Firebase console.
 - **Overview** / **Aisle view**: the two main screens: the whole floor plan, and one rack side. *Code:* `ov`, `av`.
 - **Offline**: no connection. Changes wait on the phone and are sent when it's back ("Offline · 2 waiting").
