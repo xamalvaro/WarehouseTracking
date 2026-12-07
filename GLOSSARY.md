@@ -50,3 +50,4 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Overview** / **Aisle view**: the two main screens: the whole floor plan, and one rack side. *Code:* `ov`, `av`.
 - **Offline**: no connection. Changes wait on the phone and are sent when it's back ("Offline · 2 waiting").
 - **Back online**: shown for 3 seconds when the connection returns, then "Sending 2…" while waiting changes go out. **Connecting…**: online, but the map hasn't reached the warehouse data for over 4 seconds.
+- **Account button**: the button at the right of the header showing who is signed in (name and email on a computer, initials on a phone). Opens a menu with the full email, **Switch account** and **Sign out**.

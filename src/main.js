@@ -66,9 +66,20 @@ function boot(app) {
   });
   $("gateOut").addEventListener("click", () => signOut(auth));
 
-  let started = false;
+  let started = false, startedUid = "";
+  // The account menu in the header: Switch account opens Google's account chooser straight from the tap
+  // (a popup must come from a tap); if it's blocked, sign out so the sign-in screen offers the chooser.
+  document.addEventListener("click", async e => {
+    const b = e.target.closest && e.target.closest("[data-acct]");
+    if (!b) return;
+    if (b.dataset.acct === "out") { await signOut(auth); return; }
+    const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
+    try { await signInWithPopup(auth, p); }
+    catch (x) { if (!x || (x.code !== "auth/popup-closed-by-user" && x.code !== "auth/cancelled-popup-request")) await signOut(auth); }
+  });
   onAuthStateChanged(auth, async user => {
-    if (started) { if (!user) location.reload(); return; }
+    // Signed out, or switched to another account: start again with the new one.
+    if (started) { if (!user || user.uid !== startedUid) location.reload(); return; }
     if (!user) return gate("Warehouse map", "Sign in with the Google account your office added to the map.", { signIn: true });
     gate("Checking access…", "Signed in as " + (user.email || "you") + ".");
     const okKey = "wm-ok-" + user.uid;
@@ -88,13 +99,14 @@ function boot(app) {
       if (!ok) return gate("No connection", "This phone hasn't opened the map before. Connect to Wi-Fi or data once, then reload.", { signOut: true });
     }
     started = true;
+    startedUid = user.uid;
     useSaved(layout);
     gate("Loading the map…", "Getting the latest from the warehouse.");
     Sync.init(db, auth, user);
     const App = await import("./app.js");
     const L = Sync.listen(App.fromServer, showNet);
     await Promise.race([L.firstIn, new Promise(r => setTimeout(r, 8000))]);
-    App.account(Sync.me() + (user.email ? ` (${user.email})` : ""));
+    App.account(Sync.me(), user.email || "");
     App.start();
     openUp();
     if (EMU) window.__app = { ready: true, peek: App._peek };

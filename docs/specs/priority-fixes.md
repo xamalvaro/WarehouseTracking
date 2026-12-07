@@ -26,7 +26,7 @@ Order: P1 → P2 → P3 → P4 → P5. P2 is documents only and can go any time.
   - Find out first why the flaky check fails (the pill waiting on the database to report no pending writes?) and write the fix as a test that fails before it (standard 13).
   - Checks: browser: go offline → Offline shows within 1 s; make a move; go online → Back online shows, then the pill hides and the move is on the other phone. Run the whole browser suite 5 times in a row with no failures.
 
-- [ ] **P4. Show who is signed in.**
+- [x] **P4. Show who is signed in.** (Done 2026-12-07.)
   - Today "Signed in as …" is only in the Data and account section at the bottom of the page.
   - Change: the header shows the signed-in account: a small button with the person's first name and initial (e.g. "Sam R."), and the full email on desktop. Tapping it opens a small menu: the full email, "Sign out", "Switch account". On a phone held upright it shows initials only so it fits next to Scan (tap targets 44 px, standard 10).
   - Checks: browser: the email shown is the one signed in, on desktop, phone and sideways; Sign out from the menu goes back to the sign-in screen; nothing in the header overlaps (screenshots at the three sizes).

@@ -419,6 +419,17 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
     return out;
   });
   ok(`${name}: nothing off screen or overlapping in the header`, bad.length === 0, bad.join("; "));
+  // Who is signed in: name and email on a desktop, name when sideways, initials on an upright phone; the menu has the full email.
+  const shown = await p.evaluate(() => { const vis = id => !!document.getElementById(id).offsetParent && document.getElementById(id).getBoundingClientRect().width > 0;
+    return { acct: vis("acct"), ini: document.getElementById("acctIn").textContent, name: vis("acctName") && document.getElementById("acctName").textContent, mail: vis("acctMail") && document.getElementById("acctMail").textContent, h: document.getElementById("acct").getBoundingClientRect().height }; });
+  const want = { desktop: s => s.name === "Sam R." && s.mail === "sam@example.com", sideways: s => s.name === "Sam R." && !s.mail, phone: s => s.ini === "SR" && !s.name && !s.mail };
+  ok(`${name}: the header shows who is signed in`, shown.acct && shown.h >= 44 && want[name](shown), JSON.stringify(shown));
+  await p.click("#acct");
+  const menu = await p.evaluate(() => { const m = document.getElementById("acctMenu"), r = m.getBoundingClientRect(), W = document.documentElement.clientWidth; return { open: !m.hidden, mail: document.getElementById("acctFull").textContent, fits: r.left >= 0 && r.right <= W + 1 && r.width > 0, expanded: document.getElementById("acct").getAttribute("aria-expanded") }; });
+  ok(`${name}: the account menu shows the full email and fits`, menu.open && menu.mail === "sam@example.com" && menu.fits && menu.expanded === "true", JSON.stringify(menu));
+  if (name === "phone") await p.screenshot({ path: SHOTS + "account-menu-phone.png" });
+  await p.keyboard.press("Escape");
+  ok(`${name}: Escape closes the account menu`, await p.isHidden("#acctMenu"));
   // With the offline pill showing too.
   v.page.__offline = true; await v.ctx.setOffline(true);
   await until(async () => await p.isVisible("#net"), 8000);
@@ -430,6 +441,11 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await p.evaluate(() => document.querySelector('#planwrap .face[data-face="R2w"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await p.waitForSelector("#av:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(300);
   await p.screenshot({ path: SHOTS + `aisle-${name}.png` });
+  if (name === "desktop") {
+    await p.screenshot({ path: SHOTS + "account-desktop.png", clip: { x: 0, y: 0, width: 1280, height: 80 } });
+    await p.click("#acct"); await p.click('#acctMenu [data-acct="out"]');
+    ok("Sign out from the account menu goes back to the sign-in screen", !!(await until(async () => (await p.isVisible("#gateBtn")) && /Sign in/.test(await p.textContent("#gateBtn")), 10000)));
+  }
   ok(`${name}: no errors in the console`, v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
   await v.ctx.close();
 }

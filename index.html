@@ -42,7 +42,9 @@
  <button class="btn go" id="scanTop" type="button">Scan</button>
  <button class="btn" id="textSize" type="button" aria-pressed="false" aria-label="Larger text" title="Larger text">Aa</button>
  <button class="btn" id="theme" type="button" aria-label="Lights: follow device">Lights: auto</button>
+ <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
+<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
 
 <div class="wrap">
  <div class="fbar" id="fbar" hidden></div>
