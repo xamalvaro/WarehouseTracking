@@ -246,6 +246,15 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .qmenu .qh{margin:4px 10px 6px;font:700 15px Oxanium}
 .qmenu button{background:none;border:0;text-align:left;padding:10px 12px;border-radius:8px;color:var(--ink);font:500 15px "IBM Plex Sans";min-height:44px;cursor:pointer}
 .qmenu button:hover,.qmenu button:focus-visible{background:var(--floor)}
+.acctbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:280px}
+.acctbtn[hidden]{display:none}
+.acin{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--amber);color:#1a1206;font:700 12px Oxanium;flex:none}
+.acname{font-weight:600;white-space:nowrap}
+.acmail{color:var(--mist);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.acctmenu{right:16px;top:64px}
+.acctmenu .acfull{margin:0 10px 8px;color:var(--mist);font-size:14px;overflow-wrap:anywhere}
+@media (max-width:1180px){.acmail{display:none}}
+@media (max-width:700px){.acname{display:none}.acctbtn{padding:0 8px;min-width:44px;justify-content:center}}
 .scroller svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .it.lifted{opacity:.28}
 .scroller.dragging svg,.scroller.dragging .it{cursor:grabbing}

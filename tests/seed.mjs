@@ -60,6 +60,7 @@ function unval(v) {
 }
 // An account on the allowed list. Admins ({ admin: true }) can also change rack sizes and the floor plan.
 export const allow = (email, extra = {}) => put(`allowed/${encodeURIComponent(email)}`, extra);
+export const disallow = email => fetch(`${base}/allowed/${encodeURIComponent(email)}`, { method: "DELETE", headers: H });
 
 // A full warehouse of made-up items, the same every time (racks 1 to 5, both sides, every level 45-90% full).
 const FACES = [["R1", "e"], ["R2", "w"], ["R2", "e"], ["R3", "w"], ["R3", "e"], ["R4", "w"], ["R4", "e"], ["R5", "w"]];

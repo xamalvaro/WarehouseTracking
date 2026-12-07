@@ -66,9 +66,27 @@ function boot(app) {
   });
   $("gateOut").addEventListener("click", () => signOut(auth));
 
-  let started = false;
+  let started = false, startedUid = "";
+  // Not on the allowed list (or taken off it): sign out and show the "not authorized" page.
+  async function refuse(email) {
+    gate("Not authorized", "This account isn't on the map's allowed list.");
+    try { sessionStorage.setItem("wm-refused", email || ""); } catch (x) { /* private mode */ }
+    try { await signOut(auth); } catch (x) { /* already signed out */ }
+    location.replace("/not-authorized.html");
+  }
+  // The account menu in the header: Switch account opens Google's account chooser straight from the tap
+  // (a popup must come from a tap); if it's blocked, sign out so the sign-in screen offers the chooser.
+  document.addEventListener("click", async e => {
+    const b = e.target.closest && e.target.closest("[data-acct]");
+    if (!b) return;
+    if (b.dataset.acct === "out") { await signOut(auth); return; }
+    const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
+    try { await signInWithPopup(auth, p); }
+    catch (x) { if (!x || (x.code !== "auth/popup-closed-by-user" && x.code !== "auth/cancelled-popup-request")) await signOut(auth); }
+  });
   onAuthStateChanged(auth, async user => {
-    if (started) { if (!user) location.reload(); return; }
+    // Signed out, or switched to another account: start again with the new one.
+    if (started) { if (!user || user.uid !== startedUid) location.reload(); return; }
     if (!user) return gate("Warehouse map", "Sign in with the Google account your office added to the map.", { signIn: true });
     gate("Checking access…", "Signed in as " + (user.email || "you") + ".");
     const okKey = "wm-ok-" + user.uid;
@@ -81,20 +99,25 @@ function boot(app) {
     } catch (e) {
       if (e && e.code === "permission-denied") {
         try { localStorage.removeItem(okKey); } catch (x) { /* ignore */ }
-        return gate("No access yet", `${user.email} isn't on the map's allowed list. Ask the office to add this exact address, then reload. Or sign in with a different account.`, { signOut: true });
+        return refuse(user.email);
       }
       // Offline: let in someone who has opened the map on this phone before.
       let ok = false; try { ok = localStorage.getItem(okKey) === "1"; } catch (x) { /* ignore */ }
       if (!ok) return gate("No connection", "This phone hasn't opened the map before. Connect to Wi-Fi or data once, then reload.", { signOut: true });
     }
     started = true;
+    startedUid = user.uid;
     useSaved(layout);
     gate("Loading the map…", "Getting the latest from the warehouse.");
     Sync.init(db, auth, user);
     const App = await import("./app.js");
-    const L = Sync.listen(App.fromServer, showNet);
+    // A refusal only counts while this same account is still signed in (signing out also cuts reading off).
+    const L = Sync.listen(App.fromServer, s => {
+      if (!s.refused) return showNet(s);
+      if (auth.currentUser && auth.currentUser.uid === user.uid) refuse(user.email);
+    });
     await Promise.race([L.firstIn, new Promise(r => setTimeout(r, 8000))]);
-    App.account(Sync.me() + (user.email ? ` (${user.email})` : ""));
+    App.account(Sync.me(), user.email || "");
     App.start();
     openUp();
     if (EMU) window.__app = { ready: true, peek: App._peek };

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Not authorized · Warehouse map</title>
+<link rel="icon" href="/icons/icon.svg">
+<!-- A page of its own: no warehouse data and no Firebase here. The map sends anyone not on the allowed list
+     here after signing them out (src/main.js). -->
+<style>
+ :root{color-scheme:dark;--bg:#0e1320;--panel:#1a2133;--line:#2f3a55;--ink:#e9edf5;--mist:#8d97ad;--amber:#ffb547}
+ @media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#eef1f5;--panel:#fff;--line:#c3ccd9;--ink:#1a2133;--mist:#566179}}
+ body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;padding:20px;box-sizing:border-box}
+ main{max-width:460px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px 26px}
+ h1{margin:0 0 10px;font-size:22px}
+ p{margin:0 0 12px}
+ .who{color:var(--mist);font-size:14px;overflow-wrap:anywhere}
+ .contact{font-weight:600}
+ a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--amber);color:#1a1206;font-weight:700;text-decoration:none;margin-top:6px}
+ a.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+ <h1>You are not authorized to use this site</h1>
+ <p class="who" id="who" hidden></p>
+ <!-- CONTACT: put the name (and phone or email) of the person to contact in place of the line below. -->
+ <p>If there was some type of mistake, please contact <span class="contact" id="contact">______</span>.</p>
+ <a class="btn" href="/" id="again">Sign in with another account</a>
+</main>
+<script>
+ // The account that was refused, handed over by the map just before it signed out.
+ try {
+  const e = sessionStorage.getItem("wm-refused");
+  if (e) { const w = document.getElementById("who"); w.textContent = "Signed in as " + e + ", which isn't on the list. You have been signed out."; w.hidden = false; }
+ } catch (x) { /* private mode */ }
+</script>
+</body>
+</html>

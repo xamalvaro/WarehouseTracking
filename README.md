@@ -10,6 +10,8 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map. To make someone an **admin** (can change rack sizes and, soon, the floor plan), add a field `admin` (boolean) set to `true` in their document. Changes take effect within seconds; nobody can change the list from the app.
 4. `npm install`, then `npx firebase login` and `npx firebase use warehousepackagetracking`.
 
+**Not on the list:** anyone who signs in with an account that isn't on the allowed list (or is taken off it while using the map) is signed out and sent to `/not-authorized.html`. To put a contact name on that page, open `public/not-authorized.html`, find the `CONTACT:` note, and replace the `______` under it.
+
 ## Run and deploy
 - Try it on your computer: `npm run dev`
 - Publish the site **and** the new database rules: `npm run build`, then `npx firebase deploy`
@@ -87,4 +89,4 @@ Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items
 
 ## Not done yet
 - The floor-plan editor from the old map is not in this version yet. The saved floor plan is still used.
-- Not tested here: the real Google sign-in popup, real phone cameras, and the live site. After the first deploy, sign in on a phone, scan one label, and check a Google account that is not on the allowed list sees "No access yet".
+- Not tested here: the real Google sign-in popup, real phone cameras, and the live site. After the first deploy, sign in on a phone, scan one label, and check a Google account that is not on the allowed list lands on the "not authorized" page.

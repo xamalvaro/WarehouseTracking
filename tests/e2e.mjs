@@ -6,7 +6,7 @@ import http from "node:http";
 import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { createRequire } from "node:module";
-import { clearAll, clearAuth, allow, put, putMany, get, list, warehouse } from "./seed.mjs";
+import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
@@ -102,10 +102,19 @@ const dest = roomy(seeded.map(([, d]) => d), [], first.rack + first.side);
   await out.page.waitForSelector("#gateBtn:not([hidden])");
   ok("signed out: the sign-in button shows and the map is covered", await out.page.isVisible("#gateBtn") && await out.page.evaluate(() => document.body.classList.contains("locked")));
   await out.page.screenshot({ path: SHOTS + "gate-desktop.png" });
+  // The offline helper takes over first, so the check below shows it never saves the "not authorized" page as the map.
+  await out.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
   await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger"));
-  await out.page.waitForFunction(() => /No access/.test(document.querySelector("#gateTitle").textContent), null, { timeout: 10000 }).catch(() => {});
-  ok("someone not on the allowed list is told so, with a way to switch accounts", /No access/.test(await out.page.textContent("#gateTitle")) && await out.page.isVisible("#gateOut"));
-  ok("a stranger sees no warehouse data", !(await out.page.evaluate(() => document.querySelector("#tiles").textContent.match(/\d/))));
+  await out.page.waitForURL(/\/not-authorized\.html$/, { timeout: 10000 }).catch(() => {});
+  const na = await out.page.evaluate(() => ({ url: location.pathname, h: document.querySelector("h1")?.textContent || "", who: document.getElementById("who")?.textContent || "", contact: document.getElementById("contact")?.textContent || "", tiles: !!document.getElementById("tiles"), html: document.documentElement.outerHTML }));
+  ok("someone not on the allowed list lands on the not-authorized page", na.url === "/not-authorized.html" && /not authorized to use this site/.test(na.h), JSON.stringify({ url: na.url, h: na.h }));
+  ok("…which shows the refused account and a blank contact to fill in", /eve@example\.com/.test(na.who) && na.contact === "______" && /CONTACT:/.test(na.html));
+  ok("…and no warehouse data", !na.tiles && !/items on racks|Firestore/i.test(na.html));
+  ok("…and the offline copy of the map is still the map", await out.page.evaluate(async () => { if (!navigator.serviceWorker.controller) return false; const r = await caches.match("/"); return !!r && /id="tiles"/.test(await r.text()); }));
+  await out.page.screenshot({ path: SHOTS + "not-authorized-desktop.png" });
+  await out.page.click("#again");
+  await out.page.waitForSelector("#gateBtn:not([hidden])", { timeout: 10000 }).catch(() => {});
+  ok("…they were signed out: Sign in with another account shows the sign-in button", await out.page.isVisible("#gateBtn") && new URL(out.page.url()).pathname === "/");
   await out.ctx.close();
 }
 
@@ -419,6 +428,17 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
     return out;
   });
   ok(`${name}: nothing off screen or overlapping in the header`, bad.length === 0, bad.join("; "));
+  // Who is signed in: name and email on a desktop, name when sideways, initials on an upright phone; the menu has the full email.
+  const shown = await p.evaluate(() => { const vis = id => !!document.getElementById(id).offsetParent && document.getElementById(id).getBoundingClientRect().width > 0;
+    return { acct: vis("acct"), ini: document.getElementById("acctIn").textContent, name: vis("acctName") && document.getElementById("acctName").textContent, mail: vis("acctMail") && document.getElementById("acctMail").textContent, h: document.getElementById("acct").getBoundingClientRect().height }; });
+  const want = { desktop: s => s.name === "Sam R." && s.mail === "sam@example.com", sideways: s => s.name === "Sam R." && !s.mail, phone: s => s.ini === "SR" && !s.name && !s.mail };
+  ok(`${name}: the header shows who is signed in`, shown.acct && shown.h >= 44 && want[name](shown), JSON.stringify(shown));
+  await p.click("#acct");
+  const menu = await p.evaluate(() => { const m = document.getElementById("acctMenu"), r = m.getBoundingClientRect(), W = document.documentElement.clientWidth; return { open: !m.hidden, mail: document.getElementById("acctFull").textContent, fits: r.left >= 0 && r.right <= W + 1 && r.width > 0, expanded: document.getElementById("acct").getAttribute("aria-expanded") }; });
+  ok(`${name}: the account menu shows the full email and fits`, menu.open && menu.mail === "sam@example.com" && menu.fits && menu.expanded === "true", JSON.stringify(menu));
+  if (name === "phone") await p.screenshot({ path: SHOTS + "account-menu-phone.png" });
+  await p.keyboard.press("Escape");
+  ok(`${name}: Escape closes the account menu`, await p.isHidden("#acctMenu"));
   // With the offline pill showing too.
   v.page.__offline = true; await v.ctx.setOffline(true);
   await until(async () => await p.isVisible("#net"), 8000);
@@ -430,7 +450,22 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await p.evaluate(() => document.querySelector('#planwrap .face[data-face="R2w"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await p.waitForSelector("#av:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(300);
   await p.screenshot({ path: SHOTS + `aisle-${name}.png` });
+  if (name === "desktop") {
+    await p.screenshot({ path: SHOTS + "account-desktop.png", clip: { x: 0, y: 0, width: 1280, height: 80 } });
+    await p.click("#acct"); await p.click('#acctMenu [data-acct="out"]');
+    ok("Sign out from the account menu goes back to the sign-in screen", !!(await until(async () => (await p.isVisible("#gateBtn")) && /Sign in/.test(await p.textContent("#gateBtn")), 10000)));
+  }
   ok(`${name}: no errors in the console`, v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
+  await v.ctx.close();
+}
+
+// ================= taken off the allowed list while using the map =================
+{
+  await allow("carl@example.com");
+  const v = await person("carl@example.com", "Carl Test");
+  await disallow("carl@example.com");
+  await put("items/nudge", { code: codeFor(901), job: "Nudge", po: "", type: "box", l: 10, w: 10, h: 10, rack: null, flag: false, by: "Sam R.", t: Date.now(), status: "new" }); // a change, so the map hears from the database
+  ok("someone taken off the allowed list is sent to the not-authorized page", !!(await v.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)), v.page.url());
   await v.ctx.close();
 }
 

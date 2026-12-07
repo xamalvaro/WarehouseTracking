@@ -4269,9 +4269,45 @@ export function showImport(n) {
   b.textContent = `Bring over ${plural(n, "box", "boxes")} from the old map`;
 }
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
-export function account(name) {
-  $("#who").textContent = `Signed in as ${name}.`;
+// Who is signed in: in the Data and account section, and on the account button in the header.
+export function account(name, email) {
+  $("#who").textContent = `Signed in as ${name}${email ? ` (${email})` : ""}.`;
+  const parts = name.replace(/\./g, "").split(/\s+/).filter(Boolean),
+    ini = ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase(),
+    b = $("#acct");
+  $("#acctIn").textContent = ini;
+  $("#acctName").textContent = name;
+  $("#acctMail").textContent = email;
+  $("#acctFull").textContent = email || name;
+  b.setAttribute("aria-label", `Account: ${name}${email ? `, ${email}` : ""}`);
+  b.title = email || name;
+  b.hidden = false;
 }
+function acctMenu(open) {
+  const m = $("#acctMenu"),
+    b = $("#acct");
+  if (open) {
+    const r = b.getBoundingClientRect();
+    m.style.top = Math.round(r.bottom + 6) + "px";
+    m.style.right = Math.max(8, Math.round(document.documentElement.clientWidth - r.right)) + "px";
+  }
+  m.hidden = !open;
+  b.setAttribute("aria-expanded", String(open));
+  if (open) m.querySelector("button").focus();
+}
+$("#acct").addEventListener("click", e => {
+  e.stopPropagation();
+  acctMenu($("#acctMenu").hidden);
+});
+document.addEventListener("click", e => {
+  if (!$("#acctMenu").hidden && !e.target.closest("#acctMenu")) acctMenu(false);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("#acctMenu").hidden) {
+    acctMenu(false);
+    $("#acct").focus();
+  }
+});
 export function start() {
   loadLocal();
   renderInHand();
