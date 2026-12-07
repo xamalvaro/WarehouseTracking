@@ -14,7 +14,8 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 
 ## Run and deploy
 - Try it on your computer: `npm run dev`
-- Publish the site **and** the new database rules: `npm run build`, then `npx firebase deploy`
+- Usually you don't publish by hand: merging into `main` publishes by itself (below).
+- By hand, from an up-to-date `main` (`git pull` first, or older rules go live): `npx firebase deploy` publishes the site **and** the database rules. It builds the site first and **stops before uploading anything** if `src/firebase.js` is missing, has a mistake in it, has no real apiKey, or belongs to another Firebase project (`scripts/build-live.mjs`). On a new computer, create `src/firebase.js` first (One-time setup, step 2).
 - Only the rules: `npx firebase deploy --only firestore:rules`
 
 After a deploy, phones that already have the map show **"A new version is ready. Tap to update."** at the bottom. Tapping it reloads into the new version. Nobody is pulled out mid-scan.
@@ -31,7 +32,7 @@ It needs two secrets, set once on GitHub: the repository > **Settings > Secrets 
    - Open it > **Keys > Add key > Create new key > JSON**. Paste the downloaded file's whole text into the secret, then delete the file from your computer.
    - (Quicker but much more powerful: Firebase console > Project settings > Service accounts > Generate new private key. That key can change everything in the project, so prefer the one above.)
 
-Until both secrets are set, the publish job shows a red ✗ saying which ones are missing; the tests themselves are unaffected. The job also refuses to publish a build without a real Firebase apiKey (that once put a "Settings missing" site live).
+Until both secrets are set, the publish job shows a red ✗ saying which ones are missing; the tests themselves are unaffected. The deploy also refuses to publish a build without a real Firebase apiKey (that put a "Settings missing" site live twice).
 
 After a publish, phones show "A new version is ready" as with a hand publish. To undo a bad publish: Firebase console > Hosting > release history > **Roll back** on the previous version (the rules are rolled back by pushing the old `firestore.rules`, or in Firestore > Rules > history).
 

@@ -39,7 +39,7 @@ Since 2026-12-06 all of these run on GitHub on every push (`.github/workflows/te
 
 **T2: Tests run on every push** (spot 2). *Done 2026-12-06.* Add Playwright to `package.json`; a GitHub Actions workflow runs unit, rules, browser and frame-rate tests on every push to any branch. Done when: a deliberately broken commit on a test branch shows a red check. Two-way door.
 
-**T3: Publishing can't skip the build** (spot 3). *Skipped by Alvaro, 2026-12-06: build before deploying stays a manual step (coding standard 17).* `firebase deploy` builds first (a `predeploy` step in `firebase.json`), and the build stops with a clear message if `src/firebase.js` is missing or has no key. Done when: deploying with an empty key fails before anything is uploaded. Two-way door.
+**T3: Publishing can't skip the build** (spot 3). *Skipped by Alvaro 2026-12-06; done 2026-12-07 after a deploy from a fresh clone (no `src/firebase.js`) put "Settings missing" live: `scripts/build-live.mjs`, run by `firebase deploy`.* `firebase deploy` builds first (a `predeploy` step in `firebase.json`), and the build stops with a clear message if `src/firebase.js` is missing or has no key. Done when: deploying with an empty key fails before anything is uploaded. Two-way door.
 
 **T4: Settle "Needs a spot"** (spot 4). Pick one name for code and database (proposal: status `unplaced`, shown as "Needs a spot"), migrate existing records, and decide who may delete one. One-way door (data migration): test on the emulators with a copy of live data first.
 

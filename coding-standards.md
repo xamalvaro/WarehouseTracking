@@ -27,4 +27,4 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 16. `src/app.js`, `src/editor.js` and the GitHub workflow files are formatted by Prettier: run `npm run format` before committing; `npm run format:check` must pass (it also catches a workflow file GitHub couldn't read).
 
 ## Publishing
-17. Publish with `npm run build` then `npx firebase deploy`, from `main` only.
+17. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
