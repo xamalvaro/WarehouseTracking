@@ -163,7 +163,7 @@ await openScan(sam.page);
 await typeCode(sam.page, codeFor(BLANK_START + 1));
 await sam.page.waitForSelector("#newForm");
 await sam.page.click('#newForm button[type="submit"]');
-ok("a new arrival needs a customer, job and PO", /customer, job and PO/.test(await sam.page.textContent("#newMsg")) && !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
+ok("a new arrival needs a customer and job", /customer and job/.test(await sam.page.textContent("#newMsg")) && !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
 await sam.page.fill('#newForm [name="customer"]', "Test Builders"); await sam.page.fill('#newForm [name="job"]', "9100"); await sam.page.fill('#newForm [name="po"]', "PO-55"); await sam.page.selectOption('#newForm [name="type"]', "crate");
 await sam.page.fill('#newForm [name="l"]', "30"); await sam.page.fill('#newForm [name="w"]', "30"); await sam.page.fill('#newForm [name="h"]', "30");
 await sam.page.click('#newForm button[type="submit"]');
@@ -173,7 +173,7 @@ await sam.page.click('#sstate [data-sc="undo"]', { timeout: 3000 }).catch(() => 
 ok("Undo of a wrongly linked label deletes it", !!(await until(async () => !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)))));
 await closeScan(sam.page);
 
-// Add item here: customer, job and PO are required, item number optional; the label number comes from the database.
+// Add item here: customer and job are required, PO and item number optional; the label number comes from the database.
 await sam.page.locator("#planwrap").scrollIntoViewIfNeeded();
 await sam.page.click('#planwrap .face[data-face="R2e"]', { force: true });
 await sam.page.waitForSelector("#av:not([hidden])"); await sam.page.waitForFunction(() => !document.querySelector("#skip").offsetParent);
@@ -196,10 +196,8 @@ if (!spot) { await sam.page.evaluate(() => { const s = document.querySelector("#
 ok("found an empty spot to add into", !!spot);
 const before = (await list("items")).length;
 if (spot) await sam.page.mouse.click(spot.x, spot.y);
-ok("without customer, job and PO, nothing is added and the customer box is pointed out", /Fill in the customer, job and PO/.test(await sam.page.textContent("#msg")) && (await list("items")).length === before && await sam.page.evaluate(() => document.activeElement.id) === "pCust");
+ok("without customer and job, nothing is added and the customer box is pointed out", /Fill in the customer and job/.test(await sam.page.textContent("#msg")) && (await list("items")).length === before && await sam.page.evaluate(() => document.activeElement.id) === "pCust");
 await sam.page.fill("#pCust", "Test Builders"); await sam.page.fill("#pJob", "Ridgeview Elementary");
-if (spot) await sam.page.mouse.click(spot.x, spot.y);
-ok("…and without a PO, still nothing", /Fill in the PO/.test(await sam.page.textContent("#msg")) && (await list("items")).length === before);
 await sam.page.fill("#pPO", "PO-77"); await sam.page.fill("#pItem", "12");
 if (spot) await sam.page.mouse.click(spot.x, spot.y);
 const added = await until(async () => (await list("items")).find(i => i.job === "Ridgeview Elementary"));
@@ -211,6 +209,50 @@ ok("…and the other phone sees it", !!(await until(async () => /Test Builders �
 ok("its details show customer, job, PO and item number", await sam.page.evaluate(() => { const t = document.querySelector("#side").innerText; return /Customer\s+Test Builders/.test(t) && /Job\s+Ridgeview Elementary\n/.test(t) && /PO-77 · item 12/.test(t); }));
 ok("a search finds it by customer too", /Ridgeview Elementary/.test(await search(ana.page, "test builders")));
 await clearSearch(ana.page);
+
+// Edit details: Cancel changes nothing; Save sends only what you changed, so another phone's change to another field stays.
+const histLen = (added.hist || []).length;
+await sam.page.click('#side [data-act="details"]');
+await sam.page.fill('#detForm [name="job"]', "Not this");
+await sam.page.click('#side [data-act="detcancel"]');
+ok("Cancel on Edit details changes nothing", /Job\s+Ridgeview Elementary\n/.test(await sam.page.innerText("#side")) && (await get("items/" + added.id)).job === "Ridgeview Elementary");
+await sam.page.click('#side [data-act="details"]');
+await sam.page.fill('#detForm [name="customer"]', "Acme Test Co"); await sam.page.fill('#detForm [name="po"]', ""); await sam.page.fill('#detForm [name="h"]', "50");
+await sam.page.screenshot({ path: SHOTS + "edit-details-desktop.png" });
+await putMany([["items/" + added.id, { ...(await get("items/" + added.id)), note: "from Ana" }]]); // Ana changes the notes meanwhile
+await sam.page.waitForTimeout(1200);
+ok("the open Edit details form survives a live update", (await sam.page.inputValue('#detForm [name="customer"]').catch(() => "")) === "Acme Test Co");
+await sam.page.click('#detForm button[type="submit"]');
+const edited = await until(async () => { const d = await get("items/" + added.id); return d && d.customer === "Acme Test Co" && d; });
+ok("Edit details saves customer, empty PO and size", edited && edited.po === "" && edited.h === 50 && edited.job === "Ridgeview Elementary", JSON.stringify(edited));
+ok("…keeps the other phone's change to the notes", edited && edited.note === "from Ana");
+ok("…and writes it in the history", edited && (edited.hist || []).length === histLen + 1 && edited.hist.at(-1).how === "details" && /customer/.test(edited.hist.at(-1).what));
+ok("…shows PO as None", /PO\s+None/.test(await sam.page.innerText("#side")));
+ok("…and the other phone sees the new customer", !!(await until(async () => /Acme Test Co · Ridgeview Elementary/.test(await search(ana.page, "Ridgeview")))));
+await clearSearch(ana.page);
+
+// An unknown item: nothing needed but its size; it needs attention until its details are filled in.
+await sam.page.click('#side [data-act="close"]');
+await sam.page.click("#addHere");
+await sam.page.check("#pUnk");
+const spot2 = await emptySpot();
+const before2 = (await list("items")).length;
+if (spot2) await sam.page.mouse.click(spot2.x, spot2.y);
+const unk = await until(async () => (await list("items")).find(i => i.unknown === true));
+ok("an unknown item saves with no customer, job or PO", unk && unk.job === "" && unk.po === "" && !("customer" in unk) && (await list("items")).length === before2 + 1, JSON.stringify(unk) + " " + await sam.page.textContent("#msg"));
+ok("…shows as Unknown item and needs attention", /Unknown item/.test(await sam.page.innerText("#side")) && /fill in its details/.test(await sam.page.innerText("#side")));
+await sam.page.screenshot({ path: SHOTS + "unknown-desktop.png" });
+ok("…and a search for unknown finds it", /Unknown item/.test(await search(ana.page, "unknown")));
+await clearSearch(ana.page);
+await sam.page.click('#side [data-act="details"]');
+await sam.page.fill('#detForm [name="customer"]', "Test Builders"); await sam.page.fill('#detForm [name="job"]', "Ridgeview Elementary");
+await sam.page.fill('#detForm [name="note"]', "temp"); await sam.page.click('#detForm button[type="submit"]');
+await sam.page.click('#side [data-act="details"]'); await sam.page.fill('#detForm [name="note"]', ""); // clearing the notes keeps an empty note
+await sam.page.click('#detForm button[type="submit"]');
+ok("clearing the notes saves an empty note and search still works", !!(await until(async () => (await get("items/" + unk.id))?.note === "")) && /Ridgeview/.test(await search(sam.page, "ridgeview")));
+await clearSearch(sam.page);
+ok("filling in customer and job makes it a known item", !!(await until(async () => { const d = await get("items/" + unk.id); return d && !("unknown" in d) && d.customer === "Test Builders"; })));
+await sam.page.click('#side [data-act="close"]').catch(() => {});
 
 // A change from someone else doesn't wipe what you're typing.
 await sam.page.click("#addHere").catch(() => {});

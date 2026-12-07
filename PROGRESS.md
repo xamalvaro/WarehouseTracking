@@ -4,10 +4,21 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: **priority fixes first** (Alvaro, 2026-12-07): tickets P1–P5 in `docs/specs/priority-fixes.md` (edit item details, PO optional and "unknown item"; customer names allowed in the coding standards; clear online/offline status; show who is signed in; "not authorized" page). Then Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
+- Next up: **priority fixes first** (Alvaro, 2026-12-07): tickets P2–P5 in `docs/specs/priority-fixes.md` (P1 done) (edit item details, PO optional and "unknown item"; customer names allowed in the coding standards; clear online/offline status; show who is signed in; "not authorized" page). Then Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
 - Blocked / waiting on: Alvaro to choose the contact name for the "not authorized" page (P5 leaves it blank). Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
 
 ## Log
+### 2026-12-07: P1 edit item details; PO optional; unknown item
+- Done: **Edit details** button in the item panel (rack view): customer, job, PO, item #, type, size, notes. Save sends only the fields you changed since opening the form (another phone's change to another field stays); Cancel changes nothing; the form isn't wiped by live updates; history gets "Details changed" with what changed (not counted as a move in the weekly chart). A bigger size is refused if it would overlap the next item or run past the end. Old items can be saved without a customer; "Not set" goes once one is filled in.
+- PO optional in both new-item forms; saved empty, shown as "None".
+- **Unknown item**: a checkbox in both new-item forms ("Unknown item: fill in later"); only the size is needed. Saved with `unknown: true`, drawn with "Unknown" and the attention mark, listed under Needs attention, found by searching "unknown". Filling in customer and job clears it.
+- Rules: `unknown` must be true/false; job may be empty only on an unknown item.
+- Fixed along the way: clearing the Notes box would have deleted the field and crashed search (found by a deliberate break; now a check).
+- Not done: editing an item that is still waiting for a spot (no details panel for it yet); place it on a rack first.
+- Evidence: unit 18/18, rules 17/17, browser 97/97, format check. Shown failing first: rules without the `unknown` bool check and with job always allowed empty; browser with the form re-drawn on live updates, with saving compared to the live item instead of the opened form (loses the other phone's note), and with unknown not counted as needing attention. Screenshots of the form and an unknown item looked at.
+- Frame rate: **fails on this machine today for the build before P1 too** (80–94% of frames on time when walking into a rack and back; it passed here earlier today), so it's the test machine, not P1. Re-run on GitHub or another machine before merging.
+- Merge danger: two-way door. Rules and app go out together (`npx firebase deploy`), or unknown items and empty jobs are refused.
+
 ### 2026-12-07: Priority fixes written up as tickets
 - Alvaro asked for five things before Batch 4 continues; written as tickets P1–P5 in `docs/specs/priority-fixes.md`. Coding-standards rule 2 (customer names) is now ticket P2. No code changed.
 

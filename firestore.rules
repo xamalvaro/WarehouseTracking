@@ -17,12 +17,14 @@ service cloud.firestore {
 
     // Items on the map: pallets, crates, boxes, un-palletized and stock items.
     // Every field is checked, so a broken or oversized record can never be saved.
-    // Customer and item number are optional here only because items from before they existed have none; the app asks for a customer.
+    // Customer and item number are optional: items from before they existed have none, and an unknown item (unknown: true)
+    // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
-      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
+      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
                                'by', 't', 'hist', 'addedAt', 'shippedAt', 'dock', 'status'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
-        && str(d.job, 1, 80) && str(d.po, 0, 40)
+        && (opt(d, 'unknown') || d.unknown is bool)
+        && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
         && (opt(d, 'customer') || str(d.customer, 1, 80))
         && (opt(d, 'itemNo') || str(d.itemNo, 0, 40))
         && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']

@@ -6,7 +6,7 @@ Order: P1 → P2 → P3 → P4 → P5. P2 is documents only and can go any time.
 
 ## Tickets
 
-- [ ] **P1. Edit an item's details; PO optional; "unknown item".**
+- [x] **P1. Edit an item's details; PO optional; "unknown item".** (Done 2026-12-07. Edit details is in the rack view's item panel; an item still waiting for a spot is edited once it is on a rack.)
   - **Edit details:** the item details panel gets an **Edit details** button. It opens a form with Customer, Job, PO, Item #, Type, Length, Width, Height and Notes, filled in with what's saved. **Save** sends only the fields that changed (standard 7); **Cancel** leaves it alone. The change goes into the item's history ("Details changed by Sam R."). Anyone on the allowed list can edit (not admins only), unless Alvaro says otherwise.
   - **PO optional:** PO is no longer required in Add item here or when linking a blank label. Left empty, it saves as empty and shows "None" on screen (no more saving the word "None"). Customer and Job stay required, except for an unknown item.
   - **Unknown item:** both new-item forms get a **"Don't know yet"** choice (a checkbox: "Unknown item: fill in later"). Ticked, nothing is required except the size (sizes keep their defaults). It saves with `unknown: true`, shows on screen as "Unknown item" with the attention flag colour, appears under the overview's "Needs attention" list, and can be found by searching "unknown". Saving the details with customer and job filled in clears `unknown`.

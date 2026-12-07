@@ -46,8 +46,8 @@ test("items: the saved record has only known fields, a worked-out status and sho
   const d = toDoc(it);
   assert.equal(d.status, "stored"); assert.equal(d.junk, undefined); assert.equal(d.id, undefined); assert.equal(d.hist.length, 50); assert.equal(d.hist[0].t, 30);
   assert.equal(toDoc({ ...it, shippedAt: 5, dock: 1 }).status, "shipped");
-  const c = toDoc({ ...it, customer: "Test Builders", itemNo: "12" });
-  assert.equal(c.customer, "Test Builders"); assert.equal(c.itemNo, "12");
+  const c = toDoc({ ...it, customer: "Test Builders", itemNo: "12", unknown: true });
+  assert.equal(c.customer, "Test Builders"); assert.equal(c.itemNo, "12"); assert.equal(c.unknown, true);
   const n = toDoc({ ...it, rack: null });
   assert.equal(n.status, "new"); assert.equal(n.rack, null); assert.ok(!("level" in n) && !("at" in n) && !("side" in n));
 });

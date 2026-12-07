@@ -59,17 +59,27 @@ function whereWords(it) {
   return c < 1 / 3 ? "near the back wall" : c < 2 / 3 ? "middle of the rack" : "near the front";
 }
 // How an item is named on screen: customer and job (items from before customers were asked for show the job only).
-const itemName = it => (it.customer ? `${it.customer} · ${it.job}` : it.job);
-// Customer, job and PO are required; the item number is optional. Returns the cleaned fields, or a message.
-function itemFields(v) {
+// An unknown item (details to be filled in later) is called that until someone fills them in.
+const itemName = it =>
+  it.unknown
+    ? "Unknown item" + (it.customer || it.job ? ` (${[it.customer, it.job].filter(Boolean).join(" · ")})` : "")
+    : it.customer
+      ? `${it.customer} · ${it.job}`
+      : it.job;
+// Customer and job are required (customer not for an old item that never had one); PO and item number are optional.
+// An unknown item needs none of them. Returns the cleaned fields, or a message and the first missing one.
+function itemFields(v, { unknown = false, needCustomer = true } = {}) {
   const t = (x, n) =>
       String(x || "")
         .trim()
         .slice(0, n),
     f = { customer: t(v.customer, 80), job: t(v.job, 80), po: t(v.po, 40), itemNo: t(v.itemNo, 40) };
-  const miss = [!f.customer && "customer", !f.job && "job", !f.po && "PO"].filter(Boolean);
-  if (miss.length) return { err: `Fill in the ${miss.join(", ").replace(/, ([^,]*)$/, " and $1")} first.`, miss };
+  if (unknown && f.customer && f.job) unknown = false; // filled in: no longer unknown
+  const miss = unknown ? [] : [needCustomer && !f.customer && "customer", !f.job && "job"].filter(Boolean);
+  if (miss.length) return { err: `Fill in the ${miss.join(" and ")} first.`, miss };
+  if (!f.customer) delete f.customer;
   if (!f.itemNo) delete f.itemNo;
+  if (unknown) f.unknown = true;
   return { f };
 }
 function typeName(it) {
@@ -82,6 +92,7 @@ function problems(it) {
   const p = [],
     lv = levelOf(it),
     r = RACKS[it.rack];
+  if (it.unknown) p.push("Unknown item: fill in its details");
   if (!lv) p.push("Its level was removed");
   else if (it.h > lv.clear) p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
   if (it.at + along(it) > r.len) p.push("Runs past the end of the rack");
@@ -295,7 +306,7 @@ function drawItem(it, x, yb, s, o = {}) {
     // The job on a plate as wide as the item allows; text that doesn't fit is cut short with "…".
     const fs = w < 38 ? 9 : 11,
       cw = fs * 0.62,
-      full = it.job.replace("Job ", ""),
+      full = it.unknown && !it.job ? "Unknown" : it.job.replace("Job ", ""),
       fit = Math.max(1, Math.floor((w - 12) / cw)),
       txt = full.length > fit ? full.slice(0, Math.max(1, fit - 1)) + "…" : full,
       pw = Math.min(w - 6, Math.max(24, txt.length * cw + 8)),
@@ -919,8 +930,21 @@ function renderSide() {
       lv = levelOf(it),
       p = problems(it);
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
-  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv ? esc(lv.name) : "?"} level, ${whereWords(it)}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job)}</dd><dt>PO</dt><dd>${esc(it.po)}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
-  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;
+  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv ? esc(lv.name) : "?"} level, ${whereWords(it)}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd><dt>PO</dt><dd>${esc(it.po || "None")}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
+  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;
+    return;
+  }
+  if (st.mode === "details" && st.sel) {
+    const it = ITEMS.find(i => i.id === st.sel),
+      inp = (n, label, v, max, extra = "") =>
+        `<label>${label}<input name="${n}" autocomplete="off" maxlength="${max}" value="${esc(v ?? "")}"${extra}></label>`;
+    el.innerHTML = `<h3>Edit details</h3><p style="margin:0 0 8px;color:var(--mist)">${esc(itemName(it))} · label ${esc(it.code.slice(2))}</p><form class="form" id="detForm" novalidate>${inp("customer", "Customer", it.customer, 80)}${inp("job", "Job", it.job, 80)}<div class="g2">${inp("po", "PO (optional)", it.po === "None" ? "" : it.po, 40)}${inp("itemNo", "Item # (optional)", it.itemNo, 40)}</div><label>Type<select name="type">${Object.entries(
+      TYPES,
+    )
+      .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v.name}</option>`)
+      .join(
+        "",
+      )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="200" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="200" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="200" value="${it.h}" inputmode="numeric"></label></div><label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
     return;
   }
   if (st.mode === "place" && st.moving) {
@@ -932,7 +956,7 @@ function renderSide() {
   }
   if (st.mode === "place") {
     const d = st.draft;
-    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label><div class="g2"><label>PO<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po || "")}"></label><label>Item # (optional)<input id="pItem" autocomplete="off" maxlength="40" value="${esc(d.itemNo || "")}"></label></div><label>Type<select id="pType">${Object.entries(
+    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label><div class="g2"><label>PO (optional)<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po || "")}"></label><label>Item # (optional)<input id="pItem" autocomplete="off" maxlength="40" value="${esc(d.itemNo || "")}"></label></div><label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
       TYPES,
     )
       .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
@@ -1223,12 +1247,12 @@ function placeClick(e) {
     moveTo(id, { rack: F.rack, side: F.side, level: q.lv.id, at: q.at });
     return;
   }
-  const v = itemFields(st.draft);
+  const v = itemFields(st.draft, { unknown: !!st.draft.unknown });
   if (v.err) {
     const m = $("#msg");
     m.className = "msg bad";
     m.textContent = v.err.replace(/\.$/, ", then click the spot.");
-    const j = $({ customer: "#pCust", job: "#pJob", PO: "#pPO" }[v.miss[0]]);
+    const j = $({ customer: "#pCust", job: "#pJob" }[v.miss[0]]);
     if (j) j.focus();
     return;
   }
@@ -1252,6 +1276,8 @@ function placeClick(e) {
   st.draft.job = "";
   st.draft.po = "";
   st.draft.itemNo = "";
+  st.draft.customer = "";
+  st.draft.unknown = false;
   it.code = nextItemCode();
   ITEMS.push(it);
   st.dirty = true;
@@ -1327,7 +1353,7 @@ function search(q) {
         i.job.toLowerCase().includes(n) ||
         i.code.toLowerCase().includes(q.replace(/^i-/, "")) ||
         i.po.toLowerCase().includes(q) ||
-        (i.customer || "").toLowerCase().includes(q) ||
+        itemName(i).toLowerCase().includes(q) ||
         (i.itemNo || "").toLowerCase().includes(q) ||
         typeName(i).toLowerCase().includes(q) ||
         i.note.toLowerCase().includes(q)),
@@ -1529,6 +1555,19 @@ document.addEventListener("click", e => {
       startMove(st.sel);
       return;
     }
+    if (a === "details" && st.sel) {
+      st.mode = "details";
+      // What the form started from: only what you change is saved, so someone else's change to another field stays.
+      st.detBase = { ...ITEMS.find(i => i.id === st.sel) };
+      renderSide();
+      $("#detForm input")?.focus();
+      return;
+    }
+    if (a === "detcancel") {
+      st.mode = "item";
+      renderSide();
+      return;
+    }
     if (a === "addpick" && st.sel) {
       togglePick(st.sel);
       renderSide();
@@ -1607,6 +1646,10 @@ document.addEventListener("submit", e => {
   if (e.target.id === "rackForm") {
     e.preventDefault();
     saveRack();
+  }
+  if (e.target.id === "detForm") {
+    e.preventDefault();
+    saveDetails(e.target);
   }
 });
 document.addEventListener("keydown", e => {
@@ -1710,7 +1753,8 @@ $("#scroller").addEventListener(
   true,
 );
 document.addEventListener("input", e => {
-  if (st.mode === "place" && ["pCust", "pJob", "pPO", "pItem"].includes(e.target.id)) {
+  if (st.mode === "place" && ["pCust", "pJob", "pPO", "pItem", "pUnk"].includes(e.target.id)) {
+    st.draft.unknown = $("#pUnk").checked;
     st.draft.customer = $("#pCust").value;
     st.draft.job = $("#pJob").value;
     st.draft.po = $("#pPO").value;
@@ -1959,12 +2003,12 @@ function redrawRemote() {
   }
   remoteLater = false;
   if (st.view === "av") {
-    if (st.mode === "item" && !ITEMS.some(i => i.id === st.sel)) {
+    if ((st.mode === "item" || st.mode === "details") && !ITEMS.some(i => i.id === st.sel)) {
       st.mode = "info";
       st.sel = null;
     }
     drawElev();
-    if (!(st.mode === "place" || st.mode === "edit") || !typing($("#side"))) renderSide();
+    if (st.mode !== "details" && (!(st.mode === "place" || st.mode === "edit") || !typing($("#side")))) renderSide();
   } else renderOverview();
   renderInHand();
   if (!$("#scan").hidden && !typing($("#scanbox"))) renderScan();
@@ -2385,7 +2429,7 @@ function renderScan() {
       }
     } else if (v.type === "new") {
       h += `<div class="scard info pop"><b class="big">New label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
-   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><div class="g3"><label>PO<input name="po" autocomplete="off" maxlength="40" required></label><label>Item # (optional)<input name="itemNo" autocomplete="off" maxlength="40"></label><label>Type<select name="type">${Object.entries(
+   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label><div class="g3"><label>PO (optional)<input name="po" autocomplete="off" maxlength="40"></label><label>Item # (optional)<input name="itemNo" autocomplete="off" maxlength="40"></label><label>Type<select name="type">${Object.entries(
      TYPES,
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
@@ -2635,11 +2679,14 @@ $("#scanbox").addEventListener("submit", e => {
   if (e.target.id !== "newForm") return;
   e.preventDefault();
   const f = e.target,
-    v = itemFields({ customer: f.customer.value, job: f.job.value, po: f.po.value, itemNo: f.itemNo.value }),
+    v = itemFields(
+      { customer: f.customer.value, job: f.job.value, po: f.po.value, itemNo: f.itemNo.value },
+      { unknown: f.unknown.checked },
+    ),
     msg = $("#newMsg");
   if (v.err) {
     msg.textContent = v.err;
-    f[{ customer: "customer", job: "job", PO: "po" }[v.miss[0]]].focus();
+    f[v.miss[0]].focus();
     return;
   }
   const d = { type: f.type.value, l: Math.round(+f.l.value), w: Math.round(+f.w.value), h: Math.round(+f.h.value) };
@@ -2979,13 +3026,82 @@ const HIST_MAX = 50;
 function histHtml(it) {
   const H = (it.hist || []).slice().reverse();
   return `<h4 class="hh">History</h4><ul class="hist">${H.slice(0, 5)
-    .map(
-      h =>
-        `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
+    .map(h =>
+      h.how === "details"
+        ? `<li>Details changed<small>${esc(h.what || "")}${h.what ? " · " : ""}${esc(h.by)}, ${when(h.t)}</small></li>`
+        : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
     )
     .join(
       "",
     )}${H.length > 5 ? `<li><small>and ${plural(H.length - 5, "earlier move", "earlier moves")}</small></li>` : ""}${H.length ? "" : `<li>Put here<small>${esc(it.by)}, ${when(it.t)}</small></li>`}</ul>`;
+}
+// Edit details: only the fields that changed are saved (sync.js sends just those), and the change goes in the history.
+const DETAIL_NAMES = {
+  customer: "customer",
+  job: "job",
+  po: "PO",
+  itemNo: "item #",
+  type: "type",
+  l: "size",
+  w: "size",
+  h: "size",
+  note: "notes",
+  unknown: "unknown",
+};
+function saveDetails(form) {
+  const it = ITEMS.find(i => i.id === st.sel),
+    msg = $("#detMsg");
+  if (!it) return;
+  const v = itemFields(
+    { customer: form.customer.value, job: form.job.value, po: form.po.value, itemNo: form.itemNo.value },
+    { unknown: !!it.unknown, needCustomer: !!it.customer },
+  );
+  if (v.err) {
+    msg.textContent = v.err;
+    form[v.miss[0]].focus();
+    return;
+  }
+  const d = {
+    ...v.f,
+    type: form.type.value,
+    l: Math.round(+form.l.value),
+    w: Math.round(+form.w.value),
+    h: Math.round(+form.h.value),
+    note: form.note.value.trim().slice(0, 300),
+  };
+  if ([d.l, d.w, d.h].some(x => !(x >= 1 && x <= 200))) {
+    msg.textContent = "Sizes must be between 1 and 200 in.";
+    return;
+  }
+  // A bigger footprint must still fit where it stands.
+  const wd = Math.min(d.l, d.w);
+  if (wd > along(it) && freeAt(faceOfItem(it), it.level, it.at, RACKS[it.rack].len, wd, [it.id]) !== it.at) {
+    msg.textContent = `At ${wd} in along the rack it would overlap the next item or run past the end. Move it first, then change the size.`;
+    return;
+  }
+  const keys = ["customer", "job", "po", "itemNo", "type", "l", "w", "h", "note", "unknown"],
+    base = st.detBase && st.detBase.id === it.id ? st.detBase : it,
+    changedKeys = keys.filter(
+      k => (d[k] ?? "") !== (base[k] ?? "") && !(k === "po" && d.po === "" && base.po === "None"),
+    );
+  if (!changedKeys.length) {
+    st.mode = "item";
+    renderSide();
+    return;
+  }
+  for (const k of keys) {
+    if (!changedKeys.includes(k)) continue;
+    if (d[k] === undefined || d[k] === "") {
+      if (k === "job" || k === "po" || k === "note") it[k] = "";
+      else delete it[k];
+    } else it[k] = d[k];
+  }
+  const what = [...new Set(changedKeys.map(k => DETAIL_NAMES[k]))].join(", ");
+  (it.hist = it.hist || []).push({ how: "details", what, by: ME(), t: Date.now(), from: "", to: "" });
+  if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
+  st.mode = "item";
+  changed();
+  toast(`Saved ${itemName(it)}: ${what} changed.`);
 }
 // One move from the screen: saved, written in the item's history, and undoable.
 function moveTo(id, d) {
@@ -3949,7 +4065,7 @@ function trendData() {
     };
   [...ITEMS, ...SHIPPED].forEach(it => {
     add(it.id, it.t);
-    (it.hist || []).forEach(h => add(it.id, h.t));
+    (it.hist || []).forEach(h => h.how !== "details" && add(it.id, h.t));
     if (it.shippedAt) add(it.id, it.shippedAt);
   });
   return days;
