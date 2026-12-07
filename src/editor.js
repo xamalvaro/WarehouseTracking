@@ -20,6 +20,8 @@ const E = {
   newer: null, // a save by someone else that arrived while editing
   conflict: null, // their plan, when Save found it: choose whose to keep
   saving: false,
+  slow: false, // still saving after a while: the connection may be down
+  session: 0, // counts editing sessions, so a slow save from a cancelled one can't touch the next
   bad: [], // why the plan can't be saved
   note: "",
 };
@@ -66,6 +68,7 @@ export function setup(hooks) {
 
 export function start(saved) {
   if (E.on) return;
+  E.session++;
   Object.assign(E, {
     on: true,
     base: saved,
@@ -77,6 +80,7 @@ export function start(saved) {
     newer: null,
     conflict: null,
     saving: false,
+    slow: false,
     bad: [],
     note: "",
   });
@@ -91,8 +95,16 @@ export function start(saved) {
 
 // Another admin saved while this one is editing: say so now; Save will ask whose version to keep.
 export function serverChanged(saved) {
-  if (!E.on || saved.rev === E.base.rev || (E.newer && E.newer.rev === saved.rev)) return;
+  // While saving, a new revision is most likely this save arriving; the save itself catches anyone else's.
+  if (!E.on || E.saving || saved.rev === E.base.rev || (E.newer && E.newer.rev === saved.rev)) return;
   E.newer = saved;
+  bar();
+}
+
+// The admin flag was taken away mid-edit: the database would refuse the save, so say so now.
+export function adminLost() {
+  if (!E.on) return;
+  E.bad = ["You're no longer an admin, so the floor plan can't be saved. Press Cancel to leave the editor."];
   bar();
 }
 
@@ -134,10 +146,10 @@ export function overlay(vb) {
     const at = `data-ed="${esc(it.id)}" tabindex="0" role="button" aria-label="${esc(label(it))}" aria-pressed="${it.id === E.sel}"`;
     if (it.kind === "building")
       // The walls are picked by their edge, so dragging the floor never moves the whole building.
-      s += `<rect class="ed-wall" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" stroke-width="${n(18 * u)}" ${at}/>`;
+      s += `<rect class="ed-wall" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" stroke-width="${n(44 * u)}" ${at}/>`;
     else {
-      // Thin things (docks, shelves) still get a target at least 24 px across.
-      const m = 24 * u,
+      // Thin things (docks, shelves) still get a target at least 44 px across.
+      const m = 44 * u,
         w = Math.max(it.w, m),
         h = Math.max(it.h, m);
       s += `<rect class="ed-hit" x="${n(it.x - (w - it.w) / 2)}" y="${n(it.y - (h - it.h) / 2)}" width="${n(w)}" height="${n(h)}" ${at}/>`;
@@ -168,7 +180,8 @@ function bar() {
   const who = p => esc(p.by || "Someone"),
     at = p => (p.at ? ` (${esc(H.when(p.at))})` : "");
   const prev = (E.newer || E.base).prev,
-    off = E.saving ? " disabled" : "";
+    off = E.saving ? " disabled" : "",
+    cancelOff = E.saving && !E.slow ? " disabled" : "";
   let h = `<p class="edlead" tabindex="-1"><b>Editing the floor plan.</b> Only you see your changes until you save.</p>`;
   if (E.conflict)
     h += `<div class="warnbox edask" role="alert"><p>${who(E.conflict)} saved the floor plan${at(E.conflict)} while you were editing. Whose version do you want to keep?</p><div class="btns"><button class="btn go" type="button" data-ed-act="mine">Keep mine</button><button class="btn" type="button" data-ed-act="theirs">Keep ${who(E.conflict)}'s</button></div></div>`;
@@ -177,11 +190,13 @@ function bar() {
   h += `<p class="edsel" id="edSel" aria-live="polite">${
     it
       ? `<b>${esc(label(it))}</b> · ${it.w} × ${it.h}. Drag to move it, drag a corner to resize it, or use the arrow keys (Shift moves 10).`
-      : "Tap anything on the floor plan to select it."
+      : "Select anything on the floor plan: tap or click it."
   }</p>`;
-  if (E.bad.length) h += `<p class="msg bad" role="alert">${E.bad.map(esc).join(" ")}</p>`;
+  if (E.saving && E.slow)
+    h += `<p class="msg bad" role="alert">Still trying to save. The connection may be down: wait, or press Cancel. If the save goes through later, every phone will show it.</p>`;
+  else if (E.bad.length) h += `<p class="msg bad" role="alert">${E.bad.map(esc).join(" ")}</p>`;
   else if (E.note) h += `<p class="msg ok">${esc(E.note)}</p>`;
-  h += `<div class="btns"><button class="btn" type="button" data-ed-act="undo"${E.undo.length && !E.saving ? "" : " disabled"}>Undo</button><button class="btn" type="button" data-ed-act="cancel"${off}>Cancel</button><button class="btn go" type="button" data-ed-act="save"${off}>${E.saving ? "Saving…" : "Save"}</button><button class="btn" type="button" data-ed-act="prev"${prev && !E.saving ? "" : " disabled"}>Go back to the version before the last save</button></div>`;
+  h += `<div class="btns"><button class="btn" type="button" data-ed-act="undo"${E.undo.length && !E.saving ? "" : " disabled"}>Undo</button><button class="btn" type="button" data-ed-act="cancel"${cancelOff}>Cancel</button><button class="btn go" type="button" data-ed-act="save"${off}>${E.saving ? "Saving…" : "Save"}</button><button class="btn" type="button" data-ed-act="prev"${prev && !E.saving ? "" : " disabled"}>Go back to the version before the last save</button></div>`;
   H.bar.innerHTML = h;
   // Keep keyboard focus on the same button after the bar is redrawn.
   const again = act && H.bar.querySelector(`[data-ed-act="${act}"]:not([disabled])`);
@@ -227,7 +242,7 @@ function planPoint(e) {
 }
 let frame = 0;
 function down(e) {
-  if (!E.on || E.saving || e.button > 0) return;
+  if (!E.on || E.saving || e.button > 0 || E.drag) return; // one finger at a time
   const h = e.target.closest("[data-corner]"),
     t = e.target.closest("[data-ed]");
   if (!h && !t) {
@@ -250,6 +265,7 @@ function down(e) {
     orig: { ...find(id) },
     before: JSON.stringify(E.draft),
     on: false,
+    pointer: e.pointerId,
   };
   H.wrap.setPointerCapture(e.pointerId);
   if (id !== E.sel) select(id);
@@ -260,7 +276,7 @@ function down(e) {
 }
 function move(e) {
   const d = E.drag;
-  if (!d) return;
+  if (!d || e.pointerId !== d.pointer) return;
   if (!d.on && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return;
   d.on = true;
   const p = planPoint(e),
@@ -273,9 +289,9 @@ function move(e) {
       if (E.on) render();
     });
 }
-function up() {
+function up(e) {
   const d = E.drag;
-  if (!d) return;
+  if (!d || e.pointerId !== d.pointer) return;
   E.drag = null;
   cancelAnimationFrame(frame);
   frame = 0;
@@ -292,7 +308,7 @@ function up() {
 function key(e) {
   if (!E.on || E.saving) return;
   const a = document.activeElement;
-  if (a && a !== document.body && !H.wrap.contains(a)) return;
+  if (a && a !== document.body && !H.wrap.contains(a) && !H.bar.contains(a)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     undo();
@@ -351,18 +367,30 @@ async function save(rev) {
     H.toast("No changes to save.");
     return;
   }
+  const run = E.session;
   E.saving = true;
+  E.slow = false;
   E.conflict = null;
   bar();
-  let r;
+  const slow = setTimeout(() => {
+    if (run !== E.session) return;
+    E.slow = true;
+    bar();
+  }, 15000);
+  let r, err;
   try {
     r = await H.save(E.draft, rev);
-  } catch (err) {
-    E.saving = false;
+  } catch (x) {
+    err = x;
+  }
+  clearTimeout(slow);
+  // Cancelled while waiting (and maybe editing again since): the live floor plan shows whatever got saved.
+  if (!E.on || run !== E.session) return;
+  E.saving = E.slow = false;
+  if (err) {
     E.bad = [err.message];
     return bar();
   }
-  E.saving = false;
   if (r.conflict) {
     E.conflict = r.conflict;
     bar();

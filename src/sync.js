@@ -209,11 +209,11 @@ export async function saveLayout(items, baseRev) {
     tx.set(ref, out);
     return { rev: out.rev };
   });
-  const timeout = new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 15000));
-  try { return await Promise.race([go, timeout]); }
+  // No time limit: a save given up on too early could still go through afterwards. Firestore retries, then fails.
+  try { return await go; }
   catch (e) {
-    if (e && e.code === "permission-denied") throw new Error("The database refused the save. Only admins can change the floor plan.");
-    throw new Error("Couldn't reach the database. Check the connection and press Save again; your changes are still here.");
+    if (e && e.code === "permission-denied") throw new Error("The floor plan couldn't be saved: the database refused it. Check you're still an admin, then try again.");
+    throw new Error("The floor plan couldn't be saved. Check the connection and press Save again; your changes are still here.");
   }
 }
 

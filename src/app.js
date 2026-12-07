@@ -2016,6 +2016,7 @@ export function fromServer(d) {
     ADMIN = d.admin;
     $("#editRack").hidden = !ADMIN;
     $("#editPlan").hidden = !ADMIN;
+    if (!ADMIN) Editor.adminLost();
     if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
       if (started) renderSide();

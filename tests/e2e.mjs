@@ -339,6 +339,9 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   ok("Undo takes back the last change", JSON.stringify(await selBox()) === JSON.stringify([r[0] + 1, r[1], r[2], r[3]]));
   await P.keyboard.press("Control+z");
   ok("…and Ctrl+Z the one before", JSON.stringify(await selBox()) === JSON.stringify(r));
+  await P.keyboard.press("Escape");
+  ok("Escape lets go of the selection", (await selBox()) === null && /Select anything/.test(await P.textContent("#edSel")));
+  await P.click('#planwrap [data-ed="S1"]');
   // Changes show only on this screen until Save.
   ok("nothing is saved and the other phone's map doesn't change before Save", (await saved()) === null && (await shelfXs(ana.page)).includes(153));
   // Walking into an aisle is held off while editing.
@@ -394,6 +397,25 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   ok("a rack wider than it is long can't be saved", /Rack 2 is wider than it is long/.test(await P.textContent("#edbar")) && (await saved()).rev === 5);
   await P.screenshot({ path: SHOTS + "edit-floor-plan-desktop.png" });
   await edAct("cancel");
+
+  // Offline: saving waits for a connection, and the changes stay on screen.
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="S5"]'); await P.keyboard.press("Shift+ArrowUp");
+  P.__offline = true; await sam.ctx.setOffline(true);
+  await edAct("save");
+  ok("offline, Save says to connect first and keeps the changes", !!(await until(async () => /offline/i.test(await P.textContent("#edbar")))) && (await P.isVisible("#edbar")) && JSON.stringify(await selBox()) === "[311,422,68,14]" && (await saved()).rev === 5);
+  await sam.ctx.setOffline(false); P.__offline = false;
+  // Online but the database can't be reached (Wi-Fi with no internet): after a while Save says so, and Cancel works again.
+  await P.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true })); // the phone thinks it's online
+  P.__offline = true; await sam.ctx.setOffline(true);
+  await edAct("save");
+  // Firestore gives up with an error, or (on a very slow link) the editor says it's still trying after 15 s: never stuck.
+  ok("a save that can't get through says so, and Cancel works", !!(await until(async () => /couldn't be saved|Still trying to save/.test(await P.textContent("#edbar")) && await P.isEnabled('#edbar [data-ed-act="cancel"]'), 25000)), await P.textContent("#edbar"));
+  await edAct("cancel");
+  await P.evaluate(() => delete navigator.onLine);
+  await sam.ctx.setOffline(false); await P.waitForTimeout(1500); P.__offline = false;
+  ok("…and nothing was saved", (await saved()).rev === 5);
+  if (await P.isVisible("#edbar")) await edAct("cancel");
 
   // On a phone: the corner handles are big enough for a thumb, and the editor fits the screen.
   {
