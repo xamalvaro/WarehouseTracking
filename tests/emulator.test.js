@@ -91,6 +91,41 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "meta", "layout"), plan());
       assert.equal((await getDoc(doc(ana.db, "meta", "layout"))).data().rev, 1); // everyone can still read them
     });
+    test("a floor plan save must come from the latest version (its revision goes up by one)", async () => {
+      await setDoc(doc(alice.db, "meta", "layout"), plan());
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), plan()), DENIED); // rev 1 again: made from an old copy
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 3 }), DENIED);
+      await setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 2, prev: { items: plan().items, rev: 1, updatedBy: "Alice T." } });
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 3, extra: 1 }), DENIED); // unknown field
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 3, prev: "x" }), DENIED);
+      await assert.rejects(setDoc(doc(ana.db, "meta", "layout"), { ...plan(), rev: 3 }), DENIED); // not an admin
+      // An old saved floor plan with no revision number can still be saved over.
+      await put("meta/layout", { items: plan().items, updatedBy: "Old map" });
+      await setDoc(doc(alice.db, "meta", "layout"), plan());
+    });
+    test("saving the floor plan: someone else's save in between is caught, and the version before is kept", async () => {
+      await allow("ana@example.com", { admin: true });
+      const mine = [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }];
+      const theirs = [{ ...mine[0], w: 950 }];
+      assert.deepEqual(await alice.sync.saveLayout(mine, 0), { rev: 1 });
+      // Ana started editing before Alice saved (from revision 0): she's told who saved, and nothing is written.
+      const c = await ana.sync.saveLayout(theirs, 0);
+      assert.equal(c.conflict.rev, 1); assert.equal(c.conflict.by, "Alice T."); assert.deepEqual(c.conflict.items, mine);
+      assert.equal((await get("meta/layout")).items[0].w, 900);
+      // She chooses to keep hers: saved on top of Alice's, which becomes the version before the last save.
+      assert.deepEqual(await ana.sync.saveLayout(theirs, c.conflict.rev), { rev: 2 });
+      const d = await get("meta/layout");
+      assert.equal(d.items[0].w, 950); assert.equal(d.updatedBy, "Ana T.");
+      assert.deepEqual(d.prev.items, mine); assert.equal(d.prev.updatedBy, "Alice T.");
+    });
+    test("every phone hears about a saved floor plan", async () => {
+      const got = [];
+      const l = ana.sync.listen(d => { if (d.layout) got.push(d.layout); }, () => {});
+      await alice.sync.saveLayout([{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], 0);
+      const p = await wait(() => got.find(x => x.rev === 1));
+      assert.equal(p.items[0].w, 900); assert.equal(p.by, "Alice T."); assert.equal(p.prev, null);
+      l.stop();
+    });
     test("you can see your own allowed-list entry (to know if you're an admin), nobody else's", async () => {
       assert.equal((await getDoc(doc(alice.db, "allowed", "alice@example.com"))).data().admin, true);
       assert.deepEqual((await getDoc(doc(ana.db, "allowed", "ana@example.com"))).data(), {});

@@ -12,6 +12,8 @@
 //   dock      a loading door (Dock 1, 2, ... in the order they appear here)
 //   label     free text on the floor
 
+import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
+
 export const KINDS = {
   rack: "Rack", shelf: "Shelf", stage: "Stage zone", area: "Area", dock: "Loading zone", label: "Label", building: "Warehouse walls"
 };
@@ -114,6 +116,47 @@ function nextNumber(L, kind, word) {
   let n = 0;
   for (const i of L.items) if (i.kind === kind) { const m = new RegExp("^" + word + " (\\d+)$").exec(i.name); if (m) n = Math.max(n, +m[1]); }
   return n + 1;
+}
+
+// ---- edit floor plan: moving and resizing (src/editor.js) ----
+const minSize = it => (it.kind === "dock" ? 3 : MIN);
+const whole = v => clamp(Math.round(v), -LIMIT, LIMIT);
+
+// Moved by (dx, dy) plan units, landing on whole units. The size doesn't change.
+export function moveItem(it, dx, dy) {
+  return { ...it, x: whole(it.x + dx), y: whole(it.y + dy) };
+}
+
+// Resized by dragging one corner ("nw", "ne", "sw" or "se") by (dx, dy); the opposite corner stays where it is.
+// Dragged past the other side, it stops at the smallest size instead of flipping over.
+export function resizeItem(it, corner, dx, dy) {
+  const m = minSize(it);
+  let x0 = it.x, y0 = it.y, x1 = it.x + it.w, y1 = it.y + it.h;
+  if (corner.includes("w")) x0 = Math.min(whole(x0 + dx), x1 - m); else x1 = Math.max(whole(x1 + dx), x0 + m);
+  if (corner.includes("n")) y0 = Math.min(whole(y0 + dy), y1 - m); else y1 = Math.max(whole(y1 + dy), y0 + m);
+  return { ...it, x: x0, y: y0, w: Math.min(LIMIT, x1 - x0), h: Math.min(LIMIT, y1 - y0) };
+}
+
+// Why a floor plan can't be saved, in plain words ([] = fine). Every rack in the rack setup must still be on it,
+// racks stand lengthwise (racks can't be turned: their sides would swap), and the walkways must work out.
+export function planProblems(items, setup = DEFAULT_RACK_SETUP) {
+  const out = [];
+  for (const r of setup.racks)
+    if (!items.some(i => i.id === r.id && i.kind === "rack")) out.push(`Rack ${r.id} is missing from the floor plan.`);
+  for (const i of items)
+    if (i.kind === "rack" && i.w > i.h) out.push(`${i.name} is wider than it is long. Racks can't be turned: make it longer than it is wide.`);
+  if (!out.length) {
+    try { buildRacks(setup, items); } catch (e) { out.push(e.message); }
+  }
+  return out;
+}
+
+// The part of the plan the map shows: the map as first drawn, grown to hold anything moved outside it.
+export const VIEW = { x: 64, y: 34, w: 996, h: 600 };
+export function viewBox(items) {
+  const b = bounds({ items }, 4);
+  const x = Math.min(VIEW.x, b.x), y = Math.min(VIEW.y, b.y);
+  return { x, y, w: Math.max(VIEW.x + VIEW.w, b.x + b.w) - x, h: Math.max(VIEW.y + VIEW.h, b.y + b.h) - y };
 }
 
 // Turning a rack, shelf or stage zone a quarter turn around its center.

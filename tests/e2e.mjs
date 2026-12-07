@@ -295,6 +295,150 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: lv } } });
 }
 
+// ================= edit floor plan (admins) =================
+{
+  const P = sam.page;
+  // The selected item's outline on screen, in plan units: [x, y, w, h].
+  const selBox = () => P.evaluate(() => { const r = document.querySelector("#planwrap .ed-sel"); return r && ["x", "y", "width", "height"].map(a => +r.getAttribute(a)); });
+  const scale = p => p.evaluate(() => document.querySelector("#planwrap svg").getScreenCTM().a); // screen px per plan unit
+  const drag = async (p, sel, dx, dy) => {
+    const b = await p.locator(sel).first().boundingBox();
+    const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await p.mouse.move(x, y); await p.mouse.down();
+    for (let k = 1; k <= 6; k++) await p.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6);
+    await p.mouse.up();
+  };
+  // Shelves drawn on someone's map (not editing): x of each, by name.
+  const shelfXs = p => p.evaluate(() => [...document.querySelectorAll("#planwrap .p-shelf")].map(r => +r.getAttribute("x")));
+  const walkNames = p => p.evaluate(() => [...document.querySelectorAll("#planwrap .p-letter")].map(t => t.textContent));
+  const edAct = a => P.click(`#edbar [data-ed-act="${a}"]`);
+  const saved = () => get("meta/layout");
+
+  ok("an admin sees Edit floor plan", await P.isVisible("#editPlan") && await P.isEnabled("#editPlan"));
+  ok("someone who isn't an admin doesn't see Edit floor plan", await ana.page.isHidden("#editPlan"));
+  await P.click("#editPlan");
+  ok("Edit floor plan opens the editor, and racks stop opening aisles", await P.isVisible("#edbar") && (await P.locator("#planwrap .face").count()) === 0 && (await P.locator("#planwrap [data-ed]").count()) === normalize(DEFAULT_LAYOUT).items.length);
+
+  // Select, then drag to move.
+  await P.click('#planwrap [data-ed="S1"]');
+  ok("tapping a shelf selects it", /Shelf 1/.test(await P.textContent("#edSel")) && JSON.stringify(await selBox()) === "[153,437,68,14]", JSON.stringify(await selBox()));
+  const k = await scale(P);
+  await drag(P, '#planwrap [data-ed="S1"]', 80, -40);
+  const m = await selBox();
+  ok("dragging moves it, by as much as the pointer moved", Math.abs(m[0] - (153 + 80 / k)) <= 1.5 && Math.abs(m[1] - (437 - 40 / k)) <= 1.5 && m[2] === 68 && m[3] === 14, JSON.stringify(m));
+  // A corner handle resizes it; the opposite corner stays.
+  await drag(P, '#planwrap [data-corner="se"] .ed-hh', 40, 20);
+  const r = await selBox();
+  ok("dragging a corner handle resizes it", r[0] === m[0] && r[1] === m[1] && Math.abs(r[2] - (68 + 40 / k)) <= 1.5 && Math.abs(r[3] - (14 + 20 / k)) <= 1.5, JSON.stringify(r));
+  // Arrow keys nudge it: 1, or 10 with Shift.
+  await P.keyboard.press("ArrowRight"); await P.keyboard.press("Shift+ArrowDown");
+  const n = await selBox();
+  ok("arrow keys nudge it (Shift moves 10)", n[0] === r[0] + 1 && n[1] === r[1] + 10, JSON.stringify([r, n]));
+  // Undo steps back, one change at a time.
+  await edAct("undo");
+  ok("Undo takes back the last change", JSON.stringify(await selBox()) === JSON.stringify([r[0] + 1, r[1], r[2], r[3]]));
+  await P.keyboard.press("Control+z");
+  ok("…and Ctrl+Z the one before", JSON.stringify(await selBox()) === JSON.stringify(r));
+  await P.keyboard.press("Escape");
+  ok("Escape lets go of the selection", (await selBox()) === null && /Select anything/.test(await P.textContent("#edSel")));
+  await P.click('#planwrap [data-ed="S1"]');
+  // Changes show only on this screen until Save.
+  ok("nothing is saved and the other phone's map doesn't change before Save", (await saved()) === null && (await shelfXs(ana.page)).includes(153));
+  // Walking into an aisle is held off while editing.
+  await P.click('#fill [data-face="R2w"]');
+  ok("walking into an aisle while editing asks to save or cancel first", await P.isHidden("#av") && /Save or cancel/.test(await P.textContent("#toast")));
+  await edAct("cancel");
+  ok("Cancel throws the changes away", await P.isHidden("#edbar") && (await P.locator("#planwrap .ed").count()) === 0 && (await shelfXs(P)).includes(153) && (await saved()) === null);
+
+  // Save: every phone redraws within seconds, without reloading, with walkways worked out again.
+  await ana.page.evaluate(() => { window.__sameLoad = true; });
+  ok("GK's walkways before: G and H share one", (await walkNames(ana.page)).includes("G · H"));
+  await P.click("#editPlan");
+  await drag(P, '#planwrap [data-ed="R4"]', -200 * k, 0); // Rack 4 moves 200 to the left: too far from Rack 5 to share a walkway
+  await edAct("save");
+  const s1 = await until(async () => { const d = await saved(); return d && d.rev === 1 && d; });
+  const R4 = s1 && s1.items.find(i => i.id === "R4");
+  ok("Save sends the floor plan (revision 1, saved by Sam)", !!R4 && Math.abs(R4.x - 603) <= 2 && s1.updatedBy === "Sam R." && await P.isHidden("#edbar"), JSON.stringify(R4));
+  ok("the other phone redraws the new floor plan without reloading", !!(await until(async () => { const w = await walkNames(ana.page); return w.includes("G") && w.includes("H") && !w.includes("G · H"); }, 10000)) && await ana.page.evaluate(() => window.__sameLoad === true), JSON.stringify(await walkNames(ana.page)));
+
+  // Someone else saves while Sam is editing: he's told, and chooses whose version to keep.
+  // Lee, another admin, saves from his own phone (written straight to the database here).
+  const lee = (d, change) => put("meta/layout", { v: 1, items: d.items.map(i => (i.id in change ? { ...i, ...change[i.id] } : i)), rev: d.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now(), prev: { items: d.items, rev: d.rev, updatedBy: d.updatedBy } }); // as the app saves
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="S2"]'); await P.keyboard.press("Shift+ArrowLeft");
+  await lee(s1, { S3: { x: 300 } });
+  ok("Sam is told that Lee saved while he was editing", !!(await until(async () => /Lee K\. saved the floor plan/.test(await P.textContent("#edbar")))));
+  await edAct("save");
+  ok("Save asks whose version to keep", !!(await until(async () => (await P.isVisible('#edbar [data-ed-act="mine"]')) && /Keep Lee K\.'s/.test(await P.textContent("#edbar")))) && (await saved()).rev === 2);
+  await edAct("mine");
+  const s3 = await until(async () => { const d = await saved(); return d && d.rev === 3 && d; });
+  ok("Keep mine saves Sam's version on top, and Lee's becomes the version before", !!s3 && s3.items.find(i => i.id === "S2").x === 205 && s3.items.find(i => i.id === "S3").x === 340 && s3.prev && s3.prev.updatedBy === "Lee K." && s3.prev.items.find(i => i.id === "S3").x === 300);
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="S2"]'); await P.keyboard.press("Shift+ArrowDown");
+  await lee(s3, { S2: { x: 500 } });
+  await until(async () => /Lee K\. saved/.test(await P.textContent("#edbar")));
+  await edAct("save"); await P.waitForSelector('#edbar [data-ed-act="theirs"]');
+  await edAct("theirs");
+  ok("Keep Lee's throws Sam's change away and shows Lee's", await P.isHidden("#edbar") && (await shelfXs(P)).includes(500) && (await saved()).rev === 4);
+
+  // The version before the last save can be brought back.
+  await P.click("#editPlan");
+  await edAct("prev");
+  ok("the version before the last save loads into the editor", /before the last save/.test(await P.textContent("#edbar")));
+  await edAct("save");
+  const s5 = await until(async () => { const d = await saved(); return d && d.rev === 5 && d; });
+  ok("…and Save brings it back for everyone", !!s5 && s5.items.find(i => i.id === "S2").x === 205 && !!(await until(async () => (await shelfXs(ana.page)).includes(205) && !(await shelfXs(ana.page)).includes(500))));
+
+  // A rack made wider than it is long isn't saved (racks can't be turned: their sides would swap).
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="R2"]');
+  await drag(P, '#planwrap [data-corner="se"] .ed-hh', 320 * k, -230 * k);
+  await edAct("save");
+  ok("a rack wider than it is long can't be saved", /Rack 2 is wider than it is long/.test(await P.textContent("#edbar")) && (await saved()).rev === 5);
+  await P.screenshot({ path: SHOTS + "edit-floor-plan-desktop.png" });
+  await edAct("cancel");
+
+  // Offline: saving waits for a connection, and the changes stay on screen.
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="S5"]'); await P.keyboard.press("Shift+ArrowUp");
+  P.__offline = true; await sam.ctx.setOffline(true);
+  await edAct("save");
+  ok("offline, Save says to connect first and keeps the changes", !!(await until(async () => /offline/i.test(await P.textContent("#edbar")))) && (await P.isVisible("#edbar")) && JSON.stringify(await selBox()) === "[311,422,68,14]" && (await saved()).rev === 5);
+  await sam.ctx.setOffline(false); P.__offline = false;
+  // Online but the database can't be reached (Wi-Fi with no internet): after a while Save says so, and Cancel works again.
+  await P.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true })); // the phone thinks it's online
+  P.__offline = true; await sam.ctx.setOffline(true);
+  await edAct("save");
+  // Firestore gives up with an error, or (on a very slow link) the editor says it's still trying after 15 s: never stuck.
+  ok("a save that can't get through says so, and Cancel works", !!(await until(async () => /couldn't be saved|Still trying to save/.test(await P.textContent("#edbar")) && await P.isEnabled('#edbar [data-ed-act="cancel"]'), 25000)), await P.textContent("#edbar"));
+  await edAct("cancel");
+  await P.evaluate(() => delete navigator.onLine);
+  await sam.ctx.setOffline(false); await P.waitForTimeout(1500); P.__offline = false;
+  ok("…and nothing was saved", (await saved()).rev === 5);
+  if (await P.isVisible("#edbar")) await edAct("cancel");
+
+  // On a phone: the corner handles are big enough for a thumb, and the editor fits the screen.
+  {
+    const v = await person("sam@example.com", "Sam Rivera", { ...devices["iPhone 13"] });
+    const p = v.page;
+    await p.waitForSelector("#editPlan:not([hidden]):not([disabled])");
+    await p.click("#editPlan");
+    await p.click('#planwrap [data-ed="R3"]');
+    const hs = await p.evaluate(() => [...document.querySelectorAll("#planwrap .ed-hh")].map(h => { const b = h.getBoundingClientRect(); return [b.width, b.height]; }));
+    ok("phone: corner handles are at least 44 px", hs.length === 4 && hs.every(([w, h]) => w >= 43.5 && h >= 43.5), JSON.stringify(hs));
+    const wide = await p.evaluate(() => { const W = document.documentElement.clientWidth; return document.documentElement.scrollWidth > W + 1 || [...document.querySelectorAll("#edbar button")].some(b => b.getBoundingClientRect().right > W + 1); });
+    ok("phone: the editor fits the screen", !wide);
+    await p.screenshot({ path: SHOTS + "edit-floor-plan-phone.png" });
+    await p.click('#edbar [data-ed-act="cancel"]');
+    ok("phone: no errors in the console (editor)", v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
+    await v.ctx.close();
+  }
+
+  // Back to GK's floor plan for the checks that follow.
+  await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 6, updatedBy: "Test", updatedAt: Date.now() });
+  await until(async () => (await walkNames(ana.page)).includes("G · H") && (await walkNames(P)).includes("G · H"));
+}
+
 // Pick list is shared.
 await sam.page.click("#pickOv");
 await sam.page.fill("#pickIn", `${seeded[10][1].job.replace("Job ", "")}, ${seeded[20][1].job.replace("Job ", "")}, ridgeview elementary`); await sam.page.press("#pickIn", "Enter");
