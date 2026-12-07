@@ -1,5 +1,6 @@
 # Runs every test on every push and pull request. A red mark on GitHub names the job that failed.
-# No secrets needed: the tests use the Firebase emulators (project "demo-warehouse"), never the live project.
+# The tests need no secrets: they use the Firebase emulators (project "demo-warehouse"), never the live project.
+# A push to main that passes every test is then published to the live site (job "publish", needs two secrets; see README).
 name: Tests
 
 on:
@@ -101,3 +102,50 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:fps
+
+  publish:
+    name: Publish to the live site (main only, after every test passes)
+    needs: [quick, rules, browser, speed]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One publish at a time; a newer push to main waits instead of cancelling one halfway.
+    concurrency:
+      group: publish-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the two secrets are set
+        env:
+          WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$WEB_CONFIG" ] || [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "::error::Not published: add the secrets FIREBASE_WEB_CONFIG and FIREBASE_SERVICE_ACCOUNT on GitHub (README, 'Publishing by itself')."
+            exit 1
+          fi
+      - name: Write src/firebase.js from the secret
+        env:
+          WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+        run: printf '%s\n' "$WEB_CONFIG" > src/firebase.js
+      - run: npm run build
+      - name: Make sure the build has the Firebase settings (never publish a "Settings missing" site)
+        run: |
+          if ! grep -rqE 'apiKey: ?"AIza[0-9A-Za-z_-]{20,}"' dist/assets; then
+            echo "::error::The build has no Firebase apiKey. FIREBASE_WEB_CONFIG must be the whole src/firebase.js file."
+            exit 1
+          fi
+      - name: Publish the site and the database rules
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          PROJECT=$(node -e "import('./src/firebase.js').then(m => console.log(m.firebaseConfig.projectId))")
+          npx firebase deploy --only hosting,firestore:rules --project "$PROJECT" --non-interactive --message "GitHub ${GITHUB_SHA::7}"
+          rm -f "$RUNNER_TEMP/sa.json"
