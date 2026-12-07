@@ -609,7 +609,10 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   const v = await person("carl@example.com", "Carl Test");
   await disallow("carl@example.com");
   await put("items/nudge", { code: codeFor(901), job: "Nudge", po: "", type: "box", l: 10, w: 10, h: 10, rack: null, flag: false, by: "Sam R.", t: Date.now(), status: "new" }); // a change, so the map hears from the database
-  ok("someone taken off the allowed list is sent to the not-authorized page", !!(await v.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)), v.page.url());
+  const sent = !!(await v.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false));
+  // Failed once on GitHub (2026-12-07, not reproduced here in 22 tries): say what the page was doing if it happens again.
+  const why = sent ? "" : await v.page.evaluate(() => JSON.stringify({ url: location.pathname, sync: window.__netDbg || "none", gate: document.getElementById("gateTitle")?.textContent || "", gateShown: !document.getElementById("gate")?.hidden, nudgeReachedPage: !!(window.__app && window.__app.peek("nudge")) })).catch(e => "page gone: " + e.message);
+  ok("someone taken off the allowed list is sent to the not-authorized page", sent, why + " errors: " + v.errors.slice(0, 3).join(" | "));
   await v.ctx.close();
 }
 
