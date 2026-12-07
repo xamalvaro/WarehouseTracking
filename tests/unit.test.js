@@ -293,3 +293,14 @@ test("edit floor plan: a blank name or more docks than a dock label can hold can
   assert.deepEqual(planProblems(L.items), []);
   assert.match(planProblems([...L.items, makeItem("dock", L)]).join(" "), /at most 9 docks/i);
 });
+test("edit floor plan: turning twice gives back exactly where it was, odd sizes too", () => {
+  const s = { id: "S3", kind: "shelf", x: 340, y: 334, w: 45, h: 12 };
+  const t = turn(s), back = turn(t);
+  assert.deepEqual([back.x, back.y, back.w, back.h], [340, 334, 45, 12]);
+  assert.deepEqual([t.w, t.h], [12, 45]);
+});
+test("edit floor plan: a dock can't be taken away", () => {
+  const items = normalize(null).items; // 4 docks
+  assert.deepEqual(planProblems(items, undefined, 4), []);
+  assert.match(planProblems(items, undefined, 5).join(" "), /Docks can't be taken away: the floor plan has 5 docks now/);
+});

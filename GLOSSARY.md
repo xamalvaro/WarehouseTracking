@@ -16,7 +16,12 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 
 ## The building
 - **Floor plan**: the map of the building: racks, shelves, areas, docks. Database: `meta/layout`. *Code also:* layout.
-- **Edit floor plan**: admins changing the floor plan on screen: select, drag to move, drag a corner handle to resize, arrow keys to nudge. Only they see the changes until **Save**; **Undo** steps back; **Cancel** throws the changes away. *Code:* `src/editor.js`.
+- **Edit floor plan**: admins changing the floor plan on screen: select, drag to move, drag a corner handle to resize, arrow keys to nudge; **Add** a shelf, stage zone, tenant area, zone, floor text or dock; rename, **Turn a quarter turn** and **Delete** in the side panel. Only they see the changes until **Save**; **Undo** steps back; **Cancel** throws the changes away. *Code:* `src/editor.js`.
+- **Side panel**: the panel beside the floor plan while editing (under it on a phone) for what's selected: its name, an area's colour and tenant area or zone, Turn, Delete, or a rack's length and levels.
+- **Shelf**: a shelf drawn on the floor plan ("Shelf 4"). Nothing is stored on it yet. *Code:* kind `shelf`.
+- **Stage zone**: a stage zone drawn on the floor plan ("Stage zone 1"). Nothing is stored on it yet. *Code:* kind `stage`.
+- **Area**: a named space on the floor plan, either a **Tenant area** (leased space: filled with its colour and marked "Leased", like JK) or a **Zone** (outlined, like Office space or Truck pickup). *Code:* kind `area`, `fill: true` for a tenant area.
+- **Floor text**: words written on the floor plan, like "Loading zones". *Code:* kind `label` (never call it a label on screen: a label is a printed sticker).
 - **Version before the last save**: the floor plan as it was before the most recent Save, kept so an admin can go back one step. Database: `prev` in `meta/layout`.
 - **Rack**: a long shelving unit with levels, known by its id (GK has R1 to R5; see Rack setup).
 - **Level**: Top, Middle or Bottom. Each has a height limit ("fits items up to").
@@ -26,7 +31,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Section**: the stretch between two rack posts. Numbered from the back wall (section 1) toward the docks.
 - **Rack setup**: the racks as data: each rack's length, levels and aisle letter on each side. The only place aisle letters are kept. *Code:* `src/racks.js` (`DEFAULT_RACK_SETUP`, `buildRacks`). Aisle letters and rack ids are printed on labels and stored on items, so they never change once in use.
 - **Spot**: where an item sits: rack, side, level and inches along the rack. *Code:* `rack`, `side`, `level`, `at`.
-- **Dock**: a loading door at the front.
+- **Dock**: a loading door. Numbered in floor-plan order (Dock 1 is `D-1` on its dock label). Docks are added, never deleted or renumbered; at most 9 (the dock label holds one digit).
 
 ## Labels and scanning
 - **Label**: a printed sticker with a QR code.

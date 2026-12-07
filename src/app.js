@@ -1389,9 +1389,12 @@ function saveRack(form) {
     renderSide();
   } else {
     // In the floor-plan editor: the form stays, filled in from what was just saved; the plan shows the new length.
+    // The overview (the plan's rack, the fill gauges, the tiles) shows the new size.
+    const host = form.parentElement;
     st.rackDraft = rackDraftOf(r.id);
-    form.parentElement.innerHTML = rackFormHtml(st.rackDraft, false);
-    drawPlan();
+    host.innerHTML = rackFormHtml(st.rackDraft, false);
+    host.querySelector('[name="len"]').focus({ preventScroll: true });
+    renderOverview();
   }
   const bad = ITEMS.filter(i => i.rack === r.id && problems(i).length).length;
   toast(
@@ -2975,7 +2978,8 @@ function labelList() {
     return out;
   }
   if (LB.what === "dock")
-    return ITEMS_L.filter(o => o.kind === "dock").map((d, k) => ({
+    // Docks from the saved floor plan: one added in the editor gets a label once it is saved.
+    return LAYOUT.filter(o => o.kind === "dock").map((d, k) => ({
       code: `D-${k + 1}`,
       k: "Dock",
       big: `Dock ${k + 1}`,
@@ -4018,7 +4022,7 @@ function renderPick() {
       `</ul>`;
     const ready = its.filter(i => !i.shippedAt && PL.picked.includes(i.id)).length;
     if (ready)
-      h += `<div class="shipbar"><label>Ship from<select id="pickDock">${ITEMS_L.filter(o => o.kind === "dock")
+      h += `<div class="shipbar"><label>Ship from<select id="pickDock">${LAYOUT.filter(o => o.kind === "dock")
         .map((_, k) => `<option value="${k + 1}">Dock ${k + 1}</option>`)
         .join(
           "",

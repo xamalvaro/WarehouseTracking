@@ -19,6 +19,7 @@ import {
   KINDS,
   CHANGEABLE,
   MAX_DOCKS,
+  DEFAULT_LAYOUT,
 } from "./layout.js";
 
 // What the Add menu offers. An area is a tenant area (filled, coloured) or a zone (outlined).
@@ -27,7 +28,7 @@ const ADD = [
   { key: "stage", kind: "stage", name: "Stage zone" },
   { key: "tenant", kind: "area", name: "Tenant area" },
   { key: "zone", kind: "area", name: "Zone", opts: { fill: false } },
-  { key: "label", kind: "label", name: "Label" },
+  { key: "label", kind: "label", name: "Floor text" },
   { key: "dock", kind: "dock", name: "Dock" },
 ];
 
@@ -50,6 +51,8 @@ const E = {
   note: "",
   adding: false, // the Add menu is open
   typing: null, // the panel field being typed in ("S1 name"): one Undo step for each field typed into
+  shown: null, // what the side panel shows (an id), so a rack's half-filled form isn't wiped by Undo
+  lost: false, // the admin flag was taken away while editing
 };
 let H = null;
 
@@ -63,6 +66,8 @@ const label = it =>
 const kindName = it =>
   it.kind === "area" ? (it.fill ? "Tenant area" : "Zone") : it.kind === "dock" ? "Dock" : KINDS[it.kind];
 const docks = () => E.draft.filter(i => i.kind === "dock").length;
+// How many docks a saved plan has (never saved: the built-in plan's).
+const savedDocks = p => ((p && p.items) || DEFAULT_LAYOUT.items).filter(i => i && i.kind === "dock").length;
 
 export const editing = () => E.on;
 // While dragging, the shown part of the plan stays put, so the item stays under the finger.
@@ -119,6 +124,8 @@ export function start(saved) {
     note: "",
     adding: false,
     typing: null,
+    shown: null,
+    lost: false,
   });
   E.baseJson = JSON.stringify(E.draft);
   H.card.classList.add("editing");
@@ -142,8 +149,9 @@ export function serverChanged(saved) {
 // The admin flag was taken away mid-edit: the database would refuse the save, so say so now.
 export function adminLost() {
   if (!E.on) return;
-  E.bad = ["You're no longer an admin, so the floor plan can't be saved. Press Cancel to leave the editor."];
+  E.lost = true;
   bar();
+  panel(true);
 }
 
 function end(items) {
@@ -157,6 +165,7 @@ function end(items) {
   H.panel.hidden = true;
   H.panel.innerHTML = "";
   H.panel.inert = false;
+  E.shown = null;
   H.end(items);
   H.startBtn.focus({ preventScroll: true });
 }
@@ -236,6 +245,8 @@ function bar() {
       ? `<b>${esc(label(it))}</b> · ${it.w} × ${it.h}. Drag to move it, drag a corner to resize it, or use the arrow keys (Shift moves 10).`
       : "Select anything on the floor plan: tap or click it."
   }</p>`;
+  if (E.lost)
+    h += `<p class="msg bad" role="alert">You're no longer an admin, so the floor plan can't be saved. Press Cancel to leave the editor.</p>`;
   if (E.saving && E.slow)
     h += `<p class="msg bad" role="alert">Still trying to save. The connection may be down: wait, or press Cancel. If the save goes through later, every phone will show it.</p>`;
   else if (E.bad.length) h += `<p class="msg bad" role="alert">${E.bad.map(esc).join(" ")}</p>`;
@@ -257,9 +268,11 @@ function bar() {
 
 // The side panel: what's selected, and what can be changed about it. Drawn again only when the selection changes
 // (or Undo, Add, Delete), so typing in it, or a half-filled rack form, isn't wiped by a drag.
-function panel() {
+function panel(force) {
   if (!E.on) return;
   const it = E.sel && find(E.sel);
+  if (!force && it && it.kind === "rack" && E.shown === it.id) return;
+  E.shown = it ? it.id : null;
   E.typing = null;
   let h;
   if (!it)
@@ -275,14 +288,16 @@ function panel() {
         if (it.fill) h += `<label>Colour<input id="edColor" type="color" value="${esc(it.color)}"></label>`;
       }
       h += `</div><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
-    } else if (it.kind === "rack")
+    } else if (it.kind === "rack" && E.lost)
+      h += `<p class="legend">Only admins can change a rack's length and levels.</p>`;
+    else if (it.kind === "rack")
       h += `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p><div class="edrack"></div>`;
     else if (it.kind === "dock")
       h += `<p class="legend">Docks can be moved and resized, not renamed or deleted: dock labels (D-1) and shipped items carry the number.</p>`;
     else h += `<p class="legend">Drag an edge of the walls to move them, or a corner to resize them.</p>`;
   }
   H.panel.innerHTML = h;
-  if (it && it.kind === "rack") H.rackForm(H.panel.querySelector(".edrack"), it.id);
+  if (it && it.kind === "rack" && !E.lost) H.rackForm(H.panel.querySelector(".edrack"), it.id);
 }
 // Typing a name or picking a colour: the plan shows it as you go; Undo takes back the whole field at once.
 function panelInput(e) {
@@ -303,11 +318,12 @@ function panelInput(e) {
 function panelChange(e) {
   const it = E.sel && find(E.sel);
   if (!E.on || E.saving || !it) return;
+  // Spaces at either end go. Only the plan is redrawn: this runs as focus leaves the field, often for a press on
+  // Save or Undo, and redrawing the bar under that press would swallow it.
   if (e.target.id === "edName" && e.target.value.trim() !== e.target.value) {
     replace(it.id, { ...it, name: e.target.value.trim() });
     e.target.value = it.name.trim();
     render();
-    bar();
   }
   if (e.target.name === "edFill") {
     const fill = e.target.value === "1";
@@ -338,6 +354,7 @@ function add(key) {
 
 /* ---- changing the draft ---- */
 function snapshot() {
+  E.typing = null;
   E.undo.push(JSON.stringify(E.draft));
   if (E.undo.length > 200) E.undo.shift();
 }
@@ -393,6 +410,8 @@ function down(e) {
     return;
   }
   e.preventDefault();
+  // Typing in the side panel ends: arrow keys go to the plan again.
+  if (H.panel.contains(document.activeElement)) document.activeElement.blur();
   const id = h ? E.sel : t.dataset.ed;
   E.vb = H.box();
   E.drag = {
@@ -435,6 +454,7 @@ function up(e) {
   cancelAnimationFrame(frame);
   frame = 0;
   if (d.on && JSON.stringify(E.draft) !== d.before) {
+    E.typing = null;
     E.undo.push(d.before);
     E.bad = [];
     E.note = "";
@@ -446,8 +466,10 @@ function up(e) {
 /* ---- keyboard: arrow keys nudge, Ctrl+Z undoes, Escape lets go ---- */
 function key(e) {
   if (!E.on || E.saving) return;
-  const a = document.activeElement;
-  if (a && a !== document.body && !H.wrap.contains(a) && !H.bar.contains(a)) return;
+  const a = document.activeElement,
+    field = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  // On the plan, the bar, or a side-panel button (not while typing in a field: those keys are the field's own).
+  if (a && a !== document.body && !H.wrap.contains(a) && !H.bar.contains(a) && !(H.panel.contains(a) && !field)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     undo();
@@ -500,8 +522,9 @@ function barClick(e) {
     end(c.items ? normalize({ items: c.items }).items : null);
     H.toast(`Kept ${c.by ? c.by + "'s" : "the other"} version of the floor plan.`);
   } else if (a === "prev") {
-    const prev = normalize({ items: (E.newer || E.base).prev }).items,
-      bad = planProblems(prev);
+    const now = E.newer || E.base,
+      prev = normalize({ items: now.prev }).items,
+      bad = planProblems(prev, undefined, savedDocks(now));
     if (bad.length) {
       E.bad = ["The version before the last save can't be used:", ...bad];
       return bar();
@@ -517,7 +540,8 @@ function barClick(e) {
 }
 
 async function save(rev) {
-  E.bad = planProblems(E.draft);
+  // Checked against the newest plan this screen knows of (on Keep mine: theirs), so no dock is taken away.
+  E.bad = planProblems(E.draft, undefined, savedDocks(E.conflict || E.newer || E.base));
   if (E.bad.length) return bar();
   // Nothing changed: there's nothing to send (and nobody else's save to choose against).
   if (!dirty() && !E.conflict) {
