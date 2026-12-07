@@ -17,6 +17,22 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 
 After a deploy, phones that already have the map show **"A new version is ready. Tap to update."** at the bottom. Tapping it reloads into the new version. Nobody is pulled out mid-scan.
 
+## Publishing by itself
+Every push to `main` runs all the tests on GitHub; when **all four pass**, the last job (**Publish to the live site**) builds the site and publishes it together with the database rules. Pushes to other branches never publish. If any test fails, nothing is published. Publishing by hand (above) still works.
+
+It needs two secrets, set once on GitHub: the repository > **Settings > Secrets and variables > Actions > New repository secret**.
+
+1. **`FIREBASE_WEB_CONFIG`**: the whole text of your `src/firebase.js` (the `export const firebaseConfig = { ... };` file). The project name to publish to is read from its `projectId`.
+2. **`FIREBASE_SERVICE_ACCOUNT`**: a key that lets GitHub publish, as the whole JSON file:
+   - Google Cloud console (console.cloud.google.com), pick the project > **IAM & Admin > Service accounts > Create service account**, name it `github-publish`.
+   - Give it these roles: **Firebase Hosting Admin**, **Firebase Rules Admin**, **API Keys Viewer**, **Service Usage Consumer**.
+   - Open it > **Keys > Add key > Create new key > JSON**. Paste the downloaded file's whole text into the secret, then delete the file from your computer.
+   - (Quicker but much more powerful: Firebase console > Project settings > Service accounts > Generate new private key. That key can change everything in the project, so prefer the one above.)
+
+Until both secrets are set, the publish job shows a red ✗ saying which ones are missing; the tests themselves are unaffected. The job also refuses to publish a build without a real Firebase apiKey (that once put a "Settings missing" site live).
+
+After a publish, phones show "A new version is ready" as with a hand publish. To undo a bad publish: Firebase console > Hosting > release history > **Roll back** on the previous version (the rules are rolled back by pushing the old `firestore.rules`, or in Firestore > Rules > history).
+
 ## Bringing over the boxes from the old map
 The old map kept boxes in the `boxes` collection. The new map keeps items in `items` and never changes `boxes`.
 
@@ -35,7 +51,7 @@ The old `boxes` collection stays as it was, read-only, so nothing is lost. Delet
 - If two people change the same item while one is offline, each field keeps whichever change reached the database last. Changes to different fields of the same item are both kept.
 
 ## Testing
-**GitHub runs every test on every push** (`.github/workflows/tests.yml`): quick checks (format, unit, build), database rules, browser and frame rate. A red ✗ next to a commit on GitHub names the part that failed; for the browser tests the screenshots are attached to that run for 7 days. Merge into `main` and publish only when it's a green ✓.
+**GitHub runs every test on every push** (`.github/workflows/tests.yml`): quick checks (format, unit, build), database rules, browser and frame rate. A red ✗ next to a commit on GitHub names the part that failed; for the browser tests the screenshots are attached to that run for 7 days. Merging into `main` publishes the site by itself once every test is green (see Publishing by itself).
 
 To run them on your own computer:
 Needs Java 21 or newer for the Firebase emulators (a pretend Firebase on your computer; project `demo-warehouse`, never your live data).

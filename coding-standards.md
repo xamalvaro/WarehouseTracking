@@ -4,7 +4,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 ## Words and privacy
 1. Use `GLOSSARY.md` words everywhere: screen text, function names, database fields, tests, docs. New idea → new glossary line first.
-2. No customer names, addresses or photos anywhere: not on the map, not in test data, not in screenshots. Test people use `@example.com`.
+2. Customer and jobsite names are stored and shown on the map: they are how items are found (changed 2026-12-07, ADR 0002). Still never stored: addresses, photos, or anyone's phone number or personal details. Test data and screenshots use made-up companies and jobsites ("Test Builders", "Ridgeview Elementary"), never real customers. Test people use `@example.com`.
 3. `src/firebase.js` (the project settings) is never committed. `src/firebase.example.js` is the template.
 
 ## Data

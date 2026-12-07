@@ -6,8 +6,12 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Item**: one thing stored in the warehouse, with an item label. Database: `items/{id}`. Never call it a "box" (that's a type, or an old box).
 - **Type**: what kind of item: Pallet, Crate, Box, Un-palletized, Stock items. *Code:* `pallet`, `crate`, `box`, `unpal`, `stock`.
 - **Size**: Small, Medium, Large or Oversize, worked out from the item's length, width and height. All sizes are whole inches.
-- **Job**: the job number an item belongs to. Digits only, required.
-- **PO**: purchase order number. Optional.
+- **Customer**: the company we are working with. Required on new items (not on an unknown item). Database: `customer`. Items from before 2026-12-07 have none and show "Not set".
+- **Job**: the jobsite we were given by the customer, like "Ridgeview Elementary" (older items have a number like "Job 4521"). Required, except on an unknown item. On screen an item is named "Customer · Job".
+- **PO**: purchase order number. Optional; saved empty and shown as "None" (older items may have the word "None" saved).
+- **Unknown item**: an item saved before anyone knows what it is ("Unknown item: fill in later"). Database: `unknown: true`. Needs attention until its customer and job are filled in with **Edit details**.
+- **Edit details**: changing an item's customer, job, PO, item number, type, size or notes from its details. Written in its history as "Details changed".
+- **Item number**: the item number on the PO. Optional. Database: `itemNo`. On screen "Item #".
 - **Old box**: a record from the previous map, in `boxes`. Read-only. Turned into items once by **Bring over**.
 
 ## The building
@@ -45,3 +49,4 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Admin**: someone on the allowed list who can also change rack sizes and the floor plan. Database: `admin: true` in their `allowed/{email}` entry, set in the Firebase console.
 - **Overview** / **Aisle view**: the two main screens: the whole floor plan, and one rack side. *Code:* `ov`, `av`.
 - **Offline**: no connection. Changes wait on the phone and are sent when it's back ("Offline · 2 waiting").
+- **Back online**: shown for 3 seconds when the connection returns, then "Sending 2…" while waiting changes go out. **Connecting…**: online, but the map hasn't reached the warehouse data for over 4 seconds.

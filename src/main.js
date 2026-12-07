@@ -107,15 +107,40 @@ function boot(app) {
   });
 }
 
-// ---- connection pill: offline, changes waiting, or a save that failed ----
+// ---- connection pill: offline, back online, changes waiting, still connecting, or a save that failed ----
+// Offline shows at once; coming back shows "Back online" for 3 s; "Connecting…" only if it lasts over 4 s.
+const NET = { last: null, wasOffline: false, backUntil: 0, sentAtBack: 0, slowSince: 0, timer: 0 };
+function announce(t) { const l = $("netLive"); if (l) { l.textContent = ""; setTimeout(() => { l.textContent = t; }, 50); } }
 function showNet(s) {
-  const b = $("net");
-  b.hidden = !(s.offline || s.waiting || s.error);
-  b.className = "netpill" + (s.error ? " err" : s.offline ? " off" : "");
-  b.textContent = s.error ? "Not saved" : s.offline ? (s.waiting ? `Offline · ${s.waiting} waiting` : "Offline") : `Sending ${s.waiting}…`;
-  b.title = s.error || (s.offline ? "No connection. Changes are kept on this phone and sent when it's back online." : "Sending changes.");
-  b.setAttribute("aria-label", b.title);
-  b.onclick = () => alert(b.title);
+  if (s) NET.last = s; else s = NET.last;
+  if (!s) return;
+  const now = Date.now(), b = $("net");
+  clearTimeout(NET.timer);
+  if (!s.online) { NET.wasOffline = true; NET.backUntil = 0; NET.sentAtBack = Math.max(NET.sentAtBack, s.waiting); }
+  else if (NET.wasOffline) { NET.wasOffline = false; NET.backUntil = now + 3000; announce("You're back online."); }
+  // Sent while "Back online" still shows: say both together, so the first message isn't cut off.
+  if (s.online && NET.sentAtBack && !s.waiting) {
+    const sent = NET.sentAtBack === 1 ? "1 change sent." : `${NET.sentAtBack} changes sent.`;
+    announce(now < NET.backUntil ? "You're back online. " + sent : sent);
+    NET.sentAtBack = 0;
+  }
+  NET.slowSince = s.online && !s.live ? NET.slowSince || now : 0;
+  const back = now < NET.backUntil, slow = NET.slowSince && now - NET.slowSince > 4000;
+  let cls = "", text = "", title = "";
+  if (s.error) { cls = "err"; text = "Not saved"; title = s.error; }
+  else if (!s.online) { cls = "off"; text = s.waiting ? `Offline · ${s.waiting} waiting` : "Offline"; title = "No connection. Changes are kept on this phone and sent when it's back online."; }
+  else if (back) { cls = "on"; text = "Back online"; title = "The connection is back." + (s.waiting ? " Sending your changes." : ""); }
+  else if (s.waiting) { text = `Sending ${s.waiting}…`; title = "Sending changes."; }
+  else if (slow) { cls = "off"; text = "Connecting…"; title = "Online, but the map can't reach the warehouse data yet. Changes are kept on this phone."; }
+  b.hidden = !text;
+  b.className = "netpill" + (cls ? " " + cls : "");
+  b.textContent = text;
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.onclick = () => alert(title);
+  // Come back when "Back online" ends or "Connecting…" is due.
+  const next = back ? NET.backUntil - now : NET.slowSince && !slow ? NET.slowSince + 4001 - now : 0;
+  if (next > 0) NET.timer = setTimeout(() => showNet(), next + 20);
   const n = $("syncNote");
   if (n) n.textContent = s.error ? s.error : s.offline ? "Offline. The map shows what this phone last saw; your changes are kept and sent when the connection is back." : "Live: changes from other phones show up within a second or two.";
 }

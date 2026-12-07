@@ -30,14 +30,14 @@
 <header class="top">
  <div class="brand"><b>Warehouse map</b><span>GK Logistics</span></div>
  <div class="srch" role="search">
-  <input id="q" type="search" autocomplete="off" placeholder="Find a job, PO or type" aria-label="Find a job, PO or item type" aria-controls="res">
+  <input id="q" type="search" autocomplete="off" placeholder="Find a customer, job, PO or type" aria-label="Find a customer, job, PO or item type" aria-controls="res">
   <div class="res" id="res" hidden>
    <div class="fchips" role="group" aria-label="Filters"><span id="fchips"></span></div>
    <p class="rcount" id="rcount" aria-live="polite"></p>
    <ul class="rlist" id="rlist"></ul>
   </div>
  </div>
- <button class="netpill" id="net" type="button" hidden></button>
+ <button class="netpill" id="net" type="button" hidden></button><p class="sr" id="netLive" aria-live="polite"></p>
  <button class="inhandpill" id="inhand" type="button"></button>
  <button class="btn go" id="scanTop" type="button">Scan</button>
  <button class="btn" id="textSize" type="button" aria-pressed="false" aria-label="Larger text" title="Larger text">Aa</button>

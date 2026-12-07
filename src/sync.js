@@ -4,7 +4,7 @@
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocs, getCountFromServer, arrayUnion, arrayRemove
+  getDoc, getDocs, getCountFromServer, arrayUnion, arrayRemove, waitForPendingWrites
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import {
@@ -18,6 +18,7 @@ let baseRacks = {}, knownRacks = null, knownPl = null, knownCounts = null;
 let seq = { item: ITEM_START, blank: BLANK_START };
 let onData = () => {}, onStatus = () => {};
 const status = { cache: [true, true, true], pending: [0, 0], error: "" };
+let confirming = null;
 
 // ---- set up (main.js) ----
 export function init(d, a, u) { db = d; auth = a; user = u; }
@@ -36,9 +37,21 @@ const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, { len
 // The map gets its own copy of every record, so changing an item on screen never changes what we last sent.
 const copy = v => v == null ? v : JSON.parse(JSON.stringify(v));
 
+// online: the device has a network. live: at least one listener is getting fresh data from the server.
+// waiting: our changes not yet confirmed by the server.
 function report() {
-  const offline = (typeof navigator !== "undefined" && navigator.onLine === false) || status.cache.every(Boolean);
-  onStatus({ offline, waiting: status.pending[0] + status.pending[1], error: status.error });
+  const online = !(typeof navigator !== "undefined" && navigator.onLine === false), live = !status.cache.every(Boolean),
+    waiting = status.pending[0] + status.pending[1];
+  onStatus({ online, live, offline: !online || !live, waiting, error: status.error });
+  if (typeof window !== "undefined") window.__netDbg = JSON.stringify(status);
+  // The waiting count comes from the lists' snapshots, which can lag behind the server's confirmation.
+  // Ask Firestore directly too: when every change made so far is confirmed, nothing is waiting.
+  if (online && waiting && db && !confirming) {
+    confirming = waitForPendingWrites(db).then(() => {
+      confirming = null;
+      if (status.pending[0] + status.pending[1]) { status.pending = [0, 0]; report(); }
+    }, () => { confirming = null; });
+  }
 }
 function failed(e) {
   status.error = e && e.code === "permission-denied" ? "A change was refused by the database. Reload the page." : "A change couldn't be saved: " + (e && e.message || "unknown error");

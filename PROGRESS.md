@@ -4,10 +4,55 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
-- Blocked / waiting on: **Alvaro to make himself an admin before this reaches the live site**: in the Firebase console, add `admin` = `true` (boolean) to his `allowed/{email}` document, or nobody can change rack sizes any more. Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
+- Next up: **priority fixes first** (Alvaro, 2026-12-07): tickets P4–P5 in `docs/specs/priority-fixes.md` (P1–P3 done) (edit item details, PO optional and "unknown item"; customer names allowed in the coding standards; clear online/offline status; show who is signed in; "not authorized" page). Then Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
+- Blocked / waiting on: **Alvaro to add the GitHub secrets `FIREBASE_WEB_CONFIG` and `FIREBASE_SERVICE_ACCOUNT`** (README, "Publishing by itself"), or the first push to `main` shows a red publish job and nothing goes live. Alvaro to choose the contact name for the "not authorized" page (P5 leaves it blank). Alvaro to read and correct `coding-standards.md` (rule 16 is new; rule 2 rewritten for customer names). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
 
 ## Log
+### 2026-12-07: P3 follow-up: screen-reader message race on GitHub
+- GitHub's browser job failed "…and a screen reader hears it": its faster machine confirmed the waiting change within a moment of coming back online, so "1 change sent." replaced "You're back online." before anyone (or the check) could hear it. Now, when changes are sent while "Back online" still shows, both are said together ("You're back online. 1 change sent.").
+- Evidence: browser 101/101 here; couldn't make this machine fail it (too slow to hit the race); the GitHub run on this commit is the proof.
+
+### 2026-12-07: Publishing by itself from `main`
+- Done: a **Publish to the live site** job in `.github/workflows/tests.yml`. Runs only on a push to `main`, only after all four test jobs pass; builds with `src/firebase.js` written from a secret and publishes the site and the database rules (`firebase deploy --only hosting,firestore:rules`). One publish at a time. Refuses to publish a build with no real apiKey. README: how to make the two secrets (a service account with only the four roles it needs), and how to roll back.
+- Evidence: workflow reads correctly (Prettier and a YAML read); the apiKey guard checked both ways on local builds (blocks without settings, allows with a test key; the first version of the guard passed without settings because the app's own error message contains "AIza", fixed); the project name is read from the settings file. **Not checked: a real publish** (no secrets here); the first push to `main` after the secrets are added is the real test. Watch that run.
+- Merge danger: **one-way-ish**: from now on, anything merged into `main` goes live within ~15 minutes when the tests pass, rules included. Coding standard 17 ("publish from `main` only") still holds; Alvaro may want to add "merging into `main` publishes".
+
+### 2026-12-07: P3 online and offline shown clearly
+- Done: the header pill now says **Offline** (amber) the moment the phone loses its connection, **Back online** (green) for 3 seconds when it returns, then "Sending 2…" while waiting changes go out, then hides. **Connecting…** shows only if the phone is online but hasn't reached the warehouse data for over 4 seconds (Wi-Fi with no internet). Screen readers hear "You're back online." and "1 change sent." (hidden live line `#netLive`; not a toast, so it doesn't cover the screen).
+- The flaky "back online: the pill goes away" check: could not make it fail again in 8 runs before the change, 3 of them with the CPU kept busy. Most likely cause: the waiting count came only from list updates, which can arrive after the server has confirmed the change, and "offline" was also worked out from those lists. Now "offline" comes from the phone's own connection state, and the app also asks Firestore directly when everything sent has been confirmed (`waitForPendingWrites`). The check now prints the pill's text and the sync state if it ever fails again.
+- Evidence: unit 18/18, rules 17/17, browser 101/101 five runs in a row, 60 fps, format check. The 4 new checks: 3 fail with the old pill code (Back online, both screen-reader lines); "Offline within a second" already passed before (the old code showed it in time too). Screenshot of Back online on a phone looked at.
+- Not proven: "Connecting…" has no browser check (the test can't make Firestore unreachable while the browser stays online).
+- Merge danger: two-way door; only what the pill says changes.
+- Notes: one busy-CPU run failed "no errors in the console" on a Firestore connection probe to google.com (`cleardot.gif`) that the test machine can't reach. If it shows up on GitHub, add it to the test's list of expected offline noise.
+
+### 2026-12-07: P2 customer names allowed in the rules we write by
+- Done: `coding-standards.md` rule 2 rewritten (customer and jobsite names allowed; addresses, photos and personal details still never; test data uses made-up names). ADR 0002 amended, not rewritten. README had nothing about it; the glossary already matched.
+- Evidence: documents only; no code changed.
+- Merge danger: none.
+
+### 2026-12-07: P1 edit item details; PO optional; unknown item
+- Done: **Edit details** button in the item panel (rack view): customer, job, PO, item #, type, size, notes. Save sends only the fields you changed since opening the form (another phone's change to another field stays); Cancel changes nothing; the form isn't wiped by live updates; history gets "Details changed" with what changed (not counted as a move in the weekly chart). A bigger size is refused if it would overlap the next item or run past the end. Old items can be saved without a customer; "Not set" goes once one is filled in.
+- PO optional in both new-item forms; saved empty, shown as "None".
+- **Unknown item**: a checkbox in both new-item forms ("Unknown item: fill in later"); only the size is needed. Saved with `unknown: true`, drawn with "Unknown" and the attention mark, listed under Needs attention, found by searching "unknown". Filling in customer and job clears it.
+- Rules: `unknown` must be true/false; job may be empty only on an unknown item.
+- Fixed along the way: clearing the Notes box would have deleted the field and crashed search (found by a deliberate break; now a check).
+- Not done: editing an item that is still waiting for a spot (no details panel for it yet); place it on a rack first.
+- Evidence: unit 18/18, rules 17/17, browser 97/97, format check. Shown failing first: rules without the `unknown` bool check and with job always allowed empty; browser with the form re-drawn on live updates, with saving compared to the live item instead of the opened form (loses the other phone's note), and with unknown not counted as needing attention. Screenshots of the form and an unknown item looked at.
+- Frame rate: **fails on this machine today for the build before P1 too** (80–94% of frames on time when walking into a rack and back; it passed here earlier today), so it's the test machine, not P1. Re-run on GitHub or another machine before merging.
+- Merge danger: two-way door. Rules and app go out together (`npx firebase deploy`), or unknown items and empty jobs are refused.
+
+### 2026-12-07: Priority fixes written up as tickets
+- Alvaro asked for five things before Batch 4 continues; written as tickets P1–P5 in `docs/specs/priority-fixes.md`. Coding-standards rule 2 (customer names) is now ticket P2. No code changed.
+
+### 2026-12-07: Add item form fixed; items get customer, job, PO and item number
+- Alvaro confirmed: the admin flag works on the live site (Edit rack shows for him), so that blocker is gone.
+- Fixed: the "Add item here" form ran off the right edge of its panel (inputs in a grid kept their natural width). Inputs now fill their column and shrink with it. Job names on the rack drawing are cut short with "…" instead of spilling past the item.
+- Done: every item has **Customer** (the company), **Job** (the jobsite), **PO**, and an optional **Item #** (`customer`, `job`, `po`, `itemNo`). Customer, job and PO are required in both new-item forms (Add item here, and scanning a blank label); the box left empty is pointed out. Job is now any text, no longer digits only, and no longer saved with "Job " in front. On screen items are named "Customer · Job"; details show all four; search, CSV export (new Customer and Item # columns) and item labels (customer on the top line) use them; the pick list takes jobs by name or number, separated by commas.
+- Rules: `customer` (1–80) and `itemNo` (0–40) checked when present; not required, because older items have neither. There is no way to edit an item's customer yet.
+- Evidence: unit 18/18, rules 17/17, browser 86/86 (twice in a row), 60 fps, format check. New checks shown failing first: rules without the change (and with only the customer check removed); the form-fits browser check with the old CSS (12 parts spilled). Screenshot of the form and a placed item looked at.
+- Merge danger: two-way door. Rules must be deployed with the app (`npx firebase deploy` does both), or saving an item with a customer is refused.
+- Notes: one run of 4 failed "back online: the pill goes away" (offline section, untouched); passed on the next three. Watch it.
+
 ### 2026-12-07: Batch 4 step 2 planned; ticket 1: admins, walkways from the floor plan
 - Grilled with Alvaro: admins only edit (the floor plan and rack sizes); drawing size separate from real rack length; docks move, resize and add (never deleted or renumbered); edit mode with Save, Undo and a "someone else saved" choice; walkways worked out from the plan. Spec and 3 tickets in `docs/specs/batch4-step2-editor.md`.
 - Done (ticket 1): admins (`admin: true` in the allowed-list entry; rules guard `meta/racks` and `meta/layout`; Edit rack shown to admins only), ADR 0007. Walkways worked out from where racks stand; aisle names only in the rack setup; old box functions removed from `src/layout.js`. Step-1 leftovers done: size check uses every rack, screen-reader label from data, browser tests take letters from the setup. Glossary: Admin, Walkway, Rack setup.
