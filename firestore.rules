@@ -17,11 +17,14 @@ service cloud.firestore {
 
     // Items on the map: pallets, crates, boxes, un-palletized and stock items.
     // Every field is checked, so a broken or oversized record can never be saved.
+    // Customer and item number are optional here only because items from before they existed have none; the app asks for a customer.
     function validItem(d) {
-      return d.keys().hasOnly(['code', 'job', 'po', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
+      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
                                'by', 't', 'hist', 'addedAt', 'shippedAt', 'dock', 'status'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && str(d.job, 1, 80) && str(d.po, 0, 40)
+        && (opt(d, 'customer') || str(d.customer, 1, 80))
+        && (opt(d, 'itemNo') || str(d.itemNo, 0, 40))
         && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']
         && num(d.l, 1, 400) && num(d.w, 1, 400) && num(d.h, 1, 400)
         && d.status in ['stored', 'new', 'shipped']

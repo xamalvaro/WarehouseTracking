@@ -58,6 +58,20 @@ function whereWords(it) {
     c = (it.at + along(it) / 2) / r.len;
   return c < 1 / 3 ? "near the back wall" : c < 2 / 3 ? "middle of the rack" : "near the front";
 }
+// How an item is named on screen: customer and job (items from before customers were asked for show the job only).
+const itemName = it => (it.customer ? `${it.customer} · ${it.job}` : it.job);
+// Customer, job and PO are required; the item number is optional. Returns the cleaned fields, or a message.
+function itemFields(v) {
+  const t = (x, n) =>
+      String(x || "")
+        .trim()
+        .slice(0, n),
+    f = { customer: t(v.customer, 80), job: t(v.job, 80), po: t(v.po, 40), itemNo: t(v.itemNo, 40) };
+  const miss = [!f.customer && "customer", !f.job && "job", !f.po && "PO"].filter(Boolean);
+  if (miss.length) return { err: `Fill in the ${miss.join(", ").replace(/, ([^,]*)$/, " and $1")} first.`, miss };
+  if (!f.itemNo) delete f.itemNo;
+  return { f };
+}
 function typeName(it) {
   const t = TYPES[it.type];
   if (!t.sized) return t.name;
@@ -278,9 +292,15 @@ function drawItem(it, x, yb, s, o = {}) {
   let g = DRAW[it.type](x, y, w, h, s, k);
   if (o.limitY != null && y < o.limitY) g += R(x, y, w, o.limitY - y, "url(#hatch)");
   if (o.label !== false && w >= 30 && h >= 36) {
-    const pw = Math.min(w - 6, 40),
+    // The job on a plate as wide as the item allows; text that doesn't fit is cut short with "…".
+    const fs = w < 38 ? 9 : 11,
+      cw = fs * 0.62,
+      full = it.job.replace("Job ", ""),
+      fit = Math.max(1, Math.floor((w - 12) / cw)),
+      txt = full.length > fit ? full.slice(0, Math.max(1, fit - 1)) + "…" : full,
+      pw = Math.min(w - 6, Math.max(24, txt.length * cw + 8)),
       cy = Math.max(y + 24, y + Math.min(h * 0.45, h - 12));
-    g += `<rect x="${(x + w / 2 - pw / 2).toFixed(1)}" y="${(cy - 7).toFixed(1)}" width="${pw.toFixed(1)}" height="14" rx="3" fill="${C.plate}"/><text x="${(x + w / 2).toFixed(1)}" y="${(cy + 4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${pw < 32 ? 9 : 11}" fill="${C.ink}">${esc(it.job.replace("Job ", ""))}</text>`;
+    g += `<rect x="${(x + w / 2 - pw / 2).toFixed(1)}" y="${(cy - 7).toFixed(1)}" width="${pw.toFixed(1)}" height="14" rx="3" fill="${C.plate}"/><text x="${(x + w / 2).toFixed(1)}" y="${(cy + 4).toFixed(1)}" text-anchor="middle" font-family="Oxanium" font-weight="700" font-size="${fs}" fill="${C.ink}">${esc(txt)}</text>`;
   }
   if (TYPES[it.type].sized && w >= 16 && h >= 16) {
     const t = sz === "XL" ? "OS" : sz,
@@ -301,7 +321,7 @@ function drawItem(it, x, yb, s, o = {}) {
     if (o.boxes === k || cls.includes(k)) g += markBox(k, x, y, w, h);
   });
   if (o.bare) return g;
-  const lab = `${it.job}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag ? ", needs attention" : ""}${probs.length ? ", problem: " + probs.join("; ") : ""}`;
+  const lab = `${itemName(it)}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag ? ", needs attention" : ""}${probs.length ? ", problem: " + probs.join("; ") : ""}`;
   return `<g class="it${cls ? " " + cls : ""}" data-id="${it.id}" data-b="${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${h.toFixed(1)}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`;
 }
 const DEFS = `<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
@@ -427,7 +447,7 @@ function planSvg() {
     }
     s += `<line class="p-spine" x1="${cx}" x2="${cx}" y1="${r.y}" y2="${r.y + r.h}"/>`;
     ITEMS.filter(i => i.rack === id && needsAttn(i)).forEach(i => {
-      s += `<circle class="p-attn" cx="${i.side === "w" ? r.x - 5 : r.x + r.w + 5}" cy="${(r.y + ((i.at + along(i) / 2) / R0.len) * r.h).toFixed(1)}" r="4.5"><title>${esc(i.job)} needs attention</title></circle>`;
+      s += `<circle class="p-attn" cx="${i.side === "w" ? r.x - 5 : r.x + r.w + 5}" cy="${(r.y + ((i.at + along(i) / 2) / R0.len) * r.h).toFixed(1)}" r="4.5"><title>${esc(itemName(i))} needs attention</title></circle>`;
     });
     plates +=
       `<rect class="p-plate" x="${r.x + 6}" y="${cy - 14}" width="${r.w - 12}" height="28" rx="4"/>` +
@@ -495,7 +515,7 @@ function renderOverview() {
 function itemLi(i, why) {
   const lv = levelOf(i),
     p = problems(i);
-  return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(i.job)}</b> · ${esc(typeName(i))}<small>${why ? esc(p[0] || i.note || "Flagged") : `${faceName(faceOfItem(i))}, ${lv ? lv.name : "?"} level, ${whereWords(i)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
+  return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc(p[0] || i.note || "Flagged") : `${faceName(faceOfItem(i))}, ${lv ? lv.name : "?"} level, ${whereWords(i)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
 }
 
 /* ============ aisle view ============ */
@@ -898,21 +918,21 @@ function renderSide() {
     const it = ITEMS.find(i => i.id === st.sel),
       lv = levelOf(it),
       p = problems(it);
-    el.innerHTML = `<h3>${esc(it.job)}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
-  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv ? esc(lv.name) : "?"} level, ${whereWords(it)}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>PO</dt><dd>${esc(it.po)}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
+    el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
+  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv ? esc(lv.name) : "?"} level, ${whereWords(it)}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job)}</dd><dt>PO</dt><dd>${esc(it.po)}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
   <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;
     return;
   }
   if (st.mode === "place" && st.moving) {
     const it = findAny(st.moving);
-    el.innerHTML = `<h3>Moving ${esc(it.job)}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))} · ${along(it)} in along the rack, ${it.h} in tall</p><p>Now: ${esc(whereText(it))}.</p>
+    el.innerHTML = `<h3>Moving ${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))} · ${along(it)} in along the rack, ${it.h} in tall</p><p>Now: ${esc(whereText(it))}.</p>
   <p class="legend">Click a free spot on any level. To put it on another aisle, pick a walkway above or Turn around first.</p>
   <div class="btns"><button class="btn" type="button" data-act="findspot">Find a spot for it</button><button class="btn" type="button" data-act="cancel">Cancel move</button></div>`;
     return;
   }
   if (st.mode === "place") {
     const d = st.draft;
-    el.innerHTML = `<h3>Add item here</h3><div class="form"><div class="g2"><label>Job number<input id="pJob" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="4521" value="${esc(d.job || "")}"></label><label>PO (optional)<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po || "")}"></label></div><label>Type<select id="pType">${Object.entries(
+    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label><div class="g2"><label>PO<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po || "")}"></label><label>Item # (optional)<input id="pItem" autocomplete="off" maxlength="40" value="${esc(d.itemNo || "")}"></label></div><label>Type<select id="pType">${Object.entries(
       TYPES,
     )
       .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
@@ -1187,7 +1207,7 @@ function showGhost(e) {
   gh.innerHTML = `<g opacity=".75">${drawItem(it, q.g.padL + q.dIn * q.g.s, q.g.base[q.li], q.g.s, { bare: 1, label: false, probs: q.hit || q.tall ? ["x"] : [] })}</g>`;
   m.className = "msg " + (q.hit || q.tall ? "bad" : "ok");
   m.textContent = q.hit
-    ? `Overlaps ${q.hit.job} on the ${q.lv.name} level. Pick another spot.`
+    ? `Overlaps ${itemName(q.hit)} on the ${q.lv.name} level. Pick another spot.`
     : q.tall
       ? `Too tall for the ${q.lv.name} level: ${st.draft.h} in, limit ${q.lv.clear} in. You can still place it; it will be marked.`
       : `${q.lv.name} level, ${whereWords({ ...st.draft, rack: FACES[st.face].rack, at: q.at })}. ${st.moving ? (drag && drag.on ? "Let go to move it here." : "Click to move it here.") : "Click to place."}`;
@@ -1203,14 +1223,12 @@ function placeClick(e) {
     moveTo(id, { rack: F.rack, side: F.side, level: q.lv.id, at: q.at });
     return;
   }
-  const job = String(st.draft.job || "")
-    .trim()
-    .replace(/^job\s*/i, "");
-  if (!/^\d{1,8}$/.test(job)) {
+  const v = itemFields(st.draft);
+  if (v.err) {
     const m = $("#msg");
     m.className = "msg bad";
-    m.textContent = "Type the job number first (digits only), then click the spot.";
-    const j = $("#pJob");
+    m.textContent = v.err.replace(/\.$/, ", then click the spot.");
+    const j = $({ customer: "#pCust", job: "#pJob", PO: "#pPO" }[v.miss[0]]);
     if (j) j.focus();
     return;
   }
@@ -1220,11 +1238,7 @@ function placeClick(e) {
     w: st.draft.w,
     h: st.draft.h,
     id: Sync.newId(),
-    job: "Job " + job,
-    po:
-      String(st.draft.po || "")
-        .trim()
-        .slice(0, 40) || "None",
+    ...v.f,
     rack: F.rack,
     side: F.side,
     level: q.lv.id,
@@ -1237,6 +1251,7 @@ function placeClick(e) {
   };
   st.draft.job = "";
   st.draft.po = "";
+  st.draft.itemNo = "";
   it.code = nextItemCode();
   ITEMS.push(it);
   st.dirty = true;
@@ -1249,8 +1264,8 @@ function placeClick(e) {
   renderSide();
   toast(
     q.tall
-      ? `Placed ${it.job}, but it is taller than the ${q.lv.name} level allows.`
-      : `Placed ${it.job} on the ${q.lv.name} level.`,
+      ? `Placed ${itemName(it)}, but it is taller than the ${q.lv.name} level allows.`
+      : `Placed ${itemName(it)} on the ${q.lv.name} level.`,
   );
 }
 function syncDraft() {
@@ -1312,6 +1327,8 @@ function search(q) {
         i.job.toLowerCase().includes(n) ||
         i.code.toLowerCase().includes(q.replace(/^i-/, "")) ||
         i.po.toLowerCase().includes(q) ||
+        (i.customer || "").toLowerCase().includes(q) ||
+        (i.itemNo || "").toLowerCase().includes(q) ||
         typeName(i).toLowerCase().includes(q) ||
         i.note.toLowerCase().includes(q)),
   );
@@ -1359,7 +1376,7 @@ function showRes() {
       if (x.k === "f")
         return `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RACKS[FACES[x.id].rack].name}<small>Aisle side</small></button></li>`;
       const i = ITEMS.find(y => y.id === x.id);
-      return `<li><button type="button" data-item="${i.id}">${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small></button></li>`;
+      return `<li><button type="button" data-item="${i.id}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small></button></li>`;
     }).join("");
     panel.hidden = false;
     return;
@@ -1374,7 +1391,7 @@ function showRes() {
         .slice(0, SHOWN)
         .map(
           i =>
-            `<li><button type="button" data-item="${i.id}">${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(i.job)} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small></button></li>`,
+            `<li><button type="button" data-item="${i.id}">${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small></button></li>`,
         )
         .join("")
     : `<li class="legend" style="padding:8px 10px">No matches${filtering() ? " with this filter" : ""}.</li>`;
@@ -1693,9 +1710,11 @@ $("#scroller").addEventListener(
   true,
 );
 document.addEventListener("input", e => {
-  if (st.mode === "place" && ["pJob", "pPO"].includes(e.target.id)) {
+  if (st.mode === "place" && ["pCust", "pJob", "pPO", "pItem"].includes(e.target.id)) {
+    st.draft.customer = $("#pCust").value;
     st.draft.job = $("#pJob").value;
     st.draft.po = $("#pPO").value;
+    st.draft.itemNo = $("#pItem").value;
     return;
   }
   if (st.mode === "place" && ["pType", "pL", "pW", "pH"].includes(e.target.id)) {
@@ -2228,7 +2247,7 @@ function onItem(code) {
   const had = SC.carry.length && !SC.multi && SC.carry[0] !== it.id ? findAny(SC.carry[0]) : null;
   carryAdd(it.id);
   SC.view = had
-    ? { type: "info", text: `You put down ${had.job} (it stays where it was). Now carrying ${it.job}.` }
+    ? { type: "info", text: `You put down ${itemName(had)} (it stays where it was). Now carrying ${itemName(it)}.` }
     : null;
   renderScan();
 }
@@ -2248,7 +2267,7 @@ function doPlace(ids, L, lvId, force) {
   const res = placeItems(ids, L, lvId, force),
     Lv = { ...L, lv: L.r.levels.find(l => l.id === lvId) };
   SC.carry = SC.carry.filter(id => !res.placed.some(m => m.id === id));
-  const done = res.placed.map(m => findAny(m.id).job),
+  const done = res.placed.map(m => itemName(findAny(m.id))),
     rest = res.tall.concat(res.left);
   SC.view = {
     type: rest.length ? (done.length ? "partial" : "problem") : "ok",
@@ -2273,7 +2292,7 @@ function onDock(n) {
   SC.carry = SC.carry.filter(id => !moved.some(m => m.id === id));
   SC.view = {
     type: "ok",
-    big: `Shipped ${moved.length > 1 ? plural(moved.length, "item", "items") : findAny(moved[0].id).job}`,
+    big: `Shipped ${moved.length > 1 ? plural(moved.length, "item", "items") : itemName(findAny(moved[0].id))}`,
     text: `from Dock ${n}.`,
     undo: true,
   };
@@ -2317,7 +2336,7 @@ function closeScan() {
   if (scanOpener && scanOpener.focus) scanOpener.focus({ preventScroll: true });
 }
 function itemRow(it, btn) {
-  return `<li><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span>${btn || ""}</li>`;
+  return `<li><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span>${btn || ""}</li>`;
 }
 function renderScan() {
   const el = $("#sstate"),
@@ -2327,7 +2346,7 @@ function renderScan() {
     h += `<div class="inhand"><b>In hand</b>${SC.carry
       .map(id => {
         const it = findAny(id);
-        return `<div class="ih"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(it.job)}">✕</button></div>`;
+        return `<div class="ih"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(itemName(it))}">✕</button></div>`;
       })
       .join("")}</div>`;
   }
@@ -2339,8 +2358,8 @@ function renderScan() {
       if (pr) {
         const it = findAny(pr.ids[0]),
           many = pr.ids.length > 1;
-        h += `<div class="scard bad pop"><b class="big">${pr.tall ? `${esc(many ? plural(pr.ids.length, "item is", "items are") : it.job + " is")} too tall for the ${esc(pr.L.lv.name)} level` : `No room in section ${pr.L.sec}`}</b>
-    <p>${pr.tall ? `${esc(it.job)} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.` : `${esc(locName(pr.L))} is full for ${many ? "these" : "this one"} (${along(it)} in along the rack).`}</p><div class="btns">
+        h += `<div class="scard bad pop"><b class="big">${pr.tall ? `${esc(many ? plural(pr.ids.length, "item is", "items are") : itemName(it) + " is")} too tall for the ${esc(pr.L.lv.name)} level` : `No room in section ${pr.L.sec}`}</b>
+    <p>${pr.tall ? `${esc(itemName(it))} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.` : `${esc(locName(pr.L))} is full for ${many ? "these" : "this one"} (${along(it)} in along the rack).`}</p><div class="btns">
     ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.alt.L.lv.name)}, section ${pr.alt.L.sec}</button>` : ""}
     ${pr.tall ? `<button class="btn" type="button" data-sc="force">Place anyway (it will be marked)</button>` : ""}
     <button class="btn" type="button" data-sc="screen">Choose on screen</button></div></div>`;
@@ -2351,10 +2370,10 @@ function renderScan() {
       h += `<div class="scard info pop"><p>${esc(v.text)}</p>${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
     else if (v.type === "pickadd") {
       const it = findAny(v.id);
-      h += `<div class="scard info pop"><b class="big">${esc(it.job)} isn't on the pick list</b><p>${esc(whereText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`;
+      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} isn't on the pick list</b><p>${esc(whereText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`;
     } else if (v.type === "shipped") {
       const it = findAny(v.id);
-      h += `<div class="scard info pop"><b class="big">${esc(it.job)} was shipped</b><p>${esc(whereText(it))}, from Dock ${it.dock}. If it came back, pick it up and scan where it goes.</p><div class="btns"><button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`;
+      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} was shipped</b><p>${esc(whereText(it))}, from Dock ${it.dock}. If it came back, pick it up and scan where it goes.</p><div class="btns"><button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`;
     } else if (v.type === "loc") {
       const L = locInfo(parseCode(v.code));
       if (L.err) h += `<div class="scard bad"><p>${esc(L.err)}</p></div>`;
@@ -2366,7 +2385,7 @@ function renderScan() {
       }
     } else if (v.type === "new") {
       h += `<div class="scard info pop"><b class="big">New label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
-   <form class="form" id="newForm" novalidate><div class="g3"><label>Job number<input name="job" inputmode="numeric" autocomplete="off" required></label><label>PO (optional)<input name="po" autocomplete="off"></label><label>Type<select name="type">${Object.entries(
+   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><div class="g3"><label>PO<input name="po" autocomplete="off" maxlength="40" required></label><label>Item # (optional)<input name="itemNo" autocomplete="off" maxlength="40"></label><label>Type<select name="type">${Object.entries(
      TYPES,
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
@@ -2396,7 +2415,9 @@ function renderInHand() {
   const n = SC.carry.length,
     b = $("#inhand");
   b.classList.toggle("on", n > 0);
-  b.textContent = n ? `In hand: ${n === 1 ? findAny(SC.carry[0])?.job : plural(n, "item", "items")}` : "";
+  b.textContent = n
+    ? `In hand: ${n === 1 ? itemName(findAny(SC.carry[0]) || { job: "" }) : plural(n, "item", "items")}`
+    : "";
   $("#scanFab").textContent = n ? `Scan · ${n} in hand` : "Scan";
 }
 // Sample rack labels: one section with room and one that is full, so both outcomes can be tried.
@@ -2584,7 +2605,7 @@ $("#scanbox").addEventListener("click", e => {
     if (!PL.ids.includes(v.id)) PL.ids.push(v.id);
     if (!PL.picked.includes(v.id)) PL.picked.push(v.id);
     const t = pickStats();
-    SC.view = { type: "ok", big: `Picked ${findAny(v.id).job}`, text: `${t.picked} of ${t.n} picked.` };
+    SC.view = { type: "ok", big: `Picked ${itemName(findAny(v.id))}`, text: `${t.picked} of ${t.n} picked.` };
     persist();
     renderScan();
     renderInHand();
@@ -2614,11 +2635,11 @@ $("#scanbox").addEventListener("submit", e => {
   if (e.target.id !== "newForm") return;
   e.preventDefault();
   const f = e.target,
-    job = f.job.value.trim().replace(/^job\s*/i, ""),
+    v = itemFields({ customer: f.customer.value, job: f.job.value, po: f.po.value, itemNo: f.itemNo.value }),
     msg = $("#newMsg");
-  if (!/^\d{1,8}$/.test(job)) {
-    msg.textContent = "Enter the job number (digits only).";
-    f.job.focus();
+  if (v.err) {
+    msg.textContent = v.err;
+    f[{ customer: "customer", job: "job", PO: "po" }[v.miss[0]]].focus();
     return;
   }
   const d = { type: f.type.value, l: Math.round(+f.l.value), w: Math.round(+f.w.value), h: Math.round(+f.h.value) };
@@ -2630,8 +2651,7 @@ $("#scanbox").addEventListener("submit", e => {
     id: Sync.newId(),
     addedAt: Date.now(),
     code: SC.view.code,
-    job: "Job " + job,
-    po: f.po.value.trim() || "None",
+    ...v.f,
     ...d,
     rack: null,
     flag: false,
@@ -2644,7 +2664,7 @@ $("#scanbox").addEventListener("submit", e => {
   carryAdd(it.id);
   SC.view = {
     type: "info",
-    text: `Linked label ${it.code.slice(2)} to ${it.job}. Now scan where it goes.`,
+    text: `Linked label ${it.code.slice(2)} to ${itemName(it)}. Now scan where it goes.`,
     undo: true,
   };
   changed();
@@ -2673,7 +2693,9 @@ async function showSection(L, place) {
     sc.classList.add("placing");
     renderSide();
     $("#msg").className = "msg";
-    $("#msg").textContent = st.moving ? `Pick a spot for ${findAny(st.moving)?.job}.` : "Pick a spot for the new item.";
+    $("#msg").textContent = st.moving
+      ? `Pick a spot for ${findAny(st.moving) ? itemName(findAny(st.moving)) : ""}.`
+      : "Pick a spot for the new item.";
   }
 }
 
@@ -2812,7 +2834,7 @@ function labelList() {
 }
 const itemLab = it => ({
   code: it.code,
-  k: "Warehouse map",
+  k: it.customer || "Warehouse map",
   big: it.job.replace("Job ", ""),
   sub: typeName(it),
   sm: `Label ${it.code.slice(2)} · ${it.l}×${it.w}×${it.h} in`,
@@ -2855,7 +2877,8 @@ function renderLabels() {
   LB.page = Math.min(LB.page, Math.max(0, pg.length - 1));
   $("#labStart").max = T.cols * T.rows;
   $("#labSum").textContent = LB.one
-    ? `One label for ${findAny(LB.one)?.job}. ` + `Pick "Start at label number" to use a spot on a partly used sheet.`
+    ? `One label for ${findAny(LB.one) ? itemName(findAny(LB.one)) : ""}. ` +
+      `Pick "Start at label number" to use a spot on a partly used sheet.`
     : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
   $("#pgNo").textContent = pg.length ? `Sheet ${LB.page + 1} of ${pg.length}` : "";
   $("#pgPrev").disabled = LB.page <= 0;
@@ -2981,7 +3004,7 @@ function moveTo(id, d) {
   changed();
   const lv = levelOf(it);
   toast(
-    `Moved ${it.job} to ${faceName(faceOfItem(it))}, ${lv.name} level, section ${secOf(it)}.${it.h > lv.clear ? " It is too tall there, so it is marked." : ""}`,
+    `Moved ${itemName(it)} to ${faceName(faceOfItem(it))}, ${lv.name} level, section ${secOf(it)}.${it.h > lv.clear ? " It is too tall there, so it is marked." : ""}`,
     { undo: true },
   );
 }
@@ -2998,7 +3021,7 @@ function startMove(id) {
   drawElev();
   renderSide();
   $("#msg").className = "msg";
-  $("#msg").textContent = `Point at a free spot for ${it.job}.`;
+  $("#msg").textContent = `Point at a free spot for ${itemName(it)}.`;
 }
 function endMove() {
   st.moving = null;
@@ -3130,7 +3153,7 @@ function endDrag0(e, drop) {
   const it = findAny(d.id);
   if (q.hit) {
     m.className = "msg bad";
-    m.textContent = `Can't go there: it would overlap ${q.hit.job}. ${it.job} stayed where it was.`;
+    m.textContent = `Can't go there: it would overlap ${itemName(q.hit)}. ${itemName(it)} stayed where it was.`;
     return;
   }
   if (q.lv.id === it.level && q.at === it.at) return;
@@ -3170,7 +3193,7 @@ function openQuick(id, x, y) {
   mark("sel", id);
   renderSide();
   m.dataset.id = id;
-  m.innerHTML = `<p class="qh">${esc(it.job)}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id) ? "Remove from pick list" : "Add to pick list"}</button>`;
+  m.innerHTML = `<p class="qh">${esc(itemName(it))}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id) ? "Remove from pick list" : "Add to pick list"}</button>`;
   // Open beside the finger or pointer, never under it.
   m.hidden = false;
   const w = m.offsetWidth,
@@ -3288,7 +3311,7 @@ function renderSpot() {
       `<label>${l} (in)<input name="${n}" type="number" min="1" max="200" value="${d[n]}" inputmode="numeric"></label>`;
   $("#spotBody").innerHTML =
     (it
-      ? `<div class="scard info"><p><b>${esc(it.job)}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
+      ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
       : `<form class="form" id="spotForm" novalidate><label>Type<select name="type">${Object.entries(TYPES)
           .map(([k, t]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${t.name}</option>`)
           .join(
@@ -3500,7 +3523,7 @@ function renderCount() {
     h += `<h4 class="hh">Out of place: found here, but the map says somewhere else</h4><ul class="ctlist">${CT.extra
       .map(id => {
         const it = findAny(id);
-        return `<li class="miss"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>Map says: ${esc(whereText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${id}">Move it here on the map</button></li>`;
+        return `<li class="miss"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(whereText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${id}">Move it here on the map</button></li>`;
       })
       .join("")}</ul>`;
   h +=
@@ -3514,7 +3537,7 @@ function renderCount() {
           stt = CT.seen.includes(id) ? "here" : CT.miss.includes(id) ? "miss" : "";
         return (
           head +
-          `<li class="${stt}"><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(levelOf(it)?.name || "?")} level · label ${esc(it.code.slice(2))}</small></span><button class="btn ctb" type="button" data-ct="here" data-id="${id}" aria-pressed="${stt === "here"}">Here</button><button class="btn ctb" type="button" data-ct="miss" data-id="${id}" aria-pressed="${stt === "miss"}">Missing</button></li>`
+          `<li class="${stt}"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(levelOf(it)?.name || "?")} level · label ${esc(it.code.slice(2))}</small></span><button class="btn ctb" type="button" data-ct="here" data-id="${id}" aria-pressed="${stt === "here"}">Here</button><button class="btn ctb" type="button" data-ct="miss" data-id="${id}" aria-pressed="${stt === "miss"}">Missing</button></li>`
         );
       })
       .join("") +
@@ -3619,35 +3642,39 @@ function taskItem(code) {
     if (it.shippedAt) {
       SC.view = {
         type: "bad",
-        big: `${it.job} is listed as shipped`,
+        big: `${itemName(it)} is listed as shipped`,
         text: "If it's really here, finish the count, then scan it outside the count and tap It came back.",
       };
       return true;
     }
     if (CT.ids.includes(it.id)) {
       if (CT.seen.includes(it.id)) {
-        SC.view = { type: "info", text: `${it.job} was already counted.` };
+        SC.view = { type: "info", text: `${itemName(it)} was already counted.` };
         return true;
       }
       CT.miss = CT.miss.filter(x => x !== it.id);
       CT.seen.push(it.id);
       persist();
       const S = ctStats();
-      SC.view = { type: "ok", big: `Counted ${it.job}`, text: `${S.seen + S.miss} of ${S.n} checked on ${ctName()}.` };
+      SC.view = {
+        type: "ok",
+        big: `Counted ${itemName(it)}`,
+        text: `${S.seen + S.miss} of ${S.n} checked on ${ctName()}.`,
+      };
       return true;
     }
     if (!CT.extra.includes(it.id)) CT.extra.push(it.id);
     persist();
     SC.view = {
       type: "bad",
-      big: `${it.job} is out of place`,
+      big: `${itemName(it)} is out of place`,
       text: `The map says it is on ${whereText(it)}. It's on the out-of-place list for this count.`,
     };
     return true;
   }
   if (SC.task === "pick") {
     if (it.shippedAt) {
-      SC.view = { type: "info", text: `${it.job} was already shipped (${whereText(it)}).` };
+      SC.view = { type: "info", text: `${itemName(it)} was already shipped (${whereText(it)}).` };
       return true;
     }
     if (!PL.ids.includes(it.id)) {
@@ -3655,7 +3682,7 @@ function taskItem(code) {
       return true;
     }
     if (PL.picked.includes(it.id)) {
-      SC.view = { type: "info", text: `${it.job} is already picked.` };
+      SC.view = { type: "info", text: `${itemName(it)} is already picked.` };
       return true;
     }
     PL.picked.push(it.id);
@@ -3664,7 +3691,7 @@ function taskItem(code) {
     const t = pickStats();
     SC.view = {
       type: "ok",
-      big: `Picked ${it.job}`,
+      big: `Picked ${itemName(it)}`,
       text: `${t.picked} of ${t.n} picked.${t.picked === t.n ? " All picked: scan a dock label to ship them." : ""}`,
     };
     return true;
@@ -3714,10 +3741,10 @@ function togglePick(id) {
   if (PL.ids.includes(id)) {
     PL.ids = PL.ids.filter(x => x !== id);
     PL.picked = PL.picked.filter(x => x !== id);
-    toast(`Removed ${it.job} from the pick list.`);
+    toast(`Removed ${itemName(it)} from the pick list.`);
   } else {
     PL.ids.push(id);
-    toast(`Added ${it.job} to the pick list (${plural(PL.ids.length, "item", "items")}).`);
+    toast(`Added ${itemName(it)} to the pick list (${plural(PL.ids.length, "item", "items")}).`);
   }
   persist();
   renderInHand();
@@ -3733,7 +3760,7 @@ function renderPick() {
     t = pickStats(),
     keep = $("#pickIn")?.value || "",
     msg = $("#pickMsg")?.textContent || "";
-  let h = `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" inputmode="numeric" placeholder="Add job numbers, like 4102, 4217" aria-label="Job numbers to add"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
+  let h = `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" placeholder="Add jobs, like 4102, 4217" aria-label="Jobs to add, separated by commas"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
   if (!its.length)
     h += `<p class="legend">The list is empty. Add job numbers above, or open an item and tap <b>Add to pick list</b>.</p>`;
   else {
@@ -3753,7 +3780,7 @@ function renderPick() {
             pk = PL.picked.includes(it.id);
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt ? " disabled" : ""}><span><b>${esc(it.job)}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(it.job)} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
@@ -3781,7 +3808,7 @@ function pickDock(n) {
   const moved = shipItems(ids, n);
   SC.view = {
     type: "ok",
-    big: `Shipped ${moved.length > 1 ? plural(moved.length, "picked item", "picked items") : findAny(moved[0].id).job}`,
+    big: `Shipped ${moved.length > 1 ? plural(moved.length, "picked item", "picked items") : itemName(findAny(moved[0].id))}`,
     text: `from Dock ${n}.`,
     undo: true,
   };
@@ -3791,12 +3818,17 @@ function pickDock(n) {
 $("#pick").addEventListener("submit", e => {
   if (e.target.id !== "pickAdd") return;
   e.preventDefault();
-  const nums = $("#pickIn").value.match(/\d{3,8}/g) || [],
+  // Jobs as typed, split at commas. "4102" also finds the older "Job 4102".
+  const nums = $("#pickIn")
+      .value.split(/[,;\n]/)
+      .map(x => x.trim())
+      .filter(Boolean),
     add = [],
     miss = [],
     dup = [];
   nums.forEach(n => {
-    const it = ITEMS.find(i => i.job === "Job " + n);
+    const t = n.toLowerCase().replace(/^job\s*/, ""),
+      it = ITEMS.find(i => [t, "job " + t].includes(i.job.toLowerCase()));
     if (!it) miss.push(n);
     else if (PL.ids.includes(it.id)) dup.push(n);
     else {
@@ -3817,7 +3849,7 @@ $("#pick").addEventListener("submit", e => {
       ]
         .filter(Boolean)
         .join(" ")
-    : "Type one or more job numbers.";
+    : "Type one or more jobs.";
   $("#pickIn").focus();
 });
 $("#pick").addEventListener("change", e => {
@@ -3884,7 +3916,7 @@ function printPick() {
               : "";
         return (
           head +
-          `<tr><td>☐</td><td>${esc(i.job)}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
+          `<tr><td>☐</td><td>${esc(itemName(i))}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
         );
       })
       .join("")}</tbody></table></div>`,
@@ -3967,7 +3999,7 @@ function renderTrends() {
     `<p class="tsub">Moves recorded each day, last 7 days · ${wk} in all</p><div class="chartwrap">${trendSvg(days)}<div class="ttip" hidden></div></div>
  <details class="tdata"><summary>Show as a table</summary><table><thead><tr><th>Day</th><th>Moves</th></tr></thead><tbody>${days.map((x, k) => `<tr><td>${dayName(x.d, k)} ${x.d.toLocaleDateString([], { month: "short", day: "numeric" })}</td><td>${x.n}</td></tr>`).join("")}</tbody></table></details>
  <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x => `<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(x.l.name)} level<small>${Math.round(x.p * 100)}% full · ${RACKS[FACES[x.f].rack].name}</small></button></li>`).join("")}</ul>
- <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${i.id}"><b>${esc(i.job)}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level</small></button></li>`).join("")}</ul>`;
+ <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${i.id}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level</small></button></li>`).join("")}</ul>`;
   const wrap = $("#trends .chartwrap"),
     tip = wrap.querySelector(".ttip"),
     svg = wrap.querySelector("svg");
@@ -4042,8 +4074,10 @@ function csvExport() {
     const F = it.rack ? faceOfItem(it) : null,
       lv = it.rack ? levelOf(it) : null;
     return [
+      it.customer || "",
       it.job,
       it.po,
+      it.itemNo || "",
       it.code,
       typeName(it),
       `${it.l} x ${it.w} x ${it.h}`,
@@ -4060,8 +4094,10 @@ function csvExport() {
   });
   const csv = toCsv(
     [
+      "Customer",
       "Job",
       "PO",
+      "Item #",
       "Label",
       "Type",
       "Size (in)",

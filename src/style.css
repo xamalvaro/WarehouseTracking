@@ -168,10 +168,11 @@ button{cursor:pointer}
 .dl dt{color:var(--mist)}
 .dl dd{margin:0}
 .warnbox{border:1px solid var(--brick);border-radius:8px;padding:8px 10px;color:var(--brickT);font-size:13.5px;margin:8px 0}
-.form{display:grid;gap:10px}
+.form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.form label,.g2>*,.g3>*{min-width:0}
 .form label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
-.form input,.form select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
-.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.form input,.form select{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .lvrow{display:grid;grid-template-columns:1fr 84px 38px;gap:6px;align-items:end}
 .lvrow button{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
@@ -407,7 +408,7 @@ body.locked{overflow:hidden}
 .netpill{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 13px "IBM Plex Sans",sans-serif;white-space:nowrap;cursor:pointer;min-height:36px}
 .netpill.off{border-color:var(--amber);color:var(--amberT)}
 .netpill.err{border-color:var(--bad);color:var(--bad)}
-.form .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.form .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .datacard p{margin:0 0 8px}
 .labform label{min-width:0}
 .labform select,.labform input{width:100%;min-width:0;text-overflow:ellipsis}

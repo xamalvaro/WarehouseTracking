@@ -112,14 +112,17 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "ok"), item());
       await setDoc(doc(alice.db, "items", "new"), item({ rack: null, side: undefined, status: "new" }).side === undefined ? (({ side, level, at, ...r }) => r)(item({ rack: null, status: "new" })) : null);
       await setDoc(doc(alice.db, "items", "shipped"), item({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
+      await setDoc(doc(alice.db, "items", "full"), item({ customer: "Test Builders", job: "Ridgeview Elementary", itemNo: "12" }));
       const bad = {
+        "an empty customer": item({ customer: "" }), "a long customer": item({ customer: "x".repeat(81) }), "a number as customer": item({ customer: 5 }),
+        "a long item number": item({ itemNo: "x".repeat(41) }), "a number as item number": item({ itemNo: 12 }),
         "an unknown field": item({ owner: "x" }), "a made-up type": item({ type: "barrel" }), "no job": item({ job: "" }), "a long job": item({ job: "x".repeat(81) }),
         "a bad code": item({ code: "7F3K" }), "a size of 0": item({ h: 0 }), "a huge size": item({ l: 999 }), "stored but not on a rack": item({ rack: null }),
         "shipped without a date": item({ status: "shipped" }), "a ship date while stored": item({ shippedAt: 5 }), "a made-up status": item({ status: "lost" }),
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 3);
+      assert.equal((await list("items")).length, 4);
     });
     test("only new (linked by mistake) and shipped items can be deleted", async () => {
       await put("items/s", item()); await put("items/n", (({ side, level, at, ...r }) => r)(item({ rack: null, status: "new" }))); await put("items/x", item({ status: "shipped", shippedAt: 1 }));

@@ -6,8 +6,10 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Item**: one thing stored in the warehouse, with an item label. Database: `items/{id}`. Never call it a "box" (that's a type, or an old box).
 - **Type**: what kind of item: Pallet, Crate, Box, Un-palletized, Stock items. *Code:* `pallet`, `crate`, `box`, `unpal`, `stock`.
 - **Size**: Small, Medium, Large or Oversize, worked out from the item's length, width and height. All sizes are whole inches.
-- **Job**: the job number an item belongs to. Digits only, required.
-- **PO**: purchase order number. Optional.
+- **Customer**: the company we are working with. Required on new items. Database: `customer`. Items from before 2026-12-07 have none and show "Not set".
+- **Job**: the jobsite we were given by the customer, like "Ridgeview Elementary" (older items have a number like "Job 4521"). Required. On screen an item is named "Customer · Job".
+- **PO**: purchase order number. Required on new items (older items may say "None").
+- **Item number**: the item number on the PO. Optional. Database: `itemNo`. On screen "Item #".
 - **Old box**: a record from the previous map, in `boxes`. Read-only. Turned into items once by **Bring over**.
 
 ## The building

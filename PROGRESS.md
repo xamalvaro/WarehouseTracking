@@ -5,9 +5,18 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 ## Now
 - In progress: nothing.
 - Next up: Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
-- Blocked / waiting on: **Alvaro to make himself an admin before this reaches the live site**: in the Firebase console, add `admin` = `true` (boolean) to his `allowed/{email}` document, or nobody can change rack sizes any more. Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
+- Blocked / waiting on: Alvaro to update `coding-standards.md` rule 2 ("no customer names anywhere"): items now carry a customer by his choice, so the rule needs to say what is allowed (test data still uses made-up names). Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
 
 ## Log
+### 2026-12-07: Add item form fixed; items get customer, job, PO and item number
+- Alvaro confirmed: the admin flag works on the live site (Edit rack shows for him), so that blocker is gone.
+- Fixed: the "Add item here" form ran off the right edge of its panel (inputs in a grid kept their natural width). Inputs now fill their column and shrink with it. Job names on the rack drawing are cut short with "…" instead of spilling past the item.
+- Done: every item has **Customer** (the company), **Job** (the jobsite), **PO**, and an optional **Item #** (`customer`, `job`, `po`, `itemNo`). Customer, job and PO are required in both new-item forms (Add item here, and scanning a blank label); the box left empty is pointed out. Job is now any text, no longer digits only, and no longer saved with "Job " in front. On screen items are named "Customer · Job"; details show all four; search, CSV export (new Customer and Item # columns) and item labels (customer on the top line) use them; the pick list takes jobs by name or number, separated by commas.
+- Rules: `customer` (1–80) and `itemNo` (0–40) checked when present; not required, because older items have neither. There is no way to edit an item's customer yet.
+- Evidence: unit 18/18, rules 17/17, browser 86/86 (twice in a row), 60 fps, format check. New checks shown failing first: rules without the change (and with only the customer check removed); the form-fits browser check with the old CSS (12 parts spilled). Screenshot of the form and a placed item looked at.
+- Merge danger: two-way door. Rules must be deployed with the app (`npx firebase deploy` does both), or saving an item with a customer is refused.
+- Notes: one run of 4 failed "back online: the pill goes away" (offline section, untouched); passed on the next three. Watch it.
+
 ### 2026-12-07: Batch 4 step 2 planned; ticket 1: admins, walkways from the floor plan
 - Grilled with Alvaro: admins only edit (the floor plan and rack sizes); drawing size separate from real rack length; docks move, resize and add (never deleted or renumbered); edit mode with Save, Undo and a "someone else saved" choice; walkways worked out from the plan. Spec and 3 tickets in `docs/specs/batch4-step2-editor.md`.
 - Done (ticket 1): admins (`admin: true` in the allowed-list entry; rules guard `meta/racks` and `meta/layout`; Edit rack shown to admins only), ADR 0007. Walkways worked out from where racks stand; aisle names only in the rack setup; old box functions removed from `src/layout.js`. Step-1 leftovers done: size check uses every rack, screen-reader label from data, browser tests take letters from the setup. Glossary: Admin, Walkway, Rack setup.

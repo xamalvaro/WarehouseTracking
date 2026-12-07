@@ -16,7 +16,7 @@ export const ITEM_START = 5000, BLANK_START = 600000, FALLBACK_START = 400000;
 
 // ---- items in the database ----
 export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
-export const FIELDS = ["code", "job", "po", "note", "type", "l", "w", "h", "rack", "side", "level", "at", "flag",
+export const FIELDS = ["code", "customer", "job", "po", "itemNo", "note", "type", "l", "w", "h", "rack", "side", "level", "at", "flag",
   "by", "t", "hist", "addedAt", "shippedAt", "dock", "status"];
 export const HIST_MAX = 50;
 
