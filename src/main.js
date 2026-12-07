@@ -118,7 +118,12 @@ function showNet(s) {
   clearTimeout(NET.timer);
   if (!s.online) { NET.wasOffline = true; NET.backUntil = 0; NET.sentAtBack = Math.max(NET.sentAtBack, s.waiting); }
   else if (NET.wasOffline) { NET.wasOffline = false; NET.backUntil = now + 3000; announce("You're back online."); }
-  if (s.online && NET.sentAtBack && !s.waiting) { announce(NET.sentAtBack === 1 ? "1 change sent." : `${NET.sentAtBack} changes sent.`); NET.sentAtBack = 0; }
+  // Sent while "Back online" still shows: say both together, so the first message isn't cut off.
+  if (s.online && NET.sentAtBack && !s.waiting) {
+    const sent = NET.sentAtBack === 1 ? "1 change sent." : `${NET.sentAtBack} changes sent.`;
+    announce(now < NET.backUntil ? "You're back online. " + sent : sent);
+    NET.sentAtBack = 0;
+  }
   NET.slowSince = s.online && !s.live ? NET.slowSince || now : 0;
   const back = now < NET.backUntil, slow = NET.slowSince && now - NET.slowSince > 4000;
   let cls = "", text = "", title = "";

@@ -8,6 +8,10 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 - Blocked / waiting on: **Alvaro to add the GitHub secrets `FIREBASE_WEB_CONFIG` and `FIREBASE_SERVICE_ACCOUNT`** (README, "Publishing by itself"), or the first push to `main` shows a red publish job and nothing goes live. Alvaro to choose the contact name for the "not authorized" page (P5 leaves it blank). Alvaro to read and correct `coding-standards.md` (rule 16 is new; rule 2 rewritten for customer names). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
 
 ## Log
+### 2026-12-07: P3 follow-up: screen-reader message race on GitHub
+- GitHub's browser job failed "…and a screen reader hears it": its faster machine confirmed the waiting change within a moment of coming back online, so "1 change sent." replaced "You're back online." before anyone (or the check) could hear it. Now, when changes are sent while "Back online" still shows, both are said together ("You're back online. 1 change sent.").
+- Evidence: browser 101/101 here; couldn't make this machine fail it (too slow to hit the race); the GitHub run on this commit is the proof.
+
 ### 2026-12-07: Publishing by itself from `main`
 - Done: a **Publish to the live site** job in `.github/workflows/tests.yml`. Runs only on a push to `main`, only after all four test jobs pass; builds with `src/firebase.js` written from a secret and publishes the site and the database rules (`firebase deploy --only hosting,firestore:rules`). One publish at a time. Refuses to publish a build with no real apiKey. README: how to make the two secrets (a service account with only the four roles it needs), and how to roll back.
 - Evidence: workflow reads correctly (Prettier and a YAML read); the apiKey guard checked both ways on local builds (blocks without settings, allows with a test key; the first version of the guard passed without settings because the app's own error message contains "AIza", fixed); the project name is read from the settings file. **Not checked: a real publish** (no secrets here); the first push to `main` after the secrets are added is the real test. Watch that run.
