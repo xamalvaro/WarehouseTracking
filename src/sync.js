@@ -1,5 +1,5 @@
 // Keeps the map and the database in step.
-// - Listens to items, rack sizes, the pick list, counts and whether you're an admin, so every phone sees changes within a second or two.
+// - Listens to items, rack sizes, the floor plan, the pick list, counts and whether you're an admin, so every phone sees changes within a second or two.
 // - Sends only what changed (field by field), so two people working on different items never overwrite each other.
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 import {
@@ -116,6 +116,10 @@ export function listen(dataFn, statusFn) {
   if (user && user.email) unsubs.push(onSnapshot(doc(db, "allowed", user.email), s => {
     onData({ admin: s.exists() && s.data().admin === true });
   }, () => onData({ admin: false })));
+  // The floor plan: every phone redraws within seconds of an admin saving it.
+  unsubs.push(onSnapshot(doc(db, "meta", "layout"), s => {
+    onData({ layout: planOf(s.exists() ? s.data() : {}) });
+  }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "seq"), s => {
     const d = s.exists() ? s.data() : {};
     seq = { item: Number.isInteger(d.item) ? d.item : ITEM_START, blank: Number.isInteger(d.blank) ? d.blank : BLANK_START };
@@ -176,6 +180,40 @@ export function push({ items, racks, pl, counts }) {
     if (Object.keys(set).length) send(setDoc(doc(db, "meta", "counts"), { faces: set }, { merge: true }));
     if (Object.keys(del).length) send(updateDoc(doc(db, "meta", "counts"), del));
     knownCounts = JSON.parse(JSON.stringify(counts));
+  }
+}
+
+// ---- the floor plan (meta/layout): saved whole, with a revision number (ADR 0008) ----
+// items: null means nothing saved yet (the built-in plan). prev: the version before the last save, if any.
+function planOf(d) {
+  return {
+    items: Array.isArray(d.items) ? copy(d.items) : null, rev: Number.isInteger(d.rev) ? d.rev : 0,
+    by: typeof d.updatedBy === "string" ? d.updatedBy : "", at: typeof d.updatedAt === "number" ? d.updatedAt : 0,
+    prev: d.prev && Array.isArray(d.prev.items) ? copy(d.prev.items) : null
+  };
+}
+// Saves the whole floor plan, if nobody else has saved since baseRev (the revision editing started from).
+// Returns { rev } when saved, or { conflict: <their plan> } without saving, so the admin can choose whose to keep:
+// keeping yours is saving again with baseRev = conflict.rev. The plan it replaces is kept as prev.
+export async function saveLayout(items, baseRev) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("You're offline. Connect to the internet to save the floor plan; your changes are still here.");
+  const ref = doc(db, "meta", "layout");
+  const go = runTransaction(db, async tx => {
+    const s = await tx.get(ref), d = s.exists() ? s.data() : {}, cur = planOf(d);
+    if (cur.rev !== baseRev) return { conflict: cur };
+    const out = { v: 1, items: copy(items), rev: cur.rev + 1, updatedBy: me(), updatedAt: Date.now() };
+    if (cur.items) {
+      out.prev = { items: d.items, rev: cur.rev, updatedBy: cur.by || "Someone" };
+      if (cur.at) out.prev.updatedAt = cur.at;
+    }
+    tx.set(ref, out);
+    return { rev: out.rev };
+  });
+  const timeout = new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 15000));
+  try { return await Promise.race([go, timeout]); }
+  catch (e) {
+    if (e && e.code === "permission-denied") throw new Error("The database refused the save. Only admins can change the floor plan.");
+    throw new Error("Couldn't reach the database. Check the connection and press Save again; your changes are still here.");
   }
 }
 

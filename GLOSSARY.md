@@ -16,6 +16,8 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 
 ## The building
 - **Floor plan**: the map of the building: racks, shelves, areas, docks. Database: `meta/layout`. *Code also:* layout.
+- **Edit floor plan**: admins changing the floor plan on screen: select, drag to move, drag a corner handle to resize, arrow keys to nudge. Only they see the changes until **Save**; **Undo** steps back; **Cancel** throws the changes away. *Code:* `src/editor.js`.
+- **Version before the last save**: the floor plan as it was before the most recent Save, kept so an admin can go back one step. Database: `prev` in `meta/layout`.
 - **Rack**: a long shelving unit with levels, known by its id (GK has R1 to R5; see Rack setup).
 - **Level**: Top, Middle or Bottom. Each has a height limit ("fits items up to").
 - **Rack side**: one long side of a rack. *Code:* `face`, written like `R2w` (Rack 2, west side).

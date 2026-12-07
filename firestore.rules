@@ -104,13 +104,21 @@ service cloud.firestore {
     match /meta/cleanup {
       allow read, write: if allowed();
     }
-    // The floor plan: racks, shelves, areas. Read by the map; saved layouts from the old editor still apply. Admins only.
+    // The floor plan: racks, shelves, areas, docks. Saved whole by admins (ADR 0008), with the version before the last save
+    // kept in prev. The revision goes up by exactly one per save, so a save made from an old copy is refused.
+    function validPlan(d) {
+      return d.keys().hasOnly(['v', 'items', 'rev', 'updatedBy', 'updatedAt', 'prev'])
+        && d.items is list && d.items.size() <= 400
+        && d.rev is int
+        && str(d.updatedBy, 1, 60)
+        && (opt(d, 'updatedAt') || d.updatedAt is number)
+        && (opt(d, 'prev') || (d.prev is map && d.prev.keys().hasOnly(['items', 'rev', 'updatedBy', 'updatedAt'])
+              && d.prev.items is list && d.prev.items.size() <= 400));
+    }
     match /meta/layout {
       allow read: if allowed();
-      allow create, update: if admin()
-        && request.resource.data.items is list && request.resource.data.items.size() <= 400
-        && request.resource.data.rev is int
-        && request.resource.data.updatedBy is string && request.resource.data.updatedBy.size() > 0;
+      allow create: if admin() && validPlan(request.resource.data) && request.resource.data.rev == 1;
+      allow update: if admin() && validPlan(request.resource.data) && request.resource.data.rev == resource.data.get('rev', 0) + 1;
     }
     match /{other=**} { allow read, write: if false; }
   }

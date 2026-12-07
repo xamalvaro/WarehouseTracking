@@ -2,8 +2,10 @@
 // Shared data (items, racks, pick list, counts) lives in Firestore through sync.js;
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
-import { LAYOUT } from "./floorplan.js";
+import { LAYOUT, useSaved } from "./floorplan.js";
+import { DEFAULT_LAYOUT, viewBox } from "./layout.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
+import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { codeFor, B32 } from "./model.js";
 import { toCsv } from "./csv.js";
@@ -18,13 +20,26 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // "A", "A and B", "A, B and C"
 const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
-const ITEMS_L = LAYOUT.map(o => ({ ...o })),
+// The floor plan drawn now (ITEMS_L, BY = by id). It changes when an admin saves a new one, and while editing it.
+let ITEMS_L = LAYOUT.map(o => ({ ...o })),
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
 
 const BEAM = 6;
 // Racks, rack sides ("faces") and walkways come from the rack setup (src/racks.js), not from this file.
-const { racks: RACKS, faces: FACES, walks: WALKS, letters: AISLE_LETTERS } = buildRacks(DEFAULT_RACK_SETUP, ITEMS_L);
+const built = buildRacks(DEFAULT_RACK_SETUP, ITEMS_L);
+const { racks: RACKS, faces: FACES, letters: AISLE_LETTERS } = built;
+let WALKS = built.walks;
 Sync.setBaseRacks(RACKS);
+// Draws from another floor plan: walkways are worked out again from where the racks now stand.
+// Rack lengths and levels (meta/racks) and aisle letters (the rack setup) stay as they are.
+function usePlan(items) {
+  const b = buildRacks(DEFAULT_RACK_SETUP, items);
+  ITEMS_L = items.map(o => ({ ...o }));
+  BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
+  WALKS = b.walks;
+  for (const f of Object.values(b.faces)) FACES[f.id].walk = f.walk;
+  for (const r of Object.values(b.racks)) RACKS[r.id].name = r.name;
+}
 const FIRST_FACE = Object.keys(FACES)[0];
 // The aisle letters a rack label can start with (L-B2-03), as a pattern: [ABCDEFGH] for GK.
 const AISLE = `[${AISLE_LETTERS.join("")}]`;
@@ -348,8 +363,10 @@ const svgCls = () => {
 };
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
-    W = K("building")[0];
-  let s = `<svg viewBox="64 34 996 600" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
+    W = K("building")[0],
+    edit = Editor.editing(),
+    vb = Editor.box() || viewBox(ITEMS_L);
+  let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
   s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
   // Work lamps over each walkway (night only).
@@ -467,16 +484,17 @@ function planSvg() {
       `<rect class="p-plate" x="${r.x + 7}" y="${r.y + 6}" width="${r.w - 14}" height="16" rx="8"><title>${plural(n, "item", "items")} on ${esc(R0.name)}</title></rect>` +
       T(cx, r.y + 17.5, n, "p-count");
   });
-  Object.values(FACES).forEach(f => {
-    const r = BY[f.rack],
-      x = f.side === "w" ? r.x : r.x + r.w / 2;
-    const hw = 150,
-      hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
-    s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
-  });
+  if (!edit)
+    Object.values(FACES).forEach(f => {
+      const r = BY[f.rack],
+        x = f.side === "w" ? r.x : r.x + r.w / 2;
+      const hw = 150,
+        hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
+      s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
+    });
   s += `<g pointer-events="none">${plates}</g>`;
   s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${W.w - 12}" height="${W.h - 12}"/>`;
-  return s + `</svg>`;
+  return s + Editor.overlay(vb) + `</svg>`;
 }
 function gaugeSvg(f) {
   const lv = RACKS[FACES[f].rack].levels,
@@ -494,9 +512,13 @@ function gaugeSvg(f) {
 }
 
 /* ============ overview ============ */
+function drawPlan() {
+  $("#planwrap").innerHTML = planSvg();
+  Editor.afterDraw();
+}
 function renderOverview() {
   st.dirty = false;
-  $("#planwrap").innerHTML = planSvg();
+  drawPlan();
   const all = ITEMS.length,
     cap = Object.values(FACES).reduce((a, f) => a + RACKS[f.rack].len * RACKS[f.rack].levels.length, 0),
     used = ITEMS.reduce((a, i) => a + along(i), 0),
@@ -863,6 +885,13 @@ function syncWin() {
   w.style.width = Math.min(100, (sc.clientWidth / sc.scrollWidth) * 100) + "%";
 }
 function renderAisle() {
+  renderAisleHead();
+  $("#scroller").classList.toggle("placing", !!st.place);
+  drawElev();
+  renderSide();
+}
+// The title, Turn around and the walkway tabs: these follow the floor plan (walkways can change when it's saved).
+function renderAisleHead() {
   const f = st.face,
     F = FACES[f],
     r = RACKS[F.rack],
@@ -879,9 +908,6 @@ function renderAisle() {
   $("#walks").innerHTML = WALKS.map(
     x => `<button type="button" role="tab" data-walk="${x.id}" aria-selected="${x.id === w.id}">${x.name}</button>`,
   ).join("");
-  $("#scroller").classList.toggle("placing", !!st.place);
-  drawElev();
-  renderSide();
 }
 function drawElev() {
   const sc = $("#scroller"),
@@ -966,7 +992,7 @@ function renderSide() {
     updDraftSize();
     return;
   }
-  if (st.mode === "edit") {
+  if (st.mode === "rack") {
     const D = st.rackDraft,
       lv = D.levels;
     el.innerHTML = `<h3>Edit ${esc(r.name)}</h3><p class="legend" style="margin:0 0 8px">Changes apply to both sides of the rack.</p><form class="form" id="rackForm" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label>
@@ -1046,6 +1072,10 @@ function stageIntoView() {
 
 async function openFace(f, opt = {}) {
   if (st.busy) return;
+  if (Editor.editing()) {
+    toast("Save or cancel your floor plan changes first.");
+    return;
+  }
   if (!opt.found) rvAdd("f", f);
   const from = st.view,
     prev = st.face;
@@ -1540,7 +1570,7 @@ document.addEventListener("click", e => {
   if (t.closest("#editRack")) {
     const r = RACKS[FACES[st.face].rack];
     st.rackDraft = { len: r.len, levels: r.levels.map(l => ({ ...l })) };
-    st.mode = "edit";
+    st.mode = "rack";
     st.place = null;
     $("#scroller").classList.remove("placing");
     renderSide();
@@ -1791,6 +1821,36 @@ document.addEventListener("input", e => {
   m.addEventListener("pointerup", () => (drag = false));
   m.addEventListener("pointercancel", () => (drag = false));
 })();
+/* ============ edit floor plan (admins): src/editor.js ============ */
+let beforeEdit = null;
+Editor.setup({
+  wrap: $("#planwrap"),
+  card: $(".plancard"),
+  bar: $("#edbar"),
+  startBtn: $("#editPlan"),
+  plan: () => ITEMS_L,
+  show: items => {
+    usePlan(items);
+    drawPlan();
+  },
+  box: () => viewBox(ITEMS_L),
+  save: Sync.saveLayout,
+  // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
+  end: items => {
+    const ok = items ? useSaved({ items }) : showSaved();
+    if (ok && items) usePlan(LAYOUT);
+    if (!ok) usePlan(beforeEdit);
+    DV++;
+    renderOverview();
+  },
+  toast,
+  when,
+});
+$("#editPlan").addEventListener("click", () => {
+  if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
+  beforeEdit = ITEMS_L;
+  Editor.start(SAVED);
+});
 $("#planwrap").addEventListener("pointerover", e => {
   const f = e.target.closest(".face");
   document.querySelectorAll("#planwrap .lane.on").forEach(l => {
@@ -1945,13 +2005,18 @@ function loadLocal() {
 // ---- changes from the database: someone else's phone, or this one catching up after being offline ----
 let started = false,
   remoteLater = false,
-  ADMIN = false;
+  ADMIN = false,
+  planNew = false;
+// The floor plan as last saved (meta/layout): { items (null = never saved: the built-in plan), rev, by, at, prev }.
+// null until it's first heard from the database; editing needs its revision number.
+let SAVED = null;
 export function fromServer(d) {
-  // Admins (set in the Firebase console) can change rack sizes; the database refuses everyone else.
+  // Admins (set in the Firebase console) can change rack sizes and the floor plan; the database refuses everyone else.
   if ("admin" in d) {
     ADMIN = d.admin;
     $("#editRack").hidden = !ADMIN;
-    if (!ADMIN && st.mode === "edit") {
+    $("#editPlan").hidden = !ADMIN;
+    if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
       if (started) renderSide();
     }
@@ -1988,7 +2053,21 @@ export function fromServer(d) {
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
   }
   if (d.counts) COUNTS = d.counts;
+  if (d.layout) {
+    SAVED = d.layout;
+    $("#editPlan").disabled = false;
+    // While editing, the admin's own draft stays on screen; Save will ask whose version to keep.
+    if (Editor.editing()) Editor.serverChanged(SAVED);
+    else showSaved();
+  }
   if (started) redrawRemote();
+}
+// Draws the floor plan as last saved (a plan that has lost one of the racks is refused, and the one before stays).
+function showSaved() {
+  if (!useSaved({ items: (SAVED && SAVED.items) || DEFAULT_LAYOUT.items })) return false;
+  usePlan(LAYOUT);
+  planNew = true;
+  return true;
 }
 const typing = el => {
   const a = document.activeElement;
@@ -2002,13 +2081,15 @@ function redrawRemote() {
     return;
   }
   remoteLater = false;
+  if (planNew && st.view === "av") renderAisleHead();
+  planNew = false;
   if (st.view === "av") {
     if ((st.mode === "item" || st.mode === "details") && !ITEMS.some(i => i.id === st.sel)) {
       st.mode = "info";
       st.sel = null;
     }
     drawElev();
-    if (st.mode !== "details" && (!(st.mode === "place" || st.mode === "edit") || !typing($("#side")))) renderSide();
+    if (st.mode !== "details" && (!(st.mode === "place" || st.mode === "rack") || !typing($("#side")))) renderSide();
   } else renderOverview();
   renderInHand();
   if (!$("#scan").hidden && !typing($("#scanbox"))) renderScan();

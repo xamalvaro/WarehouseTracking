@@ -7,7 +7,7 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 ## One-time setup
 1. In the Firebase console (project `warehousepackagetracking`): Authentication has the Google provider turned on, and Firestore is created.
 2. Copy `src/firebase.example.js` to `src/firebase.js` and paste in the web app settings from Project settings > Your apps. **`src/firebase.js` is never committed** (it is in `.gitignore`).
-3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map. To make someone an **admin** (can change rack sizes and, soon, the floor plan), add a field `admin` (boolean) set to `true` in their document. Changes take effect within seconds; nobody can change the list from the app.
+3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map. To make someone an **admin** (can change rack sizes and the floor plan with **Edit floor plan**), add a field `admin` (boolean) set to `true` in their document. Changes take effect within seconds; nobody can change the list from the app.
 4. `npm install`, then `npx firebase login` and `npx firebase use warehousepackagetracking`.
 
 **Not on the list:** anyone who signs in with an account that isn't on the allowed list (or is taken off it while using the map) is signed out and sent to `/not-authorized.html`. To put a contact name on that page, open `public/not-authorized.html`, find the `CONTACT:` note, and replace the `______` under it.
@@ -60,7 +60,7 @@ Needs Java 21 or newer for the Firebase emulators (a pretend Firebase on your co
 
 - `npm run test:unit`: quick checks, no emulator (labels, sizes, CSV, the 60-day rule, bringing over old boxes, the floor plan).
 - `npm run test:rules`: the database rules and the syncing code, with pretend people on and off the allowed list, and two phones editing at once.
-- `npm run test:e2e`: the whole app in a real browser against the emulators. Needs the test browser once per computer: `npx playwright install chromium`. It signs two people in at once and checks live updates, scanning, shipping and undo, blank labels, the pick list, counts, CSV, offline use, installing and updating, cache headers from `firebase.json`, and the layout on desktop, phone and sideways phone. Screenshots go to `test-results/`.
+- `npm run test:e2e`: the whole app in a real browser against the emulators. Needs the test browser once per computer: `npx playwright install chromium`. It signs two people in at once and checks live updates, scanning, shipping and undo, blank labels, the pick list, counts, CSV, editing the floor plan (two admins at once), offline use, installing and updating, cache headers from `firebase.json`, and the layout on desktop, phone and sideways phone. Screenshots go to `test-results/`.
 
 - `npm run test:fps`: frame rate. Uses real clicks, finger swipes and mouse-wheel scrolls on desktop, a phone screen, and a phone screen with the CPU slowed 4×, and times every frame. Fails if desktop or phone shows a fresh frame on fewer than 95% of 60 Hz screen refreshes in any step (walking into a rack, scrolling along it, going back, search, Scan, lights), or if a scroll didn't move. The slowed phone is reported, not judged. `node tests/fps.mjs --prove` adds a 60 ms freeze twice a second to show the check catches it.
 
@@ -71,9 +71,9 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 
 - `src/main.js`: sign-in, the allowed-list check, offline start, the connection pill, install and updates.
 - `src/app.js`: the map, racks, scanning, labels, pick list and counts. `index.html` and `src/style.css`: the page and its look. Edit these three directly (`docs/adr/0005-app-code-source.md`); `design/archive/` holds the prototype they came from, for history only.
-- `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, label numbers, the 60-day cleanup, bringing over old boxes).
+- `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, saving the floor plan, label numbers, the 60-day cleanup, bringing over old boxes).
 - `src/model.js`: item types and sizes, label codes, comparing records, converting old boxes.
-- `src/floorplan.js`, `src/layout.js`: the floor plan. `src/csv.js`: the CSV export.
+- `src/floorplan.js`, `src/layout.js`: the floor plan. `src/editor.js`: Edit floor plan (admins). `src/csv.js`: the CSV export.
 - `src/sw-template.js`, `vite.config.js`: the offline worker, built with a version fingerprint on each build.
 - `firestore.rules`: who can read and write what. `firebase.json`: hosting and cache headers.
 
@@ -81,12 +81,12 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 - `items/{id}`: one per item. Only items with status `new` (a label linked by mistake) or `shipped` can be deleted.
 - `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, rack-side counts.
 - `meta/seq`: the next label numbers. Each phone reserves 20 at a time, so it can label items offline.
-- `meta/layout`: the floor plan (optional; the built-in one is used until saved).
+- `meta/layout`: the floor plan, saved whole by admins with a revision number and the version before the last save (ADR 0008). Optional: the built-in one is used until saved.
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
 
 ## Storage limits (Firestore free plan)
 Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. There is no automatic backup unless you turn on Firestore backups (paid Blaze plan); **Export to Excel (CSV)** gives you a copy any time.
 
 ## Not done yet
-- The floor-plan editor from the old map is not in this version yet. The saved floor plan is still used.
+- Edit floor plan moves and resizes what's on the plan; adding, renaming, turning and deleting come next (Batch 4 step 2, ticket 3).
 - Not tested here: the real Google sign-in popup, real phone cameras, and the live site. After the first deploy, sign in on a phone, scan one label, and check a Google account that is not on the allowed list lands on the "not authorized" page.

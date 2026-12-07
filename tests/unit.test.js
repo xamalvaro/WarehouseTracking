@@ -124,6 +124,47 @@ test("layout: the shown part of the map holds every item", () => {
   for (const i of L.items) assert.ok(i.x >= b.x && i.y >= b.y && i.x + i.w <= b.x + b.w && i.y + i.h <= b.y + b.h, i.id);
 });
 
+// ---------- Edit floor plan: moving, resizing and the checks before saving ----------
+import { moveItem, resizeItem, planProblems, viewBox, MIN } from "../src/layout.js";
+
+test("edit floor plan: moving keeps the size and lands on whole units", () => {
+  const m = moveItem({ id: "S1", kind: "shelf", x: 100, y: 50, w: 60, h: 10 }, 12.6, -3.2);
+  assert.deepEqual([m.x, m.y, m.w, m.h], [113, 47, 60, 10]);
+});
+test("edit floor plan: a corner handle resizes with the opposite corner held still", () => {
+  const s = { id: "S1", kind: "shelf", x: 100, y: 50, w: 60, h: 20 };
+  // Sketch: the box runs x 100..160, y 50..70.
+  let r = resizeItem(s, "se", 10, 5); // bottom-right out: 100..170, 50..75
+  assert.deepEqual([r.x, r.y, r.w, r.h], [100, 50, 70, 25]);
+  r = resizeItem(s, "nw", 10, 5); // top-left in: 110..160, 55..70
+  assert.deepEqual([r.x, r.y, r.w, r.h], [110, 55, 50, 15]);
+  r = resizeItem(s, "ne", -10, -5); // top-right: 100..150, 45..70
+  assert.deepEqual([r.x, r.y, r.w, r.h], [100, 45, 50, 25]);
+  r = resizeItem(s, "sw", -10, 5); // bottom-left: 90..160, 50..75
+  assert.deepEqual([r.x, r.y, r.w, r.h], [90, 50, 70, 25]);
+});
+test("edit floor plan: a corner dragged past the other side stops at the smallest size", () => {
+  const s = { id: "S1", kind: "shelf", x: 100, y: 50, w: 60, h: 20 };
+  const r = resizeItem(s, "nw", 500, 500); // the far corner (160, 70) stays put
+  assert.deepEqual([r.x, r.y, r.w, r.h], [160 - MIN, 70 - MIN, MIN, MIN]);
+  const d = resizeItem({ id: "D1", kind: "dock", x: 0, y: 0, w: 60, h: 7 }, "se", 0, -50); // docks can be thinner
+  assert.equal(d.h, 3);
+});
+test("edit floor plan: GK's plan passes the checks; a missing or turned rack doesn't", () => {
+  const items = normalize(null).items;
+  assert.deepEqual(planProblems(items), []);
+  assert.match(planProblems(items.filter(i => i.id !== "R3")).join(" "), /Rack 3|R3/);
+  const turned = items.map(i => (i.id === "R2" ? turn(i) : i)); // 260 long, 46 wide → 46 long, 260 wide
+  assert.match(planProblems(turned).join(" "), /Rack 2 is wider than it is long/);
+});
+test("edit floor plan: the shown part of the map grows to hold anything moved outside it", () => {
+  const items = normalize(null).items;
+  assert.deepEqual(viewBox(items), { x: 64, y: 34, w: 996, h: 600 }); // GK's plan: the map as drawn before
+  const far = items.map(i => (i.id === "S1" ? { ...i, x: 1200, y: 700 } : i));
+  const b = viewBox(far);
+  assert.ok(b.x <= 64 && b.y <= 34 && b.x + b.w >= 1200 + 68 && b.y + b.h >= 700 + 14, JSON.stringify(b));
+});
+
 test("items: field order from the database doesn't count as a change", () => {
   const a = { hist: [{ from: "x", to: "y", by: "S", t: 1, how: "scan" }], job: "Job 1" };
   const b = { job: "Job 1", hist: [{ how: "scan", t: 1, by: "S", to: "y", from: "x" }] };
