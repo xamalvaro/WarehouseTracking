@@ -8,7 +8,7 @@
     "preview": "vite preview",
     "test:rules": "firebase emulators:exec --only auth,firestore --project demo-warehouse \"node --test tests/emulator.test.js\"",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-warehouse",
-    "test:unit": "node --test tests/unit.test.js",
+    "test:unit": "node --test tests/unit.test.js tests/publish.test.js",
     "build:emu": "vite build --mode emu --outDir dist-emu",
     "test:e2e": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/e2e.mjs\"",
     "test:fps": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/fps.mjs\"",
