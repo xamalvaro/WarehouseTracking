@@ -305,6 +305,7 @@ await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.servic
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
 ana.page.__offline = true;
 await ana.ctx.setOffline(true);
+ok("offline: the pill says Offline within a second", !!(await until(async () => (await ana.page.isVisible("#net")) && (await ana.page.textContent("#net")) === "Offline", 1000)), await ana.page.textContent("#net"));
 const it2 = seeded[30][1], it2Id = seeded[30][0].split("/")[1];
 await openScan(ana.page);
 const dest2 = roomy(await list("items"), [dest.key], it2.rack + it2.side);
@@ -320,8 +321,12 @@ ok("offline: the map opens again after a reload", await ana.page.evaluate(() => 
 ok("offline: it still shows the warehouse and the waiting move", (await tiles(ana.page)).includes("items on racks") && (await search(ana.page, it2.job.replace("Job ", ""))).includes(dest2.name));
 await clearSearch(ana.page);
 await ana.ctx.setOffline(false);
+ok("back online: the pill says Back online", !!(await until(async () => /^Back online$/.test(await ana.page.textContent("#net")) && (await ana.page.getAttribute("#net", "class")).includes("on") && await ana.page.isVisible("#net"), 3000)), await ana.page.textContent("#net"));
+ok("…and a screen reader hears it", !!(await until(async () => /back online/i.test(await ana.page.textContent("#netLive")), 3000)));
+await ana.page.screenshot({ path: SHOTS + "phone-back-online.png" });
 ok("back online: the waiting move is sent", !!(await until(async () => { const d = await get("items/" + it2Id); return d.rack === dest2.rack && d.side === dest2.side && d.level === dest2.level && d; }, 20000)));
-ok("back online: the pill goes away", !!(await until(async () => await ana.page.isHidden("#net"), 20000)));
+ok("back online: the pill goes away", !!(await until(async () => await ana.page.isHidden("#net"), 20000)), await ana.page.evaluate(() => { const n = document.querySelector("#net"); return JSON.stringify({ text: n.textContent, hidden: n.hidden, title: n.title, online: navigator.onLine, dbg: window.__netDbg }); }));
+ok("back online: a screen reader hears the change was sent", !!(await until(async () => /1 change sent/.test(await ana.page.textContent("#netLive")), 5000)), await ana.page.textContent("#netLive"));
 ok("back online: the other person sees it", !!(await until(async () => (await search(sam.page, it2.job.replace("Job ", ""))).includes(dest2.name), 10000)));
 ana.page.__offline = false;
 await clearSearch(sam.page);

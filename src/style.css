@@ -1,6 +1,6 @@
 
-:root{color-scheme:dark;--bg:#0e1320;--panel:#1a2133;--floor:#1f2638;--line:#2f3a55;--steel:#8794b3;--steel2:#6b7896;--ink:#e9edf5;--mist:#8d97ad;--amber:#ffb547;--amberT:#ffb547;--brick:#d0573f;--brickT:#ff8a73;--violet:#5a4a8a;--rackInk:#0e1320;--elev:#141a29;--lift:0 1px 0 rgba(255,255,255,.04) inset,0 12px 32px rgba(0,0,0,.35)}
-[data-theme=day]{color-scheme:light;--bg:#eef1f5;--panel:#ffffff;--floor:#dde3ea;--line:#c3ccd9;--steel:#5f6b86;--steel2:#7d89a3;--ink:#1a2133;--mist:#566179;--amberT:#8a5300;--brick:#c2452e;--brickT:#a3321d;--violet:#6a5aa0;--rackInk:#ffffff;--elev:#f7f9fb;--lift:0 1px 2px rgba(26,33,51,.08),0 8px 24px rgba(26,33,51,.08)}
+:root{color-scheme:dark;--bg:#0e1320;--panel:#1a2133;--floor:#1f2638;--line:#2f3a55;--steel:#8794b3;--steel2:#6b7896;--ink:#e9edf5;--mist:#8d97ad;--amber:#ffb547;--amberT:#ffb547;--brick:#d0573f;--brickT:#ff8a73;--violet:#5a4a8a;--good:#4cc38a;--goodT:#4cc38a;--rackInk:#0e1320;--elev:#141a29;--lift:0 1px 0 rgba(255,255,255,.04) inset,0 12px 32px rgba(0,0,0,.35)}
+[data-theme=day]{color-scheme:light;--bg:#eef1f5;--panel:#ffffff;--floor:#dde3ea;--line:#c3ccd9;--steel:#5f6b86;--steel2:#7d89a3;--ink:#1a2133;--mist:#566179;--amberT:#8a5300;--brick:#c2452e;--brickT:#a3321d;--violet:#6a5aa0;--goodT:#1f7a4d;--rackInk:#ffffff;--elev:#f7f9fb;--lift:0 1px 2px rgba(26,33,51,.08),0 8px 24px rgba(26,33,51,.08)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -411,6 +411,7 @@ body.locked{overflow:hidden}
 .netpill{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 13px "IBM Plex Sans",sans-serif;white-space:nowrap;cursor:pointer;min-height:36px}
 .netpill.off{border-color:var(--amber);color:var(--amberT)}
 .netpill.err{border-color:var(--bad);color:var(--bad)}
+.netpill.on{border-color:var(--good);color:var(--goodT)}
 .form .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .datacard p{margin:0 0 8px}
 .labform label{min-width:0}

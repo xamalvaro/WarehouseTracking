@@ -20,7 +20,7 @@ Order: P1 → P2 → P3 → P4 → P5. P2 is documents only and can go any time.
   - Check `README.md`, ADR 0002 (privacy) and `GLOSSARY.md` for the same old wording and bring them in line. ADR 0002 gets an "Amended 2026-12-…" note rather than a rewrite.
   - Alvaro reads the new wording before it's merged (it's his file).
 
-- [ ] **P3. Online and offline shown clearly.**
+- [x] **P3. Online and offline shown clearly.** (Done 2026-12-07; the flaky check couldn't be made to fail again, see the progress log.)
   - Today the pill in the header shows only while offline or sending, and a browser check ("back online: the pill goes away") fails about 1 run in 4.
   - Change: going offline shows **"Offline"** (amber) right away, from the browser's offline event as well as the database's. Coming back shows **"Back online"** (green) for about 3 seconds, then "Sending 2…" if changes are waiting, then hides. A short toast says the same for screen readers ("You're back online. 2 changes sent.").
   - Find out first why the flaky check fails (the pill waiting on the database to report no pending writes?) and write the fix as a test that fails before it (standard 13).
