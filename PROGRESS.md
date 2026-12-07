@@ -4,10 +4,13 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
-- Blocked / waiting on: Alvaro to update `coding-standards.md` rule 2 ("no customer names anywhere"): items now carry a customer by his choice, so the rule needs to say what is allowed (test data still uses made-up names). Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
+- Next up: **priority fixes first** (Alvaro, 2026-12-07): tickets P1–P5 in `docs/specs/priority-fixes.md` (edit item details, PO optional and "unknown item"; customer names allowed in the coding standards; clear online/offline status; show who is signed in; "not authorized" page). Then Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
+- Blocked / waiting on: Alvaro to choose the contact name for the "not authorized" page (P5 leaves it blank). Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
 
 ## Log
+### 2026-12-07: Priority fixes written up as tickets
+- Alvaro asked for five things before Batch 4 continues; written as tickets P1–P5 in `docs/specs/priority-fixes.md`. Coding-standards rule 2 (customer names) is now ticket P2. No code changed.
+
 ### 2026-12-07: Add item form fixed; items get customer, job, PO and item number
 - Alvaro confirmed: the admin flag works on the live site (Edit rack shows for him), so that blocker is gone.
 - Fixed: the "Add item here" form ran off the right edge of its panel (inputs in a grid kept their natural width). Inputs now fill their column and shrink with it. Job names on the rack drawing are cut short with "…" instead of spilling past the item.
