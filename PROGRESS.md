@@ -8,6 +8,11 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 - Blocked / waiting on: Alvaro to choose the contact name for the "not authorized" page (blank; `CONTACT:` in `public/not-authorized.html`). Alvaro to read and correct `coding-standards.md` (rule 2 rewritten for customer names; rule 16 covers `src/editor.js`; rule 17 rewritten for T3). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub. Alvaro to answer the five Boss Additions questions before BA:1.
 
 ## Log
+### 2026-12-07: T3 merged, but main's run failed one browser check (not published)
+- PR 5 (T3) merged; GitHub's run on `main` failed "someone taken off the allowed list is sent to the not-authorized page" (P5's check; T3 changed no app code; the same check passed on the pull request and every run before). **Publish was skipped**, so T3's deploy step hasn't had its first real run yet, and the live site is whatever was last deployed by hand.
+- Couldn't reproduce: that scenario run alone 12 times redirected every time (300–400 ms), and 10 more tries taking Carl off the list at different moments during his start-up also redirected. Theory ruled out: the change arriving inside the page's start-up.
+- Done: the check now prints what Carl's page was doing when it fails (page, connection state, whether the change reached it), shown working with the redirect turned off on purpose. If it fails again, that output names the cause.
+
 ### 2026-12-07: T3 publishing can't skip the build; Actions working again; editor live
 - GitHub Actions starts runs again (the earlier stall cleared by itself). PR 4 (Edit floor plan) passed all four jobs and was merged by Alvaro; **the publish job put it live with P4 and P5** ("Deploy complete!", rules released, 22:05 UTC).
 - Then a hand deploy from a fresh clone on another computer (no `src/firebase.js`: it's never in git) replaced it with a "Settings missing" site. Alvaro is fixing it by adding the file and deploying again.
