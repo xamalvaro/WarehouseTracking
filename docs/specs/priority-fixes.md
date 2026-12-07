@@ -15,7 +15,7 @@ Order: P1 → P2 → P3 → P4 → P5. P2 is documents only and can go any time.
   - Checks: unit (toDoc keeps `unknown`); rules (job empty refused unless unknown; `unknown` must be a bool); browser: edit an item's customer and PO and see it on the other phone; add an unknown item, find it under Needs attention, fill it in, see the flag go; Cancel changes nothing; editing on two phones at once keeps both changes when they're different fields.
   - Glossary: **Unknown item**; PO line back to "Optional".
 
-- [ ] **P2. Coding standards allow customer names.**
+- [x] **P2. Coding standards allow customer names.** (Done 2026-12-07; README had nothing to change.)
   - Rewrite `coding-standards.md` rule 2: customer and jobsite names *are* stored and shown on the map (it's how items are found). Still never: addresses, photos or people's personal details; test data and screenshots use made-up companies and jobsites ("Test Builders", "Ridgeview Elementary") and `@example.com` people.
   - Check `README.md`, ADR 0002 (privacy) and `GLOSSARY.md` for the same old wording and bring them in line. ADR 0002 gets an "Amended 2026-12-…" note rather than a rewrite.
   - Alvaro reads the new wording before it's merged (it's his file).

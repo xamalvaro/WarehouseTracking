@@ -4,10 +4,15 @@ New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and 
 
 ## Now
 - In progress: nothing.
-- Next up: **priority fixes first** (Alvaro, 2026-12-07): tickets P2–P5 in `docs/specs/priority-fixes.md` (P1 done) (edit item details, PO optional and "unknown item"; customer names allowed in the coding standards; clear online/offline status; show who is signed in; "not authorized" page). Then Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
-- Blocked / waiting on: Alvaro to choose the contact name for the "not authorized" page (P5 leaves it blank). Alvaro to read and correct `coding-standards.md` (rule 16 is new). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
+- Next up: **priority fixes first** (Alvaro, 2026-12-07): tickets P3–P5 in `docs/specs/priority-fixes.md` (P1, P2 done) (edit item details, PO optional and "unknown item"; customer names allowed in the coding standards; clear online/offline status; show who is signed in; "not authorized" page). Then Batch 4 step 2, ticket 2 (edit floor plan mode: move, resize, Undo, Cancel, Save, "someone else saved", live floor plan). Spec and tickets: `docs/specs/batch4-step2-editor.md`; start a fresh session with it, the glossary and ADRs 0006 and 0007. Then ticket 3 (add, rename, turn, delete), then step 3 (add/remove racks, admins only). T4 "Settle Needs a spot" later, by Alvaro's choice.
+- Blocked / waiting on: Alvaro to choose the contact name for the "not authorized" page (P5 leaves it blank). Alvaro to read and correct `coding-standards.md` (rule 16 is new; rule 2 rewritten for customer names). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub.
 
 ## Log
+### 2026-12-07: P2 customer names allowed in the rules we write by
+- Done: `coding-standards.md` rule 2 rewritten (customer and jobsite names allowed; addresses, photos and personal details still never; test data uses made-up names). ADR 0002 amended, not rewritten. README had nothing about it; the glossary already matched.
+- Evidence: documents only; no code changed.
+- Merge danger: none.
+
 ### 2026-12-07: P1 edit item details; PO optional; unknown item
 - Done: **Edit details** button in the item panel (rack view): customer, job, PO, item #, type, size, notes. Save sends only the fields you changed since opening the form (another phone's change to another field stays); Cancel changes nothing; the form isn't wiped by live updates; history gets "Details changed" with what changed (not counted as a move in the weekly chart). A bigger size is refused if it would overlap the next item or run past the end. Old items can be saved without a customer; "Not set" goes once one is filled in.
 - PO optional in both new-item forms; saved empty, shown as "None".
