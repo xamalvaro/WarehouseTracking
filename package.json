@@ -12,8 +12,8 @@
     "build:emu": "vite build --mode emu --outDir dist-emu",
     "test:e2e": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/e2e.mjs\"",
     "test:fps": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/fps.mjs\"",
-    "format": "prettier --write src/app.js src/editor.js .github/workflows",
-    "format:check": "prettier --check src/app.js src/editor.js .github/workflows"
+    "format": "prettier --write src/app.js src/editor.js src/xlsx.js src/export.js .github/workflows",
+    "format:check": "prettier --check src/app.js src/editor.js src/xlsx.js src/export.js .github/workflows"
   },
   "dependencies": {
     "firebase": "^12.0.0",

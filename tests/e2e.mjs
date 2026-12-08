@@ -10,6 +10,7 @@ import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehous
 import { codeFor, BLANK_START } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
+import { readXlsx, values } from "./xlsx-read.mjs";
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is missing: run npm install, then npx playwright install chromium"); process.exit(2); }
@@ -17,6 +18,14 @@ const { chromium, devices } = pw;
 const DIST = new URL("../dist-emu/", import.meta.url).pathname, PORT = 4330, BASE = `http://localhost:${PORT}/`;
 const SHOTS = process.env.SHOTS || new URL("../test-results/", import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
+// Export to Excel: press the button, read the downloaded file back (tests/xlsx-read.mjs).
+exportXlsx.n = 0;
+async function exportXlsx(page) {
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.click("#xlsxBtn")]);
+  await dl.saveAs(`${SHOTS}export-${++exportXlsx.n}.xlsx`); // kept with the screenshots, to open by hand
+  const book = readXlsx(readFileSync(await dl.path()));
+  return { name: dl.suggestedFilename(), sheet: n => values(book.sheets.find(s => s.name === n)), names: book.sheets.map(s => s.name) };
+}
 const MUT = (process.argv.find(a => a.startsWith("--mutate=")) || "").slice(9);
 
 // ---- a tiny web server for dist-emu; /sw.js can be changed on the fly to test updates ----
@@ -802,6 +811,23 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
       return bad;
     });
     ok("every table on the Space card adds up (totals, a rack's levels, free, the building split)", sums.length === 0, sums.join("; "));
+    // Export to Excel on Sam's computer (Ana's first export is offline, below): the Space sheet holds the card's
+    // numbers, row for row. Rack 1 is opened, so its levels are on the card too.
+    {
+      await until(async () => JSON.stringify(await split(P)) === JSON.stringify(wantSplit));
+      if ((await P.getAttribute('#space [data-sprack="R1"]', "aria-expanded")) !== "true") await P.click('#space [data-sprack="R1"]');
+      const x = await exportXlsx(P), sp = x.sheet("Space"), fmt = n => (typeof n === "number" ? n.toLocaleString("en-US") : String(n)),
+        pcText = f => { const p = f * 100; return p > 0 && p < 1 ? "under 1%" : Math.round(p) + "%"; },
+        from = title => sp.slice(sp.findIndex(r => r[0] === title && typeof r[1] === "string" && r[1]) + 1).filter((r, i, a) => !a.slice(0, i + 1).some(q => !q.length)); // from a heading row (its other cells are words) to the next blank row
+      const sheetSplit = from("The building").slice(0, 5).map(r => `${r[0]} ${fmt(r[1])}`);
+      const sheetRacks = from("Rack space").filter(r => r[1] === "All levels" || r[0] === "Total" || r[0] === "Rack 1")
+        .map(r => [r[1] === "All levels" || r[0] === "Total" ? r[0] : r[1], ...r.slice(2, 5).map(fmt), pcText(r[5])].join(" | "));
+      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+      const sheetOthers = [...from("Tenant space"), ...from("Not usable")].map(r => `${r[0]} ${fmt(r[1])}`);
+      const card = { split: await split(P), racks: await rackRows(P), others: cardOthers }, sheet = { split: sheetSplit, racks: sheetRacks, others: sheetOthers };
+      ok("Export to Excel downloads an .xlsx with an Items sheet and a Space sheet", /^warehouse-\d{4}-\d\d-\d\d\.xlsx$/.test(x.name) && x.names.join() === "Items,Space", `${x.name} ${x.names}`);
+      ok("…the Space sheet has the Space card's numbers, row for row (the split, every rack, Rack 1's levels, tenant space, not usable)", JSON.stringify(card) === JSON.stringify(sheet), JSON.stringify({ card, sheet }));
+    }
     ok("…and floor space says its use isn't tracked yet", /How much of it is used isn't tracked yet/.test(await ana.page.textContent("#space")));
     // Ana is on a phone: the card fits, and the rack buttons are big enough for a thumb.
     const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...document.querySelectorAll("#space .sptog")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
@@ -824,12 +850,20 @@ await ana.page.click("#pickOv");
 ok("the other phone sees the same pick list", !!(await until(async () => (await ana.page.textContent("#pickBody")).includes(seeded[10][1].job))));
 await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [data-close="pick"]');
 
-// CSV export.
-const [dl] = await Promise.all([sam.page.waitForEvent("download", { timeout: 10000 }), sam.page.click("#csvBtn")]);
-const csv = readFileSync(await dl.path(), "utf8");
-const inWh = (await list("items")).filter(i => i.status !== "shipped").length, rows = csv.split("\r\n").filter(Boolean).length;
-ok("Export to Excel downloads every item in the warehouse", dl.suggestedFilename().startsWith("warehouse-") && rows === 1 + inWh, `${rows} rows for ${inWh} items`);
-ok("…including items that need a spot (it used to break on them)", /Lakeside Depot[^\r\n]*Needs a spot/.test(csv));
+// Export to Excel: the Items sheet. One item has the word "None" saved as its PO, as older items may: it means no PO.
+{
+  const nonePath = seeded[11][0], noneDoc = await get(nonePath);
+  await put(nonePath, { ...noneDoc, po: "None" });
+  await until(async () => (await sam.page.evaluate(id => window.__app?.peek?.(id)?.po, nonePath.split("/")[1]).catch(() => null)) === "None");
+  const items = (await exportXlsx(sam.page)).sheet("Items"), inWh = (await list("items")).filter(i => i.status !== "shipped").length;
+  ok("Export to Excel: the Items sheet has every item in the warehouse", items.length === 1 + inWh && items[0][0] === "Customer", `${items.length} rows for ${inWh} items`);
+  ok("…including items that need a spot (it used to break on them)", items.some(r => r.includes("Lakeside Depot") && r.includes("Needs a spot")));
+  const one = seeded[10][1], row = items.find(r => r[4] === one.code) || [];
+  const noneRow = items.find(r => r[4] === noneDoc.code) || [];
+  ok("…a PO saved as the word None is exported empty", noneRow.length > 0 && noneRow[2] === "", JSON.stringify(noneRow));
+  await put(nonePath, noneDoc);
+  ok("…sizes are numbers and text stays text", row[7] === one.l && row[8] === one.w && row[9] === one.h && row[1] === one.job && typeof row[12] === "number", JSON.stringify(row));
+}
 
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
@@ -851,6 +885,14 @@ await ana.page.waitForFunction(() => window.__app && window.__app.ready, null, {
 ok("offline: the map opens again after a reload", await ana.page.evaluate(() => !!(window.__app && window.__app.ready)) && await ana.page.isHidden("#gate"));
 ok("offline: it still shows the warehouse and the waiting move", (await tiles(ana.page)).includes("items on racks") && (await search(ana.page, it2.job.replace("Job ", ""))).includes(dest2.name));
 await clearSearch(ana.page);
+// Export to Excel offline, after the reload: the file maker is loaded only when pressed. This is Ana's first
+// export, so it comes from the copy the app saved when it was installed, not one saved by an earlier export.
+{
+  let x = null;
+  try { x = await exportXlsx(ana.page); } catch (e) { console.log("    offline export: " + e.message); }
+  const row = x && x.sheet("Items").find(r => r[4] === it2.code);
+  ok("offline: Export to Excel still downloads the file, with the waiting move in it", !!row && row[10] === dest2.letter, JSON.stringify([row, dest2.letter]));
+}
 await ana.ctx.setOffline(false);
 ok("back online: the pill says Back online", !!(await until(async () => /^Back online$/.test(await ana.page.textContent("#net")) && (await ana.page.getAttribute("#net", "class")).includes("on") && await ana.page.isVisible("#net"), 3000)), await ana.page.textContent("#net"));
 ok("…and a screen reader hears it", !!(await until(async () => /back online/i.test(await ana.page.textContent("#netLive")), 3000)));

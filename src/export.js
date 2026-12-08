@@ -1,0 +1,121 @@
+// Export to Excel (BA:2b): the two sheets of the file, Items and Space. Loaded only when Export to Excel is pressed
+// (src/app.js), and kept by the service worker like every built file, so it works offline.
+// No page and no Firebase here, so it is unit-tested (tests/unit.test.js opens the file and checks it cell by cell).
+import { toXlsx } from "./xlsx.js";
+
+// One column per item field: heading, the field in the row app.js hands over, width, and how it's written.
+// Text stays text exactly as typed (a PO of "00123" keeps its zeros); sizes and the section are numbers; the two
+// times are real Excel dates.
+const ITEM_COLUMNS = [
+  ["Customer", "customer", 22],
+  ["Job", "job", 26],
+  ["PO", "po", 14],
+  ["Item #", "itemNo", 12],
+  ["Label", "label", 10],
+  ["Type", "type", 15],
+  ["Size", "size", 10],
+  ["Length (in)", "l", 11, "num"],
+  ["Width (in)", "w", 11, "num"],
+  ["Height (in)", "h", 11, "num"],
+  ["Aisle", "aisle", 7],
+  ["Level", "level", 9],
+  ["Section", "section", 9, "num"],
+  ["Where", "where", 30],
+  ["Needs attention", "attention", 15],
+  ["Notes", "notes", 40],
+  ["Last moved by", "by", 18],
+  ["Last moved", "movedAt", 17, "datetime"],
+  ["Added", "addedAt", 12, "date"],
+];
+const bold = v => ({ v, b: true });
+// "Rack 1", "Rack 1 and Rack 2", "Rack 1, Rack 2 and Rack 3": as the Space card says it.
+const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
+
+export function itemsSheet(items) {
+  const cell = (it, [, key, , how]) => {
+    const v = it[key];
+    if (how === "num") return Number.isFinite(v) ? v : null;
+    if (how) return Number.isFinite(v) ? { v, f: how } : null;
+    return v == null ? "" : String(v);
+  };
+  return {
+    name: "Items",
+    freeze: true,
+    widths: ITEM_COLUMNS.map(c => c[2]),
+    rows: [ITEM_COLUMNS.map(c => bold(c[0])), ...items.map(it => ITEM_COLUMNS.map(c => cell(it, c)))],
+  };
+}
+
+// Every row of the Space card, rack levels too, from shownSpace (src/space.js): the same numbers as on the card.
+// Each table has a bold heading row; a blank row comes between tables.
+export function spaceSheet(S) {
+  const rows = [],
+    sq = v => ({ v, f: "int" }),
+    pc = v => ({ v, f: "pct" }),
+    gap = () => rows.push([]);
+  if (!S.building)
+    rows.push([
+      "Square feet of the building show here once its real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.",
+    ]);
+  else {
+    rows.push(["Building", "Length (ft)", "Width (ft)", "Sq ft"].map(bold), [
+      "Real size",
+      S.building.lengthFt,
+      S.building.widthFt,
+      sq(S.building.sqft),
+    ]);
+    gap();
+    rows.push(["The building", "Sq ft", "Of building"].map(bold));
+    S.split.forEach(r =>
+      rows.push(r.sqft === null ? [r.name, "Needs every rack's depth"] : [r.name, sq(r.sqft), pc(r.of)]),
+    );
+    rows.push(["Floor space is walkways, stage zones and open floor. How much of it is used isn't tracked yet."]);
+    if (S.over)
+      rows.push([
+        "The rest adds up to more than the building, so the drawing or a rack's size is off: check the floor plan's areas and shelves.",
+      ]);
+  }
+  gap();
+  // Rack space: a row per rack (bold), then its levels top first, as on the card when a rack is opened.
+  const nums = (n, b) => [n.total, n.used, n.free].map(v => ({ v, f: "int", b })).concat({ v: n.usedOf, f: "pct", b });
+  rows.push(["Rack space", "Level", "Sq ft", "Used", "Free", "Used %"].map(bold));
+  S.racks.forEach(r => {
+    if (r.missing) return rows.push([r.name, "", "Depth not entered"]);
+    rows.push([bold(r.name), bold("All levels"), ...nums(r, true)]);
+    r.levels
+      .slice()
+      .reverse()
+      .forEach(l => rows.push([r.name, l.name, ...nums(l)]));
+  });
+  if (S.rackTotal) rows.push([bold("Total"), "", ...nums(S.rackTotal, true)]);
+  if (S.levels.length) {
+    gap();
+    rows.push(["Level, all racks", "Used %"].map(bold));
+    S.levels
+      .slice()
+      .reverse()
+      .forEach(l => rows.push([l.name, pc(l.usedOf)]));
+  }
+  if (S.missing.length) rows.push([`No depth yet for ${listWords(S.missing)}: left out of the totals.`]);
+  if (S.building)
+    for (const [title, t] of [
+      ["Tenant space", S.tenant],
+      ["Not usable", S.notUsable],
+    ]) {
+      gap();
+      rows.push([title, "Sq ft", "Of building"].map(bold));
+      if (!t.rows.length) rows.push(["None on the floor plan."]);
+      else {
+        t.rows.forEach(r => rows.push([r.name, sq(r.sqft), pc(r.of)]));
+        rows.push([bold("Total"), { v: t.total, f: "int", b: true }, { v: t.of, f: "pct", b: true }]);
+      }
+    }
+  gap();
+  rows.push([
+    "Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Rack space is the shelf area on every level; used is the length items take along a level times the rack's depth.",
+  ]);
+  return { name: "Space", widths: [24, 14, 14, 12, 12, 10], rows };
+}
+
+// The file: items (rows handed over by app.js, see ITEM_COLUMNS) and the Space card (shownSpace's numbers).
+export const workbook = (items, space) => toXlsx([itemsSheet(items), spaceSheet(space)]);

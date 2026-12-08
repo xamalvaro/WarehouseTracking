@@ -4,12 +4,11 @@
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
 import { DEFAULT_LAYOUT, viewBox, spaceOf } from "./layout.js";
-import { spaceReport, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
+import { spaceReport, shownSpace, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { codeFor, B32 } from "./model.js";
-import { toCsv } from "./csv.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -588,106 +587,81 @@ const rackInputs = () =>
     };
   });
 function renderSpace() {
-  const { plan: sp, rack: rk, floor } = spaceReport(ITEMS_L, rackInputs());
+  // The numbers are shownSpace's (src/space.js): rounded so every table adds up, and the same in the Excel file.
+  const S = shownSpace(spaceReport(ITEMS_L, rackInputs()));
   const num = n => Math.round(n).toLocaleString("en-US"),
     ft = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 }),
-    share = (n, of) => {
-      const p = of > 0 ? (n / of) * 100 : 0;
+    pc = f => {
+      const p = f * 100;
       return p > 0 && p < 1 ? "under 1%" : Math.round(p) + "%";
     },
-    pc = n => share(n, sp.building),
-    // Totals add the rounded rows, so they always match what's shown above them.
-    sumShown = rows => rows.reduce((t, r) => t + Math.round(r.sqft), 0),
     head = (title, cols) =>
       `<thead><tr><th scope="col">${title}</th>${cols.map(c => `<th scope="col" class="num">${c}</th>`).join("")}</tr></thead>`,
-    table = (title, rows, total) =>
+    table = (title, t) =>
       `<table class="sptbl">${head(title, ["Sq ft", "Of building"])}<tbody>${
-        rows.length
-          ? rows
+        t.rows.length
+          ? t.rows
               .map(
                 r =>
-                  `<tr><td>${esc(r.name)}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.sqft)}</td></tr>`,
+                  `<tr><td>${esc(r.name)}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.of)}</td></tr>`,
               )
               .join("")
           : `<tr><td colspan="3" class="legend">None on the floor plan.</td></tr>`
-      }</tbody>${rows.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(total)}</td><td class="num">${pc(total)}</td></tr></tfoot>` : ""}</table>`;
+      }</tbody>${t.rows.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(t.total)}</td><td class="num">${pc(t.of)}</td></tr></tfoot>` : ""}</table>`;
   let h = "";
-  if (!sp)
+  if (!S.building)
     h += `<p class="legend">Square feet of the building show here once its real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.</p>`;
-  else {
-    // Every row is shown rounded, and floor space is what's left of the building, so the rows add up to it.
-    // Tenant space and not usable are the totals of their tables below (added from their rounded rows).
-    const rest = [
-      { name: "Racks", sqft: rk.missing.length ? null : Math.round(rk.floor) },
-      { name: "Shelves", sqft: Math.round(sp.shelvesTotal) },
-      { name: "Tenant space", sqft: sumShown(sp.tenant) },
-      { name: "Not usable", sqft: sumShown(sp.notUsable) },
-    ];
-    const left = floor === null ? null : Math.round(sp.building) - rest.reduce((t, r) => t + r.sqft, 0),
-      over = left !== null && left < 0,
-      split = [{ name: "Floor space", sqft: left === null ? null : Math.max(0, left) }, ...rest];
+  else
     h +=
-      `<p class="spsize">Building: ${ft(sp.lengthFt)} × ${ft(sp.widthFt)} ft · <b>${num(sp.building)} sq ft</b></p>` +
-      `<table class="sptbl spsplit">${head("The building", ["Sq ft", "Of building"])}<tbody>${split
+      `<p class="spsize">Building: ${ft(S.building.lengthFt)} × ${ft(S.building.widthFt)} ft · <b>${num(S.building.sqft)} sq ft</b></p>` +
+      `<table class="sptbl spsplit">${head("The building", ["Sq ft", "Of building"])}<tbody>${S.split
         .map(r =>
           r.sqft === null
             ? `<tr><td>${r.name}</td><td colspan="2" class="num legend">Needs every rack's depth</td></tr>`
-            : `<tr><td>${r.name}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.sqft)}</td></tr>`,
+            : `<tr><td>${r.name}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.of)}</td></tr>`,
         )
         .join("")}</tbody></table>` +
       `<p class="legend">Floor space is walkways, stage zones and open floor. How much of it is used isn't tracked yet.${
-        over
+        S.over
           ? " The rest adds up to more than the building, so the drawing or a rack's size is off: check the floor plan's areas and shelves."
           : ""
       }</p>`;
-  }
   // Rack space: one row per rack, its levels (top first, as in the aisle view) under it when opened.
-  // Shown rounded the whole way up: a level's free is its rounded total minus its rounded used, a rack adds up its
-  // levels' rounded numbers and the Total row adds up the racks', so every row matches the rows under it.
-  const usedPc = r => (r.total > 0 ? share(r.used, r.total) : "0%"),
-    lvShown = l => ({ total: Math.round(l.total), used: Math.round(l.used) }),
-    rackShown = r =>
-      r.levels
-        .map(lvShown)
-        .reduce((a, l) => ({ total: a.total + l.total, used: a.used + l.used }), { total: 0, used: 0 }),
-    cells = (n, r) =>
-      `<td class="num">${num(n.total)}</td><td class="num">${num(n.used)}</td><td class="num">${num(n.total - n.used)}</td><td class="num">${usedPc(r)}</td>`,
-    shown = rk.racks.filter(r => r.total !== null).map(rackShown),
-    tot = k => shown.reduce((t, r) => t + r[k], 0);
-  h += `<table class="sptbl sprack">${head("Rack space", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${rk.racks
+  const cells = n =>
+    `<td class="num">${num(n.total)}</td><td class="num">${num(n.used)}</td><td class="num">${num(n.free)}</td><td class="num">${pc(n.usedOf)}</td>`;
+  h += `<table class="sptbl sprack">${head("Rack space", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${S.racks
     .map(r => {
-      if (r.total === null)
-        return `<tr><td>${esc(r.name)}</td><td colspan="4" class="num legend">Depth not entered</td></tr>`;
+      if (r.missing) return `<tr><td>${esc(r.name)}</td><td colspan="4" class="num legend">Depth not entered</td></tr>`;
       const open = st.spaceOpen.has(r.id);
       return (
-        `<tr class="sprow"><td><button type="button" class="sptog" data-sprack="${esc(r.id)}" aria-expanded="${open}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${esc(r.name)}</button></td>${cells(rackShown(r), r)}</tr>` +
+        `<tr class="sprow"><td><button type="button" class="sptog" data-sprack="${esc(r.id)}" aria-expanded="${open}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${esc(r.name)}</button></td>${cells(r)}</tr>` +
         (open
           ? r.levels
               .slice()
               .reverse()
-              .map(l => `<tr class="splvl"><td>${esc(l.name)}</td>${cells(lvShown(l), l)}</tr>`)
+              .map(l => `<tr class="splvl"><td>${esc(l.name)}</td>${cells(l)}</tr>`)
               .join("")
           : "")
       );
     })
     .join(
       "",
-    )}</tbody>${shown.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(tot("total"))}</td><td class="num">${num(tot("used"))}</td><td class="num">${num(tot("total") - tot("used"))}</td><td class="num">${usedPc(rk)}</td></tr></tfoot>` : ""}</table>`;
-  if (rk.levels.length)
-    h += `<p class="splv">${rk.levels
+    )}</tbody>${S.rackTotal ? `<tfoot><tr><th scope="row">Total</th>${cells(S.rackTotal)}</tr></tfoot>` : ""}</table>`;
+  if (S.levels.length)
+    h += `<p class="splv">${S.levels
       .slice()
       .reverse()
-      .map(l => `${esc(l.name)}: <b>${usedPc(l)} used</b>`)
+      .map(l => `${esc(l.name)}: <b>${pc(l.usedOf)} used</b>`)
       .join(" · ")}</p>`;
   h += `<p class="legend">Rack space is the shelf area on every level. Used is the length items take along a level times the rack's depth.${
-    rk.missing.length
-      ? ` No depth yet for ${esc(listWords(rk.missing))}: an admin enters it with Edit rack (open an aisle) or in Edit floor plan (select the rack).`
+    S.missing.length
+      ? ` No depth yet for ${esc(listWords(S.missing))}: an admin enters it with Edit rack (open an aisle) or in Edit floor plan (select the rack).`
       : ""
   }</p>`;
-  if (sp)
+  if (S.building)
     h +=
-      table("Tenant space", sp.tenant, sumShown(sp.tenant)) +
-      table("Not usable", sp.notUsable, sumShown(sp.notUsable)) +
+      table("Tenant space", S.tenant) +
+      table("Not usable", S.notUsable) +
       `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`;
   $("#space").innerHTML = h;
 }
@@ -4564,63 +4538,61 @@ $("#textSize").addEventListener("click", () => {
 });
 syncText();
 // ---- data and account section ----
-function csvExport() {
-  const rows = [...ITEMS, ...needsSpot].map(it => {
+// Export to Excel (BA:2b): a real .xlsx with an Items sheet and a Space sheet. The file maker (src/export.js) is
+// loaded only now; the service worker keeps it like every built file, so this works offline too.
+async function excelExport() {
+  const items = [...ITEMS, ...needsSpot].map(it => {
     const F = it.rack ? faceOfItem(it) : null,
-      lv = it.rack ? levelOf(it) : null;
-    return [
-      it.customer || "",
-      it.job,
-      it.po,
-      it.itemNo || "",
-      it.code,
-      typeName(it),
-      `${it.l} x ${it.w} x ${it.h}`,
-      F ? FACES[F].letter : "",
-      lv ? lv.name : "",
-      it.rack ? secOf(it) : "",
-      whereText(it),
-      needsAttn(it) ? "Yes" : "",
-      it.note || "",
-      it.by || "",
-      it.t ? new Date(it.t).toLocaleString() : "",
-      it.addedAt ? new Date(it.addedAt).toLocaleDateString() : "",
-    ];
+      lv = it.rack ? levelOf(it) : null,
+      t = TYPES[it.type];
+    return {
+      customer: it.customer || "",
+      job: it.job,
+      po: it.po === "None" ? "" : it.po, // older items may have the word saved; it means no PO
+      itemNo: it.itemNo || "",
+      label: it.code,
+      type: t.name,
+      size: t.sized ? SIZEN[sizeOf(it)] : "",
+      l: it.l,
+      w: it.w,
+      h: it.h,
+      aisle: F ? FACES[F].letter : "",
+      level: lv ? lv.name : "",
+      section: it.rack ? secOf(it) : null,
+      where: whereText(it),
+      attention: needsAttn(it) ? "Yes" : "",
+      notes: it.note || "",
+      by: it.by || "",
+      movedAt: it.t || null,
+      addedAt: it.addedAt || null,
+    };
   });
-  const csv = toCsv(
-    [
-      "Customer",
-      "Job",
-      "PO",
-      "Item #",
-      "Label",
-      "Type",
-      "Size (in)",
-      "Aisle",
-      "Level",
-      "Section",
-      "Where",
-      "Needs attention",
-      "Notes",
-      "Last moved by",
-      "Last moved",
-      "Added",
-    ],
-    rows,
-  );
-  const a = document.createElement("a"),
-    d = new Date(),
-    p = n => String(n).padStart(2, "0");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href);
-    a.remove();
-  }, 1000);
+  const btn = $("#xlsxBtn");
+  btn.disabled = true;
+  try {
+    const { workbook } = await import("./export.js");
+    const bytes = workbook(items, shownSpace(spaceReport(ITEMS_L, rackInputs())));
+    const a = document.createElement("a"),
+      d = new Date(),
+      p = n => String(n).padStart(2, "0");
+    a.href = URL.createObjectURL(
+      new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+    );
+    a.download = `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 1000);
+  } catch (e) {
+    console.error(e);
+    toast("The Excel file couldn't be made. Try again.");
+  } finally {
+    btn.disabled = false;
+  }
 }
-$("#csvBtn").addEventListener("click", csvExport);
+$("#xlsxBtn").addEventListener("click", excelExport);
 $("#signOut").addEventListener("click", () => Sync.signOutNow());
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
 // Who is signed in: in the Data and account section, and on the account button in the header.

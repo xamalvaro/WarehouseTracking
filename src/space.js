@@ -64,3 +64,63 @@ export function spaceReport(planItems, racks) {
       : null;
   return { plan, rack, floor };
 }
+
+// The Space card's numbers as shown (BA:2b): whole square feet, rounded so every table adds up, the same numbers on
+// the card and in the Excel file's Space sheet. report: spaceReport(...).
+// - Every row is rounded; a total adds up the rounded rows above it, and floor space is what's left of the rounded
+//   building after the rounded rows below it, so the split adds up to the building.
+// - A rack level's free is its rounded total minus its rounded used; a rack adds up its levels' rounded numbers, and
+//   the rack Total adds up the racks'.
+// - Shares (`of`: of the building, `usedOf`: of the shelf area) are fractions (0.6 is 60%). `of` is over the exact
+//   building: from the exact square feet for a tenant or not usable area, and from the shown square feet for the
+//   split rows and the totals (what they are worked out from). `usedOf` is from the exact numbers.
+// building, split, tenant and notUsable are null until the building's size is entered. A split row's sqft is null
+// while some rack's depth is missing (floor space and racks can't be worked out). A rack with no depth has
+// `missing: true` and no numbers. `over`: the rows other than floor space add up to more than the building.
+export function shownSpace({ plan: sp, rack: rk, floor }) {
+  const R = Math.round,
+    of = n => (n === null ? null : sp.building > 0 ? n / sp.building : 0),
+    usedOf = r => (r.total > 0 ? r.used / r.total : 0),
+    table = rows => {
+      const shown = rows.map(r => ({ name: r.name, sqft: R(r.sqft), of: of(r.sqft) })),
+        total = shown.reduce((t, r) => t + r.sqft, 0);
+      return { rows: shown, total, of: of(total) };
+    };
+  const out = { building: null, split: null, over: false, tenant: null, notUsable: null };
+  if (sp) {
+    out.building = { lengthFt: sp.lengthFt, widthFt: sp.widthFt, sqft: R(sp.building) };
+    out.tenant = table(sp.tenant);
+    out.notUsable = table(sp.notUsable);
+    const rest = [
+      { name: "Racks", sqft: rk.missing.length ? null : R(rk.floor) },
+      { name: "Shelves", sqft: R(sp.shelvesTotal) },
+      { name: "Tenant space", sqft: out.tenant.total },
+      { name: "Not usable", sqft: out.notUsable.total },
+    ];
+    const left = floor === null ? null : R(sp.building) - rest.reduce((t, r) => t + r.sqft, 0);
+    out.over = left !== null && left < 0;
+    out.split = [{ name: "Floor space", sqft: left === null ? null : Math.max(0, left) }, ...rest].map(r => ({
+      ...r,
+      of: of(r.sqft),
+    }));
+  }
+  const level = l => {
+    const total = R(l.total),
+      used = R(l.used);
+    return { id: l.id, name: l.name, total, used, free: total - used, usedOf: usedOf(l) };
+  };
+  out.racks = rk.racks.map(r => {
+    if (r.total === null) return { id: r.id, name: r.name, missing: true };
+    const levels = r.levels.map(level),
+      total = levels.reduce((t, l) => t + l.total, 0),
+      used = levels.reduce((t, l) => t + l.used, 0);
+    return { id: r.id, name: r.name, missing: false, total, used, free: total - used, usedOf: usedOf(r), levels };
+  });
+  const shown = out.racks.filter(r => !r.missing),
+    total = shown.reduce((t, r) => t + r.total, 0),
+    used = shown.reduce((t, r) => t + r.used, 0);
+  out.rackTotal = shown.length ? { total, used, free: total - used, usedOf: usedOf(rk) } : null;
+  out.levels = rk.levels.map(l => ({ name: l.name, usedOf: usedOf(l) }));
+  out.missing = rk.missing;
+  return out;
+}
