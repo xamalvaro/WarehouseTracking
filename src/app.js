@@ -4,6 +4,7 @@
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
 import { DEFAULT_LAYOUT, viewBox, spaceOf } from "./layout.js";
+import { spaceReport, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
@@ -568,24 +569,39 @@ function renderOverview() {
   renderNeedsSpot();
   renderSpace();
 }
-// The Space card (BA:1): tenant space and space that can't be used, in square feet, worked out from the floor plan.
+// The Space card (BA:1, BA:2): the building split into floor space, racks, shelves, tenant space and not usable (from
+// the floor plan and the building's real size), then rack space: the shelf area on every level, used and free.
+// Rack space needs only the racks' depths, not the building's size. Tapping a rack opens its levels (st.spaceOpen).
+const rackInputs = () =>
+  Object.values(RACKS).map(r => {
+    const faces = Object.values(FACES).filter(f => f.rack === r.id);
+    return {
+      id: r.id,
+      name: r.name,
+      len: r.len,
+      depth: r.depth,
+      levels: r.levels.map(l => ({
+        id: l.id,
+        name: l.name,
+        used: faces.map(f => onFace(f.id, l.id).reduce((a, i) => a + along(i), 0)),
+      })),
+    };
+  });
 function renderSpace() {
-  const sp = spaceOf(ITEMS_L);
-  if (!sp) {
-    $("#space").innerHTML =
-      `<p class="legend">Square feet show here once the building's real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.</p>`;
-    return;
-  }
-  const ft = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 }),
-    pc = n => {
-      const p = (n / sp.building) * 100;
+  const { plan: sp, rack: rk, floor } = spaceReport(ITEMS_L, rackInputs());
+  const num = n => Math.round(n).toLocaleString("en-US"),
+    ft = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 }),
+    share = (n, of) => {
+      const p = of > 0 ? (n / of) * 100 : 0;
       return p > 0 && p < 1 ? "under 1%" : Math.round(p) + "%";
     },
-    num = n => Math.round(n).toLocaleString("en-US"),
+    pc = n => share(n, sp.building),
     // Totals add the rounded rows, so they always match what's shown above them.
     sumShown = rows => rows.reduce((t, r) => t + Math.round(r.sqft), 0),
+    head = (title, cols) =>
+      `<thead><tr><th scope="col">${title}</th>${cols.map(c => `<th scope="col" class="num">${c}</th>`).join("")}</tr></thead>`,
     table = (title, rows, total) =>
-      `<table class="sptbl"><thead><tr><th scope="col">${title}</th><th scope="col" class="num">Sq ft</th><th scope="col" class="num">Of building</th></tr></thead><tbody>${
+      `<table class="sptbl">${head(title, ["Sq ft", "Of building"])}<tbody>${
         rows.length
           ? rows
               .map(
@@ -595,12 +611,80 @@ function renderSpace() {
               .join("")
           : `<tr><td colspan="3" class="legend">None on the floor plan.</td></tr>`
       }</tbody>${rows.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(total)}</td><td class="num">${pc(total)}</td></tr></tfoot>` : ""}</table>`;
-  $("#space").innerHTML =
-    `<p class="spsize">Building: ${ft(sp.lengthFt)} × ${ft(sp.widthFt)} ft · <b>${num(sp.building)} sq ft</b></p>` +
-    table("Tenant space", sp.tenant, sumShown(sp.tenant)) +
-    table("Not usable", sp.notUsable, sumShown(sp.notUsable)) +
-    `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan.</p>`;
+  let h = "";
+  if (!sp)
+    h += `<p class="legend">Square feet of the building show here once its real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.</p>`;
+  else {
+    const split = [
+      { name: "Floor space", sqft: floor },
+      { name: "Racks", sqft: rk.missing.length ? null : rk.floor },
+      { name: "Shelves", sqft: sp.shelvesTotal },
+      // The same totals as the tenant space and not usable tables below (added from their rounded rows).
+      { name: "Tenant space", sqft: sumShown(sp.tenant) },
+      { name: "Not usable", sqft: sumShown(sp.notUsable) },
+    ];
+    h +=
+      `<p class="spsize">Building: ${ft(sp.lengthFt)} × ${ft(sp.widthFt)} ft · <b>${num(sp.building)} sq ft</b></p>` +
+      `<table class="sptbl spsplit">${head("The building", ["Sq ft", "Of building"])}<tbody>${split
+        .map(r =>
+          r.sqft === null
+            ? `<tr><td>${r.name}</td><td colspan="2" class="num legend">Needs every rack's depth</td></tr>`
+            : `<tr><td>${r.name}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.sqft)}</td></tr>`,
+        )
+        .join("")}</tbody></table>` +
+      `<p class="legend">Floor space is walkways, stage zones and open floor. How much of it is used isn't tracked yet.</p>`;
+  }
+  // Rack space: one row per rack, its levels (top first, as in the aisle view) under it when opened.
+  const usedPc = r => (r.total > 0 ? share(r.used, r.total) : "0%"),
+    cells = r =>
+      `<td class="num">${num(r.total)}</td><td class="num">${num(r.used)}</td><td class="num">${num(r.free)}</td><td class="num">${usedPc(r)}</td>`,
+    shown = rk.racks.filter(r => r.total !== null),
+    tot = k => shown.reduce((t, r) => t + Math.round(r[k]), 0);
+  h += `<table class="sptbl sprack">${head("Rack space", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${rk.racks
+    .map(r => {
+      if (r.total === null)
+        return `<tr><td>${esc(r.name)}</td><td colspan="4" class="num legend">Depth not entered</td></tr>`;
+      const open = st.spaceOpen.has(r.id);
+      return (
+        `<tr class="sprow"><td><button type="button" class="sptog" data-sprack="${esc(r.id)}" aria-expanded="${open}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${esc(r.name)}</button></td>${cells(r)}</tr>` +
+        (open
+          ? r.levels
+              .slice()
+              .reverse()
+              .map(l => `<tr class="splvl"><td>${esc(l.name)}</td>${cells(l)}</tr>`)
+              .join("")
+          : "")
+      );
+    })
+    .join(
+      "",
+    )}</tbody>${shown.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(tot("total"))}</td><td class="num">${num(tot("used"))}</td><td class="num">${num(tot("total") - tot("used"))}</td><td class="num">${usedPc(rk)}</td></tr></tfoot>` : ""}</table>`;
+  if (rk.levels.length)
+    h += `<p class="splv">${rk.levels
+      .slice()
+      .reverse()
+      .map(l => `${esc(l.name)}: <b>${usedPc(l)} used</b>`)
+      .join(" · ")}</p>`;
+  h += `<p class="legend">Rack space is the shelf area on every level. Used is the length items take along a level times the rack's depth.${
+    rk.missing.length
+      ? ` No depth yet for ${esc(listWords(rk.missing))}: an admin enters it with Edit rack (open an aisle) or in Edit floor plan (select the rack).`
+      : ""
+  }</p>`;
+  if (sp)
+    h +=
+      table("Tenant space", sp.tenant, sumShown(sp.tenant)) +
+      table("Not usable", sp.notUsable, sumShown(sp.notUsable)) +
+      `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`;
+  $("#space").innerHTML = h;
 }
+$("#space").addEventListener("click", e => {
+  const b = e.target.closest("[data-sprack]");
+  if (!b) return;
+  const id = b.dataset.sprack;
+  st.spaceOpen.has(id) ? st.spaceOpen.delete(id) : st.spaceOpen.add(id);
+  renderSpace();
+  $(`#space [data-sprack="${CSS.escape(id)}"]`)?.focus();
+});
 function itemLi(i, why) {
   const lv = levelOf(i),
     p = problems(i);
@@ -685,6 +769,7 @@ const st = {
   place: null,
   busy: false,
   draft: null,
+  spaceOpen: new Set(), // racks opened on the Space card to show their levels
 };
 const SHORT = matchMedia("(max-height: 500px)");
 const scale = () => (SHORT.matches ? 0.95 : PHONE.matches ? 1.15 : 1.6);
@@ -1381,11 +1466,16 @@ function placeClick(e) {
 // when a rack is selected there. The form being filled in is st.rackDraft; Save rack saves it straight away.
 const rackFormHtml = (D, cancel) => {
   const lv = D.levels;
-  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label>
+  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label><label>Depth of one side (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>
   <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name and the tallest item it fits (in)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
-const rackDraftOf = id => ({ id, len: RACKS[id].len, levels: RACKS[id].levels.map(l => ({ ...l })) });
+const rackDraftOf = id => ({
+  id,
+  len: RACKS[id].len,
+  depth: RACKS[id].depth ?? null,
+  levels: RACKS[id].levels.map(l => ({ ...l })),
+});
 // Draws the form again (a level added or removed) and returns it.
 function redrawRackForm(form) {
   if (form.closest("#side")) {
@@ -1420,6 +1510,9 @@ function rackAct(form, b) {
 function syncDraft(form) {
   const D = st.rackDraft;
   D.len = Math.round(+form.len.value);
+  // Empty: not entered. Text the number box can't read (like "1e") is kept as NaN, so Save says what's wrong.
+  const dp = form.depth;
+  D.depth = dp.validity.badInput ? NaN : dp.value.trim() === "" ? null : +dp.value;
   D.levels.forEach((l, i) => {
     l.name = form["n" + i].value.trim();
     l.clear = Math.round(+form["c" + i].value);
@@ -1433,10 +1526,13 @@ function saveRack(form) {
     len = D.len,
     lv = D.levels;
   if (!(len >= 100 && len <= 4000)) return (msg.textContent = "Rack length must be between 100 and 4,000 in.");
+  if (D.depth !== null && !goodDepth(D.depth))
+    return (msg.textContent = `Rack depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
   if (lv.some(l => !l.name)) return (msg.textContent = "Every level needs a name.");
   if (lv.some(l => !(l.clear >= 12 && l.clear <= 200)))
     return (msg.textContent = "Level heights must be between 12 and 200 in.");
   r.len = len;
+  r.depth = D.depth;
   r.levels = lv.map(l => ({ ...l }));
   st.dirty = true;
   persist();
@@ -2144,6 +2240,7 @@ export function fromServer(d) {
     Object.entries(d.racks).forEach(([id, r]) => {
       if (RACKS[id]) {
         RACKS[id].len = r.len;
+        RACKS[id].depth = r.depth ?? null;
         RACKS[id].levels = r.levels;
       }
     });

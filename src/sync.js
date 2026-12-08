@@ -34,7 +34,10 @@ export const newId = () => doc(collection(db, "items")).id;
 export async function signOutNow() { await signOut(auth); location.reload(); }
 // The rack sizes the app starts with, so the first save doesn't send every rack.
 export function setBaseRacks(r) { baseRacks = pickRacks(r); }
-const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, { len: x.len, levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })) }]));
+// The depth is left out when it isn't entered, so it compares equal to what cleanRack reads back.
+const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, {
+  len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear }))
+}]));
 // The map gets its own copy of every record, so changing an item on screen never changes what we last sent.
 const copy = v => v == null ? v : JSON.parse(JSON.stringify(v));
 
@@ -152,7 +155,12 @@ export function push({ items, racks, pl, counts }) {
 
   if (racks && knownRacks) {
     const now = pickRacks(racks), set = {};
-    for (const [id, r] of Object.entries(now)) if (!same(knownRacks[id], r)) { set[id] = r; knownRacks[id] = r; }
+    for (const [id, r] of Object.entries(now)) if (!same(knownRacks[id], r)) {
+      // Saved with merge, so a depth that was emptied has to be deleted on purpose (and an older app, which never
+      // sends a depth, leaves it alone).
+      set[id] = knownRacks[id] && knownRacks[id].depth != null && r.depth == null ? { ...r, depth: deleteField() } : r;
+      knownRacks[id] = r;
+    }
     if (Object.keys(set).length) send(setDoc(doc(db, "meta", "racks"), { racks: set, updatedBy: me(), updatedAt: Date.now() }, { merge: true }));
   }
   if (pl && knownPl) {
