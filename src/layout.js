@@ -93,9 +93,9 @@ export function normalize(raw) {
   return { v: 1, items };
 }
 
-// The building's real length or width, in feet: more than 0, at most MAX_FT. Not whole feet: 182.5 is fine.
+// The building's real length or width, in feet: 1 to MAX_FT. Not whole feet: 182.5 is fine.
 export const MAX_FT = 5000;
-const goodFt = v => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_FT;
+const goodFt = v => typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= MAX_FT;
 
 export const byId = (L, id) => L.items.find(s => s.id === id);
 
@@ -177,9 +177,9 @@ export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
   const W = items.find(i => i.kind === "building");
   if (W) {
     const has = ["lengthFt", "widthFt"].filter(k => W[k] !== undefined && W[k] !== null);
-    if (has.length === 1) out.push("Enter both the real length and width of the building (in feet), or leave both empty.");
-    else if (has.length === 2 && !has.every(k => goodFt(W[k])))
+    if (!has.every(k => goodFt(W[k])))
       out.push(`The building's real length and width must each be between 1 and ${MAX_FT.toLocaleString("en-US")} feet.`);
+    else if (has.length === 1) out.push("Enter both the real length and width of the building (in feet), or leave both empty.");
   }
   const nDocks = items.filter(i => i.kind === "dock").length;
   if (nDocks < minDocks)
@@ -221,7 +221,7 @@ export function spaceOf(items) {
     byId = {},
     rows = { tenant: new Map(), notUsable: new Map() };
   areas.forEach(({ a, r }, n) => {
-    if (!r) return void (byId[a.id] = 0);
+    if (!r) return; // wholly outside the walls: not part of the building, so no square feet and no row
     const above = areas.slice(n + 1).map(o => o.r && cut(o.r, r)).filter(Boolean);
     const sqft = (r.w * r.h - unionArea(above)) * perUnit, name = String(a.name || "").trim();
     byId[a.id] = sqft;

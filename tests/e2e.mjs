@@ -646,6 +646,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   // BA:1 The building's real size: square feet for tenant space and for space that can't be used.
   // Expected numbers worked out by hand: 300 × 180 ft = 54,000 sq ft over walls drawn 950 × 576 units, so one square
   // unit is 54,000 / 547,200 sq ft. JK 179 × 263 = 47,077 → 4,646. HumRo 107 × 132 + 239 × 172 = 55,232 → 5,451.
+  // Totals add the rounded rows: not usable 5,720 + 5,354 + 258 + 172 = 11,504.
   {
     const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
     const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
@@ -658,12 +659,16 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await P.locator("#edLenFt").pressSequentially("300");
     await edAct("save");
     ok("half a size can't be saved", /both the real length and width/.test(await P.textContent("#edbar")) && !(await saved()).items[0].lengthFt);
+    await P.locator("#edWidFt").pressSequentially("1e"); // the number box can't read this yet
+    await edAct("save");
+    ok("a width the number box can't read isn't dropped: Save says what's wrong", /between 1 and 5,000 feet/.test(await P.textContent("#edbar")) && !(await saved()).items[0].lengthFt);
+    await P.fill("#edWidFt", "");
     await P.locator("#edWidFt").pressSequentially("180");
     ok("as the width is typed, the plan shows each tenant area's square feet", (await texts(P)).includes("4,646 sq ft") && (await P.inputValue("#edWidFt")) === "180");
     await edAct("save");
     const sv = await until(async () => { const d = await saved(); const W = d && d.items.find(i => i.kind === "building"); return W && W.lengthFt === 300 && W.widthFt === 180 && d; });
     ok("Save keeps the real size with the floor plan", !!sv);
-    const want = [["JK 4,646", "24hrOffice 1,383", "HumRo 5,451", "Total 11,480"], ["Office space 5,720", "Truck pickup 5,354", "Forklift charging 258", "Dock 4 loading 172", "Total 11,503"]];
+    const want = [["JK 4,646", "24hrOffice 1,383", "HumRo 5,451", "Total 11,480"], ["Office space 5,720", "Truck pickup 5,354", "Forklift charging 258", "Dock 4 loading 172", "Total 11,504"]];
     const got = await until(async () => { const r = await rows(ana.page); return JSON.stringify(r) === JSON.stringify(want) && r; });
     ok("the other phone's Space card shows tenant space (HumRo's two areas added up) and space that can't be used", !!got, JSON.stringify(await rows(ana.page)));
     ok("…with the building's size", /300 × 180 ft · 54,000 sq ft/.test(await ana.page.textContent("#space")));

@@ -329,18 +329,24 @@ test("space: a tenant area drawn on top of another takes that space; same names 
 test("space: zones are not usable; only the part inside the walls counts", () => {
   const s = spaceOf(sketch());
   assert.deepEqual(rounded(s.notUsable), [["Office", 2800], ["Charging", 400]]);
+  // Dragged wholly outside the walls: not part of the building, so no row and no square feet.
+  const out = spaceOf([...sketch(), { id: "x", kind: "area", name: "Yard", x: 200, y: 0, w: 10, h: 10, fill: false, color: "#8a9499", lx: .5, ly: .5 }]);
+  assert.ok(!out.notUsable.some(r => r.name === "Yard") && !("x" in out.byId));
   assert.equal(Math.round(s.notUsableTotal), 3200);
 });
 test("space: the real size is kept with the walls; a broken one is dropped", () => {
   const W = items => normalize({ items }).items[0];
   assert.deepEqual([W(sketch()).lengthFt, W(sketch()).widthFt], [200, 100]);
-  for (const bad of [0, -5, MAX_FT + 1, "200", NaN]) assert.ok(!("lengthFt" in W(sketch({ lengthFt: bad, widthFt: 100 }))), String(bad));
+  for (const bad of [0, 0.5, -5, MAX_FT + 1, "200", NaN]) assert.ok(!("lengthFt" in W(sketch({ lengthFt: bad, widthFt: 100 }))), String(bad));
 });
 test("space: half a size, or one out of range, can't be saved", () => {
   const items = normalize(null).items, walls = extra => items.map(i => (i.kind === "building" ? { ...i, ...extra } : i));
   assert.deepEqual(planProblems(walls({ lengthFt: 300, widthFt: 180 })), []);
   assert.match(planProblems(walls({ lengthFt: 300 })).join(" "), /both the real length and width/);
   assert.match(planProblems(walls({ lengthFt: 300, widthFt: 0 })).join(" "), /between 1 and/);
+  assert.match(planProblems(walls({ lengthFt: 0.5, widthFt: 180 })).join(" "), /between 1 and/);
+  // Something a number box can't read ("1e") is kept as NaN, so Save says what's wrong instead of dropping it.
+  assert.match(planProblems(walls({ lengthFt: NaN })).join(" "), /between 1 and/);
 });
 test("space: GK's plan: JK is only its own rectangle; the four zones are not usable", () => {
   const items = normalize(null).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));

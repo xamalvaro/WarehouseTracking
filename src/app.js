@@ -407,7 +407,7 @@ function planSvg() {
       fs = a.fill ? Math.min(18, a.w / 6) : 16;
     if (a.fill) {
       s += T(x, y, a.name, "p-txt", ` font-size="${fs}"`) + T(x, y + 13, "Leased", "p-tag");
-      if (space) s += T(x, y + 26, sqft(space.byId[a.id]), "p-tag p-sqft");
+      if (space && space.byId[a.id] !== undefined) s += T(x, y + 26, sqft(space.byId[a.id]), "p-tag p-sqft");
     } else s += zoneName(a, x, y);
   });
   K("dock").forEach(d => {
@@ -582,6 +582,8 @@ function renderSpace() {
       return p > 0 && p < 1 ? "under 1%" : Math.round(p) + "%";
     },
     num = n => Math.round(n).toLocaleString("en-US"),
+    // Totals add the rounded rows, so they always match what's shown above them.
+    sumShown = rows => rows.reduce((t, r) => t + Math.round(r.sqft), 0),
     table = (title, rows, total) =>
       `<table class="sptbl"><thead><tr><th scope="col">${title}</th><th scope="col" class="num">Sq ft</th><th scope="col" class="num">Of building</th></tr></thead><tbody>${
         rows.length
@@ -595,8 +597,8 @@ function renderSpace() {
       }</tbody>${rows.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(total)}</td><td class="num">${pc(total)}</td></tr></tfoot>` : ""}</table>`;
   $("#space").innerHTML =
     `<p class="spsize">Building: ${ft(sp.lengthFt)} × ${ft(sp.widthFt)} ft · <b>${num(sp.building)} sq ft</b></p>` +
-    table("Tenant space", sp.tenant, sp.tenantTotal) +
-    table("Not usable", sp.notUsable, sp.notUsableTotal) +
+    table("Tenant space", sp.tenant, sumShown(sp.tenant)) +
+    table("Not usable", sp.notUsable, sumShown(sp.notUsable)) +
     `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan.</p>`;
 }
 function itemLi(i, why) {

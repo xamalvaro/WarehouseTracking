@@ -318,7 +318,9 @@ function panelInput(e) {
   if (f === "lengthFt" || f === "widthFt") {
     // A number in feet; emptied, the size is taken away. A wrong one is kept, so Save can say what's wrong.
     const v = e.target.value.trim();
-    if (v === "") delete next[f];
+    if (e.target.validity && e.target.validity.badInput)
+      next[f] = NaN; // "1e", "-": not a number yet
+    else if (v === "") delete next[f];
     else next[f] = Number(v);
   } else next[f] = e.target.value.slice(0, 60);
   replace(it.id, next);
