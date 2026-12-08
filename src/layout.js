@@ -212,6 +212,8 @@ export function turn(it) {
 // Where areas overlap, the space goes to the one drawn on top (later in the plan), so nothing is counted twice.
 // Tenant areas are tenant space; zones (outlined: Office space, Truck pickup, ...) are not usable.
 // Areas with the same name (HumRo has two) are added together, in the order they first appear.
+// Shelves (BA:2): their drawn size inside the walls, minus any part under an area (already counted there); two
+// overlapping shelves count once.
 // Returns null until both the real length and width are entered. Square feet are not rounded here.
 export function spaceOf(items) {
   const W = items.find(i => i.kind === "building");
@@ -231,10 +233,13 @@ export function spaceOf(items) {
   const list = m => [...m].map(([name, sqft]) => ({ name, sqft })),
     sum = l => l.reduce((t, r) => t + r.sqft, 0),
     tenant = list(rows.tenant),
-    notUsable = list(rows.notUsable);
+    notUsable = list(rows.notUsable),
+    inside = areas.map(o => o.r).filter(Boolean),
+    shelves = items.filter(i => i.kind === "shelf").map(i => cut(i, W)).filter(Boolean),
+    shelvesTotal = (unionArea([...inside, ...shelves]) - unionArea(inside)) * perUnit;
   return {
     lengthFt: W.lengthFt, widthFt: W.widthFt, building: W.lengthFt * W.widthFt, byId,
-    tenant, tenantTotal: sum(tenant), notUsable, notUsableTotal: sum(notUsable)
+    tenant, tenantTotal: sum(tenant), notUsable, notUsableTotal: sum(notUsable), shelvesTotal
   };
 }
 // The part of rectangle a inside rectangle b, or null if they don't overlap.

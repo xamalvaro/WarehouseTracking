@@ -43,7 +43,10 @@ The old map kept boxes in the `boxes` collection. They are real stock, but they 
 Scanning a blank item label for the first time links it to a new item that **needs a spot** (it has a label but isn't on a rack yet). These are listed on the overview's **Needs a spot** card and found by search; tap one for **Find a spot**. Only the person who linked it (within 2 hours: Undo) or an admin can delete one. Before real items go in, run `docs/go-live-checklist.md`.
 
 ## Space in square feet
-The **Space** card on the overview lists tenant space and space that can't be used (every zone, the outlined areas: Office space, Truck pickup, Forklift charging, Dock 4 loading), in square feet. It needs the building's real size first: an admin opens **Edit floor plan**, selects the warehouse walls (tap their edge) and types the real length (along the back wall) and width (back wall to the front) in feet, then **Save**. Every area's square feet come from its share of the drawing, so they are only as close as the drawing is; drag an area to its real size to correct it. Where areas overlap, the space goes to the one drawn on top.
+The **Space** card on the overview splits the building into **Floor space**, racks, shelves, tenant space and **Not usable** (every zone, the outlined areas: Office space, Truck pickup, Forklift charging, Dock 4 loading), in square feet, then shows **Rack space**: the shelf area on every level of each rack, used and free (tap a rack for its levels).
+- The building's real size: an admin opens **Edit floor plan**, selects the warehouse walls (tap their edge) and types the real length (along the back wall) and width (back wall to the front) in feet, then **Save**. Every area's and shelf's square feet come from its share of the drawing, so they are only as close as the drawing is; drag an area to its real size to correct it. Where areas overlap, the space goes to the one drawn on top.
+- Each rack's depth: an admin types **Depth of one side (in)** in the rack form (**Edit rack** in an aisle, or select the rack in Edit floor plan) and presses **Save rack**. A rack with an aisle on both sides is two rows back to back, each that deep. Rack space uses the real length and depth, not the drawing. Empty the box to take a depth out again.
+- Floor space (walkways, stage zones, open floor) shows once the size and every rack's depth are in. How much of it is used isn't tracked yet (pallets on the floor come later).
 
 ## Without signal, and installing
 - The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online.
@@ -73,7 +76,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 - `src/app.js`: the map, racks, scanning, labels, pick list and counts. `index.html` and `src/style.css`: the page and its look. Edit these three directly (`docs/adr/0005-app-code-source.md`); `design/archive/` holds the prototype they came from, for history only.
 - `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, saving the floor plan, label numbers, the 60-day cleanup, bringing over old boxes).
 - `src/model.js`: item types and sizes, label codes, comparing records, converting old boxes.
-- `src/floorplan.js`, `src/layout.js`: the floor plan, and space in square feet (`spaceOf`). `src/editor.js`: Edit floor plan (admins). `src/csv.js`: the CSV export.
+- `src/floorplan.js`, `src/layout.js`: the floor plan, and its space in square feet (`spaceOf`). `src/space.js`: rack space and floor space (`spaceReport`). `src/editor.js`: Edit floor plan (admins). `src/csv.js`: the CSV export.
 - `src/sw-template.js`, `vite.config.js`: the offline worker, built with a version fingerprint on each build.
 - `firestore.rules`: who can read and write what. `firebase.json`: hosting and cache headers.
 

@@ -10,8 +10,8 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
 
 ## Questions for Alvaro
 1. ~~The building's real inside length and width in feet.~~ Answered 2026-12-08: not measured yet; admins type it in Edit floor plan later.
-2. "Three different metrics": floor space and rack space are two. Is the third **tenant space** (BA:1) or **shelf space** (BA:6)? The tickets below assume tenant space, with shelf space added when BA:6 lands.
-3. Rack depth: are all racks the same depth (e.g. 42 in)?
+2. ~~"Three different metrics": tenant space or shelf space as the third?~~ Answered 2026-12-08: tenant space (BA:1), next to floor space and rack space; shelf space joins with BA:6.
+3. ~~Rack depth: are all racks the same depth?~~ Answered 2026-12-08: not measured yet; admins type each rack's **depth of one side** in the rack form. Racks with an aisle on both sides are two rows back to back, so their floor is length × depth × 2.
 4. Floor pallet spot size: one standard spot (e.g. 4 × 4 ft, one 40 × 48 pallet plus room to walk) or any size?
 5. Does tenant space count as "not available" in the totals? (Assumed yes.) Also decided 2026-12-08: every zone (Office space, Truck pickup, Forklift charging, Dock 4 loading) is **not usable**.
 
@@ -22,12 +22,18 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
   - Each tenant area shows its square feet on the floor plan and in a small "Tenant space" table (JK 12,400 sq ft, HumRo …, total). Areas with the same name (HumRo has two) are added together.
   - Checks: unit (sq ft worked out from the scale, two same-name areas add up); browser (admin sets the size, the table shows on another phone).
 
-- [ ] **BA:2 Space in sq ft: floor and rack, used and free.** *Impact high, work small to medium.*
-  - A "Space" card on the overview with three rows (see question 2): **Floor space** (building minus racks, shelves, tenant space, offices and loading areas), **Rack space** (rack footprint, and used vs free from the items on the racks, per level and in total), **Tenant space** (from BA:1). Each row: total, used, available, in sq ft and %.
-  - Rack used = the floor area the items take up along each rack × rack depth (question 3), per level, so a rack can show e.g. "Top 60% used".
-  - Floor used stays "not tracked yet" until BA:4, then counts floor pallets.
-  - Also in the Excel export as a second sheet or a summary at the top.
-  - Checks: unit for each number against a small hand-sketched plan (write the plan's numbers in the test comment first, per the walkway retro); browser: placing an item changes rack used.
+- [ ] **BA:2 Space in sq ft: floor and rack, used and free.** *Impact high, work small to medium.* Grilled with Alvaro 2026-12-08:
+  - **Rack depth**: admins type each rack's depth of one side (whole inches, 12–120, may be left empty) in the rack form (Edit rack, and the side panel in Edit floor plan). Saved as `depth` next to `len` in `meta/racks`. A two-sided rack is two rows back to back.
+  - **Rack space** is shelf area on every level: length × depth × sides × levels. Used = the length items take along each level (as "% full" in the aisle view, each side capped at the rack's length) × depth. Not a share of the building (it can be more than the floor). On the Space card: one row per rack (total, used, free, % used) and a Total row; tap a rack for its levels; one line per level across all racks ("Top: 60% used"). A rack with no depth says so and isn't in the totals. Doesn't need the building's size.
+  - **Floor space**: the building minus the racks' floor (real length × depth × sides), shelves (drawn size), tenant space and Not usable. Walkways and stage zones count. Used: "Not tracked yet" until BA:4. Shown once the building size and every rack's depth are entered; never below 0.
+  - The card's first table splits the building: Floor space, Racks, Shelves, Tenant space, Not usable; they add up to the building.
+  - Not in BA:2: the Excel export (BA:2b), floor used (BA:4), shelf space (BA:6).
+  - Checks: unit for each number against a small hand-sketched plan (numbers in the test comment first); browser: an admin types a depth and the other phone's card shows it; placing an item changes rack used; tapping a rack opens its levels; the card fits a phone.
+
+- [ ] **BA:2b Export to Excel as a real Excel file.** *Impact medium, work small to medium.* Decided 2026-12-08, right after BA:2.
+  - Export to Excel downloads a real `.xlsx` with an **Items** sheet (today's columns) and a **Space** sheet (every row of the Space card, each rack level too). Bold, frozen header; column widths; numbers as numbers; text kept exactly as typed (no lost leading zeros in a PO, no job turned into a date). No formula escaping needed.
+  - Made in the app, no outside library (an .xlsx is a zip of a few XML files): loaded only when Export is pressed, works offline.
+  - Checks: unit: open the produced file and check both sheets cell by cell; browser: Export downloads one .xlsx.
 
 - [ ] **BA:3 Floor pallet zone in the top right.** *Impact medium, work small.*
   - A new kind of area on the floor plan, **Floor storage**, drawn in the top right of the warehouse (between the back wall and Racks 4 and 5, left of the Dock 4 loading zone; exact size from Alvaro, or moved with the floor-plan editor from Batch 4 step 2).
