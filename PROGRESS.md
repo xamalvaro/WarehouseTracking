@@ -3,7 +3,7 @@
 New session? Read this file, then `GLOSSARY.md`, then `coding-standards.md` and `docs/adr/`.
 
 ## Now
-- In progress: nothing. Batch 4 step 2 ticket 3 is done on branch `claude/nice-sagan-48y2gf`, not merged (no pull request yet).
+- In progress: nothing. Batch 4 step 2 ticket 3 is done on branch `claude/nice-sagan-48y2gf`, not merged: PR 7, waiting for Alvaro to review and merge. Step 3 questions happen in a fresh session (Alvaro's choice).
 - Next up: Batch 4 step 3 (add/remove racks, admins only; needs its own grilling and spec). T4 "Settle Needs a spot" later, by Alvaro's choice. **Last: Boss Additions BA:1–BA:6** (`docs/specs/boss-additions.md`). BA:1 needs the building's real size from Alvaro first (questions at the top of that file).
 - Blocked / waiting on: Alvaro to choose the contact name for the "not authorized" page (blank; `CONTACT:` in `public/not-authorized.html`). Alvaro to read and correct `coding-standards.md` (rule 2 rewritten for customer names; rule 16 covers `src/editor.js`; rule 17 rewritten for T3). Alvaro to delete the leftover branch `claude/ci-proof-1796578828` on GitHub. Alvaro to answer the five Boss Additions questions before BA:1.
 
