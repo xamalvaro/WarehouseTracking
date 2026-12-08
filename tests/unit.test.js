@@ -241,8 +241,8 @@ test("edit floor plan: a new dock goes last, so the docks before it keep their n
   const items = [...L.items, d], docks = items.filter(i => i.kind === "dock").map(i => i.id);
   assert.deepEqual(docks, ["D1", "D2", "D3", "D4", "D5"]);
 });
-test("edit floor plan: only shelves, stage zones, areas and labels are renamed, turned or deleted", () => {
-  assert.deepEqual([...CHANGEABLE].sort(), ["area", "label", "shelf", "stage"]);
+test("edit floor plan: only shelves, stage zones, areas, floor storage and labels are renamed, turned or deleted", () => {
+  assert.deepEqual([...CHANGEABLE].sort(), ["area", "floor", "label", "shelf", "stage"]);
 });
 test("edit floor plan: a blank name or more docks than a dock label can hold can't be saved", () => {
   const items = normalize(null).items;
@@ -577,4 +577,117 @@ test("excel: the whole file has an Items sheet then a Space sheet", () => {
   assert.deepEqual(sheets.map(s => s.name), ["Items", "Space"]);
   assert.equal(values(sheets[0]).length, 3);
   assert.ok(/<fills count="2">/.test(files["xl/styles.xml"]), "Excel needs the two standard fills");
+});
+
+// ---------- Floor storage (BA:3) ----------
+import { MAX_FLOOR } from "../src/layout.js";
+
+test("floor storage: the built-in plan has Floor A in the top right, with a walkway before Racks 4 and 5", () => {
+  const L = normalize(null), f = L.items.filter(i => i.kind === "floor");
+  assert.equal(f.length, 1);
+  const [A] = f, JK = byId(L, "t1"), FC = byId(L, "FC"), W = L.items[0];
+  assert.deepEqual([A.code, A.name], ["A", "Floor storage"]);
+  // Across: from where JK ends to where Forklift charging starts. Down: from the back wall (as the areas there).
+  assert.equal(A.x, JK.x + JK.w);
+  assert.equal(A.x + A.w, FC.x);
+  assert.equal(A.y, JK.y);
+  assert.ok(A.y - W.y < 5);
+  // About 30% of JK's depth, cut short so a walkway (at least 15 units) is left above the rack ends.
+  assert.ok(A.h <= 0.3 * JK.h, A.h);
+  for (const id of ["R4", "R5"]) {
+    const R = byId(L, id);
+    assert.ok(R.y - (A.y + A.h) >= 15, id);
+  }
+  // It's drawn inside the walls and over no rack, area or other thing.
+  assert.ok(A.x >= W.x && A.x + A.w <= W.x + W.w);
+  for (const o of L.items.filter(i => i !== A && i.kind !== "building" && i.kind !== "label"))
+    assert.ok(o.x >= A.x + A.w || o.x + o.w <= A.x || o.y >= A.y + A.h || o.y + o.h <= A.y, o.id);
+  assert.deepEqual(planProblems(L.items), []);
+});
+test("floor storage: a new one gets the first letter not used, and keeps it through a save and a load", () => {
+  const L = normalize(null), b = makeItem("floor", L);
+  assert.deepEqual([b.kind, b.name, b.code, b.id], ["floor", "Floor storage", "B", "F2"]);
+  const c = makeItem("floor", { items: [...L.items, b] });
+  assert.equal(c.code, "C");
+  // Floor A deleted: the next one added takes A (nothing is stored on floor storage yet, so no label carries it).
+  assert.equal(makeItem("floor", { items: [...L.items.filter(i => i.kind !== "floor"), b] }).code, "A");
+  const back = normalize({ items: [...L.items, b, c] }).items;
+  assert.deepEqual(byId({ items: back }, b.id), b);
+  // Renamed, moved and turned: the letter stays.
+  const t = turn({ ...b, name: "By Rack 2", x: 100 });
+  assert.equal(normalize({ items: [...L.items, t] }).items.find(i => i.id === "F2").code, "B");
+});
+test("floor storage: Floor A to Floor Z, then no more", () => {
+  let L = normalize(null);
+  while (L.items.filter(i => i.kind === "floor").length < MAX_FLOOR) L = { items: [...L.items, makeItem("floor", L)] };
+  const codes = L.items.filter(i => i.kind === "floor").map(i => i.code);
+  assert.equal(codes.join(""), "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  assert.equal(makeItem("floor", L), null);
+  assert.deepEqual(planProblems(L.items), []);
+  assert.deepEqual(normalize(L).items.filter(i => i.kind === "floor").map(i => i.code), codes);
+});
+test("floor storage: a letter that's missing, broken or used twice is fixed on loading; good letters never change", () => {
+  const base = normalize(null).items.filter(i => i.kind !== "floor");
+  const f = (id, code) => ({ id, kind: "floor", name: "Floor storage", x: 0, y: 0, w: 50, h: 50, ...(code === undefined ? {} : { code }) });
+  const got = normalize({ items: [...base, f("F1", "B"), f("F2", "B"), f("F3"), f("F4", "a"), f("F5", "AB"), f("F6", "A")] }).items
+    .filter(i => i.kind === "floor").map(i => i.id + i.code);
+  // B and A are kept where they were; the others get the first free letters, in plan order.
+  assert.deepEqual(got, ["F1B", "F2C", "F3D", "F4E", "F5F", "F6A"]);
+  // Saving can't get around it either.
+  assert.match(planProblems([...base, f("F1", "B"), f("F2", "B")]).join(" "), /own letter/);
+  assert.match(planProblems([...base, f("F1", "b")]).join(" "), /own letter/);
+});
+test("floor storage: counted as floor space, with its own square feet inside the walls and outside areas", () => {
+  // The BA:1 sketch (1 square unit = 4 sq ft) with floor storage at x 30..60, y 40..55: inside the walls
+  // x 30..60, y 40..50 = 300 sq units; x 30..40 of that is under Acme (tenant, 0..40) = 100. Left 200 → 800 sq ft.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 };
+  const s = spaceOf([...sketch(), f]), s0 = spaceOf(sketch());
+  assert.equal(Math.round(s.floorById.F1), 800);
+  // Nothing else changes: it's floor space, so not taken off the building like tenant space or not usable.
+  for (const k of ["tenantTotal", "notUsableTotal", "shelvesTotal", "building"]) assert.equal(s[k], s0[k], k);
+  const racks = sketchRacks(null).slice(0, 2);
+  assert.equal(spaceReport([...sketch(), f], racks).floor, spaceReport(sketch(), racks).floor);
+  // Wholly outside the walls: no square feet.
+  assert.equal(spaceOf([...sketch(), { ...f, x: 200 }]).floorById.F1, undefined);
+});
+import { floorWords, PLAN_VERSION } from "../src/layout.js";
+import { readFileSync } from "node:fs";
+
+test("floor storage: a letter that isn't text (a list holding \"A\") is fixed on loading and refused on saving", () => {
+  const base = normalize(null).items.filter(i => i.kind !== "floor");
+  const f = (id, code) => ({ id, kind: "floor", name: "Floor storage", x: 0, y: 0, w: 50, h: 50, code });
+  const got = normalize({ items: [...base, f("F1", ["A"]), f("F2", "A")] }).items.filter(i => i.kind === "floor");
+  assert.deepEqual(got.map(i => i.id + i.code), ["F1B", "F2A"]);
+  assert.match(planProblems([...base, f("F1", ["A"]), f("F2", "A")]).join(" "), /own letter/);
+});
+test("floor storage: its words fit inside it; with less room the square feet go first, then the name, never the letter", () => {
+  const f = (w, h, name = "Floor storage") => ({ id: "F1", kind: "floor", name, code: "A", x: 0, y: 0, w, h });
+  const kinds = (o, sq = "1,357 sq ft") => floorWords(o, sq).lines.map(l => l.kind).join();
+  // Every line fits across (a letter ~0.55 of its size), and the lines fit top to bottom, around the middle.
+  const inside = (o, sq = "1,357 sq ft") => {
+    const { turned, lines } = floorWords(o, sq), long = turned ? o.h : o.w, short = turned ? o.w : o.h;
+    return lines.every(l => l.text.length * l.size * 0.55 <= long - 10 + 0.01 && l.dy - l.size * 0.82 >= -short / 2 && l.dy + l.size * 0.18 <= short / 2 + 0.01);
+  };
+  assert.equal(kinds(f(250, 55)), "name,code,sqft"); // GK's Floor A
+  assert.equal(kinds(f(250, 55), ""), "name,code"); // no size entered yet
+  assert.equal(kinds(f(250, 30)), "name,code");
+  assert.equal(kinds(f(250, 16)), "code");
+  assert.equal(kinds(f(40, 20)), "code");
+  const thin = floorWords(f(30, 160));
+  assert.equal(thin.turned, true);
+  assert.equal(kinds(f(30, 160)), "name,code");
+  const longName = floorWords(f(120, 60, "Overflow for the oversize crates from the Harbor Clinic job"));
+  assert.match(longName.lines[0].text, /…$/);
+  assert.equal(longName.lines[0].size, 8);
+  for (const o of [f(250, 55), f(250, 30), f(250, 16), f(40, 20), f(30, 160), f(120, 60, "x".repeat(60)), f(250, 8), f(6, 6), f(400, 300)])
+    assert.ok(o.w < 20 || inside(o), JSON.stringify(o));
+  // Far too small for anything: still the letter, as big as fits.
+  assert.deepEqual(floorWords(f(6, 6)).lines.map(l => l.text), ["Floor A"]);
+});
+test("floor plan format: the app saves the format the database rules ask for", () => {
+  // An app from before floor storage would drop it on Save: the rules refuse any other format (BA:3).
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+  assert.equal(PLAN_VERSION, 2);
+  assert.match(rules, new RegExp(`&& d\\.v == ${PLAN_VERSION}\\n`));
+  assert.equal(normalize(null).v, PLAN_VERSION);
 });

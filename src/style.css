@@ -127,6 +127,8 @@ button{cursor:pointer}
 .p-stall{stroke:var(--mist);stroke-opacity:.35;stroke-width:1.5}
 .p-shelf{fill:var(--violet)}
 .p-bin{stroke:var(--elev);stroke-opacity:.55;stroke-width:1}
+.p-store{fill:url(#storegrid);stroke:var(--steel);stroke-width:2}
+.p-storetxt{fill:var(--ink);font-family:"IBM Plex Sans";font-weight:600;paint-order:stroke;stroke:var(--floor);stroke-width:4px;stroke-linejoin:round}
 .p-stage{fill:url(#stagedots);stroke:var(--steel2);stroke-width:1.5;stroke-dasharray:4 4}
 .p-stagetxt{fill:var(--mist);font:600 10.5px "IBM Plex Sans";paint-order:stroke;stroke:var(--floor);stroke-width:4px;stroke-linejoin:round}
 .p-rack{fill:var(--elev);stroke:var(--steel);stroke-width:2}

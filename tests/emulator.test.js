@@ -39,7 +39,7 @@ const item = (o = {}) => ({ code: "I-7F3K", job: "Job 4100", po: "PO-1", note: "
 // An item that needs a spot: linked to a blank label, not on a rack yet.
 const needsSpot = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: null, status: "needsSpot", ...o }));
 const HOUR = 3600000;
-const plan = () => ({ items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
+const plan = () => ({ v: 2, items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
 const wait = async (fn, ms = 5000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 50)); } };
 
 describe("warehouse map against the emulators", () => {
@@ -102,6 +102,10 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 3, extra: 1 }), DENIED); // unknown field
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 3, prev: "x" }), DENIED);
       await assert.rejects(setDoc(doc(ana.db, "meta", "layout"), { ...plan(), rev: 3 }), DENIED); // not an admin
+      // An app from before floor storage (format 1, or none) would drop floor storage: its saves are refused (BA:3).
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), v: 1, rev: 3 }), DENIED);
+      const { v, ...noFormat } = plan();
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...noFormat, rev: 3 }), DENIED);
       // An old saved floor plan with no revision number can still be saved over.
       await put("meta/layout", { items: plan().items, updatedBy: "Old map" });
       await setDoc(doc(alice.db, "meta", "layout"), plan());
