@@ -731,3 +731,22 @@ test("weight: the database rules take the same pounds the app does", () => {
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   assert.match(rules, new RegExp(`d\\.weight is int && num\\(d\\.weight, 1, ${MAX_LBS}\\)`));
 });
+// Retro BA:4a (approved by Alvaro): an older app still open on a phone drops every item field it doesn't know from each
+// change it saves (diffFields marks it removed). This happened three times (BA:1's size, BA:3's floor storage, BA:4a's
+// weight). Every item field is listed here; a field added after BA:3 names the rules function that keeps an older app
+// from wiping it and the emulator test that proves it. Adding a field to FIELDS fails here until both exist.
+const KNOWN_TO_EVERY_APP = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "rack", "side", "level", "at",
+  "flag", "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status"];
+const OLDER_APP_GUARD = {
+  weight: { rule: "keepsWeight", test: "an item's weight is removed only by an Edit details save that says so; an older app's change is refused" },
+};
+test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
+  assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+  const emu = readFileSync(new URL("./emulator.test.js", import.meta.url), "utf8");
+  for (const [f, g] of Object.entries(OLDER_APP_GUARD)) {
+    assert.match(rules, new RegExp(`function ${g.rule}\\(`), `${f}: rules function ${g.rule}`);
+    assert.match(rules, new RegExp(`allow update:[^;]*${g.rule}\\(`), `${f}: ${g.rule} is used on item updates`);
+    assert.ok(emu.includes(`test("${g.test}"`), `${f}: emulator test "${g.test}"`);
+  }
+});
