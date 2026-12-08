@@ -356,3 +356,84 @@ test("space: GK's plan: JK is only its own rectangle; the four zones are not usa
   // Nothing is drawn on top of JK any more, so all of its rectangle counts.
   assert.equal(Math.round(s.byId[JK.id]), Math.round((JK.w * JK.h * 300 * 180) / (950 * 576)));
 });
+
+// ---- BA:2 rack space and floor space ----
+import { rackSpace, spaceReport, goodDepth, MAX_DEPTH } from "../src/space.js";
+
+// Racks sketched by hand before writing the code (lengths and depths in inches; 144 sq in = 1 sq ft):
+//   X: 120 long (10 ft), depth 24 (2 ft), two sides, levels Bottom and Top.
+//      Floor: 10 × 2 × 2 sides = 40 sq ft. Shelf area: 40 × 2 levels = 80 sq ft.
+//      Bottom: west side 60 in used, east side 150 in (runs past the end: counts as the whole 120) → (60 + 120) × 24 / 144 = 30.
+//      Top: nothing. X: total 80, used 30, free 50.
+//   Y: 144 long (12 ft), depth 36 (3 ft), one side, one level "Top". Floor 36 sq ft = shelf area 36.
+//      Top: 72 in used → 72 × 36 / 144 = 18. Y: total 36, used 18, free 18.
+//   Z: 120 long, no depth yet, one side, level "Top" with 10 in used: listed as missing, left out of every total.
+//   Totals: 80 + 36 = 116, used 48, free 68. Racks' floor 40 + 36 = 76.
+//   By level name across racks: Bottom 40 total, 30 used. Top 40 + 36 = 76 total, 0 + 18 = 18 used.
+//   Floor space with BA:1's sketch plan (building 20,000; tenant 8,400; not usable 3,200; Shelf 1 x 50..60, y 20..25 =
+//   50 square units × 4 = 200 sq ft): 20,000 − 8,400 − 3,200 − 200 − 76 = 8,124.
+const sketchRacks = (zDepth) => [
+  { id: "X", name: "Rack X", len: 120, depth: 24, levels: [
+    { id: "b", name: "Bottom", used: [60, 150] },
+    { id: "t", name: "Top", used: [0, 0] }] },
+  { id: "Y", name: "Rack Y", len: 144, depth: 36, levels: [{ id: "t", name: "Top", used: [72] }] },
+  { id: "Z", name: "Rack Z", len: 120, depth: zDepth, levels: [{ id: "t", name: "Top", used: [10] }] }
+];
+const sqftRow = r => [r.name, Math.round(r.total), Math.round(r.used), Math.round(r.free)];
+
+test("rack space: shelf area on every level; used is length used × depth, each side capped at the rack's length", () => {
+  const s = rackSpace(sketchRacks());
+  assert.deepEqual(s.racks.filter(r => r.depth).map(sqftRow), [["Rack X", 80, 30, 50], ["Rack Y", 36, 18, 18]]);
+  assert.deepEqual(s.racks[0].levels.map(sqftRow), [["Bottom", 40, 30, 10], ["Top", 40, 0, 40]]);
+  assert.deepEqual([Math.round(s.total), Math.round(s.used), Math.round(s.free)], [116, 48, 68]);
+  assert.equal(Math.round(s.floor), 76);
+});
+test("rack space: levels with the same name add up across racks, in the order they first appear", () => {
+  assert.deepEqual(rackSpace(sketchRacks()).levels.map(sqftRow), [["Bottom", 40, 30, 10], ["Top", 76, 18, 58]]);
+});
+test("rack space: a rack with no depth is listed as missing and left out of the totals", () => {
+  const s = rackSpace(sketchRacks());
+  assert.deepEqual(s.missing, ["Rack Z"]);
+  assert.equal(s.racks[2].total, null);
+  // With a depth of 12 in (1 ft) it counts: 10 ft × 1 ft = 10 sq ft, 10 in used → 10 × 12 / 144.
+  const t = rackSpace(sketchRacks(12));
+  assert.deepEqual(t.missing, []);
+  assert.equal(Math.round(t.total), 126);
+  assert.equal(t.used, 48 + (10 * 12) / 144);
+});
+test("rack depth: whole inches from 12 to the most a rack can be", () => {
+  for (const ok of [12, 42, MAX_DEPTH]) assert.ok(goodDepth(ok), String(ok));
+  for (const bad of [0, 11, 42.5, MAX_DEPTH + 1, "42", NaN, null, undefined]) assert.ok(!goodDepth(bad), String(bad));
+});
+test("floor space: the building minus racks' floor, shelves, tenant space and not usable", () => {
+  const r = spaceReport(sketch(), sketchRacks(null).slice(0, 2));
+  assert.equal(Math.round(r.plan.shelvesTotal), 200);
+  assert.equal(Math.round(r.floor), 8124);
+});
+test("floor space: unknown until the building's size and every rack's depth are in; never below 0", () => {
+  assert.equal(spaceReport(sketch({}), sketchRacks(null).slice(0, 2)).floor, null);
+  assert.equal(spaceReport(sketch(), sketchRacks(null)).floor, null); // Rack Z has no depth
+  const huge = [{ id: "H", name: "Rack H", len: 4000, depth: 120, levels: [{ id: "t", name: "Top", used: [0] }] }];
+  assert.equal(spaceReport([{ ...sketch()[0], lengthFt: 10, widthFt: 10 }], huge).floor, 0);
+});
+test("floor space: a shelf under an area, or two overlapping shelves, aren't counted twice", () => {
+  // Shelf under Acme (x 0..40): already tenant space. Shelf 2 overlaps Shelf 1 by x 55..60, y 20..25 (25 units).
+  const items = [...sketch(),
+    { id: "S9", kind: "shelf", name: "Shelf 9", x: 10, y: 40, w: 10, h: 5 },
+    { id: "S2", kind: "shelf", name: "Shelf 2", x: 55, y: 20, w: 10, h: 5 }];
+  // Shelf 1 (50) + Shelf 2 (50) − overlap (25) = 75 square units → 300 sq ft.
+  assert.equal(Math.round(spaceOf(items).shelvesTotal), 300);
+});
+test("rack depth: read back from the database when good; broken or missing means not entered", () => {
+  const r = extra => cleanRack({ len: 1200, levels: [{ id: "top", name: "Top", clear: 75 }], ...extra });
+  assert.equal(r({ depth: 42 }).depth, 42);
+  for (const bad of [undefined, null, 0, 42.5, MAX_DEPTH + 1, "42"]) assert.ok(!("depth" in r({ depth: bad })), String(bad));
+});
+test("rack space: per-level lines ignore capitals and leave out levels with no name", () => {
+  const s = rackSpace([
+    { id: "A", name: "Rack A", len: 144, depth: 12, levels: [{ id: "t", name: "Top", used: [0] }, { id: "x", name: " ", used: [0] }] },
+    { id: "B", name: "Rack B", len: 144, depth: 12, levels: [{ id: "t", name: "top ", used: [144] }] }
+  ]);
+  assert.deepEqual(s.levels.map(sqftRow), [["Top", 24, 12, 12]]);
+  assert.equal(Math.round(s.total), 36); // the unnamed level still counts in its rack and the total
+});

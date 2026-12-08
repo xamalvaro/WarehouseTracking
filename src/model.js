@@ -2,6 +2,8 @@
 // what changed since the last save, rack sizes and the 60-day cleanup.
 // No Firebase and no page here, so all of it is unit-tested (tests/unit.test.js).
 
+import { goodDepth } from "./space.js";
+
 // ---- label codes ----
 // Item labels are I-XXXX. The mixing step is one-to-one on 0..1048575, so no two numbers share a code.
 export const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -55,7 +57,8 @@ export function cleanRack(r) {
     if (!l || typeof l.id !== "string" || !l.id || typeof l.name !== "string" || !num(l.clear, 12, 200)) return null;
     levels.push({ id: l.id.slice(0, 20), name: l.name.slice(0, 20), clear: Math.round(l.clear) });
   }
-  return { len: Math.round(r.len), levels };
+  // Rack depth (BA:2): kept when it's whole inches in range; missing or broken means "not entered yet".
+  return goodDepth(r.depth) ? { len: Math.round(r.len), depth: r.depth, levels } : { len: Math.round(r.len), levels };
 }
 
 // Milliseconds from a number or a date text (shipped times were once saved as text), or 0.

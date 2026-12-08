@@ -649,7 +649,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   // Totals add the rounded rows: not usable 5,720 + 5,354 + 258 + 172 = 11,504.
   {
     const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
-    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
     ok("before the building's size is entered, the Space card says how to enter it, with no square feet anywhere", /select the warehouse walls/.test(await ana.page.textContent("#space")) && !(await texts(ana.page)).some(t => /sq ft/.test(t)));
     await P.click("#editPlan");
     // The walls are picked by their edge: the top wall between Rack 1 and Rack 2 (x 170, y 52 on the plan), nothing else there.
@@ -683,7 +683,135 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await ana.page.evaluate(() => scrollTo(0, 0));
     await P.locator("#spaceCard").scrollIntoViewIfNeeded();
     await P.screenshot({ path: SHOTS + "space-card-desktop.png", fullPage: true });
+    // Rows of the BA:1 tables only (tenant space, not usable); BA:2's tables are checked below.
     await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+    await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
+  }
+
+  // BA:2 Rack space (shelf area on every level) and floor space. Worked out by hand, every rack 3 levels:
+  //   Rack 1 is 1,440 in = 120 ft long with one side; depth 42 in = 3.5 ft: shelf area 120 × 3.5 × 3 = 1,260 sq ft.
+  //   Each level 420 sq ft. Rack 2: 100 ft, two sides: 100 × 3.5 × 2 × 3 = 2,100.
+  //   A 40 in long item placed on Rack 1 adds 40 × 42 / 144 = 11.7 sq ft to its used.
+  //   Floor space, building 300 × 180 ft = 54,000 sq ft over walls drawn 950 × 576, every rack 42 in deep:
+  //   racks' floor (120 × 3.5) + 3 × (100 × 3.5 × 2) + (100 × 3.5) = 2,870; areas 232,886 and shelves 5,668 square
+  //   units = 238,554 × 54,000 / 547,200 = 23,541.5 (shelves 559). The rows are shown rounded and floor space is what's
+  //   left, so they add up to the building: 54,000 − 2,870 − 559 − 11,480 − 11,504 = 27,587.
+  //   Rack 3 at 48 in: 100 × 4 × 2 × 3 = 2,400.
+  {
+    const base = Object.fromEntries(Object.values(SETUP.racks).map(r => [r.id, { len: r.len, levels: r.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })) }]));
+    await put("meta/racks", { racks: base, updatedBy: "Test", updatedAt: Date.now() });
+    const rackRows = p => p.evaluate(() => [...document.querySelectorAll("#space .sprack tbody tr, #space .sprack tfoot tr")].map(r => [...r.children].map(c => c.textContent.replace(/[▸▾]/g, "").trim()).join(" | ")));
+    const row = async (p, name) => (await rackRows(p)).find(r => r.startsWith(name + " |")) || "";
+    await until(async () => /Rack 1 \| Depth not entered/.test((await rackRows(ana.page)).join("\n")));
+    ok("before any depth is entered, Rack space says so for each rack and names them", (await rackRows(ana.page)).filter(r => /Depth not entered/.test(r)).length === 5 && /No depth yet for Rack 1, Rack 2, Rack 3, Rack 4 and Rack 5/.test(await ana.page.textContent("#space")));
+    await P.click("#editPlan");
+    await P.click('#planwrap [data-ed="R1"]');
+    const depthBox = '#edpanel .rackform [name="depth"]', saveRack = '#edpanel .rackform button[type="submit"]';
+    ok("a selected rack's form has an empty depth field, 44 px tall", (await P.inputValue(depthBox)) === "" && (await P.locator(depthBox).boundingBox()).height >= 43.5);
+    await P.locator(depthBox).pressSequentially("1e"); // the number box can't read this
+    await P.click(saveRack);
+    ok("a depth the number box can't read isn't dropped: Save rack says what's wrong", /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")) && !("depth" in ((await get("meta/racks")).racks.R1)));
+    const lvBefore = await P.locator("#edpanel .rackform .lvrow").count();
+    await P.click('#edpanel .rackform [data-rk="addlvl"]');
+    ok("…nor wiped by adding a level: the form says what's wrong and doesn't redraw", (await P.locator("#edpanel .rackform .lvrow").count()) === lvBefore && /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")));
+    await P.fill(depthBox, "8");
+    await P.click(saveRack);
+    ok("a depth under 12 in can't be saved", /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")) && !("depth" in ((await get("meta/racks")).racks.R1)));
+    await P.fill(depthBox, "42");
+    await P.click(saveRack);
+    ok("Save rack saves the depth", !!(await until(async () => (await get("meta/racks"))?.racks?.R1?.depth === 42)));
+    const r1 = await until(async () => { const r = await row(ana.page, "Rack 1"); return /^Rack 1 \| 1,260 \|/.test(r) && r; });
+    ok("the other phone's Space card shows Rack 1's shelf area, used, free and % used", !!r1 && r1.split(" | ").length === 5, JSON.stringify(await rackRows(ana.page)));
+    ok("…the racks without a depth still say so, and the total counts only Rack 1", /Rack 2 \| Depth not entered/.test((await rackRows(ana.page)).join("\n")) && /^Total \| 1,260 \|/.test(await row(ana.page, "Total")));
+    // Emptied again: not entered (deleted from the database, not left behind by the merge).
+    await P.fill(depthBox, "");
+    await P.click(saveRack);
+    ok("an emptied depth is taken out of the database", !!(await until(async () => { const r = (await get("meta/racks"))?.racks?.R1; return r && !("depth" in r); })));
+    ok("…and the other phone says Depth not entered again", !!(await until(async () => /^Rack 1 \| Depth not entered/.test(await row(ana.page, "Rack 1")))));
+    await P.fill(depthBox, "42");
+    await P.click(saveRack);
+    await until(async () => (await get("meta/racks"))?.racks?.R1?.depth === 42);
+    // A form open before another admin saved a depth: saving a different change keeps their depth.
+    await P.click('#planwrap [data-ed="R3"]');
+    ok("…Rack 3's form opens with no depth", (await P.inputValue(depthBox)) === "");
+    const rk = (await get("meta/racks")).racks;
+    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48 } }, updatedBy: "Lee K.", updatedAt: Date.now() });
+    await until(async () => /^Rack 3 \| 2,400 \|/.test(await row(P, "Rack 3")));
+    await P.fill('#edpanel .rackform [name="len"]', "1210");
+    await P.click(saveRack);
+    const r3 = await until(async () => { const r = (await get("meta/racks"))?.racks?.R3; return r && r.len === 1210 && r; });
+    ok("a rack form open before another admin saved a depth keeps their depth when it saves", !!r3 && r3.depth === 48, JSON.stringify(r3));
+    await P.click('#edbar [data-ed-act="cancel"]');
+    // Edit rack in an aisle saves the depth too.
+    await P.click('#fill [data-face="R2w"]');
+    await P.waitForSelector("#av:not([hidden])");
+    await P.click("#editRack");
+    await P.fill('#side .rackform [name="depth"]', "36");
+    await P.click('#side .rackform button[type="submit"]');
+    ok("Edit rack in an aisle saves the depth", !!(await until(async () => (await get("meta/racks"))?.racks?.R2?.depth === 36)));
+    await P.click("#back");
+    await P.waitForSelector("#ov:not([hidden])");
+    // Tapping a rack opens its levels, top first; it stays open when the card is drawn again by a live change.
+    await until(async () => /^Rack 1 \| 1,260/.test(await row(ana.page, "Rack 1")));
+    await ana.page.locator("#spaceCard").scrollIntoViewIfNeeded();
+    await ana.page.click('#space [data-sprack="R1"]');
+    const lv = await rackRows(ana.page);
+    ok("tapping a rack shows its levels, top first, each with its shelf area", lv.slice(1, 4).map(r => r.split(" | ").slice(0, 2).join(" ")).join(",") === "Top 420,Middle 420,Bottom 420" && (await ana.page.getAttribute('#space [data-sprack="R1"]', "aria-expanded")) === "true", JSON.stringify(lv));
+    ok("…and one line per level across the racks", /Top: \d+% used · Middle: \d+% used · Bottom: \d+% used/.test(await ana.page.textContent("#space .splv")));
+    // Placing an item on Rack 1 (scan the item, then a rack label) raises Rack 1's used.
+    const usedOf = r => +r.split(" | ")[2].replace(/,/g, "");
+    const before = usedOf(await row(ana.page, "Rack 1"));
+    await put("items/ba2", { code: codeFor(950), customer: "Test Builders", job: "Rack Space", po: "", type: "box", l: 40, w: 48, h: 20, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" });
+    await until(async () => /Rack Space/.test(await sam.page.textContent("#nsList"))); // Sam's phone knows the item
+    const spot = roomy((await list("items")).filter(i => i.rack === "R1"), [], "");
+    await openScan(sam.page);
+    await typeCode(sam.page, codeFor(950));
+    await typeCode(sam.page, spot.code);
+    const placed = await until(async () => (await get("items/ba2"))?.rack === "R1");
+    const scanSaid = await sam.page.textContent("#scan");
+    await closeScan(sam.page);
+    const after = await until(async () => { const u = usedOf(await row(ana.page, "Rack 1")); return u !== before && u; });
+    ok("placing a 40 in item on Rack 1 adds about 12 sq ft to its used", after !== null && Math.abs(after - before - 11.7) <= 1, JSON.stringify([before, after, spot && spot.code, placed, scanSaid.slice(0, 200)]));
+    ok("…and Rack 1 stays open on the other phone after that change", (await ana.page.getAttribute('#space [data-sprack="R1"]', "aria-expanded")) === "true" && (await rackRows(ana.page)).some(r => r.startsWith("Top |")));
+    // Floor space: once the building's size and every rack's depth are in.
+    const all42 = Object.fromEntries(Object.entries(base).map(([id, r]) => [id, { ...r, depth: 42 }]));
+    await put("meta/racks", { racks: all42, updatedBy: "Test", updatedAt: Date.now() });
+    const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+    await put("meta/layout", { v: 1, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
+    const split = p => p.evaluate(() => [...document.querySelectorAll("#space .spsplit tbody tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" ")));
+    const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
+    const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
+    ok("the building is split into floor space, racks, shelves, tenant space and not usable", !!gotSplit, JSON.stringify(await split(ana.page)));
+    // Every table on the Space card adds up: rows to their Total row, a rack's levels to the rack, Free = Sq ft − Used,
+    // and the building split to the building (retro: rounding mismatches came up in both BA:1 and BA:2).
+    const sums = await ana.page.evaluate(() => {
+      const n = t => +String(t).replace(/[^0-9.]/g, ""), bad = [];
+      const cells = r => [...r.children].slice(1).map(c => c.textContent);
+      for (const t of document.querySelectorAll("#space .sptbl")) {
+        const top = [...t.querySelectorAll("tbody tr:not(.splvl)")].filter(r => r.children.length > 2), foot = t.querySelector("tfoot tr");
+        const isRack = t.classList.contains("sprack"), cols = isRack ? [0, 1, 2] : [0];
+        const sumOf = (rows, k) => rows.reduce((a, r) => a + n(cells(r)[k]), 0);
+        if (foot) for (const k of cols) if (sumOf(top, k) !== n(cells(foot)[k])) bad.push(`${t.querySelector("th").textContent} column ${k + 1}: rows ${sumOf(top, k)}, total ${n(cells(foot)[k])}`);
+        if (isRack) for (const r of t.querySelectorAll("tbody tr, tfoot tr")) { const c = cells(r); if (c.length === 4 && n(c[0]) - n(c[1]) !== n(c[2])) bad.push(`${r.children[0].textContent}: ${c.join(" ")}`); }
+        if (isRack) for (const r of t.querySelectorAll("tbody tr.sprow")) {
+          const lv = []; let x = r.nextElementSibling; while (x && x.classList.contains("splvl")) { lv.push(x); x = x.nextElementSibling; }
+          if (lv.length) for (const k of [0, 1, 2]) if (sumOf(lv, k) !== n(cells(r)[k])) bad.push(`${r.children[0].textContent} levels column ${k + 1}`);
+        }
+        if (t.classList.contains("spsplit")) { const b = n(document.querySelector("#space .spsize b").textContent); if (sumOf(top, 0) !== b) bad.push(`split ${sumOf(top, 0)} vs building ${b}`); }
+      }
+      return bad;
+    });
+    ok("every table on the Space card adds up (totals, a rack's levels, free, the building split)", sums.length === 0, sums.join("; "));
+    ok("…and floor space says its use isn't tracked yet", /How much of it is used isn't tracked yet/.test(await ana.page.textContent("#space")));
+    // Ana is on a phone: the card fits, and the rack buttons are big enough for a thumb.
+    const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...document.querySelectorAll("#space .sptog")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
+    await ana.page.locator("#space .sprack").scrollIntoViewIfNeeded();
+    await ana.page.screenshot({ path: SHOTS + "rack-space-phone.png" });
+    ok("phone: the Space card with rack space fits the screen; rack buttons are 44 px tall", fit.fits && fit.tall, JSON.stringify(fit));
+    await P.locator("#spaceCard").scrollIntoViewIfNeeded();
+    await P.screenshot({ path: SHOTS + "rack-space-desktop.png", fullPage: true });
+    await put("meta/racks", { racks: base, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 51, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
 }
