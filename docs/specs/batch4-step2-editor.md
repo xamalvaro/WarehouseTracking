@@ -19,7 +19,7 @@ Agreed with Alvaro on 2026-12-07 (grilling in the session that wrote this file).
 - The aisle view's rack form uses `st.mode = "edit"`; rename it (e.g. `"rack"`) in ticket 2 so it isn't confused with edit floor plan mode.
 
 ## Not in this step
-Adding or deleting racks (step 3), changing aisle letters or rack ids, deleting docks, turning racks, items on shelves or stage zones, managing admins in the app.
+Adding or deleting racks (step 3, on hold since 2026-12-08 until a buyer is real: see `PROGRESS.md`), changing aisle letters or rack ids, deleting docks, turning racks, items on shelves or stage zones, managing admins in the app.
 
 ## Shape
 - `src/racks.js`: the rack setup (racks with length, levels and aisle letter per side) and `buildRacks()`, which now works out walkways from the plan. It holds the only copy of the aisle letters: the floor plan's `sides` names go away.
