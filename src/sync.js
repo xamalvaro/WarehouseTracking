@@ -7,6 +7,7 @@ import {
   getDoc, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
+import { PLAN_VERSION } from "./layout.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -215,7 +216,7 @@ export async function saveLayout(items, baseRev) {
   const go = runTransaction(db, async tx => {
     const s = await tx.get(ref), d = s.exists() ? s.data() : {}, cur = planOf(d);
     if (cur.rev !== baseRev) return { conflict: cur };
-    const out = { v: 1, items: copy(items), rev: cur.rev + 1, updatedBy: me(), updatedAt: Date.now() };
+    const out = { v: PLAN_VERSION, items: copy(items), rev: cur.rev + 1, updatedBy: me(), updatedAt: Date.now() };
     if (cur.items) {
       out.prev = { items: d.items, rev: cur.rev, updatedBy: cur.by || "Someone" };
       if (cur.at) out.prev.updatedAt = cur.at;

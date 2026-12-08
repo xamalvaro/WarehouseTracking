@@ -451,7 +451,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
 
   // Someone else saves while Sam is editing: he's told, and chooses whose version to keep.
   // Lee, another admin, saves from his own phone (written straight to the database here).
-  const lee = (d, change) => put("meta/layout", { v: 1, items: d.items.map(i => (i.id in change ? { ...i, ...change[i.id] } : i)), rev: d.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now(), prev: { items: d.items, rev: d.rev, updatedBy: d.updatedBy } }); // as the app saves
+  const lee = (d, change) => put("meta/layout", { v: 2, items: d.items.map(i => (i.id in change ? { ...i, ...change[i.id] } : i)), rev: d.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now(), prev: { items: d.items, rev: d.rev, updatedBy: d.updatedBy } }); // as the app saves
   await P.click("#editPlan");
   await P.click('#planwrap [data-ed="S2"]'); await P.keyboard.press("Shift+ArrowLeft");
   await lee(s1, { S3: { x: 300 } });
@@ -510,11 +510,22 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const addOne = async what => { await edAct("add"); await P.click(`#edbar [data-ed-add="${what}"]`); };
     const planTexts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
     const panelText = () => P.textContent("#edpanel");
+    // BA:3: Floor A, floor storage in the top right, is on the map on a desktop and a phone, its words inside it.
+    for (const [who, page] of [["desktop", P], ["phone", ana.page]]) {
+      const f = await page.evaluate(() => {
+        const r = document.querySelector("#planwrap .p-store"), b = r && r.getBoundingClientRect();
+        const t = [...document.querySelectorAll("#planwrap text")].filter(t => ["Floor storage", "Floor A"].includes(t.textContent));
+        return r && { n: document.querySelectorAll("#planwrap .p-store").length, x: +r.getAttribute("x"), texts: t.map(e => e.textContent),
+          inside: t.every(e => { const q = e.getBoundingClientRect(); return q.left >= b.left - 0.5 && q.right <= b.right + 0.5 && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5; }) };
+      });
+      ok(`${who}: Floor A, floor storage, is drawn in the top right with its name and letter inside it`, !!f && f.n === 1 && f.x === 716 && f.texts.join() === "Floor storage,Floor A" && f.inside, JSON.stringify(f));
+    }
+    await ana.page.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-phone.png" });
     await P.click("#editPlan");
     ok("the side panel opens with the editor and says nothing is selected", await P.isVisible("#edpanel") && /Nothing selected/.test(await panelText()));
     await edAct("add");
     const choices = await P.locator("#edbar [data-ed-add]").allTextContents();
-    ok("Add offers shelf, stage zone, tenant area, zone, floor text and dock", JSON.stringify(choices) === JSON.stringify(["Shelf", "Stage zone", "Tenant area", "Zone", "Floor text", "Dock"]), JSON.stringify(choices));
+    ok("Add offers shelf, stage zone, tenant area, zone, floor storage, floor text and dock", JSON.stringify(choices) === JSON.stringify(["Shelf", "Stage zone", "Tenant area", "Zone", "Floor storage", "Floor text", "Dock"]), JSON.stringify(choices));
     const before = await P.locator("#planwrap [data-ed]").count();
     await P.click('#edbar [data-ed-add="shelf"]');
     ok("Add › Shelf puts a new shelf on the plan, selected, with its name in the side panel", (await P.locator("#planwrap [data-ed]").count()) === before + 1 && /Shelf 6/.test(await P.textContent("#edSel")) && (await P.inputValue("#edName")) === "Shelf 6" && (await P.isHidden("#edbar [data-ed-add]")));
@@ -549,6 +560,19 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await addOne("zone");
     ok("Add › Zone gives an outlined area", (await P.inputValue("#edName")) === "New zone" && await P.isHidden("#edColor"));
     await P.fill("#edName", "Overflow");
+    // Floor storage (BA:3): the next letter, B; renamed and turned, it keeps its letter.
+    await addOne("floor");
+    ok("Add › Floor storage gives Floor B, named Floor storage, with its letter in the side panel", /Floor storage · Floor B/.test(await P.textContent("#edpanel h3")) && (await P.inputValue("#edName")) === "Floor storage" && /Known as Floor B/.test(await panelText()));
+    await P.fill("#edName", ""); await P.locator("#edName").pressSequentially("By Rack 2");
+    await P.click('#edpanel [data-ed-act="turn"]');
+    ok("renamed and turned, it keeps its letter, on the plan and in the side panel", (await planTexts(P)).includes("By Rack 2") && (await planTexts(P)).includes("Floor B") && /By Rack 2 · Floor B/.test(await P.textContent("#edpanel h3")));
+    await P.click('#edpanel [data-ed-act="turn"]');
+    // Delete takes it off; Undo brings it back with the same letter.
+    const fb = await P.evaluate(() => document.activeElement?.dataset?.ed || document.querySelector("#planwrap [data-ed][aria-pressed=true]")?.dataset.ed);
+    await P.click('#edpanel [data-ed-act="delete"]');
+    const gone = (await P.locator(`#planwrap [data-ed="${fb}"]`).count()) === 0 && !(await planTexts(P)).includes("Floor B");
+    await edAct("undo");
+    ok("floor storage can be deleted, and Undo brings it back as Floor B", !!fb && gone && (await planTexts(P)).includes("Floor B"), fb);
     // A zone can be deleted too (and floor text turned, below).
     await addOne("zone");
     const z2 = await P.evaluate(() => document.activeElement?.dataset?.ed);
@@ -600,10 +624,10 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     // Save: every phone shows what was added and renamed.
     await edAct("save");
     const s6 = await until(async () => { const d = await saved(); return d && d.rev === 6 && d; });
-    const kinds = s6 ? s6.items.filter(i => !normalize(DEFAULT_LAYOUT).items.some(o => o.id === i.id)).map(i => `${i.kind}:${i.name}${i.kind === "area" ? ":" + i.fill + ":" + i.color : ""}`) : [];
+    const kinds = s6 ? s6.items.filter(i => !normalize(DEFAULT_LAYOUT).items.some(o => o.id === i.id)).map(i => `${i.kind}:${i.name}${i.kind === "area" ? ":" + i.fill + ":" + i.color : ""}${i.kind === "floor" ? ":" + i.code : ""}`) : [];
     ok("a name typed with a space at the end saves on the first press, without the space", !!s6 && s6.items.find(i => i.id === "S3").name === "Shelf 3");
-    ok("Save sends what was added, named as typed", JSON.stringify(kinds) === JSON.stringify(["shelf:Returns shelf", "area:Test Builders:true:#aa3300", "area:Overflow:false:#8a9499", "label:Fire exit", "stage:Stage zone 3", "dock:Loading zone"]), JSON.stringify(kinds));
-    ok("the other phone shows them without reloading", !!(await until(async () => { const t = await planTexts(ana.page); return ["Returns shelf", "Test Builders", "Overflow", "Fire exit", "Stage zone 3"].every(n => t.includes(n)); })) && (await ana.page.locator("#planwrap .p-dock").count()) === 5);
+    ok("Save sends what was added, named as typed", JSON.stringify(kinds) === JSON.stringify(["shelf:Returns shelf", "area:Test Builders:true:#aa3300", "area:Overflow:false:#8a9499", "floor:By Rack 2:B", "label:Fire exit", "stage:Stage zone 3", "dock:Loading zone"]), JSON.stringify(kinds));
+    ok("the other phone shows them without reloading", !!(await until(async () => { const t = await planTexts(ana.page); return ["Returns shelf", "Test Builders", "Overflow", "By Rack 2", "Floor B", "Fire exit", "Stage zone 3"].every(n => t.includes(n)); })) && (await ana.page.locator("#planwrap .p-dock").count()) === 5);
     // Docks are never taken away: the version before the last save had 4.
     await P.click("#editPlan");
     await edAct("prev");
@@ -612,6 +636,11 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     for (let d = 6; d <= 9; d++) await addOne("dock");
     await edAct("add");
     ok("Add › Dock is turned off at 9 docks", await P.isDisabled('#edbar [data-ed-add="dock"]') && /9 is the most/.test(await P.textContent('#edbar [data-ed-add="dock"]')));
+    // Floor A to Floor Z: Add › Floor storage is turned off at 26.
+    await edAct("add"); // closes the Add menu the dock check left open
+    for (let n = 3; n <= 26; n++) await addOne("floor");
+    await edAct("add");
+    ok("Add › Floor storage is turned off at 26, Floor A to Z", await P.isDisabled('#edbar [data-ed-add="floor"]') && /Floor A to Z are all used/.test(await P.textContent('#edbar [data-ed-add="floor"]')) && (await planTexts(P)).includes("Floor Z"));
     // Taken off the admins mid-edit: the rack form goes, and the message stays through later changes.
     await P.click('#planwrap [data-ed="R2"]');
     await allow("sam@example.com");
@@ -649,7 +678,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   }
 
   // Back to GK's floor plan for the checks that follow.
-  await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => (await walkNames(ana.page)).includes("G · H") && (await walkNames(P)).includes("G · H"));
 
   // BA:1 The building's real size: square feet for tenant space and for space that can't be used.
@@ -684,6 +713,9 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await ana.page.waitForTimeout(300);
     await P.locator("#planwrap").screenshot({ path: SHOTS + "space-plan-desktop.png" });
     ok("…and its floor plan shows JK's square feet, counted only for JK's own rectangle", (await texts(ana.page)).includes("4,646 sq ft"));
+    // BA:3: Floor A is 250 × 55 plan units inside walls of 950 × 576 for 300 × 180 ft:
+    // 13,750 × 54,000 / 547,200 = 1,356.9 → 1,357 sq ft. Floor storage is floor space: the tables above don't change.
+    ok("…and Floor A's square feet", (await texts(ana.page)).includes("1,357 sq ft"), JSON.stringify((await texts(ana.page)).filter(t => /sq ft/.test(t))));
     // Ana is on a phone: the card fits the screen.
     await ana.page.locator("#spaceCard").scrollIntoViewIfNeeded();
     const fits = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1 && c.width > 0; });
@@ -693,7 +725,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await P.locator("#spaceCard").scrollIntoViewIfNeeded();
     await P.screenshot({ path: SHOTS + "space-card-desktop.png", fullPage: true });
     // Rows of the BA:1 tables only (tenant space, not usable); BA:2's tables are checked below.
-    await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
 
@@ -786,7 +818,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const all42 = Object.fromEntries(Object.entries(base).map(([id, r]) => [id, { ...r, depth: 42 }]));
     await put("meta/racks", { racks: all42, updatedBy: "Test", updatedAt: Date.now() });
     const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
-    await put("meta/layout", { v: 1, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 2, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
     const split = p => p.evaluate(() => [...document.querySelectorAll("#space .spsplit tbody tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" ")));
     const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
     const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
@@ -846,8 +878,31 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     ok("phone: the Space card with rack space fits the screen; rack buttons are 44 px tall", fit.fits && fit.tall, JSON.stringify(fit));
     await P.locator("#spaceCard").scrollIntoViewIfNeeded();
     await P.screenshot({ path: SHOTS + "rack-space-desktop.png", fullPage: true });
+    // BA:3 review: floor storage of awkward shapes keeps its words inside it, on a desktop and a phone (measured on
+    // screen, real fonts). One small, one turned thin, one with a very long name, one short and wide, and one drawn
+    // wholly over JK, which has no square feet of its own (JK's): it says nothing rather than "0 sq ft".
+    const odd = [
+      { id: "F2", kind: "floor", name: "Floor storage", code: "B", x: 150, y: 380, w: 40, h: 20 },
+      { id: "F3", kind: "floor", name: "By Rack 2", code: "C", x: 270, y: 60, w: 30, h: 160 },
+      { id: "F4", kind: "floor", name: "Overflow for the oversize crates from the Harbor Clinic job", code: "D", x: 160, y: 520, w: 120, h: 60 },
+      { id: "F5", kind: "floor", name: "Floor storage", code: "E", x: 300, y: 600, w: 250, h: 14 },
+      { id: "F6", kind: "floor", name: "On JK", code: "F", x: 580, y: 200, w: 100, h: 60 },
+    ];
+    await put("meta/layout", { v: 2, items: [...sized, ...odd], rev: 51, updatedBy: "Test", updatedAt: Date.now() });
+    const floorFit = p => p.evaluate(() => [...document.querySelectorAll("#planwrap [data-floor]")].map(g => {
+      const r = g.querySelector("rect").getBoundingClientRect(), t = [...g.querySelectorAll("text")];
+      return { id: g.dataset.floor, words: t.map(e => e.textContent), out: t.filter(e => { const q = e.getBoundingClientRect(); return q.left < r.left - 0.5 || q.right > r.right + 0.5 || q.top < r.top - 0.5 || q.bottom > r.bottom + 0.5; }).map(e => e.textContent) };
+    }));
+    for (const [who, page] of [["desktop", P], ["phone", ana.page]]) {
+      const got = await until(async () => { const f = await floorFit(page); return f.length === 6 && f; });
+      const by = id => (got || []).find(f => f.id === id) || { words: [], out: ["missing"] };
+      ok(`${who}: floor storage of any shape keeps its words inside it, and always shows its letter`, !!got && got.every(f => !f.out.length && f.words.some(w => /^Floor [A-F]$/.test(w))), JSON.stringify(got));
+      ok(`${who}: …a very long name is cut short; floor storage drawn over a tenant area shows no square feet`, /…$/.test(by("F4").words[0]) && !by("F6").words.some(w => /sq ft/.test(w)) && by("F1").words.includes("1,357 sq ft"), JSON.stringify([by("F4"), by("F6"), by("F1")]));
+    }
+    await ana.page.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-shapes-phone.png" });
+    await P.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-shapes-desktop.png" });
     await put("meta/racks", { racks: base, updatedBy: "Test", updatedAt: Date.now() });
-    await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 51, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 52, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
 }

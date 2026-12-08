@@ -36,3 +36,14 @@ Order: P1 → P2 → P3 → P4 → P5. P2 is documents only and can go any time.
   - Change: send them to a separate page, `not-authorized.html` (served as `/not-authorized`), that says: "You are not authorized to use this site. If there was a mistake, please contact ______." The contact is left **blank on purpose**: one place in the page (a clearly marked spot in the HTML, mentioned in the README) to fill in later once Alvaro decides who it is. The page shows which account was refused, and has **Sign out and try another account**. It loads no warehouse data.
   - The person is signed out of the map before the page shows, so going back doesn't show anything. Offline with a phone that never opened the map keeps its "No connection" message (that isn't a refusal).
   - Checks: browser: a signed-in account not on the list lands on the page and sees its email; the page has the blank contact spot; Sign out and try another returns to the sign-in screen; an allowed account never sees the page. Emulator rules unchanged.
+
+## Added 2026-12-08 (before the next batch)
+
+Asked for by Alvaro on 2026-12-08: fix **before the next batch starts**; the Boss Additions batch (BA:4 to BA:6) can be finished first.
+
+- [ ] **P6. Items past the end of a shortened rack can't be reached on the rack.**
+  - What happens: items are on a rack; an admin makes the rack's length shorter (Edit rack, or the rack form in Edit floor plan). Items now beyond the new end are flagged "Runs past the end of the rack" (needs attention: correct), but in the aisle view they **can't be seen or tapped**, so they can't be opened or moved from the rack.
+  - Where to look first: the aisle view's drawing (`elevSvg` in `src/app.js`) draws the rack and its width from the rack's length, so an item whose `at` is past the end is drawn outside the picture (or clipped); its tap target goes with it. The overview already marks them (`p-attn`).
+  - To settle in the grilling: (1) how they show: drawn past the end on a dashed "past the end" stretch of floor beside the rack, still tappable, with the needs-attention mark; (2) whether shortening a rack should first warn "3 items would run past the new end: move them first, or shorten anyway" (and list them); (3) whether the overview's attention mark, or the needs-attention list, opens the item straight away.
+  - Checks: browser (bug fix: shown failing first, standard 13): put an item near the end of a rack, shorten the rack, walk into the aisle: the item is seen, tapped, opened and moved to a free place, after which it no longer needs attention; on a phone too. Unit if the layout of items past the end is worked out in a pure function.
+

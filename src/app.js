@@ -3,7 +3,7 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
-import { DEFAULT_LAYOUT, viewBox, spaceOf } from "./layout.js";
+import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords } from "./layout.js";
 import { spaceReport, shownSpace, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Editor from "./editor.js";
@@ -351,7 +351,7 @@ function drawItem(it, x, yb, s, o = {}) {
   const lab = `${itemName(it)}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag ? ", needs attention" : ""}${probs.length ? ", problem: " + probs.join("; ") : ""}`;
   return `<g class="it${cls ? " " + cls : ""}" data-id="${it.id}" data-b="${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${h.toFixed(1)}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`;
 }
-const DEFS = `<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
+const DEFS = `<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="storegrid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" style="fill:var(--floor)"/><rect x="2" y="2" width="12" height="12" rx="1" fill="none" style="stroke:var(--line)" stroke-width="1"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
 
 $("#defs").innerHTML = DEFS;
 /* ============ drawing: floor plan ============ */
@@ -409,6 +409,17 @@ function planSvg() {
       s += T(x, y, a.name, "p-txt", ` font-size="${fs}"`) + T(x, y + 13, "Leased", "p-tag");
       if (space && space.byId[a.id] !== undefined) s += T(x, y + 26, sqft(space.byId[a.id]), "p-tag p-sqft");
     } else s += zoneName(a, x, y);
+  });
+  // Floor storage (BA:3): marked out on the floor with a faint pallet grid; its name, its letter and, once the
+  // building's real size is entered, its square feet (left out when none of it is outside areas), fitted inside it.
+  K("floor").forEach(f => {
+    const own = space && space.floorById[f.id],
+      { turned, lines } = floorWords(f, own >= 0.5 ? sqft(own) : ""),
+      cx = f.x + f.w / 2,
+      cy = f.y + f.h / 2,
+      cls = { name: "p-storetxt", code: "p-tag p-storecode", sqft: "p-tag p-sqft" };
+    s += `<g data-floor="${f.id}"><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>`;
+    s += `<g${turned ? ` transform="rotate(-90 ${cx} ${cy})"` : ""}>${lines.map(l => T(cx, cy + l.dy, l.text, cls[l.kind], ` style="font-size:${l.size}px"`)).join("")}</g></g>`;
   });
   K("dock").forEach(d => {
     s += `<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`;

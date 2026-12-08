@@ -19,6 +19,7 @@ import {
   KINDS,
   CHANGEABLE,
   MAX_DOCKS,
+  MAX_FLOOR,
   DEFAULT_LAYOUT,
   MAX_FT,
 } from "./layout.js";
@@ -29,6 +30,7 @@ const ADD = [
   { key: "stage", kind: "stage", name: "Stage zone" },
   { key: "tenant", kind: "area", name: "Tenant area" },
   { key: "zone", kind: "area", name: "Zone", opts: { fill: false } },
+  { key: "floor", kind: "floor", name: "Floor storage" },
   { key: "label", kind: "label", name: "Floor text" },
   { key: "dock", kind: "dock", name: "Dock" },
 ];
@@ -61,12 +63,22 @@ const esc = s =>
   String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const find = id => E.draft.find(i => i.id === id);
 const dirty = () => JSON.stringify(E.draft) !== E.baseJson;
-// What to call an item: docks are numbered in plan order (Dock 1 is D-1 on the dock labels).
+// What to call an item: docks are numbered in plan order (Dock 1 is D-1 on the dock labels); floor storage is named
+// with its letter, which tells two of the same name apart.
 const label = it =>
-  it.kind === "dock" ? `Dock ${E.draft.filter(i => i.kind === "dock").indexOf(it) + 1}` : it.name || "Item";
+  it.kind === "dock"
+    ? `Dock ${E.draft.filter(i => i.kind === "dock").indexOf(it) + 1}`
+    : it.kind === "floor"
+      ? `${it.name || "Floor storage"} · Floor ${it.code}`
+      : it.name || "Item";
 const kindName = it =>
   it.kind === "area" ? (it.fill ? "Tenant area" : "Zone") : it.kind === "dock" ? "Dock" : KINDS[it.kind];
 const docks = () => E.draft.filter(i => i.kind === "dock").length;
+// Each Add button that can run out: whether it's full now, and what it says then.
+const FULL = {
+  dock: () => docks() >= MAX_DOCKS && `${MAX_DOCKS} is the most`,
+  floor: () => E.draft.filter(i => i.kind === "floor").length >= MAX_FLOOR && "Floor A to Z are all used",
+};
 // How many docks a saved plan has (never saved: the built-in plan's).
 const savedDocks = p => ((p && p.items) || DEFAULT_LAYOUT.items).filter(i => i && i.kind === "dock").length;
 
@@ -254,11 +266,10 @@ function bar() {
   else if (E.note) h += `<p class="msg ok" role="status">${esc(E.note)}</p>`;
   h += `<div class="btns"><button class="btn" type="button" data-ed-act="add" aria-expanded="${E.adding}" aria-controls="edAdd"${off}>Add</button><button class="btn" type="button" data-ed-act="undo"${E.undo.length && !E.saving ? "" : " disabled"}>Undo</button><button class="btn" type="button" data-ed-act="cancel"${cancelOff}>Cancel</button><button class="btn go" type="button" data-ed-act="save"${off}>${E.saving ? "Saving…" : "Save"}</button><button class="btn" type="button" data-ed-act="prev"${prev && !E.saving ? "" : " disabled"}>Go back to the version before the last save</button></div>`;
   if (E.adding && !E.saving) {
-    const full = docks() >= MAX_DOCKS;
-    h += `<div class="btns edadd" id="edAdd" role="group" aria-label="Add to the floor plan">${ADD.map(
-      a =>
-        `<button class="btn" type="button" data-ed-add="${a.key}"${a.key === "dock" && full ? " disabled" : ""}>${a.name}${a.key === "dock" && full ? ` (${MAX_DOCKS} is the most)` : ""}</button>`,
-    ).join("")}</div>`;
+    h += `<div class="btns edadd" id="edAdd" role="group" aria-label="Add to the floor plan">${ADD.map(a => {
+      const full = FULL[a.key] && FULL[a.key]();
+      return `<button class="btn" type="button" data-ed-add="${a.key}"${full ? " disabled" : ""}>${a.name}${full ? ` (${full})` : ""}</button>`;
+    }).join("")}</div>`;
   }
   H.bar.innerHTML = h;
   H.panel.inert = E.saving;
@@ -288,6 +299,8 @@ function panel(force) {
         h += `<fieldset class="edfill"><legend>Shown as</legend>${r(1, it.fill, "Tenant area: filled, marked leased")}${r(0, !it.fill, "Zone: outlined")}</fieldset>`;
         if (it.fill) h += `<label>Colour<input id="edColor" type="color" value="${esc(it.color)}"></label>`;
       }
+      if (it.kind === "floor")
+        h += `<p class="legend edcode">Known as <b>Floor ${esc(it.code)}</b>. The letter stays the same when it's renamed, moved, resized or turned.</p>`;
       h += `</div><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
     } else if (it.kind === "rack" && E.lost)
       h += `<p class="legend">Only admins can change a rack's length and levels.</p>`;
@@ -352,8 +365,9 @@ function panelChange(e) {
 function add(key) {
   const a = ADD.find(x => x.key === key),
     W = E.draft.find(i => i.kind === "building");
-  if (!a || (a.kind === "dock" && docks() >= MAX_DOCKS)) return;
+  if (!a || (FULL[a.key] && FULL[a.key]())) return;
   let it = makeItem(a.kind, { items: E.draft }, { x: W.x + W.w / 2, y: W.y + W.h / 2 }, a.opts);
+  if (!it) return;
   // Added twice in a row: the second one sits a little apart, so both can be seen and picked.
   while (E.draft.some(i => i.x === it.x && i.y === it.y)) it = moveItem(it, 12, 12);
   E.adding = false;
