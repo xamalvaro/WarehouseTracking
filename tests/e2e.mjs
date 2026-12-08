@@ -174,16 +174,81 @@ ok("the map shows again as soon as printing is done", await sam.page.evaluate(()
 await openScan(sam.page);
 await typeCode(sam.page, codeFor(BLANK_START + 1));
 await sam.page.waitForSelector("#newForm");
+ok("the Scan screen calls an unlinked label a Blank label", /Blank label /.test(await sam.page.textContent("#sstate")) && !/New label/.test(await sam.page.textContent("#sstate")));
 await sam.page.click('#newForm button[type="submit"]');
 ok("a new arrival needs a customer and job", /customer and job/.test(await sam.page.textContent("#newMsg")) && !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
 await sam.page.fill('#newForm [name="customer"]', "Test Builders"); await sam.page.fill('#newForm [name="job"]', "9100"); await sam.page.fill('#newForm [name="po"]', "PO-55"); await sam.page.selectOption('#newForm [name="type"]', "crate");
 await sam.page.fill('#newForm [name="l"]', "30"); await sam.page.fill('#newForm [name="w"]', "30"); await sam.page.fill('#newForm [name="h"]', "30");
 await sam.page.click('#newForm button[type="submit"]');
 const linked = await until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
-ok("a new arrival is saved as new, waiting for a spot", linked && linked.status === "new" && linked.customer === "Test Builders" && linked.job === "9100" && linked.po === "PO-55" && !("itemNo" in linked) && linked.rack === null && linked.by === "Sam R.");
+ok("a new arrival is saved as needing a spot, with who linked it", linked && linked.status === "needsSpot" && linked.addedBy === "sam@example.com" && linked.customer === "Test Builders" && linked.job === "9100" && linked.po === "PO-55" && !("itemNo" in linked) && linked.rack === null && linked.by === "Sam R.", JSON.stringify(linked));
+const nsText = p => p.textContent("#nsList").catch(() => "");
+ok("…and the other phone's Needs a spot card shows it", !!(await until(async () => /Test Builders · 9100/.test(await nsText(ana.page)) && await ana.page.isVisible("#nsCard"))));
 await sam.page.click('#sstate [data-sc="undo"]', { timeout: 3000 }).catch(() => {});
 ok("Undo of a wrongly linked label deletes it", !!(await until(async () => !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)))));
+ok("…and it leaves the other phone's card", !!(await until(async () => !/9100/.test(await nsText(ana.page)) && await ana.page.isHidden("#nsCard"))));
 await closeScan(sam.page);
+
+// Needs a spot: Ana links a blank label on her phone and walks away. The overview's card lists it; search finds it.
+const linkBlank = async (p, n, customer, job) => {
+  await openScan(p); await typeCode(p, codeFor(BLANK_START + n)); await p.waitForSelector("#newForm");
+  await p.fill('#newForm [name="customer"]', customer); await p.fill('#newForm [name="job"]', job);
+  await p.fill('#newForm [name="l"]', "30"); await p.fill('#newForm [name="w"]', "30"); await p.fill('#newForm [name="h"]', "30");
+  await p.click('#newForm button[type="submit"]');
+  return until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + n)));
+};
+const anaItem = await linkBlank(ana.page, 0, "Test Builders", "Harbor Clinic");
+ok("a coworker's link saves her email as addedBy", anaItem && anaItem.addedBy === "ana@example.com" && anaItem.status === "needsSpot", JSON.stringify(anaItem));
+await closeScan(ana.page);
+ok("the Needs a spot card lists it with how long ago it was linked", !!(await until(async () => /Test Builders · Harbor Clinic · Pallet[\s\S]*linked just now/.test(await nsText(sam.page)))), await nsText(sam.page));
+await ana.page.locator("#nsCard").scrollIntoViewIfNeeded();
+await ana.page.screenshot({ path: SHOTS + "needs-a-spot-phone.png" });
+await sam.page.fill("#q", ""); await sam.page.locator("#q").pressSequentially("harbor", { delay: 30 }); await sam.page.waitForTimeout(250);
+ok("search finds an item that needs a spot, marked Needs a spot", /Harbor Clinic[\s\S]*Needs a spot/.test(await sam.page.textContent("#res")), await sam.page.textContent("#res"));
+await sam.page.click(`#res [data-item="${anaItem && anaItem.id}"]`, { timeout: 3000 }).catch(() => {});
+ok("…and tapping it there offers Find a spot", await sam.page.isVisible("#spot") && /Harbor Clinic/.test(await sam.page.textContent("#spotBody")) && (await sam.page.locator('#spotList [data-do="move"]').count()) > 0);
+await sam.page.click("#spotClose").catch(() => {});
+await clearSearch(sam.page);
+// Someone else's item: Ana's own phone offers Delete (hers, just linked); Sam is an admin so he sees it too. A coworker who didn't link it doesn't.
+await put("items/samsSpot", { code: codeFor(BLANK_START + 2), customer: "Test Builders", job: "Lakeside Depot", po: "", type: "box", l: 20, w: 20, h: 20, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now() - 5 * 60000, addedBy: "sam@example.com", note: "", status: "needsSpot" });
+await until(async () => /Lakeside Depot/.test(await nsText(ana.page)));
+await ana.page.click('#nsList [data-ns="samsSpot"]');
+ok("a coworker sees Find a spot but no Delete on someone else's item", await ana.page.isVisible('#nsList [data-nsdo="spot"]') && !(await ana.page.locator('#nsList [data-nsdo="del"]').count()));
+await ana.page.click(`#nsList [data-ns="${anaItem && anaItem.id}"]`);
+ok("…and Delete on her own, just linked", (await ana.page.locator('#nsList [data-nsdo="del"]').count()) === 1);
+ok("the rows and their buttons are at least 44 px tall", await ana.page.evaluate(() => [...document.querySelectorAll("#nsList button")].every(b => b.getBoundingClientRect().height >= 44)));
+// Find a spot from the card places it, and it leaves the card.
+await sam.page.click(`#nsList [data-ns="${anaItem && anaItem.id}"]`);
+ok("an admin sees Delete on anyone's item", (await sam.page.locator('#nsList [data-nsdo="del"]').count()) === 1);
+await sam.page.locator("#nsCard").scrollIntoViewIfNeeded();
+await sam.page.screenshot({ path: SHOTS + "needs-a-spot-desktop.png" });
+await sam.page.click('#nsList [data-nsdo="spot"]');
+await sam.page.waitForSelector("#spot:not([hidden])");
+await sam.page.click('#spotList [data-do="move"]');
+const placedNs = await until(async () => { const d = await get("items/" + (anaItem && anaItem.id)); return d && d.status === "stored" && d; });
+ok("Find a spot from the card places it on a rack", !!placedNs && placedNs.addedBy === "ana@example.com", JSON.stringify(placedNs));
+ok("…and it leaves the card", !!(await until(async () => !/Harbor Clinic/.test(await nsText(sam.page)) && !/Harbor Clinic/.test(await nsText(ana.page)))));
+if (await sam.page.isVisible("#av")) await sam.page.click("#back").catch(() => {});
+// An admin deletes one from the card, any time (this one was linked 3 hours ago).
+await put("items/oldSpot", { code: codeFor(BLANK_START + 3), customer: "Test Builders", job: "Mill Road", po: "", type: "box", l: 20, w: 20, h: 20, rack: null, flag: false, by: "Ana T.", t: Date.now(), addedAt: Date.now() - 3 * 3600000, addedBy: "ana@example.com", note: "", status: "needsSpot" });
+await until(async () => /Mill Road/.test(await nsText(sam.page)));
+await sam.page.click('#nsList [data-ns="oldSpot"]');
+await sam.page.click('#nsList [data-nsdo="del"]');
+ok("an admin's Delete removes it from the database", !!(await until(async () => !(await get("items/oldSpot")))));
+ok("…and from the other phone's card", !!(await until(async () => !/Mill Road/.test(await nsText(ana.page)))));
+// A link undone over 2 hours later is refused by the database: the item comes back and Ana is told why.
+const late = await linkBlank(ana.page, 4, "Test Builders", "Pine Street");
+const { id: lateId0, ...lateDoc } = late || {};
+await putMany([["items/" + lateId0, { ...lateDoc, addedAt: Date.now() - 3 * 3600000 }]]);
+await until(() => ana.page.evaluate(id => (window.__app.peek(id) || {}).addedAt < Date.now() - 2 * 3600000, lateId0));
+await ana.page.click('#sstate [data-sc="undo"]');
+const lateId = (await list("items")).find(i => i.job === "Pine Street")?.id;
+ok("a refused Undo says why", !!(await until(async () => /linked over 2 hours ago, so it can't be undone\. An admin can delete it/.test(await ana.page.textContent("#sstate")))), await ana.page.textContent("#sstate"));
+await ana.page.waitForTimeout(800);
+ok("…the item is still in the database", !!lateId && (await get("items/" + lateId))?.status === "needsSpot");
+await closeScan(ana.page);
+ok("…and back on her map", !!(await until(async () => /Pine Street/.test(await nsText(ana.page)))));
+await put("items/" + lateId, { ...(await get("items/" + lateId)), status: "shipped", shippedAt: Date.now() }); // out of the way of later checks
 
 // Add item here: customer and job are required, PO and item number optional; the label number comes from the database.
 await sam.page.locator("#planwrap").scrollIntoViewIfNeeded();
@@ -588,10 +653,11 @@ ok("the other phone sees the same pick list", !!(await until(async () => (await 
 await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [data-close="pick"]');
 
 // CSV export.
-const [dl] = await Promise.all([sam.page.waitForEvent("download"), sam.page.click("#csvBtn")]);
+const [dl] = await Promise.all([sam.page.waitForEvent("download", { timeout: 10000 }), sam.page.click("#csvBtn")]);
 const csv = readFileSync(await dl.path(), "utf8");
 const inWh = (await list("items")).filter(i => i.status !== "shipped").length, rows = csv.split("\r\n").filter(Boolean).length;
 ok("Export to Excel downloads every item in the warehouse", dl.suggestedFilename().startsWith("warehouse-") && rows === 1 + inWh, `${rows} rows for ${inWh} items`);
+ok("…including items that need a spot (it used to break on them)", /Lakeside Depot[^\r\n]*Needs a spot/.test(csv));
 
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
@@ -748,7 +814,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await allow("carl@example.com");
   const v = await person("carl@example.com", "Carl Test");
   await disallow("carl@example.com");
-  await put("items/nudge", { code: codeFor(901), job: "Nudge", po: "", type: "box", l: 10, w: 10, h: 10, rack: null, flag: false, by: "Sam R.", t: Date.now(), status: "new" }); // a change, so the map hears from the database
+  await put("items/nudge", { code: codeFor(901), job: "Nudge", po: "", type: "box", l: 10, w: 10, h: 10, rack: null, flag: false, by: "Sam R.", t: Date.now(), status: "needsSpot" }); // a change, so the map hears from the database
   const sent = !!(await v.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false));
   // Failed once on GitHub (2026-12-07, not reproduced here in 22 tries): say what the page was doing if it happens again.
   const why = sent ? "" : await v.page.evaluate(() => JSON.stringify({ url: location.pathname, sync: window.__netDbg || "none", gate: document.getElementById("gateTitle")?.textContent || "", gateShown: !document.getElementById("gate")?.hidden, nudgeReachedPage: !!(window.__app && window.__app.peek("nudge")) })).catch(e => "page gone: " + e.message);
@@ -756,17 +822,14 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
-// ================= old map's boxes =================
+// ================= old map's boxes: not brought over (ADR 0009) =================
 {
   await clearAll(); await allow("sam@example.com");
   await put("boxes/b1", { label: "Job 1", shape: "square", status: "stored", spot: "R2", side: "w", level: "top", pos: .3, movedBy: "Sam" });
-  await put("boxes/b2", { label: "Job 2", shape: "hexagon", status: "stored", spot: "S1", side: "c", level: "middle", pos: .5, movedBy: "Sam" });
   const v = await person("sam@example.com", "Sam Rivera");
-  await v.page.locator("#data").scrollIntoViewIfNeeded();
-  ok("the old map's boxes can be brought over", !!(await until(async () => /Bring over 2 boxes/.test(await v.page.textContent("#importBtn")) && await v.page.isVisible("#importBtn"))));
-  await v.page.click("#importBtn");
-  ok("…and they arrive on the map", !!(await until(async () => (await list("items")).length === 2)) && !!(await until(async () => (await tiles(v.page)).includes("1"))));
-  ok("…the button goes away afterwards", await v.page.isHidden("#importBtn"));
+  await v.page.waitForTimeout(1500);
+  ok("Bring over is gone: no button, and the old boxes stay out of the map", !(await v.page.locator("#importBtn").count()) && !/Bring over/i.test(await v.page.textContent("body")) && (await tiles(v.page)).startsWith("0"));
+  ok("…and the old boxes are left untouched", (await list("boxes")).length === 1 && (await list("items")).length === 0);
   ok(`no errors in the console (old boxes)`, v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
   await v.ctx.close();
 }

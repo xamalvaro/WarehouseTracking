@@ -1,5 +1,5 @@
 // Pure helpers for the warehouse data: label codes, what an item looks like in the database,
-// what changed since the last save, and turning boxes from the old map into items.
+// what changed since the last save, rack sizes and the 60-day cleanup.
 // No Firebase and no page here, so all of it is unit-tested (tests/unit.test.js).
 
 // ---- label codes ----
@@ -17,10 +17,11 @@ export const ITEM_START = 5000, BLANK_START = 600000, FALLBACK_START = 400000;
 // ---- items in the database ----
 export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
 export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "rack", "side", "level", "at", "flag",
-  "by", "t", "hist", "addedAt", "shippedAt", "dock", "status"];
+  "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status"];
 export const HIST_MAX = 50;
 
-export const statusOf = it => it.shippedAt ? "shipped" : !it.rack ? "new" : "stored";
+// Stored (on a rack), Needs a spot (has a label, not on a rack yet) or Shipped.
+export const statusOf = it => it.shippedAt ? "shipped" : !it.rack ? "needsSpot" : "stored";
 
 // The record saved for an item: only known fields, nothing undefined, with its status worked out.
 export function toDoc(it) {
@@ -57,60 +58,8 @@ export function cleanRack(r) {
   return { len: Math.round(r.len), levels };
 }
 
-// ---- boxes from the old map ----
-// The old map stored a shape instead of a type, and no dimensions. Sizes here are typical ones,
-// and every copied item says so in its notes so someone can measure it.
-const OLD = {
-  square: { type: "pallet", l: 40, w: 48, h: 48 },
-  triangle: { type: "pallet", l: 40, w: 48, h: 48, flag: true },
-  "tall box": { type: "pallet", l: 48, w: 52, h: 60 },
-  circle: { type: "unpal", l: 36, w: 32, h: 30 },
-  hexagon: { type: "box", l: 18, w: 16, h: 14 },
-  diamond: { type: "stock", l: 36, w: 22, h: 20 }
-};
-const along = it => Math.min(it.l, it.w);
+// Milliseconds from a number or a date text (shipped times were once saved as text), or 0.
 const t0 = (...v) => { for (const x of v) { const t = typeof x === "number" ? x : Date.parse(x || ""); if (Number.isFinite(t)) return t; } return 0; };
-
-// Turns old boxes (status "stored") into items. `racks` is {R1:{len,levels}}, `faces` maps "R1e" to {rack, side},
-// `existing` are items already on the racks, `codes` are reserved label codes (one per box), `id` makes new record ids.
-// A box goes on its old rack side and level, near its old position, in the nearest gap that fits.
-// Boxes on shelves, stage zones or the floor, or with no room left, become "new" items waiting for a spot,
-// with a note saying where they were.
-export function convertOld(boxes, { racks, faces, codes, id, layoutName = x => x, existing = [] }) {
-  const out = [], free = {};
-  const onLevel = (rack, side, level) => (free[rack + side + level] ||= []);
-  existing.filter(i => i && i.rack && !i.shippedAt).forEach(i => onLevel(i.rack, i.side, i.level).push([i.at, i.at + along(i)]));
-  const fits = (list, at, wd) => list.every(([a, b]) => at + wd + 2 <= a || at >= b + 2);
-  boxes.filter(b => b && b.status !== "shipped").forEach((b, k) => {
-    const base = OLD[b.shape] || OLD.square;
-    const notes = [];
-    if (typeof b.notes === "string" && b.notes.trim()) notes.push(b.notes.trim());
-    if (typeof b.location === "string" && b.location.trim()) notes.push("Destination: " + b.location.trim());
-    notes.push("Copied from the old map; size not measured yet");
-    const it = {
-      id: id(), code: codes[k], job: String(b.label || "Unnamed").slice(0, 80), po: String(b.po || "None").slice(0, 40),
-      type: base.type, l: base.l, w: base.w, h: base.h, flag: !!base.flag, rack: null,
-      by: String(b.movedBy || "Old map").slice(0, 60), t: t0(b.movedAt, b.addedAt) || Date.now(), addedAt: t0(b.addedAt, b.movedAt) || Date.now()
-    };
-    const face = Object.values(faces).find(f => f.rack === b.spot && f.side === b.side);
-    const rack = face && racks[b.spot], level = rack && rack.levels.find(l => l.id === b.level);
-    let placed = false;
-    if (level) {
-      const wd = along(it), list = onLevel(b.spot, b.side, level.id);
-      const pos = typeof b.pos === "number" && b.pos >= 0 && b.pos <= 1 ? b.pos : .5;
-      const want = Math.round(Math.max(0, Math.min(rack.len - wd, pos * rack.len - wd / 2)));
-      // Search outward from the old position, 2 in at a time, for the nearest gap.
-      for (let d = 0; d <= rack.len && !placed; d += 2) for (const at of d ? [want - d, want + d] : [want]) {
-        if (at < 0 || at + wd > rack.len || !fits(list, at, wd)) continue;
-        Object.assign(it, { rack: b.spot, side: b.side, level: level.id, at }); list.push([at, at + wd]); placed = true; break;
-      }
-    }
-    if (!placed && b.spot) notes.push("Was on " + layoutName(b.spot) + (b.level ? ", " + b.level + " level" : ""));
-    it.note = notes.join(". ").slice(0, 300);
-    out.push(it);
-  });
-  return out;
-}
 
 // ---- 60-day cleanup ----
 export const RETENTION_DAYS = 60;

@@ -22,8 +22,8 @@ test("csv: header, rows, byte-order mark and Windows line endings", () => {
   const out = toCsv(["Job", "PO"], [["A", "1"], ["B,2", ""]]);
   assert.equal(out, "﻿Job,PO\r\nA,1\r\n\"B,2\",\r\n");
 });
-// ---------- Items, label codes and old boxes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, convertOld, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START } from "../src/model.js";
+// ---------- Items and label codes (src/model.js) ----------
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -48,8 +48,9 @@ test("items: the saved record has only known fields, a worked-out status and sho
   assert.equal(toDoc({ ...it, shippedAt: 5, dock: 1 }).status, "shipped");
   const c = toDoc({ ...it, customer: "Test Builders", itemNo: "12", unknown: true });
   assert.equal(c.customer, "Test Builders"); assert.equal(c.itemNo, "12"); assert.equal(c.unknown, true);
+  assert.equal(toDoc({ ...it, addedBy: "sam@example.com" }).addedBy, "sam@example.com");
   const n = toDoc({ ...it, rack: null });
-  assert.equal(n.status, "new"); assert.equal(n.rack, null); assert.ok(!("level" in n) && !("at" in n) && !("side" in n));
+  assert.equal(n.status, "needsSpot"); assert.equal(n.rack, null); assert.ok(!("level" in n) && !("at" in n) && !("side" in n));
 });
 
 test("items: only changed fields are sent, and removed fields are deleted", () => {
@@ -66,31 +67,11 @@ test("racks: good sizes pass, broken ones are ignored", () => {
     assert.equal(cleanRack(bad), null);
 });
 
-test("old boxes: rack boxes keep their side, level and rough position without overlapping; others wait for a spot", () => {
-  const lv = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }, { id: "top", name: "Top", clear: 75 }];
-  const racks = { R2: { len: 1200, levels: lv } }, faces = { R2w: { rack: "R2", side: "w" }, R2e: { rack: "R2", side: "e" } };
-  let n = 0; const id = () => "n" + n++;
-  const boxes = [
-    { label: "Job 1", shape: "square", spot: "R2", side: "w", level: "top", pos: .5, status: "stored", movedBy: "Sam", movedAt: "2026-01-02T00:00:00Z", notes: "fragile", location: "Reno" },
-    { label: "Job 2", shape: "tall box", spot: "R2", side: "w", level: "top", pos: .5, status: "stored" },
-    { label: "Job 3", shape: "hexagon", spot: "S1", side: "c", level: "middle", pos: .5, status: "stored" },
-    { label: "Job 4", shape: "triangle", spot: "R2", side: "e", level: "gone", status: "stored" },
-    { label: "Job 5", shape: "square", spot: "R2", side: "w", level: "top", status: "shipped" }
-  ];
-  const out = convertOld(boxes, { racks, faces, codes: ["I-AAAA", "I-BBBB", "I-CCCC", "I-DDDD"], id, layoutName: s => ({ S1: "Shelf 1", R2: "Rack 2" })[s],
-    existing: [{ rack: "R2", side: "w", level: "top", at: 600, l: 40, w: 48 }] });
-  assert.equal(out.length, 4);
-  const [a, b, c, d] = out;
-  assert.equal(a.rack, "R2"); assert.equal(a.side, "w"); assert.equal(a.level, "top"); assert.equal(a.code, "I-AAAA"); assert.equal(a.by, "Sam");
-  assert.equal(a.t, Date.parse("2026-01-02T00:00:00Z")); assert.match(a.note, /fragile\. Destination: Reno\. Copied from the old map/);
-  // Nothing overlaps: the existing item at 600-640 and the two copied boxes.
-  const spans = [[600, 640], [a.at, a.at + 40], [b.at, b.at + 48]].sort((x, y) => x[0] - y[0]);
-  for (let i = 1; i < spans.length; i++) assert.ok(spans[i][0] >= spans[i - 1][1] + 2, "overlap " + JSON.stringify(spans));
-  assert.ok(Math.abs(a.at - 580) < 80 && Math.abs(b.at - 576) < 140, "near the old middle position");
-  assert.equal(b.type, "pallet"); assert.ok(Math.max(b.l, b.w) > 50, "tall box becomes an oversize pallet");
-  assert.equal(c.rack, null); assert.equal(c.type, "box"); assert.match(c.note, /Was on Shelf 1/);
-  assert.equal(d.rack, null); assert.equal(d.flag, true); assert.match(d.note, /Was on Rack 2/);
-  for (const it of out) assert.equal(toDoc(it).status, it.rack ? "stored" : "new");
+test("items: one name for an item that isn't on a rack yet: needsSpot", () => {
+  assert.equal(statusOf({ rack: null }), "needsSpot");
+  assert.equal(statusOf({ rack: "R2" }), "stored");
+  assert.equal(statusOf({ rack: null, shippedAt: 5 }), "shipped");
+  assert.ok(FIELDS.includes("addedBy"));
 });
 
 // ---------- Floor plan (src/layout.js) ----------

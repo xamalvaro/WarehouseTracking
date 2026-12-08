@@ -4,13 +4,12 @@
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocs, getCountFromServer, arrayUnion, arrayRemove, waitForPendingWrites
+  getDoc, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import {
-  toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, convertOld, RETENTION_DAYS
+  toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
-import { LAYOUT } from "./floorplan.js";
 
 let db = null, auth = null, user = null;
 const known = new Map();          // item id -> the record as last read from or sent to the database
@@ -23,6 +22,8 @@ let confirming = null;
 // ---- set up (main.js) ----
 export function init(d, a, u) { db = d; auth = a; user = u; }
 export const uid = () => (user ? user.uid : "");
+// The signed-in email: saved as addedBy on items this person links or adds.
+export const email = () => (user && user.email) || "";
 // Who did it, as shown in history and "Moved by": first name and last initial.
 export function me() {
   const n = (user && user.displayName || "").trim().split(/\s+/).filter(Boolean);
@@ -65,7 +66,7 @@ export function listen(dataFn, statusFn) {
   onData = dataFn; onStatus = statusFn;
   const items = collection(db, "items"), inQ = [new Set(), new Set()];
   // Items in the warehouse, plus anything shipped in the last 8 days (for Trends and Undo).
-  const qs = [query(items, where("status", "in", ["stored", "new"])), query(items, where("shippedAt", ">=", Date.now() - 8 * 864e5))];
+  const qs = [query(items, where("status", "in", ["stored", "needsSpot"])), query(items, where("shippedAt", ">=", Date.now() - 8 * 864e5))];
   let first = 0, ready;
   const firstIn = new Promise(r => { ready = r; });
   const unsubs = qs.map((q, i) => onSnapshot(q, { includeMetadataChanges: true }, snap => {
@@ -129,7 +130,7 @@ export function listen(dataFn, statusFn) {
   return { firstIn, stop: () => unsubs.forEach(u => u()) };
 }
 
-// An item left both lists: deleted (an undone new label, the 60-day cleanup) or shipped more than 8 days ago.
+// An item left both lists: deleted (an undone link, an admin's delete, the 60-day cleanup) or shipped more than 8 days ago.
 async function gone(id) {
   let s = null;
   try { s = await getDoc(doc(db, "items", id)); } catch (e) { return; }
@@ -140,9 +141,7 @@ async function gone(id) {
 // ---- sending ----
 export function push({ items, racks, pl, counts }) {
   if (!db) return;
-  const here = new Set();
   for (const it of items) {
-    here.add(it.id);
     const d = toDoc(it), k = known.get(it.id), df = diffFields(k, d);
     if (!df.changed) continue;
     known.set(it.id, copy(d));
@@ -150,8 +149,6 @@ export function push({ items, racks, pl, counts }) {
     if (!k) send(setDoc(ref, d));
     else { const u = { ...df.set }; df.removed.forEach(f => { u[f] = deleteField(); }); send(updateDoc(ref, u)); }
   }
-  // A new item that disappeared from the map was undone (a label linked by mistake).
-  for (const [id, k] of known) if (!here.has(id) && k.status === "new") { known.delete(id); send(deleteDoc(doc(db, "items", id))); }
 
   if (racks && knownRacks) {
     const now = pickRacks(racks), set = {};
@@ -181,6 +178,15 @@ export function push({ items, racks, pl, counts }) {
     if (Object.keys(del).length) send(updateDoc(doc(db, "meta", "counts"), del));
     knownCounts = JSON.parse(JSON.stringify(counts));
   }
+}
+
+// Deletes one item that needs a spot (Undo of a link, or Delete on the Needs a spot card). Items are never deleted
+// just because they dropped out of a phone's list. If the database refuses (linked over 2 hours ago, by someone else),
+// the promise fails so the screen can say why, and Firestore hands the item back to the listener, which puts it back
+// on the map (checked in tests/emulator.test.js).
+export function deleteItem(id) {
+  known.delete(id);
+  return deleteDoc(doc(db, "items", id));
 }
 
 // ---- the floor plan (meta/layout): saved whole, with a revision number (ADR 0008) ----
@@ -267,35 +273,4 @@ export async function cleanup(days = RETENTION_DAYS) {
   let n = 0;
   for (const it of old) { try { await deleteDoc(doc(db, "items", it.id)); known.delete(it.id); n++; } catch (e) { /* next run */ } }
   return n;
-}
-
-// ---- boxes from the old map ----
-// How many boxes the old map still has in the warehouse, or 0 once they have been brought over.
-export async function oldBoxCount() {
-  try {
-    const m = await getDoc(doc(db, "meta", "migrated"));
-    if (m.exists()) return 0;
-    return (await getCountFromServer(query(collection(db, "boxes"), where("status", "==", "stored")))).data().count;
-  } catch (e) { return 0; }
-}
-export async function importOld({ racks, faces }) {
-  const m = await getDoc(doc(db, "meta", "migrated"));
-  if (m.exists()) throw new Error("The old boxes were already brought over.");
-  const boxes = (await getDocs(query(collection(db, "boxes"), where("status", "==", "stored")))).docs.map(d => ({ id: d.id, ...d.data() }));
-  if (!boxes.length) return { placed: 0, waiting: 0 };
-  const nums = [];
-  for (let left = boxes.length; left > 0; left -= 500) { const n = Math.min(500, left), at = await reserve("item", n, ITEM_START); for (let k = 0; k < n; k++) nums.push(at + k); }
-  const names = Object.fromEntries(LAYOUT.map(o => [o.id, o.name]));
-  const items = convertOld(boxes, {
-    racks: pickRacks(racks), faces, codes: nums.map(codeFor), id: newId,
-    layoutName: id => names[id] || "an area", existing: [...known.values()]
-  });
-  for (let i = 0; i < items.length; i += 400) {
-    const b = writeBatch(db);
-    items.slice(i, i + 400).forEach(it => { const d = toDoc(it); known.set(it.id, d); b.set(doc(db, "items", it.id), d); });
-    await b.commit();
-  }
-  await setDoc(doc(db, "meta", "migrated"), { at: new Date().toISOString(), by: me(), n: items.length });
-  onData({ items: new Map(items.map(it => [it.id, copy(known.get(it.id))])) });
-  return { placed: items.filter(i => i.rack).length, waiting: items.filter(i => !i.rack).length };
 }

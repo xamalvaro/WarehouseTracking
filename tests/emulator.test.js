@@ -35,7 +35,10 @@ async function client(name, email) {
   return { app, db, sync, user };
 }
 const item = (o = {}) => ({ code: "I-7F3K", job: "Job 4100", po: "PO-1", note: "", type: "pallet", l: 40, w: 48, h: 50, rack: "R2", side: "w", level: "top", at: 10,
-  flag: false, by: "Alice T.", t: Date.now(), addedAt: Date.now(), status: "stored", ...o });
+  flag: false, by: "Alice T.", t: Date.now(), addedAt: Date.now(), addedBy: "alice@example.com", status: "stored", ...o });
+// An item that needs a spot: linked to a blank label, not on a rack yet.
+const needsSpot = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: null, status: "needsSpot", ...o }));
+const HOUR = 3600000;
 const plan = () => ({ items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
 const wait = async (fn, ms = 5000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 50)); } };
 
@@ -145,7 +148,7 @@ describe("warehouse map against the emulators", () => {
   describe("items", () => {
     test("a good item saves; broken ones are refused", async () => {
       await setDoc(doc(alice.db, "items", "ok"), item());
-      await setDoc(doc(alice.db, "items", "new"), item({ rack: null, side: undefined, status: "new" }).side === undefined ? (({ side, level, at, ...r }) => r)(item({ rack: null, status: "new" })) : null);
+      await setDoc(doc(alice.db, "items", "spot"), needsSpot());
       await setDoc(doc(alice.db, "items", "shipped"), item({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
       await setDoc(doc(alice.db, "items", "unknown"), item({ job: "", po: "", unknown: true }));
       await setDoc(doc(alice.db, "items", "full"), item({ customer: "Test Builders", job: "Ridgeview Elementary", itemNo: "12" }));
@@ -156,16 +159,46 @@ describe("warehouse map against the emulators", () => {
         "an unknown field": item({ owner: "x" }), "a made-up type": item({ type: "barrel" }), "no job": item({ job: "" }), "a long job": item({ job: "x".repeat(81) }),
         "a bad code": item({ code: "7F3K" }), "a size of 0": item({ h: 0 }), "a huge size": item({ l: 999 }), "stored but not on a rack": item({ rack: null }),
         "shipped without a date": item({ status: "shipped" }), "a ship date while stored": item({ shippedAt: 5 }), "a made-up status": item({ status: "lost" }),
+        "the old status new": needsSpot({ status: "new" }), "needs a spot but on a rack": item({ status: "needsSpot" }),
+        "added by someone else": item({ addedBy: "ana@example.com" }), "no added by": (({ addedBy, ...r }) => r)(item()), "no added time": (({ addedAt, ...r }) => r)(item()),
+        "added more than 5 minutes ahead": item({ addedAt: Date.now() + 10 * 60000 }), "a number as added by": item({ addedBy: 5 }),
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
       assert.equal((await list("items")).length, 5);
     });
-    test("only new (linked by mistake) and shipped items can be deleted", async () => {
-      await put("items/s", item()); await put("items/n", (({ side, level, at, ...r }) => r)(item({ rack: null, status: "new" }))); await put("items/x", item({ status: "shipped", shippedAt: 1 }));
-      await assert.rejects(deleteDoc(doc(alice.db, "items", "s")), DENIED);
-      await deleteDoc(doc(alice.db, "items", "n")); await deleteDoc(doc(alice.db, "items", "x"));
+    test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
+      await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));
+      await setDoc(doc(alice.db, "items", "b"), item({ addedAt: Date.now() - 5 * HOUR })); // linked offline long ago, sent now
+      await assert.rejects(updateDoc(doc(alice.db, "items", "a"), { addedBy: "alice@example.com" }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "a"), { addedAt: Date.now() }), DENIED);
+      await assert.rejects(updateDoc(doc(alice.db, "items", "b"), { addedAt: Date.now() }), DENIED);
+      await updateDoc(doc(ana.db, "items", "a"), { flag: true, job: "Job 9" }); // everything else can still change
+      // Items from before addedBy existed can still be moved, but can't be given one.
+      await put("items/old", (({ addedBy, ...r }) => r)(item()));
+      await updateDoc(doc(ana.db, "items", "old"), { level: "middle" });
+      await assert.rejects(updateDoc(doc(ana.db, "items", "old"), { addedBy: "ana@example.com" }), DENIED);
+    });
+    test("an item that needs a spot: only whoever linked it (within 2 hours) or an admin can delete it", async () => {
+      await allow("ann@example.com"); const ann = await client("ann", "ann@example.com"); // a second coworker, not an admin
+      const now = Date.now();
+      await put("items/mine", needsSpot({ addedBy: "ana@example.com", addedAt: now - 10 * 60000 }));
+      await put("items/late", needsSpot({ addedBy: "ana@example.com", addedAt: now - 3 * HOUR }));
+      await put("items/coworker", needsSpot({ addedBy: "ann@example.com", addedAt: now }));
+      await put("items/nobody", (({ addedBy, ...r }) => r)(needsSpot()));
+      await put("items/s", item({ addedBy: "ana@example.com" })); await put("items/x", item({ status: "shipped", shippedAt: 1 }));
+      for (const c of [bob, nobody]) for (const id of ["mine", "late", "coworker", "s", "x"]) await assert.rejects(deleteDoc(doc(c.db, "items", id)), DENIED, id);
+      await assert.rejects(deleteDoc(doc(ana.db, "items", "late")), DENIED);     // her own, but over 2 hours ago
+      await assert.rejects(deleteDoc(doc(ana.db, "items", "coworker")), DENIED); // someone else's
+      await assert.rejects(deleteDoc(doc(ann.db, "items", "mine")), DENIED);
+      await assert.rejects(deleteDoc(doc(ana.db, "items", "nobody")), DENIED);   // nobody known linked it
+      await assert.rejects(deleteDoc(doc(ana.db, "items", "s")), DENIED);        // stored items: never, not even your own
+      await assert.rejects(deleteDoc(doc(alice.db, "items", "s")), DENIED);      // …nor by an admin
+      await deleteDoc(doc(ana.db, "items", "mine"));
+      await deleteDoc(doc(alice.db, "items", "late")); await deleteDoc(doc(alice.db, "items", "coworker")); await deleteDoc(doc(alice.db, "items", "nobody"));
+      await deleteDoc(doc(ana.db, "items", "x"));                                // shipped: anyone (the 60-day cleanup)
       assert.deepEqual((await list("items")).map(i => i.id), ["s"]);
+      await terminate(ann.db); await deleteApp(ann.app);
     });
   });
 
@@ -187,13 +220,15 @@ describe("warehouse map against the emulators", () => {
       await wait(() => { const x = seen.alice.get("a"); return x && x.flag; });
       la.stop(); lb.stop();
     });
-    test("an undone new label is deleted; shipping and unshipping set and clear the ship date", async () => {
+    test("an item dropping out of the map is never deleted; Undo deletes only the item being undone", async () => {
       const la = alice.sync.listen(() => {}, () => {}); await la.firstIn;
-      const n1 = { id: "n1", ...(({ side, level, at, ...r }) => r)(item({ rack: null })) };
-      alice.sync.push({ items: [n1] });
-      await wait(async () => (await get("items/n1"))?.status === "new");
-      alice.sync.push({ items: [] });
-      await wait(async () => !(await get("items/n1")));
+      const n1 = { id: "n1", ...needsSpot() }, n2 = { id: "n2", ...needsSpot() };
+      alice.sync.push({ items: [n1, n2] });
+      await wait(async () => (await get("items/n1"))?.status === "needsSpot" && (await get("items/n2"))?.status === "needsSpot");
+      alice.sync.push({ items: [n2] }); // n1 left this phone's list (another phone could have placed it): no delete
+      await alice.sync.deleteItem("n2");
+      assert.ok(!(await get("items/n2")));
+      assert.equal((await get("items/n1"))?.status, "needsSpot");
       const s = { id: "s1", ...item() };
       alice.sync.push({ items: [s] }); await wait(async () => (await get("items/s1"))?.status === "stored");
       alice.sync.push({ items: [{ ...s, shippedAt: Date.now(), dock: 2 }] });
@@ -202,6 +237,17 @@ describe("warehouse map against the emulators", () => {
       const back = await wait(async () => { const x = await get("items/s1"); return x?.status === "stored" && x; });
       assert.ok(!("shippedAt" in back) && !("dock" in back));
       la.stop();
+    });
+    test("a refused delete puts the item back on the map", async () => {
+      await put("items/late", needsSpot({ addedBy: "ana@example.com", addedAt: Date.now() - 3 * HOUR }));
+      const seen = new Map();
+      const lb = ana.sync.listen(d => d.items && d.items.forEach((v, k) => seen.set(k, v)), () => {}); await lb.firstIn;
+      assert.ok(seen.get("late"));
+      seen.clear();
+      await assert.rejects(ana.sync.deleteItem("late"), DENIED);
+      await wait(() => seen.get("late")?.status === "needsSpot");
+      assert.ok(await get("items/late"));
+      lb.stop();
     });
     test("rack sizes, the pick list and counts are shared, field by field", async () => {
       const got = { alice: {}, ana: {} };
@@ -265,7 +311,7 @@ describe("warehouse map against the emulators", () => {
     });
   });
 
-  describe("60-day cleanup and the old map", () => {
+  describe("60-day cleanup", () => {
     test("cleanup deletes only items shipped more than 60 days ago, at most once a day", async () => {
       const now = Date.now();
       await put("items/old", item({ status: "shipped", shippedAt: now - 61 * DAY }));
@@ -275,25 +321,6 @@ describe("warehouse map against the emulators", () => {
       assert.deepEqual((await list("items")).map(i => i.id).sort(), ["here", "recent"]);
       await put("items/old2", item({ status: "shipped", shippedAt: now - 90 * DAY }));
       assert.equal(await alice.sync.cleanup(), 0, "already ran today");
-    });
-    test("old boxes are brought over once, with unique labels, and the old data is left alone", async () => {
-      await put("boxes/b1", { label: "Job 1", shape: "square", status: "stored", spot: "R2", side: "w", level: "top", pos: .3, movedBy: "Sam" });
-      await put("boxes/b2", { label: "Job 2", shape: "hexagon", status: "stored", spot: "S1", side: "c", level: "middle", pos: .5, movedBy: "Sam" });
-      await put("boxes/b3", { label: "Job 3", shape: "square", status: "shipped", spot: "R2", side: "w", level: "top", movedBy: "Sam" });
-      const la = alice.sync.listen(() => {}, () => {}); await la.firstIn;
-      assert.equal(await alice.sync.oldBoxCount(), 2);
-      const lv = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }, { id: "top", name: "Top", clear: 75 }];
-      const racks = { R2: { id: "R2", len: 1200, levels: lv } }, faces = { R2w: { rack: "R2", side: "w" }, R2e: { rack: "R2", side: "e" } };
-      const r = await alice.sync.importOld({ racks, faces });
-      assert.deepEqual(r, { placed: 1, waiting: 1 });
-      const items = await list("items");
-      assert.equal(items.length, 2); assert.equal(new Set(items.map(i => i.code)).size, 2);
-      assert.ok(items.find(i => i.job === "Job 1" && i.status === "stored" && i.rack === "R2"));
-      assert.ok(items.find(i => i.job === "Job 2" && i.status === "new" && /Was on Shelf 1/.test(i.note)));
-      assert.equal((await list("boxes")).length, 3, "old boxes untouched");
-      assert.equal(await alice.sync.oldBoxCount(), 0);
-      await assert.rejects(alice.sync.importOld({ racks, faces }), /already/);
-      la.stop();
     });
   });
 });

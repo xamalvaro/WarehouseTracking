@@ -21,7 +21,7 @@ service cloud.firestore {
     // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
       return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
-                               'by', 't', 'hist', 'addedAt', 'shippedAt', 'dock', 'status'])
+                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && (opt(d, 'unknown') || d.unknown is bool)
         && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
@@ -29,23 +29,41 @@ service cloud.firestore {
         && (opt(d, 'itemNo') || str(d.itemNo, 0, 40))
         && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']
         && num(d.l, 1, 400) && num(d.w, 1, 400) && num(d.h, 1, 400)
-        && d.status in ['stored', 'new', 'shipped']
+        && d.status in ['stored', 'needsSpot', 'shipped']
         && str(d.by, 1, 60) && d.t is number
         && d.flag is bool
         && (opt(d, 'note') || str(d.note, 0, 300))
         && (opt(d, 'hist') || (d.hist is list && d.hist.size() <= 60))
         && (opt(d, 'addedAt') || d.addedAt is number)
+        && (opt(d, 'addedBy') || str(d.addedBy, 3, 254))
         && (opt(d, 'dock') || d.dock is number)
         && (d.status == 'shipped') == ('shippedAt' in d && d.shippedAt is number)
         && (d.rack == null
               ? d.status != 'stored'
-              : (str(d.rack, 1, 40) && d.side in ['e', 'w', 'c'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
+              : (d.status != 'needsSpot' && str(d.rack, 1, 40) && d.side in ['e', 'w', 'c'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
+    }
+    // Who linked or added an item (addedBy, their email) and when (addedAt) are set once, by that person, and never change.
+    // The link time can't be in the future (5 minutes allowed for a phone clock running fast), so nobody can stretch the 2 hours.
+    function sameAdded(d, before) {
+      return d.get('addedBy', null) == before.get('addedBy', null) && d.get('addedAt', null) == before.get('addedAt', null);
+    }
+    // An item that needs a spot can be deleted by the person who linked it, within 2 hours by the database's clock
+    // (Undo of a label linked to the wrong thing, maybe sent late from offline), or by an admin any time (ADR 0009).
+    function mayDeleteNeedsSpot(d) {
+      return admin()
+        || (d.get('addedBy', '') == request.auth.token.email && d.get('addedAt', null) is number
+            && request.time.toMillis() - d.addedAt <= 2 * 3600 * 1000);
     }
     match /items/{id} {
       allow read: if allowed();
-      allow create, update: if allowed() && validItem(request.resource.data);
-      // Only labels linked by mistake (status new) and shipped items (the 60-day cleanup) can be deleted.
-      allow delete: if allowed() && resource.data.status in ['new', 'shipped'];
+      allow create: if allowed() && validItem(request.resource.data)
+        && request.resource.data.get('addedBy', '') == request.auth.token.email
+        && request.resource.data.get('addedAt', null) is number
+        && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000;
+      allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data);
+      // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot.
+      allow delete: if allowed()
+        && (resource.data.status == 'shipped' || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)));
     }
 
     // Your own allowed-list entry, so the map knows whether you're an admin. Nobody can change the list from the app.
@@ -90,13 +108,13 @@ service cloud.firestore {
               && request.resource.data.blank >= resource.data.get('blank', 600000)
               && request.resource.data.blank <= resource.data.get('blank', 600000) + 1000));
     }
-    // Set once the old map's boxes have been copied in.
+    // Set by the old Bring over button. Kept as it was; the map no longer reads it.
     match /meta/migrated {
       allow read: if allowed();
       allow create: if allowed();
     }
 
-    // The old map's boxes. Kept readable so they can be brought over; nothing new is written there.
+    // The old map's boxes (old boxes). Kept as they were; the map no longer reads them (ADR 0009). Nothing is written there.
     match /boxes/{id} {
       allow read: if allowed();
     }

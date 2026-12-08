@@ -27,7 +27,7 @@ Since 2026-12-06 all of these run on GitHub on every push (`.github/workflows/te
 | 1 | **The source of `src/app.js` is outside the repo.** The script and latest prototype that produced it exist only in a temporary workspace; the README points readers there. | High: can vanish any day; the next person (or agent) edits the wrong place | High | Small |
 | 2 | **Tests don't run on every push.** | High: a broken change can reach `main` unnoticed | High | Small–medium |
 | 3 | **Publishing depends on remembering to build.** Happened 2026-12-06: the site went live with no Firebase key. | Medium: whole site down until noticed | High | Small |
-| 4 | **"Needs a spot" has four names**, and any coworker can delete such an item, including real stock brought over from the old map. | Medium: one-way door (deletion) | Medium | Small–medium |
+| 4 | *(Done 2026-12-08, T4.)* **"Needs a spot" has four names**, and any coworker can delete such an item, including real stock brought over from the old map. | Medium: one-way door (deletion) | Medium | Small–medium |
 | 5 | **`src/app.js` is one 1,045-line file**: drawing, scanning, labels, pick list, counts and forms share one set of globals; 55 lines are over 300 characters. Batch 4 would make it bigger. | Medium: slow, error-prone changes for people and agents | High | Large: done in slices, one module per ticket |
 | 6 | **No type checking or linter.** | Low–medium | Medium | Small to start (the small modules first) |
 | 7 | **Clutter:** two old update `.zip` files in the root; old design pages next to the live prototype. | Low | Low | Tiny |
@@ -41,6 +41,6 @@ Since 2026-12-06 all of these run on GitHub on every push (`.github/workflows/te
 
 **T3: Publishing can't skip the build** (spot 3). *Skipped by Alvaro 2026-12-06; done 2026-12-07 after a deploy from a fresh clone (no `src/firebase.js`) put "Settings missing" live: `scripts/build-live.mjs`, run by `firebase deploy`.* `firebase deploy` builds first (a `predeploy` step in `firebase.json`), and the build stops with a clear message if `src/firebase.js` is missing or has no key. Done when: deploying with an empty key fails before anything is uploaded. Two-way door.
 
-**T4: Settle "Needs a spot"** (spot 4). *Grilled 2026-12-08: spec `docs/specs/t4-needs-a-spot.md`, ADR 0009 (`needsSpot` everywhere; Bring over removed).* Pick one name for code and database (proposal: status `unplaced`, shown as "Needs a spot"), migrate existing records, and decide who may delete one. One-way door (data migration): test on the emulators with a copy of live data first.
+**T4: Settle "Needs a spot"** (spot 4). *Grilled 2026-12-08: spec `docs/specs/t4-needs-a-spot.md`, ADR 0009 (`needsSpot` everywhere; Bring over removed). Done 2026-12-08: no migration needed (test data only; cleared at go-live, `docs/go-live-checklist.md`).* Pick one name for code and database (proposal: status `unplaced`, shown as "Needs a spot"), migrate existing records, and decide who may delete one. One-way door (data migration): test on the emulators with a copy of live data first.
 
 Then Batch 4 (floor-plan editor), built as its own module rather than added to `src/app.js`, and spot 5 slices as Batch 4 touches each area. *Batch 4 step 1 (racks as data, `src/racks.js`) done 2026-12-06.*
