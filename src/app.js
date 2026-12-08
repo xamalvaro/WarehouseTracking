@@ -8,7 +8,7 @@ import { spaceReport, shownSpace, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./spac
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
-import { codeFor, B32 } from "./model.js";
+import { codeFor, B32, misfit, goodWeight, MAX_LBS } from "./model.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -67,6 +67,33 @@ function sizeOf(d) {
   return "M";
 }
 const along = it => Math.min(it.l, it.w);
+// What placing needs to know about an item: its type, size and weight (when entered).
+const dimsOf = it => ({
+  type: it.type,
+  l: it.l,
+  w: it.w,
+  h: it.h,
+  ...(goodWeight(it.weight) ? { weight: it.weight } : {}),
+});
+// Why an item can't go on a level, in words (BA:4a): too tall, too heavy, or "" when it fits.
+function misfitWords(it, lv) {
+  const why = misfit(it, lv);
+  return why === "tall"
+    ? `Too tall for the ${lv.name} level: ${it.h} in, limit ${lv.clear} in.`
+    : why === "heavy"
+      ? `Too heavy for the ${lv.name} level: ${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs.`
+      : "";
+}
+// A weight typed in a form: null when left empty, the pounds when good, NaN when it isn't whole pounds 1 to 10,000.
+function weightIn(input) {
+  if (input.validity.badInput) return NaN;
+  const t = input.value.trim();
+  if (!t) return null;
+  return goodWeight(+t) ? +t : NaN;
+}
+const WEIGHT_ERR = `Weight must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
+const weightBox = (name, v, id) =>
+  `<label>Weight (lbs, optional)<input ${id ? `id="${id}"` : `name="${name}"`} type="number" min="1" max="${MAX_LBS}" step="1" value="${v ?? ""}" inputmode="numeric" placeholder="Not entered"></label>`;
 const levelOf = it => RACKS[it.rack].levels.find(l => l.id === it.level);
 function whereWords(it) {
   const r = RACKS[it.rack],
@@ -110,7 +137,13 @@ function problems(it) {
   const lv = levelOf(it),
     r = RACKS[it.rack];
   if (!lv) p.push("Its level was removed");
-  else if (it.h > lv.clear) p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
+  else {
+    if (it.h > lv.clear) p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
+    if (misfit({ ...it, h: 0 }, lv) === "heavy")
+      p.push(
+        `Too heavy for the ${lv.name} level (${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs)`,
+      );
+  }
   if (it.at + along(it) > r.len) p.push("Runs past the end of the rack");
   return p;
 }
@@ -1096,7 +1129,7 @@ function renderSide() {
       lv = levelOf(it),
       p = problems(it);
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
-  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv ? esc(lv.name) : "?"} level, ${whereWords(it)}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd><dt>PO</dt><dd>${esc(it.po || "None")}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
+  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv ? esc(lv.name) : "?"} level, ${whereWords(it)}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd><dt>PO</dt><dd>${esc(it.po || "None")}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
   <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;
     return;
   }
@@ -1110,7 +1143,7 @@ function renderSide() {
       .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v.name}</option>`)
       .join(
         "",
-      )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="200" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="200" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="200" value="${it.h}" inputmode="numeric"></label></div><label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
+      )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="200" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="200" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="200" value="${it.h}" inputmode="numeric"></label></div>${weightBox("weight", it.weight)}<label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
     return;
   }
   if (st.mode === "place" && st.moving) {
@@ -1128,7 +1161,7 @@ function renderSide() {
       .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
       .join(
         "",
-      )}</select></label><div class="g3"><label>Length<input id="pL" type="number" min="1" max="200" value="${d.l}" inputmode="numeric"></label><label>Width<input id="pW" type="number" min="1" max="200" value="${d.w}" inputmode="numeric"></label><label>Height<input id="pH" type="number" min="1" max="200" value="${d.h}" inputmode="numeric"></label></div><p class="legend" id="pSize" style="margin:0"></p><p style="margin:0">Now click a level and a spot on the rack. Press Esc to stop.</p><div class="btns"><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
+      )}</select></label><div class="g3"><label>Length<input id="pL" type="number" min="1" max="200" value="${d.l}" inputmode="numeric"></label><label>Width<input id="pW" type="number" min="1" max="200" value="${d.w}" inputmode="numeric"></label><label>Height<input id="pH" type="number" min="1" max="200" value="${d.h}" inputmode="numeric"></label></div>${weightBox("", d.weight, "pWt")}<p class="legend" id="pSize" style="margin:0"></p><p style="margin:0">Now click a level and a spot on the rack. Press Esc to stop.</p><div class="btns"><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
     updDraftSize();
     return;
   }
@@ -1139,10 +1172,13 @@ function renderSide() {
   const items = onFace(f),
     bad = items.filter(needsAttn);
   el.innerHTML = `<h3>${faceName(f)} side</h3><p style="margin:0 0 6px;color:var(--mist)">${esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>
- <table><thead><tr><th>Level</th><th>Fits up to</th><th>Full</th></tr></thead><tbody>${r.levels
+ <table><thead><tr><th>Level</th><th>Fits up to</th><th>Weight limit</th><th>Full</th></tr></thead><tbody>${r.levels
    .slice()
    .reverse()
-   .map(l => `<tr><td>${esc(l.name)}</td><td>${l.clear} in</td><td>${Math.round(fillOf(f, l.id) * 100)}%</td></tr>`)
+   .map(
+     l =>
+       `<tr><td>${esc(l.name)}</td><td>${l.clear} in</td><td>${goodWeight(l.maxWeight) ? `${l.maxWeight.toLocaleString()} lbs` : "None"}</td><td>${Math.round(fillOf(f, l.id) * 100)}%</td></tr>`,
+   )
    .join("")}</tbody></table>
  ${bad.length ? `<div class="warnbox">${plural(bad.length, "item needs", "items need")} attention on this side.</div>` : ""}
  <p class="legend">Tap an item for details. Scroll sideways, or drag the strip above, to walk along the rack.</p>`;
@@ -1379,8 +1415,8 @@ function placeAt(e) {
   const at = F.side === "w" ? dIn : r.len - dIn - wd,
     lv = r.levels[li];
   const hit = onFace(f, lv.id).find(i => i.id !== st.moving && at < i.at + along(i) && i.at < at + wd);
-  const tall = d.h > lv.clear;
-  return { lv, li, at, dIn, hit, tall, g };
+  const bad = misfitWords(d, lv);
+  return { lv, li, at, dIn, hit, bad, g };
 }
 function showGhost(e) {
   const q = placeAt(e),
@@ -1394,23 +1430,30 @@ function showGhost(e) {
     return q;
   }
   const it = { ...st.draft, id: "ghost", job: "New" };
-  gh.innerHTML = `<g opacity=".75">${drawItem(it, q.g.padL + q.dIn * q.g.s, q.g.base[q.li], q.g.s, { bare: 1, label: false, probs: q.hit || q.tall ? ["x"] : [] })}</g>`;
-  m.className = "msg " + (q.hit || q.tall ? "bad" : "ok");
+  gh.innerHTML = `<g opacity=".75">${drawItem(it, q.g.padL + q.dIn * q.g.s, q.g.base[q.li], q.g.s, { bare: 1, label: false, probs: q.hit || q.bad ? ["x"] : [] })}</g>`;
+  m.className = "msg " + (q.hit || q.bad ? "bad" : "ok");
   m.textContent = q.hit
     ? `Overlaps ${itemName(q.hit)} on the ${q.lv.name} level. Pick another spot.`
-    : q.tall
-      ? `Too tall for the ${q.lv.name} level: ${st.draft.h} in, limit ${q.lv.clear} in. You can still place it; it will be marked.`
+    : q.bad
+      ? `${q.bad} Pick another level.`
       : `${q.lv.name} level, ${whereWords({ ...st.draft, rack: FACES[st.face].rack, at: q.at })}. ${st.moving ? (drag && drag.on ? "Let go to move it here." : "Click to move it here.") : "Click to place."}`;
   return q;
 }
 function placeClick(e) {
   const q = showGhost(e);
-  if (!q || q.hit) return;
+  if (!q || q.hit || q.bad) return;
   const F = FACES[st.face];
   if (st.moving) {
     const id = st.moving;
     endMove();
     moveTo(id, { rack: F.rack, side: F.side, level: q.lv.id, at: q.at });
+    return;
+  }
+  if (Number.isNaN(st.draft.weight)) {
+    const m = $("#msg");
+    m.className = "msg bad";
+    m.textContent = WEIGHT_ERR;
+    $("#pWt").focus();
     return;
   }
   const v = itemFields(st.draft, { unknown: !!st.draft.unknown });
@@ -1427,6 +1470,7 @@ function placeClick(e) {
     l: st.draft.l,
     w: st.draft.w,
     h: st.draft.h,
+    ...(goodWeight(st.draft.weight) ? { weight: st.draft.weight } : {}),
     id: Sync.newId(),
     ...v.f,
     rack: F.rack,
@@ -1455,29 +1499,26 @@ function placeClick(e) {
   $("#scroller").classList.remove("placing");
   drawElev();
   renderSide();
-  toast(
-    q.tall
-      ? `Placed ${itemName(it)}, but it is taller than the ${q.lv.name} level allows.`
-      : `Placed ${itemName(it)} on the ${q.lv.name} level.`,
-  );
+  toast(`Placed ${itemName(it)} on the ${q.lv.name} level.`);
 }
 // The rack length and levels form (admins): in the aisle view (Edit rack) and in the floor-plan editor's side panel
 // when a rack is selected there. The form being filled in is st.rackDraft; Save rack saves it straight away.
 const rackFormHtml = (D, cancel) => {
   const lv = D.levels;
   return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label><label>Depth of one side (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>
-  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name and the tallest item it fits (in)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
-// depth0: the depth when the form opened. Save sends the depth only if it was changed here, so a depth another admin
-// saved meanwhile isn't wiped by a form that was open before it arrived.
+// depth0 and each level's w0: the depth and weight limit when the form opened. Save sends them only if they were changed
+// here, so a depth or weight limit another admin saved meanwhile isn't wiped by a form that was open before it arrived.
 const rackDraftOf = id => ({
   id,
   len: RACKS[id].len,
   depth: RACKS[id].depth ?? null,
   depth0: RACKS[id].depth ?? null,
-  levels: RACKS[id].levels.map(l => ({ ...l })),
+  levels: RACKS[id].levels.map(l => ({ ...l, w0: l.maxWeight ?? null })),
 });
+const LIMIT_ERR = `Weight limits must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 // Draws the form again (a level added or removed) and returns it.
 function redrawRackForm(form) {
   if (form.closest("#side")) {
@@ -1494,8 +1535,9 @@ function rackAct(form, b) {
   if (Number.isNaN(D.depth))
     return (form.querySelector(".rackmsg").textContent =
       `Rack depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
+  if (D.levels.some(l => Number.isNaN(l.maxWeight))) return (form.querySelector(".rackmsg").textContent = LIMIT_ERR);
   if (b.dataset.rk === "addlvl") {
-    D.levels.push({ id: "l" + Date.now(), name: "Level " + (D.levels.length + 1), clear: 60 });
+    D.levels.push({ id: "l" + Date.now(), name: "Level " + (D.levels.length + 1), clear: 60, w0: null });
     redrawRackForm(form)
       ?.querySelector(`[name="n${D.levels.length - 1}"]`)
       ?.focus();
@@ -1522,6 +1564,7 @@ function syncDraft(form) {
   D.levels.forEach((l, i) => {
     l.name = form["n" + i].value.trim();
     l.clear = Math.round(+form["c" + i].value);
+    l.maxWeight = weightIn(form["m" + i]);
   });
   return D;
 }
@@ -1537,9 +1580,15 @@ function saveRack(form) {
   if (lv.some(l => !l.name)) return (msg.textContent = "Every level needs a name.");
   if (lv.some(l => !(l.clear >= 12 && l.clear <= 200)))
     return (msg.textContent = "Level heights must be between 12 and 200 in.");
+  if (lv.some(l => Number.isNaN(l.maxWeight))) return (msg.textContent = LIMIT_ERR);
   r.len = len;
   if (!Object.is(D.depth, D.depth0)) r.depth = D.depth;
-  r.levels = lv.map(l => ({ ...l }));
+  r.levels = lv.map(({ w0, ...l }) => {
+    const mw = Object.is(l.maxWeight, w0) ? (r.levels.find(c => c.id === l.id)?.maxWeight ?? null) : l.maxWeight;
+    if (mw === null) delete l.maxWeight;
+    else l.maxWeight = mw;
+    return l;
+  });
   st.dirty = true;
   persist();
   if (form.closest("#side")) {
@@ -1982,8 +2031,11 @@ document.addEventListener("input", e => {
     st.draft.itemNo = $("#pItem").value;
     return;
   }
-  if (st.mode === "place" && ["pType", "pL", "pW", "pH"].includes(e.target.id)) {
-    const d = st.draft;
+  if (st.mode === "place" && ["pType", "pL", "pW", "pH", "pWt"].includes(e.target.id)) {
+    const d = st.draft,
+      wt = weightIn($("#pWt"));
+    if (wt === null) delete d.weight;
+    else d.weight = wt; // NaN until it's good: placeClick says what's wrong
     d.type = $("#pType").value;
     d.l = Math.max(1, +$("#pL").value || 1);
     d.w = Math.max(1, +$("#pW").value || 1);
@@ -2387,16 +2439,17 @@ function restore(it, s) {
     ITEMS.push(it);
   }
 }
-function placeItems(ids, L, lvId, force) {
+// Racks refuse what doesn't fit (BA:4a): an item too tall or too heavy for the level, or a full section.
+function placeItems(ids, L, lvId) {
   const placed = [],
     left = [],
-    tall = [],
+    misfits = [],
     lv = L.r.levels.find(l => l.id === lvId);
   ids.forEach(id => {
     const it = findAny(id);
     if (!it) return;
-    if (it.h > lv.clear && !force) {
-      tall.push(id);
+    if (misfit(it, lv)) {
+      misfits.push(id);
       return;
     }
     const x = freeAt(L.F.id, lvId, L.a, L.b, along(it), [id]);
@@ -2411,7 +2464,7 @@ function placeItems(ids, L, lvId, force) {
     placed.push({ id, from });
   });
   if (placed.length) LOG.push({ kind: "move", moves: placed, t: Date.now() });
-  return { placed, left, tall };
+  return { placed, left, misfits };
 }
 function shipItems(ids, dock) {
   const moves = [];
@@ -2426,13 +2479,13 @@ function shipItems(ids, dock) {
   if (moves.length) LOG.push({ kind: "ship", moves, t: Date.now() });
   return moves;
 }
-// Another spot for items that did not fit: the nearest section on a level tall enough, with room for the first one.
+// Another spot for items that did not fit: the nearest section on a level it fits (height and weight), with room for the first one.
 function altSpot(ids, L) {
   const it = findAny(ids[0]),
     r = L.r,
     n = secCount(r),
     lvs = r.levels
-      .filter(l => it.h <= l.clear)
+      .filter(l => !misfit(it, l))
       .sort((p, q) => (p.id === L.lv.id ? -1 : 0) - (q.id === L.lv.id ? -1 : 0));
   for (let d = 0; d < n; d++)
     for (const sg of d ? [1, -1] : [1])
@@ -2667,20 +2720,22 @@ function onLoc(p) {
     SC.view = { type: "loc", code: p.code };
     return renderScan();
   }
-  doPlace(SC.carry.slice(), L, L.lv.id, false);
+  doPlace(SC.carry.slice(), L, L.lv.id);
 }
-function doPlace(ids, L, lvId, force) {
-  const res = placeItems(ids, L, lvId, force),
+function doPlace(ids, L, lvId) {
+  const res = placeItems(ids, L, lvId),
     Lv = { ...L, lv: L.r.levels.find(l => l.id === lvId) };
   SC.carry = SC.carry.filter(id => !res.placed.some(m => m.id === id));
   const done = res.placed.map(m => itemName(findAny(m.id))),
-    rest = res.tall.concat(res.left);
+    rest = res.misfits.concat(res.left);
   SC.view = {
     type: rest.length ? (done.length ? "partial" : "problem") : "ok",
     big: done.length ? `Moved ${done.length > 1 ? plural(done.length, "item", "items") : done[0]}` : "",
     text: done.length ? `to ${locName(Lv)}.` : "",
     undo: done.length > 0,
-    problem: rest.length ? { ids: rest, L: Lv, tall: res.tall.length > 0, alt: altSpot(rest, Lv) } : null,
+    problem: rest.length
+      ? { ids: rest, L: Lv, why: res.misfits.length ? misfit(findAny(rest[0]), Lv.lv) : "", alt: altSpot(rest, Lv) }
+      : null,
   };
   changed();
 }
@@ -2764,10 +2819,10 @@ function renderScan() {
       if (pr) {
         const it = findAny(pr.ids[0]),
           many = pr.ids.length > 1;
-        h += `<div class="scard bad pop"><b class="big">${pr.tall ? `${esc(many ? plural(pr.ids.length, "item is", "items are") : itemName(it) + " is")} too tall for the ${esc(pr.L.lv.name)} level` : `No room in section ${pr.L.sec}`}</b>
-    <p>${pr.tall ? `${esc(itemName(it))} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.` : `${esc(locName(pr.L))} is full for ${many ? "these" : "this one"} (${along(it)} in along the rack).`}</p><div class="btns">
+        const who = esc(many ? plural(pr.ids.length, "item is", "items are") : itemName(it) + " is");
+        h += `<div class="scard bad pop"><b class="big">${pr.why ? `${who} too ${pr.why === "tall" ? "tall" : "heavy"} for the ${esc(pr.L.lv.name)} level` : `No room in section ${pr.L.sec}`}</b>
+    <p>${pr.why === "tall" ? `${esc(itemName(it))} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.` : pr.why ? `${esc(itemName(it))} weighs ${it.weight.toLocaleString()} lbs; this level takes up to ${pr.L.lv.maxWeight.toLocaleString()} lbs.` : `${esc(locName(pr.L))} is full for ${many ? "these" : "this one"} (${along(it)} in along the rack).`}</p><div class="btns">
     ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.alt.L.lv.name)}, section ${pr.alt.L.sec}</button>` : ""}
-    ${pr.tall ? `<button class="btn" type="button" data-sc="force">Place anyway (it will be marked)</button>` : ""}
     <button class="btn" type="button" data-sc="screen">Choose on screen</button></div></div>`;
       }
     } else if (v.type === "bad")
@@ -2797,6 +2852,7 @@ function renderScan() {
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
      .join("")}</select></label></div>
    <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="200" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="200" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="200" value="48" inputmode="numeric"></label></div>
+   ${weightBox("weight", null)}
    <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button></div></form></div>`;
     }
   }
@@ -3017,8 +3073,7 @@ $("#scanbox").addEventListener("click", e => {
     renderInHand();
     return;
   }
-  if (a === "alt" && pr && pr.alt) doPlace(pr.ids, pr.alt.L, pr.alt.lvId, false);
-  if (a === "force" && pr) doPlace(pr.ids, pr.L, pr.L.lv.id, true);
+  if (a === "alt" && pr && pr.alt) doPlace(pr.ids, pr.alt.L, pr.alt.lvId);
   if (a === "unship") {
     carryAdd(v.id);
     SC.view = null;
@@ -3027,7 +3082,7 @@ $("#scanbox").addEventListener("click", e => {
   if (a === "screen" && pr) {
     const it = findAny(pr.ids[0]);
     closeScan();
-    st.draft = { type: it.type, l: it.l, w: it.w, h: it.h };
+    st.draft = dimsOf(it);
     st.moving = it.id;
     showSection(pr.L, true);
   }
@@ -3056,6 +3111,13 @@ $("#scanbox").addEventListener("submit", e => {
     msg.textContent = "Sizes must be between 1 and 200 in.";
     return;
   }
+  const wt = weightIn(f.weight);
+  if (Number.isNaN(wt)) {
+    msg.textContent = WEIGHT_ERR;
+    f.weight.focus();
+    return;
+  }
+  if (wt !== null) d.weight = wt;
   const it = {
     id: Sync.newId(),
     addedAt: Date.now(),
@@ -3409,6 +3471,7 @@ const DETAIL_NAMES = {
   l: "size",
   w: "size",
   h: "size",
+  weight: "weight",
   note: "notes",
   unknown: "unknown",
 };
@@ -3437,13 +3500,20 @@ function saveDetails(form) {
     msg.textContent = "Sizes must be between 1 and 200 in.";
     return;
   }
+  const wt = weightIn(form.weight);
+  if (Number.isNaN(wt)) {
+    msg.textContent = WEIGHT_ERR;
+    form.weight.focus();
+    return;
+  }
+  if (wt !== null) d.weight = wt;
   // A bigger footprint must still fit where it stands.
   const wd = Math.min(d.l, d.w);
   if (wd > along(it) && freeAt(faceOfItem(it), it.level, it.at, RACKS[it.rack].len, wd, [it.id]) !== it.at) {
     msg.textContent = `At ${wd} in along the rack it would overlap the next item or run past the end. Move it first, then change the size.`;
     return;
   }
-  const keys = ["customer", "job", "po", "itemNo", "type", "l", "w", "h", "note", "unknown"],
+  const keys = ["customer", "job", "po", "itemNo", "type", "l", "w", "h", "weight", "note", "unknown"],
     base = st.detBase && st.detBase.id === it.id ? st.detBase : it,
     changedKeys = keys.filter(
       k => (d[k] ?? "") !== (base[k] ?? "") && !(k === "po" && d.po === "" && base.po === "None"),
@@ -3483,17 +3553,16 @@ function moveTo(id, d) {
   }
   changed();
   const lv = levelOf(it);
-  toast(
-    `Moved ${itemName(it)} to ${faceName(faceOfItem(it))}, ${lv.name} level, section ${secOf(it)}.${it.h > lv.clear ? " It is too tall there, so it is marked." : ""}`,
-    { undo: true },
-  );
+  toast(`Moved ${itemName(it)} to ${faceName(faceOfItem(it))}, ${lv.name} level, section ${secOf(it)}.`, {
+    undo: true,
+  });
 }
 function startMove(id) {
   const it = findAny(id);
   if (!it || st.view !== "av") return;
   closeQuick();
   st.moving = id;
-  st.draft = { type: it.type, l: it.l, w: it.w, h: it.h };
+  st.draft = dimsOf(it);
   st.place = true;
   st.mode = "place";
   st.sel = null;
@@ -3588,7 +3657,7 @@ function startDrag(e) {
   if (!it) return;
   drag.on = true;
   st.moving = drag.id;
-  st.draft = { type: it.type, l: it.l, w: it.w, h: it.h };
+  st.draft = dimsOf(it);
   const g = SCR.querySelector(`.it[data-id="${drag.id}"]`);
   if (g) {
     drag.g = g;
@@ -3637,6 +3706,11 @@ function endDrag0(e, drop) {
     return;
   }
   if (q.lv.id === it.level && q.at === it.at) return;
+  if (q.bad) {
+    m.className = "msg bad";
+    m.textContent = `Can't go there. ${q.bad} ${itemName(it)} stayed where it was.`;
+    return;
+  }
   const F = FACES[st.face];
   moveTo(d.id, { rack: F.rack, side: F.side, level: q.lv.id, at: q.at });
 }
@@ -3727,7 +3801,8 @@ document.addEventListener(
   true,
 );
 
-// Find a spot: every section with room, best first: least wasted height, then closest to the docks.
+// Find a spot: every section with room on a level the item fits (height and weight), best first: least wasted height,
+// then closest to the docks.
 function findSpots(d, o = {}) {
   const wd = along(d),
     all = [];
@@ -3735,7 +3810,7 @@ function findSpots(d, o = {}) {
     const r = RACKS[F.rack],
       n = secCount(r);
     r.levels.forEach((lv, li) => {
-      if (d.h > lv.clear) return;
+      if (misfit(d, lv)) return;
       for (let k = 1; k <= n; k++) {
         const a = (k - 1) * SEC,
           b = Math.min(r.len, k * SEC),
@@ -3763,7 +3838,7 @@ function openSpot(id) {
   SP.for = id && findAny(id) ? id : null;
   if (SP.for) {
     const it = findAny(id);
-    SP.d = { type: it.type, l: it.l, w: it.w, h: it.h };
+    SP.d = dimsOf(it);
   }
   spotOpener = document.activeElement;
   $("#spot").hidden = false;
@@ -3796,7 +3871,7 @@ function renderSpot() {
           .map(([k, t]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${t.name}</option>`)
           .join(
             "",
-          )}</select></label><div class="g3">${num("l", "Length")}${num("w", "Width")}${num("h", "Height")}</div></form>`) +
+          )}</select></label><div class="g3">${num("l", "Length")}${num("w", "Width")}${num("h", "Height")}</div>${weightBox("weight", d.weight)}</form>`) +
     `<div id="spotList" aria-live="polite"></div>`;
   renderSpotList();
 }
@@ -3819,7 +3894,8 @@ $("#spotbox").addEventListener("input", e => {
   const f = e.target.form;
   if (!f || f.id !== "spotForm") return;
   const v = n => Math.max(1, Math.min(200, Math.round(+f[n].value) || 1));
-  SP.d = { type: f.type.value, l: v("l"), w: v("w"), h: v("h") };
+  const wt = weightIn(f.weight);
+  SP.d = { type: f.type.value, l: v("l"), w: v("w"), h: v("h"), ...(goodWeight(wt) ? { weight: wt } : {}) };
   renderSpotList();
 });
 $("#spotbox").addEventListener("click", e => {
@@ -3844,7 +3920,7 @@ $("#spotbox").addEventListener("click", e => {
   if (id) {
     const it = findAny(id);
     st.moving = id;
-    st.draft = { type: it.type, l: it.l, w: it.w, h: it.h };
+    st.draft = dimsOf(it);
   } else {
     st.moving = null;
     st.draft = { ...SP.d };
@@ -4567,6 +4643,7 @@ async function excelExport() {
       l: it.l,
       w: it.w,
       h: it.h,
+      weight: goodWeight(it.weight) ? it.weight : null,
       aisle: F ? FACES[F].letter : "",
       level: lv ? lv.name : "",
       section: it.rack ? secOf(it) : null,

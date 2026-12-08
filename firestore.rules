@@ -20,7 +20,7 @@ service cloud.firestore {
     // Customer and item number are optional: items from before they existed have none, and an unknown item (unknown: true)
     // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
-      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
+      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
                                'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && (opt(d, 'unknown') || d.unknown is bool)
@@ -29,6 +29,8 @@ service cloud.firestore {
         && (opt(d, 'itemNo') || str(d.itemNo, 0, 40))
         && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']
         && num(d.l, 1, 400) && num(d.w, 1, 400) && num(d.h, 1, 400)
+        // Weight (BA:4a): optional, whole pounds 1 to 10,000 (MAX_LBS in src/model.js).
+        && (opt(d, 'weight') || (d.weight is int && num(d.weight, 1, 10000)))
         && d.status in ['stored', 'needsSpot', 'shipped']
         && str(d.by, 1, 60) && d.t is number
         && d.flag is bool

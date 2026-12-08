@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, goodWeight, MAX_LBS } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -51,6 +51,35 @@ test("items: one name for an item that isn't on a rack yet: needsSpot", () => {
   assert.equal(statusOf({ rack: "R2" }), "stored");
   assert.equal(statusOf({ rack: null, shippedAt: 5 }), "shipped");
   assert.ok(FIELDS.includes("addedBy"));
+});
+
+// ---------- Weight and what a level refuses (BA:4a) ----------
+test("weight: whole pounds from 1 to 10,000; anything else isn't a weight", () => {
+  assert.equal(MAX_LBS, 10000);
+  for (const ok of [1, 350, 10000]) assert.ok(goodWeight(ok), String(ok));
+  for (const bad of [0, -5, 10001, 2.5, "300", null, undefined, NaN, Infinity]) assert.ok(!goodWeight(bad), String(bad));
+  assert.ok(FIELDS.includes("weight"));
+  const d = { code: "I-7F3K", job: "J", po: "", type: "pallet", l: 40, w: 48, h: 50, rack: null, flag: false, by: "Sam R.", t: 1 };
+  assert.equal(toDoc({ ...d, weight: 350 }).weight, 350);
+  assert.ok(!("weight" in toDoc(d)));
+});
+test("a level refuses an item too tall for it or heavier than its weight limit; no weight entered is never refused by weight", () => {
+  // Middle: fits items up to 60 in, takes loads up to 300 lbs. Top: 75 in, no weight limit.
+  const middle = { id: "middle", name: "Middle", clear: 60, maxWeight: 300 }, top = { id: "top", name: "Top", clear: 75 };
+  const it = (h, weight) => ({ l: 40, w: 48, h, ...(weight === undefined ? {} : { weight }) });
+  assert.equal(misfit(it(60, 300), middle), "");     // exactly at both limits: fits
+  assert.equal(misfit(it(61, 100), middle), "tall");
+  assert.equal(misfit(it(50, 301), middle), "heavy");
+  assert.equal(misfit(it(70, 900), middle), "tall"); // both: too tall is said first
+  assert.equal(misfit(it(50), middle), "");          // weight not entered
+  assert.equal(misfit(it(50, 9000), top), "");       // no weight limit on Top
+});
+test("weight limits: read back per level from the rack's map; broken ones or ones for a removed level are dropped", () => {
+  const levels = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }];
+  const r = cleanRack({ len: 1200, levels, maxWeight: { middle: 300, bottom: 2.5, gone: 100 } });
+  assert.deepEqual(r.levels, [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60, maxWeight: 300 }]);
+  for (const bad of [null, "300", [300], { middle: "300" }, { middle: 0 }, { middle: 10001 }])
+    assert.ok(cleanRack({ len: 1200, levels, maxWeight: bad }).levels.every(l => !("maxWeight" in l)), JSON.stringify(bad));
 });
 
 // ---------- Floor plan (src/layout.js) ----------
@@ -469,26 +498,26 @@ test("excel: column letters, sheet names, frozen first row and column widths", (
 //   (no customer) | 2026-10-20 | (no PO) | | I-ABCD | Box | | 12 | 12 | 12 | | | | Needs a spot | | | | |
 const ITEM_ROWS = () => [
   { customer: "Test Builders", job: "Ridgeview Elementary", po: "00123", itemNo: "7", label: "I-7KQ2", type: "Pallet", size: "Medium",
-    l: 48, w: 40, h: 36, aisle: "B", level: "Top", section: 3, where: "Aisle B · Rack 2, Top level", attention: "Yes",
+    l: 48, w: 40, h: 36, weight: 350, aisle: "B", level: "Top", section: 3, where: "Aisle B · Rack 2, Top level", attention: "Yes",
     notes: "wet on one side", by: "Sam", movedAt: new Date(2026, 11, 8, 14, 5).getTime(), addedAt: new Date(2026, 11, 1, 9, 0).getTime() },
-  { customer: "", job: "2026-10-20", po: undefined, itemNo: "", label: "I-ABCD", type: "Box", size: "", l: 12, w: 12, h: 12,
+  { customer: "", job: "2026-10-20", po: undefined, itemNo: "", label: "I-ABCD", type: "Box", size: "", l: 12, w: 12, h: 12, weight: null,
     aisle: "", level: "", section: null, where: "Needs a spot", attention: "", notes: "", by: "", movedAt: null, addedAt: null }
 ];
 test("excel: the Items sheet, cell by cell", () => {
   const s = readXlsx(toXlsx([itemsSheet(ITEM_ROWS())])).sheets[0], v = values(s);
   assert.equal(s.name, "Items");
-  assert.deepEqual(v[0], ["Customer", "Job", "PO", "Item #", "Label", "Type", "Size", "Length (in)", "Width (in)", "Height (in)", "Aisle", "Level",
+  assert.deepEqual(v[0], ["Customer", "Job", "PO", "Item #", "Label", "Type", "Size", "Length (in)", "Width (in)", "Height (in)", "Weight (lbs)", "Aisle", "Level",
     "Section", "Where", "Needs attention", "Notes", "Last moved by", "Last moved", "Added"]);
   assert.ok(s.rows[0].every(c => c.bold), "header is bold");
   assert.ok(s.frozen, "header stays in view");
-  assert.equal(s.widths.length, 19);
-  assert.deepEqual(v[1].slice(0, 17), ["Test Builders", "Ridgeview Elementary", "00123", "7", "I-7KQ2", "Pallet", "Medium", 48, 40, 36, "B", "Top", 3,
+  assert.equal(s.widths.length, 20);
+  assert.deepEqual(v[1].slice(0, 18), ["Test Builders", "Ridgeview Elementary", "00123", "7", "I-7KQ2", "Pallet", "Medium", 48, 40, 36, 350, "B", "Top", 3,
     "Aisle B · Rack 2, Top level", "Yes", "wet on one side", "Sam"]);
-  assert.deepEqual(s.rows[1].slice(0, 13).map(c => c.t).join(""), "sssssssnnnssn", "sizes and section are numbers, the rest text");
-  assert.deepEqual([s.rows[1][17].fmt, s.rows[1][18].fmt], [22, 14]);
-  assert.ok(Math.abs(s.rows[1][17].v - (46364 + (14 * 60 + 5) / 1440)) < 1e-9, "last moved: 8 Dec 2026 14:05");
-  assert.ok(Math.abs(s.rows[1][18].v - (46357 + 9 / 24)) < 1e-9, "added: 1 Dec 2026 9:00, shown as the date");
-  assert.deepEqual(v[2], ["", "2026-10-20", "", "", "I-ABCD", "Box", "", 12, 12, 12, "", "", "", "Needs a spot"]);
+  assert.deepEqual(s.rows[1].slice(0, 14).map(c => c.t).join(""), "sssssssnnnnssn", "sizes, weight and section are numbers, the rest text");
+  assert.deepEqual([s.rows[1][18].fmt, s.rows[1][19].fmt], [22, 14]);
+  assert.ok(Math.abs(s.rows[1][18].v - (46364 + (14 * 60 + 5) / 1440)) < 1e-9, "last moved: 8 Dec 2026 14:05");
+  assert.ok(Math.abs(s.rows[1][19].v - (46357 + 9 / 24)) < 1e-9, "added: 1 Dec 2026 9:00, shown as the date");
+  assert.deepEqual(v[2], ["", "2026-10-20", "", "", "I-ABCD", "Box", "", 12, 12, 12, "", "", "", "", "Needs a spot"]);
   assert.equal(s.rows[2][1].t, "s", "a job that looks like a date stays text");
   assert.equal(v.length, 3);
 });
@@ -697,4 +726,8 @@ test("floor plan format: a new kind raises the format", () => {
   // above checks they match), and list the kinds under the new number here.
   const KNOWN = { 2: ["area", "building", "dock", "floor", "label", "rack", "shelf", "stage"] };
   assert.deepEqual(Object.keys(KINDS).sort(), KNOWN[PLAN_VERSION]);
+});
+test("weight: the database rules take the same pounds the app does", () => {
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+  assert.match(rules, new RegExp(`d\\.weight is int && num\\(d\\.weight, 1, ${MAX_LBS}\\)`));
 });

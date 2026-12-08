@@ -156,7 +156,11 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "shipped"), item({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
       await setDoc(doc(alice.db, "items", "unknown"), item({ job: "", po: "", unknown: true }));
       await setDoc(doc(alice.db, "items", "full"), item({ customer: "Test Builders", job: "Ridgeview Elementary", itemNo: "12" }));
+      await setDoc(doc(alice.db, "items", "heavy"), item({ weight: 10000 }));
+      await setDoc(doc(alice.db, "items", "light"), item({ weight: 1 }));
       const bad = {
+        "a weight of 0": item({ weight: 0 }), "a weight over 10,000 lbs": item({ weight: 10001 }), "half a pound": item({ weight: 2.5 }),
+        "a weight as text": item({ weight: "300" }), "an empty weight": item({ weight: null }),
         "an empty job on a known item": item({ job: "" }), "an empty job with unknown false": item({ job: "", unknown: false }), "a text unknown": item({ unknown: "yes" }),
         "an empty customer": item({ customer: "" }), "a long customer": item({ customer: "x".repeat(81) }), "a number as customer": item({ customer: 5 }),
         "a long item number": item({ itemNo: "x".repeat(41) }), "a number as item number": item({ itemNo: 12 }),
@@ -169,7 +173,7 @@ describe("warehouse map against the emulators", () => {
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 5);
+      assert.equal((await list("items")).length, 7);
     });
     test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
       await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));
@@ -266,6 +270,19 @@ describe("warehouse map against the emulators", () => {
       ana.sync.push({ items: [], racks: { ...racks, R3: { ...racks.R3, len: 900 } } });
       await wait(async () => { const r = (await get("meta/racks"))?.racks; return r && r.R2?.len === 1300 && r.R3?.len === 900; });
       await wait(() => got.ana.racks?.R2?.len === 1300 && got.alice.racks?.R3?.len === 900);
+      // Weight limits (BA:4a): saved as a map beside the levels and read back onto them on the other phone.
+      const mid = lv => ({ ...lv, maxWeight: 300 }), levels = l => ({ id: l.id, name: l.name, clear: l.clear });
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1300, levels: racks.R2.levels.map(mid) }, R3: { ...racks.R3, len: 900 } } });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.maxWeight?.bottom === 300);
+      await wait(() => got.ana.racks?.R2?.levels?.[0]?.maxWeight === 300);
+      // An older app saves the levels as a list with no weight limits: the limit is kept.
+      await setDoc(doc(ana.db, "meta", "racks"), { racks: { R2: { len: 1250, levels: racks.R2.levels.map(levels) } } }, { merge: true });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.len === 1250);
+      assert.equal((await get("meta/racks")).racks.R2.maxWeight.bottom, 300);
+      // A limit emptied in the rack form is deleted.
+      await wait(() => got.alice.racks?.R2?.len === 1250);
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1250 }, R3: { ...racks.R3, len: 900 } } });
+      await wait(async () => !("bottom" in ((await get("meta/racks"))?.racks?.R2?.maxWeight || {})));
       // Pick list: two people add different items at the same time; both stay.
       alice.sync.push({ items: [], pl: { ids: ["a"], picked: [] } }); ana.sync.push({ items: [], pl: { ids: ["b"], picked: [] } });
       await wait(async () => { const p = await get("meta/picklist"); return p && p.ids.includes("a") && p.ids.includes("b"); });

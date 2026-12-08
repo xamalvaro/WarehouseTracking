@@ -35,10 +35,16 @@ export const newId = () => doc(collection(db, "items")).id;
 export async function signOutNow() { await signOut(auth); location.reload(); }
 // The rack sizes the app starts with, so the first save doesn't send every rack.
 export function setBaseRacks(r) { baseRacks = pickRacks(r); }
-// The depth is left out when it isn't entered, so it compares equal to what cleanRack reads back.
-const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, {
-  len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear }))
-}]));
+// A rack as it's saved: the depth and the weight limits are left out when none are entered, so it compares equal to
+// what cleanRack reads back. Weight limits go in a map beside the levels (BA:4a, see cleanRack in model.js).
+const rackDoc = x => {
+  const mw = Object.fromEntries(x.levels.filter(l => l.maxWeight != null).map(l => [l.id, l.maxWeight]));
+  return {
+    len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
+    ...(Object.keys(mw).length ? { maxWeight: mw } : {})
+  };
+};
+const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, rackDoc(x)]));
 // The map gets its own copy of every record, so changing an item on screen never changes what we last sent.
 const copy = v => v == null ? v : JSON.parse(JSON.stringify(v));
 
@@ -102,7 +108,7 @@ export function listen(dataFn, statusFn) {
     if (s.metadata.hasPendingWrites && knownRacks) return;
     const raw = s.exists() && s.data().racks || {}, out = {};
     knownRacks = { ...baseRacks };
-    for (const [id, r] of Object.entries(raw)) { const c = cleanRack(r); if (c && baseRacks[id]) { out[id] = c; knownRacks[id] = c; } }
+    for (const [id, r] of Object.entries(raw)) { const c = cleanRack(r); if (c && baseRacks[id]) { out[id] = c; knownRacks[id] = rackDoc(c); } }
     onData({ racks: copy(out) });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
@@ -157,9 +163,13 @@ export function push({ items, racks, pl, counts }) {
   if (racks && knownRacks) {
     const now = pickRacks(racks), set = {};
     for (const [id, r] of Object.entries(now)) if (!same(knownRacks[id], r)) {
-      // Saved with merge, so a depth that was emptied has to be deleted on purpose (and an older app, which never
-      // sends a depth, leaves it alone).
-      set[id] = knownRacks[id] && knownRacks[id].depth != null && r.depth == null ? { ...r, depth: deleteField() } : r;
+      // Saved with merge, so a depth or weight limit that was emptied has to be deleted on purpose (and an older app,
+      // which never sends either, leaves them alone).
+      const k = knownRacks[id], out = { ...r };
+      if (k && k.depth != null && r.depth == null) out.depth = deleteField();
+      const dropped = Object.keys((k && k.maxWeight) || {}).filter(l => !(r.maxWeight && l in r.maxWeight));
+      if (dropped.length) out.maxWeight = { ...r.maxWeight, ...Object.fromEntries(dropped.map(l => [l, deleteField()])) };
+      set[id] = out;
       knownRacks[id] = r;
     }
     if (Object.keys(set).length) send(setDoc(doc(db, "meta", "racks"), { racks: set, updatedBy: me(), updatedAt: Date.now() }, { merge: true }));

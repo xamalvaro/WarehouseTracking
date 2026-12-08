@@ -205,7 +205,7 @@ button{cursor:pointer}
 .form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
 .form input,.form select{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.lvrow{display:grid;grid-template-columns:1fr 84px 44px;gap:6px;align-items:end}
+.lvrow{display:grid;grid-template-columns:minmax(0,1fr) 72px 88px 44px;gap:6px;align-items:end}
 .lvrow button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 /* batch 2: count, pick list, trends, guide, larger text */

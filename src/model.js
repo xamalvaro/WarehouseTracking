@@ -18,7 +18,7 @@ export const ITEM_START = 5000, BLANK_START = 600000, FALLBACK_START = 400000;
 
 // ---- items in the database ----
 export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
-export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "rack", "side", "level", "at", "flag",
+export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
   "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status"];
 export const HIST_MAX = 50;
 
@@ -47,9 +47,24 @@ export function diffFields(before, after) {
   return { set, removed, changed: Object.keys(set).length + removed.length > 0 };
 }
 
+// ---- weight (BA:4a) ----
+// An item's weight and a level's weight limit: whole pounds, 1 to MAX_LBS. Both optional.
+export const MAX_LBS = 10000;
+export const goodWeight = v => Number.isInteger(v) && v >= 1 && v <= MAX_LBS;
+// Why an item can't go on a level: "tall" (over its height limit), "heavy" (over its weight limit), or "" when it fits.
+// An item with no weight entered is never refused by weight (Alvaro, 2026-12-08).
+export function misfit(it, lv) {
+  if (it.h > lv.clear) return "tall";
+  if (goodWeight(it.weight) && goodWeight(lv.maxWeight) && it.weight > lv.maxWeight) return "heavy";
+  return "";
+}
+
 // ---- racks ----
 const num = (v, lo, hi) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 // Rack length and levels from the database, or null if they are unusable (the app then keeps its own).
+// Weight limits are saved as a map beside the levels ({ maxWeight: { middle: 300 } }), not inside them: the levels are
+// saved as one list, and an older app saving it would drop a field it doesn't know. A map is merged, so it stays.
+// Here each good limit is put on its level as maxWeight.
 export function cleanRack(r) {
   if (!r || !num(r.len, 100, 4000) || !Array.isArray(r.levels) || r.levels.length < 1 || r.levels.length > 6) return null;
   const levels = [];
@@ -57,6 +72,8 @@ export function cleanRack(r) {
     if (!l || typeof l.id !== "string" || !l.id || typeof l.name !== "string" || !num(l.clear, 12, 200)) return null;
     levels.push({ id: l.id.slice(0, 20), name: l.name.slice(0, 20), clear: Math.round(l.clear) });
   }
+  const mw = r.maxWeight && typeof r.maxWeight === "object" && !Array.isArray(r.maxWeight) ? r.maxWeight : {};
+  for (const l of levels) if (goodWeight(mw[l.id])) l.maxWeight = mw[l.id];
   // Rack depth (BA:2): kept when it's whole inches in range; missing or broken means "not entered yet".
   return goodDepth(r.depth) ? { len: Math.round(r.len), depth: r.depth, levels } : { len: Math.round(r.len), levels };
 }

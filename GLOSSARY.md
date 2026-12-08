@@ -5,6 +5,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 ## Things in the warehouse
 - **Item**: one thing stored in the warehouse, with an item label. Database: `items/{id}`. Never call it a "box" (that's a type, or an old box).
 - **Type**: what kind of item: Pallet, Crate, Box, Un-palletized, Stock items. *Code:* `pallet`, `crate`, `box`, `unpal`, `stock`.
+- **Weight**: how heavy an item is, in whole pounds (lbs), 1 to 10,000. Optional: "Weight not entered" when empty, and then never refused by a weight limit. Database: `weight`.
 - **Size**: Small, Medium, Large or Oversize, worked out from the item's length, width and height. All sizes are whole inches.
 - **Customer**: the company we are working with. Required on new items (not on an unknown item). Database: `customer`. Items from before 2026-12-07 have none and show "Not set".
 - **Job**: the jobsite we were given by the customer, like "Ridgeview Elementary" (older items have a number like "Job 4521"). Required, except on an unknown item. On screen an item is named "Customer · Job".
@@ -31,7 +32,8 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Floor text**: words written on the floor plan, like "Loading zones". *Code:* kind `label` (never call it a label on screen: a label is a printed sticker).
 - **Version before the last save**: the floor plan as it was before the most recent Save, kept so an admin can go back one step. Database: `prev` in `meta/layout`.
 - **Rack**: a long shelving unit with levels, known by its id (GK has R1 to R5; see Rack setup).
-- **Level**: Top, Middle or Bottom. Each has a height limit ("fits items up to").
+- **Level**: Top, Middle or Bottom. Each has a height limit ("fits items up to") and may have a **weight limit**.
+- **Weight limit**: the heaviest single load a level takes, in whole pounds, set by an admin in the rack form; empty means no limit. A load heavier than it is refused on that level (BA:4a). *Database:* `maxWeight` on the level in `meta/racks`.
 - **Rack side**: one long side of a rack. *Code:* `face`, written like `R2w` (Rack 2, west side).
 - **Aisle**: the letter a rack side is called by when you face it: "Aisle B · Rack 2".
 - **Walkway**: the floor between two facing rack sides, named by both aisles: "Walkway A · B". Worked out from where the racks stand on the floor plan; a rack side with nothing close across from it has a walkway of its own ("E"). *Code:* `walk`.
