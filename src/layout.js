@@ -10,12 +10,12 @@
 //   shelf     a shelf drawn on the floor
 //   stage     a stage zone
 //   dock      a loading door (Dock 1, 2, ... in the order they appear here)
-//   label     free text on the floor
+//   label     free text on the floor ("Floor text" on screen: a label is also a printed sticker)
 
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 
 export const KINDS = {
-  rack: "Rack", shelf: "Shelf", stage: "Stage zone", area: "Area", dock: "Loading zone", label: "Label", building: "Warehouse walls"
+  rack: "Rack", shelf: "Shelf", stage: "Stage zone", area: "Area", dock: "Loading zone", label: "Floor text", building: "Warehouse walls"
 };
 export const MIN = 6, MAX_ITEMS = 400, LIMIT = 4000;
 
@@ -101,17 +101,28 @@ export function newId(kind, L) {
   for (let n = 1; ; n++) if (!used.has(p + n)) return p + n;
 }
 
-// A new item of a kind, placed near the given point, with a name that is not used yet.
-export function makeItem(kind, L, at = { x: 500, y: 300 }) {
+// A new item of a kind, centred on the given point, with an id and name that aren't used yet.
+// An area is a tenant area (filled, coloured, shown as leased) unless opts.fill is false: then it's a zone (outlined).
+// A new dock goes last in the plan, so the docks before it keep their numbers (Dock 1 is D-1 on the dock labels).
+export function makeItem(kind, L, at = { x: 500, y: 300 }, opts = {}) {
   const id = newId(kind, L), count = L.items.filter(i => i.kind === kind).length + 1;
-  const base = { id, kind, x: Math.round(at.x), y: Math.round(at.y) };
-  if (kind === "rack") return { ...base, name: "Rack " + count, w: 46, h: 200 };
-  if (kind === "shelf") return { ...base, name: "Shelf " + nextNumber(L, "shelf", "Shelf"), w: 68, h: 14 };
-  if (kind === "stage") return { ...base, name: "Stage zone " + nextNumber(L, "stage", "Stage zone"), w: 120, h: 28 };
-  if (kind === "area") return { ...base, name: "New area", w: 160, h: 110, fill: true, color: "#5b7f95", lx: .5, ly: .5 };
-  if (kind === "dock") return { ...base, name: "Loading zone", w: 60, h: 7 };
-  return { ...base, name: "Label", w: 100, h: 20 };
+  const size = { rack: [46, 200], shelf: [68, 14], stage: [120, 28], area: [160, 110], dock: [60, 7], label: [100, 20] }[kind] || [100, 20];
+  const base = { id, kind, x: Math.round(at.x - size[0] / 2), y: Math.round(at.y - size[1] / 2), w: size[0], h: size[1] };
+  if (kind === "rack") return { ...base, name: "Rack " + count };
+  if (kind === "shelf") return { ...base, name: "Shelf " + nextNumber(L, "shelf", "Shelf") };
+  if (kind === "stage") return { ...base, name: "Stage zone " + nextNumber(L, "stage", "Stage zone") };
+  if (kind === "area")
+    return opts.fill === false
+      ? { ...base, name: "New zone", fill: false, color: "#8a9499", lx: .5, ly: .5 }
+      : { ...base, name: "New tenant area", fill: true, color: "#5b7f95", lx: .5, ly: .5 };
+  if (kind === "dock") return { ...base, name: "Loading zone" };
+  return { ...base, name: "Floor text" };
 }
+// What can be renamed, turned a quarter turn and deleted in the editor. Racks and docks can't (ADR 0006, dock labels),
+// and the warehouse walls only move and resize.
+export const CHANGEABLE = new Set(["shelf", "stage", "area", "label"]);
+// A dock label holds one digit (D-1 to D-9).
+export const MAX_DOCKS = 9;
 function nextNumber(L, kind, word) {
   let n = 0;
   for (const i of L.items) if (i.kind === kind) { const m = new RegExp("^" + word + " (\\d+)$").exec(i.name); if (m) n = Math.max(n, +m[1]); }
@@ -138,13 +149,23 @@ export function resizeItem(it, corner, dx, dy) {
 }
 
 // Why a floor plan can't be saved, in plain words ([] = fine). Every rack in the rack setup must still be on it,
-// racks stand lengthwise (racks can't be turned: their sides would swap), and the walkways must work out.
-export function planProblems(items, setup = DEFAULT_RACK_SETUP) {
+// racks stand lengthwise (racks can't be turned: their sides would swap), everything that has a name keeps one,
+// no dock is taken away, there are no more docks than a dock label can number, and the walkways must work out.
+// minDocks: how many docks the floor plan has now. Docks are never taken away (dock labels and shipped items carry
+// the number), so a plan with fewer, like the version before a dock was added, can't be saved.
+export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
   const out = [];
   for (const r of setup.racks)
     if (!items.some(i => i.id === r.id && i.kind === "rack")) out.push(`Rack ${r.id} is missing from the floor plan.`);
   for (const i of items)
     if (i.kind === "rack" && i.w > i.h) out.push(`${i.name} is wider than it is long. Racks can't be turned: make it longer than it is wide.`);
+  for (const i of items)
+    if (CHANGEABLE.has(i.kind) && !String(i.name || "").trim()) out.push(`A ${KINDS[i.kind].toLowerCase()} needs a name.`);
+  const nDocks = items.filter(i => i.kind === "dock").length;
+  if (nDocks < minDocks)
+    out.push(`Docks can't be taken away: the floor plan has ${minDocks} docks now, and dock labels and shipped items carry their numbers. This version has ${nDocks}.`);
+  if (nDocks > MAX_DOCKS)
+    out.push(`There can be at most ${MAX_DOCKS} docks: a dock label holds one number, D-1 to D-${MAX_DOCKS}.`);
   if (!out.length) {
     try { buildRacks(setup, items); } catch (e) { out.push(e.message); }
   }
@@ -159,8 +180,8 @@ export function viewBox(items) {
   return { x, y, w: Math.max(VIEW.x + VIEW.w, b.x + b.w) - x, h: Math.max(VIEW.y + VIEW.h, b.y + b.h) - y };
 }
 
-// Turning a rack, shelf or stage zone a quarter turn around its center.
+// Turning a shelf, stage zone, area or floor text a quarter turn around its middle. Rounded toward the old corner,
+// so turning twice gives back exactly where it was (rounding the same way both times would creep a unit).
 export function turn(it) {
-  const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-  return { ...it, w: it.h, h: it.w, x: Math.round(cx - it.h / 2), y: Math.round(cy - it.w / 2) };
+  return { ...it, w: it.h, h: it.w, x: it.x + Math.trunc((it.w - it.h) / 2), y: it.y + Math.trunc((it.h - it.w) / 2) };
 }

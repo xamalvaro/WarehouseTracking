@@ -89,5 +89,5 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. There is no automatic backup unless you turn on Firestore backups (paid Blaze plan); **Export to Excel (CSV)** gives you a copy any time.
 
 ## Not done yet
-- Edit floor plan moves and resizes what's on the plan; adding, renaming, turning and deleting come next (Batch 4 step 2, ticket 3).
+- Edit floor plan can't add or remove racks yet (Batch 4 step 3), and nothing is stored on shelves or stage zones.
 - Not tested here: the real Google sign-in popup, real phone cameras, and the live site. After the first deploy, sign in on a phone, scan one label, and check a Google account that is not on the allowed list lands on the "not authorized" page.

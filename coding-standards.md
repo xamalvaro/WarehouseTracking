@@ -24,7 +24,8 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 13. A bug fix starts with a test that fails because of the bug.
 14. A new check must be shown to fail once (break the code on purpose) before it's trusted.
 15. Before handing back: unit, rules and browser tests all pass, run after the last change.
-16. `src/app.js`, `src/editor.js` and the GitHub workflow files are formatted by Prettier: run `npm run format` before committing; `npm run format:check` must pass (it also catches a workflow file GitHub couldn't read).
+16. In a browser check, a box that changes the screen while you type (names in the editor, search, the new-item forms) is typed into one letter at a time (`pressSequentially`), as a person types. Elsewhere `fill` is fine. (Added 2026-12-08: `fill` puts the whole value in at once and hid a bug that lost the cursor after one letter.)
+17. `src/app.js`, `src/editor.js` and the GitHub workflow files are formatted by Prettier: run `npm run format` before committing; `npm run format:check` must pass (it also catches a workflow file GitHub couldn't read).
 
 ## Publishing
-17. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
+18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.

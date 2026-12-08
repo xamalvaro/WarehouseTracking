@@ -993,11 +993,7 @@ function renderSide() {
     return;
   }
   if (st.mode === "rack") {
-    const D = st.rackDraft,
-      lv = D.levels;
-    el.innerHTML = `<h3>Edit ${esc(r.name)}</h3><p class="legend" style="margin:0 0 8px">Changes apply to both sides of the rack.</p><form class="form" id="rackForm" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label>
-  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name and the tallest item it fits (in)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><button type="button" data-act="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
-  <div class="btns"><button class="btn" type="button" data-act="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad" id="rackMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button><button class="btn" type="button" data-act="cancel">Cancel</button></div></form>`;
+    el.innerHTML = `<h3>Edit ${esc(r.name)}</h3><p class="legend" style="margin:0 0 8px">Changes apply to both sides of the rack.</p>${rackFormHtml(st.rackDraft, true)}`;
     return;
   }
   const items = onFace(f),
@@ -1324,10 +1320,48 @@ function placeClick(e) {
       : `Placed ${itemName(it)} on the ${q.lv.name} level.`,
   );
 }
-function syncDraft() {
-  const form = $("#rackForm"),
-    D = st.rackDraft;
-  if (!form) return D;
+// The rack length and levels form (admins): in the aisle view (Edit rack) and in the floor-plan editor's side panel
+// when a rack is selected there. The form being filled in is st.rackDraft; Save rack saves it straight away.
+const rackFormHtml = (D, cancel) => {
+  const lv = D.levels;
+  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label>
+  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name and the tallest item it fits (in)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
+};
+const rackDraftOf = id => ({ id, len: RACKS[id].len, levels: RACKS[id].levels.map(l => ({ ...l })) });
+// Draws the form again (a level added or removed) and returns it.
+function redrawRackForm(form) {
+  if (form.closest("#side")) {
+    renderSide();
+    return $("#side .rackform");
+  }
+  const host = form.parentElement;
+  host.innerHTML = rackFormHtml(st.rackDraft, false);
+  return host.querySelector(".rackform");
+}
+function rackAct(form, b) {
+  const D = syncDraft(form);
+  if (b.dataset.rk === "addlvl") {
+    D.levels.push({ id: "l" + Date.now(), name: "Level " + (D.levels.length + 1), clear: 60 });
+    redrawRackForm(form)
+      ?.querySelector(`[name="n${D.levels.length - 1}"]`)
+      ?.focus();
+  }
+  if (b.dataset.rk === "rmlvl") {
+    const i = +b.dataset.i,
+      lv = D.levels[i],
+      n = ITEMS.filter(x => x.rack === D.id && x.level === lv.id).length;
+    if (n) {
+      form.querySelector(".rackmsg").textContent =
+        `Move the ${plural(n, "item", "items")} off the ${lv.name || "this"} level first.`;
+      return;
+    }
+    D.levels.splice(i, 1);
+    redrawRackForm(form)?.querySelector(`[name="len"]`)?.focus();
+  }
+}
+function syncDraft(form) {
+  const D = st.rackDraft;
   D.len = Math.round(+form.len.value);
   D.levels.forEach((l, i) => {
     l.name = form["n" + i].value.trim();
@@ -1335,10 +1369,10 @@ function syncDraft() {
   });
   return D;
 }
-function saveRack() {
-  const r = RACKS[FACES[st.face].rack],
-    D = syncDraft(),
-    msg = $("#rackMsg"),
+function saveRack(form) {
+  const D = syncDraft(form),
+    r = RACKS[D.id],
+    msg = form.querySelector(".rackmsg"),
     len = D.len,
     lv = D.levels;
   if (!(len >= 100 && len <= 4000)) return (msg.textContent = "Rack length must be between 100 and 4,000 in.");
@@ -1349,9 +1383,19 @@ function saveRack() {
   r.levels = lv.map(l => ({ ...l }));
   st.dirty = true;
   persist();
-  st.mode = "info";
-  drawElev();
-  renderSide();
+  if (form.closest("#side")) {
+    st.mode = "info";
+    drawElev();
+    renderSide();
+  } else {
+    // In the floor-plan editor: the form stays, filled in from what was just saved; the plan shows the new length.
+    // The overview (the plan's rack, the fill gauges, the tiles) shows the new size.
+    const host = form.parentElement;
+    st.rackDraft = rackDraftOf(r.id);
+    host.innerHTML = rackFormHtml(st.rackDraft, false);
+    host.querySelector('[name="len"]').focus({ preventScroll: true });
+    renderOverview();
+  }
   const bad = ITEMS.filter(i => i.rack === r.id && problems(i).length).length;
   toast(
     bad
@@ -1501,6 +1545,11 @@ function goToItem(id) {
 /* ============ events ============ */
 document.addEventListener("click", e => {
   const t = e.target;
+  const rk = t.closest("[data-rk]");
+  if (rk) {
+    rackAct(rk.closest(".rackform"), rk);
+    return;
+  }
   const face = t.closest("[data-face]");
   if (face && st.view === "ov" && !st.busy) {
     openFace(face.dataset.face);
@@ -1568,8 +1617,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (t.closest("#editRack")) {
-    const r = RACKS[FACES[st.face].rack];
-    st.rackDraft = { len: r.len, levels: r.levels.map(l => ({ ...l })) };
+    st.rackDraft = rackDraftOf(FACES[st.face].rack);
     st.mode = "rack";
     st.place = null;
     $("#scroller").classList.remove("placing");
@@ -1579,8 +1627,7 @@ document.addEventListener("click", e => {
   }
   const act = t.closest("[data-act]");
   if (act) {
-    const a = act.dataset.act,
-      r = RACKS[FACES[st.face].rack];
+    const a = act.dataset.act;
     if (a === "move" && st.sel) {
       startMove(st.sel);
       return;
@@ -1626,24 +1673,6 @@ document.addEventListener("click", e => {
       drawElev();
       renderSide();
     }
-    if (a === "addlvl") {
-      const D = syncDraft();
-      D.levels.push({ id: "l" + Date.now(), name: "Level " + (D.levels.length + 1), clear: 60 });
-      renderSide();
-      $(`#rackForm [name="n${D.levels.length - 1}"]`)?.focus();
-    }
-    if (a === "rmlvl") {
-      const D = syncDraft(),
-        i = +act.dataset.i,
-        lv = D.levels[i],
-        n = ITEMS.filter(x => x.rack === r.id && x.level === lv.id).length;
-      if (n) {
-        $("#rackMsg").textContent = `Move the ${plural(n, "item", "items")} off the ${lv.name || "this"} level first.`;
-        return;
-      }
-      D.levels.splice(i, 1);
-      renderSide();
-    }
     return;
   }
   const it = t.closest("#scroller .it");
@@ -1673,9 +1702,9 @@ function $$(q) {
   return [...document.querySelectorAll(q)];
 }
 document.addEventListener("submit", e => {
-  if (e.target.id === "rackForm") {
+  if (e.target.classList.contains("rackform")) {
     e.preventDefault();
-    saveRack();
+    saveRack(e.target);
   }
   if (e.target.id === "detForm") {
     e.preventDefault();
@@ -1827,7 +1856,14 @@ Editor.setup({
   wrap: $("#planwrap"),
   card: $(".plancard"),
   bar: $("#edbar"),
+  panel: $("#edpanel"),
   startBtn: $("#editPlan"),
+  // A rack selected in the editor: its length and levels form, in the side panel.
+  rackForm: (el, id) => {
+    if (!RACKS[id]) return;
+    st.rackDraft = rackDraftOf(id);
+    el.innerHTML = rackFormHtml(st.rackDraft, false);
+  },
   plan: () => ITEMS_L,
   show: items => {
     usePlan(items);
@@ -2942,7 +2978,8 @@ function labelList() {
     return out;
   }
   if (LB.what === "dock")
-    return ITEMS_L.filter(o => o.kind === "dock").map((d, k) => ({
+    // Docks from the saved floor plan: one added in the editor gets a label once it is saved.
+    return LAYOUT.filter(o => o.kind === "dock").map((d, k) => ({
       code: `D-${k + 1}`,
       k: "Dock",
       big: `Dock ${k + 1}`,
@@ -3985,7 +4022,7 @@ function renderPick() {
       `</ul>`;
     const ready = its.filter(i => !i.shippedAt && PL.picked.includes(i.id)).length;
     if (ready)
-      h += `<div class="shipbar"><label>Ship from<select id="pickDock">${ITEMS_L.filter(o => o.kind === "dock")
+      h += `<div class="shipbar"><label>Ship from<select id="pickDock">${LAYOUT.filter(o => o.kind === "dock")
         .map((_, k) => `<option value="${k + 1}">Dock ${k + 1}</option>`)
         .join(
           "",
