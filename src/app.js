@@ -615,14 +615,17 @@ function renderSpace() {
   if (!sp)
     h += `<p class="legend">Square feet of the building show here once its real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.</p>`;
   else {
-    const split = [
-      { name: "Floor space", sqft: floor },
-      { name: "Racks", sqft: rk.missing.length ? null : rk.floor },
-      { name: "Shelves", sqft: sp.shelvesTotal },
-      // The same totals as the tenant space and not usable tables below (added from their rounded rows).
+    // Every row is shown rounded, and floor space is what's left of the building, so the rows add up to it.
+    // Tenant space and not usable are the totals of their tables below (added from their rounded rows).
+    const rest = [
+      { name: "Racks", sqft: rk.missing.length ? null : Math.round(rk.floor) },
+      { name: "Shelves", sqft: Math.round(sp.shelvesTotal) },
       { name: "Tenant space", sqft: sumShown(sp.tenant) },
       { name: "Not usable", sqft: sumShown(sp.notUsable) },
     ];
+    const left = floor === null ? null : Math.round(sp.building) - rest.reduce((t, r) => t + r.sqft, 0),
+      over = left !== null && left < 0,
+      split = [{ name: "Floor space", sqft: left === null ? null : Math.max(0, left) }, ...rest];
     h +=
       `<p class="spsize">Building: ${ft(sp.lengthFt)} × ${ft(sp.widthFt)} ft · <b>${num(sp.building)} sq ft</b></p>` +
       `<table class="sptbl spsplit">${head("The building", ["Sq ft", "Of building"])}<tbody>${split
@@ -632,26 +635,37 @@ function renderSpace() {
             : `<tr><td>${r.name}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.sqft)}</td></tr>`,
         )
         .join("")}</tbody></table>` +
-      `<p class="legend">Floor space is walkways, stage zones and open floor. How much of it is used isn't tracked yet.</p>`;
+      `<p class="legend">Floor space is walkways, stage zones and open floor. How much of it is used isn't tracked yet.${
+        over
+          ? " The rest adds up to more than the building, so the drawing or a rack's size is off: check the floor plan's areas and shelves."
+          : ""
+      }</p>`;
   }
   // Rack space: one row per rack, its levels (top first, as in the aisle view) under it when opened.
+  // Shown rounded the whole way up: a level's free is its rounded total minus its rounded used, a rack adds up its
+  // levels' rounded numbers and the Total row adds up the racks', so every row matches the rows under it.
   const usedPc = r => (r.total > 0 ? share(r.used, r.total) : "0%"),
-    cells = r =>
-      `<td class="num">${num(r.total)}</td><td class="num">${num(r.used)}</td><td class="num">${num(r.free)}</td><td class="num">${usedPc(r)}</td>`,
-    shown = rk.racks.filter(r => r.total !== null),
-    tot = k => shown.reduce((t, r) => t + Math.round(r[k]), 0);
+    lvShown = l => ({ total: Math.round(l.total), used: Math.round(l.used) }),
+    rackShown = r =>
+      r.levels
+        .map(lvShown)
+        .reduce((a, l) => ({ total: a.total + l.total, used: a.used + l.used }), { total: 0, used: 0 }),
+    cells = (n, r) =>
+      `<td class="num">${num(n.total)}</td><td class="num">${num(n.used)}</td><td class="num">${num(n.total - n.used)}</td><td class="num">${usedPc(r)}</td>`,
+    shown = rk.racks.filter(r => r.total !== null).map(rackShown),
+    tot = k => shown.reduce((t, r) => t + r[k], 0);
   h += `<table class="sptbl sprack">${head("Rack space", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${rk.racks
     .map(r => {
       if (r.total === null)
         return `<tr><td>${esc(r.name)}</td><td colspan="4" class="num legend">Depth not entered</td></tr>`;
       const open = st.spaceOpen.has(r.id);
       return (
-        `<tr class="sprow"><td><button type="button" class="sptog" data-sprack="${esc(r.id)}" aria-expanded="${open}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${esc(r.name)}</button></td>${cells(r)}</tr>` +
+        `<tr class="sprow"><td><button type="button" class="sptog" data-sprack="${esc(r.id)}" aria-expanded="${open}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${esc(r.name)}</button></td>${cells(rackShown(r), r)}</tr>` +
         (open
           ? r.levels
               .slice()
               .reverse()
-              .map(l => `<tr class="splvl"><td>${esc(l.name)}</td>${cells(l)}</tr>`)
+              .map(l => `<tr class="splvl"><td>${esc(l.name)}</td>${cells(lvShown(l), l)}</tr>`)
               .join("")
           : "")
       );
@@ -1470,10 +1484,13 @@ const rackFormHtml = (D, cancel) => {
   <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name and the tallest item it fits (in)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
+// depth0: the depth when the form opened. Save sends the depth only if it was changed here, so a depth another admin
+// saved meanwhile isn't wiped by a form that was open before it arrived.
 const rackDraftOf = id => ({
   id,
   len: RACKS[id].len,
   depth: RACKS[id].depth ?? null,
+  depth0: RACKS[id].depth ?? null,
   levels: RACKS[id].levels.map(l => ({ ...l })),
 });
 // Draws the form again (a level added or removed) and returns it.
@@ -1488,6 +1505,10 @@ function redrawRackForm(form) {
 }
 function rackAct(form, b) {
   const D = syncDraft(form);
+  // Redrawing would clear text the number box can't read, so say what's wrong first.
+  if (Number.isNaN(D.depth))
+    return (form.querySelector(".rackmsg").textContent =
+      `Rack depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
   if (b.dataset.rk === "addlvl") {
     D.levels.push({ id: "l" + Date.now(), name: "Level " + (D.levels.length + 1), clear: 60 });
     redrawRackForm(form)
@@ -1532,7 +1553,7 @@ function saveRack(form) {
   if (lv.some(l => !(l.clear >= 12 && l.clear <= 200)))
     return (msg.textContent = "Level heights must be between 12 and 200 in.");
   r.len = len;
-  r.depth = D.depth;
+  if (!Object.is(D.depth, D.depth0)) r.depth = D.depth;
   r.levels = lv.map(l => ({ ...l }));
   st.dirty = true;
   persist();
