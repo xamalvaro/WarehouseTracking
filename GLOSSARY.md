@@ -12,7 +12,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Unknown item**: an item saved before anyone knows what it is ("Unknown item: fill in later"). Database: `unknown: true`. Needs attention until its customer and job are filled in with **Edit details**.
 - **Edit details**: changing an item's customer, job, PO, item number, type, size or notes from its details. Written in its history as "Details changed".
 - **Item number**: the item number on the PO. Optional. Database: `itemNo`. On screen "Item #".
-- **Old box**: a record from the previous map, in `boxes`. Read-only. Turned into items once by **Bring over**.
+- **Old box**: a record from the previous map, in `boxes`. Real stock, but not brought over: the new map starts fresh (ADR 0009). Kept in the database, untouched; the map doesn't read it. (**Bring over** is removed in T4.)
 
 ## The building
 - **Floor plan**: the map of the building: racks, shelves, areas, docks. Database: `meta/layout`. *Code also:* layout.
@@ -36,16 +36,16 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 ## Labels and scanning
 - **Label**: a printed sticker with a QR code.
   - **Item label**: belongs to one item.
-  - **Blank item label**: an item label printed ahead of time, not yet linked to an item.
+  - **Blank item label**: an item label printed ahead of time, not yet linked to an item. Scanning one shows "Blank label 7KQ2" (before T4: "New label").
   - **Rack label**: names one aisle, level and section.
   - **Dock label**: names one dock.
 - **Code**: the text in an item label's QR code, like `I-7KQ2`. Made from a label number.
 - **Label number**: the number behind a code. Handed out by `meta/seq`; each phone holds 20 so it can label items offline.
-- **Link**: scanning a blank item label for the first time, which creates the item it belongs to.
+- **Link**: scanning a blank item label for the first time, which creates the item it belongs to. Who linked it is kept in `addedBy` (their email), never changed.
 - **Move**: scan an item label, then a rack label (or dock label).
 
 ## Item states
-- **Needs a spot**: has a label but isn't on a rack yet. *Database:* status `new`. *Code:* `NEWBIES`. ⚠ Four names today; to be settled (see survey).
+- **Needs a spot**: has a label but isn't on a rack yet. Listed on the overview's Needs a spot card. Only the person who linked it (within 2 hours) or an admin can delete one (ADR 0009). *Database:* status `needsSpot`. *Code:* `needsSpot`. (Before T4: status `new`, code `NEWBIES`, "new, not on a rack yet" on screen; never call it "new".)
 - **Stored**: on a rack. *Database:* status `stored`.
 - **Shipped**: has left the building. Deleted automatically 60 days after shipping.
 
