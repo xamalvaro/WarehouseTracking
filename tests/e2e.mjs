@@ -791,6 +791,16 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
     const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
     ok("the building is split into floor space, racks, shelves, tenant space and not usable", !!gotSplit, JSON.stringify(await split(ana.page)));
+    // The "Of building" column, pinned for this plan (retro BA:2b: a refactor changed shares unnoticed). Each share is
+    // its sq ft over 54,000: the split and the totals from the shown sq ft, an area from its exact sq ft (the unit test
+    // "an area's share of the building is from its exact square feet" covers where those two differ).
+    //   Split: 27,587 51% · 2,870 5% · 559 1% · 11,480 21% · 11,504 21%. Tenant: JK 4,646 9% · 24hrOffice 1,383 3% ·
+    //   HumRo 5,451 10% · Total 21%. Not usable: Office space 5,720 11% · Truck pickup 5,354 10% · Forklift charging
+    //   258 and Dock 4 loading 172 under 1% · Total 21%.
+    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
+    const wantShares = ["Floor space 51%", "Racks 5%", "Shelves 1%", "Tenant space 21%", "Not usable 21%", "JK 9%", "24hrOffice 3%", "HumRo 10%", "Total 21%",
+      "Office space 11%", "Truck pickup 10%", "Forklift charging under 1%", "Dock 4 loading under 1%", "Total 21%"];
+    ok("the Space card's shares of the building are as worked out by hand", JSON.stringify(shares) === JSON.stringify(wantShares), JSON.stringify(shares));
     // Every table on the Space card adds up: rows to their Total row, a rack's levels to the rack, Free = Sq ft − Used,
     // and the building split to the building (retro: rounding mismatches came up in both BA:1 and BA:2).
     const sums = await ana.page.evaluate(() => {
