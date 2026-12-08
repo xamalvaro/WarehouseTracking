@@ -782,6 +782,26 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
     const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
     ok("the building is split into floor space, racks, shelves, tenant space and not usable", !!gotSplit, JSON.stringify(await split(ana.page)));
+    // Every table on the Space card adds up: rows to their Total row, a rack's levels to the rack, Free = Sq ft − Used,
+    // and the building split to the building (retro: rounding mismatches came up in both BA:1 and BA:2).
+    const sums = await ana.page.evaluate(() => {
+      const n = t => +String(t).replace(/[^0-9.]/g, ""), bad = [];
+      const cells = r => [...r.children].slice(1).map(c => c.textContent);
+      for (const t of document.querySelectorAll("#space .sptbl")) {
+        const top = [...t.querySelectorAll("tbody tr:not(.splvl)")].filter(r => r.children.length > 2), foot = t.querySelector("tfoot tr");
+        const isRack = t.classList.contains("sprack"), cols = isRack ? [0, 1, 2] : [0];
+        const sumOf = (rows, k) => rows.reduce((a, r) => a + n(cells(r)[k]), 0);
+        if (foot) for (const k of cols) if (sumOf(top, k) !== n(cells(foot)[k])) bad.push(`${t.querySelector("th").textContent} column ${k + 1}: rows ${sumOf(top, k)}, total ${n(cells(foot)[k])}`);
+        if (isRack) for (const r of t.querySelectorAll("tbody tr, tfoot tr")) { const c = cells(r); if (c.length === 4 && n(c[0]) - n(c[1]) !== n(c[2])) bad.push(`${r.children[0].textContent}: ${c.join(" ")}`); }
+        if (isRack) for (const r of t.querySelectorAll("tbody tr.sprow")) {
+          const lv = []; let x = r.nextElementSibling; while (x && x.classList.contains("splvl")) { lv.push(x); x = x.nextElementSibling; }
+          if (lv.length) for (const k of [0, 1, 2]) if (sumOf(lv, k) !== n(cells(r)[k])) bad.push(`${r.children[0].textContent} levels column ${k + 1}`);
+        }
+        if (t.classList.contains("spsplit")) { const b = n(document.querySelector("#space .spsize b").textContent); if (sumOf(top, 0) !== b) bad.push(`split ${sumOf(top, 0)} vs building ${b}`); }
+      }
+      return bad;
+    });
+    ok("every table on the Space card adds up (totals, a rack's levels, free, the building split)", sums.length === 0, sums.join("; "));
     ok("…and floor space says its use isn't tracked yet", /How much of it is used isn't tracked yet/.test(await ana.page.textContent("#space")));
     // Ana is on a phone: the card fits, and the rack buttons are big enough for a thumb.
     const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...document.querySelectorAll("#space .sptog")].every(b => b.getBoundingClientRect().height >= 43.5) }; });

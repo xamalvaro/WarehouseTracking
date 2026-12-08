@@ -11,7 +11,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 4. Only `src/sync.js` talks to the database. Screens never import Firebase.
 5. An item field exists in three places that change together: `FIELDS` in `src/model.js`, `validItem` in `firestore.rules`, and a test in `tests/emulator.test.js`.
 6. Lengths are whole inches. Times are milliseconds since 1970 (`Date.now()`).
-7. Saves send only the fields that changed, never a whole record (two people editing one item must both keep their change).
+7. Saves send only the fields that changed, never a whole record (two people editing one item must both keep their change). A form sends only what was changed in it since it was opened: a form held open must not overwrite a newer save by someone else with the values it started from. (Widened 2026-12-08 after BA:2's review: an open rack form could wipe another admin's depth.)
 8. Deleting is a one-way door. Loosening any delete rule needs an emulator test that proves a stranger and a signed-out visitor still can't.
 
 ## Screens
