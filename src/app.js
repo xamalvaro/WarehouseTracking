@@ -104,10 +104,11 @@ function typeName(it) {
   return z === "XL" ? `Oversize ${t.name.toLowerCase()}` : `${t.name} · ${SIZEN[z]}`;
 }
 function problems(it) {
-  const p = [],
-    lv = levelOf(it),
-    r = RACKS[it.rack];
+  const p = [];
   if (it.unknown) p.push("Unknown item: fill in its details");
+  if (!it.rack) return p; // needs a spot: no rack to be wrong about
+  const lv = levelOf(it),
+    r = RACKS[it.rack];
   if (!lv) p.push("Its level was removed");
   else if (it.h > lv.clear) p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
   if (it.at + along(it) > r.len) p.push("Runs past the end of the rack");
@@ -544,6 +545,7 @@ function renderOverview() {
         .map(i => itemLi(i, true))
         .join("")
     : `<li class="legend">Nothing needs attention.</li>`;
+  renderNeedsSpot();
 }
 function itemLi(i, why) {
   const lv = levelOf(i),
@@ -1298,6 +1300,7 @@ function placeClick(e) {
     t: Date.now(),
     note: "",
     addedAt: Date.now(),
+    addedBy: Sync.email(),
   };
   st.draft.job = "";
   st.draft.po = "";
@@ -1416,22 +1419,21 @@ function toast(t, o = {}) {
 /* ============ search ============ */
 const SHOWN = 50;
 // All items that match the filters and the typed text (text is optional when a filter is on).
+// Items that need a spot are found by text (filters are about racks, so they leave them out).
 function search(q) {
   q = q.trim().toLowerCase();
   if (!q && !filtering()) return [];
-  const n = q.replace(/^job\s*/, "");
-  return ITEMS.filter(
-    i =>
-      matchF(i) &&
-      (!q ||
-        i.job.toLowerCase().includes(n) ||
-        i.code.toLowerCase().includes(q.replace(/^i-/, "")) ||
-        i.po.toLowerCase().includes(q) ||
-        itemName(i).toLowerCase().includes(q) ||
-        (i.itemNo || "").toLowerCase().includes(q) ||
-        typeName(i).toLowerCase().includes(q) ||
-        i.note.toLowerCase().includes(q)),
-  );
+  const n = q.replace(/^job\s*/, ""),
+    hit = i =>
+      i.job.toLowerCase().includes(n) ||
+      i.code.toLowerCase().includes(q.replace(/^i-/, "")) ||
+      i.po.toLowerCase().includes(q) ||
+      itemName(i).toLowerCase().includes(q) ||
+      (i.itemNo || "").toLowerCase().includes(q) ||
+      typeName(i).toLowerCase().includes(q) ||
+      (i.note || "").toLowerCase().includes(q) ||
+      (!i.rack && q.length >= 4 && "needs a spot".includes(q));
+  return [...(q && !filtering() ? needsSpot.filter(hit) : []), ...ITEMS.filter(i => matchF(i) && (!q || hit(i)))];
 }
 function renderChips() {
   $("#fchips").innerHTML = FGROUPS.map(
@@ -1491,7 +1493,7 @@ function showRes() {
         .slice(0, SHOWN)
         .map(
           i =>
-            `<li><button type="button" data-item="${i.id}">${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small></button></li>`,
+            `<li><button type="button" data-item="${i.id}">${!i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small>`}</button></li>`,
         )
         .join("")
     : `<li class="legend" style="padding:8px 10px">No matches${filtering() ? " with this filter" : ""}.</li>`;
@@ -1524,7 +1526,11 @@ function goToItem(id) {
   $("#res").hidden = true;
   $("#q").blur();
   const it = ITEMS.find(i => i.id === id);
-  if (!it) return;
+  if (!it) {
+    // An item that needs a spot isn't on a rack: offer it a spot instead.
+    if (needsSpot.some(i => i.id === id)) openSpot(id);
+    return;
+  }
   const f = faceOfItem(it);
   if (st.view === "av" && st.face === f) {
     st.sel = id;
@@ -1996,19 +2002,21 @@ const secOf = it => Math.floor((it.at + along(it) / 2) / SEC) + 1;
 const faceByLetter = c => Object.values(FACES).find(f => f.letter === c);
 const locCode = (f, lvNo, n) => `L-${FACES[f].letter}${lvNo}-${String(n).padStart(2, "0")}`;
 let SHIPPED = [],
-  NEWBIES = [],
+  needsSpot = [],
   LOG = [];
 const SC = { carry: [], multi: false, view: null, camOn: false };
-const findAny = id => ITEMS.find(i => i.id === id) || SHIPPED.find(i => i.id === id) || NEWBIES.find(i => i.id === id);
-const byCode = c => ITEMS.find(i => i.code === c) || SHIPPED.find(i => i.code === c) || NEWBIES.find(i => i.code === c);
-// New labels get numbers handed out by the database, so two phones never print the same code.
+const findAny = id =>
+  ITEMS.find(i => i.id === id) || SHIPPED.find(i => i.id === id) || needsSpot.find(i => i.id === id);
+const byCode = c =>
+  ITEMS.find(i => i.code === c) || SHIPPED.find(i => i.code === c) || needsSpot.find(i => i.code === c);
+// Item labels get numbers handed out by the database, so two phones never print the same code.
 function nextItemCode() {
   return Sync.takeCode(c => !!byCode(c));
 }
 const blankCode = k => codeFor(600000 + k);
 function whereText(it) {
   if (it.shippedAt) return `shipped ${when(it.shippedAt)}`;
-  if (!it.rack) return "new, not on a rack yet";
+  if (!it.rack) return "Needs a spot";
   const f = faceOfItem(it),
     lv = levelOf(it);
   return `${faceName(f)}, ${lv ? lv.name : "?"} level, section ${secOf(it)}`;
@@ -2019,7 +2027,7 @@ function whereText(it) {
 // unfinished count are kept on this device, for this person only.
 const LOCAL_KEY = "wm-local-v1";
 function persist() {
-  Sync.push({ items: [...ITEMS, ...NEWBIES, ...SHIPPED], racks: RACKS, pl: PL, counts: COUNTS });
+  Sync.push({ items: [...ITEMS, ...needsSpot, ...SHIPPED], racks: RACKS, pl: PL, counts: COUNTS });
   saveLocal();
 }
 function saveLocal() {
@@ -2059,7 +2067,7 @@ export function fromServer(d) {
     }
   }
   if (d.items) {
-    const all = new Map([...ITEMS, ...NEWBIES, ...SHIPPED].map(i => [i.id, i]));
+    const all = new Map([...ITEMS, ...needsSpot, ...SHIPPED].map(i => [i.id, i]));
     d.items.forEach((doc, id) => {
       if (!doc) {
         all.delete(id);
@@ -2074,9 +2082,9 @@ export function fromServer(d) {
       } else all.set(id, { ...doc, id });
     });
     ITEMS = [];
-    NEWBIES = [];
+    needsSpot = [];
     SHIPPED = [];
-    all.forEach(it => (it.shippedAt ? SHIPPED : !it.rack ? NEWBIES : ITEMS).push(it));
+    all.forEach(it => (it.shippedAt ? SHIPPED : !it.rack ? needsSpot : ITEMS).push(it));
   }
   if (d.racks)
     Object.entries(d.racks).forEach(([id, r]) => {
@@ -2197,12 +2205,12 @@ const snap = it => ({
   ...(it.shippedAt
     ? { where: "shipped", shippedAt: it.shippedAt, dock: it.dock }
     : !it.rack
-      ? { where: "new" }
+      ? { where: "needsSpot" }
       : { where: "rack", rack: it.rack, side: it.side, level: it.level, at: it.at, by: it.by, t: it.t }),
   hl: (it.hist || []).length,
 });
 function listOf(it) {
-  return ITEMS.includes(it) ? ITEMS : SHIPPED.includes(it) ? SHIPPED : NEWBIES;
+  return ITEMS.includes(it) ? ITEMS : SHIPPED.includes(it) ? SHIPPED : needsSpot;
 }
 function restore(it, s) {
   if (s.hl != null && it.hist) it.hist.length = Math.min(it.hist.length, s.hl);
@@ -2214,9 +2222,9 @@ function restore(it, s) {
     it.shippedAt = s.shippedAt;
     it.dock = s.dock;
     SHIPPED.push(it);
-  } else if (s.where === "new") {
+  } else if (s.where === "needsSpot") {
     it.rack = null;
-    NEWBIES.push(it);
+    needsSpot.push(it);
   } else {
     Object.assign(it, { rack: s.rack, side: s.side, level: s.level, at: s.at, by: s.by, t: s.t });
     ITEMS.push(it);
@@ -2291,8 +2299,11 @@ function undoLast() {
       const it = findAny(m.id);
       if (it) restore(it, m.from);
     });
+  // Undo of a link deletes that one item, if it still needs a spot (placed since, it stays: the move is undone first).
+  let unlink = null;
   if (a.kind === "link") {
-    NEWBIES = NEWBIES.filter(i => i.id !== a.id);
+    if (needsSpot.some(i => i.id === a.id)) unlink = a.id;
+    needsSpot = needsSpot.filter(i => i.id !== a.id);
     SC.carry = SC.carry.filter(x => x !== a.id);
   }
   if (a.kind === "count") {
@@ -2321,7 +2332,83 @@ function undoLast() {
           : "Back where it was.",
   };
   changed();
+  if (unlink)
+    deleteNeedsSpot(unlink, "That item was linked over 2 hours ago, so it can't be undone. An admin can delete it.");
 }
+// Deletes an item that needs a spot (Undo of a link, or Delete on the Needs a spot card). The database decides:
+// the person who linked it, within 2 hours, or an admin (ADR 0009). If it refuses, the item comes back and `refused` is said.
+function deleteNeedsSpot(id, refused) {
+  needsSpot = needsSpot.filter(i => i.id !== id);
+  SC.carry = SC.carry.filter(x => x !== id);
+  if (NS.open === id) NS.open = null;
+  Sync.deleteItem(id).catch(e => {
+    const text =
+      e && e.code === "permission-denied"
+        ? refused
+        : "The item couldn't be deleted. Check the connection and try again.";
+    if (!$("#scan").hidden) {
+      SC.view = { type: "bad", big: "Not deleted", text };
+      renderScan();
+    } else toast(text);
+  });
+  changed();
+}
+// Who may delete an item that needs a spot, as far as this phone can tell (the database has the last word).
+const LINK_UNDO_MS = 2 * 3600000;
+const mayDelete = it =>
+  ADMIN || (!!it.addedBy && it.addedBy === Sync.email() && Date.now() - (it.addedAt || 0) < LINK_UNDO_MS);
+// How long ago, in plain words: "just now", "25 min ago", "3 hours ago", then a day and time.
+function ago(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  if (m < 24 * 60) return `${plural(Math.floor(m / 60), "hour", "hours")} ago`;
+  return when(t);
+}
+
+/* ============ the Needs a spot card (overview) ============ */
+// One row per item that has a label but isn't on a rack yet. Tapping a row offers Find a spot and, to whoever may, Delete.
+const NS = { open: null };
+function renderNeedsSpot() {
+  const card = $("#nsCard"),
+    list = needsSpot.slice().sort((a, b) => (b.addedAt || b.t) - (a.addedAt || a.t));
+  if (NS.open && !list.some(i => i.id === NS.open)) NS.open = null;
+  card.hidden = !list.length;
+  $("#nsCount").textContent = list.length ? `· ${list.length}` : "";
+  const had = document.activeElement && $("#nsList").contains(document.activeElement) ? document.activeElement : null,
+    refocus =
+      had &&
+      (had.dataset.ns ? `[data-ns="${had.dataset.ns}"]` : had.dataset.nsdo ? `[data-nsdo="${had.dataset.nsdo}"]` : "");
+  $("#nsList").innerHTML = list
+    .map(i => {
+      const open = NS.open === i.id;
+      return `<li><button type="button" data-ns="${i.id}" aria-expanded="${open}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${i.addedAt ? `linked ${ago(i.addedAt)}` : `by ${esc(i.by)}`} · label ${esc(i.code.slice(2))}</small></button>${
+        open
+          ? `<div class="btns nsbtns"><button class="btn go" type="button" data-nsdo="spot">Find a spot</button>${mayDelete(i) ? `<button class="btn" type="button" data-nsdo="del">Delete</button>` : ""}</div>`
+          : ""
+      }</li>`;
+    })
+    .join("");
+  if (refocus) {
+    const b = $("#nsList").querySelector(refocus);
+    if (b) b.focus({ preventScroll: true });
+  }
+}
+$("#nsList").addEventListener("click", e => {
+  const row = e.target.closest("[data-ns]");
+  if (row) {
+    NS.open = NS.open === row.dataset.ns ? null : row.dataset.ns;
+    renderNeedsSpot();
+    return;
+  }
+  const b = e.target.closest("[data-nsdo]"),
+    it = b && NS.open && findAny(NS.open);
+  if (!it) return;
+  if (b.dataset.nsdo === "spot") return openSpot(it.id);
+  if (!confirm(`Delete ${itemName(it)} (label ${it.code.slice(2)})? Its label becomes blank again.`)) return;
+  deleteNeedsSpot(it.id, "That item was linked over 2 hours ago, so only an admin can delete it.");
+  toast(`Deleted ${itemName(it)}.`);
+});
 
 // After any change: save, and redraw whatever is on screen.
 function changed() {
@@ -2399,7 +2486,7 @@ function carryAdd(id) {
 function onItem(code) {
   const it = byCode(code);
   if (!it) {
-    SC.view = { type: "new", code };
+    SC.view = { type: "blank", code };
     return renderScan();
   }
   if (it.shippedAt) {
@@ -2545,8 +2632,8 @@ function renderScan() {
         ).sort((p, q) => p.at - q.at);
         h += `<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length ? `${plural(its.length, "item", "items")} here. Pick one up to move it, or scan an item first and then this label to put it here.` : "Empty. Scan an item first, then this label, to put it here."}</p>${its.length ? `<ul>${its.map(i => itemRow(i, `<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>` : ""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the rack</button></div></div>`;
       }
-    } else if (v.type === "new") {
-      h += `<div class="scard info pop"><b class="big">New label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
+    } else if (v.type === "blank") {
+      h += `<div class="scard info pop"><b class="big">Blank label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
    <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label><div class="g3"><label>PO (optional)<input name="po" autocomplete="off" maxlength="40"></label><label>Item # (optional)<input name="itemNo" autocomplete="off" maxlength="40"></label><label>Type<select name="type">${Object.entries(
      TYPES,
    )
@@ -2563,7 +2650,7 @@ function renderScan() {
     done = v && /^(ok|partial|problem)$/.test(v.type);
   const next = SC.carry.length
     ? `<p class="prompt">${SC.multi ? "Scan more items, or where they go." : "Now scan where it goes."}</p>`
-    : v && v.type === "new"
+    : v && v.type === "blank"
       ? ""
       : `<p class="prompt">${SC.task ? taskPrompt() : done ? "Next: scan another item." : "Scan an item, a rack label or a dock label."}</p>`;
   h = taskBar() + (done ? out + next + hand : next + hand + out);
@@ -2815,6 +2902,7 @@ $("#scanbox").addEventListener("submit", e => {
   const it = {
     id: Sync.newId(),
     addedAt: Date.now(),
+    addedBy: Sync.email(),
     code: SC.view.code,
     ...v.f,
     ...d,
@@ -2824,7 +2912,7 @@ $("#scanbox").addEventListener("submit", e => {
     t: Date.now(),
     note: "",
   };
-  NEWBIES.push(it);
+  needsSpot.push(it);
   LOG.push({ kind: "link", id: it.id, moves: [], t: Date.now() });
   carryAdd(it.id);
   SC.view = {
@@ -4305,7 +4393,7 @@ $("#textSize").addEventListener("click", () => {
 syncText();
 // ---- data and account section ----
 function csvExport() {
-  const rows = [...ITEMS, ...NEWBIES].map(it => {
+  const rows = [...ITEMS, ...needsSpot].map(it => {
     const F = it.rack ? faceOfItem(it) : null,
       lv = it.rack ? levelOf(it) : null;
     return [
@@ -4362,31 +4450,6 @@ function csvExport() {
 }
 $("#csvBtn").addEventListener("click", csvExport);
 $("#signOut").addEventListener("click", () => Sync.signOutNow());
-$("#importBtn").addEventListener("click", async () => {
-  const b = $("#importBtn");
-  if (
-    !confirm(`Copy ${b.dataset.n || "the"} boxes from the old map into this one? The old map's data is left as it was.`)
-  )
-    return;
-  b.disabled = true;
-  try {
-    const r = await Sync.importOld({ racks: RACKS, faces: FACES, sec: SEC });
-    b.hidden = true;
-    toast(
-      `Brought over ${plural(r.placed, "box", "boxes")} onto racks${r.waiting ? `, and ${r.waiting} waiting for a spot (Scan shows them as new)` : ""}.`,
-    );
-  } catch (e) {
-    toast(e && e.message ? e.message : "Couldn't copy the old boxes. Try again.");
-  } finally {
-    b.disabled = false;
-  }
-});
-export function showImport(n) {
-  const b = $("#importBtn");
-  b.hidden = !n;
-  b.dataset.n = n || "";
-  b.textContent = `Bring over ${plural(n, "box", "boxes")} from the old map`;
-}
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
 // Who is signed in: in the Data and account section, and on the account button in the header.
 export function account(name, email) {

@@ -86,6 +86,9 @@ button{cursor:pointer}
 .ed-h{cursor:nwse-resize}
 .ed-h[data-corner=ne],.ed-h[data-corner=sw]{cursor:nesw-resize}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.nscard{grid-column:1/-1}
+.nsbtns{padding:2px 8px 10px}
+.nsbtns .btn{min-height:44px}
 .ovr{display:grid;gap:16px;min-width:0}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--lift)}

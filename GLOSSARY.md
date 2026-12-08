@@ -41,11 +41,11 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
   - **Dock label**: names one dock.
 - **Code**: the text in an item label's QR code, like `I-7KQ2`. Made from a label number.
 - **Label number**: the number behind a code. Handed out by `meta/seq`; each phone holds 20 so it can label items offline.
-- **Link**: scanning a blank item label for the first time, which creates the item it belongs to. Who linked it is kept in `addedBy` (their email), never changed.
+- **Link**: scanning a blank item label for the first time, which creates the item it belongs to. Who linked it is kept in `addedBy` (their email), never changed; Add item here keeps it too. Items from before T4 have none.
 - **Move**: scan an item label, then a rack label (or dock label).
 
 ## Item states
-- **Needs a spot**: has a label but isn't on a rack yet. Listed on the overview's Needs a spot card. Only the person who linked it (within 2 hours) or an admin can delete one (ADR 0009). *Database:* status `needsSpot`. *Code:* `needsSpot`. (Before T4: status `new`, code `NEWBIES`, "new, not on a rack yet" on screen; never call it "new".)
+- **Needs a spot**: has a label but isn't on a rack yet. Listed on the overview's **Needs a spot card** (tap one for **Find a spot**, or **Delete**) and found by search. Only the person who linked it (within 2 hours, by Undo or Delete) or an admin (any time) can delete one (ADR 0009). *Database:* status `needsSpot`. *Code:* `needsSpot`. (Before T4: status `new`, code `NEWBIES`, "new, not on a rack yet" on screen; never call it "new".)
 - **Stored**: on a rack. *Database:* status `stored`.
 - **Shipped**: has left the building. Deleted automatically 60 days after shipping.
 

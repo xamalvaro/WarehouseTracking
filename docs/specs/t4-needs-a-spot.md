@@ -40,3 +40,8 @@ Edit details for an item that needs a spot (place it first, as in P1); deleting 
 
 ## Size
 One ticket, one fresh session. Read this file, ADR 0009, the glossary and coding standards first. Starting points: `src/model.js` (`statusOf`, `FIELDS`, `convertOld`), `src/sync.js` (`push` delete loop, boxes code), `src/app.js` (`NEWBIES`, `whereText`, `search`, the Scan `"new"` view, `bringOver`, the overview cards near Needs attention), `firestore.rules` (`validItem`, items delete), `tests/emulator.test.js`, `tests/e2e.mjs`, `tests/seed.mjs`.
+
+## Built (2026-12-08)
+- [x] All seven parts above. Small choices made while building: the card sits under Recently moved and Needs attention, full width; tapping an item that needs a spot in search opens Find a spot for it; the rules also refuse `needsSpot` on an item that has a rack; a refused Undo or Delete is said on the Scan screen when it's open, otherwise in the toast.
+- Fixed along the way: Export to Excel and Needs attention crashed on any item that needs a spot (`problems()` read its rack).
+- The app no longer puts a refused delete back itself: Firestore hands the item back to the listener, and the emulator test checks it comes back.

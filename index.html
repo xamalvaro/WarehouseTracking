@@ -59,6 +59,7 @@
     <div class="two">
      <div class="card"><h3>Recently moved</h3><ul class="list" id="recent"></ul></div>
      <div class="card"><h3>Needs attention</h3><ul class="list" id="attn"></ul></div>
+     <div class="card nscard" id="nsCard" hidden><h3>Needs a spot <span id="nsCount" class="legend"></span></h3><p class="legend">Labelled, but not on a rack yet. Tap one to find it a spot.</p><ul class="list" id="nsList"></ul></div>
     </div>
    </div>
    <div class="ovr" id="ovside">
@@ -151,7 +152,6 @@
    <p class="legend" id="syncNote"></p>
    <div class="btns">
     <button class="btn" id="csvBtn" type="button">Export to Excel (CSV)</button>
-    <button class="btn" id="importBtn" type="button" hidden>Bring over boxes from the old map</button>
     <button class="btn" id="signOut" type="button">Sign out</button>
    </div>
    <p class="legend">The export holds every item in the warehouse right now (not shipped ones). Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
@@ -277,7 +277,7 @@
   <details class="gsec" id="g-new"><summary>5. Put away a new arrival</summary>
    <ol>
     <li>Stick a <b>blank item label</b> on it, facing out.</li>
-    <li>Tap <b>Scan</b> and scan that label. The screen says <b>New label</b> and asks what it's on.</li>
+    <li>Tap <b>Scan</b> and scan that label. The screen says <b>Blank label</b> and asks what it's on.</li>
     <li>Type the <b>job number</b> (numbers only, like 4521). Add the PO if you have it.</li>
     <li>Pick the <b>type</b> (pallet, crate, box, un-palletized or stock items) and enter the <b>length, width and height in inches</b>. The size decides which levels it fits on.</li>
     <li>Tap <b>Save and pick it up</b>. It's now in hand.</li>

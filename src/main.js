@@ -123,7 +123,6 @@ function boot(app) {
     if (EMU) window.__app = { ready: true, peek: App._peek };
     if (navigator.onLine) {
       Sync.cleanup().catch(() => {});
-      Sync.oldBoxCount().then(n => App.showImport(n));
     }
     if (settings && settings.firebaseConfig && settings.firebaseConfig.measurementId && !EMU)
       import("firebase/analytics").then(({ isSupported, getAnalytics }) => isSupported().then(ok => ok && getAnalytics(app))).catch(() => {});

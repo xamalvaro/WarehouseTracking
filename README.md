@@ -36,15 +36,11 @@ Until both secrets are set, the publish job shows a red ✗ saying which ones ar
 
 After a publish, phones show "A new version is ready" as with a hand publish. To undo a bad publish: Firebase console > Hosting > release history > **Roll back** on the previous version (the rules are rolled back by pushing the old `firestore.rules`, or in Firestore > Rules > history).
 
-## Bringing over the boxes from the old map
-The old map kept boxes in the `boxes` collection. The new map keeps items in `items` and never changes `boxes`.
+## The old map's boxes
+The old map kept boxes in the `boxes` collection. They are real stock, but they are **not brought over**: the new map starts fresh (ADR 0009), and the Bring over button is gone. The `boxes` collection (and `meta/migrated`) stay in the database as they were; the map doesn't read them. Deleting them is a separate decision.
 
-Open the new map, scroll to **Data and account**, and press **Bring over N boxes from the old map** (it only shows while there is something to bring over). It does this once for everyone:
-- Each box gets a type from its old shape and a default size, and a new label number.
-- Boxes on racks are placed on the rack side and level nearest their old spot. A box that doesn't fit, or wasn't on a rack, goes to **Needs a spot**, with a note saying where it was.
-- The brought-over items need labels: Labels and scanning > What to print > **Labels for items already on a rack**, one aisle at a time.
-
-The old `boxes` collection stays as it was, read-only, so nothing is lost. Delete it in the console once you're happy.
+## Items that need a spot
+Scanning a blank item label for the first time links it to a new item that **needs a spot** (it has a label but isn't on a rack yet). These are listed on the overview's **Needs a spot** card and found by search; tap one for **Find a spot**. Only the person who linked it (within 2 hours: Undo) or an admin can delete one. Before real items go in, run `docs/go-live-checklist.md`.
 
 ## Without signal, and installing
 - The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online.
