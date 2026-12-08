@@ -650,7 +650,7 @@ test("floor storage: counted as floor space, with its own square feet inside the
   // Wholly outside the walls: no square feet.
   assert.equal(spaceOf([...sketch(), { ...f, x: 200 }]).floorById.F1, undefined);
 });
-import { floorWords, PLAN_VERSION } from "../src/layout.js";
+import { floorWords, PLAN_VERSION, KINDS } from "../src/layout.js";
 import { readFileSync } from "node:fs";
 
 test("floor storage: a letter that isn't text (a list holding \"A\") is fixed on loading and refused on saving", () => {
@@ -690,4 +690,11 @@ test("floor plan format: the app saves the format the database rules ask for", (
   assert.equal(PLAN_VERSION, 2);
   assert.match(rules, new RegExp(`&& d\\.v == ${PLAN_VERSION}\\n`));
   assert.equal(normalize(null).v, PLAN_VERSION);
+});
+test("floor plan format: a new kind raises the format", () => {
+  // The kinds each format knows. An app from before a kind drops it when it reads the plan, and its Save would then
+  // delete it for everyone (BA:3). Adding a kind? Raise PLAN_VERSION and the rule's v in firestore.rules (the test
+  // above checks they match), and list the kinds under the new number here.
+  const KNOWN = { 2: ["area", "building", "dock", "floor", "label", "rack", "shelf", "stage"] };
+  assert.deepEqual(Object.keys(KINDS).sort(), KNOWN[PLAN_VERSION]);
 });
