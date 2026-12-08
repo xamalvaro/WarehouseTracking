@@ -60,6 +60,11 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
   - Where words ("Floor A"), search, the pick list, Needs a spot, the Space card (floor storage used and free; Floor space used) and the Excel export know about floor storage. Moving off the floor is a scan of a rack or dock label, as today.
   - Edit floor plan: Delete refused while loads are on it; deleting an empty one reminds to take its label down.
   - Checks: browser: scan an item then a floor storage label, seen on the other phone; the full warning and Put it there anyway; Stacked not counted; delete refused with loads on it.
+  - **Clear out the old data** (Alvaro, 2026-12-08: "remove all the data from the old map, just keep the sign-in details and the map layout"). A **one-way door**: grill the exact list first, then a backup, a dry run that lists what would go, and Alvaro's yes before anything is deleted on the live site. Proposed, to confirm in BA:4b's grilling:
+    - Delete: the old map's `boxes` and `meta/migrated` (this replaces ADR 0009's "kept untouched": write a new ADR); every test item in `items`; `meta/picklist`, `meta/counts`, `meta/cleanup`.
+    - Keep: `allowed` (who can sign in, and who is an admin), `meta/layout` (the floor plan, with floor storage and the building's size).
+    - To ask: is `meta/racks` (rack lengths, depths, weight limits) part of "the map layout"? (Recommended: keep.) Keep `meta/seq` (label numbers), or printed blank labels and new item labels could get the same code twice (recommended: keep). Is everything in `items` test data, or are some real loads already?
+    - How: a script run from Alvaro's computer with admin access (the app's rules don't let anyone delete these, on purpose), with an export of the database taken first, and `docs/go-live-checklist.md` updated to match.
 
 - [ ] **BA:4c On the floor – other; Find a spot; counting.** *Work small to medium.* Needs BA:4b.
   - **On the floor – other**: one printed label (`F-OTHER`); scan an item, then it, and type a short note ("by Dock 2", or tap one of the last notes used); the same from Put on the floor › Other. Not drawn; tracked, searchable, in the pick list and the export as "On the floor – other: by Dock 2".
