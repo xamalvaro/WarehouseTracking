@@ -20,6 +20,7 @@ import {
   CHANGEABLE,
   MAX_DOCKS,
   DEFAULT_LAYOUT,
+  MAX_FT,
 } from "./layout.js";
 
 // What the Add menu offers. An area is a tenant area (filled, coloured) or a zone (outlined).
@@ -294,7 +295,12 @@ function panel(force) {
       h += `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p><div class="edrack"></div>`;
     else if (it.kind === "dock")
       h += `<p class="legend">Docks can be moved and resized, not renamed or deleted: dock labels (D-1) and shipped items carry the number.</p>`;
-    else h += `<p class="legend">Drag an edge of the walls to move them, or a corner to resize them.</p>`;
+    else {
+      // The building's real size: square feet everywhere come from it (BA:1). Empty until someone measures it.
+      const ft = (id, k, text) =>
+        `<label>${text}<input id="${id}" type="number" inputmode="decimal" min="1" max="${MAX_FT}" step="any" value="${it[k] ?? ""}" autocomplete="off"></label>`;
+      h += `<p class="legend">Drag an edge of the walls to move them, or a corner to resize them.</p><div class="form">${ft("edLenFt", "lengthFt", "Real length (ft), along the back wall")}${ft("edWidFt", "widthFt", "Real width (ft), back wall to the front")}</div><p class="legend">Measured inside the walls. Square feet on the floor plan and in the Space card are worked out from it.</p>`;
+    }
   }
   H.panel.innerHTML = h;
   if (it && it.kind === "rack" && !E.lost) H.rackForm(H.panel.querySelector(".edrack"), it.id);
@@ -302,13 +308,22 @@ function panel(force) {
 // Typing a name or picking a colour: the plan shows it as you go; Undo takes back the whole field at once.
 function panelInput(e) {
   const it = E.sel && find(E.sel),
-    f = { edName: "name", edColor: "color" }[e.target.id];
+    f = { edName: "name", edColor: "color", edLenFt: "lengthFt", edWidFt: "widthFt" }[e.target.id];
   if (!E.on || E.saving || !it || !f) return;
   if (E.typing !== it.id + " " + f) {
     snapshot();
     E.typing = it.id + " " + f;
   }
-  replace(it.id, { ...it, [f]: e.target.value.slice(0, 60) });
+  const next = { ...it };
+  if (f === "lengthFt" || f === "widthFt") {
+    // A number in feet; emptied, the size is taken away. A wrong one is kept, so Save can say what's wrong.
+    const v = e.target.value.trim();
+    if (e.target.validity && e.target.validity.badInput)
+      next[f] = NaN; // "1e", "-": not a number yet
+    else if (v === "") delete next[f];
+    else next[f] = Number(v);
+  } else next[f] = e.target.value.slice(0, 60);
+  replace(it.id, next);
   E.bad = [];
   E.note = "";
   render();

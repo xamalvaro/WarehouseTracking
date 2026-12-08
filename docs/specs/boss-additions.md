@@ -8,16 +8,16 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
 - Tenant spaces are already drawn as filled areas (JK, 24hrOffice, HumRo), so their square feet are cheap once the scale is known.
 - Items can only be on a rack, waiting for a spot, or shipped. Pallets on the floor are a new kind of place (BA:4).
 
-## Questions for Alvaro (before BA:1)
-1. The building's real inside length and width in feet (or one wall measured), so the drawing can be scaled.
+## Questions for Alvaro
+1. ~~The building's real inside length and width in feet.~~ Answered 2026-12-08: not measured yet; admins type it in Edit floor plan later.
 2. "Three different metrics": floor space and rack space are two. Is the third **tenant space** (BA:1) or **shelf space** (BA:6)? The tickets below assume tenant space, with shelf space added when BA:6 lands.
 3. Rack depth: are all racks the same depth (e.g. 42 in)?
 4. Floor pallet spot size: one standard spot (e.g. 4 × 4 ft, one 40 × 48 pallet plus room to walk) or any size?
-5. Does tenant space count as "not available" in the totals? (Assumed yes.)
+5. Does tenant space count as "not available" in the totals? (Assumed yes.) Also decided 2026-12-08: every zone (Office space, Truck pickup, Forklift charging, Dock 4 loading) is **not usable**.
 
 ## Tickets (in this order)
 
-- [ ] **BA:1 Real size of the building; tenant space in sq ft.** *Impact high, work small.*
+- [x] **BA:1 Real size of the building; tenant space in sq ft.** *Impact high, work small.* Built 2026-12-08, as grilled with Alvaro: the size is typed on the warehouse walls in Edit floor plan (`lengthFt`, `widthFt`); the **Space card** shows Tenant space and **Not usable** (every zone); tenant areas show their sq ft on the plan; where areas overlap the one on top gets the space. JK was drawn under 24hrOffice and HumRo: now only its own rectangle. New zones **Forklift charging** and **Dock 4 loading** (rough places, to be dragged to size).
   - Admins enter the building's real length and width once (stored with the floor plan); everything on the plan gets a real size from it.
   - Each tenant area shows its square feet on the floor plan and in a small "Tenant space" table (JK 12,400 sq ft, HumRo …, total). Areas with the same name (HumRo has two) are added together.
   - Checks: unit (sq ft worked out from the scale, two same-name areas add up); browser (admin sets the size, the table shows on another phone).

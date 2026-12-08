@@ -285,3 +285,74 @@ test("edit floor plan: a dock can't be taken away", () => {
   assert.deepEqual(planProblems(items, undefined, 4), []);
   assert.match(planProblems(items, undefined, 5).join(" "), /Docks can't be taken away: the floor plan has 5 docks now/);
 });
+
+// ---------- Real size and space in square feet (BA:1) ----------
+import { spaceOf, MAX_FT } from "../src/layout.js";
+
+// A small plan, sketched by hand before writing the code:
+//   Warehouse walls x 0..100, y 0..50, real size 200 ft × 100 ft = 20,000 sq ft.
+//   One plan unit across is 2 ft and one unit down is 2 ft, so 1 square unit = 4 sq ft.
+//   Acme   (tenant) x 0..40,  y 0..50  = 2,000 sq units, but Beta is drawn on top of its corner:
+//   Beta   (tenant) x 0..20,  y 0..25  =   500 sq units → 2,000 sq ft. Acme keeps 1,500 → 6,000 sq ft.
+//   Beta   (tenant) x 60..70, y 0..10  =   100 sq units →   400 sq ft (same name: Beta adds up to 2,400).
+//   Office (zone)   x 60..100, y 30..50 =  800 sq units, but Charging is drawn on top of its corner.
+//   Charging (zone) x 90..110, y 40..60: only x 90..100, y 40..50 is inside the walls = 100 → 400 sq ft.
+//                   Office keeps 700 → 2,800 sq ft.
+//   Tenant space 6,000 + 2,400 = 8,400. Not usable 2,800 + 400 = 3,200.
+const sketch = (size = { lengthFt: 200, widthFt: 100 }) => [
+  { id: "W", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 100, h: 50, ...size },
+  { id: "a1", kind: "area", name: "Acme", x: 0, y: 0, w: 40, h: 50, fill: true, color: "#112233", lx: .5, ly: .5 },
+  { id: "b1", kind: "area", name: "Beta", x: 0, y: 0, w: 20, h: 25, fill: true, color: "#112233", lx: .5, ly: .5 },
+  { id: "b2", kind: "area", name: "Beta ", x: 60, y: 0, w: 10, h: 10, fill: true, color: "#112233", lx: .5, ly: .5 },
+  { id: "o", kind: "area", name: "Office", x: 60, y: 30, w: 40, h: 20, fill: false, color: "#8a9499", lx: .5, ly: .5 },
+  { id: "c", kind: "area", name: "Charging", x: 90, y: 40, w: 20, h: 20, fill: false, color: "#8a9499", lx: .5, ly: .5 },
+  { id: "S1", kind: "shelf", name: "Shelf 1", x: 50, y: 20, w: 10, h: 5 }
+];
+const rounded = rows => rows.map(r => [r.name, Math.round(r.sqft)]);
+
+test("space: no square feet until both of the building's real length and width are entered", () => {
+  assert.equal(spaceOf(sketch({})), null);
+  assert.equal(spaceOf(sketch({ lengthFt: 200 })), null);
+  assert.equal(spaceOf(normalize(null).items), null); // GK's built-in plan: not measured yet
+});
+test("space: square feet come from the drawing's share of the real building", () => {
+  const s = spaceOf(sketch());
+  assert.equal(s.building, 20000);
+  assert.equal(Math.round(s.byId.b2), 400);
+});
+test("space: a tenant area drawn on top of another takes that space; same names add up", () => {
+  const s = spaceOf(sketch());
+  assert.deepEqual(rounded(s.tenant), [["Acme", 6000], ["Beta", 2400]]);
+  assert.equal(Math.round(s.tenantTotal), 8400);
+  assert.equal(Math.round(s.byId.a1), 6000);
+});
+test("space: zones are not usable; only the part inside the walls counts", () => {
+  const s = spaceOf(sketch());
+  assert.deepEqual(rounded(s.notUsable), [["Office", 2800], ["Charging", 400]]);
+  // Dragged wholly outside the walls: not part of the building, so no row and no square feet.
+  const out = spaceOf([...sketch(), { id: "x", kind: "area", name: "Yard", x: 200, y: 0, w: 10, h: 10, fill: false, color: "#8a9499", lx: .5, ly: .5 }]);
+  assert.ok(!out.notUsable.some(r => r.name === "Yard") && !("x" in out.byId));
+  assert.equal(Math.round(s.notUsableTotal), 3200);
+});
+test("space: the real size is kept with the walls; a broken one is dropped", () => {
+  const W = items => normalize({ items }).items[0];
+  assert.deepEqual([W(sketch()).lengthFt, W(sketch()).widthFt], [200, 100]);
+  for (const bad of [0, 0.5, -5, MAX_FT + 1, "200", NaN]) assert.ok(!("lengthFt" in W(sketch({ lengthFt: bad, widthFt: 100 }))), String(bad));
+});
+test("space: half a size, or one out of range, can't be saved", () => {
+  const items = normalize(null).items, walls = extra => items.map(i => (i.kind === "building" ? { ...i, ...extra } : i));
+  assert.deepEqual(planProblems(walls({ lengthFt: 300, widthFt: 180 })), []);
+  assert.match(planProblems(walls({ lengthFt: 300 })).join(" "), /both the real length and width/);
+  assert.match(planProblems(walls({ lengthFt: 300, widthFt: 0 })).join(" "), /between 1 and/);
+  assert.match(planProblems(walls({ lengthFt: 0.5, widthFt: 180 })).join(" "), /between 1 and/);
+  // Something a number box can't read ("1e") is kept as NaN, so Save says what's wrong instead of dropping it.
+  assert.match(planProblems(walls({ lengthFt: NaN })).join(" "), /between 1 and/);
+});
+test("space: GK's plan: JK is only its own rectangle; the four zones are not usable", () => {
+  const items = normalize(null).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+  const s = spaceOf(items), JK = items.find(i => i.name === "JK");
+  assert.deepEqual(s.tenant.map(r => r.name), ["JK", "24hrOffice", "HumRo"]);
+  assert.deepEqual(s.notUsable.map(r => r.name), ["Office space", "Truck pickup", "Forklift charging", "Dock 4 loading"]);
+  // Nothing is drawn on top of JK any more, so all of its rectangle counts.
+  assert.equal(Math.round(s.byId[JK.id]), Math.round((JK.w * JK.h * 300 * 180) / (950 * 576)));
+});
