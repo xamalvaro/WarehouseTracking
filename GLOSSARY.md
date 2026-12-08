@@ -21,6 +21,9 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Shelf**: a shelf drawn on the floor plan ("Shelf 4"). Nothing is stored on it yet. *Code:* kind `shelf`.
 - **Stage zone**: a stage zone drawn on the floor plan ("Stage zone 1"). Nothing is stored on it yet. *Code:* kind `stage`.
 - **Area**: a named space on the floor plan, either a **Tenant area** (leased space: filled with its colour and marked "Leased", like JK) or a **Zone** (outlined, like Office space or Truck pickup). *Code:* kind `area`, `fill: true` for a tenant area.
+- **Real size**: the building's real inside length (left to right, along the back wall) and width (back wall to the front), in feet, typed in by an admin on the warehouse walls in Edit floor plan. Square feet everywhere come from it. *Database:* `lengthFt`, `widthFt` on the `building` item in `meta/layout`.
+- **Space card**: the card on the overview with **Tenant space** (every tenant area, same names added together) and **Not usable** (every zone), in square feet and as a share of the building. Where areas overlap, the space goes to the one drawn on top. *Code:* `spaceOf` in `src/layout.js`.
+- **Not usable**: floor where nothing can be stored: every zone (outlined area), like Office space, Truck pickup, Forklift charging and Dock 4 loading. A new zone drawn in Edit floor plan counts too.
 - **Floor text**: words written on the floor plan, like "Loading zones". *Code:* kind `label` (never call it a label on screen: a label is a printed sticker).
 - **Version before the last save**: the floor plan as it was before the most recent Save, kept so an admin can go back one step. Database: `prev` in `meta/layout`.
 - **Rack**: a long shelving unit with levels, known by its id (GK has R1 to R5; see Rack setup).

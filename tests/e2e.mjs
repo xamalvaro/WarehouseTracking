@@ -642,6 +642,45 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   // Back to GK's floor plan for the checks that follow.
   await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => (await walkNames(ana.page)).includes("G · H") && (await walkNames(P)).includes("G · H"));
+
+  // BA:1 The building's real size: square feet for tenant space and for space that can't be used.
+  // Expected numbers worked out by hand: 300 × 180 ft = 54,000 sq ft over walls drawn 950 × 576 units, so one square
+  // unit is 54,000 / 547,200 sq ft. JK 179 × 263 = 47,077 → 4,646. HumRo 107 × 132 + 239 × 172 = 55,232 → 5,451.
+  {
+    const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
+    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+    ok("before the building's size is entered, the Space card says how to enter it, with no square feet anywhere", /select the warehouse walls/.test(await ana.page.textContent("#space")) && !(await texts(ana.page)).some(t => /sq ft/.test(t)));
+    await P.click("#editPlan");
+    // The walls are picked by their edge: the top wall between Rack 1 and Rack 2 (x 170, y 52 on the plan), nothing else there.
+    const at = await P.evaluate(() => { const m = document.querySelector("#planwrap svg").getScreenCTM(); return [m.a * 170 + m.e, m.d * 52 + m.f]; });
+    await P.mouse.click(at[0], at[1]);
+    ok("selecting the warehouse walls shows empty real length and width fields", await P.isVisible("#edLenFt") && await P.isVisible("#edWidFt") && (await P.inputValue("#edLenFt")) === "" && (await P.inputValue("#edWidFt")) === "");
+    await P.locator("#edLenFt").pressSequentially("300");
+    await edAct("save");
+    ok("half a size can't be saved", /both the real length and width/.test(await P.textContent("#edbar")) && !(await saved()).items[0].lengthFt);
+    await P.locator("#edWidFt").pressSequentially("180");
+    ok("as the width is typed, the plan shows each tenant area's square feet", (await texts(P)).includes("4,646 sq ft") && (await P.inputValue("#edWidFt")) === "180");
+    await edAct("save");
+    const sv = await until(async () => { const d = await saved(); const W = d && d.items.find(i => i.kind === "building"); return W && W.lengthFt === 300 && W.widthFt === 180 && d; });
+    ok("Save keeps the real size with the floor plan", !!sv);
+    const want = [["JK 4,646", "24hrOffice 1,383", "HumRo 5,451", "Total 11,480"], ["Office space 5,720", "Truck pickup 5,354", "Forklift charging 258", "Dock 4 loading 172", "Total 11,503"]];
+    const got = await until(async () => { const r = await rows(ana.page); return JSON.stringify(r) === JSON.stringify(want) && r; });
+    ok("the other phone's Space card shows tenant space (HumRo's two areas added up) and space that can't be used", !!got, JSON.stringify(await rows(ana.page)));
+    ok("…with the building's size", /300 × 180 ft · 54,000 sq ft/.test(await ana.page.textContent("#space")));
+    await ana.page.waitForTimeout(300);
+    await P.locator("#planwrap").screenshot({ path: SHOTS + "space-plan-desktop.png" });
+    ok("…and its floor plan shows JK's square feet, counted only for JK's own rectangle", (await texts(ana.page)).includes("4,646 sq ft"));
+    // Ana is on a phone: the card fits the screen.
+    await ana.page.locator("#spaceCard").scrollIntoViewIfNeeded();
+    const fits = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1 && c.width > 0; });
+    await ana.page.screenshot({ path: SHOTS + "space-card-phone.png" });
+    ok("phone: the Space card fits the screen", fits);
+    await ana.page.evaluate(() => scrollTo(0, 0));
+    await P.locator("#spaceCard").scrollIntoViewIfNeeded();
+    await P.screenshot({ path: SHOTS + "space-card-desktop.png", fullPage: true });
+    await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+    await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
+  }
 }
 
 // Pick list is shared.

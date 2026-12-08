@@ -3,7 +3,8 @@
 //
 // A floor plan is { v: 1, items: [...] }. Every item is a rectangle: { id, kind, name, x, y, w, h, ... }.
 // Kinds:
-//   building  the outer walls (exactly one)
+//   building  the outer walls (exactly one). Can carry the building's real size, lengthFt (left to right, along the
+//             back wall) and widthFt (back wall to front), entered by an admin; square feet come from it (spaceOf).
 //   area      a named space: tenant areas (filled, with a color) or zones like Office space (outlined)
 //   rack      where a rack stands. Its length, levels and aisle letters are in the rack setup (src/racks.js);
 //             the drawing's size is separate from the rack's real length.
@@ -26,10 +27,14 @@ export const DEFAULT_LAYOUT = {
     { id: "WALL", kind: "building", name: "Warehouse walls", x: 78, y: 52, w: 950, h: 576 },
     { id: "OFF", kind: "area", name: "Office space", x: 82, y: 455, w: 345, h: 168, fill: false, color: "#8a9499" },
     { id: "TRK", kind: "area", name: "Truck pickup", x: 718, y: 452, w: 310, h: 175, fill: false, color: "#8a9499", ly: .9 },
-    { id: "t1", kind: "area", name: "JK", x: 430, y: 55, w: 286, h: 263, fill: true, color: "#3d49cc", lx: .689 },
+    { id: "t1", kind: "area", name: "JK", x: 537, y: 55, w: 179, h: 263, fill: true, color: "#3d49cc" },
     { id: "t3", kind: "area", name: "24hrOffice", x: 430, y: 55, w: 107, h: 131, fill: true, color: "#00a2e8" },
     { id: "t2a", kind: "area", name: "HumRo", x: 430, y: 186, w: 107, h: 132, fill: true, color: "#ff7f27" },
     { id: "t2b", kind: "area", name: "HumRo", x: 427, y: 451, w: 239, h: 172, fill: true, color: "#ff7f27" },
+    // Rough places, to be dragged to their real size in Edit floor plan: the forklift charger in the top-right
+    // corner (marked by Alvaro 2026-12-08), and the rest of the strip in front of Dock 4.
+    { id: "FC", kind: "area", name: "Forklift charging", x: 966, y: 55, w: 58, h: 45, fill: false, color: "#8a9499" },
+    { id: "LZ4", kind: "area", name: "Dock 4 loading", x: 966, y: 100, w: 58, h: 30, fill: false, color: "#8a9499" },
     { id: "D1", kind: "dock", name: "Loading zone", x: 768, y: 447, w: 62, h: 7 },
     { id: "D2", kind: "dock", name: "Loading zone", x: 860, y: 444, w: 62, h: 7 },
     { id: "D3", kind: "dock", name: "Loading zone", x: 950, y: 445, w: 60, h: 7 },
@@ -76,13 +81,21 @@ export function normalize(raw) {
       it.lx = clamp(num(r.lx, .5), 0, 1); it.ly = clamp(num(r.ly, .5), 0, 1);
     }
     if (it.kind === "shelf" && (r.ls === "e" || r.ls === "w")) it.ls = r.ls;
-    if (it.kind === "building") { if (building) continue; building = it; }
+    if (it.kind === "building") {
+      if (building) continue;
+      building = it;
+      for (const k of ["lengthFt", "widthFt"]) if (goodFt(r[k])) it[k] = r[k];
+    }
     seen.add(it.id); items.push(it);
   }
   if (!building) items.unshift(clone(DEFAULT_LAYOUT.items[0]));
   else if (items[0] !== building) { items.splice(items.indexOf(building), 1); items.unshift(building); }
   return { v: 1, items };
 }
+
+// The building's real length or width, in feet: more than 0, at most MAX_FT. Not whole feet: 182.5 is fine.
+export const MAX_FT = 5000;
+const goodFt = v => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_FT;
 
 export const byId = (L, id) => L.items.find(s => s.id === id);
 
@@ -161,6 +174,13 @@ export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
     if (i.kind === "rack" && i.w > i.h) out.push(`${i.name} is wider than it is long. Racks can't be turned: make it longer than it is wide.`);
   for (const i of items)
     if (CHANGEABLE.has(i.kind) && !String(i.name || "").trim()) out.push(`A ${KINDS[i.kind].toLowerCase()} needs a name.`);
+  const W = items.find(i => i.kind === "building");
+  if (W) {
+    const has = ["lengthFt", "widthFt"].filter(k => W[k] !== undefined && W[k] !== null);
+    if (has.length === 1) out.push("Enter both the real length and width of the building (in feet), or leave both empty.");
+    else if (has.length === 2 && !has.every(k => goodFt(W[k])))
+      out.push(`The building's real length and width must each be between 1 and ${MAX_FT.toLocaleString("en-US")} feet.`);
+  }
   const nDocks = items.filter(i => i.kind === "dock").length;
   if (nDocks < minDocks)
     out.push(`Docks can't be taken away: the floor plan has ${minDocks} docks now, and dock labels and shipped items carry their numbers. This version has ${nDocks}.`);
@@ -184,4 +204,54 @@ export function viewBox(items) {
 // so turning twice gives back exactly where it was (rounding the same way both times would creep a unit).
 export function turn(it) {
   return { ...it, w: it.h, h: it.w, x: it.x + Math.trunc((it.w - it.h) / 2), y: it.y + Math.trunc((it.h - it.w) / 2) };
+}
+
+// ---- space in square feet (BA:1) ----
+// Every area gets the same share of the real building as it takes up of the drawing: one plan unit across is
+// lengthFt / (walls' width) feet, one unit down is widthFt / (walls' height) feet. Only the part inside the walls counts.
+// Where areas overlap, the space goes to the one drawn on top (later in the plan), so nothing is counted twice.
+// Tenant areas are tenant space; zones (outlined: Office space, Truck pickup, ...) are not usable.
+// Areas with the same name (HumRo has two) are added together, in the order they first appear.
+// Returns null until both the real length and width are entered. Square feet are not rounded here.
+export function spaceOf(items) {
+  const W = items.find(i => i.kind === "building");
+  if (!W || !goodFt(W.lengthFt) || !goodFt(W.widthFt)) return null;
+  const perUnit = (W.lengthFt / W.w) * (W.widthFt / W.h),
+    areas = items.filter(i => i.kind === "area").map(a => ({ a, r: cut(a, W) })),
+    byId = {},
+    rows = { tenant: new Map(), notUsable: new Map() };
+  areas.forEach(({ a, r }, n) => {
+    if (!r) return void (byId[a.id] = 0);
+    const above = areas.slice(n + 1).map(o => o.r && cut(o.r, r)).filter(Boolean);
+    const sqft = (r.w * r.h - unionArea(above)) * perUnit, name = String(a.name || "").trim();
+    byId[a.id] = sqft;
+    const m = a.fill ? rows.tenant : rows.notUsable;
+    m.set(name, (m.get(name) || 0) + sqft);
+  });
+  const list = m => [...m].map(([name, sqft]) => ({ name, sqft })),
+    sum = l => l.reduce((t, r) => t + r.sqft, 0),
+    tenant = list(rows.tenant),
+    notUsable = list(rows.notUsable);
+  return {
+    lengthFt: W.lengthFt, widthFt: W.widthFt, building: W.lengthFt * W.widthFt, byId,
+    tenant, tenantTotal: sum(tenant), notUsable, notUsableTotal: sum(notUsable)
+  };
+}
+// The part of rectangle a inside rectangle b, or null if they don't overlap.
+function cut(a, b) {
+  const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y), x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+  return x1 > x && y1 > y ? { x, y, w: x1 - x, h: y1 - y } : null;
+}
+// The area covered by any of the rectangles, overlaps counted once: the plane is cut into cells along every edge.
+function unionArea(rs) {
+  if (!rs.length) return 0;
+  const xs = [...new Set(rs.flatMap(r => [r.x, r.x + r.w]))].sort((a, b) => a - b),
+    ys = [...new Set(rs.flatMap(r => [r.y, r.y + r.h]))].sort((a, b) => a - b);
+  let total = 0;
+  for (let i = 0; i < xs.length - 1; i++)
+    for (let j = 0; j < ys.length - 1; j++) {
+      const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2;
+      if (rs.some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) total += (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]);
+    }
+  return total;
 }

@@ -104,6 +104,8 @@ button{cursor:pointer}
 .row .pc{font:600 14px Oxanium;text-align:right}
 .gauge{display:block;width:96px;height:36px}
 .legend{font-size:12px;color:var(--mist);margin:8px 0 0}
+.spsize{margin:0 0 4px;font-size:14px}
+.sptbl{margin-top:8px}.sptbl .num{text-align:right;white-space:nowrap}.sptbl tfoot th,.sptbl tfoot td{font-weight:600;border-bottom:0}
 .list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .list button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:7px 8px}
 .list button:hover,.list button:focus-visible{background:var(--floor)}

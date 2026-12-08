@@ -3,7 +3,7 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
-import { DEFAULT_LAYOUT, viewBox } from "./layout.js";
+import { DEFAULT_LAYOUT, viewBox, spaceOf } from "./layout.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
@@ -362,6 +362,23 @@ const svgCls = () => {
   const c = [filtering() ? "filtering" : "", spaceOn() ? "spacing" : ""].filter(Boolean).join(" ");
   return c ? ` class="${c}"` : "";
 };
+// A zone's name, made smaller to fit a small zone, and split onto two lines when that fits better ("Forklift charging").
+function zoneName(a, x, y) {
+  const room = a.w - 10,
+    fit = t => room / (t.length * 0.55),
+    one = Math.min(16, fit(a.name)),
+    sp = [...a.name.matchAll(/ /g)].map(m => m.index),
+    cutAt = sp.sort((p, q) => Math.abs(p - a.name.length / 2) - Math.abs(q - a.name.length / 2))[0];
+  if (one >= 10 || cutAt === undefined) return T(x, y, a.name, "p-mist", ` font-size="${Math.max(7, one).toFixed(1)}"`);
+  const l1 = a.name.slice(0, cutAt),
+    l2 = a.name.slice(cutAt + 1),
+    fs = Math.min(16, fit(l1.length > l2.length ? l1 : l2), (a.h - 8) / 2.3);
+  if (fs <= one) return T(x, y, a.name, "p-mist", ` font-size="${Math.max(7, one).toFixed(1)}"`);
+  const c = a.y + a.h / 2,
+    f = ` font-size="${Math.max(7, fs).toFixed(1)}"`;
+  return T(x, c - 0.2 * fs, l1, "p-mist", f) + T(x, c + 0.9 * fs, l2, "p-mist", f);
+}
+const sqft = n => Math.round(n).toLocaleString("en-US") + " sq ft";
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
@@ -382,13 +399,16 @@ function planSvg() {
       s += `<rect class="p-lease" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect class="p-hatch" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect x="${a.x}" y="${a.y}" width="${a.w}" height="4" fill="${a.color}"/>`;
     else s += `<rect class="p-zone" x="${a.x + 4}" y="${a.y + 4}" width="${a.w - 8}" height="${a.h - 8}" rx="3"/>`;
   });
+  // A tenant area shows its square feet once the building's real size is entered (BA:1).
+  const space = spaceOf(ITEMS_L);
   K("area").forEach(a => {
     const x = a.x + a.lx * a.w,
       y = a.y + (a.fill ? a.ly : Math.min(0.72, a.ly)) * a.h,
       fs = a.fill ? Math.min(18, a.w / 6) : 16;
     if (a.fill) {
       s += T(x, y, a.name, "p-txt", ` font-size="${fs}"`) + T(x, y + 13, "Leased", "p-tag");
-    } else s += T(x, y, a.name, "p-mist", ` font-size="${fs}"`);
+      if (space) s += T(x, y + 26, sqft(space.byId[a.id]), "p-tag p-sqft");
+    } else s += zoneName(a, x, y);
   });
   K("dock").forEach(d => {
     s += `<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`;
@@ -546,6 +566,38 @@ function renderOverview() {
         .join("")
     : `<li class="legend">Nothing needs attention.</li>`;
   renderNeedsSpot();
+  renderSpace();
+}
+// The Space card (BA:1): tenant space and space that can't be used, in square feet, worked out from the floor plan.
+function renderSpace() {
+  const sp = spaceOf(ITEMS_L);
+  if (!sp) {
+    $("#space").innerHTML =
+      `<p class="legend">Square feet show here once the building's real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.</p>`;
+    return;
+  }
+  const ft = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 }),
+    pc = n => {
+      const p = (n / sp.building) * 100;
+      return p > 0 && p < 1 ? "under 1%" : Math.round(p) + "%";
+    },
+    num = n => Math.round(n).toLocaleString("en-US"),
+    table = (title, rows, total) =>
+      `<table class="sptbl"><thead><tr><th scope="col">${title}</th><th scope="col" class="num">Sq ft</th><th scope="col" class="num">Of building</th></tr></thead><tbody>${
+        rows.length
+          ? rows
+              .map(
+                r =>
+                  `<tr><td>${esc(r.name)}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.sqft)}</td></tr>`,
+              )
+              .join("")
+          : `<tr><td colspan="3" class="legend">None on the floor plan.</td></tr>`
+      }</tbody>${rows.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(total)}</td><td class="num">${pc(total)}</td></tr></tfoot>` : ""}</table>`;
+  $("#space").innerHTML =
+    `<p class="spsize">Building: ${ft(sp.lengthFt)} × ${ft(sp.widthFt)} ft · <b>${num(sp.building)} sq ft</b></p>` +
+    table("Tenant space", sp.tenant, sp.tenantTotal) +
+    table("Not usable", sp.notUsable, sp.notUsableTotal) +
+    `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan.</p>`;
 }
 function itemLi(i, why) {
   const lv = levelOf(i),
