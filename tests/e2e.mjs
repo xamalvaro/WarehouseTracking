@@ -694,7 +694,9 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   //   A 40 in long item placed on Rack 1 adds 40 × 42 / 144 = 11.7 sq ft to its used.
   //   Floor space, building 300 × 180 ft = 54,000 sq ft over walls drawn 950 × 576, every rack 42 in deep:
   //   racks' floor (120 × 3.5) + 3 × (100 × 3.5 × 2) + (100 × 3.5) = 2,870; areas 232,886 and shelves 5,668 square
-  //   units = 238,554 × 54,000 / 547,200 = 23,541.5 (shelves 559); 54,000 − 23,541.5 − 2,870 = 27,588.
+  //   units = 238,554 × 54,000 / 547,200 = 23,541.5 (shelves 559). The rows are shown rounded and floor space is what's
+  //   left, so they add up to the building: 54,000 − 2,870 − 559 − 11,480 − 11,504 = 27,587.
+  //   Rack 3 at 48 in: 100 × 4 × 2 × 3 = 2,400.
   {
     const base = Object.fromEntries(Object.values(SETUP.racks).map(r => [r.id, { len: r.len, levels: r.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })) }]));
     await put("meta/racks", { racks: base, updatedBy: "Test", updatedAt: Date.now() });
@@ -709,6 +711,9 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await P.locator(depthBox).pressSequentially("1e"); // the number box can't read this
     await P.click(saveRack);
     ok("a depth the number box can't read isn't dropped: Save rack says what's wrong", /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")) && !("depth" in ((await get("meta/racks")).racks.R1)));
+    const lvBefore = await P.locator("#edpanel .rackform .lvrow").count();
+    await P.click('#edpanel .rackform [data-rk="addlvl"]');
+    ok("…nor wiped by adding a level: the form says what's wrong and doesn't redraw", (await P.locator("#edpanel .rackform .lvrow").count()) === lvBefore && /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")));
     await P.fill(depthBox, "8");
     await P.click(saveRack);
     ok("a depth under 12 in can't be saved", /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")) && !("depth" in ((await get("meta/racks")).racks.R1)));
@@ -726,7 +731,26 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await P.fill(depthBox, "42");
     await P.click(saveRack);
     await until(async () => (await get("meta/racks"))?.racks?.R1?.depth === 42);
+    // A form open before another admin saved a depth: saving a different change keeps their depth.
+    await P.click('#planwrap [data-ed="R3"]');
+    ok("…Rack 3's form opens with no depth", (await P.inputValue(depthBox)) === "");
+    const rk = (await get("meta/racks")).racks;
+    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48 } }, updatedBy: "Lee K.", updatedAt: Date.now() });
+    await until(async () => /^Rack 3 \| 2,400 \|/.test(await row(P, "Rack 3")));
+    await P.fill('#edpanel .rackform [name="len"]', "1210");
+    await P.click(saveRack);
+    const r3 = await until(async () => { const r = (await get("meta/racks"))?.racks?.R3; return r && r.len === 1210 && r; });
+    ok("a rack form open before another admin saved a depth keeps their depth when it saves", !!r3 && r3.depth === 48, JSON.stringify(r3));
     await P.click('#edbar [data-ed-act="cancel"]');
+    // Edit rack in an aisle saves the depth too.
+    await P.click('#fill [data-face="R2w"]');
+    await P.waitForSelector("#av:not([hidden])");
+    await P.click("#editRack");
+    await P.fill('#side .rackform [name="depth"]', "36");
+    await P.click('#side .rackform button[type="submit"]');
+    ok("Edit rack in an aisle saves the depth", !!(await until(async () => (await get("meta/racks"))?.racks?.R2?.depth === 36)));
+    await P.click("#back");
+    await P.waitForSelector("#ov:not([hidden])");
     // Tapping a rack opens its levels, top first; it stays open when the card is drawn again by a live change.
     await until(async () => /^Rack 1 \| 1,260/.test(await row(ana.page, "Rack 1")));
     await ana.page.locator("#spaceCard").scrollIntoViewIfNeeded();
@@ -755,7 +779,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
     await put("meta/layout", { v: 1, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
     const split = p => p.evaluate(() => [...document.querySelectorAll("#space .spsplit tbody tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" ")));
-    const wantSplit = ["Floor space 27,588", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
+    const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
     const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
     ok("the building is split into floor space, racks, shelves, tenant space and not usable", !!gotSplit, JSON.stringify(await split(ana.page)));
     ok("…and floor space says its use isn't tracked yet", /How much of it is used isn't tracked yet/.test(await ana.page.textContent("#space")));

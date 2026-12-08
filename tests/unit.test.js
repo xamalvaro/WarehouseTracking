@@ -429,3 +429,11 @@ test("rack depth: read back from the database when good; broken or missing means
   assert.equal(r({ depth: 42 }).depth, 42);
   for (const bad of [undefined, null, 0, 42.5, MAX_DEPTH + 1, "42"]) assert.ok(!("depth" in r({ depth: bad })), String(bad));
 });
+test("rack space: per-level lines ignore capitals and leave out levels with no name", () => {
+  const s = rackSpace([
+    { id: "A", name: "Rack A", len: 144, depth: 12, levels: [{ id: "t", name: "Top", used: [0] }, { id: "x", name: " ", used: [0] }] },
+    { id: "B", name: "Rack B", len: 144, depth: 12, levels: [{ id: "t", name: "top ", used: [144] }] }
+  ]);
+  assert.deepEqual(s.levels.map(sqftRow), [["Top", 24, 12, 12]]);
+  assert.equal(Math.round(s.total), 36); // the unnamed level still counts in its rack and the total
+});

@@ -14,8 +14,8 @@ const SQIN = 144; // square inches in a square foot
 // racks: [{ id, name, len, depth, levels: [{ id, name, used: [inches items take along this level, one per side] }] }]
 // A level's shelf area is len × depth × sides; used is each side's inches (capped at len: an item running past the
 // end doesn't make more shelf) × depth. A rack with no depth gets total, used and free of null, is named in
-// `missing`, and is left out of every total. `levels` adds up levels with the same name across racks, in the order
-// they first appear. `floor` is the racks' floor: len × depth × sides. Square feet are not rounded here.
+// `missing`, and is left out of every total. `levels` adds up levels with the same name (capitals aside) across racks,
+// in the order they first appear; levels with no name are left out. `floor` is the racks' floor: len × depth × sides. Square feet are not rounded here.
 export function rackSpace(racks) {
   const out = { racks: [], levels: [], total: 0, used: 0, free: 0, floor: 0, missing: [] },
     byName = new Map();
@@ -33,13 +33,16 @@ export function rackSpace(racks) {
     const row = { id: r.id, name: r.name, depth: r.depth, levels, ...sums(levels) };
     out.racks.push(row);
     out.floor += (r.len * r.depth * (r.levels[0] ? r.levels[0].used.length : 0)) / SQIN;
+    // Same name, whatever the capitals, is the same level; a level with no name isn't in the per-level lines.
     levels.forEach(l => {
-      const k = l.name.trim();
-      if (!byName.has(k)) byName.set(k, []);
-      byName.get(k).push(l);
+      const name = String(l.name || "").trim(),
+        k = name.toLowerCase();
+      if (!name) return;
+      if (!byName.has(k)) byName.set(k, { name, ls: [] });
+      byName.get(k).ls.push(l);
     });
   }
-  out.levels = [...byName].map(([name, ls]) => ({ name, ...sums(ls) }));
+  out.levels = [...byName.values()].map(({ name, ls }) => ({ name, ...sums(ls) }));
   Object.assign(out, sums(out.racks.filter(r => r.total !== null)));
   return out;
 }
