@@ -512,6 +512,8 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
   // Out of the way of later checks.
   for (const id of ["ba4heavy", "ba4tall", "ba4light"]) await put("items/" + id, { ...(await get("items/" + id)), status: "shipped", shippedAt: Date.now() });
+  // Wait until both phones have those changes, so they don't redraw the map in the middle of the next checks.
+  for (const p of [P, A]) await until(() => p.evaluate(ids => ids.every(id => window.__app.peek(id)?.shippedAt), ["ba4heavy", "ba4tall", "ba4light"]));
 }
 
 // ================= edit floor plan (admins) =================
@@ -521,7 +523,8 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   const selBox = () => P.evaluate(() => { const r = document.querySelector("#planwrap .ed-sel"); return r && ["x", "y", "width", "height"].map(a => +r.getAttribute(a)); });
   const scale = p => p.evaluate(() => document.querySelector("#planwrap svg").getScreenCTM().a); // screen px per plan unit
   const drag = async (p, sel, dx, dy) => {
-    const b = await p.locator(sel).first().boundingBox();
+    // A live change can redraw the plan just then: wait for the element to be back on screen.
+    const b = await until(() => p.locator(sel).first().boundingBox());
     const x = b.x + b.width / 2, y = b.y + b.height / 2;
     await p.mouse.move(x, y); await p.mouse.down();
     for (let k = 1; k <= 6; k++) await p.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6);
