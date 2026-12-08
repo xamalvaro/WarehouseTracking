@@ -2816,12 +2816,25 @@ function renderScan() {
       if (v.big)
         h += `<div class="scard ok pop"><b class="big">✓ ${esc(v.big)}</b>${v.text ? `<p>${esc(v.text)}</p>` : ""}${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
       const pr = v.problem;
-      if (pr) {
+      if (pr && findAny(pr.ids[0])) {
         const it = findAny(pr.ids[0]),
           many = pr.ids.length > 1;
-        const who = esc(many ? plural(pr.ids.length, "item is", "items are") : itemName(it) + " is");
-        h += `<div class="scard bad pop"><b class="big">${pr.why ? `${who} too ${pr.why === "tall" ? "tall" : "heavy"} for the ${esc(pr.L.lv.name)} level` : `No room in section ${pr.L.sec}`}</b>
-    <p>${pr.why === "tall" ? `${esc(itemName(it))} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.` : pr.why ? `${esc(itemName(it))} weighs ${it.weight.toLocaleString()} lbs; this level takes up to ${pr.L.lv.maxWeight.toLocaleString()} lbs.` : `${esc(locName(pr.L))} is full for ${many ? "these" : "this one"} (${along(it)} in along the rack).`}</p><div class="btns">
+        // Worked out again on every draw: the item or the level may have changed on another phone meanwhile.
+        const why = it ? misfit(it, pr.L.lv) : "",
+          head = many
+            ? `${pr.ids.length} items can't go in section ${pr.L.sec}`
+            : why
+              ? `${itemName(it)} is too ${why} for the ${pr.L.lv.name} level`
+              : `No room in section ${pr.L.sec}`,
+          body = many
+            ? `${locName(pr.L)}: too tall, too heavy or no room for them. Scan them one at a time to see why.`
+            : why === "tall"
+              ? `${itemName(it)} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.`
+              : why === "heavy"
+                ? `${itemName(it)} weighs ${it.weight.toLocaleString()} lbs; this level takes up to ${pr.L.lv.maxWeight.toLocaleString()} lbs.`
+                : `${locName(pr.L)} is full for this one (${along(it)} in along the rack).`;
+        h += `<div class="scard bad pop"><b class="big">${esc(head)}</b>
+    <p>${esc(body)}</p><div class="btns">
     ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.alt.L.lv.name)}, section ${pr.alt.L.sec}</button>` : ""}
     <button class="btn" type="button" data-sc="screen">Choose on screen</button></div></div>`;
       }
@@ -3535,7 +3548,9 @@ function saveDetails(form) {
   if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
   st.mode = "item";
   changed();
-  toast(`Saved ${itemName(it)}: ${what} changed.`);
+  // Changing the size or weight doesn't move it: say so if it no longer fits where it stands.
+  const bad = problems(it).find(x => /^Too (tall|heavy)/.test(x));
+  toast(`Saved ${itemName(it)}: ${what} changed.${bad ? ` ${bad}: move it.` : ""}`);
 }
 // One move from the screen: saved, written in the item's history, and undoable.
 function moveTo(id, d) {
@@ -3708,7 +3723,7 @@ function endDrag0(e, drop) {
   if (q.lv.id === it.level && q.at === it.at) return;
   if (q.bad) {
     m.className = "msg bad";
-    m.textContent = `Can't go there. ${q.bad} ${itemName(it)} stayed where it was.`;
+    m.textContent = `Can't go there: ${q.bad.charAt(0).toLowerCase()}${q.bad.slice(1)} ${itemName(it)} stayed where it was.`;
     return;
   }
   const F = FACES[st.face];
@@ -3880,7 +3895,7 @@ function renderSpotList() {
     { list, total } = findSpots(SP.d, { skip: it ? [it.id] : [] });
   SP.list = list;
   $("#spotList").innerHTML =
-    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. Best first: least wasted height, then closest to the docks.` : `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.`}</p>
+    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. Best first: least wasted height, then closest to the docks.` : Object.values(RACKS).some(r => r.levels.some(l => !misfit(SP.d, l))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack level takes ${it ? "it" : "this"}: too tall or too heavy for every level.`}</p>
  <ul class="spots">${list.map((s, k) => `<li><span><b>${faceName(s.F.id)} · ${esc(s.lv.name)} level · section ${s.sec}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>`;
 }
 $("#spotOv").addEventListener("click", () => openSpot(SC.carry[0] || null));

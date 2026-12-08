@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from "firebase/auth";
 import {
-  getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, terminate
+  getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, terminate
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
@@ -187,6 +187,25 @@ describe("warehouse map against the emulators", () => {
       await updateDoc(doc(ana.db, "items", "old"), { level: "middle" });
       await assert.rejects(updateDoc(doc(ana.db, "items", "old"), { addedBy: "ana@example.com" }), DENIED);
     });
+    test("an item's weight is removed only by an Edit details save that says so; an older app's change is refused", async () => {
+      const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(alice.db, "items", "w"), item({ weight: 350, hist }));
+      // An older app moving it: it doesn't know weight, so its change deletes it (with a new move in the history).
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { level: "middle", weight: deleteField(), hist: [...hist, { how: "screen", what: "", by: "Ana T.", t: 2, from: "", to: "" }] }), DENIED);
+      // …or flagging it, with no history entry.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { flag: true, weight: deleteField() }), DENIED);
+      // …or an older Edit details, which never names the weight.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { job: "Job 9", weight: deleteField(), hist: [...hist, { how: "details", what: "job", by: "Ana T.", t: 3, from: "", to: "" }] }), DENIED);
+      // Changes that keep the weight are fine, from any app.
+      await updateDoc(doc(ana.db, "items", "w"), { level: "middle", weight: 400 });
+      // The new app's Edit details emptying the weight writes "weight" in a new history entry.
+      const emptied = [...hist, { how: "details", what: "weight", by: "Sam R.", t: 4, from: "", to: "" }];
+      await updateDoc(doc(ana.db, "items", "w"), { weight: deleteField(), hist: emptied });
+      assert.ok(!("weight" in (await get("items/w"))));
+      // An old entry naming the weight doesn't let a later change drop a new weight.
+      await updateDoc(doc(ana.db, "items", "w"), { weight: 200 });
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { flag: true, weight: deleteField() }), DENIED);
+    });
     test("an item that needs a spot: only whoever linked it (within 2 hours) or an admin can delete it", async () => {
       await allow("ann@example.com"); const ann = await client("ann", "ann@example.com"); // a second coworker, not an admin
       const now = Date.now();
@@ -295,7 +314,16 @@ describe("warehouse map against the emulators", () => {
       await wait(() => got.ana.counts?.R2w?.found === 3);
       alice.sync.push({ items: [], counts: {} });
       await wait(async () => { const c = await get("meta/counts"); return c && !c.faces.R2w; });
-      la.stop(); lb.stop();
+      // A phone that hasn't heard of another admin's newer limit sends only what it changed: the newer limit stays.
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1250, levels: racks.R2.levels.map(mid) }, R3: { ...racks.R3, len: 900 } } });
+      await wait(() => got.ana.racks?.R2?.levels?.[0]?.maxWeight === 300);
+      la.stop();
+      await setDoc(doc(ana.db, "meta", "racks"), { racks: { R2: { maxWeight: { bottom: 500 } } } }, { merge: true });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.maxWeight?.bottom === 500);
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1260, levels: racks.R2.levels.map(mid) }, R3: { ...racks.R3, len: 900 } } });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.len === 1260);
+      assert.equal((await get("meta/racks")).racks.R2.maxWeight.bottom, 500);
+      lb.stop();
     });
     test("broken meta data is refused", async () => {
       await assert.rejects(setDoc(doc(alice.db, "meta", "racks"), { racks: "x" }), DENIED);

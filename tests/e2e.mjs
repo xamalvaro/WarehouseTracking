@@ -424,7 +424,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await openScan(A);
   await typeCode(A, codeFor(960)); await typeCode(A, label);
   const heavySaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too heavy/.test(t) && t; })) || (await A.textContent("#sstate"));
-  ok("a load heavier than a level's weight limit is refused there, on another phone", /Heavy Load is too heavy for the Middle level/.test(heavySaid) && /Heavy Load weighs 350 lbs; this level takes up to 300 lbs\./.test(heavySaid), heavySaid);
+  ok("a load heavier than a level's weight limit is refused there, on another phone", /Test Builders · Heavy Load is too heavy for the Middle level/.test(heavySaid) && /Heavy Load weighs 350 lbs; this level takes up to 300 lbs\./.test(heavySaid), heavySaid);
   await A.screenshot({ path: SHOTS + "too-heavy-phone.png" });
   ok("…it stays where it was, and there's no button to put it there anyway", (await get("items/ba4heavy")).status === "needsSpot" && !(await A.locator('#sstate [data-sc="force"]').count()) && !/anyway/i.test(heavySaid));
   const alt = await A.textContent('#sstate [data-sc="alt"]').catch(() => "");
@@ -451,6 +451,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   ok("Edit details refuses a weight of 0", /Weight must be whole pounds from 1 to 10,000/.test(await P.textContent("#detMsg")));
   await P.fill('#detForm [name="weight"]', "420"); await P.click('#detForm button[type="submit"]');
   ok("a weight typed in Edit details is saved", !!(await until(async () => (await get("items/ba4light"))?.weight === 420)));
+  ok("…and says it no longer fits where it stands", /weight changed\. Too heavy for the Middle level \(420 lbs, limit 300 lbs\): move it\./.test(await P.textContent("#toast")), await P.textContent("#toast"));
   ok("…and the item standing on the 300 lb level is marked too heavy", /Too heavy for the Middle level \(420 lbs, limit 300 lbs\)/.test(await P.textContent("#side")), await P.textContent("#side"));
   ok("…and the other phone sees its weight", !!(await until(async () => (await A.evaluate(() => window.__app.peek("ba4light")?.weight)) === 420)));
   // Dragging the 350 lb load (on Bottom or Top since the scan above) up or down onto the Middle level: refused.
@@ -468,7 +469,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     }
     await P.waitForTimeout(500);
     const said = await P.textContent("#msg");
-    ok("dragging a load onto a level it's too heavy for is refused", !!at && /Can't go there\. Too heavy for the Middle level: 350 lbs, limit 300 lbs\./.test(said) && (await get("items/ba4heavy")).level !== "middle", JSON.stringify([at, said]));
+    ok("dragging a load onto a level it's too heavy for is refused", !!at && /Can't go there: too heavy for the Middle level: 350 lbs, limit 300 lbs\./.test(said) && (await get("items/ba4heavy")).level !== "middle", JSON.stringify([at, said]));
   }
   await P.click('#side [data-act="details"]');
   await P.fill('#detForm [name="weight"]', ""); await P.click('#detForm button[type="submit"]');
@@ -484,19 +485,31 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   const count = async () => +((await P.textContent("#spotList .rcount")).match(/^(\d+)/) || [0, 0])[1];
   await P.dispatchEvent('#spotForm [name="h"]', "input");
   const free = await count();
-  await P.fill('#spotForm [name="weight"]', "350"); await P.dispatchEvent('#spotForm [name="weight"]', "input");
+  await P.locator('#spotForm [name="weight"]').pressSequentially("350");
   const heavy = await count();
+  // Too tall for every level: Find a spot says so, rather than "make room".
+  await P.fill('#spotForm [name="weight"]', ""); await P.fill('#spotForm [name="h"]', ""); await P.locator('#spotForm [name="h"]').pressSequentially("199");
+  const none = await P.textContent("#spotList .rcount");
+  ok("Find a spot says when no rack level takes an item at all", /No rack level takes this: too tall or too heavy for every level\./.test(none), none);
   ok("Find a spot leaves out levels a load is too heavy for", free > 0 && heavy > 0 && heavy < free && !/Aisle [BC] · Middle/.test(await P.textContent("#spotList")), JSON.stringify([free, heavy]));
   await P.click("#spotClose");
   // A new arrival's weight, typed when linking a blank label on the phone.
   await openScan(A); await typeCode(A, codeFor(BLANK_START + 5)); await A.waitForSelector("#newForm");
   await A.fill('#newForm [name="customer"]', "Test Builders"); await A.fill('#newForm [name="job"]', "Weighed Arrival");
-  await A.fill('#newForm [name="weight"]', "125");
+  await A.locator('#newForm [name="weight"]').pressSequentially("125");
   await A.click('#newForm button[type="submit"]');
   const arrival = await until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + 5)));
   ok("a weight typed when linking a blank label is saved", arrival && arrival.weight === 125, JSON.stringify(arrival));
   await A.click('#sstate [data-sc="undo"]').catch(() => {});
   await closeScan(A);
+  // Sam empties the weight limit again in the rack form: it's deleted from the database, and nothing else of Rack 2 changes.
+  await P.click('#fill [data-face="R2w"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.click("#editRack");
+  await P.fill('#side .rackform [name="m1"]', "");
+  await P.click('#side .rackform button[type="submit"]');
+  ok("emptying a weight limit in the rack form deletes it", !!(await until(async () => { const r = (await get("meta/racks"))?.racks?.R2; return r && !("middle" in (r.maxWeight || {})) && r.len === 1300 && r; })), JSON.stringify((await get("meta/racks"))?.racks?.R2));
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
   // Out of the way of later checks.
   for (const id of ["ba4heavy", "ba4tall", "ba4light"]) await put("items/" + id, { ...(await get("items/" + id)), status: "shipped", shippedAt: Date.now() });
 }

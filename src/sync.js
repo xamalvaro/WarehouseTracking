@@ -163,12 +163,15 @@ export function push({ items, racks, pl, counts }) {
   if (racks && knownRacks) {
     const now = pickRacks(racks), set = {};
     for (const [id, r] of Object.entries(now)) if (!same(knownRacks[id], r)) {
-      // Saved with merge, so a depth or weight limit that was emptied has to be deleted on purpose (and an older app,
-      // which never sends either, leaves them alone).
-      const k = knownRacks[id], out = { ...r };
-      if (k && k.depth != null && r.depth == null) out.depth = deleteField();
-      const dropped = Object.keys((k && k.maxWeight) || {}).filter(l => !(r.maxWeight && l in r.maxWeight));
-      if (dropped.length) out.maxWeight = { ...r.maxWeight, ...Object.fromEntries(dropped.map(l => [l, deleteField()])) };
+      // Saved with merge, and only what changed since this phone last heard: a depth or weight limit another admin
+      // saved meanwhile isn't sent back as it was (standard 7). An emptied one is deleted on purpose; an older app,
+      // which never sends either, leaves them alone.
+      const k = knownRacks[id] || {}, out = { len: r.len, levels: r.levels };
+      if (r.depth !== k.depth) out.depth = r.depth == null ? deleteField() : r.depth;
+      const was = k.maxWeight || {}, nowW = r.maxWeight || {}, mw = {};
+      for (const l of new Set([...Object.keys(was), ...Object.keys(nowW)]))
+        if (was[l] !== nowW[l]) mw[l] = nowW[l] == null ? deleteField() : nowW[l];
+      if (Object.keys(mw).length) out.maxWeight = mw;
       set[id] = out;
       knownRacks[id] = r;
     }

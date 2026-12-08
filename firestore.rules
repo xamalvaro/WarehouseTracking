@@ -56,13 +56,22 @@ service cloud.firestore {
         || (d.get('addedBy', '') == request.auth.token.email && d.get('addedAt', null) is number
             && request.time.toMillis() - d.addedAt <= 2 * 3600 * 1000);
     }
+    // An item's weight (BA:4a) is removed only by an Edit details save that says so in a new history entry. An older app
+    // drops fields it doesn't know (weight) from every change it saves; it never writes "weight" in the history, so
+    // its changes to an item with a weight are refused instead of wiping the weight (the phone is told to reload).
+    function lastHist(x) { return x.get('hist', []).size() > 0 ? x.hist[x.hist.size() - 1] : {}; }
+    function keepsWeight(d, before) {
+      return !('weight' in before) || ('weight' in d)
+        || (lastHist(d) != lastHist(before) && lastHist(d).get('what', '') is string && lastHist(d).get('what', '').matches('.*weight.*'));
+    }
     match /items/{id} {
       allow read: if allowed();
       allow create: if allowed() && validItem(request.resource.data)
         && request.resource.data.get('addedBy', '') == request.auth.token.email
         && request.resource.data.get('addedAt', null) is number
         && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000;
-      allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data);
+      allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data)
+        && keepsWeight(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot.
       allow delete: if allowed()
         && (resource.data.status == 'shipped' || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)));
@@ -73,7 +82,8 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.token.email == email;
     }
 
-    // Rack length and levels, one entry per rack: { racks: { R1: { len, levels: [...] } } }. Admins only.
+    // Rack length and levels, one entry per rack: { racks: { R1: { len, depth, levels: [...], maxWeight: { middle: 300 } } } }.
+    // Weight limits are a map beside the levels (BA:4a), so an older app saving the levels list leaves them. Admins only.
     match /meta/racks {
       allow read: if allowed();
       allow create, update: if admin()
