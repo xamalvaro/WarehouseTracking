@@ -47,6 +47,7 @@ The **Space** card on the overview splits the building into **Floor space**, rac
 - The building's real size: an admin opens **Edit floor plan**, selects the warehouse walls (tap their edge) and types the real length (along the back wall) and width (back wall to the front) in feet, then **Save**. Every area's and shelf's square feet come from its share of the drawing, so they are only as close as the drawing is; drag an area to its real size to correct it. Where areas overlap, the space goes to the one drawn on top.
 - Each rack's depth: an admin types **Depth of one side (in)** in the rack form (**Edit rack** in an aisle, or select the rack in Edit floor plan) and presses **Save rack**. A rack with an aisle on both sides is two rows back to back, each that deep. Rack space uses the real length and depth, not the drawing. Empty the box to take a depth out again.
 - Floor space (walkways, stage zones, open floor) shows once the size and every rack's depth are in. How much of it is used isn't tracked yet (pallets on the floor come later).
+- **Export to Excel** (Data and account) downloads an Excel file with an **Items** sheet and a **Space** sheet holding the Space card's numbers. PO, job and item numbers stay exactly as typed; sizes, the section and the square feet are numbers; Last moved and Added are dates Excel can sort. It works without signal too.
 
 ## Without signal, and installing
 - The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online.
@@ -61,9 +62,9 @@ The **Space** card on the overview splits the building into **Floor space**, rac
 To run them on your own computer:
 Needs Java 21 or newer for the Firebase emulators (a pretend Firebase on your computer; project `demo-warehouse`, never your live data).
 
-- `npm run test:unit`: quick checks, no emulator (labels, sizes, CSV, the 60-day rule, bringing over old boxes, the floor plan).
+- `npm run test:unit`: quick checks, no emulator (labels, sizes, the Excel file, the 60-day rule, bringing over old boxes, the floor plan).
 - `npm run test:rules`: the database rules and the syncing code, with pretend people on and off the allowed list, and two phones editing at once.
-- `npm run test:e2e`: the whole app in a real browser against the emulators. Needs the test browser once per computer: `npx playwright install chromium`. It signs two people in at once and checks live updates, scanning, shipping and undo, blank labels, the pick list, counts, CSV, editing the floor plan (two admins at once), offline use, installing and updating, cache headers from `firebase.json`, and the layout on desktop, phone and sideways phone. Screenshots go to `test-results/`.
+- `npm run test:e2e`: the whole app in a real browser against the emulators. Needs the test browser once per computer: `npx playwright install chromium`. It signs two people in at once and checks live updates, scanning, shipping and undo, blank labels, the pick list, counts, Export to Excel, editing the floor plan (two admins at once), offline use, installing and updating, cache headers from `firebase.json`, and the layout on desktop, phone and sideways phone. Screenshots go to `test-results/`.
 
 - `npm run test:fps`: frame rate. Uses real clicks, finger swipes and mouse-wheel scrolls on desktop, a phone screen, and a phone screen with the CPU slowed 4×, and times every frame. Fails if desktop or phone shows a fresh frame on fewer than 95% of 60 Hz screen refreshes in any step (walking into a rack, scrolling along it, going back, search, Scan, lights), or if a scroll didn't move. The slowed phone is reported, not judged. `node tests/fps.mjs --prove` adds a 60 ms freeze twice a second to show the check catches it.
 
@@ -76,7 +77,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 - `src/app.js`: the map, racks, scanning, labels, pick list and counts. `index.html` and `src/style.css`: the page and its look. Edit these three directly (`docs/adr/0005-app-code-source.md`); `design/archive/` holds the prototype they came from, for history only.
 - `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, saving the floor plan, label numbers, the 60-day cleanup, bringing over old boxes).
 - `src/model.js`: item types and sizes, label codes, comparing records, converting old boxes.
-- `src/floorplan.js`, `src/layout.js`: the floor plan, and its space in square feet (`spaceOf`). `src/space.js`: rack space and floor space (`spaceReport`). `src/editor.js`: Edit floor plan (admins). `src/csv.js`: the CSV export.
+- `src/floorplan.js`, `src/layout.js`: the floor plan, and its space in square feet (`spaceOf`). `src/space.js`: rack space and floor space (`spaceReport`). `src/editor.js`: Edit floor plan (admins). `src/export.js` and `src/xlsx.js`: Export to Excel (a real .xlsx made in the app, loaded only when the button is pressed).
 - `src/sw-template.js`, `vite.config.js`: the offline worker, built with a version fingerprint on each build.
 - `firestore.rules`: who can read and write what. `firebase.json`: hosting and cache headers.
 
@@ -88,7 +89,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
 
 ## Storage limits (Firestore free plan)
-Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. There is no automatic backup unless you turn on Firestore backups (paid Blaze plan); **Export to Excel (CSV)** gives you a copy any time.
+Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. There is no automatic backup unless you turn on Firestore backups (paid Blaze plan); **Export to Excel** gives you a copy any time.
 
 ## Not done yet
 - Edit floor plan can't add or remove racks yet (Batch 4 step 3), and nothing is stored on shelves or stage zones.

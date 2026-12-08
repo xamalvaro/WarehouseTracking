@@ -22,7 +22,7 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
   - Each tenant area shows its square feet on the floor plan and in a small "Tenant space" table (JK 12,400 sq ft, HumRo …, total). Areas with the same name (HumRo has two) are added together.
   - Checks: unit (sq ft worked out from the scale, two same-name areas add up); browser (admin sets the size, the table shows on another phone).
 
-- [ ] **BA:2 Space in sq ft: floor and rack, used and free.** *Impact high, work small to medium.* Grilled with Alvaro 2026-12-08:
+- [x] **BA:2 Space in sq ft: floor and rack, used and free.** *Impact high, work small to medium.* Grilled with Alvaro 2026-12-08:
   - **Rack depth**: admins type each rack's depth of one side (whole inches, 12–120, may be left empty) in the rack form (Edit rack, and the side panel in Edit floor plan). Saved as `depth` next to `len` in `meta/racks`. A two-sided rack is two rows back to back.
   - **Rack space** is shelf area on every level: length × depth × sides × levels. Used = the length items take along each level (as "% full" in the aisle view, each side capped at the rack's length) × depth. Not a share of the building (it can be more than the floor). On the Space card: one row per rack (total, used, free, % used) and a Total row; tap a rack for its levels; one line per level across all racks ("Top: 60% used"). A rack with no depth says so and isn't in the totals. Doesn't need the building's size.
   - **Floor space**: the building minus the racks' floor (real length × depth × sides), shelves (drawn size), tenant space and Not usable. Walkways and stage zones count. Used: "Not tracked yet" until BA:4. Shown once the building size and every rack's depth are entered; never below 0.
@@ -30,7 +30,7 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
   - Not in BA:2: the Excel export (BA:2b), floor used (BA:4), shelf space (BA:6).
   - Checks: unit for each number against a small hand-sketched plan (numbers in the test comment first); browser: an admin types a depth and the other phone's card shows it; placing an item changes rack used; tapping a rack opens its levels; the card fits a phone.
 
-- [ ] **BA:2b Export to Excel as a real Excel file.** *Impact medium, work small to medium.* Decided 2026-12-08, right after BA:2.
+- [x] **BA:2b Export to Excel as a real Excel file.** *Impact medium, work small to medium.* Decided 2026-12-08, right after BA:2. Built 2026-12-08. Also decided with Alvaro: the size as three number columns (Length, Width, Height in inches) plus a Size word (Small to Oversize, pallets and crates only); Last moved and Added as real Excel dates; the Space sheet holds the card's rounded numbers (shares as real percentages, so "under 1%" shows as 0%); the CSV export is replaced.
   - Export to Excel downloads a real `.xlsx` with an **Items** sheet (today's columns) and a **Space** sheet (every row of the Space card, each rack level too). Bold, frozen header; column widths; numbers as numbers; text kept exactly as typed (no lost leading zeros in a PO, no job turned into a date). No formula escaping needed.
   - Made in the app, no outside library (an .xlsx is a zip of a few XML files): loaded only when Export is pressed, works offline.
   - Checks: unit: open the produced file and check both sheets cell by cell; browser: Export downloads one .xlsx.

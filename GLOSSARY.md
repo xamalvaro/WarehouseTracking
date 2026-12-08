@@ -56,6 +56,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Shipped**: has left the building. Deleted automatically 60 days after shipping.
 
 ## Working together
+- **Export to Excel**: the button in Data and account that downloads a real Excel file (`warehouse-2026-12-08.xlsx`) with two sheets: **Items** (every item in the warehouse, not shipped ones) and **Space** (every row of the Space card, rack levels too, with the card's numbers). Made in the app, no outside library; works offline. *Code:* `src/export.js` (the sheets), `src/xlsx.js` (the file). The numbers both the card and the Space sheet show: `shownSpace` in `src/space.js`.
 - **Pick list**: the shared list of items to pull. Database: `meta/picklist`.
 - **Count**: checking one rack side: items found against items expected. Database: `meta/counts`.
 - **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`. Anyone not on it is signed out and sent to the **Not authorized** page (`public/not-authorized.html`).
