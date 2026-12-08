@@ -410,8 +410,6 @@ function down(e) {
     return;
   }
   e.preventDefault();
-  // Typing in the side panel ends: arrow keys go to the plan again.
-  if (H.panel.contains(document.activeElement)) document.activeElement.blur();
   const id = h ? E.sel : t.dataset.ed;
   E.vb = H.box();
   E.drag = {
