@@ -285,9 +285,19 @@ if (spot) await sam.page.mouse.click(spot.x, spot.y);
 ok("without customer and job, nothing is added and the customer box is pointed out", /Fill in the customer and job/.test(await sam.page.textContent("#msg")) && (await list("items")).length === before && await sam.page.evaluate(() => document.activeElement.id) === "pCust");
 await sam.page.fill("#pCust", "Test Builders"); await sam.page.fill("#pJob", "Ridgeview Elementary");
 await sam.page.fill("#pPO", "PO-77"); await sam.page.fill("#pItem", "12");
+// Too tall for the Top level (75 in): refused, nothing added (BA:4a; it used to be placed and marked).
+{
+  const h0 = await sam.page.inputValue("#pH");
+  await sam.page.fill("#pH", ""); await sam.page.locator("#pH").pressSequentially("80");
+  if (spot) await sam.page.mouse.click(spot.x, spot.y);
+  await sam.page.waitForTimeout(400);
+  ok("Add item here refuses an item too tall for the level", /Too tall for the Top level: 80 in, limit 75 in\. Pick another level\./.test(await sam.page.textContent("#msg")) && (await list("items")).length === before, await sam.page.textContent("#msg"));
+  await sam.page.fill("#pH", ""); await sam.page.locator("#pH").pressSequentially(h0);
+  await sam.page.locator("#pWt").pressSequentially("220");
+}
 if (spot) await sam.page.mouse.click(spot.x, spot.y);
 const added = await until(async () => (await list("items")).find(i => i.job === "Ridgeview Elementary"));
-ok("Add item here saves the item with its customer, job, PO and item number", added && added.customer === "Test Builders" && added.po === "PO-77" && added.itemNo === "12" && added.rack === "R2" && added.side === "e" && added.status === "stored", JSON.stringify(added) + " msg: " + await sam.page.textContent("#msg") + " spot " + JSON.stringify(spot));
+ok("Add item here saves the item with its customer, job, PO, item number and weight", added && added.customer === "Test Builders" && added.po === "PO-77" && added.itemNo === "12" && added.weight === 220 && added.rack === "R2" && added.side === "e" && added.status === "stored", JSON.stringify(added) + " msg: " + await sam.page.textContent("#msg") + " spot " + JSON.stringify(spot));
 await sam.page.screenshot({ path: SHOTS + "added-desktop.png" });
 const reservedCodes = new Set(Array.from({ length: 80 }, (_, k) => codeFor(5000 + k)));
 ok("its label number was handed out by the database", added && reservedCodes.has(added.code), added && added.code);
@@ -383,6 +393,129 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: lv } } });
 }
 
+// ================= racks refuse what doesn't fit; weight (BA:4a) =================
+{
+  const P = sam.page, A = ana.page;
+  // Sam gives Rack 2's Middle level a weight limit of 300 lbs in Edit rack. Levels go bottom first: Middle is the second.
+  await P.click('#fill [data-face="R2w"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.click("#editRack");
+  await P.fill('#side .rackform [name="m1"]', "300");
+  await P.screenshot({ path: SHOTS + "weight-limit-desktop.png" });
+  await P.click('#side .rackform button[type="submit"]');
+  const r2 = await until(async () => { const r = (await get("meta/racks"))?.racks?.R2; return r?.maxWeight?.middle === 300 && r; });
+  ok("an admin's weight limit for a level is saved", !!r2 && r2.levels.length === SETUP.racks.R2.levels.length && !r2.levels.some(l => "maxWeight" in l) && Object.keys(r2.maxWeight).join() === "middle", JSON.stringify(r2));
+  ok("…and the aisle's level table shows it", /Middle60 in300 lbs/.test(await P.textContent("#side table")), await P.textContent("#side table"));
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  // Ana's phone, which never had the form open, refuses a 350 lb load on Aisle B's Middle level (L-B2-..).
+  const base = { customer: "Test Builders", po: "", type: "pallet", l: 40, w: 48, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" };
+  await putMany([
+    ["items/ba4heavy", { ...base, code: codeFor(960), job: "Heavy Load", h: 40, weight: 350 }],
+    ["items/ba4tall", { ...base, code: codeFor(961), job: "Tall Load", h: 70 }],
+    ["items/ba4light", { ...base, code: codeFor(962), job: "No Weight Load", h: 40 }],
+  ]);
+  await until(async () => /No Weight Load/.test(await nsText(A)));
+  // A section of Aisle B's Middle level with room for a 40 in item.
+  // (the first 52 in of the section free: room for 40 in and the 2 in kept between items)
+  const onMid = (await list("items")).filter(i => i.rack === "R2" && i.side === "w" && i.level === "middle" && i.status !== "shipped"),
+    roomOn = sec => onMid.every(i => i.at >= (sec - 1) * 96 + 52 || i.at + Math.min(i.l, i.w) + 2 <= (sec - 1) * 96);
+  let sec = 1; while (!roomOn(sec) && sec * 96 < SETUP.racks.R2.len) sec++;
+  const label = `L-B2-${String(sec).padStart(2, "0")}`;
+  await openScan(A);
+  await typeCode(A, codeFor(960)); await typeCode(A, label);
+  const heavySaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too heavy/.test(t) && t; })) || (await A.textContent("#sstate"));
+  ok("a load heavier than a level's weight limit is refused there, on another phone", /Test Builders · Heavy Load is too heavy for the Middle level/.test(heavySaid) && /Heavy Load weighs 350 lbs; this level takes up to 300 lbs\./.test(heavySaid), heavySaid);
+  await A.screenshot({ path: SHOTS + "too-heavy-phone.png" });
+  ok("…it stays where it was, and there's no button to put it there anyway", (await get("items/ba4heavy")).status === "needsSpot" && !(await A.locator('#sstate [data-sc="force"]').count()) && !/anyway/i.test(heavySaid));
+  const alt = await A.textContent('#sstate [data-sc="alt"]').catch(() => "");
+  await A.click('#sstate [data-sc="alt"]').catch(() => {});
+  const altPlaced = await until(async () => { const d = await get("items/ba4heavy"); return d?.status === "stored" && d; });
+  ok("…the suggested level takes it, and isn't the Middle level", !!altPlaced && altPlaced.level !== "middle" && /^Put it on (Bottom|Top), section \d+$/.test(alt), JSON.stringify([alt, altPlaced && altPlaced.level]));
+  // Too tall is refused too now (it used to have a Place anyway button).
+  await typeCode(A, codeFor(961)); await typeCode(A, label);
+  const tallSaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too tall/.test(t) && t; })) || (await A.textContent("#sstate"));
+  ok("an item too tall for a level is refused there, with no Place anyway", /Tall Load is too tall for the Middle level/.test(tallSaid) && /Tall Load is 70 in tall; this level fits up to 60 in\./.test(tallSaid) && !/anyway/i.test(tallSaid) && (await get("items/ba4tall")).status === "needsSpot", tallSaid);
+  for (const x of await A.locator("#sstate [data-putdown]").all()) await x.click();
+  // No weight entered: never refused by weight.
+  await typeCode(A, codeFor(962)); await typeCode(A, label);
+  const light = await until(async () => { const d = await get("items/ba4light"); return d?.status === "stored" && d; });
+  ok("an item with no weight entered goes on the weight-limited level", !!light && light.rack === "R2" && light.level === "middle", JSON.stringify([label, light, await A.textContent("#sstate")]));
+  await closeScan(A);
+  // Sam gives the load standing on the 300 lb level a weight in Edit details.
+  await search(P, "No Weight Load");
+  await P.click('#res [data-item="ba4light"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.waitForSelector('#side [data-act="details"]');
+  await P.click('#side [data-act="details"]');
+  await P.fill('#detForm [name="weight"]', "0"); await P.click('#detForm button[type="submit"]');
+  ok("Edit details refuses a weight of 0", /Weight must be whole pounds from 1 to 10,000/.test(await P.textContent("#detMsg")));
+  await P.fill('#detForm [name="weight"]', "420"); await P.click('#detForm button[type="submit"]');
+  ok("a weight typed in Edit details is saved", !!(await until(async () => (await get("items/ba4light"))?.weight === 420)));
+  ok("…and says it no longer fits where it stands", /weight changed\. Too heavy for the Middle level \(420 lbs, limit 300 lbs\): move it\./.test(await P.textContent("#toast")), await P.textContent("#toast"));
+  ok("…and the item standing on the 300 lb level is marked too heavy", /Too heavy for the Middle level \(420 lbs, limit 300 lbs\)/.test(await P.textContent("#side")), await P.textContent("#side"));
+  ok("…and the other phone sees its weight", !!(await until(async () => (await A.evaluate(() => window.__app.peek("ba4light")?.weight)) === 420)));
+  // Dragging the 350 lb load (on Bottom or Top since the scan above) up or down onto the Middle level: refused.
+  {
+    const at = await P.evaluate(() => {
+      const g = document.querySelector('#scroller .it[data-id="ba4heavy"]'), mid = document.querySelector('#scroller .lvl[data-level="middle"]');
+      if (!g || !mid) return null;
+      const b = g.getBoundingClientRect(), m = mid.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2, tx: b.x + b.width * 1.8, ty: m.bottom - 12 };
+    });
+    if (at) {
+      await P.mouse.move(at.x, at.y); await P.mouse.down();
+      for (let k = 1; k <= 8; k++) await P.mouse.move(at.x + ((at.tx - at.x) * k) / 8, at.y + ((at.ty - at.y) * k) / 8);
+      await P.mouse.up();
+    }
+    await P.waitForTimeout(500);
+    const said = await P.textContent("#msg");
+    ok("dragging a load onto a level it's too heavy for is refused", !!at && /Can't go there: too heavy for the Middle level: 350 lbs, limit 300 lbs\./.test(said) && (await get("items/ba4heavy")).level !== "middle", JSON.stringify([at, said]));
+  }
+  await P.click('#side [data-act="details"]');
+  await P.fill('#detForm [name="weight"]', ""); await P.click('#detForm button[type="submit"]');
+  ok("emptying the weight in Edit details deletes it", !!(await until(async () => { const d = await get("items/ba4light"); return d && !("weight" in d); })));
+  ok("…and its details say Weight Not entered", /WeightNot entered/.test(await P.textContent("#side")), await P.textContent("#side"));
+  await P.click('#side [data-act="close"]').catch(() => {});
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  await clearSearch(P);
+  // Find a spot leaves out the levels a load is too heavy for: fewer sections for a 350 lb load than for one with no weight.
+  await P.click("#spotOv");
+  await P.waitForSelector("#spotForm");
+  await P.fill('#spotForm [name="h"]', "40");
+  const count = async () => +((await P.textContent("#spotList .rcount")).match(/^(\d+)/) || [0, 0])[1];
+  await P.dispatchEvent('#spotForm [name="h"]', "input");
+  const free = await count();
+  await P.locator('#spotForm [name="weight"]').pressSequentially("350");
+  const heavy = await count();
+  // Too tall for every level: Find a spot says so, rather than "make room".
+  await P.fill('#spotForm [name="weight"]', ""); await P.fill('#spotForm [name="h"]', ""); await P.locator('#spotForm [name="h"]').pressSequentially("199");
+  const none = await P.textContent("#spotList .rcount");
+  ok("Find a spot says when no rack level takes an item at all", /No rack level takes this: too tall or too heavy for every level\./.test(none), none);
+  ok("Find a spot leaves out levels a load is too heavy for", free > 0 && heavy > 0 && heavy < free && !/Aisle [BC] · Middle/.test(await P.textContent("#spotList")), JSON.stringify([free, heavy]));
+  await P.click("#spotClose");
+  // A new arrival's weight, typed when linking a blank label on the phone.
+  await openScan(A); await typeCode(A, codeFor(BLANK_START + 5)); await A.waitForSelector("#newForm");
+  await A.fill('#newForm [name="customer"]', "Test Builders"); await A.fill('#newForm [name="job"]', "Weighed Arrival");
+  await A.locator('#newForm [name="weight"]').pressSequentially("125");
+  await A.click('#newForm button[type="submit"]');
+  const arrival = await until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + 5)));
+  ok("a weight typed when linking a blank label is saved", arrival && arrival.weight === 125, JSON.stringify(arrival));
+  await A.click('#sstate [data-sc="undo"]').catch(() => {});
+  await closeScan(A);
+  // Sam empties the weight limit again in the rack form: it's deleted from the database, and nothing else of Rack 2 changes.
+  await P.click('#fill [data-face="R2w"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.click("#editRack");
+  await P.fill('#side .rackform [name="m1"]', "");
+  await P.click('#side .rackform button[type="submit"]');
+  ok("emptying a weight limit in the rack form deletes it", !!(await until(async () => { const r = (await get("meta/racks"))?.racks?.R2; return r && !("middle" in (r.maxWeight || {})) && r.len === 1300 && r; })), JSON.stringify((await get("meta/racks"))?.racks?.R2));
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  // Out of the way of later checks.
+  for (const id of ["ba4heavy", "ba4tall", "ba4light"]) await put("items/" + id, { ...(await get("items/" + id)), status: "shipped", shippedAt: Date.now() });
+  // Wait until both phones have those changes, so they don't redraw the map in the middle of the next checks.
+  for (const p of [P, A]) await until(() => p.evaluate(ids => ids.every(id => window.__app.peek(id)?.shippedAt), ["ba4heavy", "ba4tall", "ba4light"]));
+}
+
 // ================= edit floor plan (admins) =================
 {
   const P = sam.page;
@@ -390,7 +523,8 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   const selBox = () => P.evaluate(() => { const r = document.querySelector("#planwrap .ed-sel"); return r && ["x", "y", "width", "height"].map(a => +r.getAttribute(a)); });
   const scale = p => p.evaluate(() => document.querySelector("#planwrap svg").getScreenCTM().a); // screen px per plan unit
   const drag = async (p, sel, dx, dy) => {
-    const b = await p.locator(sel).first().boundingBox();
+    // A live change can redraw the plan just then: wait for the element to be back on screen.
+    const b = await until(() => p.locator(sel).first().boundingBox());
     const x = b.x + b.width / 2, y = b.y + b.height / 2;
     await p.mouse.move(x, y); await p.mouse.down();
     for (let k = 1; k <= 6; k++) await p.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6);
@@ -671,6 +805,10 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const rm = await p.evaluate(() => [...document.querySelectorAll("#edpanel .lvrow button")].map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }));
     await p.locator("#edpanel").scrollIntoViewIfNeeded(); await p.screenshot({ path: SHOTS + "edit-floor-plan-panel-phone.png" });
     ok("phone: a rack's remove-level buttons are 44 px", rm.length > 0 && rm.every(([w, h]) => w >= 43.5 && h >= 43.5), JSON.stringify(rm));
+    // Each level row holds name, height, weight limit (BA:4a) and remove: all inside the panel, 44 px tall, and the
+    // number boxes wide enough to read "10000".
+    const lr = await p.evaluate(() => { const P = document.getElementById("edpanel").getBoundingClientRect(); return [...document.querySelectorAll("#edpanel .lvrow")].map(r => [...r.querySelectorAll("input, button")].map(e => { const b = e.getBoundingClientRect(); return { n: e.name || "x", in: b.left >= P.left - 0.5 && b.right <= P.right + 0.5, h: b.height, w: b.width }; })); });
+    ok("phone: a rack's level rows fit the panel, with a weight limit box on each", lr.length > 0 && lr.every(r => r.length === 4 && r.every(e => e.in && e.h >= 43.5) && r[2].n.startsWith("m") && r[2].w >= 64 && r[0].w >= 80), JSON.stringify(lr));
     await p.screenshot({ path: SHOTS + "edit-floor-plan-phone.png" });
     await p.click('#edbar [data-ed-act="cancel"]');
     ok("phone: no errors in the console (editor)", v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
@@ -918,7 +1056,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
 // Export to Excel: the Items sheet. One item has the word "None" saved as its PO, as older items may: it means no PO.
 {
   const nonePath = seeded[11][0], noneDoc = await get(nonePath);
-  await put(nonePath, { ...noneDoc, po: "None" });
+  await put(nonePath, { ...noneDoc, po: "None", weight: 125 });
   await until(async () => (await sam.page.evaluate(id => window.__app?.peek?.(id)?.po, nonePath.split("/")[1]).catch(() => null)) === "None");
   const items = (await exportXlsx(sam.page)).sheet("Items"), inWh = (await list("items")).filter(i => i.status !== "shipped").length;
   ok("Export to Excel: the Items sheet has every item in the warehouse", items.length === 1 + inWh && items[0][0] === "Customer", `${items.length} rows for ${inWh} items`);
@@ -927,7 +1065,8 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   const noneRow = items.find(r => r[4] === noneDoc.code) || [];
   ok("…a PO saved as the word None is exported empty", noneRow.length > 0 && noneRow[2] === "", JSON.stringify(noneRow));
   await put(nonePath, noneDoc);
-  ok("…sizes are numbers and text stays text", row[7] === one.l && row[8] === one.w && row[9] === one.h && row[1] === one.job && typeof row[12] === "number", JSON.stringify(row));
+  ok("…sizes are numbers and text stays text", row[7] === one.l && row[8] === one.w && row[9] === one.h && row[1] === one.job && typeof row[items[0].indexOf("Section")] === "number", JSON.stringify(row));
+  ok("…and a weight is a number in the Weight (lbs) column", items[0][10] === "Weight (lbs)" && noneRow[10] === 125 && row[10] === "", JSON.stringify([items[0][10], noneRow, row]));
 }
 
 // ================= offline =================
@@ -955,8 +1094,8 @@ await clearSearch(ana.page);
 {
   let x = null;
   try { x = await exportXlsx(ana.page); } catch (e) { console.log("    offline export: " + e.message); }
-  const row = x && x.sheet("Items").find(r => r[4] === it2.code);
-  ok("offline: Export to Excel still downloads the file, with the waiting move in it", !!row && row[10] === dest2.letter, JSON.stringify([row, dest2.letter]));
+  const rows = x && x.sheet("Items"), row = rows && rows.find(r => r[4] === it2.code);
+  ok("offline: Export to Excel still downloads the file, with the waiting move in it", !!row && row[rows[0].indexOf("Aisle")] === dest2.letter, JSON.stringify([row, dest2.letter]));
 }
 await ana.ctx.setOffline(false);
 ok("back online: the pill says Back online", !!(await until(async () => /^Back online$/.test(await ana.page.textContent("#net")) && (await ana.page.getAttribute("#net", "class")).includes("on") && await ana.page.isVisible("#net"), 3000)), await ana.page.textContent("#net"));

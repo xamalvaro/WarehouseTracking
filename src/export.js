@@ -17,6 +17,7 @@ const ITEM_COLUMNS = [
   ["Length (in)", "l", 11, "num"],
   ["Width (in)", "w", 11, "num"],
   ["Height (in)", "h", 11, "num"],
+  ["Weight (lbs)", "weight", 12, "num"],
   ["Aisle", "aisle", 7],
   ["Level", "level", 9],
   ["Section", "section", 9, "num"],
