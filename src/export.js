@@ -68,7 +68,11 @@ export function spaceSheet(S) {
     gap();
     rows.push(["The building", "Sq ft", "Of building"].map(bold));
     S.split.forEach(r =>
-      rows.push(r.sqft === null ? [r.name, "Needs every rack's depth"] : [r.name, sq(r.sqft), pc(r.of)]),
+      rows.push(
+        r.sqft === null
+          ? [r.name, r.name === "Floor space" && S.notMeasured.length ? "Needs every size" : "Needs every rack's depth"]
+          : [r.name, sq(r.sqft), pc(r.of)],
+      ),
     );
     rows.push(["Floor space used", sq(S.floorUsed.sqft), pc(S.floorUsed.of)]);
     rows.push([
@@ -78,6 +82,10 @@ export function spaceSheet(S) {
       rows.push([
         "The rest adds up to more than the building, so the drawing or a rack's size is off: check the floor plan's areas and shelves.",
       ]);
+    // Measured floor plan (BA:5a): as on the card.
+    if (S.notMeasured.length) rows.push([`Not measured yet: ${listWords(S.notMeasured)}.`]);
+    if (S.toCheck.length) rows.push([`Sizes worked out from the drawing, not checked yet: ${listWords(S.toCheck)}.`]);
+    if (!S.measured) rows.push(["Sketch floor plan: square feet are about right, worked out from the drawing."]);
   }
   gap();
   // Rack space: a row per rack (bold), then its levels top first, as on the card when a rack is opened.
@@ -131,7 +139,10 @@ export function spaceSheet(S) {
     }
   gap();
   rows.push([
-    "Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Rack space is the shelf area on every level; used is the length items take along a level times the rack's depth.",
+    (S.measured
+      ? "From the real sizes typed in Edit floor plan: every area and shelf counts its whole size."
+      : "Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once.") +
+      " Rack space is the shelf area on every level; used is the length items take along a level times the rack's depth.",
   ]);
   return { name: "Space", widths: [24, 14, 14, 12, 12, 10], rows };
 }

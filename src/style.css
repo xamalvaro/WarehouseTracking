@@ -81,6 +81,7 @@ button{cursor:pointer}
 .ed-wall{fill:none;stroke:transparent;pointer-events:stroke;cursor:move}
 .ed-wall:hover,.ed-wall:focus-visible{outline:none;stroke:var(--amber);stroke-opacity:.3}
 .ed-sel{fill:none;stroke:var(--amber);pointer-events:none}
+.ed-over{fill:var(--brick);fill-opacity:.12;stroke:var(--brickT);pointer-events:none}
 .ed-hh{fill:transparent}
 .ed-hv{fill:var(--amber);stroke:var(--rackInk);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .ed-h{cursor:nwse-resize}
@@ -472,4 +473,8 @@ body.locked{overflow:hidden}
 .edfill input{width:20px;height:20px;accent-color:var(--amber);margin:0}
 .edpanel input[type=color]{padding:3px;height:44px;cursor:pointer}
 .edadd{padding-top:2px}
+.edsize{padding-top:2px;gap:6px}
+.edsize input,.edsize .btn{min-height:44px}
+.edguess,.edover{margin:0}
+.edguess p{margin:0 0 6px}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}

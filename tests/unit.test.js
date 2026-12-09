@@ -92,6 +92,7 @@ test("weight limits: read back per level from the rack's map; broken ones or one
 
 // ---------- Floor plan (src/layout.js) ----------
 import { DEFAULT_LAYOUT, normalize, byId, makeItem, turn, bounds } from "../src/layout.js";
+import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
 
 test("layout: the built-in floor plan keeps the ids items and old boxes point at", () => {
   const L = normalize(null);
@@ -155,7 +156,7 @@ test("edit floor plan: GK's plan passes the checks; a missing or turned rack doe
   assert.match(planProblems(turned).join(" "), /Rack 2 is wider than it is long/);
 });
 test("edit floor plan: the shown part of the map grows to hold anything moved outside it", () => {
-  const items = normalize(null).items;
+  const items = normalize(SKETCH_LAYOUT).items;
   assert.deepEqual(viewBox(items), { x: 64, y: 34, w: 996, h: 600 }); // GK's plan: the map as drawn before
   const far = items.map(i => (i.id === "S1" ? { ...i, x: 1200, y: 700 } : i));
   const b = viewBox(far);
@@ -183,7 +184,8 @@ const OLD_WALKS = [
   { id: "AB", faces: ["R1e", "R2w"] }, { id: "CD", faces: ["R2e", "R3w"] }, { id: "E", faces: ["R3e"] },
   { id: "F", faces: ["R4w"] }, { id: "GH", faces: ["R4e", "R5w"] },
 ];
-const planItems = () => normalize(DEFAULT_LAYOUT).items;
+// GK's plan as drawn by eye before BA:5a (a sketch floor plan): the walkway checks below move racks by plan units on it.
+const planItems = () => normalize(SKETCH_LAYOUT).items;
 
 test("racks: the rack setup rebuilds the old hand-written tables exactly", () => {
   const plan = planItems(), BY = Object.fromEntries(plan.map(o => [o.id, o]));
@@ -329,7 +331,7 @@ const rounded = rows => rows.map(r => [r.name, Math.round(r.sqft)]);
 test("space: no square feet until both of the building's real length and width are entered", () => {
   assert.equal(spaceOf(sketch({})), null);
   assert.equal(spaceOf(sketch({ lengthFt: 200 })), null);
-  assert.equal(spaceOf(normalize(null).items), null); // GK's built-in plan: not measured yet
+  assert.equal(spaceOf(normalize(SKETCH_LAYOUT).items), null); // GK's plan before BA:5a: no size entered
 });
 test("space: square feet come from the drawing's share of the real building", () => {
   const s = spaceOf(sketch());
@@ -356,7 +358,7 @@ test("space: the real size is kept with the walls; a broken one is dropped", () 
   for (const bad of [0, 0.5, -5, MAX_FT + 1, "200", NaN]) assert.ok(!("lengthFt" in W(sketch({ lengthFt: bad, widthFt: 100 }))), String(bad));
 });
 test("space: half a size, or one out of range, can't be saved", () => {
-  const items = normalize(null).items, walls = extra => items.map(i => (i.kind === "building" ? { ...i, ...extra } : i));
+  const items = normalize(SKETCH_LAYOUT).items, walls = extra => items.map(i => (i.kind === "building" ? { ...i, ...extra } : i));
   assert.deepEqual(planProblems(walls({ lengthFt: 300, widthFt: 180 })), []);
   assert.match(planProblems(walls({ lengthFt: 300 })).join(" "), /both the real length and width/);
   assert.match(planProblems(walls({ lengthFt: 300, widthFt: 0 })).join(" "), /between 1 and/);
@@ -364,8 +366,8 @@ test("space: half a size, or one out of range, can't be saved", () => {
   // Something a number box can't read ("1e") is kept as NaN, so Save says what's wrong instead of dropping it.
   assert.match(planProblems(walls({ lengthFt: NaN })).join(" "), /between 1 and/);
 });
-test("space: GK's plan: JK is only its own rectangle; the four zones are not usable", () => {
-  const items = normalize(null).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+test("space: GK's sketch plan: JK is only its own rectangle; the four zones are not usable", () => {
+  const items = normalize(SKETCH_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
   const s = spaceOf(items), JK = items.find(i => i.name === "JK");
   assert.deepEqual(s.tenant.map(r => r.name), ["JK", "24hrOffice", "HumRo"]);
   assert.deepEqual(s.notUsable.map(r => r.name), ["Office space", "Truck pickup", "Forklift charging", "Dock 4 loading"]);
@@ -624,15 +626,13 @@ import { MAX_FLOOR } from "../src/layout.js";
 test("floor storage: the built-in plan has Floor A in the top right, with a walkway before Racks 4 and 5", () => {
   const L = normalize(null), f = L.items.filter(i => i.kind === "floor");
   assert.equal(f.length, 1);
-  const [A] = f, JK = byId(L, "t1"), FC = byId(L, "FC"), W = L.items[0];
+  const [A] = f, JK = byId(L, "t1"), FC = byId(L, "FC"), W = L.items[0], near = (a, b) => Math.abs(a - b) < 0.02;
   assert.deepEqual([A.code, A.name], ["A", "Floor storage"]);
-  // Across: from where JK ends to where Forklift charging starts. Down: from the back wall (as the areas there).
-  assert.equal(A.x, JK.x + JK.w);
-  assert.equal(A.x + A.w, FC.x);
-  assert.equal(A.y, JK.y);
+  // Measured (BA:5a): 36 ft 10 in × 38 ft 1 in, from where JK ends to where Forklift charging starts, at the back wall.
+  assert.deepEqual([A.lengthFt, A.widthFt], [36.83, 38.08]);
+  assert.ok(near(A.x, JK.x + JK.w) && near(A.x + A.w, FC.x) && near(A.y, JK.y), JSON.stringify([A, JK, FC]));
   assert.ok(A.y - W.y < 5);
-  // About 30% of JK's depth, cut short so a walkway (at least 15 units) is left above the rack ends.
-  assert.ok(A.h <= 0.3 * JK.h, A.h);
+  // A walkway (at least 15 units, about 3 ft) is left above the rack ends.
   for (const id of ["R4", "R5"]) {
     const R = byId(L, id);
     assert.ok(R.y - (A.y + A.h) >= 15, id);
@@ -794,7 +794,7 @@ test("floor storage: its words fit inside it; with less room the square feet go 
 test("floor plan format: the app saves the format the database rules ask for", () => {
   // An app from before floor storage would drop it on Save: the rules refuse any other format (BA:3).
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
-  assert.equal(PLAN_VERSION, 2);
+  assert.equal(PLAN_VERSION, 3);
   assert.match(rules, new RegExp(`&& d\\.v == ${PLAN_VERSION}\\n`));
   assert.equal(normalize(null).v, PLAN_VERSION);
 });
@@ -802,8 +802,36 @@ test("floor plan format: a new kind raises the format", () => {
   // The kinds each format knows. An app from before a kind drops it when it reads the plan, and its Save would then
   // delete it for everyone (BA:3). Adding a kind? Raise PLAN_VERSION and the rule's v in firestore.rules (the test
   // above checks they match), and list the kinds under the new number here.
-  const KNOWN = { 2: ["area", "building", "dock", "floor", "label", "rack", "shelf", "stage"] };
+  const KNOWN = {
+    2: ["area", "building", "dock", "floor", "label", "rack", "shelf", "stage"],
+    3: ["area", "building", "dock", "floor", "label", "rack", "shelf", "stage"],
+  };
   assert.deepEqual(Object.keys(KINDS).sort(), KNOWN[PLAN_VERSION]);
+});
+test("floor plan format: a new field raises the format too", () => {
+  // The fields each kind keeps, per format. An app from before a field drops it when it reads the plan (normalize
+  // keeps only what it knows), so its Save would wipe it for everyone: BA:5a's typed sizes. Adding a field? Raise
+  // PLAN_VERSION and the rule with it, and list the fields under the new number here.
+  const base = ["h", "id", "kind", "name", "w", "x", "y"],
+    sized = [...base, "ftGuess", "lengthFt", "widthFt"],
+    KNOWN = {
+      3: {
+        building: [...base, "lengthFt", "measured", "widthFt"],
+        area: [...sized, "color", "fill", "lx", "ly"],
+        floor: [...sized, "code"],
+        shelf: [...sized, "ls"],
+        stage: sized,
+        rack: base,
+        dock: base,
+        label: base,
+      },
+    };
+  // Every field any kind could have, all set: what normalize keeps is what this format knows.
+  const full = kind => ({ id: "X" + kind, kind, name: "n", x: 1, y: 1, w: 50, h: 50, lengthFt: 10, widthFt: 10, measured: true,
+    ftGuess: true, fill: true, color: "#123456", lx: 0.5, ly: 0.5, code: "B", ls: "e", sides: { e: "A" }, extra: 1 });
+  const items = normalize({ items: [full("building"), ...Object.keys(KINDS).filter(k => k !== "building").map(full)] }).items;
+  for (const kind of Object.keys(KINDS))
+    assert.deepEqual(Object.keys(items.find(i => i.kind === kind)).sort(), KNOWN[PLAN_VERSION][kind].sort(), kind);
 });
 test("on the floor: the saved record has the letter and no rack; leaving the floor keeps floor as null", () => {
   const it = { code: "I-7F3K", job: "Job 1", po: "", type: "pallet", l: 40, w: 48, h: 50, flag: false, by: "Sam R.", t: 1 };
@@ -858,11 +886,17 @@ const CURSOR_BOXES = {
   '[name="len"]': null, // the rack form (admins, Edit rack)
   "#side input": null, // Add item here
   "#detForm input": null, // Edit details
+  // Edit floor plan (src/editor.js; admins, never while scanning):
+  '[name="edFill"]': null, // tenant area or zone
+  '[name="edMeasured"]': null, // measured or sketch floor plan (BA:5a)
+  "#edNew": null, // Add's size boxes in a measured plan (BA:5a)
+  "#edLen": null, // a shape's real size (BA:5a)
 };
 test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
-  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  // The editor gives boxes the cursor too (BA:5a): both files are read.
+  const app = ["../src/app.js", "../src/editor.js"].map(f => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
   const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8");
-  const sels = [...app.matchAll(/(?:\$\(|querySelector\()\s*([`'"])(.*?)\1\s*\)\??\.focus\(/g)].map(m => m[2]).filter(s => /input|\[name=/.test(s));
+  const sels = [...app.matchAll(/(?:\$\(|querySelector\()\s*([`'"])(.*?)\1\s*\)\??\.focus\(/g)].map(m => m[2]).filter(s => /input|\[name=|^#ed/.test(s)); // #ed…: the editor's boxes
   assert.ok(sels.length >= 8, "found the focus calls");
   for (const s of sels) {
     const k = Object.keys(CURSOR_BOXES).find(k => s.includes(k));
@@ -876,4 +910,185 @@ test("44 px browser checks all go through tapSizes", () => {
   const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8").split("\n");
   const own = e2e.filter(l => /(>=|>)\s*4[34](\.5)?\b/.test(l) && !/^const (tall44|big44) = /.test(l));
   assert.deepEqual(own, [], "a 44 px check measuring on its own: use tapSizes with tall44 or big44");
+});
+
+// ---------- Measured floor plan (BA:5a, ADR 0012) ----------
+import { feetPerUnit, measure, stretch, turnMeasured, unmeasured, overlaps, rackSizes, sizeLocked, goodSize, isMeasured, SIZED } from "../src/layout.js";
+
+// A small measured plan, sketched by hand before writing the code:
+//   Walls x 0..100, y 0..20 as drawn, real size 200 × 100 ft: measured, they become 100 × 50 units (100 : 50 = 200 : 100),
+//   and one unit is 2 ft both ways. Acme (tenant) 40 × 30 ft → 20 × 15 units. Shelf 6 × 2 ft → 3 × 1. A rack 240 in
+//   (20 ft) long, 30 in deep, two sides: 5 ft across → 2.5 × 10 units.
+const mplan = () => [
+  { id: "W", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 100, h: 20, lengthFt: 200, widthFt: 100 },
+  { id: "a1", kind: "area", name: "Acme", x: 10, y: 4, w: 30, h: 8, fill: true, color: "#112233", lx: .5, ly: .5 },
+  { id: "S1", kind: "shelf", name: "Shelf 1", x: 60, y: 10, w: 10, h: 2 },
+  { id: "R1", kind: "rack", name: "Rack 1", x: 80, y: 2, w: 4, h: 6 },
+  { id: "D1", kind: "dock", name: "Loading zone", x: 50, y: 19, w: 10, h: 1 },
+];
+const mracks = { R1: { len: 240, depth: 30, sides: 2 } };
+
+test("measured plan: turning it on stretches the walls to the building's shape and keeps every place relative to them", () => {
+  const before = mplan(), after = turnMeasured(before, mracks), W = after[0];
+  assert.equal(W.measured, true);
+  assert.deepEqual([W.x, W.y, W.w, W.h], [0, 0, 100, 50]);
+  assert.equal(feetPerUnit(after), 2);
+  // Each item's top stays the same share of the way down the walls; across nothing moves.
+  for (const b of before.slice(1)) {
+    const a = after.find(i => i.id === b.id);
+    assert.equal(a.x, b.x, b.id);
+    assert.ok(Math.abs((a.y - W.y) / W.h - (b.y - 0) / 20) < 1e-3, b.id);
+  }
+  // The dock (no size) stretches with the walls: 1 unit → 2.5.
+  assert.equal(after.find(i => i.id === "D1").h, 3); // never thinner than a dock can be (3)
+  // No size yet: needs the building's size first.
+  assert.equal(turnMeasured(mplan().map(i => (i.id === "W" ? { ...i, widthFt: undefined } : i)), mracks), null);
+});
+test("measured plan: shapes with no size get their drawn size in feet, marked check this", () => {
+  const after = turnMeasured(mplan(), mracks), a = after.find(i => i.id === "a1"), s = after.find(i => i.id === "S1");
+  // Acme 30 × 8 units drawn; stretched 8 → 20 down; 2 ft a unit: 60 × 40 ft.
+  assert.deepEqual([a.lengthFt, a.widthFt, a.ftGuess], [60, 40, true]);
+  assert.deepEqual([s.lengthFt, s.widthFt, s.ftGuess], [20, 10, true]);
+  assert.deepEqual(unmeasured(after, mracks).guess.map(i => i.id), ["a1", "S1"]);
+  // A sketch plan has nothing to measure.
+  assert.deepEqual(unmeasured(mplan(), mracks), { size: [], depth: [], guess: [] });
+});
+test("measured plan: feet and plan units both ways; a shape is drawn at its real size", () => {
+  const items = measure(mplan().map(i => (i.id === "W" ? { ...i, measured: true } : i.id === "a1" ? { ...i, lengthFt: 40, widthFt: 30 } : i.id === "S1" ? { ...i, lengthFt: 6, widthFt: 2 } : i)), mracks);
+  const fpu = feetPerUnit(items), a = items.find(i => i.id === "a1"), s = items.find(i => i.id === "S1");
+  assert.equal(fpu, 2);
+  assert.deepEqual([a.w, a.h], [20, 15]);
+  assert.deepEqual([s.w, s.h], [3, 1]);
+  assert.deepEqual([a.w * fpu, a.h * fpu], [a.lengthFt, a.widthFt]);
+  assert.deepEqual([a.x, a.y], [10, 4]); // its place doesn't change
+  // A sketch plan isn't measured: drawn as dragged, whatever sizes it holds.
+  assert.equal(feetPerUnit(mplan()), null);
+  assert.equal(measure(mplan(), mracks)[1].w, 30);
+});
+test("measured plan: a rack is drawn from its length, depth and sides; with no depth it keeps its width", () => {
+  const on = mplan().map(i => (i.id === "W" ? { ...i, measured: true, h: 50 } : i));
+  const r = measure(on, mracks).find(i => i.id === "R1");
+  assert.deepEqual([r.w, r.h], [2.5, 10]); // 30 in × 2 sides = 5 ft across; 240 in = 20 ft down; 2 ft a unit
+  const one = measure(on, { R1: { len: 240, depth: 30, sides: 1 } }).find(i => i.id === "R1");
+  assert.equal(one.w, 1.25);
+  const none = measure(on, { R1: { len: 240, depth: null, sides: 2 } }).find(i => i.id === "R1");
+  assert.deepEqual([none.w, none.h], [4, 10]);
+  assert.deepEqual(unmeasured(on, { R1: { len: 240, depth: null, sides: 2 } }).depth.map(i => i.id), ["R1"]);
+  // From the rack setup and the racks as saved: GK's Rack 1 has one side, Rack 2 two.
+  const rs = rackSizes({ R1: { len: 1440, depth: 50 }, R2: { len: 1200 } });
+  assert.deepEqual(rs.R1, { len: 1440, depth: 50, sides: 1 });
+  assert.deepEqual(rs.R2, { len: 1200, depth: null, sides: 2 });
+});
+test("measured plan: every area counts its whole size; overlaps are pointed out, not taken off", () => {
+  // Two tenant areas 40 × 30 ft (Acme) and 20 × 20 ft (Beta) drawn over each other: 1,200 + 400 = 1,600 sq ft.
+  const items = measure([
+    { ...mplan()[0], measured: true },
+    { ...mplan()[1], lengthFt: 40, widthFt: 30 },
+    { id: "b1", kind: "area", name: "Beta", x: 12, y: 6, w: 1, h: 1, fill: true, color: "#112233", lx: .5, ly: .5, lengthFt: 20, widthFt: 20 },
+    { id: "o", kind: "area", name: "Office", x: 300, y: 0, w: 1, h: 1, fill: false, color: "#8a9499", lx: .5, ly: .5, lengthFt: 10, widthFt: 10 },
+  ]);
+  const s = spaceOf(items);
+  assert.deepEqual(rounded(s.tenant), [["Acme", 1200], ["Beta", 400]]);
+  assert.equal(s.tenantTotal, 1600);
+  assert.equal(s.notUsableTotal, 100); // drawn outside the walls: places are rough, so it still counts
+  assert.deepEqual(overlaps(items).map(([a, b]) => [a.id, b.id]), [["a1", "b1"]]);
+  // Touching isn't overlapping. A sketch plan points nothing out (the one on top takes the space there).
+  assert.deepEqual(overlaps(measure([{ ...mplan()[0], measured: true }, { ...mplan()[1], x: 0, y: 0, lengthFt: 40, widthFt: 30 }, { ...mplan()[1], id: "a2", x: 20, y: 0, lengthFt: 40, widthFt: 30 }])), []);
+  assert.deepEqual(overlaps(sketch()), []);
+});
+test("measured plan: shapes with no size are listed and floor space waits for them", () => {
+  const items = measure([{ ...mplan()[0], measured: true }, mplan()[1], { ...mplan()[2], lengthFt: 6, widthFt: 2 },
+    { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 0, y: 0, w: 5, h: 5 }]);
+  const s = spaceOf(items);
+  assert.deepEqual(s.missing, ["Acme", "Floor A"]);
+  // Two parts with one name (GK's HumRo) are named once.
+  assert.deepEqual(spaceOf([...items, { ...mplan()[1], id: "a2" }]).missing, ["Acme", "Floor A"]);
+  assert.equal(s.tenantTotal, 0);
+  assert.equal(s.shelvesTotal, 12);
+  assert.equal(spaceReport(items, []).floor, null);
+  assert.deepEqual(unmeasured(items).size.map(i => i.id), ["a1", "F1"]);
+  const shown = shownSpace(spaceReport(items, []));
+  assert.deepEqual([shown.measured, shown.notMeasured, shown.split[0].sqft], [true, ["Acme", "Floor A"], null]);
+  // Measured: floor space is there.
+  const all = measure(items.map(i => (i.id === "a1" ? { ...i, lengthFt: 40, widthFt: 30 } : i.id === "F1" ? { ...i, lengthFt: 10, widthFt: 10 } : i)));
+  assert.equal(spaceReport(all, []).floor, 20000 - 1200 - 12);
+  assert.equal(spaceOf(all).floorById.F1, 100);
+});
+test("measured plan: GK's built-in plan reads the measured table (spec BA:5a)", () => {
+  const items = normalize(null).items;
+  assert.ok(isMeasured(items));
+  // Every rack 50 in deep a side; Rack 1 is 120 ft with one side, Racks 2 to 5 100 ft (Rack 5 one side).
+  const racks = Object.values(rackSizes(Object.fromEntries(DEFAULT_RACK_SETUP.racks.map(r => [r.id, { len: r.len, depth: 50 }])))).map((r, n) => ({
+    id: "R" + (n + 1), name: "Rack " + (n + 1), len: r.len, depth: 50, levels: [{ id: "b", name: "Bottom", used: Array(r.sides).fill(0) }],
+  }));
+  const R = spaceReport(items, racks),
+    exact = { "Tenant space": R.plan.tenantTotal, "Not usable": R.plan.notUsableTotal, Racks: R.rack.floor, Shelves: R.plan.shelvesTotal, "Floor space": R.floor };
+  // The table: tenant 9,498.75, not usable 5,557.5, racks 3,416.7, shelves 132.92, floor space 15,519.2 (38 ft 1 in is
+  // typed 38.08 and 72.5 in 6.04 ft, so a few hundredths off).
+  const table = { "Tenant space": 9498.75, "Not usable": 5557.5, Racks: 3416.7, Shelves: 132.92, "Floor space": 15519.2 };
+  for (const [k, want] of Object.entries(table)) assert.ok(Math.abs(exact[k] - want) < 0.1, `${k}: ${exact[k]}`);
+  const S = shownSpace(R);
+  assert.equal(S.building.sqft, 34125);
+  assert.equal(S.split.reduce((t, r) => t + r.sqft, 0), 34125); // as shown, the split still adds up to the building
+  assert.deepEqual(S.notMeasured, []);
+  assert.ok(Math.abs(spaceOf(items).floorById.F1 - 1402.7) < 1);
+  assert.ok(!items.some(i => i.name === "Dock 4 loading"));
+  // The walkways are as before.
+  assert.deepEqual(buildRacks(DEFAULT_RACK_SETUP, measure(items, rackSizes(null))).walks.map(w => w.id), ["AB", "CD", "E", "F", "GH"]);
+  // Drawn at the real sizes: the walls 950 × 852.56 units (195 × 175 ft), JK 45.5 × 110 ft.
+  const W = items[0], JK = byId({ items }, "t1"), fpu = feetPerUnit(items);
+  assert.ok(Math.abs(W.h / W.w - 175 / 195) < 1e-4);
+  assert.ok(Math.abs(JK.w * fpu - 45.5) < 0.01 && Math.abs(JK.h * fpu - 110) < 0.01);
+  assert.equal(measure(items, rackSizes(null)).find(i => i.id === "t1").w, JK.w);
+});
+test("measured plan: a real size is two decimal places of a foot, 0.1 to 5,000; both or neither are kept", () => {
+  for (const ok of [0.1, 38.08, 45.5, 5000]) assert.ok(goodSize(ok), String(ok));
+  for (const bad of [0, 0.09, 38.083, 5000.01, "45", NaN, null, undefined, -1]) assert.ok(!goodSize(bad), String(bad));
+  const n = extra => normalize({ items: [mplan()[0], { ...mplan()[1], ...extra }] }).items[1];
+  assert.deepEqual([n({ lengthFt: 40, widthFt: 30 }).lengthFt, n({ lengthFt: 40, widthFt: 30 }).widthFt], [40, 30]);
+  assert.ok(!("lengthFt" in n({ lengthFt: 40 })) && !("widthFt" in n({ lengthFt: 40 })));
+  assert.ok(!("lengthFt" in n({ lengthFt: 40, widthFt: "30" })));
+  assert.equal(n({ lengthFt: 40, widthFt: 30, ftGuess: true }).ftGuess, true);
+  assert.ok(!("ftGuess" in n({ ftGuess: true }))); // only on a size
+  assert.ok(!("ftGuess" in n({ lengthFt: 40, widthFt: 30, ftGuess: "yes" })));
+  assert.equal(normalize({ items: [{ ...mplan()[0], measured: true }] }).items[0].measured, true);
+  assert.ok(!("measured" in normalize({ items: [{ ...mplan()[0], measured: "yes" }] }).items[0]));
+  assert.ok(!("lengthFt" in normalize({ items: [mplan()[0], { ...mplan()[4], lengthFt: 4, widthFt: 4 }] }).items[1])); // a dock has no size
+});
+test("measured plan: turning swaps length and width; sizes typed wrong or a missing building size can't be saved", () => {
+  const t = turn({ id: "S1", kind: "shelf", x: 0, y: 0, w: 30, h: 10, lengthFt: 6, widthFt: 2, ftGuess: true });
+  assert.deepEqual([t.lengthFt, t.widthFt, t.w, t.h, t.ftGuess], [2, 6, 10, 30, true]);
+  assert.ok(!("lengthFt" in turn({ id: "S1", kind: "shelf", x: 0, y: 0, w: 30, h: 10 })));
+  const on = [{ ...mplan()[0], measured: true }, { ...mplan()[1], lengthFt: 40, widthFt: NaN }];
+  assert.match(planProblems(on, { racks: [] }).join(" "), /Acme: length and width must each be between 0.1 and 5,000 feet/);
+  assert.deepEqual(planProblems([on[0], { ...mplan()[1] }], { racks: [] }), []); // no size: listed on Save, not refused
+  const noSize = [{ ...mplan()[0], measured: true, lengthFt: undefined, widthFt: undefined }];
+  assert.match(planProblems(noSize, { racks: [] }).join(" "), /measured floor plan needs the building's real length and width/);
+});
+test("measured plan: sized shapes, racks and the walls can't be resized by dragging; docks and floor text can", () => {
+  const on = [{ ...mplan()[0], measured: true }];
+  for (const kind of ["area", "floor", "shelf", "stage", "rack", "building"]) assert.ok(sizeLocked({ kind }, on), kind);
+  for (const kind of ["dock", "label"]) assert.ok(!sizeLocked({ kind }, on), kind);
+  assert.ok(!sizeLocked({ kind: "area" }, mplan())); // a sketch plan: everything is dragged
+  assert.deepEqual([...SIZED].sort(), ["area", "floor", "shelf", "stage"]);
+});
+test("measured plan: changing the walls' real size stretches the plan again, and back", () => {
+  const on = turnMeasured(mplan(), mracks);
+  const wider = stretch(on.map(i => (i.kind === "building" ? { ...i, widthFt: 200 } : i)), mracks); // 200 × 200 ft
+  assert.equal(wider[0].h, 100);
+  const back = stretch(wider.map(i => (i.kind === "building" ? { ...i, widthFt: 100 } : i)), mracks);
+  for (const b of on) {
+    const a = back.find(i => i.id === b.id);
+    assert.ok(Math.abs(a.y - b.y) < 0.02 && Math.abs(a.h - b.h) < 0.02, b.id);
+  }
+});
+test("excel: a measured plan's Space sheet says what isn't measured yet and what to check, like the card", () => {
+  const items = measure([{ ...mplan()[0], measured: true }, mplan()[1], { ...mplan()[2], lengthFt: 6, widthFt: 2, ftGuess: true }]);
+  const v = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(items, [])))])).sheets[0]);
+  assert.ok(v.some(r => r[0] === "Floor space" && r[1] === "Needs every size"), JSON.stringify(v));
+  assert.ok(v.some(r => r[0] === "Not measured yet: Acme."));
+  assert.ok(v.some(r => r[0] === "Sizes worked out from the drawing, not checked yet: Shelf 1."));
+  assert.match(v[v.length - 1][0], /From the real sizes typed/);
+  const sk = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(sketch(), [])))])).sheets[0]);
+  assert.ok(sk.some(r => /^Sketch floor plan: square feet are about right/.test(r[0])));
 });

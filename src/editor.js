@@ -8,6 +8,11 @@
 //
 // The map (app.js) still draws the plan: while editing it draws the draft from here, with overlay() on top
 // (the tap targets, the selection outline and the corner handles). Talks to the database only through the save hook.
+//
+// A measured floor plan (BA:5a, ADR 0012; chosen on the warehouse walls' panel): every area, floor storage, shelf and
+// stage zone has its real size typed in feet, and is drawn at it; racks at their length and depth. Their corners can't
+// be dragged, only the shape moved, roughly. Add asks for the size first. Shapes drawn over each other are outlined,
+// and Save lists what has no size yet (it still saves).
 import {
   moveItem,
   resizeItem,
@@ -22,6 +27,16 @@ import {
   MAX_FLOOR,
   DEFAULT_LAYOUT,
   MAX_FT,
+  SIZED,
+  MIN_SIZE,
+  goodSize,
+  measure,
+  stretch,
+  turnMeasured,
+  unmeasured,
+  overlaps,
+  sizeLocked,
+  isMeasured,
 } from "./layout.js";
 
 // What the Add menu offers. An area is a tenant area (filled, coloured) or a zone (outlined).
@@ -53,6 +68,8 @@ const E = {
   bad: [], // why the plan can't be saved
   note: "",
   adding: false, // the Add menu is open
+  sizing: null, // in a measured plan, Add asks for the size first: which one ("tenant")
+  newSize: ["", ""], // what's typed in Add's size boxes, kept if the bar is drawn again
   typing: null, // the panel field being typed in ("S1 name"): one Undo step for each field typed into
   shown: null, // what the side panel shows (an id), so a rack's half-filled form isn't wiped by Undo
   lost: false, // the admin flag was taken away while editing
@@ -74,6 +91,30 @@ const label = it =>
 const kindName = it =>
   it.kind === "area" ? (it.fill ? "Tenant area" : "Zone") : it.kind === "dock" ? "Dock" : KINDS[it.kind];
 const docks = () => E.draft.filter(i => i.kind === "dock").length;
+// Measured floor plan (BA:5a): drawn sizes from real ones, racks at their length and depth (H.racks()).
+const fit = items => measure(items, H.racks());
+const measured = () => isMeasured(E.draft);
+const ftNum = n => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+// "45.5 × 110 ft · 5,005 sq ft", or null with no size.
+const sizeText = it =>
+  goodSize(it.lengthFt) && goodSize(it.widthFt)
+    ? `${ftNum(it.lengthFt)} × ${ftNum(it.widthFt)} ft · ${Math.round(it.lengthFt * it.widthFt).toLocaleString("en-US")} sq ft`
+    : null;
+// The shapes the selected one is drawn over, by name ("Overlaps 24hrOffice and Shelf 2: drag them apart").
+const overlapText = it => {
+  const names = overlaps(E.draft)
+    .filter(p => p.includes(it))
+    .map(p => label(p[0] === it ? p[1] : p[0]));
+  return names.length
+    ? `Overlaps ${names.length < 2 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`}: drag them apart. Each counts its whole size.`
+    : "";
+};
+// What isn't measured yet, for Save: "Shelf 4 has no size yet; Rack 2 has no depth."
+function notMeasuredText(items) {
+  const u = unmeasured(items, H.racks()),
+    parts = [...u.size.map(i => `${label(i)} has no size yet`), ...u.depth.map(i => `${label(i)} has no depth`)];
+  return parts.length ? parts.join("; ") + "." : "";
+}
 // Each Add button that can run out: whether it's full now, and what it says then.
 const FULL = {
   dock: () => docks() >= MAX_DOCKS && `${MAX_DOCKS} is the most`,
@@ -94,6 +135,7 @@ export const box = () => (E.drag ? E.vb : null);
 //   end(items | null): editing ended; show these, or the latest saved plan
 //   toast(text), when(t)
 //   loadsOn(letter): how many loads are in that floor storage (BA:4b); one with loads can't be deleted
+//   racks(): each rack's length, depth and sides now (rackSizes): a measured plan draws racks at them (BA:5a)
 export function setup(hooks) {
   H = hooks;
   const w = H.wrap;
@@ -111,6 +153,17 @@ export function setup(hooks) {
   H.panel.addEventListener("input", panelInput);
   H.panel.addEventListener("change", panelChange);
   H.panel.addEventListener("focusout", () => (E.typing = null));
+  // Enter in Add's size boxes adds it (BA:5a).
+  H.bar.addEventListener("input", e => {
+    if (e.target.id === "edNewLen") E.newSize[0] = e.target.value;
+    if (e.target.id === "edNewWid") E.newSize[1] = e.target.value;
+  });
+  H.bar.addEventListener("keydown", e => {
+    if (e.key === "Enter" && e.target.closest && e.target.closest("#edAddSize")) {
+      e.preventDefault();
+      addSized();
+    }
+  });
   addEventListener("beforeunload", e => {
     if (E.on && dirty()) {
       e.preventDefault();
@@ -125,7 +178,7 @@ export function start(saved) {
   Object.assign(E, {
     on: true,
     base: saved,
-    draft: clone(H.plan()),
+    draft: fit(clone(H.plan())),
     undo: [],
     sel: null,
     focus: null,
@@ -137,6 +190,7 @@ export function start(saved) {
     bad: [],
     note: "",
     adding: false,
+    sizing: null,
     typing: null,
     shown: null,
     lost: false,
@@ -186,7 +240,22 @@ function end(items) {
 
 /* ---- drawing ---- */
 function render() {
+  E.draft = fit(E.draft);
   H.show(E.draft);
+  // What the selected shape overlaps changes as things are dragged (the rest of the panel isn't redrawn then).
+  const o = H.panel.querySelector("#edOver"),
+    it = E.sel && find(E.sel);
+  if (o && it) {
+    const t = overlapText(it);
+    o.textContent = t;
+    o.hidden = !t;
+  }
+}
+// A rack's length or depth was saved (here or by another admin): a measured plan draws it at its new size.
+export function refit() {
+  if (!E.on) return;
+  render();
+  bar();
 }
 // Called by app.js after every redraw of the plan: keyboard focus goes back where it was.
 export function afterDraw() {
@@ -222,9 +291,15 @@ export function overlay(vb) {
       s += `<rect class="ed-hit" x="${n(it.x - (w - it.w) / 2)}" y="${n(it.y - (h - it.h) / 2)}" width="${n(w)}" height="${n(h)}" ${at}/>`;
     }
   }
+  // Measured plan: shapes drawn over each other are outlined (each counts its whole size, BA:5a).
+  const over = new Set(overlaps(E.draft).flat());
+  for (const o of over)
+    s += `<rect class="ed-over" data-over="${esc(o.id)}" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" stroke-width="${n(2 * u)}" stroke-dasharray="${n(6 * u)} ${n(4 * u)}"/>`;
   const it = E.sel && find(E.sel);
   if (it) {
     s += `<rect class="ed-sel" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" stroke-width="${n(2.5 * u)}"/>`;
+    // A measured plan's sizes are typed, never dragged: no corner handles (BA:5a).
+    if (sizeLocked(it, E.draft)) return s + `</g>`;
     // Corner handles: 44 px to the touch, mostly outside the item so its middle can still be grabbed.
     const big = 44 * u,
       inset = 12 * u,
@@ -255,9 +330,15 @@ function bar() {
   else if (E.newer)
     h += `<p class="warnbox">${who(E.newer)} saved the floor plan${at(E.newer)} while you were editing. When you save, you'll choose whose version to keep.</p>`;
   h += `<p class="edsel" id="edSel" aria-live="polite">${
-    it
-      ? `<b>${esc(label(it))}</b> · ${it.w} × ${it.h}. Drag to move it, drag a corner to resize it, or use the arrow keys (Shift moves 10).`
-      : "Select anything on the floor plan: tap or click it."
+    !it
+      ? "Select anything on the floor plan: tap or click it."
+      : !sizeLocked(it, E.draft)
+        ? `<b>${esc(label(it))}</b> · ${Math.round(it.w)} × ${Math.round(it.h)}. Drag to move it, drag a corner to resize it, or use the arrow keys (Shift moves 10).`
+        : it.kind === "building"
+          ? `<b>${esc(label(it))}</b> · ${ftNum(it.lengthFt)} × ${ftNum(it.widthFt)} ft. Drag an edge to move them; their shape comes from the building's real size.`
+          : it.kind === "rack"
+            ? `<b>${esc(label(it))}</b>. Drag to move it, or use the arrow keys. Its size comes from its length and depth.`
+            : `<b>${esc(label(it))}</b>${sizeText(it) ? ` · ${sizeText(it)}` : " · no size yet"}. Drag to move it, or use the arrow keys. Type its size in the panel.`
   }</p>`;
   if (E.lost)
     h += `<p class="msg bad" role="alert">You're no longer an admin, so the floor plan can't be saved. Press Cancel to leave the editor.</p>`;
@@ -266,7 +347,11 @@ function bar() {
   else if (E.bad.length) h += `<p class="msg bad" role="alert">${E.bad.map(esc).join(" ")}</p>`;
   else if (E.note) h += `<p class="msg ok" role="status">${esc(E.note)}</p>`;
   h += `<div class="btns"><button class="btn" type="button" data-ed-act="add" aria-expanded="${E.adding}" aria-controls="edAdd"${off}>Add</button><button class="btn" type="button" data-ed-act="undo"${E.undo.length && !E.saving ? "" : " disabled"}>Undo</button><button class="btn" type="button" data-ed-act="cancel"${cancelOff}>Cancel</button><button class="btn go" type="button" data-ed-act="save"${off}>${E.saving ? "Saving…" : "Save"}</button><button class="btn" type="button" data-ed-act="prev"${prev && !E.saving ? "" : " disabled"}>Go back to the version before the last save</button></div>`;
-  if (E.adding && !E.saving) {
+  if (E.sizing && !E.saving) {
+    // A measured plan asks for the size first (BA:5a): "Tenant area: Length __ ft × Width __ ft".
+    const a = ADD.find(x => x.key === E.sizing);
+    h += `<div class="form edsize" id="edAddSize" role="group" aria-label="${esc(a.name)}: its real size"><p class="legend"><b>${esc(a.name)}</b>: its real size, in feet (38 ft 1 in is 38.08).</p><div class="g2"><label>Length (ft), left to right<input id="edNewLen" type="number" inputmode="decimal" min="${MIN_SIZE}" max="${MAX_FT}" step="any" autocomplete="off" value="${esc(E.newSize[0])}"></label><label>Width (ft), back to front<input id="edNewWid" type="number" inputmode="decimal" min="${MIN_SIZE}" max="${MAX_FT}" step="any" autocomplete="off" value="${esc(E.newSize[1])}"></label></div><div class="btns"><button class="btn go" type="button" data-ed-act="addsized">Add ${esc(a.name.toLowerCase())}</button><button class="btn" type="button" data-ed-act="addback">Back</button></div></div>`;
+  } else if (E.adding && !E.saving) {
     h += `<div class="btns edadd" id="edAdd" role="group" aria-label="Add to the floor plan">${ADD.map(a => {
       const full = FULL[a.key] && FULL[a.key]();
       return `<button class="btn" type="button" data-ed-add="${a.key}"${full ? " disabled" : ""}>${a.name}${full ? ` (${full})` : ""}</button>`;
@@ -300,24 +385,39 @@ function panel(force) {
         h += `<fieldset class="edfill"><legend>Shown as</legend>${r(1, it.fill, "Tenant area: filled, marked leased")}${r(0, !it.fill, "Zone: outlined")}</fieldset>`;
         if (it.fill) h += `<label>Colour<input id="edColor" type="color" value="${esc(it.color)}"></label>`;
       }
+      if (measured() && SIZED.has(it.kind)) {
+        // Measured floor plan (BA:5a): its real size, typed; its drawn size comes from it.
+        const box = (id, k, text) =>
+          `<label>${text}<input id="${id}" type="number" inputmode="decimal" min="${MIN_SIZE}" max="${MAX_FT}" step="any" value="${it[k] ?? ""}" autocomplete="off"></label>`;
+        h += `<div class="g2">${box("edLen", "lengthFt", "Length (ft), left to right")}${box("edWid", "widthFt", "Width (ft), back to front")}</div><p class="legend edsqft" aria-live="polite">${esc(sizeText(it) || "No size yet: type its length and width. Until then it isn't counted.")}</p>`;
+        if (it.ftGuess)
+          h += `<div class="warnbox edguess"><p>Worked out from the drawing: check this.</p><button class="btn" type="button" data-ed-act="sizeok">The size is right</button></div>`;
+      }
       if (it.kind === "floor")
         h += `<p class="legend edcode">Known as <b>Floor ${esc(it.code)}</b>. The letter stays the same when it's renamed, moved, resized or turned.${
           H.loadsOn(it.code)
             ? ` ${H.loadsOn(it.code) === 1 ? "1 load is" : `${H.loadsOn(it.code)} loads are`} on it, so it can't be deleted until they're moved.`
             : ""
         }</p>`;
-      h += `</div><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
+      h += `</div><p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
     } else if (it.kind === "rack" && E.lost)
       h += `<p class="legend">Only admins can change a rack's length and levels.</p>`;
     else if (it.kind === "rack")
-      h += `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p><div class="edrack"></div>`;
+      h += measured()
+        ? `<p class="legend">Drag it to move it. It's drawn at its real length and depth below (one side's depth × its sides); Save rack saves them straight away, on their own.${H.racks()[it.id] && !(H.racks()[it.id].depth > 0) ? " <b>No depth yet:</b> it's drawn at its old width until one is entered." : ""}</p><p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="edrack"></div>`
+        : `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p><div class="edrack"></div>`;
     else if (it.kind === "dock")
       h += `<p class="legend">Docks can be moved and resized, not renamed or deleted: dock labels (D-1) and shipped items carry the number.</p>`;
     else {
       // The building's real size: square feet everywhere come from it (BA:1). Empty until someone measures it.
       const ft = (id, k, text) =>
         `<label>${text}<input id="${id}" type="number" inputmode="decimal" min="1" max="${MAX_FT}" step="any" value="${it[k] ?? ""}" autocomplete="off"></label>`;
-      h += `<p class="legend">Drag an edge of the walls to move them, or a corner to resize them.</p><div class="form">${ft("edLenFt", "lengthFt", "Real length (ft), along the back wall")}${ft("edWidFt", "widthFt", "Real width (ft), back wall to the front")}</div><p class="legend">Measured inside the walls. Square feet on the floor plan and in the Space card are worked out from it.</p>`;
+      const on = !!it.measured,
+        r = (v, c, text) =>
+          `<label class="chk"><input type="radio" name="edMeasured" value="${v}"${c ? " checked" : ""}>${text}</label>`;
+      h += `<p class="legend">${on ? "Drag an edge of the walls to move them. Their shape comes from the building's real size." : "Drag an edge of the walls to move them, or a corner to resize them."}</p><div class="form">${ft("edLenFt", "lengthFt", "Real length (ft), along the back wall")}${ft("edWidFt", "widthFt", "Real width (ft), back wall to the front")}</div><p class="legend">Measured inside the walls. Square feet on the floor plan and in the Space card are worked out from it.</p>`;
+      // Measured or sketch (BA:5a, ADR 0012).
+      h += `<fieldset class="edfill edmeasured"><legend>Floor plan</legend>${r(1, on, "Measured floor plan: every shape has its real size in feet; square feet are exact")}${r(0, !on, "Sketch floor plan: shapes dragged to look right; square feet are about right")}</fieldset>`;
     }
   }
   H.panel.innerHTML = h;
@@ -326,7 +426,14 @@ function panel(force) {
 // Typing a name or picking a colour: the plan shows it as you go; Undo takes back the whole field at once.
 function panelInput(e) {
   const it = E.sel && find(E.sel),
-    f = { edName: "name", edColor: "color", edLenFt: "lengthFt", edWidFt: "widthFt" }[e.target.id];
+    f = {
+      edName: "name",
+      edColor: "color",
+      edLenFt: "lengthFt",
+      edWidFt: "widthFt",
+      edLen: "lengthFt",
+      edWid: "widthFt",
+    }[e.target.id];
   if (!E.on || E.saving || !it || !f) return;
   if (E.typing !== it.id + " " + f) {
     snapshot();
@@ -340,13 +447,29 @@ function panelInput(e) {
       next[f] = NaN; // "1e", "-": not a number yet
     else if (v === "") delete next[f];
     else next[f] = Number(v);
+    delete next.ftGuess; // typed: no longer a size worked out from the drawing
   } else next[f] = e.target.value.slice(0, 60);
-  replace(it.id, next);
+  if (it.kind === "building" && it.measured && (f === "lengthFt" || f === "widthFt")) {
+    // A measured plan's walls take the building's shape: worked out again from the plan as it was before this box was
+    // typed in (the last Undo step), so typing 1, 17, 175 doesn't squash and stretch everything on the way (BA:5a).
+    const before = JSON.parse(E.undo[E.undo.length - 1]),
+      walls = { ...before.find(i => i.id === it.id), [f]: next[f] };
+    if (next[f] === undefined) delete walls[f];
+    E.draft = stretch(
+      before.map(i => (i.id === it.id ? walls : i)),
+      H.racks(),
+    );
+  } else replace(it.id, next);
   E.bad = [];
   E.note = "";
   render();
   bar();
   H.panel.querySelector("h3").textContent = label(find(it.id));
+  const sq = H.panel.querySelector(".edsqft"),
+    g = H.panel.querySelector(".edguess");
+  if (sq)
+    sq.textContent = sizeText(find(it.id)) || "No size yet: type its length and width. Until then it isn't counted.";
+  if (g && (f === "lengthFt" || f === "widthFt")) g.remove();
 }
 function panelChange(e) {
   const it = E.sel && find(E.sel);
@@ -358,6 +481,27 @@ function panelChange(e) {
     e.target.value = it.name.trim();
     render();
   }
+  if (e.target.name === "edMeasured") {
+    const on = e.target.value === "1";
+    if (on) {
+      // Needs the building's real size first; the walls take its shape and everything stretches with them once.
+      const next = turnMeasured(E.draft, H.racks());
+      if (!next) {
+        E.bad = ["Type the building's real length and width first: a measured floor plan is drawn from them."];
+        bar();
+        e.target.checked = false;
+        H.panel.querySelector('[name="edMeasured"][value="0"]').checked = true;
+        return;
+      }
+      change(() => (E.draft = next));
+      E.note = "Floor plan stretched to the building's real shape. Undo takes it back.";
+      H.toast("Floor plan stretched to the building's real shape");
+    } else change(() => replace(it.id, (({ measured, ...w }) => w)(it)));
+    bar();
+    panel();
+    H.panel.querySelector(`[name="edMeasured"][value="${on ? 1 : 0}"]`).focus();
+    return;
+  }
   if (e.target.name === "edFill") {
     const fill = e.target.value === "1";
     change(() => replace(it.id, { ...it, fill }));
@@ -367,15 +511,33 @@ function panelChange(e) {
 }
 
 // Add: a new one in the middle of the warehouse, selected, so it can be dragged (or nudged) where it goes.
-function add(key) {
+// In a measured plan an area, floor storage, shelf or stage zone asks for its size first (addSized), then comes here.
+function add(key, size) {
   const a = ADD.find(x => x.key === key),
     W = E.draft.find(i => i.kind === "building");
   if (!a || (FULL[a.key] && FULL[a.key]())) return;
-  let it = makeItem(a.kind, { items: E.draft }, { x: W.x + W.w / 2, y: W.y + W.h / 2 }, a.opts);
+  if (!size && measured() && SIZED.has(a.kind)) {
+    E.adding = false;
+    E.sizing = key;
+    E.newSize = ["", ""];
+    E.bad = [];
+    E.note = "";
+    bar();
+    H.bar.querySelector("#edNewLen").focus({ preventScroll: true });
+    return;
+  }
+  const mid = { x: W.x + W.w / 2, y: W.y + W.h / 2 };
+  let it = makeItem(a.kind, { items: E.draft }, mid, a.opts);
   if (!it) return;
+  if (size) {
+    // Drawn at its real size, centred where it would have gone.
+    it = fit([W, { ...it, ...size }])[1];
+    it = { ...it, x: Math.round(mid.x - it.w / 2), y: Math.round(mid.y - it.h / 2) };
+  }
   // Added twice in a row: the second one sits a little apart, so both can be seen and picked.
   while (E.draft.some(i => i.x === it.x && i.y === it.y)) it = moveItem(it, 12, 12);
   E.adding = false;
+  E.sizing = null;
   change(() => {
     E.draft = [...E.draft, it];
     E.sel = E.focus = it.id;
@@ -384,6 +546,26 @@ function add(key) {
   bar();
   panel();
   afterDraw(); // the Add menu just closed: keyboard focus goes to the new one, so arrow keys move it
+}
+
+// Add's size form (measured plan): both sizes in feet, then the new one goes in the middle.
+function addSized() {
+  if (!E.sizing || E.saving) return;
+  const get = id => {
+    const el = H.bar.querySelector("#" + id);
+    return el && !(el.validity && el.validity.badInput) && el.value.trim() !== "" ? Number(el.value) : NaN;
+  };
+  const lengthFt = get("edNewLen"),
+    widthFt = get("edNewWid");
+  if (!goodSize(lengthFt) || !goodSize(widthFt)) {
+    E.bad = [
+      `Type its length and width in feet, each between ${MIN_SIZE} and ${MAX_FT.toLocaleString("en-US")}, to two decimal places.`,
+    ];
+    bar();
+    H.bar.querySelector(goodSize(lengthFt) ? "#edNewWid" : "#edNewLen").focus({ preventScroll: true });
+    return;
+  }
+  add(E.sizing, { lengthFt, widthFt });
 }
 
 /* ---- changing the draft ---- */
@@ -501,7 +683,8 @@ function key(e) {
   const a = document.activeElement,
     field = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
   // On the plan, the bar, or a side-panel button (not while typing in a field: those keys are the field's own).
-  if (a && a !== document.body && !H.wrap.contains(a) && !H.bar.contains(a) && !(H.panel.contains(a) && !field)) return;
+  // Add's size boxes are in the bar (BA:5a): their keys are theirs too.
+  if (field || (a && a !== document.body && !H.wrap.contains(a) && !H.bar.contains(a) && !H.panel.contains(a))) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     undo();
@@ -529,8 +712,26 @@ function barClick(e) {
   if (!b || b.disabled) return;
   const a = b.dataset.edAct,
     it = E.sel && find(E.sel);
+  if (a === "addsized") return addSized();
+  if (a === "addback") {
+    E.sizing = null;
+    E.adding = true;
+    E.bad = [];
+    bar();
+    H.bar.querySelector("[data-ed-add]").focus({ preventScroll: true });
+    return;
+  }
+  if (a === "sizeok" && it && it.ftGuess && !E.saving) {
+    change(() => replace(it.id, (({ ftGuess, ...x }) => x)(it)));
+    E.note = `${label(it)}: size checked.`;
+    bar();
+    panel();
+    H.panel.querySelector("#edLen")?.focus({ preventScroll: true });
+    return;
+  }
   if (a === "add") {
     E.adding = !E.adding;
+    E.sizing = null;
     bar();
     if (E.adding) H.bar.querySelector("[data-ed-add]").focus({ preventScroll: true });
   } else if ((a === "turn" || a === "delete") && it && CHANGEABLE.has(it.kind) && !E.saving) {
@@ -627,6 +828,8 @@ async function save(rev) {
     H.bar.querySelector('[data-ed-act="mine"]').focus({ preventScroll: true });
     return;
   }
+  // Measured plan: what has no size yet is said, not counted silently (it still saves; BA:5a).
+  const missing = notMeasuredText(E.draft);
   end(E.draft);
-  H.toast("Floor plan saved. Every phone shows it within seconds.");
+  H.toast(`Floor plan saved. Every phone shows it within seconds.${missing ? ` Not measured yet: ${missing}` : ""}`);
 }

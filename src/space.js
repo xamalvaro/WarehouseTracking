@@ -76,14 +76,15 @@ export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
 
 // Everything on the Space card. plan: spaceOf(planItems) (null until the building's size is entered).
 // floor: the building minus the racks' floor, shelves, tenant space and not usable; walkways and stage zones are floor
-// space. null until the building's size and every rack's depth are entered; never below 0 (a drawing far off scale).
+// space. null until the building's size and every rack's depth are entered, and, in a measured floor plan (BA:5a),
+// every shape's size; never below 0 (a drawing far off scale).
 // floorStorage: floorUse(...) for the items on the floor (loads).
 export function spaceReport(planItems, racks, loads = []) {
   const plan = spaceOf(planItems),
     rack = rackSpace(racks),
     floorStorage = floorUse(planItems, loads, plan);
   const floor =
-    plan && !rack.missing.length
+    plan && !rack.missing.length && !plan.missing.length
       ? Math.max(0, plan.building - plan.tenantTotal - plan.notUsableTotal - plan.shelvesTotal - rack.floor)
       : null;
   return { plan, rack, floor, floorStorage };
@@ -114,8 +115,13 @@ export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage
         total = shown.reduce((t, r) => t + r.sqft, 0);
       return { rows: shown, total, of: of(total) };
     };
-  const out = { building: null, split: null, over: false, tenant: null, notUsable: null };
+  // measured: a measured floor plan (BA:5a); notMeasured: its shapes with no size yet (floor space waits for them);
+  // toCheck: sizes worked out from the drawing, not checked yet.
+  const out = { building: null, split: null, over: false, tenant: null, notUsable: null, measured: false, notMeasured: [], toCheck: [] };
   if (sp) {
+    out.measured = !!sp.measured;
+    out.notMeasured = sp.missing || [];
+    out.toCheck = sp.guess || [];
     out.building = { lengthFt: sp.lengthFt, widthFt: sp.widthFt, sqft: R(sp.building) };
     out.tenant = table(sp.tenant);
     out.notUsable = table(sp.notUsable);

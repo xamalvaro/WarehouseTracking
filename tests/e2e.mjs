@@ -10,6 +10,10 @@ import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehous
 import { codeFor, BLANK_START } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
+import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
+// GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
+// of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
+const SKETCH = normalize(SKETCH_LAYOUT).items;
 import { readXlsx, values } from "./xlsx-read.mjs";
 
 const require = createRequire(import.meta.url);
@@ -563,10 +567,14 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   const edAct = a => P.click(`#edbar [data-ed-act="${a}"]`);
   const saved = () => get("meta/layout");
 
+  // Editing by dragging is checked on GK's sketch plan (BA:5a: the built-in plan is measured, its sizes typed, not
+  // dragged; checked further down). Saved as revision 0, so the first save from the editor is still revision 1.
+  await put("meta/layout", { v: 3, items: SKETCH, rev: 0, updatedBy: "Test", updatedAt: Date.now() });
+  for (const p of [P, ana.page]) await until(async () => (await shelfXs(p)).includes(153));
   ok("an admin sees Edit floor plan", await P.isVisible("#editPlan") && await P.isEnabled("#editPlan"));
   ok("someone who isn't an admin doesn't see Edit floor plan", await ana.page.isHidden("#editPlan"));
   await P.click("#editPlan");
-  ok("Edit floor plan opens the editor, and racks stop opening aisles", await P.isVisible("#edbar") && (await P.locator("#planwrap .face").count()) === 0 && (await P.locator("#planwrap [data-ed]").count()) === normalize(DEFAULT_LAYOUT).items.length);
+  ok("Edit floor plan opens the editor, and racks stop opening aisles", await P.isVisible("#edbar") && (await P.locator("#planwrap .face").count()) === 0 && (await P.locator("#planwrap [data-ed]").count()) === SKETCH.length);
 
   // Select, then drag to move.
   await P.click('#planwrap [data-ed="S1"]');
@@ -592,12 +600,12 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   ok("Escape lets go of the selection", (await selBox()) === null && /Select anything/.test(await P.textContent("#edSel")));
   await P.click('#planwrap [data-ed="S1"]');
   // Changes show only on this screen until Save.
-  ok("nothing is saved and the other phone's map doesn't change before Save", (await saved()) === null && (await shelfXs(ana.page)).includes(153));
+  ok("nothing is saved and the other phone's map doesn't change before Save", (await saved()).rev === 0 && (await shelfXs(ana.page)).includes(153));
   // Walking into an aisle is held off while editing.
   await P.click('#fill [data-face="R2w"]');
   ok("walking into an aisle while editing asks to save or cancel first", await P.isHidden("#av") && /Save or cancel/.test(await P.textContent("#toast")));
   await edAct("cancel");
-  ok("Cancel throws the changes away", await P.isHidden("#edbar") && (await P.locator("#planwrap .ed").count()) === 0 && (await shelfXs(P)).includes(153) && (await saved()) === null);
+  ok("Cancel throws the changes away", await P.isHidden("#edbar") && (await P.locator("#planwrap .ed").count()) === 0 && (await shelfXs(P)).includes(153) && (await saved()).rev === 0);
 
   // Save: every phone redraws within seconds, without reloading, with walkways worked out again.
   await ana.page.evaluate(() => { window.__sameLoad = true; });
@@ -612,7 +620,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
 
   // Someone else saves while Sam is editing: he's told, and chooses whose version to keep.
   // Lee, another admin, saves from his own phone (written straight to the database here).
-  const lee = (d, change) => put("meta/layout", { v: 2, items: d.items.map(i => (i.id in change ? { ...i, ...change[i.id] } : i)), rev: d.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now(), prev: { items: d.items, rev: d.rev, updatedBy: d.updatedBy } }); // as the app saves
+  const lee = (d, change) => put("meta/layout", { v: 3, items: d.items.map(i => (i.id in change ? { ...i, ...change[i.id] } : i)), rev: d.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now(), prev: { items: d.items, rev: d.rev, updatedBy: d.updatedBy } }); // as the app saves
   await P.click("#editPlan");
   await P.click('#planwrap [data-ed="S2"]'); await P.keyboard.press("Shift+ArrowLeft");
   await lee(s1, { S3: { x: 300 } });
@@ -785,7 +793,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     // Save: every phone shows what was added and renamed.
     await edAct("save");
     const s6 = await until(async () => { const d = await saved(); return d && d.rev === 6 && d; });
-    const kinds = s6 ? s6.items.filter(i => !normalize(DEFAULT_LAYOUT).items.some(o => o.id === i.id)).map(i => `${i.kind}:${i.name}${i.kind === "area" ? ":" + i.fill + ":" + i.color : ""}${i.kind === "floor" ? ":" + i.code : ""}`) : [];
+    const kinds = s6 ? s6.items.filter(i => !SKETCH.some(o => o.id === i.id)).map(i => `${i.kind}:${i.name}${i.kind === "area" ? ":" + i.fill + ":" + i.color : ""}${i.kind === "floor" ? ":" + i.code : ""}`) : [];
     ok("a name typed with a space at the end saves on the first press, without the space", !!s6 && s6.items.find(i => i.id === "S3").name === "Shelf 3");
     ok("Save sends what was added, named as typed", JSON.stringify(kinds) === JSON.stringify(["shelf:Returns shelf", "area:Test Builders:true:#aa3300", "area:Overflow:false:#8a9499", "floor:By Rack 2:B", "label:Fire exit", "stage:Stage zone 3", "dock:Loading zone"]), JSON.stringify(kinds));
     ok("the other phone shows them without reloading", !!(await until(async () => { const t = await planTexts(ana.page); return ["Returns shelf", "Test Builders", "Overflow", "By Rack 2", "Floor B", "Fire exit", "Stage zone 3"].every(n => t.includes(n)); })) && (await ana.page.locator("#planwrap .p-dock").count()) === 5);
@@ -845,7 +853,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   }
 
   // Back to GK's floor plan for the checks that follow.
-  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/layout", { v: 3, items: SKETCH, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => (await walkNames(ana.page)).includes("G · H") && (await walkNames(P)).includes("G · H"));
 
   // BA:1 The building's real size: square feet for tenant space and for space that can't be used.
@@ -869,7 +877,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     ok("a width the number box can't read isn't dropped: Save says what's wrong", /between 1 and 5,000 feet/.test(await P.textContent("#edbar")) && !(await saved()).items[0].lengthFt);
     await P.fill("#edWidFt", "");
     await P.locator("#edWidFt").pressSequentially("180");
-    ok("as the width is typed, the plan shows each tenant area's square feet", (await texts(P)).includes("4,646 sq ft") && (await P.inputValue("#edWidFt")) === "180");
+    ok("as the width is typed, the plan shows each tenant area's square feet", (await texts(P)).includes("about 4,646 sq ft") && (await P.inputValue("#edWidFt")) === "180");
     await edAct("save");
     const sv = await until(async () => { const d = await saved(); const W = d && d.items.find(i => i.kind === "building"); return W && W.lengthFt === 300 && W.widthFt === 180 && d; });
     ok("Save keeps the real size with the floor plan", !!sv);
@@ -879,10 +887,10 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     ok("…with the building's size", /300 × 180 ft · 54,000 sq ft/.test(await ana.page.textContent("#space")));
     await ana.page.waitForTimeout(300);
     await P.locator("#planwrap").screenshot({ path: SHOTS + "space-plan-desktop.png" });
-    ok("…and its floor plan shows JK's square feet, counted only for JK's own rectangle", (await texts(ana.page)).includes("4,646 sq ft"));
+    ok("…and its floor plan shows JK's square feet, counted only for JK's own rectangle", (await texts(ana.page)).includes("about 4,646 sq ft"));
     // BA:3: Floor A is 250 × 55 plan units inside walls of 950 × 576 for 300 × 180 ft:
     // 13,750 × 54,000 / 547,200 = 1,356.9 → 1,357 sq ft. Floor storage is floor space: the tables above don't change.
-    ok("…and Floor A's square feet", (await texts(ana.page)).includes("1,357 sq ft"), JSON.stringify((await texts(ana.page)).filter(t => /sq ft/.test(t))));
+    ok("…and Floor A's square feet", (await texts(ana.page)).includes("about 1,357 sq ft"), JSON.stringify((await texts(ana.page)).filter(t => /sq ft/.test(t))));
     // Ana is on a phone: the card fits the screen.
     await ana.page.locator("#spaceCard").scrollIntoViewIfNeeded();
     const fits = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1 && c.width > 0; });
@@ -892,7 +900,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     await P.locator("#spaceCard").scrollIntoViewIfNeeded();
     await P.screenshot({ path: SHOTS + "space-card-desktop.png", fullPage: true });
     // Rows of the BA:1 tables only (tenant space, not usable); BA:2's tables are checked below.
-    await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 3, items: SKETCH, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
 
@@ -984,8 +992,8 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     // Floor space: once the building's size and every rack's depth are in.
     const all42 = Object.fromEntries(Object.entries(base).map(([id, r]) => [id, { ...r, depth: 42 }]));
     await put("meta/racks", { racks: all42, updatedBy: "Test", updatedAt: Date.now() });
-    const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
-    await put("meta/layout", { v: 2, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
+    const sized = SKETCH.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+    await put("meta/layout", { v: 3, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
     const split = p => p.evaluate(() => [...document.querySelectorAll("#space .spsplit tbody tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" ")));
     const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
     const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
@@ -1056,7 +1064,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
       { id: "F5", kind: "floor", name: "Floor storage", code: "E", x: 300, y: 600, w: 250, h: 14 },
       { id: "F6", kind: "floor", name: "On JK", code: "F", x: 580, y: 200, w: 100, h: 60 },
     ];
-    await put("meta/layout", { v: 2, items: [...sized, ...odd], rev: 51, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 3, items: [...sized, ...odd], rev: 51, updatedBy: "Test", updatedAt: Date.now() });
     const floorFit = p => p.evaluate(() => [...document.querySelectorAll("#planwrap [data-floor]")].map(g => {
       const r = g.querySelector("rect").getBoundingClientRect(), t = [...g.querySelectorAll("text")];
       return { id: g.dataset.floor, words: t.map(e => e.textContent), out: t.filter(e => { const q = e.getBoundingClientRect(); return q.left < r.left - 0.5 || q.right > r.right + 0.5 || q.top < r.top - 0.5 || q.bottom > r.bottom + 0.5; }).map(e => e.textContent) };
@@ -1065,12 +1073,12 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
       const got = await until(async () => { const f = await floorFit(page); return f.length === 6 && f; });
       const by = id => (got || []).find(f => f.id === id) || { words: [], out: ["missing"] };
       ok(`${who}: floor storage of any shape keeps its words inside it, and always shows its letter`, !!got && got.every(f => !f.out.length && f.words.some(w => /^Floor [A-F]$/.test(w))), JSON.stringify(got));
-      ok(`${who}: …a very long name is cut short; floor storage drawn over a tenant area shows no square feet`, /…$/.test(by("F4").words[0]) && !by("F6").words.some(w => /sq ft/.test(w)) && by("F1").words.includes("1,357 sq ft"), JSON.stringify([by("F4"), by("F6"), by("F1")]));
+      ok(`${who}: …a very long name is cut short; floor storage drawn over a tenant area shows no square feet`, /…$/.test(by("F4").words[0]) && !by("F6").words.some(w => /sq ft/.test(w)) && by("F1").words.includes("about 1,357 sq ft"), JSON.stringify([by("F4"), by("F6"), by("F1")]));
     }
     await ana.page.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-shapes-phone.png" });
     await P.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-shapes-desktop.png" });
     await put("meta/racks", { racks: base, updatedBy: "Test", updatedAt: Date.now() });
-    await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 52, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 3, items: SKETCH, rev: 52, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
 }
@@ -1080,8 +1088,8 @@ sectionClean("edit floor plan (admins)");
 {
   const P = sam.page, A = ana.page;
   // The built-in plan with the building's size, and a small Floor B by Dock 2.
-  const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
-  await put("meta/layout", { v: 2, items: [...sized, { id: "F2", kind: "floor", name: "By Dock 2", code: "B", x: 150, y: 380, w: 40, h: 20 }], rev: 53, updatedBy: "Test", updatedAt: Date.now() });
+  const sized = SKETCH.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+  await put("meta/layout", { v: 3, items: [...sized, { id: "F2", kind: "floor", name: "By Dock 2", code: "B", x: 150, y: 380, w: 40, h: 20 }], rev: 53, updatedBy: "Test", updatedAt: Date.now() });
   const floorRow = (p, c) => p.evaluate(c => [...document.querySelectorAll("#space .spfloor tbody tr")].map(r => [...r.children].map(x => x.textContent)).find(r => r[0].startsWith("Floor " + c)), c);
   const bRow = await until(() => floorRow(P, "B"));
   const bSqft = bRow ? +bRow[1].replace(/,/g, "") : NaN; // its own square feet, as worked out in BA:3 (spaceOf)
@@ -1292,7 +1300,7 @@ sectionClean("edit floor plan (admins)");
   await P.click('#edbar [data-ed-act="cancel"]');
   // Tidy up: the loads leave (shipped), and the built-in plan comes back.
   for (const id of ["fl1", "fl2", "fl3"]) { const d = await get("items/" + id); await put("items/" + id, { ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }); }
-  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 54, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/layout", { v: 3, items: SKETCH, rev: 54, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
 }
 
@@ -1324,8 +1332,8 @@ sectionClean("on the floor (BA:4b)");
 // ================= on the floor – other; Find a spot; counting (BA:4c) =================
 {
   const P = sam.page, A = ana.page;
-  const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
-  await put("meta/layout", { v: 2, items: [...sized, { id: "F2", kind: "floor", name: "By Dock 2", code: "B", x: 150, y: 380, w: 40, h: 20 }], rev: 55, updatedBy: "Test", updatedAt: Date.now() });
+  const sized = SKETCH.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+  await put("meta/layout", { v: 3, items: [...sized, { id: "F2", kind: "floor", name: "By Dock 2", code: "B", x: 150, y: 380, w: 40, h: 20 }], rev: 55, updatedBy: "Test", updatedAt: Date.now() });
   // Floor A has 1,357 sq ft and Floor B about 79 (BA:4b's checks above). Loads (sq ft = l × w / 144):
   //   One 48 × 40 = 13.33, Two 60 × 48 = 20, Tall Crate 40 × 48 × 100 in tall (13.33; every level fits up to 90 in at most),
   //   Big One and Big Two 400 × 400 × 100 = 1,111.11 each.
@@ -1527,10 +1535,131 @@ sectionClean("on the floor (BA:4b)");
   await clearSearch(A);
   // Tidy up: the loads leave (shipped), and the built-in plan comes back.
   for (const id of ["ot1", "ot2", "tall", "big1", "big2"]) { const d = await get("items/" + id); await put("items/" + id, { ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }); }
-  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 56, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/layout", { v: 3, items: SKETCH, rev: 56, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
 }
 sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
+// ================= measured floor plan (BA:5a) =================
+{
+  const P = sam.page, A = ana.page;
+  const saved = () => get("meta/layout");
+  const edAct = a => P.click(`#edbar [data-ed-act="${a}"]`);
+  const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
+  const wallBox = p => p.evaluate(() => { const r = document.querySelector("#planwrap .p-floor"); return r && ["x", "y", "width", "height"].map(a => +r.getAttribute(a)); });
+  const box = (p, id) => p.evaluate(id => { const r = document.querySelector(`#planwrap [data-ed="${id}"]`); return r && ["x", "y", "width", "height"].map(a => +r.getAttribute(a)); }, id);
+  const selectWalls = async () => {
+    // The walls are picked by their edge: the back wall between Rack 1 and Rack 2 (x 170, y 52 on the plan).
+    const at = await P.evaluate(() => { const m = document.querySelector("#planwrap svg").getScreenCTM(); return [m.a * 170 + m.e, m.d * 52 + m.f]; });
+    await P.mouse.click(at[0], at[1]);
+    await P.waitForSelector('[name="edMeasured"]');
+  };
+  const drag = async (sel, dx, dy) => {
+    const b = await until(() => P.locator(sel).first().boundingBox());
+    const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await P.mouse.move(x, y); await P.mouse.down();
+    for (let k = 1; k <= 6; k++) await P.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6);
+    await P.mouse.up();
+  };
+  // GK's sketch plan with the building's real size, 195 × 175 ft: walls drawn 950 × 576 units, not the building's shape.
+  // JK is drawn 179 × 263 units: 179 × 263 × 34,125 / (950 × 576) = 2,936 sq ft, about.
+  const start = await saved();
+  await put("meta/layout", { v: 3, items: SKETCH.map(i => (i.kind === "building" ? { ...i, lengthFt: 195, widthFt: 175 } : i)), rev: start.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+  const jkAbout = `about ${Math.round((179 * 263 * 34125) / (950 * 576)).toLocaleString("en-US")} sq ft`;
+  ok("a sketch floor plan shows square feet as about", !!(await until(async () => (await texts(A)).includes(jkAbout) && (await texts(P)).includes(jkAbout))), JSON.stringify((await texts(A)).filter(t => /sq ft/.test(t))));
+  ok("…and the Space card says it's a sketch", /Sketch floor plan: these square feet are about right/.test(await A.textContent("#space")));
+
+  // Measured on: the walls take the building's shape, 950 × 175 / 195 = 852.56 units tall, and everything inside
+  // stretches with them; Undo takes it back.
+  await P.click("#editPlan");
+  await selectWalls();
+  const r1Before = await box(P, "R1");
+  await P.check('[name="edMeasured"][value="1"]');
+  const tall = await until(async () => { const b = await wallBox(P); return b && Math.abs(b[3] - 852.56) < 0.05 && b; });
+  const r1After = await box(P, "R1");
+  ok("turning Measured on stretches the walls to the building's real shape", !!tall && /stretched to the building's real shape/.test(await P.textContent("#edbar")), JSON.stringify(await wallBox(P)));
+  ok("…and everything inside stretches with them: Rack 1 starts the same share of the way down", !!r1After && Math.abs((r1After[1] - 52) / 852.56 - (r1Before[1] - 52) / 576) < 0.002, JSON.stringify([r1Before, r1After]));
+  await edAct("undo");
+  ok("…and Undo takes it back", (await wallBox(P))[3] === 576 && (await P.isChecked('[name="edMeasured"][value="0"]')));
+  await P.check('[name="edMeasured"][value="1"]');
+  await until(async () => Math.abs((await wallBox(P))[3] - 852.56) < 0.05);
+
+  // JK: sizes are typed, not dragged. Its size was worked out from the drawing, marked "check this".
+  await P.click('#planwrap [data-ed="t1"]');
+  ok("a shape's size starts as worked out from the drawing, marked check this", /check this/.test(await P.textContent("#edpanel")) && (await P.inputValue("#edLen")) !== "");
+  ok("its corners can't be dragged in a measured plan: no corner handles, and the panel says to type its size", (await P.locator("#planwrap [data-corner]").count()) === 0 && /Type its size/.test(await P.textContent("#edSel")));
+  await P.fill("#edLen", "");
+  await P.locator("#edLen").pressSequentially("45.5");
+  // Standard 7: Lee saves the floor plan from his phone while Sam's panel is open, half typed.
+  const mid = await saved();
+  await put("meta/layout", { ...mid, items: mid.items.map(i => (i.id === "S3" ? { ...i, x: 300 } : i)), rev: mid.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() });
+  await until(async () => /Lee K\. saved the floor plan/.test(await P.textContent("#edbar")));
+  ok("another admin's save while the panel is open doesn't wipe what's typed in it", (await P.inputValue("#edLen")) === "45.5" && /JK/.test(await P.textContent("#edpanel h3")));
+  await P.fill("#edWid", "");
+  await P.locator("#edWid").pressSequentially("110");
+  ok("typing JK's size 45.5 × 110 shows 5,005 sq ft in the panel, and it's no longer marked check this", /45\.5 × 110 ft · 5,005 sq ft/.test(await P.textContent("#edpanel")) && !/check this/.test(await P.textContent("#edpanel")));
+  const fpu = 195 / 950, jk = await box(P, "t1");
+  ok("…and it's drawn at that size", Math.abs(jk[2] * fpu - 45.5) < 0.05 && Math.abs(jk[3] * fpu - 110) < 0.05, JSON.stringify(jk));
+  await drag('#planwrap [data-ed="t1"]', -30, 0);
+  const jk2 = await box(P, "t1");
+  ok("…and it can still be moved: the place changes, the size doesn't", jk2[0] < jk[0] - 5 && jk2[2] === jk[2] && jk2[3] === jk[3], JSON.stringify([jk, jk2]));
+
+  // Add asks for the size first; a size typed wrong is refused.
+  await edAct("add");
+  await P.click('#edbar [data-ed-add="tenant"]');
+  ok("Add asks for the size first in a measured plan", await P.isVisible("#edNewLen") && await P.isVisible("#edNewWid") && (await P.evaluate(() => document.activeElement.id)) === "edNewLen");
+  await P.fill("#edNewLen", "20"); await P.fill("#edNewWid", "0");
+  await edAct("addsized");
+  ok("…a size of 0 is refused, saying what's wanted", /between 0\.1 and 5,000/.test(await P.textContent("#edbar")) && await P.isVisible("#edNewWid"));
+  await P.fill("#edNewWid", "10");
+  await P.press("#edNewWid", "Enter");
+  const added = await until(async () => /New tenant area/.test(await P.textContent("#edpanel h3")) && (await P.evaluate(() => [...document.querySelectorAll("#planwrap [data-ed]")].map(e => e.dataset.ed).find(id => /^A\d+$/.test(id)))));
+  // Its drawn size: the selection outline (a tap target is at least 44 px, so bigger than a small shape).
+  const nb = added && (await P.evaluate(() => { const r = document.querySelector("#planwrap .ed-sel"); return r && ["x", "y", "width", "height"].map(a => +r.getAttribute(a)); }));
+  ok("…then it's added at that size: 20 × 10 ft", !!nb && Math.abs(nb[2] * fpu - 20) < 0.05 && Math.abs(nb[3] * fpu - 10) < 0.05 && /20 × 10 ft · 200 sq ft/.test(await P.textContent("#edpanel")), JSON.stringify(nb));
+  // Drawn over JK: both are outlined and the panel says so; each keeps its whole size.
+  const jkNow = await box(P, "t1"), k = await P.evaluate(() => document.querySelector("#planwrap svg").getScreenCTM().a);
+  await drag(`#planwrap [data-ed="${added}"]`, (jkNow[0] + 30 - (nb[0] + nb[2] / 2)) * k, (jkNow[1] + 60 - (nb[1] + nb[3] / 2)) * k);
+  ok("two shapes drawn over each other are both outlined, and the panel says to drag them apart", !!(await until(async () => (await P.locator(`#planwrap .ed-over[data-over="t1"]`).count()) === 1 && (await P.locator(`#planwrap .ed-over[data-over="${added}"]`).count()) === 1)) && /Overlaps JK[^]*drag them apart/.test(await P.textContent("#edOver")), await P.textContent("#edOver"));
+
+  // A shape with no size: Save lists it, and still saves.
+  await P.click('#planwrap [data-ed="S1"]');
+  await P.fill("#edLen", "");
+  ok("emptying a size says it isn't counted", /No size yet/.test(await P.textContent("#edpanel .edsqft")));
+  await edAct("save");
+  await P.waitForSelector('#edbar [data-ed-act="mine"]');
+  await edAct("mine");
+  const sv = await until(async () => { const d = await saved(); return d && d.rev === mid.rev + 2 && d; });
+  ok("Save lists what has no size yet, and still saves", !!sv && /Not measured yet: Shelf 1 has no size yet/.test(await P.textContent("#toast")), await P.textContent("#toast"));
+  const W = sv && sv.items[0], JK = sv && sv.items.find(i => i.id === "t1");
+  ok("…the measured plan is saved with JK's typed size", !!W && W.measured === true && JK.lengthFt === 45.5 && JK.widthFt === 110 && !JK.ftGuess && sv.v === 3, JSON.stringify([W, JK]));
+
+  // The other phone: JK reads 5,005 sq ft on the plan and the Space card; the overlapping area keeps its whole size.
+  ok("the other phone's plan shows JK's 5,005 sq ft", !!(await until(async () => (await texts(A)).includes("5,005 sq ft"))), JSON.stringify((await texts(A)).filter(t => /sq ft/.test(t))));
+  const sp = await A.textContent("#space");
+  ok("…and its Space card: JK 5,005 and the new area's whole 200, though they overlap", /JK5,005/.test(sp.replace(/\s+/g, "")) && /Newtenantarea200/.test(sp.replace(/\s+/g, "")), sp.slice(sp.indexOf("Tenant space")));
+  ok("…and it says what isn't measured yet, with floor space left blank", /Not measured yet: Shelf 1/.test(sp) && /Floor spaceNeeds every size/.test(sp.replace(/\s+/g, " ").replace(/Floor space\s+Needs/, "Floor spaceNeeds")), sp.slice(0, 600));
+  ok("…and which sizes are still to check", /not checked yet: [^.]*Floor A/.test(sp));
+
+  // Standard 21: words stay inside floor storage after the stretch, on a desktop and a phone.
+  const floorFit = p => p.evaluate(() => [...document.querySelectorAll("#planwrap [data-floor]")].map(g => {
+    const r = g.querySelector("rect").getBoundingClientRect(), t = [...g.querySelectorAll("text")];
+    return { id: g.dataset.floor, words: t.map(e => e.textContent), out: t.filter(e => { const q = e.getBoundingClientRect(); return q.left < r.left - 0.5 || q.right > r.right + 0.5 || q.top < r.top - 0.5 || q.bottom > r.bottom + 0.5; }).map(e => e.textContent) };
+  }));
+  for (const [who, page] of [["desktop", P], ["phone", A]]) {
+    const f = await until(async () => { const x = await floorFit(page); return x.length && x; });
+    ok(`${who}: floor storage keeps its words inside it once the plan is measured`, !!f && f.every(x => !x.out.length && x.words.includes("Floor A")), JSON.stringify(f));
+  }
+  await P.locator("#planwrap").screenshot({ path: SHOTS + "measured-plan-desktop.png" });
+  await A.locator("#planwrap").screenshot({ path: SHOTS + "measured-plan-phone.png" });
+  await A.locator("#spaceCard").scrollIntoViewIfNeeded();
+  await A.screenshot({ path: SHOTS + "measured-space-phone.png" });
+  await A.evaluate(() => scrollTo(0, 0));
+  // Back to the sketch plan for the checks that follow.
+  await put("meta/layout", { v: 3, items: SKETCH, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+  await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
+}
+
+sectionClean("measured floor plan (BA:5a)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
