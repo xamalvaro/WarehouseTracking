@@ -69,6 +69,27 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
 
 - Grilled BA:5 with Alvaro 2026-12-09 (five questions). The boss wants **unused space shown as accurately as possible**, so the floor plan itself becomes **to scale** first (BA:5a), then loads on the floor are drawn and tapped through a **floor view** (BA:5), then **free floor** is shown on the plan (BA:5b). Found while grilling: JK reads ~3,500 sq ft though its lease says ~5,000, because square feet come from the drawing (its share of the walls × the building's real size) and JK is drawn about 30% too small; the walls are also drawn at 950 × 576 whatever the building's real shape. Typing real sizes beside a rough drawing was considered and turned down (right numbers, wrong picture). A traced background image of the landlord's plan was set aside (coding standard 2 stores no images; only if measuring by hand is too much). ADR 0012.
 
+- **Measurements** (Alvaro, 2026-12-09, from the building's leasing plan, his marked-up plan and a tape; length is left to right along the back wall, width back wall to the front). Positions don't matter (Alvaro: "as long as their space is taken from the total"): only sizes are measured.
+
+  | Shape | Size | Sq ft | Counts as |
+  |---|---|---|---|
+  | Warehouse walls | 195 × 175 ft | 34,125 | (leasing plan: ±33,541 after its cut-outs) |
+  | JK | 45.5 × 110 ft | 5,005 | Tenant |
+  | 24hrOffice | 22.5 × 44.5 ft | 1,001.25 | Tenant |
+  | HumRo, upper | 22.5 × 21 ft + 22.5 × 44.5 ft | 1,473.75 | Tenant |
+  | HumRo, bottom | 47.5 × 42.5 ft | 2,018.75 | Tenant |
+  | Office space | 62.7 × 42.5 ft | 2,664.75 | Not usable |
+  | Truck pickup | 60 × 42.5 ft | 2,550 | Not usable |
+  | Forklift charging | 9 ft × 38 ft 1 in (right wall to Floor A) | 342.75 | Not usable |
+  | Dock 4 loading | not measured (ask: real?) | | Not usable |
+  | Floor A | 36 ft 10 in × 38 ft 1 in (JK to Forklift charging) | 1,402.7 | Floor storage |
+  | Stage zone 1 | 94 in × 24 ft | 188 | Floor space |
+  | Stage zone 2 | 22 × 40 ft (next to HumRo bottom; ours) | 880 | Floor space |
+  | Shelf unit | 72.5 × 24 in each | 12.08 | Shelves (how many units per shelf: ask) |
+  | Racks | depth 50 in a side (ask: all five?); lengths from rack setup: R1 120 ft, R2–R5 100 ft | 3,416.7 floor | Racks |
+
+  Expected Space card once typed in: tenant 9,498.75 (28%), not usable 5,557.5 (16%) + Dock 4 loading, racks 3,416.7 (10%), floor space ≈ 15,652 less shelves (46%). The front row cross-checks: Office 62.7 + HumRo bottom 47.5 + Stage zone 2 22 + Truck pickup 60 = 192.2 of 195 ft. Data IT on the marked-up plan is ignored (Alvaro).
+
 - [ ] **BA:5a Floor plan to scale.** *Impact high, work medium.* Needs the building's real size typed (BA:1) to do anything.
   - **The walls take the building's real shape.** Once the real length and width are typed (or changed), the walls' drawn height is set so height : width = width ft : length ft, and **everything inside stretches with them** (each item's y and height scaled by the same factor, from the back wall), so nothing moves relative to the walls. From then on one foot is the same distance across and down: **feet per unit** = length ft ÷ the walls' drawn width. Shown on screen as a toast: "Floor plan stretched to the building's real shape: check the racks and areas". Undo and Cancel take it back like any edit.
   - **Sizes in feet.** In Edit floor plan the side panel of a selected area, floor storage, shelf, stage zone or dock shows its real size, **Length (ft)** (left to right) × **Width (ft)** (back wall to the front), and its square feet ("72 × 70 ft · 5,040 sq ft"); both are boxes: typing one resizes the shape from its top-left corner. Turned shapes show length and width as drawn (left to right, front to back). While dragging a corner the panel updates live.
