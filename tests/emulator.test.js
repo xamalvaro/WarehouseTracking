@@ -175,6 +175,7 @@ describe("warehouse map against the emulators", () => {
         "stacked but not on the floor": item({ stacked: true }), "stacked after leaving the floor": needsSpot({ floor: null, stacked: true }),
         "other with no note": onFloor({ floor: "OTHER" }), "other with an empty note": onFloor({ floor: "OTHER", floorNote: "" }),
         "other with a long note": onFloor({ floor: "OTHER", floorNote: "x".repeat(41) }), "other with a null note": onFloor({ floor: "OTHER", floorNote: null }),
+        "other with a note of spaces": onFloor({ floor: "OTHER", floorNote: "   " }),
         "a note on floor storage": onFloor({ floorNote: "by Dock 2" }), "a note on a rack": item({ floorNote: "by Dock 2" }),
         "other on a rack": item({ floor: "OTHER", floorNote: "by Dock 2" }), "a small other": onFloor({ floor: "other", floorNote: "by Dock 2" }),
         "stacked false": onFloor({ stacked: false }), "stacked as text": onFloor({ stacked: "yes" }),

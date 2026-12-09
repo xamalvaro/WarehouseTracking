@@ -1321,11 +1321,18 @@ sectionClean("on the floor (BA:4b)");
   await until(async () => /Big Two/.test(await nsText(A)) && /Big Two/.test(await nsText(P)));
   // Ana scans Other Load One, then the F-OTHER label: it asks where on the floor. Nothing is saved without a note.
   await openScan(A);
+  await typeCode(A, "F-OTHER");
+  ok("F-OTHER scanned with nothing in hand says what it's for", /On the floor – other: 0 loads\. To put something here, scan the item first, then this label\./.test(await A.textContent("#sstate")), await A.textContent("#sstate"));
   await typeCode(A, codeFor(980)); await typeCode(A, "F-OTHER");
   await A.waitForSelector('#sstate [name="floorNote"]');
   ok("scanning an item, then F-OTHER, asks where on the floor", /On the floor – other/.test(await A.textContent("#sstate")) && /Where on the floor\?/.test(await A.textContent("#sstate")));
   await A.click('#sstate form.flnote button[type="submit"]');
   ok("…with no note it says to type one, and nothing is saved", /Type where it is on the floor/.test(await A.textContent("#sstate")) && (await get("items/ot1")).status === "needsSpot");
+  // Review 2026-12-09: a scanner gun types into whatever box has the cursor and presses Enter. The next item's label
+  // scanned into the note box must not become the note.
+  await A.fill('#sstate [name="floorNote"]', codeFor(981));
+  await A.press('#sstate [name="floorNote"]', "Enter");
+  ok("…a label scanned into the note box isn't taken as the note", /That's a label, not where it is/.test(await A.textContent("#sstate")) && (await get("items/ot1")).status === "needsSpot" && (await A.inputValue('#sstate [name="floorNote"]')) === "", await A.textContent("#sstate"));
   await A.locator('#sstate [name="floorNote"]').pressSequentially("by Dock 2");
   await A.click('#sstate form.flnote button[type="submit"]');
   const o1 = await until(async () => { const d = await get("items/ot1"); return d?.floor === "OTHER" && d; });
@@ -1357,10 +1364,23 @@ sectionClean("on the floor (BA:4b)");
   await P.click('#floorBody [data-fl="renote"]');
   const box = P.locator('#floorBody [name="floorNote"]');
   ok("…Change note opens the note box with the note in it", (await box.inputValue()) === "by Dock 2");
+  // Review 2026-12-09: a half-typed (or emptied) note survives the pop-up being redrawn by a live update.
   await box.fill("");
-  await box.pressSequentially("behind Rack 5");
+  await P.click("#floorTitle"); // the cursor leaves the box, so a live update redraws the pop-up
+  await put("items/ot2", { ...(await get("items/ot2")), flag: true, note: "Live update" });
+  await until(async () => /Live update/.test(await A.textContent("#attn")));
+  await P.waitForTimeout(300);
+  ok("…an emptied note box stays empty when the pop-up is redrawn", (await box.inputValue()) === "", await box.inputValue());
+  await box.pressSequentially("behind Ra");
+  await P.click("#floorTitle");
+  await put("items/ot2", { ...(await get("items/ot2")), flag: false, note: "" });
+  await until(async () => !/Live update/.test(await A.textContent("#attn")));
+  await P.waitForTimeout(300);
+  ok("…and a half-typed note survives it", (await box.inputValue()) === "behind Ra", await box.inputValue());
+  await box.press("End"); // a person taps the end of the box to go on typing; a focus from a test lands at the start
+  await box.pressSequentially("ck 5");
   await P.click('#floorBody form.flnote button[type="submit"]');
-  ok("…saving it changes the note", !!(await until(async () => (await get("items/ot1"))?.floorNote === "behind Rack 5")) && /Note changed to "behind Rack 5"/.test(await P.textContent("#floorBody")));
+  ok("…saving it changes the note, written in its history", !!(await until(async () => { const d = await get("items/ot1"); return d?.floorNote === "behind Rack 5" && d.hist.at(-1).to === "On the floor – other: behind Rack 5" && d.by === "Sam R."; })) && /Note changed to "behind Rack 5"/.test(await P.textContent("#floorBody")), JSON.stringify((await get("items/ot1"))?.hist?.at(-1)));
   ok("…and the other phone finds it by the new note", !!(await until(async () => /On the floor – other: behind Rack 5/.test(await search(A, "behind rack")))), await A.textContent("#res"));
   await clearSearch(A);
   await P.click('#floorBody [data-fl="undo"]');
@@ -1395,6 +1415,7 @@ sectionClean("on the floor (BA:4b)");
   await P.click('#nsList [data-ns="big2"]'); await P.click('#nsList [data-nsdo="spot"]');
   const sp2 = await P.textContent("#spotList");
   ok("…with no room anywhere it says so and lists every floor storage as looking full", /No floor storage has room for it/.test(sp2) && /Floor A[^]*looks full: 233 sq ft free/.test(sp2) && /Floor B · By Dock 2[^]*looks full/.test(sp2), sp2.slice(0, 400));
+  await P.waitForTimeout(300); // the dialog fades in
   await P.screenshot({ path: SHOTS + "find-spot-floor-desktop.png" });
   await P.click('#spotList [data-spotfloor="A"]');
   ok("…Put it here warns first, and nothing is saved", /Floor A looks full: 233 sq ft free, this needs 1,111\./.test(await P.textContent("#spotList")) && (await get("items/big2")).status === "needsSpot");
@@ -1445,10 +1466,27 @@ sectionClean("on the floor (BA:4b)");
   await A.click('#countBody [data-ct="fix"][data-id="tall"]');
   await A.waitForSelector('#countBody [name="floorNote"]');
   ok("…Move it here on the map asks where on the floor, with the last notes", await A.isVisible('#countBody [data-notepick="by Dock 4"]'));
+  const cfit = await A.evaluate(() => { const els = [...document.querySelectorAll("#countBody form.flnote input, #countBody form.flnote button")]; return { heights: els.map(e => e.offsetHeight), fits: els.every(e => e.getBoundingClientRect().right <= innerWidth + 0.5) }; });
+  ok("…on a phone the note box in the list fits, 44 px tall", cfit.heights.length >= 3 && cfit.heights.every(h => h >= 44) && cfit.fits, JSON.stringify(cfit));
   await A.click('#countBody [data-notepick="by Dock 4"]');
   ok("…then moves it there, counted as here", !!(await until(async () => { const d = await get("items/tall"); return d?.floor === "OTHER" && d.floorNote === "by Dock 4"; })) && !!(await until(async () => /1 of 3 checked/.test(await A.textContent("#countBody")))), await A.textContent("#countBody"));
   await A.click('#countBody [data-ct="cancel"]');
   await A.click('#count [data-close="count"]');
+  // Put on the floor › Other from a load's pop-up (Big One, on Floor A): the note, then it's there.
+  await search(P, "Big One");
+  await P.click('#rlist [data-item="big1"]');
+  await P.click('#floorBody [data-fl="choose"]');
+  await P.click('#floorBody [data-fl="other"]');
+  await P.click('#floorBody [data-notepick="by Dock 4"]');
+  ok("Put on the floor › On the floor – other from a pop-up asks where, then puts it there", !!(await until(async () => { const d = await get("items/big1"); return d?.floor === "OTHER" && d.floorNote === "by Dock 4"; })) && /Put Test Builders · Big One on the floor – other \(by Dock 4\)/.test(await P.textContent("#floorBody")));
+  // Review 2026-12-09 (standard 7): Change note held open while another phone changes the note doesn't put the old one back.
+  await P.click('#floorBody [data-fl="renote"]');
+  await put("items/big1", { ...(await get("items/big1")), floorNote: "by Dock 7" });
+  await until(async () => (await P.evaluate(() => window.__app?.peek?.("big1")?.floorNote)) === "by Dock 7");
+  await P.click('#floorBody form.flnote button[type="submit"]');
+  ok("…Save note on a note changed on another phone meanwhile says so and doesn't put the old one back", /changed on another phone to "by Dock 7"/.test(await P.textContent("#floorBody")) && (await get("items/big1")).floorNote === "by Dock 7" && (await P.inputValue('#floorBody [name="floorNote"]')) === "by Dock 7", await P.textContent("#floorBody"));
+  await P.click("#floorClose");
+  await clearSearch(P);
   // Pick list and export.
   await P.click("#pickOv");
   await P.fill("#pickIn", "Other Load Two"); await P.press("#pickIn", "Enter");

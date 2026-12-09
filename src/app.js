@@ -2880,22 +2880,37 @@ function recentNotes() {
   return out;
 }
 // The note box, "Where on the floor?", with the last notes as one-tap buttons. ctx: who handles it (scan, floor,
-// spot, count). A half-typed note survives a redraw (NOTE.draft), and an empty one is pointed out (NOTE.err).
-const NOTE = { draft: "", err: false };
+// count). One note box is open at a time (NOTE.ctx): what's typed in it survives a redraw, emptied too (NOTE.draft,
+// null until typed in), and what's wrong with it is said under it (NOTE.err).
+let NOTE = { ctx: null, draft: null, err: "" };
+const noteOpen = ctx => (NOTE = { ctx, draft: null, err: "" });
 function noteForm(ctx, go = "Put it here", value = "") {
-  const v = NOTE.draft || value,
+  const mine = NOTE.ctx === ctx,
+    v = mine && NOTE.draft !== null ? NOTE.draft : value,
+    err = mine ? NOTE.err : "",
     recent = recentNotes();
-  return `<form class="form flnote" data-note="${ctx}" novalidate><label>Where on the floor?<input name="floorNote" type="text" maxlength="${NOTE_MAX}" autocomplete="off" placeholder="by Dock 2" value="${esc(v)}"${NOTE.err ? ` aria-invalid="true" aria-describedby="noteErr"` : ""}></label>${NOTE.err ? `<p class="msg bad" id="noteErr" style="margin:0">Type where it is on the floor, like "by Dock 2".</p>` : ""}${
+  return `<form class="form flnote" data-note="${ctx}" novalidate><label>Where on the floor?<input name="floorNote" type="text" maxlength="${NOTE_MAX}" autocomplete="off" placeholder="by Dock 2" value="${esc(v)}"${err ? ` aria-invalid="true" aria-describedby="noteErr"` : ""}></label>${err ? `<p class="msg bad" id="noteErr" style="margin:0">${esc(err)}</p>` : ""}${
     recent.length
       ? `<p class="legend" style="margin:6px 0 0">Or tap one used lately:</p><div class="btns notes">${recent.map(n => `<button class="btn" type="button" data-notepick="${esc(n)}">${esc(n)}</button>`).join("")}</div>`
       : ""
   }<div class="btns"><button class="btn go" type="submit">${go}</button><button class="btn" type="button" data-notecancel>Cancel</button></div></form>`;
 }
-// A note box's answer: the note, or "" with the box marked (nothing typed).
+// A note box's answer: the note, or "" with what's wrong said under the box. A label's code isn't a note: a scanner
+// gun types into the box that has the cursor and presses Enter (review 2026-12-09), so the next item scanned after
+// F-OTHER would otherwise be saved as where the first one is.
 function noteFrom(form, picked) {
-  const n = cleanNote(picked ?? form.floorNote.value);
-  NOTE.err = !n;
-  if (n) NOTE.draft = "";
+  const raw = picked ?? form.floorNote.value,
+    n = cleanNote(raw);
+  NOTE.ctx = form.dataset.note;
+  if (n && parseCode(n)) {
+    Object.assign(NOTE, {
+      draft: "",
+      err: `That's a label, not where it is. Type where it is on the floor, like "by Dock 2".`,
+    });
+    return "";
+  }
+  NOTE.err = n ? "" : `Type where it is on the floor, like "by Dock 2".`;
+  if (n) NOTE.draft = null;
   return n;
 }
 // Room in a floor storage for these items: free sq ft without them (null until the building's size is entered) and
@@ -2929,14 +2944,17 @@ function putOnFloor(ids, code, how, note) {
   if (moves.length) LOG.push({ kind: "move", moves, t: Date.now() });
   return moves;
 }
-// A new note for loads on the floor – other (Change note in the pop-up). Undo puts the old one back.
+// A new note for loads on the floor – other (Change note in the pop-up), written in its history like a move (it is
+// one, on the floor), with who and when. Undo puts the old one back.
 function setNote(ids, note) {
   const moves = [];
   ids.forEach(id => {
     const it = findAny(id);
     if (!it || !onOther(it) || it.floorNote === note) return;
+    const fw = whereText(it);
     moves.push({ id, from: snap(it) });
-    it.floorNote = note;
+    Object.assign(it, { floorNote: note, by: ME(), t: Date.now() });
+    addHist(it, fw, "screen");
   });
   if (moves.length) LOG.push({ kind: "move", moves, t: Date.now() });
   changed();
@@ -2962,8 +2980,7 @@ function onFloorLabel(code) {
       return renderScan();
     }
     // Asks where on the floor first (a note is required).
-    NOTE.draft = "";
-    NOTE.err = false;
+    noteOpen("scan");
     SC.view = { type: "floornote", ids: SC.carry.slice() };
     renderScan();
     return $('#sstate [name="floorNote"]')?.focus({ preventScroll: true });
@@ -4199,7 +4216,7 @@ function spotFloorHtml(it) {
         : looksFull(r)
           ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free`
           : `${r.free.toLocaleString("en-US")} sq ft free`;
-  return `<h4 class="hh" id="spotFloorHead">On the floor</h4><p class="rcount" style="margin:6px 0 8px">${none ? `No floor storage has room for ${it ? "it" : "this"}.` : list.length ? `Floor storage with room for ${it ? "it" : "this"}, most free first.` : "There's no floor storage on the floor plan."}</p><ul class="spots">${list
+  return `<h4 class="hh" id="spotFloorHead">On the floor</h4><p class="rcount" style="margin:6px 0 8px">${none ? `No floor storage has room for ${it ? "it" : "this"}.` : !list.length ? "There's no floor storage on the floor plan." : list.every(x => x.r.free === null) ? "Floor storage: how much is free shows once the building's real length and width are entered." : `Floor storage with room for ${it ? "it" : "this"}, most free first.`}</p><ul class="spots">${list
     .map(
       ({ f, r }) =>
         `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(loadsOn(f.code).length, "load", "loads")} · ${words(r)}</small></span>${it ? `<button class="btn go" type="button" data-spotfloor="${f.code}">Put it here</button>` : ""}</li>${
@@ -4260,7 +4277,7 @@ $("#spotbox").addEventListener("click", e => {
     openFloor([id], "choose");
     if (code === OTHER) {
       FD.mode = "note";
-      Object.assign(NOTE, { draft: "", err: false });
+      noteOpen("floor");
       renderFloor();
       return $('#floorBody [name="floorNote"]')?.focus({ preventScroll: true });
     }
@@ -4430,8 +4447,8 @@ $("#floorDlg").addEventListener("click", e => {
     return renderFloor();
   }
   if (a === "other" || a === "renote") {
-    Object.assign(FD, { mode: a === "other" ? "note" : "renote", warn: null, done: null });
-    Object.assign(NOTE, { draft: "", err: false });
+    Object.assign(FD, { mode: a === "other" ? "note" : "renote", warn: null, done: null, noteWas: it.floorNote });
+    noteOpen("floor");
     renderFloor();
     return $('#floorBody [name="floorNote"]')?.focus({ preventScroll: true });
   }
@@ -4470,7 +4487,18 @@ function noteDone(form, picked) {
     $('#sstate [data-sc="stack"]')?.focus({ preventScroll: true });
   } else if (ctx === "floor") {
     if (FD.mode === "note") floorPut(OTHER, true, note);
-    else {
+    else if (note === FD.noteWas && findAny(FD.ids[0])?.floorNote !== FD.noteWas) {
+      // Standard 7: left as it was opened, while another phone changed it: that newer note stays, and is shown.
+      const now = findAny(FD.ids[0]).floorNote;
+      FD.noteWas = now;
+      Object.assign(NOTE, {
+        ctx: "floor",
+        draft: null,
+        err: `The note was changed on another phone to "${now}". Save note again to keep it, or type another.`,
+      });
+      renderFloor();
+      $('#floorBody [name="floorNote"]')?.focus({ preventScroll: true });
+    } else {
       const n = setNote(FD.ids, note).length;
       Object.assign(FD, { mode: "load", done: n ? `Note changed to "${note}"` : null });
       renderFloor();
@@ -4479,8 +4507,8 @@ function noteDone(form, picked) {
   } else if (ctx === "count") ctFix(CT.noteFor, note);
 }
 function noteCancel(form) {
-  Object.assign(NOTE, { draft: "", err: false });
   const ctx = form.dataset.note;
+  noteOpen(null);
   if (ctx === "scan") {
     SC.view = null;
     renderScan();
@@ -4506,7 +4534,7 @@ document.addEventListener("click", e => {
   else if (e.target.closest("[data-notecancel]")) noteCancel(f);
 });
 document.addEventListener("input", e => {
-  if (e.target.name === "floorNote") NOTE.draft = e.target.value;
+  if (e.target.name === "floorNote") Object.assign(NOTE, { ctx: e.target.form?.dataset.note, draft: e.target.value });
 });
 
 /* ============ dialogs ============ */
@@ -4582,6 +4610,8 @@ const placeName = k => {
   const f = floorOf(c);
   return f ? floorTitle(f) : `Floor ${c}`;
 };
+// "on Aisle B", "on Floor A", "on the floor – other": after a verb.
+const placeOn = k => (ctFloor(k) === OTHER ? "on the floor – other" : `on ${placeName(k)}`);
 const countPlaces = () => [
   ...Object.values(FACES).map(f => ({ k: f.id, name: `${faceName(f.id)} · ${RACKS[f.rack].name}` })),
   ...floorStorages().map(f => ({ k: `F-${f.code}`, name: floorTitle(f) })),
@@ -4745,7 +4775,7 @@ function saveCount() {
   if (fx)
     CT.extra.forEach(id => {
       const it = findAny(id);
-      flag(id, `Found on ${placeName(CT.face)} in the count on ${day}; the map said ${whereText(it)}`);
+      flag(id, `Found ${placeOn(CT.face)} in the count on ${day}; the map said ${whereText(it)}`);
     });
   const prev = COUNTS[CT.face];
   COUNTS[CT.face] = { t: Date.now(), found: S.seen, total: S.n, missing: S.miss, extra: S.extra };
@@ -4801,7 +4831,7 @@ $("#count").addEventListener("click", e => {
     // On the floor: put it in this floor storage straight away (it's really here); On the floor – other asks where.
     if (ctFloor(CT.face) !== OTHER) return ctFix(id);
     CT.noteFor = id;
-    Object.assign(NOTE, { draft: "", err: false });
+    noteOpen("count");
     renderCount();
     return $('#countBody [name="floorNote"]')?.focus({ preventScroll: true });
   }
@@ -4868,7 +4898,7 @@ function taskItem(code) {
     SC.view = {
       type: "bad",
       big: `${itemName(it)} is out of place`,
-      text: `The map says it is on ${whereText(it)}. It's on the out-of-place list for this count.`,
+      text: `The map says: ${whereText(it)}. It's on the out-of-place list for this count.`,
     };
     return true;
   }

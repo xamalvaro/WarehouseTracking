@@ -44,12 +44,12 @@ service cloud.firestore {
         // On the floor (BA:4b, ADR 0011): floor is the floor storage's letter, with no rack; null once the load has left
         // the floor. Stacked (on another load) only on the floor.
         // On the floor – other (BA:4c): floor "OTHER" (label F-OTHER), with a note of where it stands (floorNote, 1 to
-        // 40 characters, NOTE_MAX in src/model.js); floorNote only there, null once the load has left.
+        // 40 characters, NOTE_MAX in src/model.js, not only spaces); floorNote only there, null once the load has left.
         && (opt(d, 'floor') || d.floor == null
               || (d.floor is string && d.floor.matches('[A-Z]|OTHER') && d.rack == null && d.status in ['stored', 'shipped']))
         && (opt(d, 'stacked') || (d.stacked == true && onFloor(d)))
         && (d.get('floor', null) == 'OTHER'
-              ? str(d.get('floorNote', null), 1, 40)
+              ? (str(d.get('floorNote', null), 1, 40) && d.floorNote.matches('(?s).*\\S.*'))
               : (opt(d, 'floorNote') || d.floorNote == null))
         && (d.rack == null
               ? (d.status != 'stored' || onFloor(d))
