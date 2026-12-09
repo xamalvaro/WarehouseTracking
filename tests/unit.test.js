@@ -847,3 +847,33 @@ test("item fields: each new field has a guard against older apps wiping it, and 
     assert.ok(emu.includes(`test("${g.test}"`), `${f}: emulator test "${g.test}"`);
   }
 });
+
+// ---- Retro 2026-12-09 (BA:4c): checks that keep checks honest ----
+// Standard 22: a box the app gives the cursor while someone is scanning refuses a label's code (a scanner gun types into
+// whatever has the cursor and presses Enter). Every box the app puts the cursor in is listed here: a scanning one names
+// its browser check, which uses refusesLabel; null means it isn't opened while scanning. A new one fails this test
+// until it's listed.
+const CURSOR_BOXES = {
+  '[name="floorNote"]': "…a label scanned into the note box isn't taken as the note (standard 22)", // after F-OTHER; a count; a pop-up
+  '[name="len"]': null, // the rack form (admins, Edit rack)
+  "#side input": null, // Add item here
+  "#detForm input": null, // Edit details
+};
+test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8");
+  const sels = [...app.matchAll(/(?:\$\(|querySelector\()\s*([`'"])(.*?)\1\s*\)\??\.focus\(/g)].map(m => m[2]).filter(s => /input|\[name=/.test(s));
+  assert.ok(sels.length >= 8, "found the focus calls");
+  for (const s of sels) {
+    const k = Object.keys(CURSOR_BOXES).find(k => s.includes(k));
+    assert.ok(k, `a box gets the cursor but isn't in CURSOR_BOXES: ${s}`);
+    if (CURSOR_BOXES[k]) assert.ok(e2e.includes(CURSOR_BOXES[k]), `no browser check "${CURSOR_BOXES[k]}"`);
+  }
+  assert.ok(/const refusesLabel = /.test(e2e) && (e2e.match(/await refusesLabel\(/g) || []).length >= 3, "the note box is checked in the scan sheet, a count and the pop-up");
+});
+// Standard 10: every 44 px browser check measures through tapSizes (after animations end), never on its own.
+test("44 px browser checks all go through tapSizes", () => {
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8").split("\n");
+  const own = e2e.filter(l => /(>=|>)\s*4[34](\.5)?\b/.test(l) && !/^const (tall44|big44) = /.test(l));
+  assert.deepEqual(own, [], "a 44 px check measuring on its own: use tapSizes with tall44 or big44");
+});

@@ -83,6 +83,23 @@ const closeScan = async p => { if (await p.isVisible("#scan")) await p.click("#s
 const search = async (p, q) => { await p.fill("#q", q); await p.waitForTimeout(250); return p.textContent("#res"); };
 const clearSearch = async p => { await p.fill("#q", ""); await p.press("#q", "Escape"); };
 const tiles = p => p.textContent("#tiles");
+// Tap targets (standard 10): every element matching sel, measured on screen once the page's animations have finished.
+// A pop-up still scaling in reads small half way (retro 2026-12-09); a target shrunk for good is still caught. Every
+// 44 px check goes through here (tests/unit.test.js refuses one that measures on its own).
+const tapSizes = (p, sel) => p.evaluate(async sel => {
+  const ends = document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}));
+  await Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, 2000))]);
+  return [...document.querySelectorAll(sel)].map(e => { const b = e.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), what: e.name || e.getAttribute("data-ed") || e.textContent.trim().slice(0, 24) || e.className.baseVal || e.className }; });
+}, sel);
+const tall44 = s => s.length > 0 && s.every(x => x.h >= 43.5); // at least 44 px tall
+const big44 = s => s.length > 0 && s.every(x => x.w >= 43.5 && x.h >= 43.5); // at least 44 px both ways
+// Standard 22: a box the app gives the cursor while scanning refuses a label's code (a scanner gun types into it and
+// presses Enter). Types a label's code into the box in `root`, then Enter: it must be refused, and the box emptied.
+const refusesLabel = async (p, root, code) => {
+  await p.fill(`${root} [name="floorNote"]`, code);
+  await p.press(`${root} [name="floorNote"]`, "Enter");
+  return /That's a label, not where it is/.test(await p.textContent(root)) && (await p.inputValue(`${root} [name="floorNote"]`)) === "";
+};
 
 // ================= setup =================
 await clearAll(); await clearAuth();
@@ -233,7 +250,7 @@ await ana.page.click('#nsList [data-ns="samsSpot"]');
 ok("a coworker sees Find a spot but no Delete on someone else's item", await ana.page.isVisible('#nsList [data-nsdo="spot"]') && !(await ana.page.locator('#nsList [data-nsdo="del"]').count()));
 await ana.page.click(`#nsList [data-ns="${anaItem && anaItem.id}"]`);
 ok("…and Delete on her own, just linked", (await ana.page.locator('#nsList [data-nsdo="del"]').count()) === 1);
-ok("the rows and their buttons are at least 44 px tall", await ana.page.evaluate(() => [...document.querySelectorAll("#nsList button")].every(b => b.getBoundingClientRect().height >= 44)));
+{ const ts = await tapSizes(ana.page, "#nsList button"); ok("the rows and their buttons are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
 // Find a spot from the card places it, and it leaves the card.
 await sam.page.click(`#nsList [data-ns="${anaItem && anaItem.id}"]`);
 ok("an admin sees Delete on anyone's item", (await sam.page.locator('#nsList [data-nsdo="del"]').count()) === 1);
@@ -804,21 +821,23 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     await p.waitForSelector("#editPlan:not([hidden]):not([disabled])");
     await p.click("#editPlan");
     await p.click('#planwrap [data-ed="R3"]');
-    const hs = await p.evaluate(() => [...document.querySelectorAll("#planwrap .ed-hh")].map(h => { const b = h.getBoundingClientRect(); return [b.width, b.height]; }));
-    ok("phone: corner handles are at least 44 px", hs.length === 4 && hs.every(([w, h]) => w >= 43.5 && h >= 43.5), JSON.stringify(hs));
+    const hs = await tapSizes(p, "#planwrap .ed-hh");
+    ok("phone: corner handles are at least 44 px", hs.length === 4 && big44(hs), JSON.stringify(hs));
     const wide = await p.evaluate(() => { const W = document.documentElement.clientWidth; return document.documentElement.scrollWidth > W + 1 || [...document.querySelectorAll("#edbar button")].some(b => b.getBoundingClientRect().right > W + 1); });
     ok("phone: the editor fits the screen", !wide);
     await p.click('#planwrap [data-ed="S1"]');
-    const pn = await p.evaluate(() => { const W = document.documentElement.clientWidth, P = document.getElementById("edpanel"); return { fits: P.getBoundingClientRect().right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...P.querySelectorAll("button, input")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
+    const pn = await p.evaluate(() => { const W = document.documentElement.clientWidth, P = document.getElementById("edpanel"); return { fits: P.getBoundingClientRect().right <= W + 1 && document.documentElement.scrollWidth <= W + 1 }; });
+    pn.tall = tall44(await tapSizes(p, "#edpanel button, #edpanel input"));
     ok("phone: the side panel fits the screen, its buttons and fields 44 px tall", pn.fits && pn.tall, JSON.stringify(pn));
     await p.click('#planwrap [data-ed="R3"]');
-    const rm = await p.evaluate(() => [...document.querySelectorAll("#edpanel .lvrow button")].map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }));
+    const rm = await tapSizes(p, "#edpanel .lvrow button");
     await p.locator("#edpanel").scrollIntoViewIfNeeded(); await p.screenshot({ path: SHOTS + "edit-floor-plan-panel-phone.png" });
-    ok("phone: a rack's remove-level buttons are 44 px", rm.length > 0 && rm.every(([w, h]) => w >= 43.5 && h >= 43.5), JSON.stringify(rm));
+    ok("phone: a rack's remove-level buttons are 44 px", big44(rm), JSON.stringify(rm));
     // Each level row holds name, height, weight limit (BA:4a) and remove: all inside the panel, 44 px tall, and the
     // number boxes wide enough to read "10000".
-    const lr = await p.evaluate(() => { const P = document.getElementById("edpanel").getBoundingClientRect(); return [...document.querySelectorAll("#edpanel .lvrow")].map(r => [...r.querySelectorAll("input, button")].map(e => { const b = e.getBoundingClientRect(); return { n: e.name || "x", in: b.left >= P.left - 0.5 && b.right <= P.right + 0.5, h: b.height, w: b.width }; })); });
-    ok("phone: a rack's level rows fit the panel, with a weight limit box on each", lr.length > 0 && lr.every(r => r.length === 4 && r.every(e => e.in && e.h >= 43.5) && r[2].n.startsWith("m") && r[2].w >= 64 && r[0].w >= 80), JSON.stringify(lr));
+    const lr = await p.evaluate(() => { const P = document.getElementById("edpanel").getBoundingClientRect(); return [...document.querySelectorAll("#edpanel .lvrow")].map(r => [...r.querySelectorAll("input, button")].map(e => { const b = e.getBoundingClientRect(); return { n: e.name || "x", in: b.left >= P.left - 0.5 && b.right <= P.right + 0.5, w: b.width }; })); });
+    const lrs = await tapSizes(p, "#edpanel .lvrow input, #edpanel .lvrow button");
+    ok("phone: a rack's level rows fit the panel, 44 px tall, with a weight limit box on each", lr.length > 0 && lr.every(r => r.length === 4 && r.every(e => e.in) && r[2].n.startsWith("m") && r[2].w >= 64 && r[0].w >= 80) && tall44(lrs), JSON.stringify({ lr, lrs }));
     await p.screenshot({ path: SHOTS + "edit-floor-plan-phone.png" });
     await p.click('#edbar [data-ed-act="cancel"]');
     ok("phone: no errors in the console (editor)", v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
@@ -896,7 +915,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     await P.click("#editPlan");
     await P.click('#planwrap [data-ed="R1"]');
     const depthBox = '#edpanel .rackform [name="depth"]', saveRack = '#edpanel .rackform button[type="submit"]';
-    ok("a selected rack's form has an empty depth field, 44 px tall", (await P.inputValue(depthBox)) === "" && (await P.locator(depthBox).boundingBox()).height >= 43.5);
+    ok("a selected rack's form has an empty depth field, 44 px tall", (await P.inputValue(depthBox)) === "" && tall44(await tapSizes(P, depthBox)));
     await P.locator(depthBox).pressSequentially("1e"); // the number box can't read this
     await P.click(saveRack);
     ok("a depth the number box can't read isn't dropped: Save rack says what's wrong", /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")) && !("depth" in ((await get("meta/racks")).racks.R1)));
@@ -1020,7 +1039,8 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     }
     ok("…and floor space says how much loads use (none on the floor yet)", /Used: 0 sq ft \(0% of the building\), by loads in floor storage/.test(await ana.page.textContent("#space")), await ana.page.textContent("#space"));
     // Ana is on a phone: the card fits, and the rack buttons are big enough for a thumb.
-    const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...document.querySelectorAll("#space .sptog")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
+    const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1 }; });
+    fit.tall = tall44(await tapSizes(ana.page, "#space .sptog"));
     await ana.page.locator("#space .sprack").scrollIntoViewIfNeeded();
     await ana.page.screenshot({ path: SHOTS + "rack-space-phone.png" });
     ok("phone: the Space card with rack space fits the screen; rack buttons are 44 px tall", fit.fits && fit.tall, JSON.stringify(fit));
@@ -1330,9 +1350,7 @@ sectionClean("on the floor (BA:4b)");
   ok("…with no note it says to type one, and nothing is saved", /Type where it is on the floor/.test(await A.textContent("#sstate")) && (await get("items/ot1")).status === "needsSpot");
   // Review 2026-12-09: a scanner gun types into whatever box has the cursor and presses Enter. The next item's label
   // scanned into the note box must not become the note.
-  await A.fill('#sstate [name="floorNote"]', codeFor(981));
-  await A.press('#sstate [name="floorNote"]', "Enter");
-  ok("…a label scanned into the note box isn't taken as the note", /That's a label, not where it is/.test(await A.textContent("#sstate")) && (await get("items/ot1")).status === "needsSpot" && (await A.inputValue('#sstate [name="floorNote"]')) === "", await A.textContent("#sstate"));
+  ok("…a label scanned into the note box isn't taken as the note (standard 22)", (await refusesLabel(A, "#sstate", codeFor(981))) && (await get("items/ot1")).status === "needsSpot", await A.textContent("#sstate"));
   await A.locator('#sstate [name="floorNote"]').pressSequentially("by Dock 2");
   await A.click('#sstate form.flnote button[type="submit"]');
   const o1 = await until(async () => { const d = await get("items/ot1"); return d?.floor === "OTHER" && d; });
@@ -1344,9 +1362,8 @@ sectionClean("on the floor (BA:4b)");
   // The second, typed "other": the last note used is one tap.
   await typeCode(A, codeFor(981)); await typeCode(A, "other");
   await A.waitForSelector('#sstate [data-notepick="by Dock 2"]');
-  // offsetHeight: the card pops in with a small scale, which a bounding box would catch half way.
-  const nb = await A.locator('#sstate [data-notepick="by Dock 2"]').evaluate(b => b.offsetHeight);
-  ok("…typing \"other\" asks too, with the last note used as a button (44 px tall on a phone)", nb >= 44, String(nb));
+  const nb = await tapSizes(A, '#sstate [data-notepick="by Dock 2"]');
+  ok("…typing \"other\" asks too, with the last note used as a button (44 px tall on a phone)", tall44(nb), JSON.stringify(nb));
   await A.click('#sstate [data-notepick="by Dock 2"]');
   ok("…tapping it puts the load there with that note", !!(await until(async () => { const d = await get("items/ot2"); return d?.floor === "OTHER" && d.floorNote === "by Dock 2"; })));
   // Space card: a row for On the floor – other, used only (13 + 20 = 33); stacked takes none.
@@ -1466,8 +1483,9 @@ sectionClean("on the floor (BA:4b)");
   await A.click('#countBody [data-ct="fix"][data-id="tall"]');
   await A.waitForSelector('#countBody [name="floorNote"]');
   ok("…Move it here on the map asks where on the floor, with the last notes", await A.isVisible('#countBody [data-notepick="by Dock 4"]'));
-  const cfit = await A.evaluate(() => { const els = [...document.querySelectorAll("#countBody form.flnote input, #countBody form.flnote button")]; return { heights: els.map(e => e.offsetHeight), fits: els.every(e => e.getBoundingClientRect().right <= innerWidth + 0.5) }; });
-  ok("…on a phone the note box in the list fits, 44 px tall", cfit.heights.length >= 3 && cfit.heights.every(h => h >= 44) && cfit.fits, JSON.stringify(cfit));
+  const cfit = { fits: await A.evaluate(() => [...document.querySelectorAll("#countBody form.flnote input, #countBody form.flnote button")].every(e => e.getBoundingClientRect().right <= innerWidth + 0.5)), sizes: await tapSizes(A, "#countBody form.flnote input, #countBody form.flnote button") };
+  ok("…on a phone the note box in the list fits, 44 px tall", cfit.sizes.length >= 3 && tall44(cfit.sizes) && cfit.fits, JSON.stringify(cfit));
+  ok("…and a label scanned into it isn't taken as the note (standard 22)", await refusesLabel(A, "#countBody", codeFor(983)) && (await get("items/tall")).floor === "A", await A.textContent("#countBody"));
   await A.click('#countBody [data-notepick="by Dock 4"]');
   ok("…then moves it there, counted as here", !!(await until(async () => { const d = await get("items/tall"); return d?.floor === "OTHER" && d.floorNote === "by Dock 4"; })) && !!(await until(async () => /1 of 3 checked/.test(await A.textContent("#countBody")))), await A.textContent("#countBody"));
   await A.click('#countBody [data-ct="cancel"]');
@@ -1500,9 +1518,10 @@ sectionClean("on the floor (BA:4b)");
   await search(A, "Big Two");
   await A.click('#rlist [data-item="big2"]');
   await A.click('#floorBody [data-fl="renote"]');
-  const fit = await A.evaluate(() => { const els = [...document.querySelectorAll("#floorBody form.flnote input, #floorBody form.flnote button")]; return { n: els.length, tall: els.every(e => e.offsetHeight >= 44), heights: els.map(e => e.offsetHeight), fits: els.every(e => e.getBoundingClientRect().right <= innerWidth + 0.5) }; });
-  ok("phone: the note box fits the screen; its box and buttons are 44 px tall", fit.n >= 3 && fit.tall && fit.fits, JSON.stringify(fit));
+  const fit = { fits: await A.evaluate(() => [...document.querySelectorAll("#floorBody form.flnote input, #floorBody form.flnote button")].every(e => e.getBoundingClientRect().right <= innerWidth + 0.5)), sizes: await tapSizes(A, "#floorBody form.flnote input, #floorBody form.flnote button") };
+  ok("phone: the note box fits the screen; its box and buttons are 44 px tall", fit.sizes.length >= 3 && tall44(fit.sizes) && fit.fits, JSON.stringify(fit));
   await A.screenshot({ path: SHOTS + "floor-other-note-phone.png" });
+  ok("…and a label scanned into it isn't taken as the note (standard 22)", await refusesLabel(A, "#floorBody", codeFor(980)) && (await get("items/big2")).floorNote === "by Dock 4", await A.textContent("#floorBody"));
   await A.click('#floorBody [data-notecancel]');
   await A.click("#floorClose");
   await clearSearch(A);
@@ -1646,7 +1665,8 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   const shown = await p.evaluate(() => { const vis = id => !!document.getElementById(id).offsetParent && document.getElementById(id).getBoundingClientRect().width > 0;
     return { acct: vis("acct"), ini: document.getElementById("acctIn").textContent, name: vis("acctName") && document.getElementById("acctName").textContent, mail: vis("acctMail") && document.getElementById("acctMail").textContent, h: document.getElementById("acct").getBoundingClientRect().height }; });
   const want = { desktop: s => s.name === "Sam R." && s.mail === "sam@example.com", sideways: s => s.name === "Sam R." && !s.mail, phone: s => s.ini === "SR" && !s.name && !s.mail };
-  ok(`${name}: the header shows who is signed in`, shown.acct && shown.h >= 44 && want[name](shown), JSON.stringify(shown));
+  const acct = await tapSizes(p, "#acct");
+  ok(`${name}: the header shows who is signed in`, shown.acct && tall44(acct) && want[name](shown), JSON.stringify({ shown, acct }));
   await p.click("#acct");
   const menu = await p.evaluate(() => { const m = document.getElementById("acctMenu"), r = m.getBoundingClientRect(), W = document.documentElement.clientWidth; return { open: !m.hidden, mail: document.getElementById("acctFull").textContent, fits: r.left >= 0 && r.right <= W + 1 && r.width > 0, expanded: document.getElementById("acct").getAttribute("aria-expanded") }; });
   ok(`${name}: the account menu shows the full email and fits`, menu.open && menu.mail === "sam@example.com" && menu.fits && menu.expanded === "true", JSON.stringify(menu));
