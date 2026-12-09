@@ -152,7 +152,7 @@ test("edit floor plan: GK's plan passes the checks; a missing or turned rack doe
   const items = normalize(null).items;
   assert.deepEqual(planProblems(items), []);
   assert.match(planProblems(items.filter(i => i.id !== "R3")).join(" "), /Rack 3|R3/);
-  const turned = items.map(i => (i.id === "R2" ? turn(i) : i)); // 260 long, 46 wide → 46 long, 260 wide
+  const turned = planItems().map(i => (i.id === "R2" ? turn(i) : i)); // sketch: 260 long, 46 wide → 46 long, 260 wide
   assert.match(planProblems(turned).join(" "), /Rack 2 is wider than it is long/);
 });
 test("edit floor plan: the shown part of the map grows to hold anything moved outside it", () => {
@@ -1091,4 +1091,19 @@ test("excel: a measured plan's Space sheet says what isn't measured yet and what
   assert.match(v[v.length - 1][0], /From the real sizes typed/);
   const sk = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(sketch(), [])))])).sheets[0]);
   assert.ok(sk.some(r => /^Sketch floor plan: square feet are about right/.test(r[0])));
+});
+test("measured plan: a rack's real size never makes it unsaveable; floor storage with no size isn't shown as 0 and overfull", () => {
+  // Two sides 120 in deep (240 in across) on a 200 in rack: drawn wider than long, and it can't be dragged, so Save can't refuse it.
+  const on = measure([{ ...mplan()[0], measured: true, h: 50 }, mplan()[3]], { R1: { len: 200, depth: 120, sides: 2 } });
+  assert.ok(on[1].w > on[1].h);
+  assert.deepEqual(planProblems(on, { racks: [{ id: "R1", len: 200, levels: [], sides: { w: "A", e: "B" } }] }).filter(p => /wider/.test(p)), []);
+  const items = measure([{ ...mplan()[0], measured: true }, { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 0, y: 0, w: 5, h: 5 }]);
+  const f = floorUse(items, [{ floor: "A", l: 48, w: 40 }]).storage[0];
+  assert.deepEqual([f.sqft, f.free], [null, null]);
+});
+test("measured plan: GK's built-in plan overlaps only where the measurements don't fit (Racks 4 and 5 over Truck pickup)", () => {
+  // Floor A 38.08 ft + Racks 4 and 5 (100 ft) + the front row 42.5 ft = 180.6 ft, in a building 175 ft deep: shown in the
+  // editor until Alvaro checks the measurements. Nothing else overlaps.
+  const pairs = overlaps(measure(normalize(null).items, rackSizes(null))).map(([a, b]) => [a.id, b.id].sort().join("+"));
+  assert.deepEqual(pairs.sort(), ["R4+TRK", "R5+TRK"]);
 });

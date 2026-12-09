@@ -54,7 +54,8 @@ const sums = rows => {
 
 // Floor storage, used and free (BA:4b). loads: the items on the floor, [{ floor: "A", l, w, stacked }] (inches).
 // A load takes its length × width of floor; a stacked one (sitting on another load) takes none. Per floor storage on the
-// plan, by letter: its own square feet (`sqft`, from spaceOf; null until the building's size is entered, and then
+// plan, by letter: its own square feet (`sqft`, from spaceOf; null until the building's size is entered, or in a
+// measured plan until its own size is, and then
 // `free` is null too), used, free (below 0 when loads take more than it has), and how many loads (stacked ones too).
 // `used` adds up every floor storage's used and On the floor – other's (`other`, BA:4c): Floor space used. Loads on a
 // letter not on the plan count nowhere.
@@ -65,7 +66,8 @@ export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
     .map(f => {
       const on = loads.filter(l => l.floor === f.code),
         used = on.filter(l => !l.stacked).reduce((t, l) => t + l.l * l.w, 0) / SQIN,
-        sqft = plan ? plan.floorById[f.id] || 0 : null;
+        // A measured plan's floor storage with no size yet (BA:5a): not known, rather than 0 and overfull.
+        sqft = !plan || (plan.measured && plan.floorById[f.id] === undefined) ? null : plan.floorById[f.id] || 0;
       return { code: f.code, name: f.name, sqft, used, free: sqft === null ? null : sqft - used, loads: on.length };
     });
   // On the floor – other (BA:4c): loads set down anywhere else on the floor. In no floor storage, but they take floor.

@@ -1481,8 +1481,11 @@ sectionClean("on the floor (BA:4b)");
   ok("…saved, it's the last count of Floor A for everyone", !!(await until(async () => { const c = (await get("meta/counts"))?.faces?.["F-A"]; return c && c.found === 3 && c.total === 3; })), JSON.stringify((await get("meta/counts"))?.faces));
   ok("…and listed under Last counts", /Floor A\s*just now · 3 of 3 found|Floor A[^]{0,40}3 of 3 found/.test(await A.textContent("#countBody")), await A.textContent("#countBody"));
   // Counting On the floor – other: listed by note; Tall Crate found there is moved with a note.
-  await A.selectOption("#ctForm [name=f]", "F-OTHER");
+  // The save above comes back from the database and redraws the count screen once, resetting Where if it lands between
+  // the choice and Count (seen in BA:5a's runs): choose, and check it's still chosen a moment later.
+  await until(async () => { await A.selectOption("#ctForm [name=f]", "F-OTHER"); await A.waitForTimeout(400); return (await A.inputValue("#ctForm [name=f]")) === "F-OTHER"; });
   await A.click('#ctForm button[type="submit"]');
+  await until(async () => /by Dock 2/.test(await A.textContent("#countBody")));
   const co = await A.textContent("#countBody");
   ok("Count: On the floor – other lists its loads under their notes", /by Dock 2\s*Test Builders · Other Load Two/.test(co) && /by Dock 4\s*Test Builders · Big Two/.test(co), co.slice(0, 400));
   await A.click('#countBody [data-ct="scan"]');
@@ -1582,11 +1585,21 @@ sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   ok("…and Undo takes it back", (await wallBox(P))[3] === 576 && (await P.isChecked('[name="edMeasured"][value="0"]')));
   await P.check('[name="edMeasured"][value="1"]');
   await until(async () => Math.abs((await wallBox(P))[3] - 852.56) < 0.05);
+  ok("phone-sized targets: the Measured and Sketch choices are 44 px tall", tall44(await tapSizes(P, "#edpanel .edmeasured .chk")));
+  // The walls' size typed in a measured plan: emptied on the way (the review found the bar crashed), then 200 ft deep:
+  // the plan stretches again (950 × 200 / 195 = 974.36 units); Undo takes it back.
+  await P.fill("#edWidFt", "");
+  ok("emptying the walls' width while measured leaves the editor working", /Warehouse walls/.test(await P.textContent("#edSel")) && await P.isVisible("#edWidFt"));
+  await P.locator("#edWidFt").pressSequentially("200");
+  ok("typing the walls' size in a measured plan stretches it again", !!(await until(async () => Math.abs((await wallBox(P))[3] - 974.36) < 0.05)), JSON.stringify(await wallBox(P)));
+  await P.click("#planwrap svg", { position: { x: 5, y: 5 } }); // let go of the walls, so Ctrl+Z is the plan's
+  await edAct("undo");
+  ok("…and Undo takes it back", !!(await until(async () => Math.abs((await wallBox(P))[3] - 852.56) < 0.05)), JSON.stringify(await wallBox(P)));
 
   // JK: sizes are typed, not dragged. Its size was worked out from the drawing, marked "check this".
   await P.click('#planwrap [data-ed="t1"]');
   ok("a shape's size starts as worked out from the drawing, marked check this", /check this/.test(await P.textContent("#edpanel")) && (await P.inputValue("#edLen")) !== "");
-  ok("its corners can't be dragged in a measured plan: no corner handles, and the panel says to type its size", (await P.locator("#planwrap [data-corner]").count()) === 0 && /Type its size/.test(await P.textContent("#edSel")));
+  ok("its corners can't be dragged in a measured plan: no corner handles, and the panel says to type its size", (await P.locator("#planwrap [data-corner]").count()) === 0 && /Type its length and width/.test(await P.textContent("#edSel")));
   await P.fill("#edLen", "");
   await P.locator("#edLen").pressSequentially("45.5");
   // Standard 7: Lee saves the floor plan from his phone while Sam's panel is open, half typed.
@@ -1603,6 +1616,25 @@ sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   const jk2 = await box(P, "t1");
   ok("…and it can still be moved: the place changes, the size doesn't", jk2[0] < jk[0] - 5 && jk2[2] === jk[2] && jk2[3] === jk[3], JSON.stringify([jk, jk2]));
 
+  ok("phone-sized targets: the size boxes are 44 px tall", tall44(await tapSizes(P, "#edLen, #edWid")));
+  // "The size is right" takes the check this mark off without typing.
+  await P.click('#planwrap [data-ed="F1"]');
+  ok("phone-sized targets: The size is right is 44 px tall", tall44(await tapSizes(P, '#edpanel [data-ed-act="sizeok"]')));
+  await P.click('#edpanel [data-ed-act="sizeok"]');
+  ok("The size is right takes the check this mark off", !(await P.isVisible('#edpanel [data-ed-act="sizeok"]')) && /size checked/.test(await P.textContent("#edbar")));
+  // Turning swaps length and width.
+  await P.click('#planwrap [data-ed="S3"]');
+  const s3 = [await P.inputValue("#edLen"), await P.inputValue("#edWid")];
+  await P.click('#edpanel [data-ed-act="turn"]');
+  ok("turning a shape swaps its length and width", JSON.stringify([await P.inputValue("#edLen"), await P.inputValue("#edWid")]) === JSON.stringify([s3[1], s3[0]]), JSON.stringify(s3));
+  await edAct("undo");
+  // Add asks for the size first; Back goes back to the Add menu.
+  await edAct("add");
+  await P.click('#edbar [data-ed-add="shelf"]');
+  ok("phone-sized targets: Add's size boxes and buttons are 44 px tall", tall44(await tapSizes(P, '#edNewLen, #edNewWid, #edbar [data-ed-act="addsized"], #edbar [data-ed-act="addback"]')));
+  await edAct("addback");
+  ok("Back goes back to the Add menu", await P.isVisible('#edbar [data-ed-add="tenant"]') && !(await P.isVisible("#edNewLen")));
+  await edAct("add");
   // Add asks for the size first; a size typed wrong is refused.
   await edAct("add");
   await P.click('#edbar [data-ed-add="tenant"]');
@@ -1629,7 +1661,7 @@ sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await P.waitForSelector('#edbar [data-ed-act="mine"]');
   await edAct("mine");
   const sv = await until(async () => { const d = await saved(); return d && d.rev === mid.rev + 2 && d; });
-  ok("Save lists what has no size yet, and still saves", !!sv && /Not measured yet: Shelf 1 has no size yet/.test(await P.textContent("#toast")), await P.textContent("#toast"));
+  ok("Save lists what has no size yet, and still saves", !!sv && /Still to measure: Shelf 1 has no size yet;[^]*Rack 1 has no depth/.test(await P.textContent("#toast")), await P.textContent("#toast"));
   const W = sv && sv.items[0], JK = sv && sv.items.find(i => i.id === "t1");
   ok("…the measured plan is saved with JK's typed size", !!W && W.measured === true && JK.lengthFt === 45.5 && JK.widthFt === 110 && !JK.ftGuess && sv.v === 3, JSON.stringify([W, JK]));
 
@@ -1638,7 +1670,7 @@ sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   const sp = await A.textContent("#space");
   ok("…and its Space card: JK 5,005 and the new area's whole 200, though they overlap", /JK5,005/.test(sp.replace(/\s+/g, "")) && /Newtenantarea200/.test(sp.replace(/\s+/g, "")), sp.slice(sp.indexOf("Tenant space")));
   ok("…and it says what isn't measured yet, with floor space left blank", /Not measured yet: Shelf 1/.test(sp) && /Floor spaceNeeds every size/.test(sp.replace(/\s+/g, " ").replace(/Floor space\s+Needs/, "Floor spaceNeeds")), sp.slice(0, 600));
-  ok("…and which sizes are still to check", /not checked yet: [^.]*Floor A/.test(sp));
+  ok("…and which sizes are still to check (not Floor A: its size was confirmed)", /not checked yet: [^.]*Stage zone 1/.test(sp) && !/not checked yet: [^.]*Floor A/.test(sp), sp.slice(0, 500));
 
   // Standard 21: words stay inside floor storage after the stretch, on a desktop and a phone.
   const floorFit = p => p.evaluate(() => [...document.querySelectorAll("#planwrap [data-floor]")].map(g => {
@@ -1654,6 +1686,20 @@ sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await A.locator("#spaceCard").scrollIntoViewIfNeeded();
   await A.screenshot({ path: SHOTS + "measured-space-phone.png" });
   await A.evaluate(() => scrollTo(0, 0));
+  // A rack's depth saved in the rack form: a measured plan draws it at its depth × sides (Rack 2: 2 × 50 in = 8.33 ft).
+  const racksBefore = await get("meta/racks");
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="R2"]');
+  await P.fill('#edpanel [name="depth"]', "50");
+  await P.click('#edpanel .rackform button[type="submit"]');
+  ok("a rack is redrawn at its real depth once Save rack is pressed", !!(await until(async () => { const r = await P.evaluate(() => { const e = document.querySelector("#planwrap .ed-sel"); return e && +e.getAttribute("width"); }); return r && Math.abs(r * (195 / 950) - 100 / 12) < 0.05; })), String(await P.evaluate(() => document.querySelector("#planwrap .ed-sel")?.getAttribute("width"))));
+  ok("…on the other phone too", !!(await until(async () => A.evaluate(() => { const r = [...document.querySelectorAll("#planwrap .p-rack")].map(e => +e.getAttribute("width")); return r.some(w => Math.abs(w * (195 / 950) - 100 / 12) < 0.05); }))));
+  // Turning Measured off: a sketch again, its corners dragged, its square feet about.
+  await selectWalls();
+  await P.check('[name="edMeasured"][value="0"]');
+  ok("turning Measured off makes it a sketch again: the walls' corners can be dragged", (await P.locator("#planwrap [data-corner]").count()) === 4 && /about [\d,]+ sq ft/.test((await texts(P)).join(" ")));
+  await edAct("cancel");
+  if (racksBefore) await put("meta/racks", racksBefore);
   // Back to the sketch plan for the checks that follow.
   await put("meta/layout", { v: 3, items: SKETCH, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));

@@ -438,7 +438,11 @@ function planSvg() {
   K("area").forEach(a => {
     if (a.fill)
       s += `<rect class="p-lease" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect class="p-hatch" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect x="${a.x}" y="${a.y}" width="${a.w}" height="4" fill="${a.color}"/>`;
-    else s += `<rect class="p-zone" x="${a.x + 4}" y="${a.y + 4}" width="${a.w - 8}" height="${a.h - 8}" rx="3"/>`;
+    else {
+      // Drawn 4 units in from its edges; less for a zone that small (a measured plan draws them at their real size).
+      const n = Math.min(4, a.w / 4, a.h / 4);
+      s += `<rect class="p-zone" x="${a.x + n}" y="${a.y + n}" width="${a.w - 2 * n}" height="${a.h - 2 * n}" rx="3"/>`;
+    }
   });
   // A tenant area shows its square feet once the building's real size is entered (BA:1); in a sketch floor plan they
   // are worked out from the drawing, so "about" (BA:5a).
@@ -527,7 +531,7 @@ function planSvg() {
       const x0 = sd === "w" ? r.x + 3 : cx + 1.5,
         ww = r.w / 2 - 4.5;
       if (!FACES[id + sd]) {
-        s += `<rect class="p-hatch" x="${x0 - 1}" y="${r.y + 2}" width="${ww + 2}" height="${r.h - 4}"><title>No aisle on this side</title></rect>`;
+        s += `<rect class="p-hatch" x="${x0 - 1}" y="${r.y + 2}" width="${ww + 2}" height="${Math.max(0, r.h - 4)}"><title>No aisle on this side</title></rect>`;
         return;
       }
       ITEMS.filter(i => i.rack === id && i.side === sd).forEach(i => {
@@ -568,7 +572,7 @@ function planSvg() {
       s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
     });
   s += `<g pointer-events="none">${plates}</g>`;
-  s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${W.w - 12}" height="${W.h - 12}"/>`;
+  s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
   return s + Editor.overlay(vb) + `</svg>`;
 }
 function gaugeSvg(f) {

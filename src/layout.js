@@ -401,7 +401,8 @@ export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
   const out = [];
   for (const r of setup.racks)
     if (!items.some(i => i.id === r.id && i.kind === "rack")) out.push(`Rack ${r.id} is missing from the floor plan.`);
-  for (const i of items)
+  // In a measured plan a rack's drawn size is its real length and depth (it can't be dragged), so this can't apply.
+  for (const i of isMeasured(items) ? [] : items)
     if (i.kind === "rack" && i.w > i.h) out.push(`${i.name} is wider than it is long. Racks can't be turned: make it longer than it is wide.`);
   for (const i of items)
     if (CHANGEABLE.has(i.kind) && !String(i.name || "").trim()) out.push(`A ${KINDS[i.kind].toLowerCase()} needs a name.`);
