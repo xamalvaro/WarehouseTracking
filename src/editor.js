@@ -93,6 +93,7 @@ export const box = () => (E.drag ? E.vb : null);
 //   box(): the shown part of the plan  save(items, baseRev): Sync.saveLayout
 //   end(items | null): editing ended; show these, or the latest saved plan
 //   toast(text), when(t)
+//   loadsOn(letter): how many loads are in that floor storage (BA:4b); one with loads can't be deleted
 export function setup(hooks) {
   H = hooks;
   const w = H.wrap;
@@ -300,7 +301,11 @@ function panel(force) {
         if (it.fill) h += `<label>Colour<input id="edColor" type="color" value="${esc(it.color)}"></label>`;
       }
       if (it.kind === "floor")
-        h += `<p class="legend edcode">Known as <b>Floor ${esc(it.code)}</b>. The letter stays the same when it's renamed, moved, resized or turned.</p>`;
+        h += `<p class="legend edcode">Known as <b>Floor ${esc(it.code)}</b>. The letter stays the same when it's renamed, moved, resized or turned.${
+          H.loadsOn(it.code)
+            ? ` ${H.loadsOn(it.code) === 1 ? "1 load is" : `${H.loadsOn(it.code)} loads are`} on it, so it can't be deleted until they're moved.`
+            : ""
+        }</p>`;
       h += `</div><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
     } else if (it.kind === "rack" && E.lost)
       h += `<p class="legend">Only admins can change a rack's length and levels.</p>`;
@@ -530,11 +535,22 @@ function barClick(e) {
     if (E.adding) H.bar.querySelector("[data-ed-add]").focus({ preventScroll: true });
   } else if ((a === "turn" || a === "delete") && it && CHANGEABLE.has(it.kind) && !E.saving) {
     if (a === "turn") return change(() => replace(it.id, turn(it)));
+    // Floor storage with loads on it can't be deleted (BA:4b): they'd be on a floor storage that isn't there.
+    const n = it.kind === "floor" ? H.loadsOn(it.code) : 0;
+    if (n) {
+      E.bad = [
+        `Floor ${it.code} can't be deleted: ${n === 1 ? "1 load is" : `${n} loads are`} on it. Move them first.`,
+      ];
+      return bar();
+    }
     change(() => {
       E.draft = E.draft.filter(i => i.id !== it.id);
       E.sel = E.focus = null;
     });
-    E.note = `${label(it)} deleted. Undo brings it back.`;
+    E.note =
+      it.kind === "floor"
+        ? `${label(it)} deleted. Take down the Floor ${it.code} label. Undo brings it back.`
+        : `${label(it)} deleted. Undo brings it back.`;
     bar();
     panel();
     H.panel.querySelector("h3").focus({ preventScroll: true });
@@ -569,6 +585,11 @@ function barClick(e) {
 async function save(rev) {
   // Checked against the newest plan this screen knows of (on Keep mine: theirs), so no dock is taken away.
   E.bad = planProblems(E.draft, undefined, savedDocks(E.conflict || E.newer || E.base));
+  // No floor storage with loads on it may go (Go back to the version before the last save, or Keep mine, could drop one).
+  const letters = new Set(E.draft.filter(i => i.kind === "floor").map(i => i.code));
+  for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    if (!letters.has(c) && H.loadsOn(c))
+      E.bad.push(`Floor ${c} has loads on it, so it can't be taken off the floor plan. Move them first.`);
   if (E.bad.length) return bar();
   // Nothing changed: there's nothing to send (and nobody else's save to choose against).
   if (!dirty() && !E.conflict) {

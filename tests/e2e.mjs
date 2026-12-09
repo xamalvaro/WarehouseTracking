@@ -825,7 +825,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   // Totals add the rounded rows: not usable 5,720 + 5,354 + 258 + 172 = 11,504.
   {
     const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
-    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
     ok("before the building's size is entered, the Space card says how to enter it, with no square feet anywhere", /select the warehouse walls/.test(await ana.page.textContent("#space")) && !(await texts(ana.page)).some(t => /sq ft/.test(t)));
     await P.click("#editPlan");
     // The walls are picked by their edge: the top wall between Rack 1 and Rack 2 (x 170, y 52 on the plan), nothing else there.
@@ -967,7 +967,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     //   Split: 27,587 51% · 2,870 5% · 559 1% · 11,480 21% · 11,504 21%. Tenant: JK 4,646 9% · 24hrOffice 1,383 3% ·
     //   HumRo 5,451 10% · Total 21%. Not usable: Office space 5,720 11% · Truck pickup 5,354 10% · Forklift charging
     //   258 and Dock 4 loading 172 under 1% · Total 21%.
-    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
+    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack):not(.spfloor)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
     const wantShares = ["Floor space 51%", "Racks 5%", "Shelves 1%", "Tenant space 21%", "Not usable 21%", "JK 9%", "24hrOffice 3%", "HumRo 10%", "Total 21%",
       "Office space 11%", "Truck pickup 10%", "Forklift charging under 1%", "Dock 4 loading under 1%", "Total 21%"];
     ok("the Space card's shares of the building are as worked out by hand", JSON.stringify(shares) === JSON.stringify(wantShares), JSON.stringify(shares));
@@ -1002,13 +1002,13 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
       const sheetSplit = from("The building").slice(0, 5).map(r => `${r[0]} ${fmt(r[1])}`);
       const sheetRacks = from("Rack space").filter(r => r[1] === "All levels" || r[0] === "Total" || r[0] === "Rack 1")
         .map(r => [r[1] === "All levels" || r[0] === "Total" ? r[0] : r[1], ...r.slice(2, 5).map(fmt), pcText(r[5])].join(" | "));
-      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
       const sheetOthers = [...from("Tenant space"), ...from("Not usable")].map(r => `${r[0]} ${fmt(r[1])}`);
       const card = { split: await split(P), racks: await rackRows(P), others: cardOthers }, sheet = { split: sheetSplit, racks: sheetRacks, others: sheetOthers };
       ok("Export to Excel downloads an .xlsx with an Items sheet and a Space sheet", /^warehouse-\d{4}-\d\d-\d\d\.xlsx$/.test(x.name) && x.names.join() === "Items,Space", `${x.name} ${x.names}`);
       ok("…the Space sheet has the Space card's numbers, row for row (the split, every rack, Rack 1's levels, tenant space, not usable)", JSON.stringify(card) === JSON.stringify(sheet), JSON.stringify({ card, sheet }));
     }
-    ok("…and floor space says its use isn't tracked yet", /How much of it is used isn't tracked yet/.test(await ana.page.textContent("#space")));
+    ok("…and floor space says how much loads use (none on the floor yet)", /Used: 0 sq ft \(0% of the building\), by loads in floor storage/.test(await ana.page.textContent("#space")), await ana.page.textContent("#space"));
     // Ana is on a phone: the card fits, and the rack buttons are big enough for a thumb.
     const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...document.querySelectorAll("#space .sptog")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
     await ana.page.locator("#space .sprack").scrollIntoViewIfNeeded();
@@ -1043,6 +1043,153 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 52, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
+}
+
+// ================= on the floor (BA:4b) =================
+{
+  const P = sam.page, A = ana.page;
+  // The built-in plan with the building's size, and a small Floor B by Dock 2.
+  const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+  await put("meta/layout", { v: 2, items: [...sized, { id: "F2", kind: "floor", name: "By Dock 2", code: "B", x: 150, y: 380, w: 40, h: 20 }], rev: 53, updatedBy: "Test", updatedAt: Date.now() });
+  const floorRow = (p, c) => p.evaluate(c => [...document.querySelectorAll("#space .spfloor tbody tr")].map(r => [...r.children].map(x => x.textContent)).find(r => r[0].startsWith("Floor " + c)), c);
+  const bRow = await until(() => floorRow(P, "B"));
+  const bSqft = bRow ? +bRow[1].replace(/,/g, "") : NaN; // its own square feet, as worked out in BA:3 (spaceOf)
+  // (BA:3's sketch: Floor A's 250 × 55 units are 1,357 sq ft, so Floor B's 40 × 20 are about 79: room for the first load, not both.)
+  ok("the Space card has a row per floor storage, Floor B with its own square feet", !!bRow && bSqft > 64 + 13 && bSqft < 64 + 20, JSON.stringify(bRow));
+  // Three loads that need a spot: 96 × 96 in (64 sq ft), 60 × 48 in (20 sq ft) and 30 × 120 in (25 sq ft; 30 in along a rack).
+  const base = { customer: "Test Builders", po: "", type: "pallet", h: 40, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" };
+  await putMany([
+    ["items/fl1", { ...base, code: codeFor(970), job: "Floor Load One", l: 96, w: 96 }],
+    ["items/fl2", { ...base, code: codeFor(971), job: "Floor Load Two", l: 60, w: 48 }],
+    ["items/fl3", { ...base, code: codeFor(972), job: "Floor Load Three", l: 30, w: 120 }],
+  ]);
+  await until(async () => /Floor Load Three/.test(await nsText(A)) && /Floor Load Three/.test(await nsText(P)));
+  // Ana scans the first load, then Floor B's label: it's on the floor, stored, with no rack.
+  await openScan(A);
+  await typeCode(A, codeFor(970)); await typeCode(A, "F-B");
+  const f1 = await until(async () => { const d = await get("items/fl1"); return d?.floor === "B" && d; });
+  ok("scanning an item, then a floor storage label, puts it in that floor storage", !!f1 && f1.status === "stored" && f1.rack === null && !("level" in f1) && f1.hist?.at(-1)?.to === "Floor B" && f1.hist.at(-1).how === "scan", JSON.stringify(f1));
+  ok("…the scan card says so", /Put Test Builders · Floor Load One on Floor B/.test(await A.textContent("#sstate")));
+  const seen = await until(async () => { const t = await search(P, "Floor Load One"); return /On the floor · Floor B/.test(t) && t; });
+  ok("…and the other phone finds it by search, on the floor in Floor B", !!seen, await P.textContent("#res"));
+  await clearSearch(P);
+  // The second load needs 20 sq ft; Floor B has bSqft − 64 left: it warns, and nothing is saved until Put it there anyway.
+  await typeCode(A, codeFor(971)); await typeCode(A, "fb"); // typed short
+  const warn = (await until(async () => { const t = await A.textContent("#sstate"); return /looks full/.test(t) && t; })) || (await A.textContent("#sstate"));
+  ok("floor storage that looks full warns, saying what's free and what's needed", /Floor B looks full: \d+ sq ft free, this needs 20\./.test(warn) && (await get("items/fl2")).status === "needsSpot", warn);
+  const freeSaid = +(warn.match(/full: (\d+) sq ft free/) || [])[1];
+  ok("…the free square feet are Floor B's less the first load's, as on the Space card", freeSaid === bSqft - 64, JSON.stringify([freeSaid, bSqft]));
+  // Choose another: the list of floor storage, for the load in hand. Closed again, the load is still in hand.
+  await A.click('#sstate [data-sc="floorchoose"]');
+  await A.waitForSelector("#floorDlg:not([hidden])");
+  ok("…Choose another lists the floor storage for it", /Put on the floor/.test(await A.textContent("#floorTitle")) && /Floor Load Two/.test(await A.textContent("#floorBody")) && /Floor B · By Dock 2/.test(await A.textContent("#floorBody")));
+  await A.click("#floorClose");
+  await openScan(A);
+  await typeCode(A, "Floor B");
+  await until(async () => /looks full/.test(await A.textContent("#sstate")));
+  await A.click('#sstate [data-sc="floorany"]');
+  ok("Put it there anyway puts it there", !!(await until(async () => (await get("items/fl2"))?.floor === "B")));
+  ok("…and Floor B's used is both loads, on the other phone's Space card", !!(await until(async () => (await floorRow(P, "B"))?.[2] === "84")), JSON.stringify(await floorRow(P, "B")));
+  // Stacked on the first: it takes no floor space.
+  await A.check('#sstate [data-sc="stack"]');
+  ok("Stacked on another load is saved", !!(await until(async () => (await get("items/fl2"))?.stacked === true)));
+  ok("…and a stacked load isn't counted in used", !!(await until(async () => (await floorRow(P, "B"))?.[2] === "64")), JSON.stringify(await floorRow(P, "B")));
+  ok("…floor space used says so too", /Used: 64 sq ft/.test(await P.textContent("#space")));
+  await A.screenshot({ path: SHOTS + "floor-scan-phone.png" });
+  await closeScan(A);
+  // Put on the floor from the Needs a spot card: choose Floor A from the list.
+  await P.click(`#nsList [data-ns="fl3"]`);
+  await P.click('#nsList [data-nsdo="floor"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  const choose = await P.textContent("#floorBody");
+  ok("Put on the floor lists every floor storage with what's free", /Floor A/.test(choose) && /Floor B · By Dock 2/.test(choose) && /2 loads · looks full/.test(choose) && /1,357 sq ft free/.test(choose), choose);
+  await P.waitForTimeout(300); // the pop-up fades in
+  await P.screenshot({ path: SHOTS + "floor-choose-desktop.png" });
+  await P.click('#floorBody [data-flput="A"]');
+  ok("…choosing one puts it there", !!(await until(async () => { const d = await get("items/fl3"); return d?.floor === "A" && d.status === "stored"; })));
+  ok("…then its menu offers Stacked on another load", await P.isVisible('#floorBody [data-fl="stack"]') && /Put Test Builders · Floor Load Three on Floor A/.test(await P.textContent("#floorBody")));
+  await P.check('#floorBody [data-fl="stack"]');
+  ok("…ticked there, it's saved as stacked", !!(await until(async () => (await get("items/fl3"))?.stacked === true)));
+  await P.uncheck('#floorBody [data-fl="stack"]');
+  ok("…and unticked, it isn't any more", !!(await until(async () => { const d = await get("items/fl3"); return d && !("stacked" in d); })));
+  await P.click('#floorBody [data-fl="flag"]');
+  ok("Flag needs attention from a load's menu: it's listed under Needs attention on the other phone", !!(await until(async () => (await get("items/fl3"))?.flag === true && /Floor Load Three/.test(await A.textContent("#attn")))), await A.textContent("#attn"));
+  await P.click('#floorBody [data-fl="flag"]');
+  await until(async () => (await get("items/fl3"))?.flag === false);
+  await P.click("#floorClose");
+  // A load's pop-up from search: move it to Floor B, which looks full, then Put it there anyway; then Undo.
+  await search(P, "Floor Load Three");
+  await P.click('#rlist [data-item="fl3"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  ok("tapping a load on the floor in search opens its pop-up", /On the floor/.test(await P.textContent("#floorTitle")) && /now Floor A/.test(await P.textContent("#floorBody")));
+  await P.click('#floorBody [data-fl="choose"]');
+  await P.click('#floorBody [data-flput="B"]');
+  ok("…a full floor storage in the list warns first", /Floor B looks full/.test(await P.textContent("#floorBody")) && (await get("items/fl3")).floor === "A");
+  await P.click('#floorBody [data-anyway]');
+  ok("…and Put it there anyway moves it", !!(await until(async () => (await get("items/fl3"))?.floor === "B")));
+  await P.click('#floorBody [data-fl="undo"]');
+  ok("…Undo puts it back on Floor A", !!(await until(async () => (await get("items/fl3"))?.floor === "A")));
+  // Moving off the floor is a scan of a rack label: floor stays as null (never deleted, ADR 0011).
+  const spot = roomy((await list("items")).filter(i => i.status !== "shipped"));
+  await openScan(P);
+  await typeCode(P, codeFor(972)); await typeCode(P, spot.code);
+  const off = await until(async () => { const d = await get("items/fl3"); return d?.rack && d; });
+  ok("scanning a load on the floor, then a rack label, moves it onto the rack; floor is kept as null", !!off && off.floor === null && !("stacked" in off) && off.status === "stored", JSON.stringify(off));
+  await closeScan(P);
+  // From an aisle: the item's menu (press and hold, or right-click) has Put on the floor. Floor B looks full: anyway.
+  await search(P, "Floor Load Three");
+  await P.click('#rlist [data-item="fl3"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.locator('#scroller .it[data-id="fl3"]').click({ button: "right" });
+  await P.click('#qmenu [data-q="floor"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  await P.click('#floorBody [data-flput="B"]');
+  await P.click("#floorBody [data-anyway]");
+  ok("Put on the floor from an item's menu in an aisle takes it off the rack", !!(await until(async () => { const d = await get("items/fl3"); return d?.floor === "B" && d.rack === null; })), JSON.stringify(await get("items/fl3")));
+  await P.click("#floorClose");
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  // Shipping from the floor, and Undo.
+  await openScan(P);
+  await typeCode(P, codeFor(970)); await typeCode(P, "D-1");
+  ok("a load on the floor ships from a dock", !!(await until(async () => (await get("items/fl1"))?.status === "shipped")));
+  await P.click('#sstate [data-sc="undo"]');
+  ok("…and Undo brings it back to Floor B", !!(await until(async () => { const d = await get("items/fl1"); return d?.status === "stored" && d.floor === "B" && !("shippedAt" in d); })));
+  await closeScan(P);
+  // Floor storage labels: one per floor storage.
+  await P.selectOption("#labWhat", "floor");
+  const labs = await P.evaluate(() => [...document.querySelectorAll("#pgwrap .lab")].map(l => l.dataset.code));
+  ok("Print labels › Floor storage labels: one label per floor storage", JSON.stringify(labs) === JSON.stringify(["F-A", "F-B"]), JSON.stringify(labs));
+  await P.selectOption("#labWhat", "rack");
+  // The pick list groups loads on the floor under their floor storage.
+  await P.click("#pickOv");
+  const listsBefore = await P.evaluate(() => window.__app.lists("fl1"));
+  await P.fill("#pickIn", "Floor Load One"); await P.press("#pickIn", "Enter");
+  ok("the pick list takes a load on the floor, under its floor storage", !!(await until(async () => /Floor B\s*Test Builders · Floor Load One/.test(await P.textContent("#pickBody")))),
+    (await P.textContent("#pickBody")) + " | Sam's lists before: " + JSON.stringify(listsBefore) + ", after: " + JSON.stringify(await P.evaluate(() => window.__app?.lists?.("fl1")).catch(e => String(e))) + " | db: " + JSON.stringify(await get("items/fl1")));
+  const printed = await P.evaluate(() => window.__printed || 0);
+  await P.click('#pick [data-pk="print"]');
+  ok("…and the pick list prints with it", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > printed)));
+  await P.click('#pick [data-pk="rm"][data-id="fl1"]');
+  await P.click('#pick [data-close="pick"]');
+  // Export: where it is, and the Space sheet's floor storage.
+  const x = await exportXlsx(P), it = x.sheet("Items"), wh = it[0].indexOf("Where");
+  ok("Export to Excel: a load on the floor says where it is", (it.find(r => r[4] === codeFor(971)) || [])[wh] === "Floor B, stacked", JSON.stringify(it.find(r => r[4] === codeFor(971))));
+  ok("…and the Space sheet has floor storage, used as on the card", JSON.stringify(x.sheet("Space").find(r => r[0] === "Floor B")?.slice(0, 4)) === JSON.stringify(["Floor B", "By Dock 2", bSqft, Number((await floorRow(P, "B"))[2])]) && (await floorRow(P, "B"))[2] === "89", JSON.stringify(x.sheet("Space").find(r => r[0] === "Floor B")) + " card " + JSON.stringify(await floorRow(P, "B")));
+  // Edit floor plan: floor storage with loads on it can't be deleted.
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="F2"]');
+  ok("the side panel says how many loads are on a floor storage", /3 loads are on it/.test(await P.textContent("#edpanel")));
+  await P.click('#edpanel [data-ed-act="delete"]');
+  ok("deleting floor storage with loads on it is refused", /Floor B can't be deleted: 3 loads are on it\. Move them first\./.test(await P.textContent("#edbar")) && (await P.locator('#planwrap [data-ed="F2"]').count()) === 1);
+  // An empty one goes, with a reminder to take its label down.
+  await P.click('#planwrap [data-ed="F1"]');
+  await P.click('#edpanel [data-ed-act="delete"]');
+  ok("deleting an empty one reminds to take its label down", /Take down the Floor A label/.test(await P.textContent("#edbar")), await P.textContent("#edbar"));
+  await P.click('#edbar [data-ed-act="cancel"]');
+  // Tidy up: the loads leave (shipped), and the built-in plan comes back.
+  for (const id of ["fl1", "fl2", "fl3"]) { const d = await get("items/" + id); await put("items/" + id, { ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }); }
+  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 54, updatedBy: "Test", updatedAt: Date.now() });
+  await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
 }
 
 // Pick list is shared.

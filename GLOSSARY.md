@@ -22,12 +22,12 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Shelf**: a shelf drawn on the floor plan ("Shelf 4"). Nothing is stored on it yet. *Code:* kind `shelf`.
 - **Stage zone**: a stage zone drawn on the floor plan ("Stage zone 1"). Nothing is stored on it yet. *Code:* kind `stage`.
 - **Area**: a named space on the floor plan, either a **Tenant area** (leased space: filled with its colour and marked "Leased", like JK) or a **Zone** (outlined, like Office space or Truck pickup). *Code:* kind `area`, `fill: true` for a tenant area.
-- **Floor storage**: a place on the floor where loads of any size are set down (pallets, oversize crates), drawn on the floor plan anywhere, at any size, as many as needed (the first is in the top right, from JK to Forklift charging). Known by its **letter**, shown as "Floor A": given when it's added (the first letter no other floor storage has), never changed by renaming, moving, resizing or turning; at most 26 (Floor A to Floor Z). Its name can change ("By Rack 2"). It is floor space, and shows its own square feet on the plan. Putting loads on it comes in BA:4 (a label per floor storage, not per pallet). Never call it a "spot" (that's a place on a rack) or a "zone" (that's not usable). *Code:* kind `floor`, letter `code` (ADR 0010).
+- **Floor storage**: a place on the floor where loads of any size are set down (pallets, oversize crates), drawn on the floor plan anywhere, at any size, as many as needed (the first is in the top right, from JK to Forklift charging). Known by its **letter**, shown as "Floor A": given when it's added (the first letter no other floor storage has), never changed by renaming, moving, resizing or turning; at most 26 (Floor A to Floor Z). Its name can change ("By Rack 2"). It is floor space, and shows its own square feet on the plan. Holds loads **on the floor** (BA:4b), with **used** (length × width of every load in it that isn't stacked) and **free** (its square feet less used; below 0 when overfull). Can't be deleted while loads are on it. Never call it a "spot" (that's a place on a rack) or a "zone" (that's not usable). *Code:* kind `floor`, letter `code` (ADR 0010).
 - **Real size**: the building's real inside length (left to right, along the back wall) and width (back wall to the front), in feet, typed in by an admin on the warehouse walls in Edit floor plan. Square feet everywhere come from it. *Database:* `lengthFt`, `widthFt` on the `building` item in `meta/layout`.
 - **Space card**: the card on the overview: the building split into **Floor space**, racks, shelves, **Tenant space** (every tenant area, same names added together) and **Not usable** (every zone), in square feet and as a share of the building; then **Rack space** per rack and level. Where areas overlap, the space goes to the one drawn on top. *Code:* `spaceOf` in `src/layout.js`.
 - **Rack depth**: how deep one side of a rack is, front to back, in whole inches, typed by an admin in the rack form. A rack with an aisle on both sides is two rows back to back, each this deep. *Database:* `depth` next to `len` in `meta/racks`.
 - **Rack space**: the shelf area on every level of the racks: length × rack depth × sides × levels, in square feet. **Used** is the length items take along each level × rack depth (the same as "% full"); **free** is the rest. On the Space card per rack, per level and in total.
-- **Floor space**: the building minus the racks' floor, shelves, tenant space and Not usable. Walkways, stage zones and floor storage are floor space. How much is used isn't tracked yet (pallets on the floor come with BA:4).
+- **Floor space**: the building minus the racks' floor, shelves, tenant space and Not usable. Walkways, stage zones and floor storage are floor space. **Used** is what loads on the floor take (BA:4b).
 - **Not usable**: floor where nothing can be stored: every zone (outlined area), like Office space, Truck pickup, Forklift charging and Dock 4 loading. A new zone drawn in Edit floor plan counts too.
 - **Floor text**: words written on the floor plan, like "Loading zones". *Code:* kind `label` (never call it a label on screen: a label is a printed sticker).
 - **Version before the last save**: the floor plan as it was before the most recent Save, kept so an admin can go back one step. Database: `prev` in `meta/layout`.
@@ -48,14 +48,19 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
   - **Blank item label**: an item label printed ahead of time, not yet linked to an item. Scanning one shows "Blank label 7KQ2" (before T4: "New label").
   - **Rack label**: names one aisle, level and section.
   - **Dock label**: names one dock.
+  - **Floor storage label**: names one floor storage: `F-A` for Floor A. One per floor storage, never per load. Take it down when its floor storage is deleted.
 - **Code**: the text in an item label's QR code, like `I-7KQ2`. Made from a label number.
 - **Label number**: the number behind a code. Handed out by `meta/seq`; each phone holds 20 so it can label items offline.
 - **Link**: scanning a blank item label for the first time, which creates the item it belongs to. Who linked it is kept in `addedBy` (their email), never changed; Add item here keeps it too. Items from before T4 have none.
-- **Move**: scan an item label, then a rack label (or dock label).
+- **Move**: scan an item label, then a rack label (or a floor storage label, or a dock label).
+- **Put on the floor**: putting an item in a floor storage by choosing it on screen (from an aisle's item menu, the Needs a spot card, or a load's pop-up), instead of scanning its label.
 
 ## Item states
 - **Needs a spot**: has a label but isn't on a rack yet. Listed on the overview's **Needs a spot card** (tap one for **Find a spot**, or **Delete**) and found by search. Only the person who linked it (within 2 hours, by Undo or Delete) or an admin (any time) can delete one (ADR 0009). *Database:* status `needsSpot`. *Code:* `needsSpot`. (Before T4: status `new`, code `NEWBIES`, "new, not on a rack yet" on screen; never call it "new".)
-- **Stored**: on a rack. *Database:* status `stored`.
+- **Stored**: on a rack or on the floor. *Database:* status `stored`.
+- **On the floor**: stored in a floor storage, not on a rack. Also called a **load** (on the floor). Found by search; tapping one opens its **pop-up** (BA:5 draws them on the plan). *Database:* `floor: "A"` (the letter), `rack: null`; `floor` becomes null when it leaves the floor, never deleted (ADR 0011). *Code:* `onFloor`, list `FLOOR_LOADS`.
+- **Stacked**: a load on the floor sitting on another load ("Stacked on another load"). It takes no floor space. *Database:* `stacked: true`, only on the floor.
+- **Looks full**: floor storage whose free square feet are less than what a load needs. A warning, never a refusal: **Put it there anyway**.
 - **Shipped**: has left the building. Deleted automatically 60 days after shipping.
 
 ## Working together

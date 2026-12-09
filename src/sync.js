@@ -4,7 +4,7 @@
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
+  getDoc, getDocFromCache, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import { PLAN_VERSION } from "./layout.js";
@@ -14,6 +14,11 @@ import {
 
 let db = null, auth = null, user = null;
 const known = new Map();          // item id -> the record as last read from or sent to the database
+// item id -> how many of this phone's writes to it are still on their way. While any are, the database's answers
+// to it are skipped: one can be older than a change this phone has made since, and would undo it on screen and in
+// `known` for a moment (so the next change was worked out from the old record). When the last write settles, the
+// item is read again from this phone's copy of the database, which by then holds every write and anyone else's change.
+const inFlight = new Map();
 let baseRacks = {}, knownRacks = null, knownPl = null, knownCounts = null;
 let seq = { item: ITEM_START, blank: BLANK_START };
 let onData = () => {}, onStatus = () => {};
@@ -86,7 +91,7 @@ export function listen(dataFn, statusFn) {
       if (ch.type === "removed") { inQ[i].delete(id); if (!inQ[1 - i].has(id)) gone(id); return; }
       inQ[i].add(id);
       // Our own change that hasn't reached the server yet: the map already shows it.
-      if (ch.doc.metadata.hasPendingWrites && known.has(id)) return;
+      if ((ch.doc.metadata.hasPendingWrites || inFlight.has(id)) && known.has(id)) return;
       const d = ch.doc.data();
       if (same(known.get(id), d) && ch.type !== "added") return;
       known.set(id, d); changed.set(id, copy(d));
@@ -149,6 +154,21 @@ async function gone(id) {
 }
 
 // ---- sending ----
+function sendItem(ref, p) {
+  const id = ref.id;
+  inFlight.set(id, (inFlight.get(id) || 0) + 1);
+  p.catch(failed).finally(async () => {
+    const n = inFlight.get(id) - 1;
+    if (n > 0) { inFlight.set(id, n); return; }
+    inFlight.delete(id);
+    let s = null;
+    try { s = await getDocFromCache(ref); } catch (e) { return; }
+    if (inFlight.has(id) || !known.has(id)) return;
+    const d = s.exists() ? s.data() : null;
+    if (!d || same(known.get(id), d)) return;
+    known.set(id, d); onData({ items: new Map([[id, copy(d)]]) });
+  });
+}
 export function push({ items, racks, pl, counts }) {
   if (!db) return;
   for (const it of items) {
@@ -156,8 +176,8 @@ export function push({ items, racks, pl, counts }) {
     if (!df.changed) continue;
     known.set(it.id, copy(d));
     const ref = doc(db, "items", it.id);
-    if (!k) send(setDoc(ref, d));
-    else { const u = { ...df.set }; df.removed.forEach(f => { u[f] = deleteField(); }); send(updateDoc(ref, u)); }
+    if (!k) sendItem(ref, setDoc(ref, d));
+    else { const u = { ...df.set }; df.removed.forEach(f => { u[f] = deleteField(); }); sendItem(ref, updateDoc(ref, u)); }
   }
 
   if (racks && knownRacks) {

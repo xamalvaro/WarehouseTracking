@@ -559,7 +559,9 @@ test("excel: the Space sheet, cell by cell: the same numbers as the Space card",
   const b = at("The building");
   assert.deepEqual(v.slice(b, b + 6), [["The building", "Sq ft", "Of building"], ["Floor space", 8124, 0.4062], ["Racks", 76, 0.0038],
     ["Shelves", 200, 0.01], ["Tenant space", 8400, 0.42], ["Not usable", 3200, 0.16]]);
-  assert.match(v[b + 6][0], /isn't tracked yet/);
+  assert.deepEqual(v[b + 6], ["Floor space used", 0, 0]); // no loads on the floor in this sketch
+  assert.match(v[b + 7][0], /loads in floor storage/);
+  assert.equal(at("Floor storage"), -1, "no floor storage on the sketch: no table");
   const r = at("Rack space");
   assert.deepEqual(v.slice(r, r + 7), [["Rack space", "Level", "Sq ft", "Used", "Free", "Used %"],
     ["Rack X", "All levels", 80, 30, 50, 0.375], ["Rack X", "Top", 40, 0, 40, 0], ["Rack X", "Bottom", 40, 30, 10, 0.75],
@@ -705,6 +707,13 @@ test("floor storage used and free (BA:4b): loads take length × width, stacked o
   const N = shownSpace(spaceReport([...sketch({}), g, f], sketchRacks(null).slice(0, 2), loads));
   assert.deepEqual(N.storage.map(r => [r.code, r.sqft, r.used, r.free, r.usedOf]), [["A", null, 38, null, null], ["B", null, 100, null, null]]);
   assert.deepEqual(N.floorUsed, { sqft: 138, of: null });
+  // The Excel file's Space sheet has the same rows.
+  const v = values(readXlsx(toXlsx([spaceSheet(S)])).sheets[0]), a = v.findIndex(r => r[0] === "Floor storage");
+  assert.deepEqual(v.slice(a, a + 3), [["Floor storage", "Name", "Sq ft", "Used", "Free", "Used %"],
+    ["Floor A", "Floor storage", 800, 38, 762, (48 * 40 + 60 * 60) / 144 / 800], ["Floor B", "By Rack 2", 400, 100, 300, 0.25]]);
+  assert.deepEqual(v.find(r => r[0] === "Floor space used"), ["Floor space used", 138, 138 / 20000]);
+  const vn = values(readXlsx(toXlsx([spaceSheet(N)])).sheets[0]);
+  assert.deepEqual(vn.find(r => r[0] === "Floor B"), ["Floor B", "By Rack 2", "Not known", 100]);
   // Overfull: free goes below 0.
   assert.equal(shownSpace(spaceReport(plan, [], [{ floor: "B", l: 300, w: 300 }])).storage[1].free, 400 - 625);
 });
