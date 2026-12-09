@@ -61,7 +61,7 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
   - Edit floor plan: Delete refused while loads are on it; deleting an empty one reminds to take its label down.
   - Checks: browser: scan an item then a floor storage label, seen on the other phone; the full warning and Put it there anyway; Stacked not counted; delete refused with loads on it.
 
-- [ ] **BA:4c On the floor – other; Find a spot; counting.** *Work small to medium.* Needs BA:4b.
+- [x] **BA:4c On the floor – other; Find a spot; counting.** *Work small to medium.* Needs BA:4b. Built 2026-12-09. Decided with Alvaro: Other's loads **count toward Floor space used** (a Space card row, used only); the note is **required and changeable** (Change note), the last 5 notes on loads there are one-tap buttons; Find a spot with no floor storage with room (or no building size) **lists them all** as looking full (or "size not known yet") with the usual warning, and On the floor – other last; a count of Other lists loads by note and **Move it here on the map asks for the note**.
   - **On the floor – other**: one printed label (`F-OTHER`); scan an item, then it, and type a short note ("by Dock 2", or tap one of the last notes used); the same from Put on the floor › Other. Not drawn; tracked, searchable, in the pick list and the export as "On the floor – other: by Dock 2".
   - Find a spot offers floor storage with enough free sq ft (most free first) only when no rack level fits (too tall, too heavy, no room).
   - Counting a floor storage (and On the floor – other) from the count screen, like a rack side.

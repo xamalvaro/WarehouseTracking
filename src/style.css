@@ -89,6 +89,7 @@ button{cursor:pointer}
 .nscard{grid-column:1/-1}
 .nsbtns{padding:2px 8px 10px}
 .nsbtns .btn{min-height:44px}
+.flnote .btn,.form.flnote input{min-height:44px}.flnote .notes{margin-top:4px}.ctnote .flnote{flex:1 1 100%}
 .ovr{display:grid;gap:16px;min-width:0}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--lift)}

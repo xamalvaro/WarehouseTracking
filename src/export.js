@@ -72,7 +72,7 @@ export function spaceSheet(S) {
     );
     rows.push(["Floor space used", sq(S.floorUsed.sqft), pc(S.floorUsed.of)]);
     rows.push([
-      "Floor space is walkways, stage zones, floor storage and open floor. Used is taken by loads in floor storage.",
+      "Floor space is walkways, stage zones, floor storage and open floor. Used is taken by loads in floor storage and on the floor – other.",
     ]);
     if (S.over)
       rows.push([
@@ -102,7 +102,7 @@ export function spaceSheet(S) {
   }
   if (S.missing.length) rows.push([`No depth yet for ${listWords(S.missing)}: left out of the totals.`]);
   // Floor storage (BA:4b): as on the card. Square feet and free need the building's size; used doesn't.
-  if (S.storage.length) {
+  if (S.storage.length || S.other) {
     gap();
     rows.push(["Floor storage", "Name", "Sq ft", "Used", "Free", "Used %"].map(bold));
     S.storage.forEach(f =>
@@ -112,6 +112,8 @@ export function spaceSheet(S) {
           : [`Floor ${f.code}`, f.name, sq(f.sqft), sq(f.used), sq(f.free), pc(f.usedOf)],
       ),
     );
+    // On the floor – other (BA:4c): no size of its own, so used only.
+    if (S.other) rows.push(["On the floor – other", "", "", sq(S.other.used)]);
     rows.push(["Used is the length × width of every load in it; a load stacked on another takes none."]);
   }
   if (S.building)

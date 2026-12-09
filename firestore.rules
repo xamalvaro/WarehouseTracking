@@ -22,7 +22,7 @@ service cloud.firestore {
     // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
       return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
-                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked'])
+                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked', 'floorNote'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && (opt(d, 'unknown') || d.unknown is bool)
         && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
@@ -43,9 +43,14 @@ service cloud.firestore {
         && (d.status == 'shipped') == ('shippedAt' in d && d.shippedAt is number)
         // On the floor (BA:4b, ADR 0011): floor is the floor storage's letter, with no rack; null once the load has left
         // the floor. Stacked (on another load) only on the floor.
+        // On the floor – other (BA:4c): floor "OTHER" (label F-OTHER), with a note of where it stands (floorNote, 1 to
+        // 40 characters, NOTE_MAX in src/model.js, not only spaces); floorNote only there, null once the load has left.
         && (opt(d, 'floor') || d.floor == null
-              || (d.floor is string && d.floor.matches('[A-Z]') && d.rack == null && d.status in ['stored', 'shipped']))
+              || (d.floor is string && d.floor.matches('[A-Z]|OTHER') && d.rack == null && d.status in ['stored', 'shipped']))
         && (opt(d, 'stacked') || (d.stacked == true && onFloor(d)))
+        && (d.get('floor', null) == 'OTHER'
+              ? (str(d.get('floorNote', null), 1, 40) && d.floorNote.matches('(?s).*\\S.*'))
+              : (opt(d, 'floorNote') || d.floorNote == null))
         && (d.rack == null
               ? (d.status != 'stored' || onFloor(d))
               : (d.status != 'needsSpot' && str(d.rack, 1, 40) && d.side in ['e', 'w', 'c'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
@@ -76,6 +81,12 @@ service cloud.firestore {
     function keepsFloor(d, before) {
       return before.get('floor', null) == null || ('floor' in d);
     }
+    // A load on the floor – other (BA:4c) keeps its floorNote field the same way. An app from before BA:4c reads floor
+    // "OTHER" as no floor and drops floorNote (a field it doesn't know) from every change it saves: refused, so it can't
+    // turn the load into Needs a spot (the phone is told to reload).
+    function keepsFloorNote(d, before) {
+      return before.get('floorNote', null) == null || ('floorNote' in d);
+    }
     match /items/{id} {
       allow read: if allowed();
       allow create: if allowed() && validItem(request.resource.data)
@@ -83,7 +94,8 @@ service cloud.firestore {
         && request.resource.data.get('addedAt', null) is number
         && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000;
       allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data)
-        && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data);
+        && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data)
+        && keepsFloorNote(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot.
       allow delete: if allowed()
         && (resource.data.status == 'shipped' || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)));
@@ -110,7 +122,7 @@ service cloud.firestore {
         && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
         && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
     }
-    // The last count of each aisle side.
+    // The last count of each aisle side, floor storage (F-A) and On the floor – other (F-OTHER).
     match /meta/counts {
       allow read: if allowed();
       allow create, update: if allowed()

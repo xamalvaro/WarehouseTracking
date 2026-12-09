@@ -48,7 +48,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
   - **Blank item label**: an item label printed ahead of time, not yet linked to an item. Scanning one shows "Blank label 7KQ2" (before T4: "New label").
   - **Rack label**: names one aisle, level and section.
   - **Dock label**: names one dock.
-  - **Floor storage label**: names one floor storage: `F-A` for Floor A. One per floor storage, never per load. Take it down when its floor storage is deleted.
+  - **Floor storage label**: names one floor storage: `F-A` for Floor A. One per floor storage, never per load. Take it down when its floor storage is deleted. Printed with them: the one **F-OTHER** label, for On the floor – other.
 - **Code**: the text in an item label's QR code, like `I-7KQ2`. Made from a label number.
 - **Label number**: the number behind a code. Handed out by `meta/seq`; each phone holds 20 so it can label items offline.
 - **Link**: scanning a blank item label for the first time, which creates the item it belongs to. Who linked it is kept in `addedBy` (their email), never changed; Add item here keeps it too. Items from before T4 have none.
@@ -59,6 +59,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Needs a spot**: has a label but isn't on a rack yet. Listed on the overview's **Needs a spot card** (tap one for **Find a spot**, or **Delete**) and found by search. Only the person who linked it (within 2 hours, by Undo or Delete) or an admin (any time) can delete one (ADR 0009). *Database:* status `needsSpot`. *Code:* `needsSpot`. (Before T4: status `new`, code `NEWBIES`, "new, not on a rack yet" on screen; never call it "new".)
 - **Stored**: on a rack or on the floor. *Database:* status `stored`.
 - **On the floor**: stored in a floor storage, not on a rack. Also called a **load** (on the floor). Found by search; tapping one opens its **pop-up** (BA:5 draws them on the plan). *Database:* `floor: "A"` (the letter), `rack: null`; `floor` becomes null when it leaves the floor, never deleted (ADR 0011). *Code:* `onFloor`, list `FLOOR_LOADS`.
+- **On the floor – other**: on the floor anywhere that isn't floor storage (by a dock, in a walkway), with a **floor note** of where ("by Dock 2"; required, up to 40 characters; **Change note** in its pop-up). Put there by scanning the item, then the one printed **F-OTHER** label, or by choosing it last in Put on the floor. No size of its own, so never looks full; its loads count toward Floor space used. *Database:* `floor: "OTHER"`, `floorNote`; floorNote becomes null when it leaves, never deleted (BA:4c, ADR 0011). *Code:* `onOther`, `OTHER`.
 - **Stacked**: a load on the floor sitting on another load ("Stacked on another load"). It takes no floor space. *Database:* `stacked: true`, only on the floor.
 - **Looks full**: floor storage whose free square feet are less than what a load needs. A warning, never a refusal: **Put it there anyway**.
 - **Shipped**: has left the building. Deleted automatically 60 days after shipping.
@@ -66,7 +67,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 ## Working together
 - **Export to Excel**: the button in Data and account that downloads a real Excel file (`warehouse-2026-12-08.xlsx`) with two sheets: **Items** (every item in the warehouse, not shipped ones) and **Space** (every row of the Space card, rack levels too, with the card's numbers). Made in the app, no outside library; works offline. *Code:* `src/export.js` (the sheets), `src/xlsx.js` (the file). The numbers both the card and the Space sheet show: `shownSpace` in `src/space.js`.
 - **Pick list**: the shared list of items to pull. Database: `meta/picklist`.
-- **Count**: checking one rack side: items found against items expected. Database: `meta/counts`.
+- **Count**: checking one rack side, one floor storage or On the floor – other: items found against items expected. Database: `meta/counts`, keyed by the rack side (`R2w`), `F-A` or `F-OTHER`.
 - **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`. Anyone not on it is signed out and sent to the **Not authorized** page (`public/not-authorized.html`).
 - **Admin**: someone on the allowed list who can also change rack sizes and the floor plan. Database: `admin: true` in their `allowed/{email}` entry, set in the Firebase console.
 - **Overview** / **Aisle view**: the two main screens: the whole floor plan, and one rack side. *Code:* `ov`, `av`.

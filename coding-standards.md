@@ -11,12 +11,12 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 4. Only `src/sync.js` talks to the database. Screens never import Firebase.
 5. An item field exists in three places that change together: `FIELDS` in `src/model.js`, `validItem` in `firestore.rules`, and a test in `tests/emulator.test.js`.
 6. Lengths are whole inches. Times are milliseconds since 1970 (`Date.now()`).
-7. Saves send only the fields that changed, never a whole record (two people editing one item must both keep their change). A form sends only what was changed in it since it was opened: a form held open must not overwrite a newer save by someone else with the values it started from. (Widened 2026-12-08 after BA:2's review: an open rack form could wipe another admin's depth.)
+7. Saves send only the fields that changed, never a whole record (two people editing one item must both keep their change). A form sends only what was changed in it since it was opened: a form held open must not overwrite a newer save by someone else with the values it started from. (Widened 2026-12-08 after BA:2's review: an open rack form could wipe another admin's depth.) A new or changed form that edits shared data gets a browser check that a save made on another phone while it is open isn't overwritten when the form is saved as opened; older forms get one when they are next changed. (Added 2026-12-09 after BA:4c's review: Change note put an older note back.)
 8. Deleting is a one-way door. Loosening any delete rule needs an emulator test that proves a stranger and a signed-out visitor still can't.
 
 ## Screens
 9. Plain, short, sentence-case text. Buttons say exactly what they do. No technical words on screen ("sync", "Firestore", "cache").
-10. Works on a phone held upright, a phone held sideways and a desktop. Tap targets at least 44 px.
+10. Works on a phone held upright, a phone held sideways and a desktop. Tap targets at least 44 px, checked in the browser test with `tapSizes` (measured once animations have finished) and `tall44` / `big44`; a unit test refuses a 44 px check that measures on its own. (Added 2026-12-09: two checks measured a pop-up still scaling in.)
 11. Animate only `transform` and `opacity`. Whole-screen changes (a view appearing) use opacity only. `npm run test:fps` must pass.
 
 ## Tests
@@ -28,6 +28,8 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 17. `src/app.js`, `src/editor.js` and the GitHub workflow files are formatted by Prettier: run `npm run format` before committing; `npm run format:check` must pass (it also catches a workflow file GitHub couldn't read).
 20. A check that something works offline is done by a phone that never used it online earlier in that test run. (Added 2026-12-08 after BA:2b: an export done online had already saved the file maker, so the offline check passed with it missing from the offline copy.) (Numbered 20 so the numbers older notes refer to stay the same.)
 21. Words drawn on the floor plan or a rack stay inside the shape they name, measured on screen in a browser check on a desktop and a phone, at small, thin, turned and long-named sizes too, not only the built-in ones. (Added 2026-12-08 after BA:3's review: floor storage's words spilled out of small or turned floor storage, and the only check looked at Floor A.)
+
+22. A box the app gives the cursor while someone is scanning (like the note box after F-OTHER) refuses a label's code: a scanner gun types into whatever has the cursor and presses Enter. Each such box has a browser check using `refusesLabel`; every box the app puts the cursor in is listed in `CURSOR_BOXES` (`tests/unit.test.js`), which fails until a new one is listed. (Added 2026-12-09 after BA:4c's review: the next item scanned was saved as where a load is.)
 
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.

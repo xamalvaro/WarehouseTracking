@@ -19,15 +19,22 @@ export const ITEM_START = 5000, BLANK_START = 600000, FALLBACK_START = 400000;
 // ---- items in the database ----
 export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
 export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
-  "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked"];
+  "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked", "floorNote"];
 export const HIST_MAX = 50;
 
 // On the floor (BA:4b, ADR 0011): `floor` is the letter of the floor storage the load is in ("A" for Floor A). When a load
 // leaves the floor for a rack or Needs a spot, floor becomes null (never deleted): an older app deletes fields it
 // doesn't know, and the database refuses that while the item is on the floor (keepsFloor in firestore.rules).
 // `stacked: true`: sitting on another load, so it takes no floor of its own. Only on the floor.
+// On the floor – other (BA:4c): `floor: "OTHER"` (its label is F-OTHER) and `floorNote`, where it stands ("by Dock 2"),
+// 1 to NOTE_MAX characters. floorNote, like floor, becomes null when the load leaves, never deleted (keepsFloorNote).
 export const FLOOR_LETTER = /^[A-Z]$/;
-export const onFloor = it => !!it && typeof it.floor === "string" && FLOOR_LETTER.test(it.floor);
+export const OTHER = "OTHER";
+export const NOTE_MAX = 40;
+export const onFloor = it => !!it && typeof it.floor === "string" && (FLOOR_LETTER.test(it.floor) || it.floor === OTHER);
+export const onOther = it => onFloor(it) && it.floor === OTHER;
+// A floor note as typed: spaces tidied, at most NOTE_MAX characters; "" when there is nothing to keep.
+export const cleanNote = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, NOTE_MAX).trim() : "");
 
 // Stored (on a rack or on the floor), Needs a spot (has a label, not on a rack or the floor yet) or Shipped.
 export const statusOf = it => it.shippedAt ? "shipped" : onFloor(it) ? "stored" : !it.rack ? "needsSpot" : "stored";
@@ -40,6 +47,8 @@ export function toDoc(it) {
   else if (d.floor !== undefined) d.floor = null; // a load that has left the floor
   if (!d.rack) { d.rack = null; delete d.side; delete d.level; delete d.at; }
   if (d.stacked !== true || !onFloor(d)) delete d.stacked;
+  if (onOther(d) && cleanNote(d.floorNote)) d.floorNote = cleanNote(d.floorNote);
+  else if (d.floorNote !== undefined) d.floorNote = null; // not on the floor – other (any more)
   if (Array.isArray(d.hist)) d.hist = d.hist.slice(-HIST_MAX);
   d.status = statusOf(it);
   return d;

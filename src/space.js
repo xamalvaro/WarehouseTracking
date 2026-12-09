@@ -56,7 +56,8 @@ const sums = rows => {
 // A load takes its length × width of floor; a stacked one (sitting on another load) takes none. Per floor storage on the
 // plan, by letter: its own square feet (`sqft`, from spaceOf; null until the building's size is entered, and then
 // `free` is null too), used, free (below 0 when loads take more than it has), and how many loads (stacked ones too).
-// `used` adds up every floor storage's used: Floor space used. Loads on a letter not on the plan count nowhere.
+// `used` adds up every floor storage's used and On the floor – other's (`other`, BA:4c): Floor space used. Loads on a
+// letter not on the plan count nowhere.
 export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
   const storage = planItems
     .filter(i => i.kind === "floor")
@@ -67,7 +68,10 @@ export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
         sqft = plan ? plan.floorById[f.id] || 0 : null;
       return { code: f.code, name: f.name, sqft, used, free: sqft === null ? null : sqft - used, loads: on.length };
     });
-  return { storage, used: storage.reduce((t, f) => t + f.used, 0) };
+  // On the floor – other (BA:4c): loads set down anywhere else on the floor. In no floor storage, but they take floor.
+  const on = loads.filter(l => l.floor === "OTHER"),
+    other = { used: on.filter(l => !l.stacked).reduce((t, l) => t + l.l * l.w, 0) / SQIN, loads: on.length };
+  return { storage, other, used: storage.reduce((t, f) => t + f.used, 0) + other.used };
 }
 
 // Everything on the Space card. plan: spaceOf(planItems) (null until the building's size is entered).
@@ -99,8 +103,9 @@ export function spaceReport(planItems, racks, loads = []) {
 // `missing: true` and no numbers. `over`: the rows other than floor space add up to more than the building.
 // - Floor storage (BA:4b): a row per floor storage (sqft and free null until the building's size is entered; free is
 //   its rounded sqft minus its rounded used, below 0 when overfull) and floorUsed, Floor space used, adding up the
-//   rows' rounded used, with its share of the building (null without the size).
-export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage: [], used: 0 } }) {
+//   rows' rounded used, with its share of the building (null without the size). `other` (BA:4c): On the floor –
+//   other's rounded used and how many loads, null when none is there; its used is in floorUsed too.
+export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage: [], other: { used: 0, loads: 0 }, used: 0 } }) {
   const R = Math.round,
     of = n => (n === null ? null : sp.building > 0 ? n / sp.building : 0),
     usedOf = r => (r.total > 0 ? r.used / r.total : 0),
@@ -153,7 +158,9 @@ export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage
       usedOf: sqft === null ? null : f.sqft > 0 ? f.used / f.sqft : 0,
     };
   });
-  const fu = out.storage.reduce((t, f) => t + f.used, 0);
+  const ot = floorStorage.other || { used: 0, loads: 0 };
+  out.other = ot.loads ? { used: R(ot.used), loads: ot.loads } : null;
+  const fu = out.storage.reduce((t, f) => t + f.used, 0) + (out.other ? out.other.used : 0);
   out.floorUsed = { sqft: fu, of: sp ? of(fu) : null };
   return out;
 }

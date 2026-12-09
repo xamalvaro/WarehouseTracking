@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, goodWeight, MAX_LBS } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -55,6 +55,9 @@ test("items: one name for an item that isn't on a rack yet: needsSpot", () => {
   assert.equal(statusOf({ rack: null, floor: "a" }), "needsSpot");
   assert.equal(statusOf({ rack: null, floor: null }), "needsSpot");
   assert.equal(statusOf({ rack: null, floor: "A", shippedAt: 5 }), "shipped");
+  // On the floor – other (BA:4c) is on the floor too; only "OTHER" in capitals.
+  assert.equal(statusOf({ rack: null, floor: "OTHER", floorNote: "by Dock 2" }), "stored");
+  assert.equal(statusOf({ rack: null, floor: "Other" }), "needsSpot");
   assert.ok(FIELDS.includes("addedBy"));
 });
 
@@ -717,6 +720,42 @@ test("floor storage used and free (BA:4b): loads take length × width, stacked o
   // Overfull: free goes below 0.
   assert.equal(shownSpace(spaceReport(plan, [], [{ floor: "B", l: 300, w: 300 }])).storage[1].free, 400 - 625);
 });
+test("on the floor – other (BA:4c): counted in floor space used, in no floor storage; worked out by hand", () => {
+  // The sketch and Floor A (800 sq ft) of the test above. Loads on A: 48 × 40 in = 13.33 sq ft.
+  // On the floor – other: 72 × 48 in = 3,456 sq in = 24 sq ft; 30 × 30 = 6.25 sq ft; a stacked 48 × 40 = nothing.
+  // Other: used 30.25 → shown 30, 3 loads. Floor space used: 13 + 30 = 43 sq ft, of 20,000 = 0.215%.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    loads = [{ floor: "A", l: 48, w: 40 }, { floor: "OTHER", l: 72, w: 48 }, { floor: "OTHER", l: 30, w: 30 },
+      { floor: "OTHER", l: 48, w: 40, stacked: true }];
+  const plan = [...sketch(), f], u = floorUse(plan, loads);
+  assert.deepEqual(u.storage.map(r => [r.code, +r.used.toFixed(2), r.loads]), [["A", 13.33, 1]]);
+  assert.deepEqual([+u.other.used.toFixed(2), u.other.loads], [30.25, 3]);
+  assert.equal(+u.used.toFixed(2), 43.58);
+  const S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), loads));
+  assert.deepEqual(S.other, { used: 30, loads: 3 });
+  assert.deepEqual([S.floorUsed.sqft, +S.floorUsed.of.toFixed(5)], [43, 0.00215]);
+  // None there: no row.
+  assert.equal(shownSpace(spaceReport(plan, [], loads.slice(0, 1))).other, null);
+  // The Space sheet: a row after the floor storage, used only; the table shows with no floor storage on the plan too.
+  const v = values(readXlsx(toXlsx([spaceSheet(S)])).sheets[0]), a = v.findIndex(r => r[0] === "Floor storage");
+  assert.deepEqual(v[a + 2], ["On the floor – other", "", "", 30]);
+  const vo = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(sketch(), [], loads.slice(1))))])).sheets[0]);
+  assert.deepEqual(vo[vo.findIndex(r => r[0] === "Floor storage") + 1], ["On the floor – other", "", "", 30]);
+});
+test("on the floor – other (BA:4c): its note is saved tidied, 1 to 40 characters, and only there", () => {
+  const d = { code: "I-7F3K", job: "J", po: "", type: "pallet", l: 40, w: 48, h: 50, rack: null, flag: false, by: "Sam R.", t: 1 };
+  assert.equal(NOTE_MAX, 40);
+  assert.deepEqual(cleanNote("  by   Dock 2 "), "by Dock 2");
+  assert.equal(cleanNote("x".repeat(50)).length, 40);
+  for (const bad of ["", "   ", null, undefined, 5]) assert.equal(cleanNote(bad), "");
+  const o = toDoc({ ...d, floor: "OTHER", floorNote: " by Dock 2 " });
+  assert.deepEqual([o.floor, o.floorNote, o.status], ["OTHER", "by Dock 2", "stored"]);
+  // Leaving Other: the note becomes null, never deleted (an older app deleting it is refused). Never on floor storage.
+  assert.equal(toDoc({ ...d, floor: null, floorNote: "by Dock 2" }).floorNote, null);
+  assert.equal(toDoc({ ...d, floor: "A", floorNote: "by Dock 2" }).floorNote, null);
+  assert.ok(!("floorNote" in toDoc({ ...d, floor: "A" })));
+  assert.ok(onOther({ floor: "OTHER" }) && !onOther({ floor: "A" }) && onFloor({ floor: "OTHER" }));
+});
 import { floorWords, PLAN_VERSION, KINDS } from "../src/layout.js";
 import { floorUse } from "../src/space.js";
 import { readFileSync } from "node:fs";
@@ -795,6 +834,8 @@ const OLDER_APP_GUARD = {
   // An older app drops floor and stacked together; keepsFloor refuses any of its changes while the load is on the floor.
   floor: { rule: "keepsFloor", test: "a load on the floor keeps its floor field; an older app's change to it is refused" },
   stacked: { rule: "keepsFloor", test: "a load on the floor keeps its floor field; an older app's change to it is refused" },
+  // A BA:4b app reads floor "OTHER" as no floor and drops floorNote: keepsFloorNote refuses its changes (BA:4c).
+  floorNote: { rule: "keepsFloorNote", test: "a load on the floor – other keeps its note; an app from before BA:4c can't change it" },
 };
 test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());
@@ -805,4 +846,34 @@ test("item fields: each new field has a guard against older apps wiping it, and 
     assert.match(rules, new RegExp(`allow update:[^;]*${g.rule}\\(`), `${f}: ${g.rule} is used on item updates`);
     assert.ok(emu.includes(`test("${g.test}"`), `${f}: emulator test "${g.test}"`);
   }
+});
+
+// ---- Retro 2026-12-09 (BA:4c): checks that keep checks honest ----
+// Standard 22: a box the app gives the cursor while someone is scanning refuses a label's code (a scanner gun types into
+// whatever has the cursor and presses Enter). Every box the app puts the cursor in is listed here: a scanning one names
+// its browser check, which uses refusesLabel; null means it isn't opened while scanning. A new one fails this test
+// until it's listed.
+const CURSOR_BOXES = {
+  '[name="floorNote"]': "…a label scanned into the note box isn't taken as the note (standard 22)", // after F-OTHER; a count; a pop-up
+  '[name="len"]': null, // the rack form (admins, Edit rack)
+  "#side input": null, // Add item here
+  "#detForm input": null, // Edit details
+};
+test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8");
+  const sels = [...app.matchAll(/(?:\$\(|querySelector\()\s*([`'"])(.*?)\1\s*\)\??\.focus\(/g)].map(m => m[2]).filter(s => /input|\[name=/.test(s));
+  assert.ok(sels.length >= 8, "found the focus calls");
+  for (const s of sels) {
+    const k = Object.keys(CURSOR_BOXES).find(k => s.includes(k));
+    assert.ok(k, `a box gets the cursor but isn't in CURSOR_BOXES: ${s}`);
+    if (CURSOR_BOXES[k]) assert.ok(e2e.includes(CURSOR_BOXES[k]), `no browser check "${CURSOR_BOXES[k]}"`);
+  }
+  assert.ok(/const refusesLabel = /.test(e2e) && (e2e.match(/await refusesLabel\(/g) || []).length >= 3, "the note box is checked in the scan sheet, a count and the pop-up");
+});
+// Standard 10: every 44 px browser check measures through tapSizes (after animations end), never on its own.
+test("44 px browser checks all go through tapSizes", () => {
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8").split("\n");
+  const own = e2e.filter(l => /(>=|>)\s*4[34](\.5)?\b/.test(l) && !/^const (tall44|big44) = /.test(l));
+  assert.deepEqual(own, [], "a 44 px check measuring on its own: use tapSizes with tall44 or big44");
 });
