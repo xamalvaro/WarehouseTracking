@@ -684,7 +684,32 @@ test("floor storage: counted as floor space, with its own square feet inside the
   // Wholly outside the walls: no square feet.
   assert.equal(spaceOf([...sketch(), { ...f, x: 200 }]).floorById.F1, undefined);
 });
+test("floor storage used and free (BA:4b): loads take length × width, stacked ones nothing; worked out by hand", () => {
+  // The sketch: 1 plan unit = 2 ft, so 1 square unit = 4 sq ft. Floor A (F1) has 800 sq ft (the test above).
+  // Floor B (F2): x 80..90, y 10..20 = 100 square units, under nothing = 400 sq ft. Floor C isn't on the plan.
+  // Loads on A: 48 × 40 in = 1,920 sq in = 13.33 sq ft; 60 × 60 in = 25 sq ft; a stacked 48 × 40 = nothing.
+  // A: used 38.33 → shown 38, free 800 − 38 = 762, 4.8% used. B: one 100 × 144 in = 100 sq ft, free 300, 25%.
+  // A load on C counts nowhere. Floor space used: 38 + 100 = 138 sq ft, of 20,000 sq ft = 0.69%.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    g = { id: "F2", kind: "floor", name: "By Rack 2", code: "B", x: 80, y: 10, w: 10, h: 10 },
+    loads = [{ floor: "A", l: 48, w: 40 }, { floor: "A", l: 60, w: 60 }, { floor: "A", l: 48, w: 40, stacked: true },
+      { floor: "B", l: 100, w: 144 }, { floor: "C", l: 48, w: 40 }];
+  const plan = [...sketch(), g, f], u = floorUse(plan, loads);
+  assert.deepEqual(u.storage.map(r => [r.code, r.name, Math.round(r.sqft), +r.used.toFixed(2), Math.round(r.free), r.loads]),
+    [["A", "Floor storage", 800, 38.33, 762, 3], ["B", "By Rack 2", 400, 100, 300, 1]]);
+  assert.equal(+u.used.toFixed(2), 138.33);
+  const S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), loads));
+  assert.deepEqual(S.storage.map(r => [r.code, r.sqft, r.used, r.free, +r.usedOf.toFixed(3)]), [["A", 800, 38, 762, 0.048], ["B", 400, 100, 300, 0.25]]);
+  assert.deepEqual([S.floorUsed.sqft, +S.floorUsed.of.toFixed(4)], [138, 0.0069]);
+  // No building size: used is still known, square feet and free aren't.
+  const N = shownSpace(spaceReport([...sketch({}), g, f], sketchRacks(null).slice(0, 2), loads));
+  assert.deepEqual(N.storage.map(r => [r.code, r.sqft, r.used, r.free, r.usedOf]), [["A", null, 38, null, null], ["B", null, 100, null, null]]);
+  assert.deepEqual(N.floorUsed, { sqft: 138, of: null });
+  // Overfull: free goes below 0.
+  assert.equal(shownSpace(spaceReport(plan, [], [{ floor: "B", l: 300, w: 300 }])).storage[1].free, 400 - 625);
+});
 import { floorWords, PLAN_VERSION, KINDS } from "../src/layout.js";
+import { floorUse } from "../src/space.js";
 import { readFileSync } from "node:fs";
 
 test("floor storage: a letter that isn't text (a list holding \"A\") is fixed on loading and refused on saving", () => {
