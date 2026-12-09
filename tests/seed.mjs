@@ -1,6 +1,7 @@
 // Test data for the emulators: the allowed list and a warehouse full of made-up items.
 // Writes straight to the Firestore emulator (bypassing the rules), never to a live project.
 import { codeFor } from "../src/model.js";
+import { DEFAULT_RACK_SETUP } from "../src/racks.js";
 
 export const PROJECT = "demo-warehouse";
 const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
@@ -70,7 +71,7 @@ export function warehouse({ fill = 1, now = Date.now() } = {}) {
   const between = (a, b) => Math.round(a + rnd() * (b - a)), people = ["Sam R.", "Ana T.", "Lee K.", "Jo M.", "Max P."];
   const out = []; let job = 4100, n = 0;
   for (const [rack, side] of FACES) for (const [level, clear] of LEVELS) {
-    const len = rack === "R1" ? 1440 : 1200, target = (.45 + rnd() * .45) * fill;
+    const len = DEFAULT_RACK_SETUP.racks.find(r => r.id === rack).len, target = (.45 + rnd() * .45) * fill;
     let at = 2;
     for (;;) {
       const r = rnd(), type = r < .6 ? "pallet" : r < .75 ? "crate" : r < .85 ? "box" : r < .93 ? "unpal" : "stock";

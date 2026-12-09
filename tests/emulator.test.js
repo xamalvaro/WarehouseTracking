@@ -41,7 +41,7 @@ const needsSpot = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: nu
 // A load on the floor (BA:4b): in floor storage A, not on a rack.
 const onFloor = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: null, floor: "A", ...o }));
 const HOUR = 3600000;
-const plan = () => ({ v: 2, items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
+const plan = () => ({ v: 3, items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
 const wait = async (fn, ms = 5000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 50)); } };
 
 describe("warehouse map against the emulators", () => {
@@ -106,6 +106,8 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(setDoc(doc(ana.db, "meta", "layout"), { ...plan(), rev: 3 }), DENIED); // not an admin
       // An app from before floor storage (format 1, or none) would drop floor storage: its saves are refused (BA:3).
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), v: 1, rev: 3 }), DENIED);
+      // An app from before measured floor plans (format 2) would drop every typed size: refused too (BA:5a).
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), v: 2, rev: 3 }), DENIED);
       const { v, ...noFormat } = plan();
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...noFormat, rev: 3 }), DENIED);
       // An old saved floor plan with no revision number can still be saved over.

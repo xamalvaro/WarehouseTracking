@@ -162,9 +162,9 @@ service cloud.firestore {
     // kept in prev. The revision goes up by exactly one per save, so a save made from an old copy is refused.
     function validPlan(d) {
       // v: the floor plan's format (PLAN_VERSION in src/layout.js). An older app sends a lower one and would drop
-      // what it doesn't know (floor storage, BA:3), so its saves are refused.
+      // what it doesn't know (floor storage, BA:3; typed sizes, BA:5a), so its saves are refused.
       return d.keys().hasOnly(['v', 'items', 'rev', 'updatedBy', 'updatedAt', 'prev'])
-        && d.v == 2
+        && d.v == 3
         && d.items is list && d.items.size() <= 400
         && d.rev is int
         && str(d.updatedBy, 1, 60)

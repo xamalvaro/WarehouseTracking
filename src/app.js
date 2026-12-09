@@ -3,7 +3,7 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
-import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords } from "./layout.js";
+import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes } from "./layout.js";
 import { spaceReport, shownSpace, floorUse, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Editor from "./editor.js";
@@ -21,7 +21,8 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
 // The floor plan drawn now (ITEMS_L, BY = by id). It changes when an admin saves a new one, and while editing it.
-let ITEMS_L = LAYOUT.map(o => ({ ...o })),
+// A measured floor plan (BA:5a) is drawn at its real sizes: racks at their length and depth (measure, src/layout.js).
+let ITEMS_L = measure(LAYOUT, rackSizes(null)).map(o => ({ ...o })),
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
 
 const BEAM = 6;
@@ -31,8 +32,10 @@ const { racks: RACKS, faces: FACES, letters: AISLE_LETTERS } = built;
 let WALKS = built.walks;
 Sync.setBaseRacks(RACKS);
 // Draws from another floor plan: walkways are worked out again from where the racks now stand.
-// Rack lengths and levels (meta/racks) and aisle letters (the rack setup) stay as they are.
+// Rack lengths and levels (meta/racks) and aisle letters (the rack setup) stay as they are. In a measured floor plan
+// every shape is drawn at its real size, racks at their length and depth as saved now (BA:5a).
 function usePlan(items) {
+  items = measure(items, rackSizes(RACKS));
   const b = buildRacks(DEFAULT_RACK_SETUP, items);
   ITEMS_L = items.map(o => ({ ...o }));
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
@@ -435,24 +438,30 @@ function planSvg() {
   K("area").forEach(a => {
     if (a.fill)
       s += `<rect class="p-lease" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect class="p-hatch" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}"/><rect x="${a.x}" y="${a.y}" width="${a.w}" height="4" fill="${a.color}"/>`;
-    else s += `<rect class="p-zone" x="${a.x + 4}" y="${a.y + 4}" width="${a.w - 8}" height="${a.h - 8}" rx="3"/>`;
+    else {
+      // Drawn 4 units in from its edges; less for a zone that small (a measured plan draws them at their real size).
+      const n = Math.min(4, a.w / 4, a.h / 4);
+      s += `<rect class="p-zone" x="${a.x + n}" y="${a.y + n}" width="${a.w - 2 * n}" height="${a.h - 2 * n}" rx="3"/>`;
+    }
   });
-  // A tenant area shows its square feet once the building's real size is entered (BA:1).
-  const space = spaceOf(ITEMS_L);
+  // A tenant area shows its square feet once the building's real size is entered (BA:1); in a sketch floor plan they
+  // are worked out from the drawing, so "about" (BA:5a).
+  const space = spaceOf(ITEMS_L),
+    sqftOn = n => (space.measured ? "" : "about ") + sqft(n);
   K("area").forEach(a => {
     const x = a.x + a.lx * a.w,
       y = a.y + (a.fill ? a.ly : Math.min(0.72, a.ly)) * a.h,
       fs = a.fill ? Math.min(18, a.w / 6) : 16;
     if (a.fill) {
       s += T(x, y, a.name, "p-txt", ` font-size="${fs}"`) + T(x, y + 13, "Leased", "p-tag");
-      if (space && space.byId[a.id] !== undefined) s += T(x, y + 26, sqft(space.byId[a.id]), "p-tag p-sqft");
+      if (space && space.byId[a.id] !== undefined) s += T(x, y + 26, sqftOn(space.byId[a.id]), "p-tag p-sqft");
     } else s += zoneName(a, x, y);
   });
   // Floor storage (BA:3): marked out on the floor with a faint pallet grid; its name, its letter and, once the
   // building's real size is entered, its square feet (left out when none of it is outside areas), fitted inside it.
   K("floor").forEach(f => {
     const own = space && space.floorById[f.id],
-      { turned, lines } = floorWords(f, own >= 0.5 ? sqft(own) : ""),
+      { turned, lines } = floorWords(f, own >= 0.5 ? sqftOn(own) : ""),
       cx = f.x + f.w / 2,
       cy = f.y + f.h / 2,
       cls = { name: "p-storetxt", code: "p-tag p-storecode", sqft: "p-tag p-sqft" };
@@ -522,7 +531,7 @@ function planSvg() {
       const x0 = sd === "w" ? r.x + 3 : cx + 1.5,
         ww = r.w / 2 - 4.5;
       if (!FACES[id + sd]) {
-        s += `<rect class="p-hatch" x="${x0 - 1}" y="${r.y + 2}" width="${ww + 2}" height="${r.h - 4}"><title>No aisle on this side</title></rect>`;
+        s += `<rect class="p-hatch" x="${x0 - 1}" y="${r.y + 2}" width="${ww + 2}" height="${Math.max(0, r.h - 4)}"><title>No aisle on this side</title></rect>`;
         return;
       }
       ITEMS.filter(i => i.rack === id && i.side === sd).forEach(i => {
@@ -563,7 +572,7 @@ function planSvg() {
       s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
     });
   s += `<g pointer-events="none">${plates}</g>`;
-  s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${W.w - 12}" height="${W.h - 12}"/>`;
+  s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
   return s + Editor.overlay(vb) + `</svg>`;
 }
 function gaugeSvg(f) {
@@ -663,10 +672,19 @@ function renderSpace() {
   else
     h +=
       `<p class="spsize">Building: ${ft(S.building.lengthFt)} × ${ft(S.building.widthFt)} ft · <b>${num(S.building.sqft)} sq ft</b></p>` +
+      // Measured floor plan (BA:5a): what has no size yet, and sizes still to check; a sketch says it's about right.
+      (S.measured
+        ? (S.notMeasured.length
+            ? `<p class="spmissing warnbox">Not measured yet: ${esc(listWords(S.notMeasured))}. Floor space shows once everything has its size: an admin types it in Edit floor plan.</p>`
+            : "") +
+          (S.toCheck.length
+            ? `<p class="legend spcheck">Sizes worked out from the drawing, not checked yet: ${esc(listWords(S.toCheck))}.</p>`
+            : "")
+        : `<p class="legend spsketch">Sketch floor plan: these square feet are about right, worked out from the drawing.</p>`) +
       `<table class="sptbl spsplit">${head("The building", ["Sq ft", "Of building"])}<tbody>${S.split
         .map(r =>
           r.sqft === null
-            ? `<tr><td>${r.name}</td><td colspan="2" class="num legend">Needs every rack's depth</td></tr>`
+            ? `<tr><td>${r.name}</td><td colspan="2" class="num legend">${r.name === "Floor space" && S.notMeasured.length ? "Needs every size" : "Needs every rack's depth"}</td></tr>`
             : `<tr><td>${r.name}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.of)}</td></tr>`,
         )
         .join("")}</tbody></table>` +
@@ -728,7 +746,9 @@ function renderSpace() {
     h +=
       table("Tenant space", S.tenant) +
       table("Not usable", S.notUsable) +
-      `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`;
+      (S.measured
+        ? `<p class="legend">From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth.</p>`
+        : `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`);
   $("#space").innerHTML = h;
 }
 $("#space").addEventListener("click", e => {
@@ -1614,6 +1634,7 @@ function saveRack(form) {
   });
   st.dirty = true;
   persist();
+  racksResized(); // a measured floor plan draws it at its new length and depth
   if (form.closest("#side")) {
     st.mode = "info";
     drawElev();
@@ -2135,6 +2156,8 @@ Editor.setup({
   when,
   // How many loads are in a floor storage, by letter: one with loads on it can't be deleted (BA:4b).
   loadsOn: code => loadsOn(code).length,
+  // A measured floor plan draws racks at their length and depth as saved now (BA:5a).
+  racks: () => rackSizes(RACKS),
 });
 $("#editPlan").addEventListener("click", () => {
   if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
@@ -2345,7 +2368,7 @@ export function fromServer(d) {
     SHIPPED = [];
     all.forEach(it => (it.shippedAt ? SHIPPED : onFloor(it) ? FLOOR_LOADS : !it.rack ? needsSpot : ITEMS).push(it));
   }
-  if (d.racks)
+  if (d.racks) {
     Object.entries(d.racks).forEach(([id, r]) => {
       if (RACKS[id]) {
         RACKS[id].len = r.len;
@@ -2353,6 +2376,9 @@ export function fromServer(d) {
         RACKS[id].levels = r.levels;
       }
     });
+    // A measured floor plan draws racks at their length and depth (BA:5a).
+    racksResized();
+  }
   if (d.pl) {
     PL.ids = d.pl.ids.slice();
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
@@ -2366,6 +2392,11 @@ export function fromServer(d) {
     else showSaved();
   }
   if (started) redrawRemote();
+}
+// A rack's length or depth changed: a measured floor plan draws it at its new size (the editor's draft too).
+function racksResized() {
+  if (Editor.editing()) Editor.refit();
+  else usePlan(ITEMS_L);
 }
 // Draws the floor plan as last saved (a plan that has lost one of the racks is refused, and the one before stays).
 function showSaved() {

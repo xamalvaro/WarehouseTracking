@@ -5,15 +5,22 @@
 // Kinds:
 //   building  the outer walls (exactly one). Can carry the building's real size, lengthFt (left to right, along the
 //             back wall) and widthFt (back wall to front), entered by an admin; square feet come from it (spaceOf).
+//             measured: true makes it a measured floor plan (ADR 0012, below); otherwise it's a sketch floor plan.
 //   area      a named space: tenant areas (filled, with a color) or zones like Office space (outlined)
 //   rack      where a rack stands. Its length, levels and aisle letters are in the rack setup (src/racks.js);
-//             the drawing's size is separate from the rack's real length.
+//             in a sketch floor plan the drawing's size is separate from the rack's real length.
 //   shelf     a shelf drawn on the floor
 //   stage     a stage zone
 //   floor     floor storage: where loads of any size are set down on the floor (BA:3). Known by its letter, `code`
 //             ("A", shown as "Floor A"): given when it's added, never changed (ADR 0010). Its name can change.
 //   dock      a loading door (Dock 1, 2, ... in the order they appear here)
 //   label     free text on the floor ("Floor text" on screen: a label is also a printed sticker)
+//
+// A measured floor plan (BA:5a, ADR 0012): the walls take the building's real shape, so one foot is the same distance
+// across and down (feetPerUnit). Areas, floor storage, shelves and stage zones (SIZED) store their real size,
+// lengthFt (left to right) and widthFt (back wall to the front), and their drawn size comes from it (measure); racks
+// take theirs from the rack setup (length, depth × sides). Those sizes are typed, never dragged; places are rough.
+// ftGuess: true marks a size worked out from the drawing when the plan was turned measured ("check this").
 
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 
@@ -21,48 +28,62 @@ export const KINDS = {
   rack: "Rack", shelf: "Shelf", stage: "Stage zone", area: "Area", floor: "Floor storage", dock: "Loading zone", label: "Floor text", building: "Warehouse walls"
 };
 export const MIN = 6, MAX_ITEMS = 400, LIMIT = 4000;
+// The kinds that have a real size of their own in a measured floor plan.
+export const SIZED = new Set(["area", "floor", "shelf", "stage"]);
 
-// The floor plan's format. 2 since BA:3 (floor storage): an app from before it drops floor storage when it reads the
-// plan, so the database refuses its saves (firestore.rules, validPlan) instead of letting it delete floor storage
-// without anyone knowing. Raise it, and the rule with it, whenever a new kind is added.
-export const PLAN_VERSION = 2;
+// The floor plan's format. 2 since BA:3 (floor storage), 3 since BA:5a (measured floor plans: lengthFt, widthFt and
+// ftGuess on shapes, measured on the walls). An app from before drops what it doesn't know when it reads the plan, so
+// the database refuses its saves (firestore.rules, validPlan) instead of letting it wipe them without anyone knowing.
+// Raise it, and the rule with it, whenever a new kind or field is added.
+export const PLAN_VERSION = 3;
 
-// The map as it was built by hand, used until someone saves their own layout.
+// The built-in plan is GK's, measured (Alvaro, 2026-12-09; docs/specs/boss-additions.md): the walls are 195 × 175 ft,
+// drawn 950 units across, so one foot is 950 / 195 units both ways. Places are rough (from the old drawing, kept
+// apart); sizes are real. 38 ft 1 in is 38.08. Racks are drawn 50 in deep a side; their real depth is in the rack setup.
+const U = 950 / 195,
+  WX = 78,
+  WY = 52,
+  r2 = v => Math.round(v * 100) / 100;
+// A shape placed at (x, y) feet from the back-left corner, l × w feet.
+const at = (x, y, l, w) => ({ x: r2(WX + x * U), y: r2(WY + y * U), w: r2(l * U), h: r2(w * U) });
+const sized = (x, y, l, w) => ({ ...at(x, y, l, w), lengthFt: l, widthFt: w });
+const zone = { fill: false, color: "#8a9499" };
+const DOCK_Y = r2(WY + 132.4 * U - 7); // the docks stand at the top edge of Truck pickup, as drawn before
 export const DEFAULT_LAYOUT = {
   v: PLAN_VERSION,
   items: [
-    { id: "WALL", kind: "building", name: "Warehouse walls", x: 78, y: 52, w: 950, h: 576 },
-    { id: "OFF", kind: "area", name: "Office space", x: 82, y: 455, w: 345, h: 168, fill: false, color: "#8a9499" },
-    { id: "TRK", kind: "area", name: "Truck pickup", x: 718, y: 452, w: 310, h: 175, fill: false, color: "#8a9499", ly: .9 },
-    { id: "t1", kind: "area", name: "JK", x: 537, y: 55, w: 179, h: 263, fill: true, color: "#3d49cc" },
-    { id: "t3", kind: "area", name: "24hrOffice", x: 430, y: 55, w: 107, h: 131, fill: true, color: "#00a2e8" },
-    { id: "t2a", kind: "area", name: "HumRo", x: 430, y: 186, w: 107, h: 132, fill: true, color: "#ff7f27" },
-    { id: "t2b", kind: "area", name: "HumRo", x: 427, y: 451, w: 239, h: 172, fill: true, color: "#ff7f27" },
-    // Rough places, to be dragged to their real size in Edit floor plan: the forklift charger in the top-right
-    // corner (marked by Alvaro 2026-12-08), and the rest of the strip in front of Dock 4.
-    { id: "FC", kind: "area", name: "Forklift charging", x: 966, y: 55, w: 58, h: 45, fill: false, color: "#8a9499" },
-    { id: "LZ4", kind: "area", name: "Dock 4 loading", x: 966, y: 100, w: 58, h: 30, fill: false, color: "#8a9499" },
+    { id: "WALL", kind: "building", name: "Warehouse walls", x: WX, y: WY, w: 950, h: r2(175 * U), lengthFt: 195, widthFt: 175, measured: true },
+    { id: "OFF", kind: "area", name: "Office space", ...sized(0.2, 132.4, 62.7, 42.5), ...zone },
+    { id: "TRK", kind: "area", name: "Truck pickup", ...sized(134.7, 132.4, 60, 42.5), ...zone, ly: .9 },
+    { id: "t1", kind: "area", name: "JK", ...sized(103.17, 0.6, 45.5, 110), fill: true, color: "#3d49cc" },
+    { id: "t3", kind: "area", name: "24hrOffice", ...sized(80.67, 0.6, 22.5, 44.5), fill: true, color: "#00a2e8" },
+    // HumRo's upper part is 22.5 × 21 ft and 22.5 × 44.5 ft, one above the other: one rectangle 22.5 × 65.5.
+    { id: "t2a", kind: "area", name: "HumRo", ...sized(80.67, 45.1, 22.5, 65.5), fill: true, color: "#ff7f27" },
+    { id: "t2b", kind: "area", name: "HumRo", ...sized(62.9, 132.4, 47.5, 42.5), fill: true, color: "#ff7f27" },
+    // The forklift charger in the top-right corner (marked by Alvaro 2026-12-08), from the right wall to Floor A.
+    { id: "FC", kind: "area", name: "Forklift charging", ...sized(185.5, 0.6, 9, 38.08), ...zone },
     // Floor storage in the top right (BA:3, Alvaro 2026-12-08): from JK to Forklift charging, from the back wall
-    // toward Racks 4 and 5, leaving a walkway in front of them. A rough size, to be dragged to fit in Edit floor plan.
-    { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 716, y: 55, w: 250, h: 55 },
-    { id: "D1", kind: "dock", name: "Loading zone", x: 768, y: 447, w: 62, h: 7 },
-    { id: "D2", kind: "dock", name: "Loading zone", x: 860, y: 444, w: 62, h: 7 },
-    { id: "D3", kind: "dock", name: "Loading zone", x: 950, y: 445, w: 60, h: 7 },
-    { id: "D4", kind: "dock", name: "Loading zone", x: 1024, y: 70, w: 6, h: 42 },
-    { id: "L1", kind: "label", name: "Loading zones", x: 852, y: 466, w: 120, h: 20 },
-    { id: "L2", kind: "label", name: "Loading zone", x: 1034, y: 50, w: 16, h: 84 },
-    { id: "R1", kind: "rack", name: "Rack 1", x: 82, y: 57, w: 48, h: 310 },
-    { id: "R2", kind: "rack", name: "Rack 2", x: 214, y: 57, w: 46, h: 260 },
-    { id: "R3", kind: "rack", name: "Rack 3", x: 340, y: 58, w: 46, h: 258 },
-    { id: "R4", kind: "rack", name: "Rack 4", x: 803, y: 135, w: 48, h: 182 },
-    { id: "R5", kind: "rack", name: "Rack 5", x: 966, y: 132, w: 58, h: 184 },
-    { id: "S1", kind: "shelf", name: "Shelf 1", x: 153, y: 437, w: 68, h: 14 },
-    { id: "S2", kind: "shelf", name: "Shelf 2", x: 215, y: 334, w: 42, h: 12 },
-    { id: "S3", kind: "shelf", name: "Shelf 3", x: 340, y: 334, w: 45, h: 12 },
-    { id: "S5", kind: "shelf", name: "Shelf 5", x: 311, y: 432, w: 68, h: 14 },
-    { id: "TS", kind: "shelf", name: "Shelf 4", x: 697, y: 453, w: 16, h: 170, ls: "e" },
-    { id: "SZ1", kind: "stage", name: "Stage zone 1", x: 430, y: 318, w: 212, h: 28 },
-    { id: "SZ2", kind: "stage", name: "Stage zone 2", x: 666, y: 451, w: 31, h: 172 }
+    // toward Racks 4 and 5, leaving a walkway in front of them.
+    { id: "F1", kind: "floor", name: "Floor storage", code: "A", ...sized(148.67, 0.6, 36.83, 38.08) },
+    { id: "D1", kind: "dock", name: "Loading zone", x: r2(WX + 135.5 * U), y: DOCK_Y, w: 55, h: 7 },
+    { id: "D2", kind: "dock", name: "Loading zone", x: r2(WX + 148 * U), y: DOCK_Y, w: 55, h: 7 },
+    { id: "D3", kind: "dock", name: "Loading zone", x: r2(WX + 172 * U), y: DOCK_Y, w: 55, h: 7 },
+    { id: "D4", kind: "dock", name: "Loading zone", x: 1024, y: r2(WY + 5 * U), w: 6, h: 62 },
+    { id: "L1", kind: "label", name: "Loading zones", x: r2(WX + 145 * U), y: DOCK_Y + 19, w: 120, h: 20 },
+    { id: "L2", kind: "label", name: "Loading zone", x: 1034, y: r2(WY + 1 * U), w: 16, h: 84 },
+    { id: "R1", kind: "rack", name: "Rack 1", ...at(0.6, 0.6, 50 / 12, 120) },
+    { id: "R2", kind: "rack", name: "Rack 2", ...at(27.9, 0.6, 100 / 12, 100) },
+    { id: "R3", kind: "rack", name: "Rack 3", ...at(53.8, 0.6, 100 / 12, 100) },
+    { id: "R4", kind: "rack", name: "Rack 4", ...at(160, 42, 100 / 12, 568 / 12) },
+    { id: "R5", kind: "rack", name: "Rack 5", ...at(190.3, 42, 50 / 12, 852 / 12) },
+    // Shelves are units of 72.5 × 24 in side by side: Shelf 1, 2 and 5 one unit, Shelf 3 two, Shelf 4 six.
+    { id: "S1", kind: "shelf", name: "Shelf 1", ...sized(8, 128, 6.04, 2) },
+    { id: "S2", kind: "shelf", name: "Shelf 2", ...sized(27.9, 103, 6.04, 2) },
+    { id: "S3", kind: "shelf", name: "Shelf 3", ...sized(53.8, 103, 12.08, 2) },
+    { id: "S5", kind: "shelf", name: "Shelf 5", ...sized(45, 128, 6.04, 2) },
+    { id: "TS", kind: "shelf", name: "Shelf 4", ...sized(132.5, 134.9, 2, 36.25), ls: "e" },
+    { id: "SZ1", kind: "stage", name: "Stage zone 1", ...sized(80.67, 112, 24, 7.83) },
+    { id: "SZ2", kind: "stage", name: "Stage zone 2", ...sized(110.4, 134.9, 22, 40) }
   ]
 };
 
@@ -99,6 +120,13 @@ export function normalize(raw) {
       if (building) continue;
       building = it;
       for (const k of ["lengthFt", "widthFt"]) if (goodFt(r[k])) it[k] = r[k];
+      if (r.measured === true) it.measured = true;
+    }
+    // A shape's real size (BA:5a): both or neither; "check this" only on a size.
+    if (SIZED.has(it.kind) && goodSize(r.lengthFt) && goodSize(r.widthFt)) {
+      it.lengthFt = r.lengthFt;
+      it.widthFt = r.widthFt;
+      if (r.ftGuess === true) it.ftGuess = true;
     }
     seen.add(it.id); items.push(it);
   }
@@ -115,6 +143,125 @@ export function normalize(raw) {
 // The building's real length or width, in feet: 1 to MAX_FT. Not whole feet: 182.5 is fine.
 export const MAX_FT = 5000;
 const goodFt = v => typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= MAX_FT;
+// A shape's real length or width (BA:5a): 0.1 to MAX_FT feet, to two decimal places (38 ft 1 in is 38.08; one decimal
+// isn't enough for inches: 72.5 in is 6.04 ft).
+export const MIN_SIZE = 0.1;
+export const goodSize = v =>
+  typeof v === "number" && Number.isFinite(v) && v >= MIN_SIZE && v <= MAX_FT && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+const hasSize = i => goodSize(i.lengthFt) && goodSize(i.widthFt);
+
+// ---- measured floor plan (BA:5a, ADR 0012) ----
+const wallsOf = items => items.find(i => i.kind === "building");
+// A measured floor plan with the building's real size: feet per plan unit, the same across and down. null otherwise
+// (a sketch floor plan, or a measured one whose size has been emptied while typing).
+export function feetPerUnit(items) {
+  const W = wallsOf(items);
+  return W && W.measured && goodFt(W.lengthFt) && goodFt(W.widthFt) && W.w > 0 ? W.lengthFt / W.w : null;
+}
+export const isMeasured = items => !!(wallsOf(items) || {}).measured;
+// What a measured plan can't resize by dragging: the walls (their shape is the building's), every sized shape and
+// racks. Docks and floor text still can.
+export const sizeLocked = (it, items) => isMeasured(items) && (SIZED.has(it.kind) || it.kind === "rack" || it.kind === "building");
+
+// The rack sizes a measured plan draws racks at: { R1: { len (in), depth (in, or null), sides (1 or 2) } }.
+export function rackSizes(racks, setup = DEFAULT_RACK_SETUP) {
+  const out = {};
+  for (const r of setup.racks) {
+    const cur = racks && racks[r.id];
+    out[r.id] = { len: cur ? cur.len : r.len, depth: cur ? (cur.depth ?? null) : (r.depth ?? null), sides: Object.values(r.sides || {}).filter(Boolean).length };
+  }
+  return out;
+}
+
+// Drawn sizes from real sizes, in a measured plan with the building's size: the walls take the building's shape
+// (height = width × widthFt / lengthFt), every shape with a size is drawn at it, and every rack at its length (down) and
+// depth × sides (across; kept as drawn while its depth isn't entered). Places (x, y) never change here. A sketch plan
+// comes back as it is. racks: rackSizes(...).
+export function measure(items, racks = {}) {
+  const W = wallsOf(items),
+    fpu = feetPerUnit(items);
+  if (!fpu) return items;
+  const H = r2((W.w * W.widthFt) / W.lengthFt);
+  return items.map(i => {
+    if (i === W) return i.h === H ? i : { ...i, h: H };
+    let w = i.w,
+      h = i.h;
+    if (SIZED.has(i.kind) && hasSize(i)) [w, h] = [i.lengthFt / fpu, i.widthFt / fpu];
+    const r = i.kind === "rack" && racks[i.id];
+    if (r) {
+      if (r.len > 0) h = r.len / 12 / fpu;
+      if (r.depth > 0 && r.sides > 0) w = (r.depth * r.sides) / 12 / fpu;
+    }
+    w = clamp(r2(w), 0.01, LIMIT);
+    h = clamp(r2(h), 0.01, LIMIT);
+    return w === i.w && h === i.h ? i : { ...i, w, h };
+  });
+}
+
+// The walls of a measured plan take the building's real shape: their height is set from the real length and width,
+// and everything inside stretches with them once, down from the back wall (each item's y and height), so nothing
+// moves relative to the walls. Then drawn sizes come from real sizes (measure). Used when a plan is turned measured
+// and when the walls' real size is changed. A sketch plan, or no real size yet, comes back as it is.
+export function stretch(items, racks = {}) {
+  const W = wallsOf(items);
+  if (!feetPerUnit(items)) return items;
+  const H = r2((W.w * W.widthFt) / W.lengthFt),
+    k = H / W.h;
+  if (Math.abs(k - 1) < 1e-9) return measure(items, racks);
+  const out = items.map(i =>
+    i === W ? { ...i, h: H } : { ...i, y: r2(W.y + (i.y - W.y) * k), h: clamp(r2(i.h * k), i.kind === "dock" ? 3 : 0.01, LIMIT) },
+  );
+  return measure(out, racks);
+}
+
+// A sketch plan turned into a measured one (it needs the building's real size first): the walls take the building's
+// shape, everything stretches with them once, and every shape with no size gets its drawn size in feet as a starting
+// value, marked "check this" (ftGuess) until it's typed or confirmed. Racks are drawn at their real size.
+export function turnMeasured(items, racks = {}) {
+  const on = items.map(i => (i.kind === "building" ? { ...i, measured: true } : i));
+  if (!feetPerUnit(on)) return null;
+  const W = wallsOf(on),
+    H = (W.w * W.widthFt) / W.lengthFt,
+    k = H / W.h,
+    fpu = feetPerUnit(on);
+  // The size each shape will have once stretched: across as drawn, down × k.
+  const guessed = on.map(i =>
+    SIZED.has(i.kind) && !hasSize(i)
+      ? { ...i, lengthFt: clamp(r2(i.w * fpu), MIN_SIZE, MAX_FT), widthFt: clamp(r2(i.h * k * fpu), MIN_SIZE, MAX_FT), ftGuess: true }
+      : i,
+  );
+  return stretch(guessed, racks);
+}
+
+// In a measured plan: what isn't measured yet, in plan order. size: shapes with no real size (left out of every
+// total); depth: racks with no depth (racks: rackSizes(...)); guess: sizes worked out from the drawing, not yet checked.
+export function unmeasured(items, racks = {}) {
+  const out = { size: [], depth: [], guess: [] };
+  if (!isMeasured(items)) return out;
+  for (const i of items) {
+    if (SIZED.has(i.kind) && !hasSize(i)) out.size.push(i);
+    else if (SIZED.has(i.kind) && i.ftGuess) out.guess.push(i);
+    if (i.kind === "rack" && racks[i.id] && !(racks[i.id].depth > 0)) out.depth.push(i);
+  }
+  return out;
+}
+
+// Shapes that overlap in a measured plan: every one counts its whole size, so two drawn over each other count the
+// same floor twice. Areas, floor storage, shelves, stage zones and racks; touching isn't overlapping. [[a, b], ...]
+export function overlaps(items) {
+  if (!isMeasured(items)) return [];
+  const s = items.filter(i => SIZED.has(i.kind) || i.kind === "rack"),
+    E = 0.05,
+    out = [];
+  for (let n = 0; n < s.length; n++)
+    for (let m = n + 1; m < s.length; m++) {
+      const a = s[n],
+        b = s[m];
+      if (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > E && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > E)
+        out.push([a, b]);
+    }
+  return out;
+}
 
 // Floor storage letters: one capital letter each, A to Z, never two the same (ADR 0010).
 export const MAX_FLOOR = 26;
@@ -254,7 +401,8 @@ export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
   const out = [];
   for (const r of setup.racks)
     if (!items.some(i => i.id === r.id && i.kind === "rack")) out.push(`Rack ${r.id} is missing from the floor plan.`);
-  for (const i of items)
+  // In a measured plan a rack's drawn size is its real length and depth (it can't be dragged), so this can't apply.
+  for (const i of isMeasured(items) ? [] : items)
     if (i.kind === "rack" && i.w > i.h) out.push(`${i.name} is wider than it is long. Racks can't be turned: make it longer than it is wide.`);
   for (const i of items)
     if (CHANGEABLE.has(i.kind) && !String(i.name || "").trim()) out.push(`A ${KINDS[i.kind].toLowerCase()} needs a name.`);
@@ -264,7 +412,12 @@ export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
     if (!has.every(k => goodFt(W[k])))
       out.push(`The building's real length and width must each be between 1 and ${MAX_FT.toLocaleString("en-US")} feet.`);
     else if (has.length === 1) out.push("Enter both the real length and width of the building (in feet), or leave both empty.");
+    else if (W.measured && !has.length) out.push("A measured floor plan needs the building's real length and width.");
   }
+  // A real size typed wrong (BA:5a). Emptied is fine: Save lists it as not measured yet.
+  for (const i of items)
+    if (SIZED.has(i.kind) && (("lengthFt" in i && !goodSize(i.lengthFt)) || ("widthFt" in i && !goodSize(i.widthFt))))
+      out.push(`${i.kind === "floor" ? `Floor ${i.code}` : String(i.name || "").trim() || KINDS[i.kind]}: length and width must each be between ${MIN_SIZE} and ${MAX_FT.toLocaleString("en-US")} feet, to two decimal places.`);
   const codes = items.filter(i => i.kind === "floor").map(i => i.code);
   if (codes.length > MAX_FLOOR) out.push(`There can be at most ${MAX_FLOOR} floor storage areas, Floor A to Floor Z.`);
   else if (codes.some((c, n) => !goodCode(c) || codes.indexOf(c) !== n))
@@ -290,8 +443,12 @@ export function viewBox(items) {
 
 // Turning a shelf, stage zone, area, floor storage or floor text a quarter turn around its middle. Rounded toward the old corner,
 // so turning twice gives back exactly where it was (rounding the same way both times would creep a unit).
+// A real size turns with it: length and width swap (BA:5a).
 export function turn(it) {
-  return { ...it, w: it.h, h: it.w, x: it.x + Math.trunc((it.w - it.h) / 2), y: it.y + Math.trunc((it.h - it.w) / 2) };
+  const t = { ...it, w: it.h, h: it.w, x: it.x + Math.trunc((it.w - it.h) / 2), y: it.y + Math.trunc((it.h - it.w) / 2) };
+  if ("lengthFt" in it || "widthFt" in it) [t.lengthFt, t.widthFt] = [it.widthFt, it.lengthFt];
+  for (const k of ["lengthFt", "widthFt"]) if (t[k] === undefined) delete t[k];
+  return t;
 }
 
 // ---- space in square feet (BA:1) ----
@@ -305,9 +462,14 @@ export function turn(it) {
 // Shelves (BA:2): their drawn size inside the walls, minus any part under an area (already counted there); two
 // overlapping shelves count once.
 // Returns null until both the real length and width are entered. Square feet are not rounded here.
+// A measured floor plan (BA:5a, ADR 0012) works differently: every area, floor storage and shelf counts its whole real
+// size (lengthFt × widthFt), wherever it's drawn and whatever it overlaps (overlaps() points those out). A shape with
+// no size is counted nowhere and named in `missing`; sizes still to check are named in `guess`. A sketch plan has
+// measured false and both lists empty.
 export function spaceOf(items) {
   const W = items.find(i => i.kind === "building");
   if (!W || !goodFt(W.lengthFt) || !goodFt(W.widthFt)) return null;
+  if (W.measured) return measuredSpace(items, W);
   const perUnit = (W.lengthFt / W.w) * (W.widthFt / W.h),
     areas = items.filter(i => i.kind === "area").map(a => ({ a, r: cut(a, W) })),
     byId = {},
@@ -333,7 +495,39 @@ export function spaceOf(items) {
     if (r) floorById[f.id] = (unionArea([...inside, r]) - unionArea(inside)) * perUnit;
   }
   return {
-    lengthFt: W.lengthFt, widthFt: W.widthFt, building: W.lengthFt * W.widthFt, byId,
+    lengthFt: W.lengthFt, widthFt: W.widthFt, building: W.lengthFt * W.widthFt, byId, measured: false, missing: [], guess: [],
+    tenant, tenantTotal: sum(tenant), notUsable, notUsableTotal: sum(notUsable), shelvesTotal, floorById
+  };
+}
+function measuredSpace(items, W) {
+  const byId = {},
+    floorById = {},
+    rows = { tenant: new Map(), notUsable: new Map() },
+    missing = [],
+    guess = [];
+  let shelvesTotal = 0;
+  for (const i of items) {
+    if (!SIZED.has(i.kind)) continue;
+    const name = String(i.name || "").trim();
+    if (!hasSize(i)) {
+      missing.push(i.kind === "floor" ? `Floor ${i.code}` : name);
+      continue;
+    }
+    if (i.ftGuess) guess.push(i.kind === "floor" ? `Floor ${i.code}` : name);
+    const sqft = i.lengthFt * i.widthFt;
+    if (i.kind === "area") {
+      byId[i.id] = sqft;
+      const m = i.fill ? rows.tenant : rows.notUsable;
+      m.set(name, (m.get(name) || 0) + sqft);
+    } else if (i.kind === "shelf") shelvesTotal += sqft;
+    else if (i.kind === "floor") floorById[i.id] = sqft;
+  }
+  const list = m => [...m].map(([name, sqft]) => ({ name, sqft })),
+    sum = l => l.reduce((t, r) => t + r.sqft, 0),
+    tenant = list(rows.tenant),
+    notUsable = list(rows.notUsable);
+  return {
+    lengthFt: W.lengthFt, widthFt: W.widthFt, building: W.lengthFt * W.widthFt, byId, measured: true, missing: [...new Set(missing)], guess: [...new Set(guess)], // HumRo's two parts: named once
     tenant, tenantTotal: sum(tenant), notUsable, notUsableTotal: sum(notUsable), shelvesTotal, floorById
   };
 }

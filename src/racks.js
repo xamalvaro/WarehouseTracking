@@ -17,8 +17,9 @@ export const DEFAULT_RACK_SETUP = {
     { id: "R1", len: 1440, levels: LEVELS, sides: { e: "A" } },
     { id: "R2", len: 1200, levels: LEVELS, sides: { w: "B", e: "C" } },
     { id: "R3", len: 1200, levels: LEVELS, sides: { w: "D", e: "E" } },
-    { id: "R4", len: 1200, levels: LEVELS, sides: { w: "F", e: "G" } },
-    { id: "R5", len: 1200, levels: LEVELS, sides: { w: "H" } },
+    // Racks 4 and 5 are bays of 142 in: 4 bays and 6 bays (Alvaro, 2026-12-09).
+    { id: "R4", len: 568, levels: LEVELS, sides: { w: "F", e: "G" } },
+    { id: "R5", len: 852, levels: LEVELS, sides: { w: "H" } },
   ],
 };
 

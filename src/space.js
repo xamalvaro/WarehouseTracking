@@ -54,7 +54,8 @@ const sums = rows => {
 
 // Floor storage, used and free (BA:4b). loads: the items on the floor, [{ floor: "A", l, w, stacked }] (inches).
 // A load takes its length × width of floor; a stacked one (sitting on another load) takes none. Per floor storage on the
-// plan, by letter: its own square feet (`sqft`, from spaceOf; null until the building's size is entered, and then
+// plan, by letter: its own square feet (`sqft`, from spaceOf; null until the building's size is entered, or in a
+// measured plan until its own size is, and then
 // `free` is null too), used, free (below 0 when loads take more than it has), and how many loads (stacked ones too).
 // `used` adds up every floor storage's used and On the floor – other's (`other`, BA:4c): Floor space used. Loads on a
 // letter not on the plan count nowhere.
@@ -65,7 +66,8 @@ export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
     .map(f => {
       const on = loads.filter(l => l.floor === f.code),
         used = on.filter(l => !l.stacked).reduce((t, l) => t + l.l * l.w, 0) / SQIN,
-        sqft = plan ? plan.floorById[f.id] || 0 : null;
+        // A measured plan's floor storage with no size yet (BA:5a): not known, rather than 0 and overfull.
+        sqft = !plan || (plan.measured && plan.floorById[f.id] === undefined) ? null : plan.floorById[f.id] || 0;
       return { code: f.code, name: f.name, sqft, used, free: sqft === null ? null : sqft - used, loads: on.length };
     });
   // On the floor – other (BA:4c): loads set down anywhere else on the floor. In no floor storage, but they take floor.
@@ -76,14 +78,15 @@ export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
 
 // Everything on the Space card. plan: spaceOf(planItems) (null until the building's size is entered).
 // floor: the building minus the racks' floor, shelves, tenant space and not usable; walkways and stage zones are floor
-// space. null until the building's size and every rack's depth are entered; never below 0 (a drawing far off scale).
+// space. null until the building's size and every rack's depth are entered, and, in a measured floor plan (BA:5a),
+// every shape's size; never below 0 (a drawing far off scale).
 // floorStorage: floorUse(...) for the items on the floor (loads).
 export function spaceReport(planItems, racks, loads = []) {
   const plan = spaceOf(planItems),
     rack = rackSpace(racks),
     floorStorage = floorUse(planItems, loads, plan);
   const floor =
-    plan && !rack.missing.length
+    plan && !rack.missing.length && !plan.missing.length
       ? Math.max(0, plan.building - plan.tenantTotal - plan.notUsableTotal - plan.shelvesTotal - rack.floor)
       : null;
   return { plan, rack, floor, floorStorage };
@@ -114,8 +117,13 @@ export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage
         total = shown.reduce((t, r) => t + r.sqft, 0);
       return { rows: shown, total, of: of(total) };
     };
-  const out = { building: null, split: null, over: false, tenant: null, notUsable: null };
+  // measured: a measured floor plan (BA:5a); notMeasured: its shapes with no size yet (floor space waits for them);
+  // toCheck: sizes worked out from the drawing, not checked yet.
+  const out = { building: null, split: null, over: false, tenant: null, notUsable: null, measured: false, notMeasured: [], toCheck: [] };
   if (sp) {
+    out.measured = !!sp.measured;
+    out.notMeasured = sp.missing || [];
+    out.toCheck = sp.guess || [];
     out.building = { lengthFt: sp.lengthFt, widthFt: sp.widthFt, sqft: R(sp.building) };
     out.tenant = table(sp.tenant);
     out.notUsable = table(sp.notUsable);
