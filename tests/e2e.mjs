@@ -133,6 +133,14 @@ const dest = roomy(seeded.map(([, d]) => d), [], first.rack + first.side);
 // ================= two people at once =================
 const sam = await person("sam@example.com", "Sam Rivera");
 const ana = await person("ana@example.com", "Ana Torres", { ...devices["iPhone 13"] });
+// Retro 2026-12-09: page errors are checked at the end of every section too, so a crash is pinned to its section
+// (the last two checks of the file still cover everything).
+let errSeen = [0, 0];
+const sectionClean = name => {
+  const fresh = [...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])];
+  ok(`${name}: no page errors on either phone`, fresh.length === 0, fresh.slice(0, 3).join(" | "));
+  errSeen = [sam.errors.length, ana.errors.length];
+};
 ok("the map shows every item from the database", (await tiles(sam.page)).startsWith(seeded.length + "items on racks"), await tiles(sam.page) + " vs " + seeded.length);
 ok("the 60-day cleanup removed the item shipped 61 days ago", await until(async () => !(await get("items/oldship"))));
 ok("signed-in name shows in the Data section", /Sam R\. \(sam@example\.com\)/.test(await sam.page.textContent("#who")));
@@ -393,6 +401,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: lv } } });
 }
 
+sectionClean("two people at once");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================
 {
   const P = sam.page, A = ana.page;
@@ -516,6 +525,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   for (const p of [P, A]) await until(() => p.evaluate(ids => ids.every(id => window.__app.peek(id)?.shippedAt), ["ba4heavy", "ba4tall", "ba4light"]));
 }
 
+sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
 // ================= edit floor plan (admins) =================
 {
   const P = sam.page;
@@ -1045,6 +1055,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   }
 }
 
+sectionClean("edit floor plan (admins)");
 // ================= on the floor (BA:4b) =================
 {
   const P = sam.page, A = ana.page;
@@ -1129,6 +1140,79 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   ok("…and Put it there anyway moves it", !!(await until(async () => (await get("items/fl3"))?.floor === "B")));
   await P.click('#floorBody [data-fl="undo"]');
   ok("…Undo puts it back on Floor A", !!(await until(async () => (await get("items/fl3"))?.floor === "A")));
+  // Retro 2026-12-09: two quick changes to one load both stick on screen. The database's answer to the first change
+  // must never put the box back while the second is on its way (the stale-answer bug fixed in src/sync.js).
+  await search(P, "Floor Load Three");
+  await P.click('#rlist [data-item="fl3"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  const flips = await P.evaluate(async () => {
+    const box = () => document.querySelector('#floorBody [data-fl="stack"]'), wait = ms => new Promise(r => setTimeout(r, ms));
+    const seen = [];
+    for (const gap of [0, 20, 50, 80, 120, 160, 220, 300]) {
+      box().click(); // ticked
+      await wait(gap);
+      box().click(); // unticked again
+      for (const t = Date.now(); Date.now() - t < 700; await wait(5)) if (!box() || box().checked) { seen.push(gap); break; }
+    }
+    return seen;
+  });
+  ok("two quick changes to one load both stick: ticked then unticked, it never shows ticked again", flips.length === 0, "flipped back after gaps of " + flips.join(", ") + " ms");
+  ok("…and the database ends unticked too", !!(await until(async () => { const d = await get("items/fl3"); return d && !("stacked" in d) && d.floor === "A"; })), JSON.stringify(await get("items/fl3")));
+  await P.click("#floorClose");
+  // Retro 2026-12-09: every list and print path survives loads on the floor (three review findings were crashes here).
+  // Now Floor B has Floor Load One and Two (stacked) and Floor A has Floor Load Three.
+  {
+    const e0 = [sam.errors.length, ana.errors.length];
+    const popup = async (id, name) => { await search(P, name); await P.click(`#rlist [data-item="${id}"]`); await P.waitForSelector("#floorDlg:not([hidden])"); };
+    for (const [who, p] of [["Sam", P], ["Ana", A]]) {
+      ok(`${who}: Recently moved lists loads on the floor`, !!(await until(async () => /Floor Load Three/.test(await p.textContent("#recent")))), await p.textContent("#recent"));
+      ok(`${who}: the Space card and Trends draw with loads on the floor`, (await p.locator("#space .spfloor").count()) === 1 && (await p.textContent("#trends")).trim().length > 0);
+      const t = await search(p, "Floor Load");
+      ok(`${who}: search finds every load on the floor`, (t.match(/On the floor · Floor/g) || []).length === 3, t);
+      await clearSearch(p);
+    }
+    // Every load on the floor on the pick list, printed, then taken off.
+    for (const [id, name] of [["fl1", "Floor Load One"], ["fl2", "Floor Load Two"], ["fl3", "Floor Load Three"]]) {
+      await popup(id, name);
+      await P.click('#floorBody [data-fl="pick"]');
+      await P.click("#floorClose");
+    }
+    await clearSearch(P);
+    await P.click("#pickOv");
+    const pk = await P.textContent("#pickBody");
+    ok("the pick list groups every load on the floor by its floor storage", /Floor A/.test(pk) && /Floor B/.test(pk) && ["One", "Two", "Three"].every(n => pk.includes("Floor Load " + n)), pk);
+    const pr = await P.evaluate(() => window.__printed || 0);
+    await P.click('#pick [data-pk="print"]');
+    ok("…and prints", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > pr)));
+    for (const id of ["fl1", "fl2", "fl3"]) await P.click(`#pick [data-pk="rm"][data-id="${id}"]`);
+    await P.click('#pick [data-close="pick"]');
+    // Print label from a load's pop-up: one label, printed.
+    await popup("fl3", "Floor Load Three");
+    await P.click('#floorBody [data-fl="print"]');
+    ok("Print label from a load's pop-up shows its one label", /One label for/.test(await P.textContent("#labSum")) && (await P.locator("#pgwrap .lab").count()) === 1, await P.textContent("#labSum"));
+    const lp = await P.evaluate(() => window.__printed || 0);
+    await P.click("#labPrint");
+    ok("…and prints it", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > lp)));
+    // Find a spot on a rack from a load's pop-up.
+    await popup("fl3", "Floor Load Three");
+    await P.click('#floorBody [data-fl="spot"]');
+    ok("Find a spot on a rack from a load's pop-up lists spots for it", await P.isVisible("#spot") && /Floor Load Three/.test(await P.textContent("#spotBody")), (await P.textContent("#spotBody")).slice(0, 300));
+    await P.click("#spotClose");
+    // Count opens with loads on the floor.
+    await clearSearch(P);
+    await P.click("#countOv");
+    ok("Count opens with loads on the floor", await P.isVisible("#count") && (await P.textContent("#countBody")).trim().length > 0);
+    await P.click('#count [data-close="count"]');
+    // Export: every load on the floor is in the Items sheet.
+    const xi = (await exportXlsx(P)).sheet("Items"), whc = xi[0].indexOf("Where");
+    ok("Export to Excel has every load on the floor", [970, 971, 972].every(n => /^Floor [AB]/.test(String((xi.find(r => r[4] === codeFor(n)) || [])[whc]))));
+    // Pick up to scan from a load's pop-up: the scan screen opens with it in hand (used by the rack scan below).
+    await popup("fl3", "Floor Load Three");
+    await P.click('#floorBody [data-fl="pickup"]');
+    ok("Pick up to scan from a load's pop-up opens the scan screen with it in hand", await P.isVisible("#scan") && /Floor Load Three/.test(await P.textContent("#scan")));
+    const fresh = [...sam.errors.slice(e0[0]), ...ana.errors.slice(e0[1])];
+    ok("every list and print path survives loads on the floor: no page errors on either phone", fresh.length === 0, fresh.slice(0, 3).join(" | "));
+  }
   // Moving off the floor is a scan of a rack label: floor stays as null (never deleted, ADR 0011).
   const spot = roomy((await list("items")).filter(i => i.status !== "shipped"));
   await openScan(P);
@@ -1216,6 +1300,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   ok("…and a weight is a number in the Weight (lbs) column", items[0][10] === "Weight (lbs)" && noneRow[10] === 125 && row[10] === "", JSON.stringify([items[0][10], noneRow, row]));
 }
 
+sectionClean("on the floor (BA:4b)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
@@ -1255,6 +1340,7 @@ ok("back online: the other person sees it", !!(await until(async () => (await se
 ana.page.__offline = false;
 await clearSearch(sam.page);
 
+sectionClean("offline");
 // ================= installable app and updates =================
 {
   // Phones must always ask for the newest page and worker, or a deploy never reaches them; built files never change.
@@ -1285,6 +1371,7 @@ await clearSearch(sam.page);
   ok("the page itself is always fetched fresh when online", /r\.mode === "navigate"\) \{ e\.respondWith\(page\(r\)\)/.test(sw) && /async function page\(r\) \{\s*try \{\s*const res = await fetch\(r\)/.test(sw));
 }
 
+sectionClean("installable app and updates");
 // ================= quick rack drawing =================
 {
   const p = sam.page;
@@ -1323,6 +1410,7 @@ await clearSearch(sam.page);
   if (await p.isVisible("#av")) { await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); }
 }
 
+sectionClean("quick rack drawing");
 // ================= layout on desktop, phone and sideways =================
 for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 } }], ["phone", devices["iPhone 13"]], ["sideways", devices["iPhone 13 landscape"]]]) {
   const v = await person("sam@example.com", "Sam Rivera", opts);
@@ -1374,6 +1462,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
+sectionClean("layout on desktop, phone and sideways");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");
@@ -1387,6 +1476,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
+sectionClean("taken off the allowed list while using the map");
 // ================= old map's boxes: not brought over (ADR 0009) =================
 {
   await clearAll(); await allow("sam@example.com");
@@ -1399,6 +1489,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
+sectionClean("old map's boxes: not brought over (ADR 0009)");
 ok("no errors in the console (Sam)", sam.errors.length === 0, sam.errors.slice(0, 3).join(" | "));
 ok("no errors in the console (Ana)", ana.errors.length === 0, ana.errors.slice(0, 3).join(" | "));
 await browser.close(); server.close();
