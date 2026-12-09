@@ -1724,8 +1724,9 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await P.click('#edbar [data-ed-add="tenant"]');
   await P.locator("#edNewLen").pressSequentially("1");
   const rk = await get("meta/racks");
-  await put("meta/racks", { ...rk, racks: { ...rk.racks, R3: { ...(rk.racks?.R3 || { len: SETUP.racks.R3.len, levels: SETUP.racks.R3.levels }), depth: 50 } } });
-  const redrawn = await until(async () => P.evaluate(() => [...document.querySelectorAll("#planwrap [data-ed=R3]")].some(e => Math.abs(+e.getAttribute("width") * (195 / 950) - 100 / 12) < 0.05)));
+  await put("meta/racks", { ...rk, racks: { ...rk.racks, R3: { ...(rk.racks?.R3 || { len: SETUP.racks.R3.len, levels: SETUP.racks.R3.levels }), depth: 60 } } });
+  // Rack 3 at 60 in a side is 10 ft across: no other rack is drawn that wide.
+  const redrawn = await until(async () => P.evaluate(() => [...document.querySelectorAll("#planwrap .p-rack")].some(e => Math.abs(+e.getAttribute("width") * (195 / 950) - 10) < 0.05)));
   ok("another admin's rack save redraws the open plan, leaving the cursor and what's typed in Add's size box", !!redrawn && (await P.evaluate(() => [document.activeElement.id, document.activeElement.value].join(" "))) === "edNewLen 1", await P.evaluate(() => [document.activeElement.id, document.activeElement.value].join(" ")));
   await P.evaluate(() => { window.__asked = 0; window.confirm = () => (window.__asked++, true); });
   await edAct("addback");
