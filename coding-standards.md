@@ -31,5 +31,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 22. A box the app gives the cursor while someone is scanning (like the note box after F-OTHER) refuses a label's code: a scanner gun types into whatever has the cursor and presses Enter. Each such box has a browser check using `refusesLabel`; every box the app puts the cursor in is listed in `CURSOR_BOXES` (`tests/unit.test.js`), which fails until a new one is listed. (Added 2026-12-09 after BA:4c's review: the next item scanned was saved as where a load is.)
 
+23. A shared change arriving from another phone (a rack saved, a floor plan saved) may redraw an open form or editor, but leaves this person's work alone: a draft they haven't changed stays unchanged (Cancel doesn't ask), the cursor stays in the box it was in, and what they typed stays. Checked in the browser for the floor-plan editor ("another admin's rack save redraws the open plan…"). (Added 2026-12-09 after BA:5a's review: a rack saved by another admin made a clean plan "changed" and took the cursor from Add's size boxes.) The browser test also fails a section on any SVG size that goes negative or isn't a number, even for a moment, and on an invalid-attribute warning in the console (same day: the walls were drawn at a negative height while "200" was typed).
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.

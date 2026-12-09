@@ -64,11 +64,31 @@ const browser = await chromium.launch();
 // One person on one device: signs in through the emulator and waits for the map.
 async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...ctxOpts });
+  // Retro 2026-12-09 (BA:5a): an SVG size that goes negative or isn't a number, even for a moment (the walls were
+  // drawn at a negative height while "200" was typed), is noted and fails the section's check.
+  await ctx.addInitScript(() => {
+    window.__badSvg = [];
+    const SIZES = ["width", "height", "r", "rx", "ry"];
+    const look = el => {
+      if (!(el instanceof SVGElement)) return;
+      for (const a of SIZES) {
+        const v = el.getAttribute(a);
+        if (v !== null && v !== "" && !/%$/.test(v) && !(parseFloat(v) >= 0)) window.__badSvg.push(`<${el.tagName} ${el.getAttribute("class") || el.dataset.ed || ""}> ${a}="${v}"`);
+      }
+    };
+    new MutationObserver(rs => {
+      for (const r of rs) {
+        if (r.type === "attributes") look(r.target);
+        else for (const n of r.addedNodes) if (n.nodeType === 1) { look(n); if (n.querySelectorAll) n.querySelectorAll("[width],[height],[r],[rx],[ry]").forEach(look); }
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: SIZES });
+  });
   await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; dispatchEvent(new Event("afterprint")); /* like a real browser once its print dialog closes */ }; window.confirm = () => true; });
   const page = await ctx.newPage();
   const errors = [];
   // Sign-in preloads Google's script from apis.google.com; this test machine can't reach it (the live site can).
-  page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url)) errors.push(m.text() + " @ " + url); });
+  page.on("console", m => { const url = (m.location() && m.location().url) || ""; // An invalid SVG attribute is only a console warning in some browsers: counted as an error (retro 2026-12-09).
+  if ((m.type() === "error" || (m.type() === "warning" && /attribute|<(svg|rect|path|text|line|circle|polygon|g)\b/i.test(m.text()))) && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url)) errors.push(m.text() + " @ " + url); });
   page.on("pageerror", e => errors.push("page error: " + e.message));
   // A write the database emulator refuses as malformed (400 on :commit) has shown up now and then (P5, ticket 3):
   // say which write it was, so the cause can be found when it happens again.
@@ -157,10 +177,12 @@ const ana = await person("ana@example.com", "Ana Torres", { ...devices["iPhone 1
 // Retro 2026-12-09: page errors are checked at the end of every section too, so a crash is pinned to its section
 // (the last two checks of the file still cover everything).
 let errSeen = [0, 0];
-const sectionClean = name => {
+const sectionClean = async name => {
   const fresh = [...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])];
   ok(`${name}: no page errors on either phone`, fresh.length === 0, fresh.slice(0, 3).join(" | "));
   errSeen = [sam.errors.length, ana.errors.length];
+  const bad = await Promise.all([sam, ana].map(p => p.page.evaluate(() => (window.__badSvg || []).splice(0)).catch(() => [])));
+  ok(`${name}: no SVG size negative or not a number on either phone, even for a moment`, !bad.flat().length, bad.flat().slice(0, 3).join(" | "));
 };
 ok("the map shows every item from the database", (await tiles(sam.page)).startsWith(seeded.length + "items on racks"), await tiles(sam.page) + " vs " + seeded.length);
 ok("the 60-day cleanup removed the item shipped 61 days ago", await until(async () => !(await get("items/oldship"))));
@@ -415,14 +437,14 @@ await ana.page.click("#back"); await ana.page.waitForSelector("#ov:not([hidden])
 await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])");
 {
   const lv = SETUP.racks.R4.levels, R2 = { len: 1300, levels: SETUP.racks.R2.levels };
-  await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: [...lv, { id: "l9", name: "Tall", clear: 150 }] } } });
+  await put("meta/racks", { racks: { R2, R4: { len: SETUP.racks.R4.len, levels: [...lv, { id: "l9", name: "Tall", clear: 150 }] } } });
   // Typed again until the new level has arrived from the database.
   ok("the size check finds a level on any rack", !!(await until(async () => { await sam.page.fill("#ckH", "120"); return /Fits on: Tall\./.test(await sam.page.textContent("#ckOut")); })));
   await sam.page.fill("#ckH", "48");
-  await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: lv } } });
+  await put("meta/racks", { racks: { R2, R4: { len: SETUP.racks.R4.len, levels: lv } } });
 }
 
-sectionClean("two people at once");
+await sectionClean("two people at once");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================
 {
   const P = sam.page, A = ana.page;
@@ -546,7 +568,7 @@ sectionClean("two people at once");
   for (const p of [P, A]) await until(() => p.evaluate(ids => ids.every(id => window.__app.peek(id)?.shippedAt), ["ba4heavy", "ba4tall", "ba4light"]));
 }
 
-sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
+await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
 // ================= edit floor plan (admins) =================
 {
   const P = sam.page;
@@ -1083,7 +1105,7 @@ sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   }
 }
 
-sectionClean("edit floor plan (admins)");
+await sectionClean("edit floor plan (admins)");
 // ================= on the floor (BA:4b) =================
 {
   const P = sam.page, A = ana.page;
@@ -1328,7 +1350,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   ok("…and a weight is a number in the Weight (lbs) column", items[0][10] === "Weight (lbs)" && noneRow[10] === 125 && row[10] === "", JSON.stringify([items[0][10], noneRow, row]));
 }
 
-sectionClean("on the floor (BA:4b)");
+await sectionClean("on the floor (BA:4b)");
 // ================= on the floor – other; Find a spot; counting (BA:4c) =================
 {
   const P = sam.page, A = ana.page;
@@ -1541,7 +1563,7 @@ sectionClean("on the floor (BA:4b)");
   await put("meta/layout", { v: 3, items: SKETCH, rev: 56, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
 }
-sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
+await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
 // ================= measured floor plan (BA:5a) =================
 {
   const P = sam.page, A = ana.page;
@@ -1694,6 +1716,20 @@ sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await P.click('#edpanel .rackform button[type="submit"]');
   ok("a rack is redrawn at its real depth once Save rack is pressed", !!(await until(async () => { const r = await P.evaluate(() => { const e = document.querySelector("#planwrap .ed-sel"); return e && +e.getAttribute("width"); }); return r && Math.abs(r * (195 / 950) - 100 / 12) < 0.05; })), String(await P.evaluate(() => document.querySelector("#planwrap .ed-sel")?.getAttribute("width"))));
   ok("…on the other phone too", !!(await until(async () => A.evaluate(() => { const r = [...document.querySelectorAll("#planwrap .p-rack")].map(e => +e.getAttribute("width")); return r.some(w => Math.abs(w * (195 / 950) - 100 / 12) < 0.05); }))));
+  // Standard 23: another admin's rack save redraws this phone's open plan, but leaves its draft unchanged (Cancel
+  // doesn't ask) and the cursor, with what's typed, where it was: here in Add's size boxes.
+  await edAct("add");
+  await P.click('#edbar [data-ed-add="tenant"]');
+  await P.locator("#edNewLen").pressSequentially("1");
+  const rk = await get("meta/racks");
+  await put("meta/racks", { ...rk, racks: { ...rk.racks, R3: { ...(rk.racks?.R3 || { len: SETUP.racks.R3.len, levels: SETUP.racks.R3.levels }), depth: 50 } } });
+  const redrawn = await until(async () => P.evaluate(() => [...document.querySelectorAll("#planwrap [data-ed=R3]")].some(e => Math.abs(+e.getAttribute("width") * (195 / 950) - 100 / 12) < 0.05)));
+  ok("another admin's rack save redraws the open plan, leaving the cursor and what's typed in Add's size box", !!redrawn && (await P.evaluate(() => [document.activeElement.id, document.activeElement.value].join(" "))) === "edNewLen 1", await P.evaluate(() => [document.activeElement.id, document.activeElement.value].join(" ")));
+  await P.evaluate(() => { window.__asked = 0; window.confirm = () => (window.__asked++, true); });
+  await edAct("addback");
+  await edAct("cancel");
+  ok("…and the plan isn't changed by it: Cancel doesn't ask", (await P.evaluate(() => window.__asked)) === 0 && await P.isHidden("#edbar"));
+  await P.click("#editPlan");
   // Turning Measured off: a sketch again, its corners dragged, its square feet about.
   await selectWalls();
   await P.check('[name="edMeasured"][value="0"]');
@@ -1705,7 +1741,7 @@ sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
 }
 
-sectionClean("measured floor plan (BA:5a)");
+await sectionClean("measured floor plan (BA:5a)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
@@ -1745,7 +1781,7 @@ ok("back online: the other person sees it", !!(await until(async () => (await se
 ana.page.__offline = false;
 await clearSearch(sam.page);
 
-sectionClean("offline");
+await sectionClean("offline");
 // ================= installable app and updates =================
 {
   // Phones must always ask for the newest page and worker, or a deploy never reaches them; built files never change.
@@ -1776,7 +1812,7 @@ sectionClean("offline");
   ok("the page itself is always fetched fresh when online", /r\.mode === "navigate"\) \{ e\.respondWith\(page\(r\)\)/.test(sw) && /async function page\(r\) \{\s*try \{\s*const res = await fetch\(r\)/.test(sw));
 }
 
-sectionClean("installable app and updates");
+await sectionClean("installable app and updates");
 // ================= quick rack drawing =================
 {
   const p = sam.page;
@@ -1815,7 +1851,7 @@ sectionClean("installable app and updates");
   if (await p.isVisible("#av")) { await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); }
 }
 
-sectionClean("quick rack drawing");
+await sectionClean("quick rack drawing");
 // ================= layout on desktop, phone and sideways =================
 for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 } }], ["phone", devices["iPhone 13"]], ["sideways", devices["iPhone 13 landscape"]]]) {
   const v = await person("sam@example.com", "Sam Rivera", opts);
@@ -1868,7 +1904,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
-sectionClean("layout on desktop, phone and sideways");
+await sectionClean("layout on desktop, phone and sideways");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");
@@ -1882,7 +1918,7 @@ sectionClean("layout on desktop, phone and sideways");
   await v.ctx.close();
 }
 
-sectionClean("taken off the allowed list while using the map");
+await sectionClean("taken off the allowed list while using the map");
 // ================= old map's boxes: not brought over (ADR 0009) =================
 {
   await clearAll(); await allow("sam@example.com");
@@ -1895,7 +1931,7 @@ sectionClean("taken off the allowed list while using the map");
   await v.ctx.close();
 }
 
-sectionClean("old map's boxes: not brought over (ADR 0009)");
+await sectionClean("old map's boxes: not brought over (ADR 0009)");
 ok("no errors in the console (Sam)", sam.errors.length === 0, sam.errors.slice(0, 3).join(" | "));
 ok("no errors in the console (Ana)", ana.errors.length === 0, ana.errors.slice(0, 3).join(" | "));
 await browser.close(); server.close();

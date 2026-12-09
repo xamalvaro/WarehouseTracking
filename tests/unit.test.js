@@ -192,7 +192,7 @@ test("racks: the rack setup rebuilds the old hand-written tables exactly", () =>
   const { racks, faces, walks, letters } = buildRacks(DEFAULT_RACK_SETUP, plan);
   // racks: same ids, names from the floor plan, Rack 1 longer, same three levels from the floor up
   const levels = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }, { id: "top", name: "Top", clear: 75 }];
-  assert.deepEqual(racks, Object.fromEntries(["R1", "R2", "R3", "R4", "R5"].map(id => [id, { id, name: BY[id].name, len: id === "R1" ? 1440 : 1200, levels }])));
+  assert.deepEqual(racks, Object.fromEntries(["R1", "R2", "R3", "R4", "R5"].map(id => [id, { id, name: BY[id].name, len: { R1: 1440, R4: 568, R5: 852 }[id] || 1200, levels }])));
   // rack sides: same keys in the same order, same rack, side, letter and walkway
   assert.deepEqual(Object.keys(faces), Object.keys(OLD_FACES));
   for (const [k, [rack, side, letter, walk]] of Object.entries(OLD_FACES)) assert.deepEqual(faces[k], { id: k, rack, side, letter, walk });
@@ -1017,15 +1017,16 @@ test("measured plan: shapes with no size are listed and floor space waits for th
 test("measured plan: GK's built-in plan reads the measured table (spec BA:5a)", () => {
   const items = normalize(null).items;
   assert.ok(isMeasured(items));
-  // Every rack 50 in deep a side; Rack 1 is 120 ft with one side, Racks 2 to 5 100 ft (Rack 5 one side).
+  // Every rack 50 in deep a side; Rack 1 is 120 ft with one side, Racks 2 and 3 100 ft, Rack 4 47.33 ft and Rack 5 71 ft
+  // (4 and 6 bays of 142 in; Rack 5 one side).
   const racks = Object.values(rackSizes(Object.fromEntries(DEFAULT_RACK_SETUP.racks.map(r => [r.id, { len: r.len, depth: 50 }])))).map((r, n) => ({
     id: "R" + (n + 1), name: "Rack " + (n + 1), len: r.len, depth: 50, levels: [{ id: "b", name: "Bottom", used: Array(r.sides).fill(0) }],
   }));
   const R = spaceReport(items, racks),
     exact = { "Tenant space": R.plan.tenantTotal, "Not usable": R.plan.notUsableTotal, Racks: R.rack.floor, Shelves: R.plan.shelvesTotal, "Floor space": R.floor };
-  // The table: tenant 9,498.75, not usable 5,557.5, racks 3,416.7, shelves 132.92, floor space 15,519.2 (38 ft 1 in is
+  // The table: tenant 9,498.75, not usable 5,557.5, racks 2,856.94, shelves 132.92, floor space 16,078.89 (38 ft 1 in is
   // typed 38.08 and 72.5 in 6.04 ft, so a few hundredths off).
-  const table = { "Tenant space": 9498.75, "Not usable": 5557.5, Racks: 3416.7, Shelves: 132.92, "Floor space": 15519.2 };
+  const table = { "Tenant space": 9498.75, "Not usable": 5557.5, Racks: 2856.94, Shelves: 132.92, "Floor space": 16078.89 };
   for (const [k, want] of Object.entries(table)) assert.ok(Math.abs(exact[k] - want) < 0.1, `${k}: ${exact[k]}`);
   const S = shownSpace(R);
   assert.equal(S.building.sqft, 34125);
@@ -1101,9 +1102,11 @@ test("measured plan: a rack's real size never makes it unsaveable; floor storage
   const f = floorUse(items, [{ floor: "A", l: 48, w: 40 }]).storage[0];
   assert.deepEqual([f.sqft, f.free], [null, null]);
 });
-test("measured plan: GK's built-in plan overlaps only where the measurements don't fit (Racks 4 and 5 over Truck pickup)", () => {
-  // Floor A 38.08 ft + Racks 4 and 5 (100 ft) + the front row 42.5 ft = 180.6 ft, in a building 175 ft deep: shown in the
-  // editor until Alvaro checks the measurements. Nothing else overlaps.
-  const pairs = overlaps(measure(normalize(null).items, rackSizes(null))).map(([a, b]) => [a.id, b.id].sort().join("+"));
-  assert.deepEqual(pairs.sort(), ["R4+TRK", "R5+TRK"]);
+test("measured plan: GK's built-in plan has nothing drawn over anything else", () => {
+  // Racks 4 and 5 are 4 and 6 bays of 142 in (47.33 and 71 ft): with Floor A (38.08 ft) and a walkway behind them they
+  // end well before the front row (42.5 ft deep). At 100 ft they ran into Truck pickup.
+  const items = measure(normalize(null).items, rackSizes(null));
+  assert.deepEqual(overlaps(items).map(([a, b]) => [a.id, b.id].sort().join("+")), []);
+  const R4 = items.find(i => i.id === "R4"), R5 = items.find(i => i.id === "R5"), fpu = feetPerUnit(items);
+  assert.ok(Math.abs(R4.h * fpu - 568 / 12) < 0.05 && Math.abs(R5.h * fpu - 71) < 0.05, JSON.stringify([R4.h * fpu, R5.h * fpu]));
 });

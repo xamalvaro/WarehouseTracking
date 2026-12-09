@@ -74,8 +74,8 @@ export const DEFAULT_LAYOUT = {
     { id: "R1", kind: "rack", name: "Rack 1", ...at(0.6, 0.6, 50 / 12, 120) },
     { id: "R2", kind: "rack", name: "Rack 2", ...at(27.9, 0.6, 100 / 12, 100) },
     { id: "R3", kind: "rack", name: "Rack 3", ...at(53.8, 0.6, 100 / 12, 100) },
-    { id: "R4", kind: "rack", name: "Rack 4", ...at(160, 42, 100 / 12, 100) },
-    { id: "R5", kind: "rack", name: "Rack 5", ...at(190.3, 42, 50 / 12, 100) },
+    { id: "R4", kind: "rack", name: "Rack 4", ...at(160, 42, 100 / 12, 568 / 12) },
+    { id: "R5", kind: "rack", name: "Rack 5", ...at(190.3, 42, 50 / 12, 852 / 12) },
     // Shelves are units of 72.5 × 24 in side by side: Shelf 1, 2 and 5 one unit, Shelf 3 two, Shelf 4 six.
     { id: "S1", kind: "shelf", name: "Shelf 1", ...sized(8, 128, 6.04, 2) },
     { id: "S2", kind: "shelf", name: "Shelf 2", ...sized(27.9, 103, 6.04, 2) },
