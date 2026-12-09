@@ -39,7 +39,7 @@ Order: P1 → P2 → P3 → P4 → P5. P2 is documents only and can go any time.
 
 ## Added 2026-12-08 (before the next batch)
 
-Asked for by Alvaro on 2026-12-08: fix **before the next batch starts**; the Boss Additions batch (BA:4 to BA:6) can be finished first.
+Asked for by Alvaro on 2026-12-08: fix **before the next batch starts**; the Boss Additions batch (BA:4 to BA:6) can be finished first. **Moved up 2026-12-09 (Alvaro):** P6 comes next, before BA:5, BA:5b and BA:6.
 
 - [ ] **P6. Items past the end of a shortened rack can't be reached on the rack.**
   - What happens: items are on a rack; an admin makes the rack's length shorter (Edit rack, or the rack form in Edit floor plan). Items now beyond the new end are flagged "Runs past the end of the rack" (needs attention: correct), but in the aisle view they **can't be seen or tapped**, so they can't be opened or moved from the rack.
