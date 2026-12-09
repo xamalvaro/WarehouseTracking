@@ -50,6 +50,11 @@ test("items: one name for an item that isn't on a rack yet: needsSpot", () => {
   assert.equal(statusOf({ rack: null }), "needsSpot");
   assert.equal(statusOf({ rack: "R2" }), "stored");
   assert.equal(statusOf({ rack: null, shippedAt: 5 }), "shipped");
+  // On the floor (BA:4b): stored, with no rack; a broken letter isn't the floor.
+  assert.equal(statusOf({ rack: null, floor: "A" }), "stored");
+  assert.equal(statusOf({ rack: null, floor: "a" }), "needsSpot");
+  assert.equal(statusOf({ rack: null, floor: null }), "needsSpot");
+  assert.equal(statusOf({ rack: null, floor: "A", shippedAt: 5 }), "shipped");
   assert.ok(FIELDS.includes("addedBy"));
 });
 
@@ -727,6 +732,20 @@ test("floor plan format: a new kind raises the format", () => {
   const KNOWN = { 2: ["area", "building", "dock", "floor", "label", "rack", "shelf", "stage"] };
   assert.deepEqual(Object.keys(KINDS).sort(), KNOWN[PLAN_VERSION]);
 });
+test("on the floor: the saved record has the letter and no rack; leaving the floor keeps floor as null", () => {
+  const it = { code: "I-7F3K", job: "Job 1", po: "", type: "pallet", l: 40, w: 48, h: 50, flag: false, by: "Sam R.", t: 1 };
+  const f = toDoc({ ...it, rack: "R2", side: "w", level: "top", at: 4, floor: "B", stacked: true });
+  // A rack spot wins over a stray letter: the record must never be on both.
+  assert.equal(f.floor, null); assert.equal(f.rack, "R2"); assert.equal(f.stacked, undefined);
+  const d = toDoc({ ...it, rack: null, floor: "B", stacked: true });
+  assert.deepEqual([d.floor, d.rack, d.stacked, d.status, "side" in d, "at" in d], ["B", null, true, "stored", false, false]);
+  // Left the floor: null, never deleted (an older app deleting it is what the rules refuse).
+  const n = toDoc({ ...it, rack: null, floor: null, stacked: true });
+  assert.deepEqual([n.floor, n.status, "stacked" in n], [null, "needsSpot", false]);
+  assert.equal("floor" in toDoc({ ...it, rack: null }), false); // never on the floor: no field at all
+  assert.equal("stacked" in toDoc({ ...it, rack: null, floor: "A", stacked: false }), false); // only true is saved
+  assert.deepEqual(diffFields(d, n).removed, ["stacked"]);
+});
 test("weight: the database rules take the same pounds the app does", () => {
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   assert.match(rules, new RegExp(`d\\.weight is int && num\\(d\\.weight, 1, ${MAX_LBS}\\)`));
@@ -739,6 +758,9 @@ const KNOWN_TO_EVERY_APP = ["code", "customer", "job", "po", "itemNo", "unknown"
   "flag", "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status"];
 const OLDER_APP_GUARD = {
   weight: { rule: "keepsWeight", test: "an item's weight is removed only by an Edit details save that says so; an older app's change is refused" },
+  // An older app drops floor and stacked together; keepsFloor refuses any of its changes while the load is on the floor.
+  floor: { rule: "keepsFloor", test: "a load on the floor keeps its floor field; an older app's change to it is refused" },
+  stacked: { rule: "keepsFloor", test: "a load on the floor keeps its floor field; an older app's change to it is refused" },
 };
 test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());
