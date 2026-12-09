@@ -50,6 +50,11 @@ test("items: one name for an item that isn't on a rack yet: needsSpot", () => {
   assert.equal(statusOf({ rack: null }), "needsSpot");
   assert.equal(statusOf({ rack: "R2" }), "stored");
   assert.equal(statusOf({ rack: null, shippedAt: 5 }), "shipped");
+  // On the floor (BA:4b): stored, with no rack; a broken letter isn't the floor.
+  assert.equal(statusOf({ rack: null, floor: "A" }), "stored");
+  assert.equal(statusOf({ rack: null, floor: "a" }), "needsSpot");
+  assert.equal(statusOf({ rack: null, floor: null }), "needsSpot");
+  assert.equal(statusOf({ rack: null, floor: "A", shippedAt: 5 }), "shipped");
   assert.ok(FIELDS.includes("addedBy"));
 });
 
@@ -554,7 +559,9 @@ test("excel: the Space sheet, cell by cell: the same numbers as the Space card",
   const b = at("The building");
   assert.deepEqual(v.slice(b, b + 6), [["The building", "Sq ft", "Of building"], ["Floor space", 8124, 0.4062], ["Racks", 76, 0.0038],
     ["Shelves", 200, 0.01], ["Tenant space", 8400, 0.42], ["Not usable", 3200, 0.16]]);
-  assert.match(v[b + 6][0], /isn't tracked yet/);
+  assert.deepEqual(v[b + 6], ["Floor space used", 0, 0]); // no loads on the floor in this sketch
+  assert.match(v[b + 7][0], /loads in floor storage/);
+  assert.equal(at("Floor storage"), -1, "no floor storage on the sketch: no table");
   const r = at("Rack space");
   assert.deepEqual(v.slice(r, r + 7), [["Rack space", "Level", "Sq ft", "Used", "Free", "Used %"],
     ["Rack X", "All levels", 80, 30, 50, 0.375], ["Rack X", "Top", 40, 0, 40, 0], ["Rack X", "Bottom", 40, 30, 10, 0.75],
@@ -679,7 +686,39 @@ test("floor storage: counted as floor space, with its own square feet inside the
   // Wholly outside the walls: no square feet.
   assert.equal(spaceOf([...sketch(), { ...f, x: 200 }]).floorById.F1, undefined);
 });
+test("floor storage used and free (BA:4b): loads take length × width, stacked ones nothing; worked out by hand", () => {
+  // The sketch: 1 plan unit = 2 ft, so 1 square unit = 4 sq ft. Floor A (F1) has 800 sq ft (the test above).
+  // Floor B (F2): x 80..90, y 10..20 = 100 square units, under nothing = 400 sq ft. Floor C isn't on the plan.
+  // Loads on A: 48 × 40 in = 1,920 sq in = 13.33 sq ft; 60 × 60 in = 25 sq ft; a stacked 48 × 40 = nothing.
+  // A: used 38.33 → shown 38, free 800 − 38 = 762, 4.8% used. B: one 100 × 144 in = 100 sq ft, free 300, 25%.
+  // A load on C counts nowhere. Floor space used: 38 + 100 = 138 sq ft, of 20,000 sq ft = 0.69%.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    g = { id: "F2", kind: "floor", name: "By Rack 2", code: "B", x: 80, y: 10, w: 10, h: 10 },
+    loads = [{ floor: "A", l: 48, w: 40 }, { floor: "A", l: 60, w: 60 }, { floor: "A", l: 48, w: 40, stacked: true },
+      { floor: "B", l: 100, w: 144 }, { floor: "C", l: 48, w: 40 }];
+  const plan = [...sketch(), g, f], u = floorUse(plan, loads);
+  assert.deepEqual(u.storage.map(r => [r.code, r.name, Math.round(r.sqft), +r.used.toFixed(2), Math.round(r.free), r.loads]),
+    [["A", "Floor storage", 800, 38.33, 762, 3], ["B", "By Rack 2", 400, 100, 300, 1]]);
+  assert.equal(+u.used.toFixed(2), 138.33);
+  const S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), loads));
+  assert.deepEqual(S.storage.map(r => [r.code, r.sqft, r.used, r.free, +r.usedOf.toFixed(3)]), [["A", 800, 38, 762, 0.048], ["B", 400, 100, 300, 0.25]]);
+  assert.deepEqual([S.floorUsed.sqft, +S.floorUsed.of.toFixed(4)], [138, 0.0069]);
+  // No building size: used is still known, square feet and free aren't.
+  const N = shownSpace(spaceReport([...sketch({}), g, f], sketchRacks(null).slice(0, 2), loads));
+  assert.deepEqual(N.storage.map(r => [r.code, r.sqft, r.used, r.free, r.usedOf]), [["A", null, 38, null, null], ["B", null, 100, null, null]]);
+  assert.deepEqual(N.floorUsed, { sqft: 138, of: null });
+  // The Excel file's Space sheet has the same rows.
+  const v = values(readXlsx(toXlsx([spaceSheet(S)])).sheets[0]), a = v.findIndex(r => r[0] === "Floor storage");
+  assert.deepEqual(v.slice(a, a + 3), [["Floor storage", "Name", "Sq ft", "Used", "Free", "Used %"],
+    ["Floor A", "Floor storage", 800, 38, 762, (48 * 40 + 60 * 60) / 144 / 800], ["Floor B", "By Rack 2", 400, 100, 300, 0.25]]);
+  assert.deepEqual(v.find(r => r[0] === "Floor space used"), ["Floor space used", 138, 138 / 20000]);
+  const vn = values(readXlsx(toXlsx([spaceSheet(N)])).sheets[0]);
+  assert.deepEqual(vn.find(r => r[0] === "Floor B"), ["Floor B", "By Rack 2", "Not known", 100]);
+  // Overfull: free goes below 0.
+  assert.equal(shownSpace(spaceReport(plan, [], [{ floor: "B", l: 300, w: 300 }])).storage[1].free, 400 - 625);
+});
 import { floorWords, PLAN_VERSION, KINDS } from "../src/layout.js";
+import { floorUse } from "../src/space.js";
 import { readFileSync } from "node:fs";
 
 test("floor storage: a letter that isn't text (a list holding \"A\") is fixed on loading and refused on saving", () => {
@@ -727,6 +766,20 @@ test("floor plan format: a new kind raises the format", () => {
   const KNOWN = { 2: ["area", "building", "dock", "floor", "label", "rack", "shelf", "stage"] };
   assert.deepEqual(Object.keys(KINDS).sort(), KNOWN[PLAN_VERSION]);
 });
+test("on the floor: the saved record has the letter and no rack; leaving the floor keeps floor as null", () => {
+  const it = { code: "I-7F3K", job: "Job 1", po: "", type: "pallet", l: 40, w: 48, h: 50, flag: false, by: "Sam R.", t: 1 };
+  const f = toDoc({ ...it, rack: "R2", side: "w", level: "top", at: 4, floor: "B", stacked: true });
+  // A rack spot wins over a stray letter: the record must never be on both.
+  assert.equal(f.floor, null); assert.equal(f.rack, "R2"); assert.equal(f.stacked, undefined);
+  const d = toDoc({ ...it, rack: null, floor: "B", stacked: true });
+  assert.deepEqual([d.floor, d.rack, d.stacked, d.status, "side" in d, "at" in d], ["B", null, true, "stored", false, false]);
+  // Left the floor: null, never deleted (an older app deleting it is what the rules refuse).
+  const n = toDoc({ ...it, rack: null, floor: null, stacked: true });
+  assert.deepEqual([n.floor, n.status, "stacked" in n], [null, "needsSpot", false]);
+  assert.equal("floor" in toDoc({ ...it, rack: null }), false); // never on the floor: no field at all
+  assert.equal("stacked" in toDoc({ ...it, rack: null, floor: "A", stacked: false }), false); // only true is saved
+  assert.deepEqual(diffFields(d, n).removed, ["stacked"]);
+});
 test("weight: the database rules take the same pounds the app does", () => {
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   assert.match(rules, new RegExp(`d\\.weight is int && num\\(d\\.weight, 1, ${MAX_LBS}\\)`));
@@ -739,6 +792,9 @@ const KNOWN_TO_EVERY_APP = ["code", "customer", "job", "po", "itemNo", "unknown"
   "flag", "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status"];
 const OLDER_APP_GUARD = {
   weight: { rule: "keepsWeight", test: "an item's weight is removed only by an Edit details save that says so; an older app's change is refused" },
+  // An older app drops floor and stacked together; keepsFloor refuses any of its changes while the load is on the floor.
+  floor: { rule: "keepsFloor", test: "a load on the floor keeps its floor field; an older app's change to it is refused" },
+  stacked: { rule: "keepsFloor", test: "a load on the floor keeps its floor field; an older app's change to it is refused" },
 };
 test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());

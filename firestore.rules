@@ -11,6 +11,7 @@ service cloud.firestore {
       return allowed()
         && get(/databases/$(database)/documents/allowed/$(request.auth.token.email)).data.get('admin', false) == true;
     }
+    function onFloor(d) { return d.get('floor', null) is string; }
     function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
     function num(v, lo, hi) { return v is number && v >= lo && v <= hi; }
     function opt(d, k) { return !(k in d); }
@@ -21,7 +22,7 @@ service cloud.firestore {
     // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
       return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
-                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status'])
+                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && (opt(d, 'unknown') || d.unknown is bool)
         && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
@@ -40,8 +41,13 @@ service cloud.firestore {
         && (opt(d, 'addedBy') || str(d.addedBy, 3, 254))
         && (opt(d, 'dock') || d.dock is number)
         && (d.status == 'shipped') == ('shippedAt' in d && d.shippedAt is number)
+        // On the floor (BA:4b, ADR 0011): floor is the floor storage's letter, with no rack; null once the load has left
+        // the floor. Stacked (on another load) only on the floor.
+        && (opt(d, 'floor') || d.floor == null
+              || (d.floor is string && d.floor.matches('[A-Z]') && d.rack == null && d.status in ['stored', 'shipped']))
+        && (opt(d, 'stacked') || (d.stacked == true && onFloor(d)))
         && (d.rack == null
-              ? d.status != 'stored'
+              ? (d.status != 'stored' || onFloor(d))
               : (d.status != 'needsSpot' && str(d.rack, 1, 40) && d.side in ['e', 'w', 'c'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
     }
     // Who linked or added an item (addedBy, their email) and when (addedAt) are set once, by that person, and never change.
@@ -64,6 +70,12 @@ service cloud.firestore {
       return !('weight' in before) || ('weight' in d)
         || (lastHist(d) != lastHist(before) && lastHist(d).get('what', '') is string && lastHist(d).get('what', '').matches('.*weight.*'));
     }
+    // A load on the floor (BA:4b) keeps its floor field on every change: the app sets it to null when the load leaves the
+    // floor, never deletes it. An older app drops floor (and stacked) from every change it saves, which would turn the
+    // load into Needs a spot, so its changes to a load on the floor are refused (the phone is told to reload).
+    function keepsFloor(d, before) {
+      return before.get('floor', null) == null || ('floor' in d);
+    }
     match /items/{id} {
       allow read: if allowed();
       allow create: if allowed() && validItem(request.resource.data)
@@ -71,7 +83,7 @@ service cloud.firestore {
         && request.resource.data.get('addedAt', null) is number
         && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000;
       allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data)
-        && keepsWeight(request.resource.data, resource.data);
+        && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot.
       allow delete: if allowed()
         && (resource.data.status == 'shipped' || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)));

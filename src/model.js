@@ -19,17 +19,27 @@ export const ITEM_START = 5000, BLANK_START = 600000, FALLBACK_START = 400000;
 // ---- items in the database ----
 export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
 export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
-  "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status"];
+  "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked"];
 export const HIST_MAX = 50;
 
-// Stored (on a rack), Needs a spot (has a label, not on a rack yet) or Shipped.
-export const statusOf = it => it.shippedAt ? "shipped" : !it.rack ? "needsSpot" : "stored";
+// On the floor (BA:4b, ADR 0011): `floor` is the letter of the floor storage the load is in ("A" for Floor A). When a load
+// leaves the floor for a rack or Needs a spot, floor becomes null (never deleted): an older app deletes fields it
+// doesn't know, and the database refuses that while the item is on the floor (keepsFloor in firestore.rules).
+// `stacked: true`: sitting on another load, so it takes no floor of its own. Only on the floor.
+export const FLOOR_LETTER = /^[A-Z]$/;
+export const onFloor = it => !!it && typeof it.floor === "string" && FLOOR_LETTER.test(it.floor);
+
+// Stored (on a rack or on the floor), Needs a spot (has a label, not on a rack or the floor yet) or Shipped.
+export const statusOf = it => it.shippedAt ? "shipped" : onFloor(it) ? "stored" : !it.rack ? "needsSpot" : "stored";
 
 // The record saved for an item: only known fields, nothing undefined, with its status worked out.
 export function toDoc(it) {
   const d = {};
   for (const k of FIELDS) if (k !== "status" && it[k] !== undefined) d[k] = it[k];
+  if (onFloor(d) && !d.rack) d.rack = null; // on the floor: no spot on a rack
+  else if (d.floor !== undefined) d.floor = null; // a load that has left the floor
   if (!d.rack) { d.rack = null; delete d.side; delete d.level; delete d.at; }
+  if (d.stacked !== true || !onFloor(d)) delete d.stacked;
   if (Array.isArray(d.hist)) d.hist = d.hist.slice(-HIST_MAX);
   d.status = statusOf(it);
   return d;

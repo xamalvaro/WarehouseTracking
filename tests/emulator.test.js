@@ -38,6 +38,8 @@ const item = (o = {}) => ({ code: "I-7F3K", job: "Job 4100", po: "PO-1", note: "
   flag: false, by: "Alice T.", t: Date.now(), addedAt: Date.now(), addedBy: "alice@example.com", status: "stored", ...o });
 // An item that needs a spot: linked to a blank label, not on a rack yet.
 const needsSpot = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: null, status: "needsSpot", ...o }));
+// A load on the floor (BA:4b): in floor storage A, not on a rack.
+const onFloor = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: null, floor: "A", ...o }));
 const HOUR = 3600000;
 const plan = () => ({ v: 2, items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
 const wait = async (fn, ms = 5000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 50)); } };
@@ -158,7 +160,16 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "full"), item({ customer: "Test Builders", job: "Ridgeview Elementary", itemNo: "12" }));
       await setDoc(doc(alice.db, "items", "heavy"), item({ weight: 10000 }));
       await setDoc(doc(alice.db, "items", "light"), item({ weight: 1 }));
+      await setDoc(doc(alice.db, "items", "floor"), onFloor());
+      await setDoc(doc(alice.db, "items", "stacked"), onFloor({ floor: "Z", stacked: true }));
+      await setDoc(doc(alice.db, "items", "shippedFromFloor"), onFloor({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
+      await setDoc(doc(alice.db, "items", "leftFloor"), needsSpot({ floor: null }));
+      await setDoc(doc(alice.db, "items", "leftFloorToRack"), item({ floor: null }));
       const bad = {
+        "a small floor letter": onFloor({ floor: "a" }), "two floor letters": onFloor({ floor: "AB" }), "a number as floor": onFloor({ floor: 1 }),
+        "on the floor and on a rack": item({ floor: "A" }), "on the floor but needs a spot": onFloor({ status: "needsSpot" }),
+        "stacked but not on the floor": item({ stacked: true }), "stacked after leaving the floor": needsSpot({ floor: null, stacked: true }),
+        "stacked false": onFloor({ stacked: false }), "stacked as text": onFloor({ stacked: "yes" }),
         "a weight of 0": item({ weight: 0 }), "a weight over 10,000 lbs": item({ weight: 10001 }), "half a pound": item({ weight: 2.5 }),
         "a weight as text": item({ weight: "300" }), "an empty weight": item({ weight: null }),
         "an empty job on a known item": item({ job: "" }), "an empty job with unknown false": item({ job: "", unknown: false }), "a text unknown": item({ unknown: "yes" }),
@@ -173,7 +184,7 @@ describe("warehouse map against the emulators", () => {
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 7);
+      assert.equal((await list("items")).length, 12);
     });
     test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
       await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));
@@ -205,6 +216,26 @@ describe("warehouse map against the emulators", () => {
       // An old entry naming the weight doesn't let a later change drop a new weight.
       await updateDoc(doc(ana.db, "items", "w"), { weight: 200 });
       await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { flag: true, weight: deleteField() }), DENIED);
+    });
+    test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
+      const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(alice.db, "items", "f"), onFloor({ stacked: true, hist }));
+      // An older app doesn't know floor or stacked: every change it saves deletes both, and its own status is Needs a spot.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "f"), { flag: true, floor: deleteField(), stacked: deleteField(), status: "needsSpot" }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "f"), { job: "Job 9", floor: deleteField(), stacked: deleteField(), status: "needsSpot",
+        hist: [...hist, { how: "details", what: "job", by: "Ana T.", t: 2, from: "", to: "" }] }), DENIED);
+      // …even moving it onto a rack (the phone is told to reload; the new app's move keeps the field, as null).
+      await assert.rejects(updateDoc(doc(ana.db, "items", "f"), { rack: "R2", side: "w", level: "top", at: 10, floor: deleteField(), stacked: deleteField() }), DENIED);
+      assert.equal((await get("items/f")).floor, "A");
+      // A load on the floor is stored: nobody deletes it, admins neither.
+      await assert.rejects(deleteDoc(doc(alice.db, "items", "f")), DENIED);
+      // The new app: unstacked, moved to Floor B, then back to Needs a spot (floor: null), all fine.
+      await updateDoc(doc(ana.db, "items", "f"), { stacked: deleteField() });
+      await updateDoc(doc(ana.db, "items", "f"), { floor: "B", stacked: true });
+      await updateDoc(doc(ana.db, "items", "f"), { floor: null, stacked: deleteField(), status: "needsSpot" });
+      // Once it has left the floor, an older app may change it again (it drops the null floor, which is harmless).
+      await updateDoc(doc(ana.db, "items", "f"), { flag: true, floor: deleteField() });
+      assert.equal((await get("items/f")).status, "needsSpot");
     });
     test("an item that needs a spot: only whoever linked it (within 2 hours) or an admin can delete it", async () => {
       await allow("ann@example.com"); const ann = await client("ann", "ann@example.com"); // a second coworker, not an admin

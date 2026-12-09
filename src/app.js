@@ -4,11 +4,11 @@
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
 import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords } from "./layout.js";
-import { spaceReport, shownSpace, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
+import { spaceReport, shownSpace, floorUse, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
-import { codeFor, B32, misfit, goodWeight, MAX_LBS } from "./model.js";
+import { codeFor, B32, misfit, goodWeight, MAX_LBS, onFloor } from "./model.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -133,6 +133,11 @@ function typeName(it) {
 function problems(it) {
   const p = [];
   if (it.unknown) p.push("Unknown item: fill in its details");
+  // On the floor (BA:4b): only its floor storage can be wrong, taken off the floor plan meanwhile.
+  if (onFloor(it)) {
+    if (!floorOf(it.floor)) p.push(`Floor ${it.floor} is no longer on the floor plan`);
+    return p;
+  }
   if (!it.rack) return p; // needs a spot: no rack to be wrong about
   const lv = levelOf(it),
     r = RACKS[it.rack];
@@ -587,7 +592,7 @@ function renderOverview() {
   const all = ITEMS.length,
     cap = Object.values(FACES).reduce((a, f) => a + RACKS[f.rack].len * RACKS[f.rack].levels.length, 0),
     used = ITEMS.reduce((a, i) => a + along(i), 0),
-    bad = ITEMS.filter(needsAttn);
+    bad = [...ITEMS, ...FLOOR_LOADS].filter(needsAttn); // loads on the floor too (BA:4b): tap one for its pop-up
   $("#tiles").innerHTML =
     `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round((used / cap) * 100)}%</b><span>rack space used</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
   $("#fill").innerHTML = Object.values(FACES)
@@ -597,7 +602,7 @@ function renderOverview() {
       return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
     })
     .join("");
-  $("#recent").innerHTML = ITEMS.slice()
+  $("#recent").innerHTML = [...ITEMS, ...FLOOR_LOADS]
     .sort((a, b) => b.t - a.t)
     .slice(0, 6)
     .map(i => itemLi(i, false))
@@ -632,7 +637,7 @@ const rackInputs = () =>
   });
 function renderSpace() {
   // The numbers are shownSpace's (src/space.js): rounded so every table adds up, and the same in the Excel file.
-  const S = shownSpace(spaceReport(ITEMS_L, rackInputs()));
+  const S = shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads()));
   const num = n => Math.round(n).toLocaleString("en-US"),
     ft = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 }),
     pc = f => {
@@ -665,7 +670,7 @@ function renderSpace() {
             : `<tr><td>${r.name}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.of)}</td></tr>`,
         )
         .join("")}</tbody></table>` +
-      `<p class="legend">Floor space is walkways, stage zones and open floor. How much of it is used isn't tracked yet.${
+      `<p class="legend">Floor space is walkways, stage zones, floor storage and open floor. <b>Used: ${num(S.floorUsed.sqft)} sq ft</b> (${pc(S.floorUsed.of)} of the building), by loads in floor storage.${
         S.over
           ? " The rest adds up to more than the building, so the drawing or a rack's size is off: check the floor plan's areas and shelves."
           : ""
@@ -702,6 +707,20 @@ function renderSpace() {
       ? ` No depth yet for ${esc(listWords(S.missing))}: an admin enters it with Edit rack (open an aisle) or in Edit floor plan (select the rack).`
       : ""
   }</p>`;
+  // Floor storage (BA:4b): a row per floor storage; its square feet need the building's size, used doesn't.
+  if (S.storage.length)
+    h +=
+      `<table class="sptbl spfloor">${head("Floor storage", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${S.storage
+        .map(
+          f =>
+            `<tr><td>${esc(`Floor ${f.code}`)}${f.name && f.name !== "Floor storage" ? `<small> · ${esc(f.name)}</small>` : ""}</td>${
+              f.sqft === null
+                ? `<td class="num legend">Not known</td><td class="num">${num(f.used)}</td><td class="num legend">–</td><td class="num legend">–</td>`
+                : `<td class="num">${num(f.sqft)}</td><td class="num">${num(f.used)}</td><td class="num">${num(f.free)}</td><td class="num">${pc(f.usedOf)}</td>`
+            }</tr>`,
+        )
+        .join("")}</tbody></table>` +
+      `<p class="legend">Used is the length × width of every load in it; a load stacked on another takes none.${S.storage.some(f => f.sqft !== null && f.free < 0) ? " Free below 0: the loads take more than its drawn size, so it's drawn too small or overfull." : ""}${S.building ? "" : " Its square feet show once the building's real length and width are entered."}</p>`;
   if (S.building)
     h +=
       table("Tenant space", S.tenant) +
@@ -718,9 +737,10 @@ $("#space").addEventListener("click", e => {
   $(`#space [data-sprack="${CSS.escape(id)}"]`)?.focus();
 });
 function itemLi(i, why) {
-  const lv = levelOf(i),
-    p = problems(i);
-  return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc(p[0] || i.note || "Flagged") : `${faceName(faceOfItem(i))}, ${lv ? lv.name : "?"} level, ${whereWords(i)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
+  const lv = onFloor(i) ? null : levelOf(i),
+    p = problems(i),
+    where = onFloor(i) ? whereText(i) : `${faceName(faceOfItem(i))}, ${lv ? lv.name : "?"} level, ${whereWords(i)}`;
+  return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc(p[0] || i.note || "Flagged") : `${esc(where)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
 }
 
 /* ============ aisle view ============ */
@@ -1637,8 +1657,15 @@ function search(q) {
       (i.itemNo || "").toLowerCase().includes(q) ||
       typeName(i).toLowerCase().includes(q) ||
       (i.note || "").toLowerCase().includes(q) ||
-      (!i.rack && q.length >= 4 && "needs a spot".includes(q));
-  return [...(q && !filtering() ? needsSpot.filter(hit) : []), ...ITEMS.filter(i => matchF(i) && (!q || hit(i)))];
+      (onFloor(i)
+        ? whereText(i).toLowerCase().includes(q) || (q.length >= 4 && "on the floor".includes(q))
+        : !i.rack && q.length >= 4 && "needs a spot".includes(q));
+  // Loads on the floor (BA:4b) and items that need a spot are found by text; filters are about racks.
+  return [
+    ...(q && !filtering() ? needsSpot.filter(hit) : []),
+    ...(q && !filtering() ? FLOOR_LOADS.filter(hit) : []),
+    ...ITEMS.filter(i => matchF(i) && (!q || hit(i))),
+  ];
 }
 function renderChips() {
   $("#fchips").innerHTML = FGROUPS.map(
@@ -1698,7 +1725,7 @@ function showRes() {
         .slice(0, SHOWN)
         .map(
           i =>
-            `<li><button type="button" data-item="${i.id}">${!i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small>`}</button></li>`,
+            `<li><button type="button" data-item="${i.id}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>On the floor · ${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small>`}</button></li>`,
         )
         .join("")
     : `<li class="legend" style="padding:8px 10px">No matches${filtering() ? " with this filter" : ""}.</li>`;
@@ -1732,8 +1759,9 @@ function goToItem(id) {
   $("#q").blur();
   const it = ITEMS.find(i => i.id === id);
   if (!it) {
-    // An item that needs a spot isn't on a rack: offer it a spot instead.
+    // An item that needs a spot isn't on a rack: offer it a spot instead. A load on the floor opens its pop-up.
     if (needsSpot.some(i => i.id === id)) openSpot(id);
+    if (FLOOR_LOADS.some(i => i.id === id)) openFloor([id], "load");
     return;
   }
   const f = faceOfItem(it);
@@ -1938,6 +1966,13 @@ document.addEventListener("keydown", e => {
     }
     return;
   }
+  if (!$("#floorDlg").hidden) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeFloor();
+    }
+    return;
+  }
   if (!$("#qmenu").hidden && e.key === "Escape") {
     e.preventDefault();
     closeQuick();
@@ -2095,6 +2130,8 @@ Editor.setup({
   },
   toast,
   when,
+  // How many loads are in a floor storage, by letter: one with loads on it can't be deleted (BA:4b).
+  loadsOn: code => loadsOn(code).length,
 });
 $("#editPlan").addEventListener("click", () => {
   if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
@@ -2209,14 +2246,23 @@ const secCount = r => Math.ceil(r.len / SEC);
 const secOf = it => Math.floor((it.at + along(it) / 2) / SEC) + 1;
 const faceByLetter = c => Object.values(FACES).find(f => f.letter === c);
 const locCode = (f, lvNo, n) => `L-${FACES[f].letter}${lvNo}-${String(n).padStart(2, "0")}`;
+// The items in the warehouse are in four lists: on a rack (ITEMS), on the floor (FLOOR_LOADS, BA:4b),
+// needing a spot, and shipped in the last 8 days.
 let SHIPPED = [],
   needsSpot = [],
+  FLOOR_LOADS = [],
   LOG = [];
 const SC = { carry: [], multi: false, view: null, camOn: false };
 const findAny = id =>
-  ITEMS.find(i => i.id === id) || SHIPPED.find(i => i.id === id) || needsSpot.find(i => i.id === id);
+  ITEMS.find(i => i.id === id) ||
+  FLOOR_LOADS.find(i => i.id === id) ||
+  SHIPPED.find(i => i.id === id) ||
+  needsSpot.find(i => i.id === id);
 const byCode = c =>
-  ITEMS.find(i => i.code === c) || SHIPPED.find(i => i.code === c) || needsSpot.find(i => i.code === c);
+  ITEMS.find(i => i.code === c) ||
+  FLOOR_LOADS.find(i => i.code === c) ||
+  SHIPPED.find(i => i.code === c) ||
+  needsSpot.find(i => i.code === c);
 // Item labels get numbers handed out by the database, so two phones never print the same code.
 function nextItemCode() {
   return Sync.takeCode(c => !!byCode(c));
@@ -2224,6 +2270,7 @@ function nextItemCode() {
 const blankCode = k => codeFor(600000 + k);
 function whereText(it) {
   if (it.shippedAt) return `shipped ${when(it.shippedAt)}`;
+  if (onFloor(it)) return `Floor ${it.floor}${it.stacked ? ", stacked" : ""}`;
   if (!it.rack) return "Needs a spot";
   const f = faceOfItem(it),
     lv = levelOf(it);
@@ -2235,7 +2282,7 @@ function whereText(it) {
 // unfinished count are kept on this device, for this person only.
 const LOCAL_KEY = "wm-local-v1";
 function persist() {
-  Sync.push({ items: [...ITEMS, ...needsSpot, ...SHIPPED], racks: RACKS, pl: PL, counts: COUNTS });
+  Sync.push({ items: [...ITEMS, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED], racks: RACKS, pl: PL, counts: COUNTS });
   saveLocal();
 }
 function saveLocal() {
@@ -2275,7 +2322,7 @@ export function fromServer(d) {
     }
   }
   if (d.items) {
-    const all = new Map([...ITEMS, ...needsSpot, ...SHIPPED].map(i => [i.id, i]));
+    const all = new Map([...ITEMS, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED].map(i => [i.id, i]));
     d.items.forEach((doc, id) => {
       if (!doc) {
         all.delete(id);
@@ -2290,9 +2337,10 @@ export function fromServer(d) {
       } else all.set(id, { ...doc, id });
     });
     ITEMS = [];
+    FLOOR_LOADS = [];
     needsSpot = [];
     SHIPPED = [];
-    all.forEach(it => (it.shippedAt ? SHIPPED : !it.rack ? needsSpot : ITEMS).push(it));
+    all.forEach(it => (it.shippedAt ? SHIPPED : onFloor(it) ? FLOOR_LOADS : !it.rack ? needsSpot : ITEMS).push(it));
   }
   if (d.racks)
     Object.entries(d.racks).forEach(([id, r]) => {
@@ -2351,6 +2399,7 @@ function redrawRemote() {
   renderLabels();
   if (!$("#count").hidden && !typing($("#countbox"))) renderCount();
   if (!$("#pick").hidden && !typing($("#pickbox"))) renderPick();
+  if (!$("#floorDlg").hidden) renderFloor();
 }
 
 // ---- reading codes ----
@@ -2364,6 +2413,8 @@ function parseCode(raw) {
   if (k) return { kind: "loc", code: t, letter: k[1], lvl: +k[2], sec: +k[3] };
   k = t.match(/^D-(\d)$/);
   if (k) return { kind: "dock", code: t, n: +k[1] };
+  k = t.match(/^F-([A-Z])$/); // a floor storage label (BA:4b): F-A is Floor A
+  if (k) return { kind: "floor", code: t, letter: k[1] };
   return null;
 }
 function parseTyped(t) {
@@ -2377,6 +2428,8 @@ function parseTyped(t) {
   if (m) t = `L-${m[1]}${m[2]}-${m[3].padStart(2, "0")}`;
   m = t.match(/^D(?:OCK)?-?(\d)$/);
   if (m) t = "D-" + m[1];
+  m = t.match(/^F(?:LOOR)?-?([A-Z])$/); // FA, F-A, Floor A
+  if (m) t = "F-" + m[1];
   return parseCode(t);
 }
 function locInfo(p) {
@@ -2413,13 +2466,21 @@ function freeAt(f, lvId, a, b, wd, skip = []) {
 const snap = it => ({
   ...(it.shippedAt
     ? { where: "shipped", shippedAt: it.shippedAt, dock: it.dock }
-    : !it.rack
-      ? { where: "needsSpot" }
-      : { where: "rack", rack: it.rack, side: it.side, level: it.level, at: it.at, by: it.by, t: it.t }),
+    : onFloor(it)
+      ? { where: "floor", floor: it.floor, stacked: !!it.stacked, by: it.by, t: it.t }
+      : !it.rack
+        ? { where: "needsSpot" }
+        : { where: "rack", rack: it.rack, side: it.side, level: it.level, at: it.at, by: it.by, t: it.t }),
   hl: (it.hist || []).length,
 });
 function listOf(it) {
-  return ITEMS.includes(it) ? ITEMS : SHIPPED.includes(it) ? SHIPPED : needsSpot;
+  return ITEMS.includes(it)
+    ? ITEMS
+    : FLOOR_LOADS.includes(it)
+      ? FLOOR_LOADS
+      : SHIPPED.includes(it)
+        ? SHIPPED
+        : needsSpot;
 }
 function restore(it, s) {
   if (s.hl != null && it.hist) it.hist.length = Math.min(it.hist.length, s.hl);
@@ -2428,10 +2489,27 @@ function restore(it, s) {
   delete it.shippedAt;
   delete it.dock;
   if (s.where === "shipped") {
+    // Shipped from the floor keeps its floor letter, as one from a rack keeps its rack: where it was.
     it.shippedAt = s.shippedAt;
     it.dock = s.dock;
     SHIPPED.push(it);
-  } else if (s.where === "needsSpot") {
+    return;
+  }
+  if (s.where === "floor") {
+    it.rack = null;
+    delete it.side;
+    delete it.level;
+    delete it.at;
+    Object.assign(it, { floor: s.floor, by: s.by, t: s.t });
+    if (s.stacked) it.stacked = true;
+    else delete it.stacked;
+    FLOOR_LOADS.push(it);
+    return;
+  }
+  // Off the floor: floor becomes null, never deleted (ADR 0011: the database refuses an older app deleting it).
+  if (it.floor !== undefined) it.floor = null;
+  delete it.stacked;
+  if (s.where === "needsSpot") {
     it.rack = null;
     needsSpot.push(it);
   } else {
@@ -2470,7 +2548,7 @@ function shipItems(ids, dock) {
   const moves = [];
   ids.forEach(id => {
     const it = findAny(id);
-    if (!it || it.shippedAt || !it.rack) return;
+    if (!it || it.shippedAt || (!it.rack && !onFloor(it))) return;
     const fw = whereText(it);
     moves.push({ id, from: snap(it) });
     restore(it, { where: "shipped", shippedAt: Date.now(), dock });
@@ -2535,11 +2613,7 @@ function undoLast() {
     type: "ok",
     big: "Undone",
     text:
-      a.kind === "ship"
-        ? "Back on the rack where it was."
-        : a.kind === "link"
-          ? "The label is blank again."
-          : "Back where it was.",
+      a.kind === "ship" ? "Back where it was." : a.kind === "link" ? "The label is blank again." : "Back where it was.",
   };
   changed();
   if (unlink)
@@ -2594,7 +2668,7 @@ function renderNeedsSpot() {
       const open = NS.open === i.id;
       return `<li><button type="button" data-ns="${i.id}" aria-expanded="${open}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${i.addedAt ? `linked ${ago(i.addedAt)}` : `by ${esc(i.by)}`} · label ${esc(i.code.slice(2))}</small></button>${
         open
-          ? `<div class="btns nsbtns"><button class="btn go" type="button" data-nsdo="spot">Find a spot</button>${mayDelete(i) ? `<button class="btn" type="button" data-nsdo="del">Delete</button>` : ""}</div>`
+          ? `<div class="btns nsbtns"><button class="btn go" type="button" data-nsdo="spot">Find a spot</button><button class="btn" type="button" data-nsdo="floor">Put on the floor</button>${mayDelete(i) ? `<button class="btn" type="button" data-nsdo="del">Delete</button>` : ""}</div>`
           : ""
       }</li>`;
     })
@@ -2615,6 +2689,7 @@ $("#nsList").addEventListener("click", e => {
     it = b && NS.open && findAny(NS.open);
   if (!it) return;
   if (b.dataset.nsdo === "spot") return openSpot(it.id);
+  if (b.dataset.nsdo === "floor") return openFloor([it.id], "choose");
   if (!confirm(`Delete ${itemName(it)} (label ${it.code.slice(2)})? Its label becomes blank again.`)) return;
   deleteNeedsSpot(it.id, "That item was linked over 2 hours ago, so only an admin can delete it.");
   toast(`Deleted ${itemName(it)}.`);
@@ -2635,6 +2710,7 @@ function changed() {
   renderLabels();
   if (!$("#count").hidden) renderCount();
   if (!$("#pick").hidden) renderPick();
+  if (!$("#floorDlg").hidden) renderFloor();
 }
 
 // ---- what a scan does ----
@@ -2676,7 +2752,7 @@ function handleCode(raw, src) {
     SC.view = {
       type: "bad",
       big: "Not a Warehouse map label",
-      text: "Scan an item label, a rack label or a dock label.",
+      text: "Scan an item label, a rack label, a floor storage label or a dock label.",
     };
     return renderScan();
   }
@@ -2684,6 +2760,7 @@ function handleCode(raw, src) {
   if (SC.task === "pick" && p.kind === "dock" && pickDock(p.n)) return;
   if (p.kind === "item") onItem(p.code);
   else if (p.kind === "loc") onLoc(p);
+  else if (p.kind === "floor") onFloorLabel(p.letter);
   else onDock(p.n);
 }
 function carryAdd(id) {
@@ -2760,6 +2837,98 @@ function onDock(n) {
   changed();
 }
 
+// ---- on the floor (BA:4b, ADR 0011) ----
+// Loads are put in floor storage by scanning the item, then its floor storage label (F-A), or with Put on the floor.
+// Floor storage is known by its letter, drawn on the floor plan (kind "floor"). A load takes its length × width of it,
+// unless it's stacked on another load. Full floor storage warns ("Put it there anyway"); it never refuses.
+const floorStorages = () =>
+  ITEMS_L.filter(o => o.kind === "floor").sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+const floorOf = code => ITEMS_L.find(o => o.kind === "floor" && o.code === code);
+// "Floor A", or "Floor A · By Rack 2" when it has a name of its own.
+const floorTitle = f => `Floor ${f.code}${f.name && f.name !== "Floor storage" ? ` · ${f.name}` : ""}`;
+const floorLoads = (skip = []) =>
+  FLOOR_LOADS.filter(i => !skip.includes(i.id)).map(i => ({ floor: i.floor, l: i.l, w: i.w, stacked: !!i.stacked }));
+const loadsOn = code => FLOOR_LOADS.filter(i => i.floor === code);
+// Room in a floor storage for these items: free sq ft without them (null until the building's size is entered) and
+// what they need (length × width). Items already on it don't count twice.
+function floorRoom(code, ids) {
+  const row = floorUse(ITEMS_L, floorLoads(ids)).storage.find(f => f.code === code),
+    need = ids
+      .map(findAny)
+      .filter(Boolean)
+      .reduce((t, i) => t + (i.l * i.w) / 144, 0);
+  // Whole square feet, as the Space card shows them: its rounded sq ft less its rounded used.
+  return {
+    free: row && row.sqft !== null ? Math.round(row.sqft) - Math.round(row.used) : null,
+    need: Math.round(need),
+  };
+}
+const looksFull = r => r.free !== null && r.need > r.free;
+const fullWords = (code, r) =>
+  `Floor ${code} looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free, this needs ${r.need.toLocaleString("en-US")}.`;
+function putOnFloor(ids, code, how) {
+  const moves = [];
+  ids.forEach(id => {
+    const it = findAny(id);
+    if (!it) return; // a shipped one that came back (in hand) goes on the floor too, as on a rack
+    const from = snap(it),
+      fw = whereText(it);
+    restore(it, { where: "floor", floor: code, by: ME(), t: Date.now() });
+    addHist(it, fw, how);
+    moves.push({ id, from });
+  });
+  if (moves.length) LOG.push({ kind: "move", moves, t: Date.now() });
+  return moves;
+}
+// Stacked on another load (or not): takes no floor of its own.
+function setStacked(ids, on) {
+  ids.forEach(id => {
+    const it = findAny(id);
+    if (!it || !onFloor(it)) return;
+    if (on) it.stacked = true;
+    else delete it.stacked;
+  });
+  changed();
+}
+function onFloorLabel(code) {
+  const f = floorOf(code);
+  if (!f) {
+    SC.view = {
+      type: "bad",
+      big: "That floor storage label is out of date",
+      text: `Floor ${code} isn't on the floor plan any more. Take the label down.`,
+    };
+    return renderScan();
+  }
+  if (!SC.carry.length) {
+    SC.view = {
+      type: "info",
+      text: `${floorTitle(f)}: ${plural(loadsOn(code).length, "load", "loads")} here. To put something here, scan the item first, then this label.`,
+    };
+    return renderScan();
+  }
+  doFloor(SC.carry.slice(), code, false);
+}
+function doFloor(ids, code, anyway) {
+  const r = floorRoom(code, ids);
+  if (!anyway && looksFull(r)) {
+    SC.view = { type: "floorfull", ids, code, text: fullWords(code, r) };
+    return renderScan();
+  }
+  const moved = putOnFloor(ids, code, "scan");
+  SC.carry = SC.carry.filter(id => !moved.some(m => m.id === id));
+  SC.view = moved.length
+    ? {
+        type: "ok",
+        big: `Put ${moved.length > 1 ? plural(moved.length, "item", "items") : itemName(findAny(moved[0].id))} on Floor ${code}`,
+        text: "",
+        undo: true,
+        stack: moved.map(m => m.id),
+      }
+    : null;
+  changed();
+}
+
 // ---- the scanner sheet ----
 let scanOpener = null;
 function openScan(o = {}) {
@@ -2814,7 +2983,11 @@ function renderScan() {
   if (v) {
     if (v.type === "ok" || v.type === "partial" || v.type === "problem") {
       if (v.big)
-        h += `<div class="scard ok pop"><b class="big">✓ ${esc(v.big)}</b>${v.text ? `<p>${esc(v.text)}</p>` : ""}${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
+        h += `<div class="scard ok pop"><b class="big">✓ ${esc(v.big)}</b>${v.text ? `<p>${esc(v.text)}</p>` : ""}${
+          v.stack && v.stack.some(id => onFloor(findAny(id)))
+            ? `<label class="chk"><input type="checkbox" data-sc="stack"${v.stack.every(id => findAny(id)?.stacked) ? " checked" : ""}> Stacked on another load</label>`
+            : ""
+        }${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
       const pr = v.problem;
       if (pr && findAny(pr.ids[0])) {
         const it = findAny(pr.ids[0]),
@@ -2840,6 +3013,8 @@ function renderScan() {
       }
     } else if (v.type === "bad")
       h += `<div class="scard bad pop"><b class="big">${esc(v.big)}</b><p>${esc(v.text)}</p></div>`;
+    else if (v.type === "floorfull")
+      h += `<div class="scard bad pop"><b class="big">${esc(v.text)}</b><p>Put it there anyway if it fits, or choose another floor storage.</p><div class="btns"><button class="btn go" type="button" data-sc="floorany">Put it there anyway</button><button class="btn" type="button" data-sc="floorchoose">Choose another</button></div></div>`;
     else if (v.type === "info")
       h += `<div class="scard info pop"><p>${esc(v.text)}</p>${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
     else if (v.type === "pickadd") {
@@ -2878,7 +3053,7 @@ function renderScan() {
     ? `<p class="prompt">${SC.multi ? "Scan more items, or where they go." : "Now scan where it goes."}</p>`
     : v && v.type === "blank"
       ? ""
-      : `<p class="prompt">${SC.task ? taskPrompt() : done ? "Next: scan another item." : "Scan an item, a rack label or a dock label."}</p>`;
+      : `<p class="prompt">${SC.task ? taskPrompt() : done ? "Next: scan another item." : "Scan an item, a rack label, a floor storage label or a dock label."}</p>`;
   h = taskBar() + (done ? out + next + hand : next + hand + out);
   el.innerHTML = h;
   renderInHand();
@@ -3087,6 +3262,16 @@ $("#scanbox").addEventListener("click", e => {
     return;
   }
   if (a === "alt" && pr && pr.alt) doPlace(pr.ids, pr.alt.L, pr.alt.lvId);
+  if (a === "stack" && v && v.stack) {
+    setStacked(v.stack, b.checked);
+    $('#sstate [data-sc="stack"]')?.focus({ preventScroll: true });
+  }
+  if (a === "floorany" && v && v.type === "floorfull") doFloor(v.ids, v.code, true);
+  if (a === "floorchoose" && v && v.type === "floorfull") {
+    const ids = v.ids.filter(id => findAny(id));
+    closeScan();
+    openFloor(ids, "choose");
+  }
   if (a === "unship") {
     carryAdd(v.id);
     SC.view = null;
@@ -3306,6 +3491,15 @@ function labelList() {
       sub: "Scan an item, then this, to ship it",
       sm: `D-${k + 1}`,
     }));
+  if (LB.what === "floor")
+    // One label per floor storage on the floor plan (BA:4b): F-A for Floor A.
+    return floorStorages().map(f => ({
+      code: `F-${f.code}`,
+      k: "Floor storage",
+      big: `Floor ${f.code}`,
+      sub: "Scan an item, then this, to put it here",
+      sm: `F-${f.code}`,
+    }));
   if (LB.what === "blank") {
     const b0 = BLANK_AT ?? Sync.blankNext();
     return Array.from({ length: Math.max(1, Math.min(300, LB.count | 0)) }, (_, k) => {
@@ -3382,7 +3576,7 @@ new ResizeObserver(fitPage).observe($("#pgwrap"));
   $("#" + id).addEventListener("input", () => {
     LB.one = null;
     LB.what = $("#labWhat").value;
-    LB.face = $("#labFace").value;
+    LB.face = $("#labFace").value || LB.face; // the aisle list is filled once the Labels section is first seen
     LB.count = +$("#labCount").value || 1;
     LB.tpl = $("#labTpl").value;
     LB.start = +$("#labStart").value || 1;
@@ -3762,7 +3956,7 @@ function openQuick(id, x, y) {
   mark("sel", id);
   renderSide();
   m.dataset.id = id;
-  m.innerHTML = `<p class="qh">${esc(itemName(it))}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id) ? "Remove from pick list" : "Add to pick list"}</button>`;
+  m.innerHTML = `<p class="qh">${esc(itemName(it))}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="floor">Put on the floor</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id) ? "Remove from pick list" : "Add to pick list"}</button>`;
   // Open beside the finger or pointer, never under it.
   m.hidden = false;
   const w = m.offsetWidth,
@@ -3786,6 +3980,7 @@ $("#qmenu").addEventListener("click", e => {
   closeQuick();
   if (a === "move") startMove(id);
   if (a === "spot") openSpot(id);
+  if (a === "floor") openFloor([id], "choose");
   if (a === "addpick") {
     togglePick(id);
     renderSide();
@@ -3941,6 +4136,156 @@ $("#spotbox").addEventListener("click", e => {
     st.draft = { ...SP.d };
   }
   showSection(s, true);
+});
+
+/* ============ on the floor: a load's pop-up, and choosing a floor storage (BA:4b) ============ */
+// Loads on the floor aren't drawn on the plan until BA:5: search finds them, and tapping one opens this pop-up.
+// mode "load": one load's menu. mode "choose": Put on the floor, choosing a floor storage for ids.
+// FD.warn: the letter whose "looks full" warning is showing. FD.done: just put on the floor here (Undo, Stacked).
+const FD = { ids: [], mode: "load", warn: null, done: null };
+let floorOpener = null;
+function openFloor(ids, mode) {
+  closeQuick();
+  Object.assign(FD, { ids: ids.slice(), mode, warn: null, done: null });
+  if (!FD.ids.length) return;
+  floorOpener = document.activeElement;
+  $("#floorDlg").hidden = false;
+  document.body.style.overflow = "hidden";
+  renderFloor();
+  if (!RM.matches)
+    $("#floorbox").animate(
+      [
+        { transform: "scale(.97)", opacity: 0 },
+        { transform: "none", opacity: 1 },
+      ],
+      { duration: 180, easing: "cubic-bezier(.2,.7,.2,1)" },
+    );
+  $("#floorClose").focus({ preventScroll: true });
+}
+function closeFloor() {
+  $("#floorDlg").hidden = true;
+  document.body.style.overflow = "";
+  if (floorOpener && floorOpener.isConnected && floorOpener.focus) floorOpener.focus({ preventScroll: true });
+}
+function renderFloor() {
+  const its = FD.ids.map(findAny).filter(Boolean),
+    it = its[0];
+  if (!it) return closeFloor(); // gone (deleted on another phone)
+  if (FD.mode === "load" && !onFloor(it)) {
+    // Moved off the floor, here or on another phone.
+    $("#floorTitle").textContent = "On the floor";
+    $("#floorBody").innerHTML =
+      `<p class="legend">${esc(itemName(it))} isn't on the floor any more: ${esc(whereText(it))}.</p>`;
+    return;
+  }
+  const head = `<div class="scard info"><p><b>${esc(its.length > 1 ? plural(its.length, "item", "items") : itemName(it))}</b>${its.length > 1 ? "" : ` · ${esc(typeName(it))}`}<br><small style="color:var(--mist)">${its.length > 1 ? "" : `${it.l} × ${it.w} in · now ${esc(whereText(it))} · label ${esc(it.code.slice(2))}`}</small></p></div>`;
+  let h = head;
+  if (FD.mode === "choose") {
+    $("#floorTitle").textContent = "Put on the floor";
+    const all = floorStorages();
+    if (!all.length)
+      h += `<p class="legend">There's no floor storage on the floor plan. An admin adds one in Edit floor plan (Add › Floor storage).</p>`;
+    else
+      h += `<p class="rcount" style="margin:14px 0 8px">Choose the floor storage it goes in.</p><ul class="spots">${all
+        .map(f => {
+          const r = floorRoom(f.code, FD.ids),
+            full = looksFull(r),
+            n = loadsOn(f.code).length;
+          return `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(n, "load", "loads")} · ${r.free === null ? "size not known yet" : full ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free` : `${r.free.toLocaleString("en-US")} sq ft free`}</small></span><button class="btn go" type="button" data-flput="${f.code}">Put it here</button></li>${
+            FD.warn === f.code
+              ? `<li class="flwarn"><div class="scard bad"><b class="big">${esc(fullWords(f.code, r))}</b><div class="btns"><button class="btn go" type="button" data-flput="${f.code}" data-anyway="1">Put it there anyway</button><button class="btn" type="button" data-fl="nowarn">Cancel</button></div></div></li>`
+              : ""
+          }`;
+        })
+        .join("")}</ul>`;
+  } else {
+    $("#floorTitle").textContent = "On the floor";
+    h += FD.done
+      ? `<div class="scard ok"><b class="big">✓ ${esc(FD.done)}</b><div class="btns"><button class="btn" type="button" data-fl="undo">Undo</button></div></div>`
+      : "";
+    h +=
+      `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
+      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button><button class="btn" type="button" data-fl="choose">Put on another floor storage</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button></div>` +
+      (needsAttn(it)
+        ? `<p class="legend">Needs attention: ${esc([...problems(it), it.flag ? it.note || "Flagged" : ""].filter(Boolean).join(". "))}.</p>`
+        : "");
+  }
+  $("#floorBody").innerHTML = h;
+}
+// Puts the pop-up's items on a floor storage; a full one warns first.
+function floorPut(code, anyway) {
+  const ids = FD.ids.filter(id => findAny(id));
+  if (!anyway && looksFull(floorRoom(code, ids))) {
+    FD.warn = code;
+    renderFloor();
+    $("#floorBody [data-anyway]")?.focus({ preventScroll: true });
+    return;
+  }
+  const moved = putOnFloor(ids, code, "screen");
+  if (!moved.length) return closeFloor(); // gone meanwhile (deleted on another phone)
+  SC.carry = SC.carry.filter(id => !moved.some(m => m.id === id));
+  Object.assign(FD, {
+    ids: moved.map(m => m.id),
+    mode: "load",
+    warn: null,
+    done: `Put ${moved.length > 1 ? plural(moved.length, "item", "items") : itemName(findAny(moved[0].id))} on Floor ${code}`,
+  });
+  // A load put on the floor from an aisle leaves it: the aisle shows nothing selected.
+  if (st.view === "av" && moved.some(m => m.id === st.sel)) {
+    st.sel = null;
+    st.mode = "info";
+  }
+  changed();
+  renderFloor();
+  $('#floorBody [data-fl="stack"]')?.focus({ preventScroll: true });
+}
+$("#floorClose").addEventListener("click", closeFloor);
+$("#floorDlg").addEventListener("click", e => {
+  if (e.target.id === "floorDlg") return closeFloor();
+  const put = e.target.closest("[data-flput]");
+  if (put) return floorPut(put.dataset.flput, !!put.dataset.anyway);
+  const b = e.target.closest("[data-fl]");
+  if (!b) return;
+  const a = b.dataset.fl,
+    it = findAny(FD.ids[0]);
+  if (!it) return;
+  if (a === "nowarn") {
+    FD.warn = null;
+    return renderFloor();
+  }
+  if (a === "stack") {
+    setStacked(FD.ids, b.checked);
+    renderFloor();
+    $('#floorBody [data-fl="stack"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (a === "undo") {
+    undoLast();
+    closeFloor();
+    toast("Undone: back where it was.");
+    return;
+  }
+  if (a === "choose") {
+    Object.assign(FD, { mode: "choose", warn: null, done: null });
+    return renderFloor();
+  }
+  if (a === "pick") {
+    togglePick(it.id);
+    return renderFloor();
+  }
+  if (a === "flag") {
+    it.flag = !it.flag;
+    if (it.flag && !it.note) it.note = "Flagged from the floor";
+    changed();
+    return renderFloor();
+  }
+  closeFloor();
+  if (a === "pickup") {
+    carryAdd(it.id);
+    openScan({ camera: true });
+  }
+  if (a === "spot") openSpot(it.id);
+  if (a === "print") printOne(it.id);
 });
 
 /* ============ dialogs ============ */
@@ -4293,7 +4638,15 @@ function pickStats() {
 }
 // Walking order: walkway by walkway; down one and back up the next, so nobody doubles back.
 function pickOrder(ids) {
-  const wi = it => WALKS.findIndex(w => w.id === FACES[faceOfItem(it)].walk);
+  // Loads on the floor come after the walkways, by floor storage letter; anything that needs a spot (it can be on
+  // the list after an Undo) comes last.
+  const wi = it =>
+      onFloor(it)
+        ? WALKS.length + it.floor.charCodeAt(0)
+        : it.rack
+          ? WALKS.findIndex(w => w.id === FACES[faceOfItem(it)].walk)
+          : WALKS.length + 100,
+    far = it => (it.rack && !onFloor(it) ? RACKS[it.rack].len - it.at : 0);
   return ids
     .map(findAny)
     .filter(Boolean)
@@ -4302,10 +4655,23 @@ function pickOrder(ids) {
       const wa = wi(a),
         wb = wi(b);
       if (wa !== wb) return wa - wb;
-      const da = RACKS[a.rack].len - a.at,
-        db = RACKS[b.rack].len - b.at;
+      const da = far(a),
+        db = far(b);
       return wa % 2 ? db - da : da - db;
     });
+}
+// The heading a pick list item comes under: its walkway, its floor storage, Needs a spot, or Shipped.
+const pickGroup = it =>
+  it.shippedAt ? "ship" : onFloor(it) ? "floor:" + it.floor : !it.rack ? "spot" : FACES[faceOfItem(it)].walk;
+function pickGroupName(it) {
+  const k = pickGroup(it);
+  return k === "ship"
+    ? "Shipped"
+    : k === "spot"
+      ? "Needs a spot"
+      : onFloor(it)
+        ? `Floor ${it.floor}`
+        : `Walkway ${WALKS.find(x => x.id === k).name}`;
 }
 function togglePick(id) {
   const it = findAny(id);
@@ -4342,12 +4708,8 @@ function renderPick() {
       `<ul class="ctlist">` +
       its
         .map(it => {
-          const wk = it.shippedAt ? "ship" : FACES[faceOfItem(it)].walk,
-            head =
-              wk !== w
-                ? ((w = wk),
-                  `<li class="cthead">${wk === "ship" ? "Shipped" : `Walkway ${esc(WALKS.find(x => x.id === wk).name)}`}</li>`)
-                : "",
+          const wk = pickGroup(it),
+            head = wk !== w ? ((w = wk), `<li class="cthead">${esc(pickGroupName(it))}</li>`) : "",
             pk = PL.picked.includes(it.id);
           return (
             head +
@@ -4373,7 +4735,7 @@ function renderPick() {
 function pickDock(n) {
   const ids = PL.picked.filter(id => {
     const it = findAny(id);
-    return it && !it.shippedAt && it.rack;
+    return it && !it.shippedAt && (it.rack || onFloor(it));
   });
   if (!ids.length || !BY["D" + n]) return false;
   const moved = shipItems(ids, n);
@@ -4399,7 +4761,7 @@ $("#pick").addEventListener("submit", e => {
     dup = [];
   nums.forEach(n => {
     const t = n.toLowerCase().replace(/^job\s*/, ""),
-      it = ITEMS.find(i => [t, "job " + t].includes(i.job.toLowerCase()));
+      it = [...ITEMS, ...FLOOR_LOADS].find(i => [t, "job " + t].includes(i.job.toLowerCase()));
     if (!it) miss.push(n);
     else if (PL.ids.includes(it.id)) dup.push(n);
     else {
@@ -4416,7 +4778,7 @@ $("#pick").addEventListener("submit", e => {
     ? [
         add.length ? `Added ${plural(add.length, "job", "jobs")}.` : "",
         dup.length ? `Already on the list: ${dup.join(", ")}.` : "",
-        miss.length ? `Not on any rack: ${miss.join(", ")}.` : "",
+        miss.length ? `Not on any rack or the floor: ${miss.join(", ")}.` : "",
       ]
         .filter(Boolean)
         .join(" ")
@@ -4480,11 +4842,8 @@ function printPick() {
   printNow(
     `<div class="picksheet"><h1>Pick list</h1><p>${esc(new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))} · ${plural(its.length, "item", "items")} · in walking order</p><table><thead><tr><th style="width:24pt">✓</th><th>Job</th><th>What</th><th>Where</th><th>Label</th></tr></thead><tbody>${its
       .map(i => {
-        const wk = FACES[faceOfItem(i)].walk,
-          head =
-            wk !== w
-              ? ((w = wk), `<tr class="wk"><td colspan="5">Walkway ${esc(WALKS.find(x => x.id === wk).name)}</td></tr>`)
-              : "";
+        const wk = pickGroup(i),
+          head = wk !== w ? ((w = wk), `<tr class="wk"><td colspan="5">${esc(pickGroupName(i))}</td></tr>`) : "";
         return (
           head +
           `<tr><td>☐</td><td>${esc(itemName(i))}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
@@ -4518,7 +4877,7 @@ function trendData() {
           return;
         }
     };
-  [...ITEMS, ...SHIPPED].forEach(it => {
+  [...ITEMS, ...FLOOR_LOADS, ...SHIPPED].forEach(it => {
     add(it.id, it.t);
     (it.hist || []).forEach(h => h.how !== "details" && add(it.id, h.t));
     if (it.shippedAt) add(it.id, it.shippedAt);
@@ -4643,7 +5002,7 @@ syncText();
 // Export to Excel (BA:2b): a real .xlsx with an Items sheet and a Space sheet. The file maker (src/export.js) is
 // loaded only now; the service worker keeps it like every built file, so this works offline too.
 async function excelExport() {
-  const items = [...ITEMS, ...needsSpot].map(it => {
+  const items = [...ITEMS, ...FLOOR_LOADS, ...needsSpot].map(it => {
     const F = it.rack ? faceOfItem(it) : null,
       lv = it.rack ? levelOf(it) : null,
       t = TYPES[it.type];
@@ -4674,7 +5033,7 @@ async function excelExport() {
   btn.disabled = true;
   try {
     const { workbook } = await import("./export.js");
-    const bytes = workbook(items, shownSpace(spaceReport(ITEMS_L, rackInputs())));
+    const bytes = workbook(items, shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())));
     const a = document.createElement("a"),
       d = new Date(),
       p = n => String(n).padStart(2, "0");
@@ -4698,6 +5057,11 @@ async function excelExport() {
 $("#xlsxBtn").addEventListener("click", excelExport);
 $("#signOut").addEventListener("click", () => Sync.signOutNow());
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
+// Which of this phone's lists hold the item (tests only): exactly one, unless something is wrong.
+export const _lists = id =>
+  Object.entries({ ITEMS, FLOOR_LOADS, needsSpot, SHIPPED })
+    .filter(([, l]) => l.some(i => i.id === id))
+    .map(([k]) => k);
 // Who is signed in: in the Data and account section, and on the account button in the header.
 export function account(name, email) {
   $("#who").textContent = `Signed in as ${name}${email ? ` (${email})` : ""}.`;
