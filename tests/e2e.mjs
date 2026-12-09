@@ -1017,17 +1017,19 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     const sized = SKETCH.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
     await put("meta/layout", { v: 3, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
     const split = p => p.evaluate(() => [...document.querySelectorAll("#space .spsplit tbody tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" ")));
-    const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
+    const wantSplit = ["Floor space 28,057", "Racks 2,400", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
     const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
     ok("the building is split into floor space, racks, shelves, tenant space and not usable", !!gotSplit, JSON.stringify(await split(ana.page)));
     // The "Of building" column, pinned for this plan (retro BA:2b: a refactor changed shares unnoticed). Each share is
     // its sq ft over 54,000: the split and the totals from the shown sq ft, an area from its exact sq ft (the unit test
     // "an area's share of the building is from its exact square feet" covers where those two differ).
-    //   Split: 27,587 51% · 2,870 5% · 559 1% · 11,480 21% · 11,504 21%. Tenant: JK 4,646 9% · 24hrOffice 1,383 3% ·
+    // Racks 42 in deep: Rack 1 120 ft × 3.5 = 420, Racks 2 and 3 100 × 7 = 700 each, Rack 4 47.33 × 7 = 331.3, Rack 5
+    // 71 × 3.5 = 248.5: 2,400 (4 and 6 bays of 142 in; 2,870 when they were 100 ft).
+    //   Split: 28,057 52% · 2,400 4% · 559 1% · 11,480 21% · 11,504 21%. Tenant: JK 4,646 9% · 24hrOffice 1,383 3% ·
     //   HumRo 5,451 10% · Total 21%. Not usable: Office space 5,720 11% · Truck pickup 5,354 10% · Forklift charging
     //   258 and Dock 4 loading 172 under 1% · Total 21%.
     const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack):not(.spfloor)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
-    const wantShares = ["Floor space 51%", "Racks 5%", "Shelves 1%", "Tenant space 21%", "Not usable 21%", "JK 9%", "24hrOffice 3%", "HumRo 10%", "Total 21%",
+    const wantShares = ["Floor space 52%", "Racks 4%", "Shelves 1%", "Tenant space 21%", "Not usable 21%", "JK 9%", "24hrOffice 3%", "HumRo 10%", "Total 21%",
       "Office space 11%", "Truck pickup 10%", "Forklift charging under 1%", "Dock 4 loading under 1%", "Total 21%"];
     ok("the Space card's shares of the building are as worked out by hand", JSON.stringify(shares) === JSON.stringify(wantShares), JSON.stringify(shares));
     // Every table on the Space card adds up: rows to their Total row, a rack's levels to the rack, Free = Sq ft − Used,
