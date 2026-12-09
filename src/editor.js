@@ -325,7 +325,12 @@ export function overlay(vb) {
 function bar() {
   if (!E.on) return;
   const it = E.sel && find(E.sel),
-    act = document.activeElement && H.bar.contains(document.activeElement) && document.activeElement.dataset.edAct;
+    act = document.activeElement && H.bar.contains(document.activeElement) && document.activeElement.dataset.edAct,
+    box =
+      document.activeElement &&
+      H.bar.contains(document.activeElement) &&
+      document.activeElement.tagName === "INPUT" &&
+      document.activeElement.id;
   const who = p => esc(p.by || "Someone"),
     at = p => (p.at ? ` (${esc(H.when(p.at))})` : "");
   const prev = (E.newer || E.base).prev,
@@ -366,8 +371,9 @@ function bar() {
   }
   H.bar.innerHTML = h;
   H.panel.inert = E.saving;
-  // Keep keyboard focus on the same button after the bar is redrawn.
-  const again = act && H.bar.querySelector(`[data-ed-act="${act}"]:not([disabled])`);
+  // Keep keyboard focus on the same button, or in the same box (Add's size), after the bar is redrawn (standard 23).
+  const again =
+    (act && H.bar.querySelector(`[data-ed-act="${act}"]:not([disabled])`)) || (box && document.getElementById(box));
   if (again) again.focus({ preventScroll: true });
 }
 
