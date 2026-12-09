@@ -99,10 +99,10 @@
   <h2>Labels and scanning</h2>
   <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
   <p><button class="btn go" type="button" data-guide="print">Step-by-step guide</button></p>
-  <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label or a dock label. It saves right away, with Undo.</li></ol>
+  <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
   <div class="card">
    <div class="labform">
-    <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="dock">Dock labels</option></select></label>
+    <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option></select></label>
     <label id="labFaceL">Aisle<select id="labFace"></select></label>
     <label id="labCountL" hidden>How many<input id="labCount" type="number" min="1" max="300" value="10" inputmode="numeric"></label>
     <label>Avery sheet<select id="labTpl"><option value="5163">Avery 5163 · 2 × 4 in · 10 per sheet</option><option value="5160">Avery 5160 · 1 × 2⅝ in · 30 per sheet</option></select></label>
@@ -167,6 +167,12 @@
   <div id="spotBody"></div>
  </div>
 </div>
+<div class="scan" id="floorDlg" hidden role="dialog" aria-modal="true" aria-labelledby="floorTitle">
+ <div class="scanbox" id="floorbox">
+  <div class="scanhead"><h2 id="floorTitle">On the floor</h2><button class="btn" id="floorClose" type="button">Close</button></div>
+  <div id="floorBody"></div>
+ </div>
+</div>
 <button class="fab" id="scanFab" type="button" aria-label="Scan a label">Scan</button>
 <div class="scan" id="scan" hidden role="dialog" aria-modal="true" aria-labelledby="scanTitle">
  <div class="scanbox" id="scanbox">
@@ -196,7 +202,7 @@
   <nav class="gnav" aria-label="Guide topics" id="gnav"></nav>
 
   <details class="gsec" id="g-print"><summary>1. Print the labels</summary>
-   <p>You need three kinds of labels: <b>rack labels</b> (one for every level of every 8-ft section), <b>dock labels</b> (one per dock door) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
+   <p>You need these kinds of labels: <b>rack labels</b> (one for every level of every 8-ft section), <b>dock labels</b> (one per dock door), <b>floor storage labels</b> (one per floor storage, like Floor A) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
    <ol>
     <li>On the map page, scroll down to <b>Labels and scanning</b>.</li>
     <li>Under <b>What to print</b>, pick <b>Rack labels for one aisle</b>, then pick the aisle. You get one label per level for every section of that aisle, in order: section 1 Top, Middle, Bottom, then section 2, and so on. (Aisle B with 13 sections and 3 levels is 39 labels on 4 sheets.)</li>
@@ -205,7 +211,7 @@
     <li>Tap <b>Print</b>. In the print window choose: printer paper <b>Letter</b>, scale <b>100%</b> or <b>Actual size</b> (never "Fit to page"), and turn <b>Headers and footers</b> off.</li>
     <li><b>Test first:</b> print one sheet on plain paper, hold it on top of a label sheet against a window or light, and check that every code sits inside a label outline. If it's off, check the scale is 100%.</li>
     <li>Put the label sheets in the paper tray. Check which side your printer prints on (often face down in the tray), then print for real.</li>
-    <li>Repeat for every aisle. Then print <b>Dock labels</b> (one for each dock), and a stack of <b>Blank item labels</b>: type how many under <b>How many</b> (start with about 50).</li>
+    <li>Repeat for every aisle. Then print <b>Dock labels</b> (one for each dock), <b>Floor storage labels</b> (one for each floor storage on the floor plan), and a stack of <b>Blank item labels</b>: type how many under <b>How many</b> (start with about 50).</li>
    </ol>
    <p class="tip">Blank item labels are numbered once. When you print more, you always get new numbers, so two items never share a label. Throw away misprints rather than reprinting the same page.</p>
   </details>
@@ -236,6 +242,8 @@
     <li>Move along to the next post (8 ft over) and stick section 2's labels the same way. Keep going to the front.</li>
     <li>Do the same for every aisle. Both sides of a rack get their own labels: Aisle A and Aisle B are the two sides of the same walkway.</li>
     <li>Stick each <b>dock label</b> on the wall beside its dock door, at chest height.</li>
+    <li>Stick each <b>floor storage label</b> (Floor A, Floor B…) on a wall or post at that floor storage, at chest height, where you can reach it with loads set down.</li>
+    <li>Stick the <b>F-OTHER</b> label (it says Other) somewhere everyone passes, like by the docks: it's for loads <b>on the floor – other</b>, set down anywhere that isn't floor storage.</li>
     <li>Keep the <b>blank item labels</b> at receiving, ready for new arrivals.</li>
    </ol>
    <p class="tip">Stick labels on a clean, dry, flat surface and press firmly for a few seconds. On stretch-wrapped pallets, put the item label where the wrap is flat and tight, facing the aisle, so you can scan it without moving the pallet.</p>
@@ -296,7 +304,18 @@
    <p class="tip">If someone scans an item that already shipped, the map says when and from which dock. If it really came back, tap <b>It came back: pick it up</b> and scan where it goes.</p>
   </details>
 
-  <details class="gsec" id="g-several"><summary>7. Move several items at once</summary>
+  <details class="gsec" id="g-floor"><summary>7. Put a load on the floor</summary>
+   <p>Loads that don't go on a rack are set down in <b>floor storage</b>, drawn on the floor plan (Floor A in the top right). Each has one label, like <b>Floor A</b>.</p>
+   <ol>
+    <li>Tap <b>Scan</b> and scan the <b>item</b>.</li>
+    <li>Set it down and scan the <b>floor storage label</b>.</li>
+    <li><b>✓ Put on Floor A</b> appears. If it sits on top of another load, tick <b>Stacked on another load</b>: it then takes no floor space.</li>
+   </ol>
+   <p class="tip">No label handy? Open the item on the rack (press and hold it) or on the Needs a spot card and tap <b>Put on the floor</b>, then choose the floor storage. If it looks full, the map says how much is free; tap <b>Put it there anyway</b> if it really fits. To find a load on the floor, search for its job or "Floor A" and tap it. To move it, scan it and then a rack, floor storage or dock label.</p>
+   <p class="tip">Set down somewhere that isn't floor storage (by a dock, in a walkway)? Scan the item, then the <b>F-OTHER</b> label (or choose <b>On the floor – other</b> in the list), and type where it is, like "by Dock 2", or tap a note used lately. Search finds it by that note; its pop-up has <b>Change note</b>.</p>
+  </details>
+
+  <details class="gsec" id="g-several"><summary>8. Move several items at once</summary>
    <ol>
     <li>In the scanner, tick <b>Move several at once</b>.</li>
     <li>Scan each item's label. They all show under <b>In hand</b>.</li>
@@ -306,17 +325,17 @@
    </ol>
   </details>
 
-  <details class="gsec" id="g-problems"><summary>8. When the scanner says…</summary>
+  <details class="gsec" id="g-problems"><summary>9. When the scanner says…</summary>
    <ul>
     <li><b>"No room in section 3"</b>: that level of that section is full for this size. Tap the suggested spot (<b>Put it on Top, section 4</b>), tap <b>Choose on screen</b> to pick the spot yourself on the rack picture, or scan a different rack label.</li>
-    <li><b>"Too tall for the Middle level"</b>: the item is taller than that level allows. Tap the suggested level that fits, or <b>Place anyway</b> if it really is there. It will then show under Needs attention.</li>
+    <li><b>"Too tall for the Middle level"</b> or <b>"Too heavy for the Middle level"</b>: the item is taller than that level allows, or heavier than its weight limit. It can't go there: tap the suggested level that fits, or Choose on screen. An item with no weight entered is never refused for its weight.</li>
     <li><b>"That rack label is out of date"</b>: the rack was changed (a level added or removed, or its length changed). Print new labels for that aisle and replace the old ones.</li>
     <li><b>"Not a Warehouse map label"</b>: you scanned some other barcode, like a shipping label. Find the map's square label.</li>
     <li><b>Scanned the wrong item?</b> Tap <b>✕</b> next to it under In hand. Nothing moves.</li>
    </ul>
   </details>
 
-  <details class="gsec" id="g-lookup"><summary>9. See what's in a section</summary>
+  <details class="gsec" id="g-lookup"><summary>10. See what's in a section</summary>
    <ol>
     <li>With nothing in hand, scan a <b>rack label</b>.</li>
     <li>The scanner lists everything on that level of that section.</li>
@@ -324,19 +343,19 @@
    </ol>
   </details>
 
-  <details class="gsec" id="g-count"><summary>10. Count an aisle</summary>
+  <details class="gsec" id="g-count"><summary>11. Count an aisle or floor storage</summary>
    <ol>
     <li>Tap <b>Count</b> on the map (or <b>Count this side</b> inside an aisle).</li>
-    <li>Pick the aisle side and the levels (all, or one level), then tap <b>Start count</b>.</li>
+    <li>Pick the aisle side and the levels (all, or one level), or a floor storage, or On the floor – other, then tap <b>Start count</b>.</li>
     <li>Tap <b>Scan labels</b> and walk the aisle from the back wall to the front, scanning every item label you see. Each one is ticked off. A scanner gun works too, with the list open.</li>
     <li>No label, or it won't scan? Tap <b>Here</b> next to it on the list. Not there? Tap <b>Missing</b>.</li>
-    <li>Items that are here but the map says are somewhere else show under <b>Out of place</b>. Tap <b>Move it here on the map</b> and click where it really is.</li>
+    <li>Items that are here but the map says are somewhere else show under <b>Out of place</b>. Tap <b>Move it here on the map</b> and click where it really is (on the floor it goes straight there; for On the floor – other, say where).</li>
     <li>Tap <b>Finish count</b>. Check the summary, choose what to flag, then tap <b>Save count</b>. Missing items show under Needs attention so someone can look for them.</li>
    </ol>
    <p class="tip">You can stop halfway and come back: the count is kept on this device until you save or stop it. Undo works on a saved count, too.</p>
   </details>
 
-  <details class="gsec" id="g-pick"><summary>11. Pick for shipping</summary>
+  <details class="gsec" id="g-pick"><summary>12. Pick for shipping</summary>
    <ol>
     <li>Build the list: open an item and tap <b>Add to pick list</b>, or tap <b>Pick list</b> on the map and type job numbers (like 4102, 4217).</li>
     <li>The list is sorted in walking order, walkway by walkway, so you don't double back.</li>
@@ -346,7 +365,7 @@
    </ol>
   </details>
 
-  <details class="gsec" id="g-gun"><summary>12. Use a scanner gun (optional)</summary>
+  <details class="gsec" id="g-gun"><summary>13. Use a scanner gun (optional)</summary>
    <ol>
     <li>Use a Bluetooth or USB scanner that reads <b>QR codes</b> (2D). Many cheap ones read only 1D barcodes, so check.</li>
     <li>Set it to <b>keyboard mode</b> (often called HID), with <b>Enter</b> sent after each scan. Most scanners do this out of the box.</li>
@@ -356,11 +375,11 @@
    </ol>
   </details>
 
-  <details class="gsec" id="g-camera"><summary>13. Use the phone's own camera app</summary>
+  <details class="gsec" id="g-camera"><summary>14. Use the phone's own camera app</summary>
    <p>Once the map is online at its real web address, every label's code is a web link. Point the normal <b>Camera</b> app at a label and tap the link that appears: the map opens with that item in hand, or shows that section. It's handy for someone who hasn't opened the map yet.</p>
   </details>
 
-  <details class="gsec" id="g-trouble"><summary>14. Trouble scanning</summary>
+  <details class="gsec" id="g-trouble"><summary>15. Trouble scanning</summary>
    <ul>
     <li><b>Nothing happens:</b> move the phone a little closer or farther (6 to 12 in), keep the whole code inside the orange frame, and hold still for a second.</li>
     <li><b>Too dark:</b> tap <b>Light</b> on the camera picture if your phone shows it (many iPhones don't), or move to better light.</li>

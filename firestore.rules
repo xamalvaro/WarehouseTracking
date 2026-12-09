@@ -11,6 +11,7 @@ service cloud.firestore {
       return allowed()
         && get(/databases/$(database)/documents/allowed/$(request.auth.token.email)).data.get('admin', false) == true;
     }
+    function onFloor(d) { return d.get('floor', null) is string; }
     function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
     function num(v, lo, hi) { return v is number && v >= lo && v <= hi; }
     function opt(d, k) { return !(k in d); }
@@ -20,8 +21,8 @@ service cloud.firestore {
     // Customer and item number are optional: items from before they existed have none, and an unknown item (unknown: true)
     // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
-      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'rack', 'side', 'level', 'at', 'flag',
-                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status'])
+      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
+                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked', 'floorNote'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && (opt(d, 'unknown') || d.unknown is bool)
         && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
@@ -29,6 +30,8 @@ service cloud.firestore {
         && (opt(d, 'itemNo') || str(d.itemNo, 0, 40))
         && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']
         && num(d.l, 1, 400) && num(d.w, 1, 400) && num(d.h, 1, 400)
+        // Weight (BA:4a): optional, whole pounds 1 to 10,000 (MAX_LBS in src/model.js).
+        && (opt(d, 'weight') || (d.weight is int && num(d.weight, 1, 10000)))
         && d.status in ['stored', 'needsSpot', 'shipped']
         && str(d.by, 1, 60) && d.t is number
         && d.flag is bool
@@ -38,8 +41,18 @@ service cloud.firestore {
         && (opt(d, 'addedBy') || str(d.addedBy, 3, 254))
         && (opt(d, 'dock') || d.dock is number)
         && (d.status == 'shipped') == ('shippedAt' in d && d.shippedAt is number)
+        // On the floor (BA:4b, ADR 0011): floor is the floor storage's letter, with no rack; null once the load has left
+        // the floor. Stacked (on another load) only on the floor.
+        // On the floor – other (BA:4c): floor "OTHER" (label F-OTHER), with a note of where it stands (floorNote, 1 to
+        // 40 characters, NOTE_MAX in src/model.js, not only spaces); floorNote only there, null once the load has left.
+        && (opt(d, 'floor') || d.floor == null
+              || (d.floor is string && d.floor.matches('[A-Z]|OTHER') && d.rack == null && d.status in ['stored', 'shipped']))
+        && (opt(d, 'stacked') || (d.stacked == true && onFloor(d)))
+        && (d.get('floor', null) == 'OTHER'
+              ? (str(d.get('floorNote', null), 1, 40) && d.floorNote.matches('(?s).*\\S.*'))
+              : (opt(d, 'floorNote') || d.floorNote == null))
         && (d.rack == null
-              ? d.status != 'stored'
+              ? (d.status != 'stored' || onFloor(d))
               : (d.status != 'needsSpot' && str(d.rack, 1, 40) && d.side in ['e', 'w', 'c'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
     }
     // Who linked or added an item (addedBy, their email) and when (addedAt) are set once, by that person, and never change.
@@ -54,13 +67,35 @@ service cloud.firestore {
         || (d.get('addedBy', '') == request.auth.token.email && d.get('addedAt', null) is number
             && request.time.toMillis() - d.addedAt <= 2 * 3600 * 1000);
     }
+    // An item's weight (BA:4a) is removed only by an Edit details save that says so in a new history entry. An older app
+    // drops fields it doesn't know (weight) from every change it saves; it never writes "weight" in the history, so
+    // its changes to an item with a weight are refused instead of wiping the weight (the phone is told to reload).
+    function lastHist(x) { return x.get('hist', []).size() > 0 ? x.hist[x.hist.size() - 1] : {}; }
+    function keepsWeight(d, before) {
+      return !('weight' in before) || ('weight' in d)
+        || (lastHist(d) != lastHist(before) && lastHist(d).get('what', '') is string && lastHist(d).get('what', '').matches('.*weight.*'));
+    }
+    // A load on the floor (BA:4b) keeps its floor field on every change: the app sets it to null when the load leaves the
+    // floor, never deletes it. An older app drops floor (and stacked) from every change it saves, which would turn the
+    // load into Needs a spot, so its changes to a load on the floor are refused (the phone is told to reload).
+    function keepsFloor(d, before) {
+      return before.get('floor', null) == null || ('floor' in d);
+    }
+    // A load on the floor – other (BA:4c) keeps its floorNote field the same way. An app from before BA:4c reads floor
+    // "OTHER" as no floor and drops floorNote (a field it doesn't know) from every change it saves: refused, so it can't
+    // turn the load into Needs a spot (the phone is told to reload).
+    function keepsFloorNote(d, before) {
+      return before.get('floorNote', null) == null || ('floorNote' in d);
+    }
     match /items/{id} {
       allow read: if allowed();
       allow create: if allowed() && validItem(request.resource.data)
         && request.resource.data.get('addedBy', '') == request.auth.token.email
         && request.resource.data.get('addedAt', null) is number
         && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000;
-      allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data);
+      allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data)
+        && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data)
+        && keepsFloorNote(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot.
       allow delete: if allowed()
         && (resource.data.status == 'shipped' || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)));
@@ -71,7 +106,8 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.token.email == email;
     }
 
-    // Rack length and levels, one entry per rack: { racks: { R1: { len, levels: [...] } } }. Admins only.
+    // Rack length and levels, one entry per rack: { racks: { R1: { len, depth, levels: [...], maxWeight: { middle: 300 } } } }.
+    // Weight limits are a map beside the levels (BA:4a), so an older app saving the levels list leaves them. Admins only.
     match /meta/racks {
       allow read: if allowed();
       allow create, update: if admin()
@@ -86,7 +122,7 @@ service cloud.firestore {
         && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
         && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
     }
-    // The last count of each aisle side.
+    // The last count of each aisle side, floor storage (F-A) and On the floor – other (F-OTHER).
     match /meta/counts {
       allow read: if allowed();
       allow create, update: if allowed()
@@ -125,7 +161,10 @@ service cloud.firestore {
     // The floor plan: racks, shelves, areas, docks. Saved whole by admins (ADR 0008), with the version before the last save
     // kept in prev. The revision goes up by exactly one per save, so a save made from an old copy is refused.
     function validPlan(d) {
+      // v: the floor plan's format (PLAN_VERSION in src/layout.js). An older app sends a lower one and would drop
+      // what it doesn't know (floor storage, BA:3), so its saves are refused.
       return d.keys().hasOnly(['v', 'items', 'rev', 'updatedBy', 'updatedAt', 'prev'])
+        && d.v == 2
         && d.items is list && d.items.size() <= 400
         && d.rev is int
         && str(d.updatedBy, 1, 60)

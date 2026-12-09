@@ -17,6 +17,7 @@ const ITEM_COLUMNS = [
   ["Length (in)", "l", 11, "num"],
   ["Width (in)", "w", 11, "num"],
   ["Height (in)", "h", 11, "num"],
+  ["Weight (lbs)", "weight", 12, "num"],
   ["Aisle", "aisle", 7],
   ["Level", "level", 9],
   ["Section", "section", 9, "num"],
@@ -69,7 +70,10 @@ export function spaceSheet(S) {
     S.split.forEach(r =>
       rows.push(r.sqft === null ? [r.name, "Needs every rack's depth"] : [r.name, sq(r.sqft), pc(r.of)]),
     );
-    rows.push(["Floor space is walkways, stage zones and open floor. How much of it is used isn't tracked yet."]);
+    rows.push(["Floor space used", sq(S.floorUsed.sqft), pc(S.floorUsed.of)]);
+    rows.push([
+      "Floor space is walkways, stage zones, floor storage and open floor. Used is taken by loads in floor storage and on the floor – other.",
+    ]);
     if (S.over)
       rows.push([
         "The rest adds up to more than the building, so the drawing or a rack's size is off: check the floor plan's areas and shelves.",
@@ -97,6 +101,21 @@ export function spaceSheet(S) {
       .forEach(l => rows.push([l.name, pc(l.usedOf)]));
   }
   if (S.missing.length) rows.push([`No depth yet for ${listWords(S.missing)}: left out of the totals.`]);
+  // Floor storage (BA:4b): as on the card. Square feet and free need the building's size; used doesn't.
+  if (S.storage.length || S.other) {
+    gap();
+    rows.push(["Floor storage", "Name", "Sq ft", "Used", "Free", "Used %"].map(bold));
+    S.storage.forEach(f =>
+      rows.push(
+        f.sqft === null
+          ? [`Floor ${f.code}`, f.name, "Not known", sq(f.used)]
+          : [`Floor ${f.code}`, f.name, sq(f.sqft), sq(f.used), sq(f.free), pc(f.usedOf)],
+      ),
+    );
+    // On the floor – other (BA:4c): no size of its own, so used only.
+    if (S.other) rows.push(["On the floor – other", "", "", sq(S.other.used)]);
+    rows.push(["Used is the length × width of every load in it; a load stacked on another takes none."]);
+  }
   if (S.building)
     for (const [title, t] of [
       ["Tenant space", S.tenant],

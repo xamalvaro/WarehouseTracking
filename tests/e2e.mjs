@@ -83,6 +83,23 @@ const closeScan = async p => { if (await p.isVisible("#scan")) await p.click("#s
 const search = async (p, q) => { await p.fill("#q", q); await p.waitForTimeout(250); return p.textContent("#res"); };
 const clearSearch = async p => { await p.fill("#q", ""); await p.press("#q", "Escape"); };
 const tiles = p => p.textContent("#tiles");
+// Tap targets (standard 10): every element matching sel, measured on screen once the page's animations have finished.
+// A pop-up still scaling in reads small half way (retro 2026-12-09); a target shrunk for good is still caught. Every
+// 44 px check goes through here (tests/unit.test.js refuses one that measures on its own).
+const tapSizes = (p, sel) => p.evaluate(async sel => {
+  const ends = document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}));
+  await Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, 2000))]);
+  return [...document.querySelectorAll(sel)].map(e => { const b = e.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), what: e.name || e.getAttribute("data-ed") || e.textContent.trim().slice(0, 24) || e.className.baseVal || e.className }; });
+}, sel);
+const tall44 = s => s.length > 0 && s.every(x => x.h >= 43.5); // at least 44 px tall
+const big44 = s => s.length > 0 && s.every(x => x.w >= 43.5 && x.h >= 43.5); // at least 44 px both ways
+// Standard 22: a box the app gives the cursor while scanning refuses a label's code (a scanner gun types into it and
+// presses Enter). Types a label's code into the box in `root`, then Enter: it must be refused, and the box emptied.
+const refusesLabel = async (p, root, code) => {
+  await p.fill(`${root} [name="floorNote"]`, code);
+  await p.press(`${root} [name="floorNote"]`, "Enter");
+  return /That's a label, not where it is/.test(await p.textContent(root)) && (await p.inputValue(`${root} [name="floorNote"]`)) === "";
+};
 
 // ================= setup =================
 await clearAll(); await clearAuth();
@@ -133,6 +150,14 @@ const dest = roomy(seeded.map(([, d]) => d), [], first.rack + first.side);
 // ================= two people at once =================
 const sam = await person("sam@example.com", "Sam Rivera");
 const ana = await person("ana@example.com", "Ana Torres", { ...devices["iPhone 13"] });
+// Retro 2026-12-09: page errors are checked at the end of every section too, so a crash is pinned to its section
+// (the last two checks of the file still cover everything).
+let errSeen = [0, 0];
+const sectionClean = name => {
+  const fresh = [...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])];
+  ok(`${name}: no page errors on either phone`, fresh.length === 0, fresh.slice(0, 3).join(" | "));
+  errSeen = [sam.errors.length, ana.errors.length];
+};
 ok("the map shows every item from the database", (await tiles(sam.page)).startsWith(seeded.length + "items on racks"), await tiles(sam.page) + " vs " + seeded.length);
 ok("the 60-day cleanup removed the item shipped 61 days ago", await until(async () => !(await get("items/oldship"))));
 ok("signed-in name shows in the Data section", /Sam R\. \(sam@example\.com\)/.test(await sam.page.textContent("#who")));
@@ -225,7 +250,7 @@ await ana.page.click('#nsList [data-ns="samsSpot"]');
 ok("a coworker sees Find a spot but no Delete on someone else's item", await ana.page.isVisible('#nsList [data-nsdo="spot"]') && !(await ana.page.locator('#nsList [data-nsdo="del"]').count()));
 await ana.page.click(`#nsList [data-ns="${anaItem && anaItem.id}"]`);
 ok("…and Delete on her own, just linked", (await ana.page.locator('#nsList [data-nsdo="del"]').count()) === 1);
-ok("the rows and their buttons are at least 44 px tall", await ana.page.evaluate(() => [...document.querySelectorAll("#nsList button")].every(b => b.getBoundingClientRect().height >= 44)));
+{ const ts = await tapSizes(ana.page, "#nsList button"); ok("the rows and their buttons are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
 // Find a spot from the card places it, and it leaves the card.
 await sam.page.click(`#nsList [data-ns="${anaItem && anaItem.id}"]`);
 ok("an admin sees Delete on anyone's item", (await sam.page.locator('#nsList [data-nsdo="del"]').count()) === 1);
@@ -285,9 +310,19 @@ if (spot) await sam.page.mouse.click(spot.x, spot.y);
 ok("without customer and job, nothing is added and the customer box is pointed out", /Fill in the customer and job/.test(await sam.page.textContent("#msg")) && (await list("items")).length === before && await sam.page.evaluate(() => document.activeElement.id) === "pCust");
 await sam.page.fill("#pCust", "Test Builders"); await sam.page.fill("#pJob", "Ridgeview Elementary");
 await sam.page.fill("#pPO", "PO-77"); await sam.page.fill("#pItem", "12");
+// Too tall for the Top level (75 in): refused, nothing added (BA:4a; it used to be placed and marked).
+{
+  const h0 = await sam.page.inputValue("#pH");
+  await sam.page.fill("#pH", ""); await sam.page.locator("#pH").pressSequentially("80");
+  if (spot) await sam.page.mouse.click(spot.x, spot.y);
+  await sam.page.waitForTimeout(400);
+  ok("Add item here refuses an item too tall for the level", /Too tall for the Top level: 80 in, limit 75 in\. Pick another level\./.test(await sam.page.textContent("#msg")) && (await list("items")).length === before, await sam.page.textContent("#msg"));
+  await sam.page.fill("#pH", ""); await sam.page.locator("#pH").pressSequentially(h0);
+  await sam.page.locator("#pWt").pressSequentially("220");
+}
 if (spot) await sam.page.mouse.click(spot.x, spot.y);
 const added = await until(async () => (await list("items")).find(i => i.job === "Ridgeview Elementary"));
-ok("Add item here saves the item with its customer, job, PO and item number", added && added.customer === "Test Builders" && added.po === "PO-77" && added.itemNo === "12" && added.rack === "R2" && added.side === "e" && added.status === "stored", JSON.stringify(added) + " msg: " + await sam.page.textContent("#msg") + " spot " + JSON.stringify(spot));
+ok("Add item here saves the item with its customer, job, PO, item number and weight", added && added.customer === "Test Builders" && added.po === "PO-77" && added.itemNo === "12" && added.weight === 220 && added.rack === "R2" && added.side === "e" && added.status === "stored", JSON.stringify(added) + " msg: " + await sam.page.textContent("#msg") + " spot " + JSON.stringify(spot));
 await sam.page.screenshot({ path: SHOTS + "added-desktop.png" });
 const reservedCodes = new Set(Array.from({ length: 80 }, (_, k) => codeFor(5000 + k)));
 ok("its label number was handed out by the database", added && reservedCodes.has(added.code), added && added.code);
@@ -383,6 +418,131 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await put("meta/racks", { racks: { R2, R4: { len: 1200, levels: lv } } });
 }
 
+sectionClean("two people at once");
+// ================= racks refuse what doesn't fit; weight (BA:4a) =================
+{
+  const P = sam.page, A = ana.page;
+  // Sam gives Rack 2's Middle level a weight limit of 300 lbs in Edit rack. Levels go bottom first: Middle is the second.
+  await P.click('#fill [data-face="R2w"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.click("#editRack");
+  await P.fill('#side .rackform [name="m1"]', "300");
+  await P.screenshot({ path: SHOTS + "weight-limit-desktop.png" });
+  await P.click('#side .rackform button[type="submit"]');
+  const r2 = await until(async () => { const r = (await get("meta/racks"))?.racks?.R2; return r?.maxWeight?.middle === 300 && r; });
+  ok("an admin's weight limit for a level is saved", !!r2 && r2.levels.length === SETUP.racks.R2.levels.length && !r2.levels.some(l => "maxWeight" in l) && Object.keys(r2.maxWeight).join() === "middle", JSON.stringify(r2));
+  ok("…and the aisle's level table shows it", /Middle60 in300 lbs/.test(await P.textContent("#side table")), await P.textContent("#side table"));
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  // Ana's phone, which never had the form open, refuses a 350 lb load on Aisle B's Middle level (L-B2-..).
+  const base = { customer: "Test Builders", po: "", type: "pallet", l: 40, w: 48, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" };
+  await putMany([
+    ["items/ba4heavy", { ...base, code: codeFor(960), job: "Heavy Load", h: 40, weight: 350 }],
+    ["items/ba4tall", { ...base, code: codeFor(961), job: "Tall Load", h: 70 }],
+    ["items/ba4light", { ...base, code: codeFor(962), job: "No Weight Load", h: 40 }],
+  ]);
+  await until(async () => /No Weight Load/.test(await nsText(A)));
+  // A section of Aisle B's Middle level with room for a 40 in item.
+  // (the first 52 in of the section free: room for 40 in and the 2 in kept between items)
+  const onMid = (await list("items")).filter(i => i.rack === "R2" && i.side === "w" && i.level === "middle" && i.status !== "shipped"),
+    roomOn = sec => onMid.every(i => i.at >= (sec - 1) * 96 + 52 || i.at + Math.min(i.l, i.w) + 2 <= (sec - 1) * 96);
+  let sec = 1; while (!roomOn(sec) && sec * 96 < SETUP.racks.R2.len) sec++;
+  const label = `L-B2-${String(sec).padStart(2, "0")}`;
+  await openScan(A);
+  await typeCode(A, codeFor(960)); await typeCode(A, label);
+  const heavySaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too heavy/.test(t) && t; })) || (await A.textContent("#sstate"));
+  ok("a load heavier than a level's weight limit is refused there, on another phone", /Test Builders · Heavy Load is too heavy for the Middle level/.test(heavySaid) && /Heavy Load weighs 350 lbs; this level takes up to 300 lbs\./.test(heavySaid), heavySaid);
+  await A.screenshot({ path: SHOTS + "too-heavy-phone.png" });
+  ok("…it stays where it was, and there's no button to put it there anyway", (await get("items/ba4heavy")).status === "needsSpot" && !(await A.locator('#sstate [data-sc="force"]').count()) && !/anyway/i.test(heavySaid));
+  const alt = await A.textContent('#sstate [data-sc="alt"]').catch(() => "");
+  await A.click('#sstate [data-sc="alt"]').catch(() => {});
+  const altPlaced = await until(async () => { const d = await get("items/ba4heavy"); return d?.status === "stored" && d; });
+  ok("…the suggested level takes it, and isn't the Middle level", !!altPlaced && altPlaced.level !== "middle" && /^Put it on (Bottom|Top), section \d+$/.test(alt), JSON.stringify([alt, altPlaced && altPlaced.level]));
+  // Too tall is refused too now (it used to have a Place anyway button).
+  await typeCode(A, codeFor(961)); await typeCode(A, label);
+  const tallSaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too tall/.test(t) && t; })) || (await A.textContent("#sstate"));
+  ok("an item too tall for a level is refused there, with no Place anyway", /Tall Load is too tall for the Middle level/.test(tallSaid) && /Tall Load is 70 in tall; this level fits up to 60 in\./.test(tallSaid) && !/anyway/i.test(tallSaid) && (await get("items/ba4tall")).status === "needsSpot", tallSaid);
+  for (const x of await A.locator("#sstate [data-putdown]").all()) await x.click();
+  // No weight entered: never refused by weight.
+  await typeCode(A, codeFor(962)); await typeCode(A, label);
+  const light = await until(async () => { const d = await get("items/ba4light"); return d?.status === "stored" && d; });
+  ok("an item with no weight entered goes on the weight-limited level", !!light && light.rack === "R2" && light.level === "middle", JSON.stringify([label, light, await A.textContent("#sstate")]));
+  await closeScan(A);
+  // Sam gives the load standing on the 300 lb level a weight in Edit details.
+  await search(P, "No Weight Load");
+  await P.click('#res [data-item="ba4light"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.waitForSelector('#side [data-act="details"]');
+  await P.click('#side [data-act="details"]');
+  await P.fill('#detForm [name="weight"]', "0"); await P.click('#detForm button[type="submit"]');
+  ok("Edit details refuses a weight of 0", /Weight must be whole pounds from 1 to 10,000/.test(await P.textContent("#detMsg")));
+  await P.fill('#detForm [name="weight"]', "420"); await P.click('#detForm button[type="submit"]');
+  ok("a weight typed in Edit details is saved", !!(await until(async () => (await get("items/ba4light"))?.weight === 420)));
+  ok("…and says it no longer fits where it stands", /weight changed\. Too heavy for the Middle level \(420 lbs, limit 300 lbs\): move it\./.test(await P.textContent("#toast")), await P.textContent("#toast"));
+  ok("…and the item standing on the 300 lb level is marked too heavy", /Too heavy for the Middle level \(420 lbs, limit 300 lbs\)/.test(await P.textContent("#side")), await P.textContent("#side"));
+  ok("…and the other phone sees its weight", !!(await until(async () => (await A.evaluate(() => window.__app.peek("ba4light")?.weight)) === 420)));
+  // Dragging the 350 lb load (on Bottom or Top since the scan above) up or down onto the Middle level: refused.
+  {
+    const at = await P.evaluate(() => {
+      const g = document.querySelector('#scroller .it[data-id="ba4heavy"]'), mid = document.querySelector('#scroller .lvl[data-level="middle"]');
+      if (!g || !mid) return null;
+      const b = g.getBoundingClientRect(), m = mid.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2, tx: b.x + b.width * 1.8, ty: m.bottom - 12 };
+    });
+    if (at) {
+      await P.mouse.move(at.x, at.y); await P.mouse.down();
+      for (let k = 1; k <= 8; k++) await P.mouse.move(at.x + ((at.tx - at.x) * k) / 8, at.y + ((at.ty - at.y) * k) / 8);
+      await P.mouse.up();
+    }
+    await P.waitForTimeout(500);
+    const said = await P.textContent("#msg");
+    ok("dragging a load onto a level it's too heavy for is refused", !!at && /Can't go there: too heavy for the Middle level: 350 lbs, limit 300 lbs\./.test(said) && (await get("items/ba4heavy")).level !== "middle", JSON.stringify([at, said]));
+  }
+  await P.click('#side [data-act="details"]');
+  await P.fill('#detForm [name="weight"]', ""); await P.click('#detForm button[type="submit"]');
+  ok("emptying the weight in Edit details deletes it", !!(await until(async () => { const d = await get("items/ba4light"); return d && !("weight" in d); })));
+  ok("…and its details say Weight Not entered", /WeightNot entered/.test(await P.textContent("#side")), await P.textContent("#side"));
+  await P.click('#side [data-act="close"]').catch(() => {});
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  await clearSearch(P);
+  // Find a spot leaves out the levels a load is too heavy for: fewer sections for a 350 lb load than for one with no weight.
+  await P.click("#spotOv");
+  await P.waitForSelector("#spotForm");
+  await P.fill('#spotForm [name="h"]', "40");
+  const count = async () => +((await P.textContent("#spotList .rcount")).match(/^(\d+)/) || [0, 0])[1];
+  await P.dispatchEvent('#spotForm [name="h"]', "input");
+  const free = await count();
+  await P.locator('#spotForm [name="weight"]').pressSequentially("350");
+  const heavy = await count();
+  // Too tall for every level: Find a spot says so, rather than "make room".
+  await P.fill('#spotForm [name="weight"]', ""); await P.fill('#spotForm [name="h"]', ""); await P.locator('#spotForm [name="h"]').pressSequentially("199");
+  const none = await P.textContent("#spotList .rcount");
+  ok("Find a spot says when no rack level takes an item at all", /No rack level takes this: too tall or too heavy for every level\./.test(none), none);
+  ok("Find a spot leaves out levels a load is too heavy for", free > 0 && heavy > 0 && heavy < free && !/Aisle [BC] · Middle/.test(await P.textContent("#spotList")), JSON.stringify([free, heavy]));
+  await P.click("#spotClose");
+  // A new arrival's weight, typed when linking a blank label on the phone.
+  await openScan(A); await typeCode(A, codeFor(BLANK_START + 5)); await A.waitForSelector("#newForm");
+  await A.fill('#newForm [name="customer"]', "Test Builders"); await A.fill('#newForm [name="job"]', "Weighed Arrival");
+  await A.locator('#newForm [name="weight"]').pressSequentially("125");
+  await A.click('#newForm button[type="submit"]');
+  const arrival = await until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + 5)));
+  ok("a weight typed when linking a blank label is saved", arrival && arrival.weight === 125, JSON.stringify(arrival));
+  await A.click('#sstate [data-sc="undo"]').catch(() => {});
+  await closeScan(A);
+  // Sam empties the weight limit again in the rack form: it's deleted from the database, and nothing else of Rack 2 changes.
+  await P.click('#fill [data-face="R2w"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.click("#editRack");
+  await P.fill('#side .rackform [name="m1"]', "");
+  await P.click('#side .rackform button[type="submit"]');
+  ok("emptying a weight limit in the rack form deletes it", !!(await until(async () => { const r = (await get("meta/racks"))?.racks?.R2; return r && !("middle" in (r.maxWeight || {})) && r.len === 1300 && r; })), JSON.stringify((await get("meta/racks"))?.racks?.R2));
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  // Out of the way of later checks.
+  for (const id of ["ba4heavy", "ba4tall", "ba4light"]) await put("items/" + id, { ...(await get("items/" + id)), status: "shipped", shippedAt: Date.now() });
+  // Wait until both phones have those changes, so they don't redraw the map in the middle of the next checks.
+  for (const p of [P, A]) await until(() => p.evaluate(ids => ids.every(id => window.__app.peek(id)?.shippedAt), ["ba4heavy", "ba4tall", "ba4light"]));
+}
+
+sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
 // ================= edit floor plan (admins) =================
 {
   const P = sam.page;
@@ -390,7 +550,8 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   const selBox = () => P.evaluate(() => { const r = document.querySelector("#planwrap .ed-sel"); return r && ["x", "y", "width", "height"].map(a => +r.getAttribute(a)); });
   const scale = p => p.evaluate(() => document.querySelector("#planwrap svg").getScreenCTM().a); // screen px per plan unit
   const drag = async (p, sel, dx, dy) => {
-    const b = await p.locator(sel).first().boundingBox();
+    // A live change can redraw the plan just then: wait for the element to be back on screen.
+    const b = await until(() => p.locator(sel).first().boundingBox());
     const x = b.x + b.width / 2, y = b.y + b.height / 2;
     await p.mouse.move(x, y); await p.mouse.down();
     for (let k = 1; k <= 6; k++) await p.mouse.move(x + (dx * k) / 6, y + (dy * k) / 6);
@@ -451,7 +612,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
 
   // Someone else saves while Sam is editing: he's told, and chooses whose version to keep.
   // Lee, another admin, saves from his own phone (written straight to the database here).
-  const lee = (d, change) => put("meta/layout", { v: 1, items: d.items.map(i => (i.id in change ? { ...i, ...change[i.id] } : i)), rev: d.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now(), prev: { items: d.items, rev: d.rev, updatedBy: d.updatedBy } }); // as the app saves
+  const lee = (d, change) => put("meta/layout", { v: 2, items: d.items.map(i => (i.id in change ? { ...i, ...change[i.id] } : i)), rev: d.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now(), prev: { items: d.items, rev: d.rev, updatedBy: d.updatedBy } }); // as the app saves
   await P.click("#editPlan");
   await P.click('#planwrap [data-ed="S2"]'); await P.keyboard.press("Shift+ArrowLeft");
   await lee(s1, { S3: { x: 300 } });
@@ -510,11 +671,22 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const addOne = async what => { await edAct("add"); await P.click(`#edbar [data-ed-add="${what}"]`); };
     const planTexts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
     const panelText = () => P.textContent("#edpanel");
+    // BA:3: Floor A, floor storage in the top right, is on the map on a desktop and a phone, its words inside it.
+    for (const [who, page] of [["desktop", P], ["phone", ana.page]]) {
+      const f = await page.evaluate(() => {
+        const r = document.querySelector("#planwrap .p-store"), b = r && r.getBoundingClientRect();
+        const t = [...document.querySelectorAll("#planwrap text")].filter(t => ["Floor storage", "Floor A"].includes(t.textContent));
+        return r && { n: document.querySelectorAll("#planwrap .p-store").length, x: +r.getAttribute("x"), texts: t.map(e => e.textContent),
+          inside: t.every(e => { const q = e.getBoundingClientRect(); return q.left >= b.left - 0.5 && q.right <= b.right + 0.5 && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5; }) };
+      });
+      ok(`${who}: Floor A, floor storage, is drawn in the top right with its name and letter inside it`, !!f && f.n === 1 && f.x === 716 && f.texts.join() === "Floor storage,Floor A" && f.inside, JSON.stringify(f));
+    }
+    await ana.page.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-phone.png" });
     await P.click("#editPlan");
     ok("the side panel opens with the editor and says nothing is selected", await P.isVisible("#edpanel") && /Nothing selected/.test(await panelText()));
     await edAct("add");
     const choices = await P.locator("#edbar [data-ed-add]").allTextContents();
-    ok("Add offers shelf, stage zone, tenant area, zone, floor text and dock", JSON.stringify(choices) === JSON.stringify(["Shelf", "Stage zone", "Tenant area", "Zone", "Floor text", "Dock"]), JSON.stringify(choices));
+    ok("Add offers shelf, stage zone, tenant area, zone, floor storage, floor text and dock", JSON.stringify(choices) === JSON.stringify(["Shelf", "Stage zone", "Tenant area", "Zone", "Floor storage", "Floor text", "Dock"]), JSON.stringify(choices));
     const before = await P.locator("#planwrap [data-ed]").count();
     await P.click('#edbar [data-ed-add="shelf"]');
     ok("Add › Shelf puts a new shelf on the plan, selected, with its name in the side panel", (await P.locator("#planwrap [data-ed]").count()) === before + 1 && /Shelf 6/.test(await P.textContent("#edSel")) && (await P.inputValue("#edName")) === "Shelf 6" && (await P.isHidden("#edbar [data-ed-add]")));
@@ -549,6 +721,19 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await addOne("zone");
     ok("Add › Zone gives an outlined area", (await P.inputValue("#edName")) === "New zone" && await P.isHidden("#edColor"));
     await P.fill("#edName", "Overflow");
+    // Floor storage (BA:3): the next letter, B; renamed and turned, it keeps its letter.
+    await addOne("floor");
+    ok("Add › Floor storage gives Floor B, named Floor storage, with its letter in the side panel", /Floor storage · Floor B/.test(await P.textContent("#edpanel h3")) && (await P.inputValue("#edName")) === "Floor storage" && /Known as Floor B/.test(await panelText()));
+    await P.fill("#edName", ""); await P.locator("#edName").pressSequentially("By Rack 2");
+    await P.click('#edpanel [data-ed-act="turn"]');
+    ok("renamed and turned, it keeps its letter, on the plan and in the side panel", (await planTexts(P)).includes("By Rack 2") && (await planTexts(P)).includes("Floor B") && /By Rack 2 · Floor B/.test(await P.textContent("#edpanel h3")));
+    await P.click('#edpanel [data-ed-act="turn"]');
+    // Delete takes it off; Undo brings it back with the same letter.
+    const fb = await P.evaluate(() => document.activeElement?.dataset?.ed || document.querySelector("#planwrap [data-ed][aria-pressed=true]")?.dataset.ed);
+    await P.click('#edpanel [data-ed-act="delete"]');
+    const gone = (await P.locator(`#planwrap [data-ed="${fb}"]`).count()) === 0 && !(await planTexts(P)).includes("Floor B");
+    await edAct("undo");
+    ok("floor storage can be deleted, and Undo brings it back as Floor B", !!fb && gone && (await planTexts(P)).includes("Floor B"), fb);
     // A zone can be deleted too (and floor text turned, below).
     await addOne("zone");
     const z2 = await P.evaluate(() => document.activeElement?.dataset?.ed);
@@ -600,10 +785,10 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     // Save: every phone shows what was added and renamed.
     await edAct("save");
     const s6 = await until(async () => { const d = await saved(); return d && d.rev === 6 && d; });
-    const kinds = s6 ? s6.items.filter(i => !normalize(DEFAULT_LAYOUT).items.some(o => o.id === i.id)).map(i => `${i.kind}:${i.name}${i.kind === "area" ? ":" + i.fill + ":" + i.color : ""}`) : [];
+    const kinds = s6 ? s6.items.filter(i => !normalize(DEFAULT_LAYOUT).items.some(o => o.id === i.id)).map(i => `${i.kind}:${i.name}${i.kind === "area" ? ":" + i.fill + ":" + i.color : ""}${i.kind === "floor" ? ":" + i.code : ""}`) : [];
     ok("a name typed with a space at the end saves on the first press, without the space", !!s6 && s6.items.find(i => i.id === "S3").name === "Shelf 3");
-    ok("Save sends what was added, named as typed", JSON.stringify(kinds) === JSON.stringify(["shelf:Returns shelf", "area:Test Builders:true:#aa3300", "area:Overflow:false:#8a9499", "label:Fire exit", "stage:Stage zone 3", "dock:Loading zone"]), JSON.stringify(kinds));
-    ok("the other phone shows them without reloading", !!(await until(async () => { const t = await planTexts(ana.page); return ["Returns shelf", "Test Builders", "Overflow", "Fire exit", "Stage zone 3"].every(n => t.includes(n)); })) && (await ana.page.locator("#planwrap .p-dock").count()) === 5);
+    ok("Save sends what was added, named as typed", JSON.stringify(kinds) === JSON.stringify(["shelf:Returns shelf", "area:Test Builders:true:#aa3300", "area:Overflow:false:#8a9499", "floor:By Rack 2:B", "label:Fire exit", "stage:Stage zone 3", "dock:Loading zone"]), JSON.stringify(kinds));
+    ok("the other phone shows them without reloading", !!(await until(async () => { const t = await planTexts(ana.page); return ["Returns shelf", "Test Builders", "Overflow", "By Rack 2", "Floor B", "Fire exit", "Stage zone 3"].every(n => t.includes(n)); })) && (await ana.page.locator("#planwrap .p-dock").count()) === 5);
     // Docks are never taken away: the version before the last save had 4.
     await P.click("#editPlan");
     await edAct("prev");
@@ -612,6 +797,11 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     for (let d = 6; d <= 9; d++) await addOne("dock");
     await edAct("add");
     ok("Add › Dock is turned off at 9 docks", await P.isDisabled('#edbar [data-ed-add="dock"]') && /9 is the most/.test(await P.textContent('#edbar [data-ed-add="dock"]')));
+    // Floor A to Floor Z: Add › Floor storage is turned off at 26.
+    await edAct("add"); // closes the Add menu the dock check left open
+    for (let n = 3; n <= 26; n++) await addOne("floor");
+    await edAct("add");
+    ok("Add › Floor storage is turned off at 26, Floor A to Z", await P.isDisabled('#edbar [data-ed-add="floor"]') && /Floor A to Z are all used/.test(await P.textContent('#edbar [data-ed-add="floor"]')) && (await planTexts(P)).includes("Floor Z"));
     // Taken off the admins mid-edit: the rack form goes, and the message stays through later changes.
     await P.click('#planwrap [data-ed="R2"]');
     await allow("sam@example.com");
@@ -631,17 +821,23 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await p.waitForSelector("#editPlan:not([hidden]):not([disabled])");
     await p.click("#editPlan");
     await p.click('#planwrap [data-ed="R3"]');
-    const hs = await p.evaluate(() => [...document.querySelectorAll("#planwrap .ed-hh")].map(h => { const b = h.getBoundingClientRect(); return [b.width, b.height]; }));
-    ok("phone: corner handles are at least 44 px", hs.length === 4 && hs.every(([w, h]) => w >= 43.5 && h >= 43.5), JSON.stringify(hs));
+    const hs = await tapSizes(p, "#planwrap .ed-hh");
+    ok("phone: corner handles are at least 44 px", hs.length === 4 && big44(hs), JSON.stringify(hs));
     const wide = await p.evaluate(() => { const W = document.documentElement.clientWidth; return document.documentElement.scrollWidth > W + 1 || [...document.querySelectorAll("#edbar button")].some(b => b.getBoundingClientRect().right > W + 1); });
     ok("phone: the editor fits the screen", !wide);
     await p.click('#planwrap [data-ed="S1"]');
-    const pn = await p.evaluate(() => { const W = document.documentElement.clientWidth, P = document.getElementById("edpanel"); return { fits: P.getBoundingClientRect().right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...P.querySelectorAll("button, input")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
+    const pn = await p.evaluate(() => { const W = document.documentElement.clientWidth, P = document.getElementById("edpanel"); return { fits: P.getBoundingClientRect().right <= W + 1 && document.documentElement.scrollWidth <= W + 1 }; });
+    pn.tall = tall44(await tapSizes(p, "#edpanel button, #edpanel input"));
     ok("phone: the side panel fits the screen, its buttons and fields 44 px tall", pn.fits && pn.tall, JSON.stringify(pn));
     await p.click('#planwrap [data-ed="R3"]');
-    const rm = await p.evaluate(() => [...document.querySelectorAll("#edpanel .lvrow button")].map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }));
+    const rm = await tapSizes(p, "#edpanel .lvrow button");
     await p.locator("#edpanel").scrollIntoViewIfNeeded(); await p.screenshot({ path: SHOTS + "edit-floor-plan-panel-phone.png" });
-    ok("phone: a rack's remove-level buttons are 44 px", rm.length > 0 && rm.every(([w, h]) => w >= 43.5 && h >= 43.5), JSON.stringify(rm));
+    ok("phone: a rack's remove-level buttons are 44 px", big44(rm), JSON.stringify(rm));
+    // Each level row holds name, height, weight limit (BA:4a) and remove: all inside the panel, 44 px tall, and the
+    // number boxes wide enough to read "10000".
+    const lr = await p.evaluate(() => { const P = document.getElementById("edpanel").getBoundingClientRect(); return [...document.querySelectorAll("#edpanel .lvrow")].map(r => [...r.querySelectorAll("input, button")].map(e => { const b = e.getBoundingClientRect(); return { n: e.name || "x", in: b.left >= P.left - 0.5 && b.right <= P.right + 0.5, w: b.width }; })); });
+    const lrs = await tapSizes(p, "#edpanel .lvrow input, #edpanel .lvrow button");
+    ok("phone: a rack's level rows fit the panel, 44 px tall, with a weight limit box on each", lr.length > 0 && lr.every(r => r.length === 4 && r.every(e => e.in) && r[2].n.startsWith("m") && r[2].w >= 64 && r[0].w >= 80) && tall44(lrs), JSON.stringify({ lr, lrs }));
     await p.screenshot({ path: SHOTS + "edit-floor-plan-phone.png" });
     await p.click('#edbar [data-ed-act="cancel"]');
     ok("phone: no errors in the console (editor)", v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
@@ -649,7 +845,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   }
 
   // Back to GK's floor plan for the checks that follow.
-  await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 7, updatedBy: "Test", updatedAt: Date.now() });
   await until(async () => (await walkNames(ana.page)).includes("G · H") && (await walkNames(P)).includes("G · H"));
 
   // BA:1 The building's real size: square feet for tenant space and for space that can't be used.
@@ -658,7 +854,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   // Totals add the rounded rows: not usable 5,720 + 5,354 + 258 + 172 = 11,504.
   {
     const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
-    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
     ok("before the building's size is entered, the Space card says how to enter it, with no square feet anywhere", /select the warehouse walls/.test(await ana.page.textContent("#space")) && !(await texts(ana.page)).some(t => /sq ft/.test(t)));
     await P.click("#editPlan");
     // The walls are picked by their edge: the top wall between Rack 1 and Rack 2 (x 170, y 52 on the plan), nothing else there.
@@ -684,6 +880,9 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await ana.page.waitForTimeout(300);
     await P.locator("#planwrap").screenshot({ path: SHOTS + "space-plan-desktop.png" });
     ok("…and its floor plan shows JK's square feet, counted only for JK's own rectangle", (await texts(ana.page)).includes("4,646 sq ft"));
+    // BA:3: Floor A is 250 × 55 plan units inside walls of 950 × 576 for 300 × 180 ft:
+    // 13,750 × 54,000 / 547,200 = 1,356.9 → 1,357 sq ft. Floor storage is floor space: the tables above don't change.
+    ok("…and Floor A's square feet", (await texts(ana.page)).includes("1,357 sq ft"), JSON.stringify((await texts(ana.page)).filter(t => /sq ft/.test(t))));
     // Ana is on a phone: the card fits the screen.
     await ana.page.locator("#spaceCard").scrollIntoViewIfNeeded();
     const fits = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1 && c.width > 0; });
@@ -693,7 +892,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await P.locator("#spaceCard").scrollIntoViewIfNeeded();
     await P.screenshot({ path: SHOTS + "space-card-desktop.png", fullPage: true });
     // Rows of the BA:1 tables only (tenant space, not usable); BA:2's tables are checked below.
-    await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: sv.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
 
@@ -716,7 +915,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     await P.click("#editPlan");
     await P.click('#planwrap [data-ed="R1"]');
     const depthBox = '#edpanel .rackform [name="depth"]', saveRack = '#edpanel .rackform button[type="submit"]';
-    ok("a selected rack's form has an empty depth field, 44 px tall", (await P.inputValue(depthBox)) === "" && (await P.locator(depthBox).boundingBox()).height >= 43.5);
+    ok("a selected rack's form has an empty depth field, 44 px tall", (await P.inputValue(depthBox)) === "" && tall44(await tapSizes(P, depthBox)));
     await P.locator(depthBox).pressSequentially("1e"); // the number box can't read this
     await P.click(saveRack);
     ok("a depth the number box can't read isn't dropped: Save rack says what's wrong", /whole inches between 12 and 120/.test(await P.textContent("#edpanel .rackmsg")) && !("depth" in ((await get("meta/racks")).racks.R1)));
@@ -786,7 +985,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     const all42 = Object.fromEntries(Object.entries(base).map(([id, r]) => [id, { ...r, depth: 42 }]));
     await put("meta/racks", { racks: all42, updatedBy: "Test", updatedAt: Date.now() });
     const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
-    await put("meta/layout", { v: 1, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 2, items: sized, rev: 50, updatedBy: "Test", updatedAt: Date.now() });
     const split = p => p.evaluate(() => [...document.querySelectorAll("#space .spsplit tbody tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" ")));
     const wantSplit = ["Floor space 27,587", "Racks 2,870", "Shelves 559", "Tenant space 11,480", "Not usable 11,504"];
     const gotSplit = await until(async () => { const r = await split(ana.page); return JSON.stringify(r) === JSON.stringify(wantSplit) && r; });
@@ -797,7 +996,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     //   Split: 27,587 51% · 2,870 5% · 559 1% · 11,480 21% · 11,504 21%. Tenant: JK 4,646 9% · 24hrOffice 1,383 3% ·
     //   HumRo 5,451 10% · Total 21%. Not usable: Office space 5,720 11% · Truck pickup 5,354 10% · Forklift charging
     //   258 and Dock 4 loading 172 under 1% · Total 21%.
-    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
+    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack):not(.spfloor)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
     const wantShares = ["Floor space 51%", "Racks 5%", "Shelves 1%", "Tenant space 21%", "Not usable 21%", "JK 9%", "24hrOffice 3%", "HumRo 10%", "Total 21%",
       "Office space 11%", "Truck pickup 10%", "Forklift charging under 1%", "Dock 4 loading under 1%", "Total 21%"];
     ok("the Space card's shares of the building are as worked out by hand", JSON.stringify(shares) === JSON.stringify(wantShares), JSON.stringify(shares));
@@ -832,24 +1031,269 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
       const sheetSplit = from("The building").slice(0, 5).map(r => `${r[0]} ${fmt(r[1])}`);
       const sheetRacks = from("Rack space").filter(r => r[1] === "All levels" || r[0] === "Total" || r[0] === "Rack 1")
         .map(r => [r[1] === "All levels" || r[0] === "Total" ? r[0] : r[1], ...r.slice(2, 5).map(fmt), pcText(r[5])].join(" | "));
-      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
       const sheetOthers = [...from("Tenant space"), ...from("Not usable")].map(r => `${r[0]} ${fmt(r[1])}`);
       const card = { split: await split(P), racks: await rackRows(P), others: cardOthers }, sheet = { split: sheetSplit, racks: sheetRacks, others: sheetOthers };
       ok("Export to Excel downloads an .xlsx with an Items sheet and a Space sheet", /^warehouse-\d{4}-\d\d-\d\d\.xlsx$/.test(x.name) && x.names.join() === "Items,Space", `${x.name} ${x.names}`);
       ok("…the Space sheet has the Space card's numbers, row for row (the split, every rack, Rack 1's levels, tenant space, not usable)", JSON.stringify(card) === JSON.stringify(sheet), JSON.stringify({ card, sheet }));
     }
-    ok("…and floor space says its use isn't tracked yet", /How much of it is used isn't tracked yet/.test(await ana.page.textContent("#space")));
+    ok("…and floor space says how much loads use (none on the floor yet)", /Used: 0 sq ft \(0% of the building\), by loads in floor storage/.test(await ana.page.textContent("#space")), await ana.page.textContent("#space"));
     // Ana is on a phone: the card fits, and the rack buttons are big enough for a thumb.
-    const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1, tall: [...document.querySelectorAll("#space .sptog")].every(b => b.getBoundingClientRect().height >= 43.5) }; });
+    const fit = await ana.page.evaluate(() => { const W = document.documentElement.clientWidth, c = document.getElementById("spaceCard").getBoundingClientRect(); return { fits: c.right <= W + 1 && document.documentElement.scrollWidth <= W + 1 }; });
+    fit.tall = tall44(await tapSizes(ana.page, "#space .sptog"));
     await ana.page.locator("#space .sprack").scrollIntoViewIfNeeded();
     await ana.page.screenshot({ path: SHOTS + "rack-space-phone.png" });
     ok("phone: the Space card with rack space fits the screen; rack buttons are 44 px tall", fit.fits && fit.tall, JSON.stringify(fit));
     await P.locator("#spaceCard").scrollIntoViewIfNeeded();
     await P.screenshot({ path: SHOTS + "rack-space-desktop.png", fullPage: true });
+    // BA:3 review: floor storage of awkward shapes keeps its words inside it, on a desktop and a phone (measured on
+    // screen, real fonts). One small, one turned thin, one with a very long name, one short and wide, and one drawn
+    // wholly over JK, which has no square feet of its own (JK's): it says nothing rather than "0 sq ft".
+    const odd = [
+      { id: "F2", kind: "floor", name: "Floor storage", code: "B", x: 150, y: 380, w: 40, h: 20 },
+      { id: "F3", kind: "floor", name: "By Rack 2", code: "C", x: 270, y: 60, w: 30, h: 160 },
+      { id: "F4", kind: "floor", name: "Overflow for the oversize crates from the Harbor Clinic job", code: "D", x: 160, y: 520, w: 120, h: 60 },
+      { id: "F5", kind: "floor", name: "Floor storage", code: "E", x: 300, y: 600, w: 250, h: 14 },
+      { id: "F6", kind: "floor", name: "On JK", code: "F", x: 580, y: 200, w: 100, h: 60 },
+    ];
+    await put("meta/layout", { v: 2, items: [...sized, ...odd], rev: 51, updatedBy: "Test", updatedAt: Date.now() });
+    const floorFit = p => p.evaluate(() => [...document.querySelectorAll("#planwrap [data-floor]")].map(g => {
+      const r = g.querySelector("rect").getBoundingClientRect(), t = [...g.querySelectorAll("text")];
+      return { id: g.dataset.floor, words: t.map(e => e.textContent), out: t.filter(e => { const q = e.getBoundingClientRect(); return q.left < r.left - 0.5 || q.right > r.right + 0.5 || q.top < r.top - 0.5 || q.bottom > r.bottom + 0.5; }).map(e => e.textContent) };
+    }));
+    for (const [who, page] of [["desktop", P], ["phone", ana.page]]) {
+      const got = await until(async () => { const f = await floorFit(page); return f.length === 6 && f; });
+      const by = id => (got || []).find(f => f.id === id) || { words: [], out: ["missing"] };
+      ok(`${who}: floor storage of any shape keeps its words inside it, and always shows its letter`, !!got && got.every(f => !f.out.length && f.words.some(w => /^Floor [A-F]$/.test(w))), JSON.stringify(got));
+      ok(`${who}: …a very long name is cut short; floor storage drawn over a tenant area shows no square feet`, /…$/.test(by("F4").words[0]) && !by("F6").words.some(w => /sq ft/.test(w)) && by("F1").words.includes("1,357 sq ft"), JSON.stringify([by("F4"), by("F6"), by("F1")]));
+    }
+    await ana.page.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-shapes-phone.png" });
+    await P.locator("#planwrap").screenshot({ path: SHOTS + "floor-storage-shapes-desktop.png" });
     await put("meta/racks", { racks: base, updatedBy: "Test", updatedAt: Date.now() });
-    await put("meta/layout", { v: 1, items: normalize(DEFAULT_LAYOUT).items, rev: 51, updatedBy: "Test", updatedAt: Date.now() });
+    await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 52, updatedBy: "Test", updatedAt: Date.now() });
     await until(async () => /select the warehouse walls/.test(await ana.page.textContent("#space")));
   }
+}
+
+sectionClean("edit floor plan (admins)");
+// ================= on the floor (BA:4b) =================
+{
+  const P = sam.page, A = ana.page;
+  // The built-in plan with the building's size, and a small Floor B by Dock 2.
+  const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+  await put("meta/layout", { v: 2, items: [...sized, { id: "F2", kind: "floor", name: "By Dock 2", code: "B", x: 150, y: 380, w: 40, h: 20 }], rev: 53, updatedBy: "Test", updatedAt: Date.now() });
+  const floorRow = (p, c) => p.evaluate(c => [...document.querySelectorAll("#space .spfloor tbody tr")].map(r => [...r.children].map(x => x.textContent)).find(r => r[0].startsWith("Floor " + c)), c);
+  const bRow = await until(() => floorRow(P, "B"));
+  const bSqft = bRow ? +bRow[1].replace(/,/g, "") : NaN; // its own square feet, as worked out in BA:3 (spaceOf)
+  // (BA:3's sketch: Floor A's 250 × 55 units are 1,357 sq ft, so Floor B's 40 × 20 are about 79: room for the first load, not both.)
+  ok("the Space card has a row per floor storage, Floor B with its own square feet", !!bRow && bSqft > 64 + 13 && bSqft < 64 + 20, JSON.stringify(bRow));
+  // Three loads that need a spot: 96 × 96 in (64 sq ft), 60 × 48 in (20 sq ft) and 30 × 120 in (25 sq ft; 30 in along a rack).
+  const base = { customer: "Test Builders", po: "", type: "pallet", h: 40, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" };
+  await putMany([
+    ["items/fl1", { ...base, code: codeFor(970), job: "Floor Load One", l: 96, w: 96 }],
+    ["items/fl2", { ...base, code: codeFor(971), job: "Floor Load Two", l: 60, w: 48 }],
+    ["items/fl3", { ...base, code: codeFor(972), job: "Floor Load Three", l: 30, w: 120 }],
+  ]);
+  await until(async () => /Floor Load Three/.test(await nsText(A)) && /Floor Load Three/.test(await nsText(P)));
+  // Ana scans the first load, then Floor B's label: it's on the floor, stored, with no rack.
+  await openScan(A);
+  await typeCode(A, codeFor(970)); await typeCode(A, "F-B");
+  const f1 = await until(async () => { const d = await get("items/fl1"); return d?.floor === "B" && d; });
+  ok("scanning an item, then a floor storage label, puts it in that floor storage", !!f1 && f1.status === "stored" && f1.rack === null && !("level" in f1) && f1.hist?.at(-1)?.to === "Floor B" && f1.hist.at(-1).how === "scan", JSON.stringify(f1));
+  ok("…the scan card says so", /Put Test Builders · Floor Load One on Floor B/.test(await A.textContent("#sstate")));
+  const seen = await until(async () => { const t = await search(P, "Floor Load One"); return /On the floor · Floor B/.test(t) && t; });
+  ok("…and the other phone finds it by search, on the floor in Floor B", !!seen, await P.textContent("#res"));
+  await clearSearch(P);
+  // The second load needs 20 sq ft; Floor B has bSqft − 64 left: it warns, and nothing is saved until Put it there anyway.
+  await typeCode(A, codeFor(971)); await typeCode(A, "fb"); // typed short
+  const warn = (await until(async () => { const t = await A.textContent("#sstate"); return /looks full/.test(t) && t; })) || (await A.textContent("#sstate"));
+  ok("floor storage that looks full warns, saying what's free and what's needed", /Floor B looks full: \d+ sq ft free, this needs 20\./.test(warn) && (await get("items/fl2")).status === "needsSpot", warn);
+  const freeSaid = +(warn.match(/full: (\d+) sq ft free/) || [])[1];
+  ok("…the free square feet are Floor B's less the first load's, as on the Space card", freeSaid === bSqft - 64, JSON.stringify([freeSaid, bSqft]));
+  // Choose another: the list of floor storage, for the load in hand. Closed again, the load is still in hand.
+  await A.click('#sstate [data-sc="floorchoose"]');
+  await A.waitForSelector("#floorDlg:not([hidden])");
+  ok("…Choose another lists the floor storage for it", /Put on the floor/.test(await A.textContent("#floorTitle")) && /Floor Load Two/.test(await A.textContent("#floorBody")) && /Floor B · By Dock 2/.test(await A.textContent("#floorBody")));
+  await A.click("#floorClose");
+  await openScan(A);
+  await typeCode(A, "Floor B");
+  await until(async () => /looks full/.test(await A.textContent("#sstate")));
+  await A.click('#sstate [data-sc="floorany"]');
+  ok("Put it there anyway puts it there", !!(await until(async () => (await get("items/fl2"))?.floor === "B")));
+  ok("…and Floor B's used is both loads, on the other phone's Space card", !!(await until(async () => (await floorRow(P, "B"))?.[2] === "84")), JSON.stringify(await floorRow(P, "B")));
+  // Stacked on the first: it takes no floor space.
+  await A.check('#sstate [data-sc="stack"]');
+  ok("Stacked on another load is saved", !!(await until(async () => (await get("items/fl2"))?.stacked === true)));
+  ok("…and a stacked load isn't counted in used", !!(await until(async () => (await floorRow(P, "B"))?.[2] === "64")), JSON.stringify(await floorRow(P, "B")));
+  ok("…floor space used says so too", /Used: 64 sq ft/.test(await P.textContent("#space")));
+  await A.screenshot({ path: SHOTS + "floor-scan-phone.png" });
+  await closeScan(A);
+  // Put on the floor from the Needs a spot card: choose Floor A from the list.
+  await P.click(`#nsList [data-ns="fl3"]`);
+  await P.click('#nsList [data-nsdo="floor"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  const choose = await P.textContent("#floorBody");
+  ok("Put on the floor lists every floor storage with what's free", /Floor A/.test(choose) && /Floor B · By Dock 2/.test(choose) && /2 loads · looks full/.test(choose) && /1,357 sq ft free/.test(choose), choose);
+  await P.waitForTimeout(300); // the pop-up fades in
+  await P.screenshot({ path: SHOTS + "floor-choose-desktop.png" });
+  await P.click('#floorBody [data-flput="A"]');
+  ok("…choosing one puts it there", !!(await until(async () => { const d = await get("items/fl3"); return d?.floor === "A" && d.status === "stored"; })));
+  ok("…then its menu offers Stacked on another load", await P.isVisible('#floorBody [data-fl="stack"]') && /Put Test Builders · Floor Load Three on Floor A/.test(await P.textContent("#floorBody")));
+  await P.check('#floorBody [data-fl="stack"]');
+  ok("…ticked there, it's saved as stacked", !!(await until(async () => (await get("items/fl3"))?.stacked === true)));
+  await P.uncheck('#floorBody [data-fl="stack"]');
+  ok("…and unticked, it isn't any more", !!(await until(async () => { const d = await get("items/fl3"); return d && !("stacked" in d); })));
+  await P.click('#floorBody [data-fl="flag"]');
+  ok("Flag needs attention from a load's menu: it's listed under Needs attention on the other phone", !!(await until(async () => (await get("items/fl3"))?.flag === true && /Floor Load Three/.test(await A.textContent("#attn")))), await A.textContent("#attn"));
+  await P.click('#floorBody [data-fl="flag"]');
+  await until(async () => (await get("items/fl3"))?.flag === false);
+  await P.click("#floorClose");
+  // A load's pop-up from search: move it to Floor B, which looks full, then Put it there anyway; then Undo.
+  await search(P, "Floor Load Three");
+  await P.click('#rlist [data-item="fl3"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  ok("tapping a load on the floor in search opens its pop-up", /On the floor/.test(await P.textContent("#floorTitle")) && /now Floor A/.test(await P.textContent("#floorBody")));
+  await P.click('#floorBody [data-fl="choose"]');
+  await P.click('#floorBody [data-flput="B"]');
+  ok("…a full floor storage in the list warns first", /Floor B looks full/.test(await P.textContent("#floorBody")) && (await get("items/fl3")).floor === "A");
+  await P.click('#floorBody [data-anyway]');
+  ok("…and Put it there anyway moves it", !!(await until(async () => (await get("items/fl3"))?.floor === "B")));
+  await P.click('#floorBody [data-fl="undo"]');
+  ok("…Undo puts it back on Floor A", !!(await until(async () => (await get("items/fl3"))?.floor === "A")));
+  // Retro 2026-12-09: two quick changes to one load both stick on screen. The database's answer to the first change
+  // must never put the box back while the second is on its way (the stale-answer bug fixed in src/sync.js).
+  await search(P, "Floor Load Three");
+  await P.click('#rlist [data-item="fl3"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  const flips = await P.evaluate(async () => {
+    const box = () => document.querySelector('#floorBody [data-fl="stack"]'), wait = ms => new Promise(r => setTimeout(r, ms));
+    const seen = [];
+    for (const gap of [0, 20, 50, 80, 120, 160, 220, 300]) {
+      box().click(); // ticked
+      await wait(gap);
+      box().click(); // unticked again
+      for (const t = Date.now(); Date.now() - t < 700; await wait(5)) if (!box() || box().checked) { seen.push(gap); break; }
+    }
+    return seen;
+  });
+  ok("two quick changes to one load both stick: ticked then unticked, it never shows ticked again", flips.length === 0, "flipped back after gaps of " + flips.join(", ") + " ms");
+  ok("…and the database ends unticked too", !!(await until(async () => { const d = await get("items/fl3"); return d && !("stacked" in d) && d.floor === "A"; })), JSON.stringify(await get("items/fl3")));
+  await P.click("#floorClose");
+  // Retro 2026-12-09: every list and print path survives loads on the floor (three review findings were crashes here).
+  // Now Floor B has Floor Load One and Two (stacked) and Floor A has Floor Load Three.
+  {
+    const e0 = [sam.errors.length, ana.errors.length];
+    const popup = async (id, name) => { await search(P, name); await P.click(`#rlist [data-item="${id}"]`); await P.waitForSelector("#floorDlg:not([hidden])"); };
+    for (const [who, p] of [["Sam", P], ["Ana", A]]) {
+      ok(`${who}: Recently moved lists loads on the floor`, !!(await until(async () => /Floor Load Three/.test(await p.textContent("#recent")))), await p.textContent("#recent"));
+      ok(`${who}: the Space card and Trends draw with loads on the floor`, (await p.locator("#space .spfloor").count()) === 1 && (await p.textContent("#trends")).trim().length > 0);
+      const t = await search(p, "Floor Load");
+      ok(`${who}: search finds every load on the floor`, (t.match(/On the floor · Floor/g) || []).length === 3, t);
+      await clearSearch(p);
+    }
+    // Every load on the floor on the pick list, printed, then taken off.
+    for (const [id, name] of [["fl1", "Floor Load One"], ["fl2", "Floor Load Two"], ["fl3", "Floor Load Three"]]) {
+      await popup(id, name);
+      await P.click('#floorBody [data-fl="pick"]');
+      await P.click("#floorClose");
+    }
+    await clearSearch(P);
+    await P.click("#pickOv");
+    const pk = await P.textContent("#pickBody");
+    ok("the pick list groups every load on the floor by its floor storage", /Floor A/.test(pk) && /Floor B/.test(pk) && ["One", "Two", "Three"].every(n => pk.includes("Floor Load " + n)), pk);
+    const pr = await P.evaluate(() => window.__printed || 0);
+    await P.click('#pick [data-pk="print"]');
+    ok("…and prints", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > pr)));
+    for (const id of ["fl1", "fl2", "fl3"]) await P.click(`#pick [data-pk="rm"][data-id="${id}"]`);
+    await P.click('#pick [data-close="pick"]');
+    // Print label from a load's pop-up: one label, printed.
+    await popup("fl3", "Floor Load Three");
+    await P.click('#floorBody [data-fl="print"]');
+    ok("Print label from a load's pop-up shows its one label", /One label for/.test(await P.textContent("#labSum")) && (await P.locator("#pgwrap .lab").count()) === 1, await P.textContent("#labSum"));
+    const lp = await P.evaluate(() => window.__printed || 0);
+    await P.click("#labPrint");
+    ok("…and prints it", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > lp)));
+    // Find a spot on a rack from a load's pop-up.
+    await popup("fl3", "Floor Load Three");
+    await P.click('#floorBody [data-fl="spot"]');
+    ok("Find a spot on a rack from a load's pop-up lists spots for it", await P.isVisible("#spot") && /Floor Load Three/.test(await P.textContent("#spotBody")), (await P.textContent("#spotBody")).slice(0, 300));
+    await P.click("#spotClose");
+    // Count opens with loads on the floor.
+    await clearSearch(P);
+    await P.click("#countOv");
+    ok("Count opens with loads on the floor", await P.isVisible("#count") && (await P.textContent("#countBody")).trim().length > 0);
+    await P.click('#count [data-close="count"]');
+    // Export: every load on the floor is in the Items sheet.
+    const xi = (await exportXlsx(P)).sheet("Items"), whc = xi[0].indexOf("Where");
+    ok("Export to Excel has every load on the floor", [970, 971, 972].every(n => /^Floor [AB]/.test(String((xi.find(r => r[4] === codeFor(n)) || [])[whc]))));
+    // Pick up to scan from a load's pop-up: the scan screen opens with it in hand (used by the rack scan below).
+    await popup("fl3", "Floor Load Three");
+    await P.click('#floorBody [data-fl="pickup"]');
+    ok("Pick up to scan from a load's pop-up opens the scan screen with it in hand", await P.isVisible("#scan") && /Floor Load Three/.test(await P.textContent("#scan")));
+    const fresh = [...sam.errors.slice(e0[0]), ...ana.errors.slice(e0[1])];
+    ok("every list and print path survives loads on the floor: no page errors on either phone", fresh.length === 0, fresh.slice(0, 3).join(" | "));
+  }
+  // Moving off the floor is a scan of a rack label: floor stays as null (never deleted, ADR 0011).
+  const spot = roomy((await list("items")).filter(i => i.status !== "shipped"));
+  await openScan(P);
+  await typeCode(P, codeFor(972)); await typeCode(P, spot.code);
+  const off = await until(async () => { const d = await get("items/fl3"); return d?.rack && d; });
+  ok("scanning a load on the floor, then a rack label, moves it onto the rack; floor is kept as null", !!off && off.floor === null && !("stacked" in off) && off.status === "stored", JSON.stringify(off));
+  await closeScan(P);
+  // From an aisle: the item's menu (press and hold, or right-click) has Put on the floor. Floor B looks full: anyway.
+  await search(P, "Floor Load Three");
+  await P.click('#rlist [data-item="fl3"]');
+  await P.waitForSelector("#av:not([hidden])");
+  await P.locator('#scroller .it[data-id="fl3"]').click({ button: "right" });
+  await P.click('#qmenu [data-q="floor"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  await P.click('#floorBody [data-flput="B"]');
+  await P.click("#floorBody [data-anyway]");
+  ok("Put on the floor from an item's menu in an aisle takes it off the rack", !!(await until(async () => { const d = await get("items/fl3"); return d?.floor === "B" && d.rack === null; })), JSON.stringify(await get("items/fl3")));
+  await P.click("#floorClose");
+  await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
+  // Shipping from the floor, and Undo.
+  await openScan(P);
+  await typeCode(P, codeFor(970)); await typeCode(P, "D-1");
+  ok("a load on the floor ships from a dock", !!(await until(async () => (await get("items/fl1"))?.status === "shipped")));
+  await P.click('#sstate [data-sc="undo"]');
+  ok("…and Undo brings it back to Floor B", !!(await until(async () => { const d = await get("items/fl1"); return d?.status === "stored" && d.floor === "B" && !("shippedAt" in d); })));
+  await closeScan(P);
+  // Floor storage labels: one per floor storage.
+  await P.selectOption("#labWhat", "floor");
+  const labs = await P.evaluate(() => [...document.querySelectorAll("#pgwrap .lab")].map(l => l.dataset.code));
+  ok("Print labels › Floor storage labels: one label per floor storage, then On the floor – other (BA:4c)", JSON.stringify(labs) === JSON.stringify(["F-A", "F-B", "F-OTHER"]), JSON.stringify(labs));
+  await P.selectOption("#labWhat", "rack");
+  // The pick list groups loads on the floor under their floor storage.
+  await P.click("#pickOv");
+  const listsBefore = await P.evaluate(() => window.__app.lists("fl1"));
+  await P.fill("#pickIn", "Floor Load One"); await P.press("#pickIn", "Enter");
+  ok("the pick list takes a load on the floor, under its floor storage", !!(await until(async () => /Floor B\s*Test Builders · Floor Load One/.test(await P.textContent("#pickBody")))),
+    (await P.textContent("#pickBody")) + " | Sam's lists before: " + JSON.stringify(listsBefore) + ", after: " + JSON.stringify(await P.evaluate(() => window.__app?.lists?.("fl1")).catch(e => String(e))) + " | db: " + JSON.stringify(await get("items/fl1")));
+  const printed = await P.evaluate(() => window.__printed || 0);
+  await P.click('#pick [data-pk="print"]');
+  ok("…and the pick list prints with it", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > printed)));
+  await P.click('#pick [data-pk="rm"][data-id="fl1"]');
+  await P.click('#pick [data-close="pick"]');
+  // Export: where it is, and the Space sheet's floor storage.
+  const x = await exportXlsx(P), it = x.sheet("Items"), wh = it[0].indexOf("Where");
+  ok("Export to Excel: a load on the floor says where it is", (it.find(r => r[4] === codeFor(971)) || [])[wh] === "Floor B, stacked", JSON.stringify(it.find(r => r[4] === codeFor(971))));
+  ok("…and the Space sheet has floor storage, used as on the card", JSON.stringify(x.sheet("Space").find(r => r[0] === "Floor B")?.slice(0, 4)) === JSON.stringify(["Floor B", "By Dock 2", bSqft, Number((await floorRow(P, "B"))[2])]) && (await floorRow(P, "B"))[2] === "89", JSON.stringify(x.sheet("Space").find(r => r[0] === "Floor B")) + " card " + JSON.stringify(await floorRow(P, "B")));
+  // Edit floor plan: floor storage with loads on it can't be deleted.
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="F2"]');
+  ok("the side panel says how many loads are on a floor storage", /3 loads are on it/.test(await P.textContent("#edpanel")));
+  await P.click('#edpanel [data-ed-act="delete"]');
+  ok("deleting floor storage with loads on it is refused", /Floor B can't be deleted: 3 loads are on it\. Move them first\./.test(await P.textContent("#edbar")) && (await P.locator('#planwrap [data-ed="F2"]').count()) === 1);
+  // An empty one goes, with a reminder to take its label down.
+  await P.click('#planwrap [data-ed="F1"]');
+  await P.click('#edpanel [data-ed-act="delete"]');
+  ok("deleting an empty one reminds to take its label down", /Take down the Floor A label/.test(await P.textContent("#edbar")), await P.textContent("#edbar"));
+  await P.click('#edbar [data-ed-act="cancel"]');
+  // Tidy up: the loads leave (shipped), and the built-in plan comes back.
+  for (const id of ["fl1", "fl2", "fl3"]) { const d = await get("items/" + id); await put("items/" + id, { ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }); }
+  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 54, updatedBy: "Test", updatedAt: Date.now() });
+  await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
 }
 
 // Pick list is shared.
@@ -863,7 +1307,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
 // Export to Excel: the Items sheet. One item has the word "None" saved as its PO, as older items may: it means no PO.
 {
   const nonePath = seeded[11][0], noneDoc = await get(nonePath);
-  await put(nonePath, { ...noneDoc, po: "None" });
+  await put(nonePath, { ...noneDoc, po: "None", weight: 125 });
   await until(async () => (await sam.page.evaluate(id => window.__app?.peek?.(id)?.po, nonePath.split("/")[1]).catch(() => null)) === "None");
   const items = (await exportXlsx(sam.page)).sheet("Items"), inWh = (await list("items")).filter(i => i.status !== "shipped").length;
   ok("Export to Excel: the Items sheet has every item in the warehouse", items.length === 1 + inWh && items[0][0] === "Customer", `${items.length} rows for ${inWh} items`);
@@ -872,9 +1316,221 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   const noneRow = items.find(r => r[4] === noneDoc.code) || [];
   ok("…a PO saved as the word None is exported empty", noneRow.length > 0 && noneRow[2] === "", JSON.stringify(noneRow));
   await put(nonePath, noneDoc);
-  ok("…sizes are numbers and text stays text", row[7] === one.l && row[8] === one.w && row[9] === one.h && row[1] === one.job && typeof row[12] === "number", JSON.stringify(row));
+  ok("…sizes are numbers and text stays text", row[7] === one.l && row[8] === one.w && row[9] === one.h && row[1] === one.job && typeof row[items[0].indexOf("Section")] === "number", JSON.stringify(row));
+  ok("…and a weight is a number in the Weight (lbs) column", items[0][10] === "Weight (lbs)" && noneRow[10] === 125 && row[10] === "", JSON.stringify([items[0][10], noneRow, row]));
 }
 
+sectionClean("on the floor (BA:4b)");
+// ================= on the floor – other; Find a spot; counting (BA:4c) =================
+{
+  const P = sam.page, A = ana.page;
+  const sized = normalize(DEFAULT_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 300, widthFt: 180 } : i));
+  await put("meta/layout", { v: 2, items: [...sized, { id: "F2", kind: "floor", name: "By Dock 2", code: "B", x: 150, y: 380, w: 40, h: 20 }], rev: 55, updatedBy: "Test", updatedAt: Date.now() });
+  // Floor A has 1,357 sq ft and Floor B about 79 (BA:4b's checks above). Loads (sq ft = l × w / 144):
+  //   One 48 × 40 = 13.33, Two 60 × 48 = 20, Tall Crate 40 × 48 × 100 in tall (13.33; every level fits up to 90 in at most),
+  //   Big One and Big Two 400 × 400 × 100 = 1,111.11 each.
+  // After Tall Crate and Big One are on Floor A, it has 1,357 − 13 − 1,111 = 233 free: Big Two (1,111) fits nowhere.
+  const base = { customer: "Test Builders", po: "", type: "pallet", h: 40, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" };
+  await putMany([
+    ["items/ot1", { ...base, code: codeFor(980), job: "Other Load One", l: 48, w: 40 }],
+    ["items/ot2", { ...base, code: codeFor(981), job: "Other Load Two", l: 60, w: 48 }],
+    ["items/tall", { ...base, code: codeFor(982), job: "Tall Crate", type: "crate", l: 40, w: 48, h: 100 }],
+    ["items/big1", { ...base, code: codeFor(983), job: "Big One", type: "crate", l: 400, w: 400, h: 100 }],
+    ["items/big2", { ...base, code: codeFor(984), job: "Big Two", type: "crate", l: 400, w: 400, h: 100 }],
+  ]);
+  await until(async () => /Big Two/.test(await nsText(A)) && /Big Two/.test(await nsText(P)));
+  // Ana scans Other Load One, then the F-OTHER label: it asks where on the floor. Nothing is saved without a note.
+  await openScan(A);
+  await typeCode(A, "F-OTHER");
+  ok("F-OTHER scanned with nothing in hand says what it's for", /On the floor – other: 0 loads\. To put something here, scan the item first, then this label\./.test(await A.textContent("#sstate")), await A.textContent("#sstate"));
+  await typeCode(A, codeFor(980)); await typeCode(A, "F-OTHER");
+  await A.waitForSelector('#sstate [name="floorNote"]');
+  ok("scanning an item, then F-OTHER, asks where on the floor", /On the floor – other/.test(await A.textContent("#sstate")) && /Where on the floor\?/.test(await A.textContent("#sstate")));
+  await A.click('#sstate form.flnote button[type="submit"]');
+  ok("…with no note it says to type one, and nothing is saved", /Type where it is on the floor/.test(await A.textContent("#sstate")) && (await get("items/ot1")).status === "needsSpot");
+  // Review 2026-12-09: a scanner gun types into whatever box has the cursor and presses Enter. The next item's label
+  // scanned into the note box must not become the note.
+  ok("…a label scanned into the note box isn't taken as the note (standard 22)", (await refusesLabel(A, "#sstate", codeFor(981))) && (await get("items/ot1")).status === "needsSpot", await A.textContent("#sstate"));
+  await A.locator('#sstate [name="floorNote"]').pressSequentially("by Dock 2");
+  await A.click('#sstate form.flnote button[type="submit"]');
+  const o1 = await until(async () => { const d = await get("items/ot1"); return d?.floor === "OTHER" && d; });
+  ok("…typed, the load is stored on the floor – other with its note", !!o1 && o1.status === "stored" && o1.rack === null && o1.floorNote === "by Dock 2" && o1.hist?.at(-1)?.to === "On the floor – other: by Dock 2", JSON.stringify(o1));
+  ok("…the scan card says so, with Stacked and Undo", /Put Test Builders · Other Load One on the floor – other \(by Dock 2\)/.test(await A.textContent("#sstate")) && (await A.isVisible('#sstate [data-sc="stack"]')) && (await A.isVisible('#sstate [data-sc="undo"]')));
+  const found = await until(async () => { const t = await search(P, "dock 2"); return /Other Load One/.test(t) && t; });
+  ok("…and the other phone finds it by searching its note", !!found && /On the floor – other: by Dock 2/.test(found) && !/On the floor · On the floor/.test(found), await P.textContent("#res"));
+  await clearSearch(P);
+  // The second, typed "other": the last note used is one tap.
+  await typeCode(A, codeFor(981)); await typeCode(A, "other");
+  await A.waitForSelector('#sstate [data-notepick="by Dock 2"]');
+  const nb = await tapSizes(A, '#sstate [data-notepick="by Dock 2"]');
+  ok("…typing \"other\" asks too, with the last note used as a button (44 px tall on a phone)", tall44(nb), JSON.stringify(nb));
+  await A.click('#sstate [data-notepick="by Dock 2"]');
+  ok("…tapping it puts the load there with that note", !!(await until(async () => { const d = await get("items/ot2"); return d?.floor === "OTHER" && d.floorNote === "by Dock 2"; })));
+  // Space card: a row for On the floor – other, used only (13 + 20 = 33); stacked takes none.
+  const otherRow = p => p.evaluate(() => [...document.querySelectorAll("#space .spfloor tbody tr")].map(r => [...r.children].map(x => x.textContent)).find(r => r[0].startsWith("On the floor – other")));
+  ok("the Space card has a row for On the floor – other: its loads' used, no size", !!(await until(async () => JSON.stringify(await otherRow(P)) === JSON.stringify(["On the floor – other · 2 loads", "–", "33", "–", "–"]))), JSON.stringify(await otherRow(P)));
+  ok("…counted in floor space used", /Used: 33 sq ft/.test(await P.textContent("#space")), (await P.textContent("#space")).match(/Used: [^)]*\)/)?.[0]);
+  await A.check('#sstate [data-sc="stack"]');
+  ok("…a stacked one takes none", !!(await until(async () => (await otherRow(P))?.[2] === "13")), JSON.stringify(await otherRow(P)));
+  await closeScan(A);
+  // Change note from the pop-up (Sam), seen by search on Ana's phone.
+  await search(P, "Other Load One");
+  await P.click('#rlist [data-item="ot1"]');
+  await P.waitForSelector("#floorDlg:not([hidden])");
+  ok("a load's pop-up says where on the floor and offers Change note", /now On the floor – other: by Dock 2/.test(await P.textContent("#floorBody")) && (await P.isVisible('#floorBody [data-fl="renote"]')));
+  await P.click('#floorBody [data-fl="renote"]');
+  const box = P.locator('#floorBody [name="floorNote"]');
+  ok("…Change note opens the note box with the note in it", (await box.inputValue()) === "by Dock 2");
+  // Review 2026-12-09: a half-typed (or emptied) note survives the pop-up being redrawn by a live update.
+  await box.fill("");
+  await P.click("#floorTitle"); // the cursor leaves the box, so a live update redraws the pop-up
+  await put("items/ot2", { ...(await get("items/ot2")), flag: true, note: "Live update" });
+  await until(async () => /Live update/.test(await A.textContent("#attn")));
+  await P.waitForTimeout(300);
+  ok("…an emptied note box stays empty when the pop-up is redrawn", (await box.inputValue()) === "", await box.inputValue());
+  await box.pressSequentially("behind Ra");
+  await P.click("#floorTitle");
+  await put("items/ot2", { ...(await get("items/ot2")), flag: false, note: "" });
+  await until(async () => !/Live update/.test(await A.textContent("#attn")));
+  await P.waitForTimeout(300);
+  ok("…and a half-typed note survives it", (await box.inputValue()) === "behind Ra", await box.inputValue());
+  await box.press("End"); // a person taps the end of the box to go on typing; a focus from a test lands at the start
+  await box.pressSequentially("ck 5");
+  await P.click('#floorBody form.flnote button[type="submit"]');
+  ok("…saving it changes the note, written in its history", !!(await until(async () => { const d = await get("items/ot1"); return d?.floorNote === "behind Rack 5" && d.hist.at(-1).to === "On the floor – other: behind Rack 5" && d.by === "Sam R."; })) && /Note changed to "behind Rack 5"/.test(await P.textContent("#floorBody")), JSON.stringify((await get("items/ot1"))?.hist?.at(-1)));
+  ok("…and the other phone finds it by the new note", !!(await until(async () => /On the floor – other: behind Rack 5/.test(await search(A, "behind rack")))), await A.textContent("#res"));
+  await clearSearch(A);
+  await P.click('#floorBody [data-fl="undo"]');
+  ok("…Undo puts the old note back", !!(await until(async () => (await get("items/ot1"))?.floorNote === "by Dock 2")));
+  // (Undo closes the pop-up.) Change it again for the checks below.
+  await search(P, "Other Load One");
+  await P.click('#rlist [data-item="ot1"]');
+  await P.click('#floorBody [data-fl="renote"]');
+  await P.locator('#floorBody [name="floorNote"]').fill("");
+  await P.locator('#floorBody [name="floorNote"]').pressSequentially("behind Rack 5");
+  await P.click('#floorBody form.flnote button[type="submit"]');
+  await until(async () => (await get("items/ot1"))?.floorNote === "behind Rack 5");
+  await P.click("#floorClose");
+  await clearSearch(P);
+  // Find a spot: Tall Crate is too tall for every level, so floor storage with room is offered, most free first.
+  await P.click('#nsList [data-ns="tall"]');
+  await P.click('#nsList [data-nsdo="spot"]');
+  await P.waitForSelector("#spot:not([hidden])");
+  const sp = await P.textContent("#spotList");
+  const order = await P.evaluate(() => [...document.querySelectorAll("#spotList [data-spotfloor]")].map(b => b.dataset.spotfloor));
+  ok("Find a spot: no rack level takes it, so it offers floor storage with room, most free first, then On the floor – other", /No rack level takes it/.test(sp) && /Floor storage with room for it, most free first/.test(sp) && JSON.stringify(order) === JSON.stringify(["A", "B", "OTHER"]), JSON.stringify(order) + " " + sp.slice(0, 300));
+  await P.click('#spotList [data-spotfloor="A"]');
+  ok("…Put it here puts it on Floor A, and its pop-up says so", !!(await until(async () => (await get("items/tall"))?.floor === "A")) && /Put Test Builders · Tall Crate on Floor A/.test(await P.textContent("#floorBody")));
+  await P.click("#floorClose");
+  // Big One (1,111 sq ft) only fits Floor A; then Big Two fits nowhere: every floor storage looks full, it warns first.
+  await P.click('#nsList [data-ns="big1"]'); await P.click('#nsList [data-nsdo="spot"]');
+  const order1 = await P.evaluate(() => [...document.querySelectorAll("#spotList [data-spotfloor]")].map(b => b.dataset.spotfloor));
+  ok("…floor storage without room for it isn't offered while another has room", JSON.stringify(order1) === JSON.stringify(["A", "OTHER"]), JSON.stringify(order1));
+  await P.click('#spotList [data-spotfloor="A"]');
+  await until(async () => (await get("items/big1"))?.floor === "A");
+  await P.click("#floorClose");
+  await P.click('#nsList [data-ns="big2"]'); await P.click('#nsList [data-nsdo="spot"]');
+  const sp2 = await P.textContent("#spotList");
+  ok("…with no room anywhere it says so and lists every floor storage as looking full", /No floor storage has room for it/.test(sp2) && /Floor A[^]*looks full: 233 sq ft free/.test(sp2) && /Floor B · By Dock 2[^]*looks full/.test(sp2), sp2.slice(0, 400));
+  await P.waitForTimeout(300); // the dialog fades in
+  await P.screenshot({ path: SHOTS + "find-spot-floor-desktop.png" });
+  await P.click('#spotList [data-spotfloor="A"]');
+  ok("…Put it here warns first, and nothing is saved", /Floor A looks full: 233 sq ft free, this needs 1,111\./.test(await P.textContent("#spotList")) && (await get("items/big2")).status === "needsSpot");
+  await P.click("#spotList [data-spotnowarn]");
+  // On the floor – other from Find a spot asks for the note.
+  await P.click('#spotList [data-spotfloor="OTHER"]');
+  await P.waitForSelector('#floorBody [name="floorNote"]');
+  await P.locator('#floorBody [name="floorNote"]').pressSequentially("by Dock 4");
+  await P.press('#floorBody [name="floorNote"]', "Enter");
+  ok("…and On the floor – other from Find a spot asks where, then puts it there", !!(await until(async () => { const d = await get("items/big2"); return d?.floor === "OTHER" && d.floorNote === "by Dock 4"; })));
+  await P.click("#floorClose");
+  // Put on the floor › Other, from the Needs a spot card: no needs-a-spot loads left, so from a load's pop-up instead.
+  await search(P, "Big One");
+  await P.click('#rlist [data-item="big1"]');
+  await P.click('#floorBody [data-fl="choose"]');
+  ok("Put on the floor lists On the floor – other last", /On the floor – other/.test(await P.textContent("#floorBody")) && (await P.isVisible('#floorBody [data-fl="other"]')));
+  await P.click("#floorClose");
+  await clearSearch(P);
+  // Counting Floor A (Tall Crate, Big One): Ana scans them, and Other Load One, which the map says is elsewhere.
+  await A.click("#countOv");
+  await A.selectOption("#ctForm [name=f]", "F-A");
+  ok("Count: floor storage can be chosen, with no Levels box", await A.isHidden("#ctForm [name=lv]"));
+  await A.click('#ctForm button[type="submit"]');
+  const ct = await A.textContent("#countBody");
+  ok("…the count lists the loads on Floor A", /Tall Crate/.test(ct) && /Big One/.test(ct) && !/Other Load/.test(ct) && /0 of 2 checked/.test(ct), ct.slice(0, 300));
+  await A.click('#countBody [data-ct="scan"]');
+  await A.waitForSelector("#scan:not([hidden])");
+  await typeCode(A, codeFor(982));
+  ok("…scanning one counts it", /Counted Test Builders · Tall Crate/.test(await A.textContent("#sstate")));
+  await typeCode(A, codeFor(980));
+  ok("…scanning a load from elsewhere says it's out of place", /out of place/.test(await A.textContent("#sstate")));
+  await A.click('#sstate [data-sc="tasklist"]');
+  await A.click('#countBody [data-ct="fix"][data-id="ot1"]');
+  ok("…Move it here on the map puts it on Floor A, and it's counted as here", !!(await until(async () => { const d = await get("items/ot1"); return d?.floor === "A" && d.floorNote === null; })) && !!(await until(async () => /2 of 3 checked/.test(await A.textContent("#countBody")))), await A.textContent("#countBody"));
+  await A.click(`#countBody [data-ct="here"][data-id="big1"]`);
+  await A.click('#countBody [data-ct="finish"]');
+  await A.click('#countBody [data-ct="save"]');
+  ok("…saved, it's the last count of Floor A for everyone", !!(await until(async () => { const c = (await get("meta/counts"))?.faces?.["F-A"]; return c && c.found === 3 && c.total === 3; })), JSON.stringify((await get("meta/counts"))?.faces));
+  ok("…and listed under Last counts", /Floor A\s*just now · 3 of 3 found|Floor A[^]{0,40}3 of 3 found/.test(await A.textContent("#countBody")), await A.textContent("#countBody"));
+  // Counting On the floor – other: listed by note; Tall Crate found there is moved with a note.
+  await A.selectOption("#ctForm [name=f]", "F-OTHER");
+  await A.click('#ctForm button[type="submit"]');
+  const co = await A.textContent("#countBody");
+  ok("Count: On the floor – other lists its loads under their notes", /by Dock 2\s*Test Builders · Other Load Two/.test(co) && /by Dock 4\s*Test Builders · Big Two/.test(co), co.slice(0, 400));
+  await A.click('#countBody [data-ct="scan"]');
+  await typeCode(A, codeFor(982));
+  await A.click('#sstate [data-sc="tasklist"]');
+  await A.click('#countBody [data-ct="fix"][data-id="tall"]');
+  await A.waitForSelector('#countBody [name="floorNote"]');
+  ok("…Move it here on the map asks where on the floor, with the last notes", await A.isVisible('#countBody [data-notepick="by Dock 4"]'));
+  const cfit = { fits: await A.evaluate(() => [...document.querySelectorAll("#countBody form.flnote input, #countBody form.flnote button")].every(e => e.getBoundingClientRect().right <= innerWidth + 0.5)), sizes: await tapSizes(A, "#countBody form.flnote input, #countBody form.flnote button") };
+  ok("…on a phone the note box in the list fits, 44 px tall", cfit.sizes.length >= 3 && tall44(cfit.sizes) && cfit.fits, JSON.stringify(cfit));
+  ok("…and a label scanned into it isn't taken as the note (standard 22)", await refusesLabel(A, "#countBody", codeFor(983)) && (await get("items/tall")).floor === "A", await A.textContent("#countBody"));
+  await A.click('#countBody [data-notepick="by Dock 4"]');
+  ok("…then moves it there, counted as here", !!(await until(async () => { const d = await get("items/tall"); return d?.floor === "OTHER" && d.floorNote === "by Dock 4"; })) && !!(await until(async () => /1 of 3 checked/.test(await A.textContent("#countBody")))), await A.textContent("#countBody"));
+  await A.click('#countBody [data-ct="cancel"]');
+  await A.click('#count [data-close="count"]');
+  // Put on the floor › Other from a load's pop-up (Big One, on Floor A): the note, then it's there.
+  await search(P, "Big One");
+  await P.click('#rlist [data-item="big1"]');
+  await P.click('#floorBody [data-fl="choose"]');
+  await P.click('#floorBody [data-fl="other"]');
+  await P.click('#floorBody [data-notepick="by Dock 4"]');
+  ok("Put on the floor › On the floor – other from a pop-up asks where, then puts it there", !!(await until(async () => { const d = await get("items/big1"); return d?.floor === "OTHER" && d.floorNote === "by Dock 4"; })) && /Put Test Builders · Big One on the floor – other \(by Dock 4\)/.test(await P.textContent("#floorBody")));
+  // Review 2026-12-09 (standard 7): Change note held open while another phone changes the note doesn't put the old one back.
+  await P.click('#floorBody [data-fl="renote"]');
+  await put("items/big1", { ...(await get("items/big1")), floorNote: "by Dock 7" });
+  await until(async () => (await P.evaluate(() => window.__app?.peek?.("big1")?.floorNote)) === "by Dock 7");
+  await P.click('#floorBody form.flnote button[type="submit"]');
+  ok("…Save note on a note changed on another phone meanwhile says so and doesn't put the old one back", /changed on another phone to "by Dock 7"/.test(await P.textContent("#floorBody")) && (await get("items/big1")).floorNote === "by Dock 7" && (await P.inputValue('#floorBody [name="floorNote"]')) === "by Dock 7", await P.textContent("#floorBody"));
+  await P.click("#floorClose");
+  await clearSearch(P);
+  // Pick list and export.
+  await P.click("#pickOv");
+  await P.fill("#pickIn", "Other Load Two"); await P.press("#pickIn", "Enter");
+  ok("the pick list groups a load on the floor – other under it, with its note", !!(await until(async () => /On the floor – other\s*Test Builders · Other Load Two[^]*On the floor – other: by Dock 2, stacked/.test(await P.textContent("#pickBody")))), await P.textContent("#pickBody"));
+  await P.click('#pick [data-pk="rm"][data-id="ot2"]');
+  await P.click('#pick [data-close="pick"]');
+  const x = await exportXlsx(P), xi = x.sheet("Items"), wh = xi[0].indexOf("Where");
+  ok("Export to Excel: a load on the floor – other says where, with its note", (xi.find(r => r[4] === codeFor(984)) || [])[wh] === "On the floor – other: by Dock 4", JSON.stringify(xi.find(r => r[4] === codeFor(984))));
+  ok("…and the Space sheet has its row, used as on the card", JSON.stringify(x.sheet("Space").find(r => r[0] === "On the floor – other")) === JSON.stringify(["On the floor – other", "", "", Number((await otherRow(P))[2].replace(/,/g, ""))]), JSON.stringify(x.sheet("Space").find(r => r[0] === "On the floor – other")));
+  // A phone: the note box fits the screen, its box and buttons 44 px tall.
+  await search(A, "Big Two");
+  await A.click('#rlist [data-item="big2"]');
+  await A.click('#floorBody [data-fl="renote"]');
+  const fit = { fits: await A.evaluate(() => [...document.querySelectorAll("#floorBody form.flnote input, #floorBody form.flnote button")].every(e => e.getBoundingClientRect().right <= innerWidth + 0.5)), sizes: await tapSizes(A, "#floorBody form.flnote input, #floorBody form.flnote button") };
+  ok("phone: the note box fits the screen; its box and buttons are 44 px tall", fit.sizes.length >= 3 && tall44(fit.sizes) && fit.fits, JSON.stringify(fit));
+  await A.screenshot({ path: SHOTS + "floor-other-note-phone.png" });
+  ok("…and a label scanned into it isn't taken as the note (standard 22)", await refusesLabel(A, "#floorBody", codeFor(980)) && (await get("items/big2")).floorNote === "by Dock 4", await A.textContent("#floorBody"));
+  await A.click('#floorBody [data-notecancel]');
+  await A.click("#floorClose");
+  await clearSearch(A);
+  // Tidy up: the loads leave (shipped), and the built-in plan comes back.
+  for (const id of ["ot1", "ot2", "tall", "big1", "big2"]) { const d = await get("items/" + id); await put("items/" + id, { ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }); }
+  await put("meta/layout", { v: 2, items: normalize(DEFAULT_LAYOUT).items, rev: 56, updatedBy: "Test", updatedAt: Date.now() });
+  await until(async () => /select the warehouse walls/.test(await A.textContent("#space")));
+}
+sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
@@ -900,8 +1556,8 @@ await clearSearch(ana.page);
 {
   let x = null;
   try { x = await exportXlsx(ana.page); } catch (e) { console.log("    offline export: " + e.message); }
-  const row = x && x.sheet("Items").find(r => r[4] === it2.code);
-  ok("offline: Export to Excel still downloads the file, with the waiting move in it", !!row && row[10] === dest2.letter, JSON.stringify([row, dest2.letter]));
+  const rows = x && x.sheet("Items"), row = rows && rows.find(r => r[4] === it2.code);
+  ok("offline: Export to Excel still downloads the file, with the waiting move in it", !!row && row[rows[0].indexOf("Aisle")] === dest2.letter, JSON.stringify([row, dest2.letter]));
 }
 await ana.ctx.setOffline(false);
 ok("back online: the pill says Back online", !!(await until(async () => /^Back online$/.test(await ana.page.textContent("#net")) && (await ana.page.getAttribute("#net", "class")).includes("on") && await ana.page.isVisible("#net"), 3000)), await ana.page.textContent("#net"));
@@ -914,6 +1570,7 @@ ok("back online: the other person sees it", !!(await until(async () => (await se
 ana.page.__offline = false;
 await clearSearch(sam.page);
 
+sectionClean("offline");
 // ================= installable app and updates =================
 {
   // Phones must always ask for the newest page and worker, or a deploy never reaches them; built files never change.
@@ -944,6 +1601,7 @@ await clearSearch(sam.page);
   ok("the page itself is always fetched fresh when online", /r\.mode === "navigate"\) \{ e\.respondWith\(page\(r\)\)/.test(sw) && /async function page\(r\) \{\s*try \{\s*const res = await fetch\(r\)/.test(sw));
 }
 
+sectionClean("installable app and updates");
 // ================= quick rack drawing =================
 {
   const p = sam.page;
@@ -982,6 +1640,7 @@ await clearSearch(sam.page);
   if (await p.isVisible("#av")) { await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); }
 }
 
+sectionClean("quick rack drawing");
 // ================= layout on desktop, phone and sideways =================
 for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 } }], ["phone", devices["iPhone 13"]], ["sideways", devices["iPhone 13 landscape"]]]) {
   const v = await person("sam@example.com", "Sam Rivera", opts);
@@ -1006,7 +1665,8 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   const shown = await p.evaluate(() => { const vis = id => !!document.getElementById(id).offsetParent && document.getElementById(id).getBoundingClientRect().width > 0;
     return { acct: vis("acct"), ini: document.getElementById("acctIn").textContent, name: vis("acctName") && document.getElementById("acctName").textContent, mail: vis("acctMail") && document.getElementById("acctMail").textContent, h: document.getElementById("acct").getBoundingClientRect().height }; });
   const want = { desktop: s => s.name === "Sam R." && s.mail === "sam@example.com", sideways: s => s.name === "Sam R." && !s.mail, phone: s => s.ini === "SR" && !s.name && !s.mail };
-  ok(`${name}: the header shows who is signed in`, shown.acct && shown.h >= 44 && want[name](shown), JSON.stringify(shown));
+  const acct = await tapSizes(p, "#acct");
+  ok(`${name}: the header shows who is signed in`, shown.acct && tall44(acct) && want[name](shown), JSON.stringify({ shown, acct }));
   await p.click("#acct");
   const menu = await p.evaluate(() => { const m = document.getElementById("acctMenu"), r = m.getBoundingClientRect(), W = document.documentElement.clientWidth; return { open: !m.hidden, mail: document.getElementById("acctFull").textContent, fits: r.left >= 0 && r.right <= W + 1 && r.width > 0, expanded: document.getElementById("acct").getAttribute("aria-expanded") }; });
   ok(`${name}: the account menu shows the full email and fits`, menu.open && menu.mail === "sam@example.com" && menu.fits && menu.expanded === "true", JSON.stringify(menu));
@@ -1033,6 +1693,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
+sectionClean("layout on desktop, phone and sideways");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");
@@ -1046,6 +1707,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
+sectionClean("taken off the allowed list while using the map");
 // ================= old map's boxes: not brought over (ADR 0009) =================
 {
   await clearAll(); await allow("sam@example.com");
@@ -1058,6 +1720,7 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
+sectionClean("old map's boxes: not brought over (ADR 0009)");
 ok("no errors in the console (Sam)", sam.errors.length === 0, sam.errors.slice(0, 3).join(" | "));
 ok("no errors in the console (Ana)", ana.errors.length === 0, ana.errors.slice(0, 3).join(" | "));
 await browser.close(); server.close();

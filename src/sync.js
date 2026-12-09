@@ -4,15 +4,21 @@
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
+  getDoc, getDocFromCache, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
+import { PLAN_VERSION } from "./layout.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
 
 let db = null, auth = null, user = null;
 const known = new Map();          // item id -> the record as last read from or sent to the database
+// item id -> how many of this phone's writes to it are still on their way. While any are, the database's answers
+// to it are skipped: one can be older than a change this phone has made since, and would undo it on screen and in
+// `known` for a moment (so the next change was worked out from the old record). When the last write settles, the
+// item is read again from this phone's copy of the database, which by then holds every write and anyone else's change.
+const inFlight = new Map();
 let baseRacks = {}, knownRacks = null, knownPl = null, knownCounts = null;
 let seq = { item: ITEM_START, blank: BLANK_START };
 let onData = () => {}, onStatus = () => {};
@@ -34,10 +40,16 @@ export const newId = () => doc(collection(db, "items")).id;
 export async function signOutNow() { await signOut(auth); location.reload(); }
 // The rack sizes the app starts with, so the first save doesn't send every rack.
 export function setBaseRacks(r) { baseRacks = pickRacks(r); }
-// The depth is left out when it isn't entered, so it compares equal to what cleanRack reads back.
-const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, {
-  len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear }))
-}]));
+// A rack as it's saved: the depth and the weight limits are left out when none are entered, so it compares equal to
+// what cleanRack reads back. Weight limits go in a map beside the levels (BA:4a, see cleanRack in model.js).
+const rackDoc = x => {
+  const mw = Object.fromEntries(x.levels.filter(l => l.maxWeight != null).map(l => [l.id, l.maxWeight]));
+  return {
+    len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
+    ...(Object.keys(mw).length ? { maxWeight: mw } : {})
+  };
+};
+const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, rackDoc(x)]));
 // The map gets its own copy of every record, so changing an item on screen never changes what we last sent.
 const copy = v => v == null ? v : JSON.parse(JSON.stringify(v));
 
@@ -79,7 +91,7 @@ export function listen(dataFn, statusFn) {
       if (ch.type === "removed") { inQ[i].delete(id); if (!inQ[1 - i].has(id)) gone(id); return; }
       inQ[i].add(id);
       // Our own change that hasn't reached the server yet: the map already shows it.
-      if (ch.doc.metadata.hasPendingWrites && known.has(id)) return;
+      if ((ch.doc.metadata.hasPendingWrites || inFlight.has(id)) && known.has(id)) return;
       const d = ch.doc.data();
       if (same(known.get(id), d) && ch.type !== "added") return;
       known.set(id, d); changed.set(id, copy(d));
@@ -101,7 +113,7 @@ export function listen(dataFn, statusFn) {
     if (s.metadata.hasPendingWrites && knownRacks) return;
     const raw = s.exists() && s.data().racks || {}, out = {};
     knownRacks = { ...baseRacks };
-    for (const [id, r] of Object.entries(raw)) { const c = cleanRack(r); if (c && baseRacks[id]) { out[id] = c; knownRacks[id] = c; } }
+    for (const [id, r] of Object.entries(raw)) { const c = cleanRack(r); if (c && baseRacks[id]) { out[id] = c; knownRacks[id] = rackDoc(c); } }
     onData({ racks: copy(out) });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
@@ -142,6 +154,21 @@ async function gone(id) {
 }
 
 // ---- sending ----
+function sendItem(ref, p) {
+  const id = ref.id;
+  inFlight.set(id, (inFlight.get(id) || 0) + 1);
+  p.catch(failed).finally(async () => {
+    const n = inFlight.get(id) - 1;
+    if (n > 0) { inFlight.set(id, n); return; }
+    inFlight.delete(id);
+    let s = null;
+    try { s = await getDocFromCache(ref); } catch (e) { return; }
+    if (inFlight.has(id) || !known.has(id)) return;
+    const d = s.exists() ? s.data() : null;
+    if (!d || same(known.get(id), d)) return;
+    known.set(id, d); onData({ items: new Map([[id, copy(d)]]) });
+  });
+}
 export function push({ items, racks, pl, counts }) {
   if (!db) return;
   for (const it of items) {
@@ -149,16 +176,23 @@ export function push({ items, racks, pl, counts }) {
     if (!df.changed) continue;
     known.set(it.id, copy(d));
     const ref = doc(db, "items", it.id);
-    if (!k) send(setDoc(ref, d));
-    else { const u = { ...df.set }; df.removed.forEach(f => { u[f] = deleteField(); }); send(updateDoc(ref, u)); }
+    if (!k) sendItem(ref, setDoc(ref, d));
+    else { const u = { ...df.set }; df.removed.forEach(f => { u[f] = deleteField(); }); sendItem(ref, updateDoc(ref, u)); }
   }
 
   if (racks && knownRacks) {
     const now = pickRacks(racks), set = {};
     for (const [id, r] of Object.entries(now)) if (!same(knownRacks[id], r)) {
-      // Saved with merge, so a depth that was emptied has to be deleted on purpose (and an older app, which never
-      // sends a depth, leaves it alone).
-      set[id] = knownRacks[id] && knownRacks[id].depth != null && r.depth == null ? { ...r, depth: deleteField() } : r;
+      // Saved with merge, and only what changed since this phone last heard: a depth or weight limit another admin
+      // saved meanwhile isn't sent back as it was (standard 7). An emptied one is deleted on purpose; an older app,
+      // which never sends either, leaves them alone.
+      const k = knownRacks[id] || {}, out = { len: r.len, levels: r.levels };
+      if (r.depth !== k.depth) out.depth = r.depth == null ? deleteField() : r.depth;
+      const was = k.maxWeight || {}, nowW = r.maxWeight || {}, mw = {};
+      for (const l of new Set([...Object.keys(was), ...Object.keys(nowW)]))
+        if (was[l] !== nowW[l]) mw[l] = nowW[l] == null ? deleteField() : nowW[l];
+      if (Object.keys(mw).length) out.maxWeight = mw;
+      set[id] = out;
       knownRacks[id] = r;
     }
     if (Object.keys(set).length) send(setDoc(doc(db, "meta", "racks"), { racks: set, updatedBy: me(), updatedAt: Date.now() }, { merge: true }));
@@ -215,7 +249,7 @@ export async function saveLayout(items, baseRev) {
   const go = runTransaction(db, async tx => {
     const s = await tx.get(ref), d = s.exists() ? s.data() : {}, cur = planOf(d);
     if (cur.rev !== baseRev) return { conflict: cur };
-    const out = { v: 1, items: copy(items), rev: cur.rev + 1, updatedBy: me(), updatedAt: Date.now() };
+    const out = { v: PLAN_VERSION, items: copy(items), rev: cur.rev + 1, updatedBy: me(), updatedAt: Date.now() };
     if (cur.items) {
       out.prev = { items: d.items, rev: cur.rev, updatedBy: cur.by || "Someone" };
       if (cur.at) out.prev.updatedAt = cur.at;

@@ -12,7 +12,7 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
 1. ~~The building's real inside length and width in feet.~~ Answered 2026-12-08: not measured yet; admins type it in Edit floor plan later.
 2. ~~"Three different metrics": tenant space or shelf space as the third?~~ Answered 2026-12-08: tenant space (BA:1), next to floor space and rack space; shelf space joins with BA:6.
 3. ~~Rack depth: are all racks the same depth?~~ Answered 2026-12-08: not measured yet; admins type each rack's **depth of one side** in the rack form. Racks with an aisle on both sides are two rows back to back, so their floor is length × depth × 2.
-4. Floor pallet spot size: one standard spot (e.g. 4 × 4 ft, one 40 × 48 pallet plus room to walk) or any size?
+4. ~~Floor pallet spot size: one standard spot or any size?~~ Answered 2026-12-08: **any size**, mixed loads (mostly oversize) are the norm. No fixed spots: **floor storage** holds as many loads of any size as fit, drawn any size, anywhere, as many as needed (also next to racks); known by a letter that never changes ("Floor A", ADR 0010). One-off places are "On the floor – other" with a note (BA:4).
 5. Does tenant space count as "not available" in the totals? (Assumed yes.) Also decided 2026-12-08: every zone (Office space, Truck pickup, Forklift charging, Dock 4 loading) is **not usable**.
 
 ## Tickets (in this order)
@@ -35,23 +35,42 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
   - Made in the app, no outside library (an .xlsx is a zip of a few XML files): loaded only when Export is pressed, works offline.
   - Checks: unit: open the produced file and check both sheets cell by cell; browser: Export downloads one .xlsx.
 
-- [ ] **BA:3 Floor pallet zone in the top right.** *Impact medium, work small.*
-  - A new kind of area on the floor plan, **Floor storage**, drawn in the top right of the warehouse (between the back wall and Racks 4 and 5, left of the Dock 4 loading zone; exact size from Alvaro, or moved with the floor-plan editor from Batch 4 step 2).
-  - Divided into numbered **floor spots** (size from question 4), shown as a light grid, named by zone and number ("Floor A-07").
-  - Counted as floor space in BA:2.
-  - Checks: unit (spots fit inside the zone, numbered in order); browser: the zone and its spots show on desktop and phone.
+- [x] **BA:3 Floor storage in the top right.** *Impact medium, work small.* Built 2026-12-08, as grilled with Alvaro (question 4: any size; ADR 0010):
+  - A new kind of thing on the floor plan, **Floor storage** (`kind: "floor"`), added with Add › Floor storage and moved, resized, renamed, turned and deleted in Edit floor plan like the rest; any size, anywhere, as many as needed (at most 26). Not divided into spots.
+  - Each has a letter that never changes ("Floor A"), shown on the plan and in the side panel.
+  - The first, **Floor A**, in the top right: across from where JK ends to where Forklift charging starts, down from the back wall about a fifth of JK's depth, leaving a walkway before Racks 4 and 5 (Alvaro: one area, with a walkway; rough size, to be dragged to fit).
+  - Floor space (BA:2), with its own square feet on the plan once the building's size is entered.
+  - Checks: unit (Floor A's place and walkway, letters given and kept, A to Z, broken letters fixed, square feet); browser: Floor A on desktop and phone, Add › Floor storage gives Floor B and keeps the letter when renamed and turned, saved and seen on the other phone, its square feet.
 
-- [ ] **BA:4 Pallets on the warehouse floor.** *Impact high, work medium to large.*
-  - **Suggestion:** treat a floor zone like a rack with one level. Each floor spot gets a **floor spot label** (printed like rack labels, `F-A07`), so moving a pallet to the floor is the same two scans as today: the item, then the floor spot label. On the screen: "Put on the floor" in an item's menu, then tap a free spot on the plan.
-  - An item on the floor is stored with `floor: "A"` and `spot: 7` instead of rack, side, level and position. "Needs a spot", Find a spot, search, the pick list, counts and the Excel export all learn about floor spots ("Floor A, spot 7").
-  - Find a spot offers free floor spots when no rack level fits (too tall, oversize).
-  - Database rules and `FIELDS` change together (standard 5); an emulator test for every new field; ADR for "floor spots are places like racks".
-  - Checks: browser: scan an item then a floor spot label, see it on the other phone; a too-tall item gets a floor spot from Find a spot; counting a floor zone.
+- **BA:4 Pallets on the warehouse floor.** *Impact high, work medium to large.* Grilled with Alvaro 2026-12-08 and split into three tickets, built in this order, one session each:
+  - Decided: a load on the floor can be marked **Stacked** (sitting on another load): it then doesn't count toward used floor. Floor storage that looks full **warns** ("Floor A looks full: 12 sq ft free, this needs 20") with **Put it there anyway**. Racks **refuse** what doesn't fit: a full section (as before) and now a too-tall item too (the "anyway" button goes); the app suggests a level or floor storage that fits. Items get an optional **Weight** and rack levels an optional **Weight limit** (the heaviest single load). Deleting a floor storage with loads on it is refused; deleting an empty one says "Take down the Floor C label", and its letter may be given again. **Nothing is drawn or tapped on the plan in BA:4** (BA:5): loads on the floor are found by search, the pick list, counts, the Space card and the export. Find a spot offers floor storage **only when no rack level fits**.
+
+- [x] **BA:4a Racks refuse what doesn't fit; weight.** *Work small to medium.* Built 2026-12-08.
+  - An item too tall for a level is refused there, like a full section, everywhere an item is put on a rack: scanning a rack label, dragging in the aisle view, Add item here. The "put it there anyway" button goes; the app suggests the nearest level and section that fits (as for a full section).
+  - **Weight (lbs)**: optional on every item, whole pounds 1 to 10,000, typed when adding an item and in Edit details; shown in its details ("Weight not entered" when empty) and in the Excel export (a number column). Database: `weight` (standard 5).
+  - **Weight limit (lbs)**: optional on each rack level, next to its height ("fits items up to"), whole pounds 1 to 10,000, in the rack form; empty means no limit. Saved as a map `maxWeight: { middle: 300 }` beside `levels` on the rack in `meta/racks` (an older app saving the levels list leaves a map alone); a form, and the save itself, send only what was changed (standard 7).
+  - A load heavier than a level's weight limit is refused there (scan, drag, Add item here) and Find a spot skips that level. **An item with no weight is never refused by weight.**
+  - Checks: unit (a level refuses too tall and too heavy, no weight passes, Find a spot skips both); rules (weight accepted 1–10,000 whole, refused otherwise); browser: a too-tall scan is refused and the suggestion works; an admin sets Middle to 300 lbs and a 350 lb load is refused on another phone; weight typed in Add and Edit details and seen on the other phone; the export's Weight column.
+
+- [x] **BA:4b Put on the floor.** *Work medium.* Needs BA:4a. Built 2026-12-09 (ADR 0011). Decided with Alvaro: a load on the floor has **no card of its own on the overview**: search finds it ("On the floor · Floor B") and tapping it opens its **pop-up** (Stacked on another load, Pick up to scan, Put on another floor storage, Find a spot on a rack, Add to pick list, Flag needs attention, Print label). Defaults taken: Put on the floor is also on the aisle item menu and the Needs a spot card; until the building's size is entered floor storage has no sq ft, so nothing warns; a load whose letter is no longer on the plan needs attention. Not built: Edit details for a load on the floor (move it to a rack first).
+  - Each floor storage gets one **floor storage label** (`F-A`), printed from Print labels › Floor storage. Scanning an item then `F-A` puts it on Floor A. On screen: **Put on the floor** in an item's menu, then choose a floor storage from a list.
+  - Stored as `floor: "A"` instead of rack, side, level and position; the status is Stored. Database rules, `FIELDS` and an emulator test change together (standard 5). A new ADR records the shape.
+  - **Stacked**: right after a load is put on the floor, "Stacked on another load" marks it (`stacked: true`); also from its menu. Stacked loads don't count toward used.
+  - Used sq ft of a floor storage = length × width of every load on it that isn't stacked; free = its own sq ft − used. Full → warning with **Put it there anyway**.
+  - Where words ("Floor A"), search, the pick list, Needs a spot, the Space card (floor storage used and free; Floor space used) and the Excel export know about floor storage. Moving off the floor is a scan of a rack or dock label, as today.
+  - Edit floor plan: Delete refused while loads are on it; deleting an empty one reminds to take its label down.
+  - Checks: browser: scan an item then a floor storage label, seen on the other phone; the full warning and Put it there anyway; Stacked not counted; delete refused with loads on it.
+
+- [x] **BA:4c On the floor – other; Find a spot; counting.** *Work small to medium.* Needs BA:4b. Built 2026-12-09. Decided with Alvaro: Other's loads **count toward Floor space used** (a Space card row, used only); the note is **required and changeable** (Change note), the last 5 notes on loads there are one-tap buttons; Find a spot with no floor storage with room (or no building size) **lists them all** as looking full (or "size not known yet") with the usual warning, and On the floor – other last; a count of Other lists loads by note and **Move it here on the map asks for the note**.
+  - **On the floor – other**: one printed label (`F-OTHER`); scan an item, then it, and type a short note ("by Dock 2", or tap one of the last notes used); the same from Put on the floor › Other. Not drawn; tracked, searchable, in the pick list and the export as "On the floor – other: by Dock 2".
+  - Find a spot offers floor storage with enough free sq ft (most free first) only when no rack level fits (too tall, too heavy, no room).
+  - Counting a floor storage (and On the floor – other) from the count screen, like a rack side.
+  - Checks: browser: F-OTHER with a note seen on the other phone and found by search; a too-tall item gets floor storage from Find a spot; counting a floor storage.
 
 - [ ] **BA:5 Floor pallets drawn on the map.** *Impact medium, work small once BA:4 is done.*
-  - Each pallet on the floor is drawn in its spot on the overview floor plan (the same pallet drawing as on the racks, seen from above, with its job), and flagged ones get the attention mark. Tapping one opens its details.
-  - The floor zone shows how full it is (spots used of total), like the rack fill per aisle.
-  - Checks: browser: a pallet put on the floor appears in its spot on both phones; tapping it opens it; 60 fps still holds with a full floor zone.
+  - Each load on the floor is drawn inside its floor storage on the overview floor plan (no spots since BA:3, so they are laid out to fit, not where they really stand) (the same pallet drawing as on the racks, seen from above, with its job), and flagged ones get the attention mark. Tapping one opens its details.
+  - Each floor storage shows how full it is (square feet used of total), like the rack fill per aisle.
+  - Checks: browser: a load put on the floor appears in its floor storage on both phones; tapping it opens it; 60 fps still holds with a full floor storage.
 
 - [ ] **BA:6 Shelving like racks.** *Impact medium, work large.*
   - Shelves (Shelf 1 to 5 on the plan) get the same setup as racks: real length, levels with height limits, sides, and labels. Walking into a shelf shows it drawn to scale like a rack side, and items can be added, moved, scanned and counted there.

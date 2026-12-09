@@ -52,17 +52,41 @@ const sums = rows => {
   return { total, used, free: total - used };
 };
 
+// Floor storage, used and free (BA:4b). loads: the items on the floor, [{ floor: "A", l, w, stacked }] (inches).
+// A load takes its length × width of floor; a stacked one (sitting on another load) takes none. Per floor storage on the
+// plan, by letter: its own square feet (`sqft`, from spaceOf; null until the building's size is entered, and then
+// `free` is null too), used, free (below 0 when loads take more than it has), and how many loads (stacked ones too).
+// `used` adds up every floor storage's used and On the floor – other's (`other`, BA:4c): Floor space used. Loads on a
+// letter not on the plan count nowhere.
+export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
+  const storage = planItems
+    .filter(i => i.kind === "floor")
+    .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
+    .map(f => {
+      const on = loads.filter(l => l.floor === f.code),
+        used = on.filter(l => !l.stacked).reduce((t, l) => t + l.l * l.w, 0) / SQIN,
+        sqft = plan ? plan.floorById[f.id] || 0 : null;
+      return { code: f.code, name: f.name, sqft, used, free: sqft === null ? null : sqft - used, loads: on.length };
+    });
+  // On the floor – other (BA:4c): loads set down anywhere else on the floor. In no floor storage, but they take floor.
+  const on = loads.filter(l => l.floor === "OTHER"),
+    other = { used: on.filter(l => !l.stacked).reduce((t, l) => t + l.l * l.w, 0) / SQIN, loads: on.length };
+  return { storage, other, used: storage.reduce((t, f) => t + f.used, 0) + other.used };
+}
+
 // Everything on the Space card. plan: spaceOf(planItems) (null until the building's size is entered).
 // floor: the building minus the racks' floor, shelves, tenant space and not usable; walkways and stage zones are floor
 // space. null until the building's size and every rack's depth are entered; never below 0 (a drawing far off scale).
-export function spaceReport(planItems, racks) {
+// floorStorage: floorUse(...) for the items on the floor (loads).
+export function spaceReport(planItems, racks, loads = []) {
   const plan = spaceOf(planItems),
-    rack = rackSpace(racks);
+    rack = rackSpace(racks),
+    floorStorage = floorUse(planItems, loads, plan);
   const floor =
     plan && !rack.missing.length
       ? Math.max(0, plan.building - plan.tenantTotal - plan.notUsableTotal - plan.shelvesTotal - rack.floor)
       : null;
-  return { plan, rack, floor };
+  return { plan, rack, floor, floorStorage };
 }
 
 // The Space card's numbers as shown (BA:2b): whole square feet, rounded so every table adds up, the same numbers on
@@ -77,7 +101,11 @@ export function spaceReport(planItems, racks) {
 // building, split, tenant and notUsable are null until the building's size is entered. A split row's sqft is null
 // while some rack's depth is missing (floor space and racks can't be worked out). A rack with no depth has
 // `missing: true` and no numbers. `over`: the rows other than floor space add up to more than the building.
-export function shownSpace({ plan: sp, rack: rk, floor }) {
+// - Floor storage (BA:4b): a row per floor storage (sqft and free null until the building's size is entered; free is
+//   its rounded sqft minus its rounded used, below 0 when overfull) and floorUsed, Floor space used, adding up the
+//   rows' rounded used, with its share of the building (null without the size). `other` (BA:4c): On the floor –
+//   other's rounded used and how many loads, null when none is there; its used is in floorUsed too.
+export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage: [], other: { used: 0, loads: 0 }, used: 0 } }) {
   const R = Math.round,
     of = n => (n === null ? null : sp.building > 0 ? n / sp.building : 0),
     usedOf = r => (r.total > 0 ? r.used / r.total : 0),
@@ -122,5 +150,17 @@ export function shownSpace({ plan: sp, rack: rk, floor }) {
   out.rackTotal = shown.length ? { total, used, free: total - used, usedOf: usedOf(rk) } : null;
   out.levels = rk.levels.map(l => ({ name: l.name, usedOf: usedOf(l) }));
   out.missing = rk.missing;
+  out.storage = floorStorage.storage.map(f => {
+    const sqft = f.sqft === null ? null : R(f.sqft),
+      used = R(f.used);
+    return {
+      code: f.code, name: f.name, sqft, used, free: sqft === null ? null : sqft - used, loads: f.loads,
+      usedOf: sqft === null ? null : f.sqft > 0 ? f.used / f.sqft : 0,
+    };
+  });
+  const ot = floorStorage.other || { used: 0, loads: 0 };
+  out.other = ot.loads ? { used: R(ot.used), loads: ot.loads } : null;
+  const fu = out.storage.reduce((t, f) => t + f.used, 0) + (out.other ? out.other.used : 0);
+  out.floorUsed = { sqft: fu, of: sp ? of(fu) : null };
   return out;
 }

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from "firebase/auth";
 import {
-  getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, terminate
+  getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, terminate
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
@@ -38,8 +38,10 @@ const item = (o = {}) => ({ code: "I-7F3K", job: "Job 4100", po: "PO-1", note: "
   flag: false, by: "Alice T.", t: Date.now(), addedAt: Date.now(), addedBy: "alice@example.com", status: "stored", ...o });
 // An item that needs a spot: linked to a blank label, not on a rack yet.
 const needsSpot = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: null, status: "needsSpot", ...o }));
+// A load on the floor (BA:4b): in floor storage A, not on a rack.
+const onFloor = (o = {}) => (({ side, level, at, ...r }) => r)(item({ rack: null, floor: "A", ...o }));
 const HOUR = 3600000;
-const plan = () => ({ items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
+const plan = () => ({ v: 2, items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 900, h: 500 }], rev: 1, updatedBy: "Alice T." });
 const wait = async (fn, ms = 5000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 50)); } };
 
 describe("warehouse map against the emulators", () => {
@@ -102,6 +104,10 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 3, extra: 1 }), DENIED); // unknown field
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), rev: 3, prev: "x" }), DENIED);
       await assert.rejects(setDoc(doc(ana.db, "meta", "layout"), { ...plan(), rev: 3 }), DENIED); // not an admin
+      // An app from before floor storage (format 1, or none) would drop floor storage: its saves are refused (BA:3).
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...plan(), v: 1, rev: 3 }), DENIED);
+      const { v, ...noFormat } = plan();
+      await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), { ...noFormat, rev: 3 }), DENIED);
       // An old saved floor plan with no revision number can still be saved over.
       await put("meta/layout", { items: plan().items, updatedBy: "Old map" });
       await setDoc(doc(alice.db, "meta", "layout"), plan());
@@ -152,7 +158,29 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "shipped"), item({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
       await setDoc(doc(alice.db, "items", "unknown"), item({ job: "", po: "", unknown: true }));
       await setDoc(doc(alice.db, "items", "full"), item({ customer: "Test Builders", job: "Ridgeview Elementary", itemNo: "12" }));
+      await setDoc(doc(alice.db, "items", "heavy"), item({ weight: 10000 }));
+      await setDoc(doc(alice.db, "items", "light"), item({ weight: 1 }));
+      await setDoc(doc(alice.db, "items", "floor"), onFloor());
+      await setDoc(doc(alice.db, "items", "stacked"), onFloor({ floor: "Z", stacked: true }));
+      await setDoc(doc(alice.db, "items", "shippedFromFloor"), onFloor({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
+      await setDoc(doc(alice.db, "items", "leftFloor"), needsSpot({ floor: null }));
+      await setDoc(doc(alice.db, "items", "leftFloorToRack"), item({ floor: null }));
+      // On the floor – other (BA:4c): floor "OTHER" with a note of where it stands; the note is null once it has left.
+      await setDoc(doc(alice.db, "items", "other"), onFloor({ floor: "OTHER", floorNote: "by Dock 2", stacked: true }));
+      await setDoc(doc(alice.db, "items", "otherLongest"), onFloor({ floor: "OTHER", floorNote: "x".repeat(40) }));
+      await setDoc(doc(alice.db, "items", "leftOther"), item({ floor: null, floorNote: null }));
       const bad = {
+        "a small floor letter": onFloor({ floor: "a" }), "two floor letters": onFloor({ floor: "AB" }), "a number as floor": onFloor({ floor: 1 }),
+        "on the floor and on a rack": item({ floor: "A" }), "on the floor but needs a spot": onFloor({ status: "needsSpot" }),
+        "stacked but not on the floor": item({ stacked: true }), "stacked after leaving the floor": needsSpot({ floor: null, stacked: true }),
+        "other with no note": onFloor({ floor: "OTHER" }), "other with an empty note": onFloor({ floor: "OTHER", floorNote: "" }),
+        "other with a long note": onFloor({ floor: "OTHER", floorNote: "x".repeat(41) }), "other with a null note": onFloor({ floor: "OTHER", floorNote: null }),
+        "other with a note of spaces": onFloor({ floor: "OTHER", floorNote: "   " }),
+        "a note on floor storage": onFloor({ floorNote: "by Dock 2" }), "a note on a rack": item({ floorNote: "by Dock 2" }),
+        "other on a rack": item({ floor: "OTHER", floorNote: "by Dock 2" }), "a small other": onFloor({ floor: "other", floorNote: "by Dock 2" }),
+        "stacked false": onFloor({ stacked: false }), "stacked as text": onFloor({ stacked: "yes" }),
+        "a weight of 0": item({ weight: 0 }), "a weight over 10,000 lbs": item({ weight: 10001 }), "half a pound": item({ weight: 2.5 }),
+        "a weight as text": item({ weight: "300" }), "an empty weight": item({ weight: null }),
         "an empty job on a known item": item({ job: "" }), "an empty job with unknown false": item({ job: "", unknown: false }), "a text unknown": item({ unknown: "yes" }),
         "an empty customer": item({ customer: "" }), "a long customer": item({ customer: "x".repeat(81) }), "a number as customer": item({ customer: 5 }),
         "a long item number": item({ itemNo: "x".repeat(41) }), "a number as item number": item({ itemNo: 12 }),
@@ -165,7 +193,7 @@ describe("warehouse map against the emulators", () => {
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 5);
+      assert.equal((await list("items")).length, 15);
     });
     test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
       await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));
@@ -178,6 +206,64 @@ describe("warehouse map against the emulators", () => {
       await put("items/old", (({ addedBy, ...r }) => r)(item()));
       await updateDoc(doc(ana.db, "items", "old"), { level: "middle" });
       await assert.rejects(updateDoc(doc(ana.db, "items", "old"), { addedBy: "ana@example.com" }), DENIED);
+    });
+    test("an item's weight is removed only by an Edit details save that says so; an older app's change is refused", async () => {
+      const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(alice.db, "items", "w"), item({ weight: 350, hist }));
+      // An older app moving it: it doesn't know weight, so its change deletes it (with a new move in the history).
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { level: "middle", weight: deleteField(), hist: [...hist, { how: "screen", what: "", by: "Ana T.", t: 2, from: "", to: "" }] }), DENIED);
+      // …or flagging it, with no history entry.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { flag: true, weight: deleteField() }), DENIED);
+      // …or an older Edit details, which never names the weight.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { job: "Job 9", weight: deleteField(), hist: [...hist, { how: "details", what: "job", by: "Ana T.", t: 3, from: "", to: "" }] }), DENIED);
+      // Changes that keep the weight are fine, from any app.
+      await updateDoc(doc(ana.db, "items", "w"), { level: "middle", weight: 400 });
+      // The new app's Edit details emptying the weight writes "weight" in a new history entry.
+      const emptied = [...hist, { how: "details", what: "weight", by: "Sam R.", t: 4, from: "", to: "" }];
+      await updateDoc(doc(ana.db, "items", "w"), { weight: deleteField(), hist: emptied });
+      assert.ok(!("weight" in (await get("items/w"))));
+      // An old entry naming the weight doesn't let a later change drop a new weight.
+      await updateDoc(doc(ana.db, "items", "w"), { weight: 200 });
+      await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { flag: true, weight: deleteField() }), DENIED);
+    });
+    test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
+      const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(alice.db, "items", "f"), onFloor({ stacked: true, hist }));
+      // An older app doesn't know floor or stacked: every change it saves deletes both, and its own status is Needs a spot.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "f"), { flag: true, floor: deleteField(), stacked: deleteField(), status: "needsSpot" }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "f"), { job: "Job 9", floor: deleteField(), stacked: deleteField(), status: "needsSpot",
+        hist: [...hist, { how: "details", what: "job", by: "Ana T.", t: 2, from: "", to: "" }] }), DENIED);
+      // …even moving it onto a rack (the phone is told to reload; the new app's move keeps the field, as null).
+      await assert.rejects(updateDoc(doc(ana.db, "items", "f"), { rack: "R2", side: "w", level: "top", at: 10, floor: deleteField(), stacked: deleteField() }), DENIED);
+      assert.equal((await get("items/f")).floor, "A");
+      // A load on the floor is stored: nobody deletes it, admins neither.
+      await assert.rejects(deleteDoc(doc(alice.db, "items", "f")), DENIED);
+      // The new app: unstacked, moved to Floor B, then back to Needs a spot (floor: null), all fine.
+      await updateDoc(doc(ana.db, "items", "f"), { stacked: deleteField() });
+      await updateDoc(doc(ana.db, "items", "f"), { floor: "B", stacked: true });
+      await updateDoc(doc(ana.db, "items", "f"), { floor: null, stacked: deleteField(), status: "needsSpot" });
+      // Once it has left the floor, an older app may change it again (it drops the null floor, which is harmless).
+      await updateDoc(doc(ana.db, "items", "f"), { flag: true, floor: deleteField() });
+      assert.equal((await get("items/f")).status, "needsSpot");
+    });
+    test("a load on the floor – other keeps its note; an app from before BA:4c can't change it", async () => {
+      const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(alice.db, "items", "o"), onFloor({ floor: "OTHER", floorNote: "by Dock 2", hist }));
+      // A BA:4b app reads "OTHER" as no floor (floor null) and doesn't know floorNote, so every change it saves deletes it.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { flag: true, floorNote: deleteField() }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { flag: true, floor: null, floorNote: deleteField(), status: "needsSpot" }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { floor: "A", floorNote: deleteField() }), DENIED);
+      assert.equal((await get("items/o")).floorNote, "by Dock 2");
+      // The new app: a new note, then Floor A (note null), back to Other, then onto a rack (both null).
+      await updateDoc(doc(ana.db, "items", "o"), { floorNote: "behind Rack 5" });
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { floorNote: "" }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { floor: "A" }), DENIED); // the note must go with it
+      await updateDoc(doc(ana.db, "items", "o"), { floor: "A", floorNote: null });
+      await updateDoc(doc(ana.db, "items", "o"), { floor: "OTHER", floorNote: "by Dock 2" });
+      await updateDoc(doc(ana.db, "items", "o"), { floor: null, floorNote: null, rack: "R2", side: "w", level: "top", at: 10 });
+      // Once it has left, an older app may change it again (it drops the null note, which is harmless).
+      await updateDoc(doc(ana.db, "items", "o"), { flag: true, floor: deleteField(), floorNote: deleteField() });
+      assert.equal((await get("items/o")).rack, "R2");
     });
     test("an item that needs a spot: only whoever linked it (within 2 hours) or an admin can delete it", async () => {
       await allow("ann@example.com"); const ann = await client("ann", "ann@example.com"); // a second coworker, not an admin
@@ -262,6 +348,19 @@ describe("warehouse map against the emulators", () => {
       ana.sync.push({ items: [], racks: { ...racks, R3: { ...racks.R3, len: 900 } } });
       await wait(async () => { const r = (await get("meta/racks"))?.racks; return r && r.R2?.len === 1300 && r.R3?.len === 900; });
       await wait(() => got.ana.racks?.R2?.len === 1300 && got.alice.racks?.R3?.len === 900);
+      // Weight limits (BA:4a): saved as a map beside the levels and read back onto them on the other phone.
+      const mid = lv => ({ ...lv, maxWeight: 300 }), levels = l => ({ id: l.id, name: l.name, clear: l.clear });
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1300, levels: racks.R2.levels.map(mid) }, R3: { ...racks.R3, len: 900 } } });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.maxWeight?.bottom === 300);
+      await wait(() => got.ana.racks?.R2?.levels?.[0]?.maxWeight === 300);
+      // An older app saves the levels as a list with no weight limits: the limit is kept.
+      await setDoc(doc(ana.db, "meta", "racks"), { racks: { R2: { len: 1250, levels: racks.R2.levels.map(levels) } } }, { merge: true });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.len === 1250);
+      assert.equal((await get("meta/racks")).racks.R2.maxWeight.bottom, 300);
+      // A limit emptied in the rack form is deleted.
+      await wait(() => got.alice.racks?.R2?.len === 1250);
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1250 }, R3: { ...racks.R3, len: 900 } } });
+      await wait(async () => !("bottom" in ((await get("meta/racks"))?.racks?.R2?.maxWeight || {})));
       // Pick list: two people add different items at the same time; both stay.
       alice.sync.push({ items: [], pl: { ids: ["a"], picked: [] } }); ana.sync.push({ items: [], pl: { ids: ["b"], picked: [] } });
       await wait(async () => { const p = await get("meta/picklist"); return p && p.ids.includes("a") && p.ids.includes("b"); });
@@ -274,7 +373,16 @@ describe("warehouse map against the emulators", () => {
       await wait(() => got.ana.counts?.R2w?.found === 3);
       alice.sync.push({ items: [], counts: {} });
       await wait(async () => { const c = await get("meta/counts"); return c && !c.faces.R2w; });
-      la.stop(); lb.stop();
+      // A phone that hasn't heard of another admin's newer limit sends only what it changed: the newer limit stays.
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1250, levels: racks.R2.levels.map(mid) }, R3: { ...racks.R3, len: 900 } } });
+      await wait(() => got.ana.racks?.R2?.levels?.[0]?.maxWeight === 300);
+      la.stop();
+      await setDoc(doc(ana.db, "meta", "racks"), { racks: { R2: { maxWeight: { bottom: 500 } } } }, { merge: true });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.maxWeight?.bottom === 500);
+      alice.sync.push({ items: [], racks: { ...racks, R2: { ...racks.R2, len: 1260, levels: racks.R2.levels.map(mid) }, R3: { ...racks.R3, len: 900 } } });
+      await wait(async () => (await get("meta/racks"))?.racks?.R2?.len === 1260);
+      assert.equal((await get("meta/racks")).racks.R2.maxWeight.bottom, 500);
+      lb.stop();
     });
     test("broken meta data is refused", async () => {
       await assert.rejects(setDoc(doc(alice.db, "meta", "racks"), { racks: "x" }), DENIED);

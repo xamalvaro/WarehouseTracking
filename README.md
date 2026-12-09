@@ -42,11 +42,26 @@ The old map kept boxes in the `boxes` collection. They are real stock, but they 
 ## Items that need a spot
 Scanning a blank item label for the first time links it to a new item that **needs a spot** (it has a label but isn't on a rack yet). These are listed on the overview's **Needs a spot** card and found by search; tap one for **Find a spot**. Only the person who linked it (within 2 hours: Undo) or an admin can delete one. Before real items go in, run `docs/go-live-checklist.md`.
 
+## What a rack level takes
+Each level has a height limit and may have a **weight limit** (the heaviest single load it takes). An admin sets both in the rack form (**Edit rack** in an aisle, or select the rack in Edit floor plan): the second number box on each level row is the weight limit in pounds; empty means no limit. Items have an optional **Weight (lbs)**, typed when they are added or in Edit details. A rack **refuses** an item too tall or too heavy for a level, like a full section: scanning, dragging and Add item here say why and suggest a level that fits, and Find a spot leaves those levels out. An item with no weight entered is never refused for its weight.
+
+## On the floor
+Loads that don't go on a rack are set down in **floor storage** (drawn on the floor plan, known by its letter: Floor A). Each floor storage has one **floor storage label** (`F-A`), printed from Labels and scanning › **Floor storage labels**.
+- Scan the item, then the floor storage label: it's **on the floor** in that floor storage. Or open the item (press and hold it in an aisle, or tap it on the Needs a spot card) and tap **Put on the floor**, then choose one.
+- Right after, tick **Stacked on another load** if it sits on top of another load: it then takes no floor space.
+- A load takes its length × width of the floor storage. One that looks full warns ("Floor A looks full: 12 sq ft free, this needs 20") with **Put it there anyway**: it never refuses. Free space is known once the building's size is entered.
+- Loads on the floor aren't drawn on the plan yet: search finds them (by job, or "Floor A"), and tapping one opens its pop-up (Stacked, Pick up to scan, Put on another floor storage, Find a spot on a rack, pick list, flag, print). The pick list, the Space card and Export to Excel know about them. To move one, scan it, then a rack, floor storage or dock label.
+- **On the floor – other** (anywhere that isn't floor storage: by a dock, in a walkway): scan the item, then the one **F-OTHER** label (printed with the floor storage labels; typed "other" works), or choose it last in Put on the floor, and type where it is ("by Dock 2"), or tap one of the last notes used. The note is required; **Change note** in the load's pop-up. Its loads count toward floor space used (a row on the Space card, used only) and are found by searching their note.
+- **Find a spot** offers floor storage only when no rack section takes the item (too tall, too heavy or no room): those with room, most free first, then On the floor – other.
+- **Count** takes a floor storage or On the floor – other as well as an aisle side (no levels). Out of place loads are moved there on the map (On the floor – other asks where).
+- Edit floor plan won't delete floor storage with loads on it; deleting an empty one reminds you to take its label down.
+- Every phone must take the new version: an older app's change to a load on the floor (or on the floor – other) is refused (it says to reload).
+
 ## Space in square feet
 The **Space** card on the overview splits the building into **Floor space**, racks, shelves, tenant space and **Not usable** (every zone, the outlined areas: Office space, Truck pickup, Forklift charging, Dock 4 loading), in square feet, then shows **Rack space**: the shelf area on every level of each rack, used and free (tap a rack for its levels).
 - The building's real size: an admin opens **Edit floor plan**, selects the warehouse walls (tap their edge) and types the real length (along the back wall) and width (back wall to the front) in feet, then **Save**. Every area's and shelf's square feet come from its share of the drawing, so they are only as close as the drawing is; drag an area to its real size to correct it. Where areas overlap, the space goes to the one drawn on top.
 - Each rack's depth: an admin types **Depth of one side (in)** in the rack form (**Edit rack** in an aisle, or select the rack in Edit floor plan) and presses **Save rack**. A rack with an aisle on both sides is two rows back to back, each that deep. Rack space uses the real length and depth, not the drawing. Empty the box to take a depth out again.
-- Floor space (walkways, stage zones, open floor) shows once the size and every rack's depth are in. How much of it is used isn't tracked yet (pallets on the floor come later).
+- Floor space (walkways, stage zones, floor storage, open floor) shows once the size and every rack's depth are in. **Used** is what loads in floor storage and on the floor – other take; a **Floor storage** table shows each one's square feet, used and free.
 - **Export to Excel** (Data and account) downloads an Excel file with an **Items** sheet and a **Space** sheet holding the Space card's numbers. PO, job and item numbers stay exactly as typed; sizes, the section and the square feet are numbers; Last moved and Added are dates Excel can sort. It works without signal too.
 
 ## Without signal, and installing

@@ -89,6 +89,7 @@ button{cursor:pointer}
 .nscard{grid-column:1/-1}
 .nsbtns{padding:2px 8px 10px}
 .nsbtns .btn{min-height:44px}
+.flnote .btn,.form.flnote input{min-height:44px}.flnote .notes{margin-top:4px}.ctnote .flnote{flex:1 1 100%}
 .ovr{display:grid;gap:16px;min-width:0}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--lift)}
@@ -127,6 +128,8 @@ button{cursor:pointer}
 .p-stall{stroke:var(--mist);stroke-opacity:.35;stroke-width:1.5}
 .p-shelf{fill:var(--violet)}
 .p-bin{stroke:var(--elev);stroke-opacity:.55;stroke-width:1}
+.p-store{fill:url(#storegrid);stroke:var(--steel);stroke-width:2}
+.p-storetxt{fill:var(--ink);font-family:"IBM Plex Sans";font-weight:600;paint-order:stroke;stroke:var(--floor);stroke-width:4px;stroke-linejoin:round}
 .p-stage{fill:url(#stagedots);stroke:var(--steel2);stroke-width:1.5;stroke-dasharray:4 4}
 .p-stagetxt{fill:var(--mist);font:600 10.5px "IBM Plex Sans";paint-order:stroke;stroke:var(--floor);stroke-width:4px;stroke-linejoin:round}
 .p-rack{fill:var(--elev);stroke:var(--steel);stroke-width:2}
@@ -203,7 +206,7 @@ button{cursor:pointer}
 .form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
 .form input,.form select{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.lvrow{display:grid;grid-template-columns:1fr 84px 44px;gap:6px;align-items:end}
+.lvrow{display:grid;grid-template-columns:minmax(0,1fr) 72px 88px 44px;gap:6px;align-items:end}
 .lvrow button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 /* batch 2: count, pick list, trends, guide, larger text */
@@ -292,6 +295,10 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .spots li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;flex-wrap:wrap}
 .spots li span{flex:1;min-width:180px}
 .spots small{display:block;color:var(--mist)}
+.spots li.flwarn{border:0;padding:0;display:block}
+.flstack{margin:14px 0 2px;min-height:44px;display:flex;align-items:center;gap:10px}
+.flbtns .btn{min-height:44px}
+.scard .chk{min-height:44px;display:flex;align-items:center;gap:10px}
 .toast .tundo{margin-left:12px;min-height:34px;padding:4px 14px}
 .fgrp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-right:10px}
 .res{z-index:30}
