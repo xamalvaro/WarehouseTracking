@@ -7,7 +7,7 @@ import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse } from "./seed.mjs";
-import { codeFor, BLANK_START } from "../src/model.js";
+import { codeFor, BLANK_START, toDoc } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
@@ -1889,7 +1889,9 @@ await sectionClean("items past the end of a shortened rack (P6)");
   const layoutBefore = await get("meta/layout");
   await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
   const T0 = Date.now() - 60000;
-  const load = (id, n, job, o) => [`items/${id}`, { code: codeFor(n), customer: "Test Builders", job, po: "", type: "pallet", h: 40, rack: null, floor: "A", flag: false, by: "Lee K.", note: "", status: "stored", addedAt: T0, addedBy: "sam@example.com", ...o }];
+  // Written as the app itself writes them (toDoc): a record in any other shape is tidied by the next phone that saves
+  // a change, which would show up as an extra waiting change later (the offline checks).
+  const load = (id, n, job, o) => [`items/${id}`, toDoc({ code: codeFor(n), customer: "Test Builders", job, po: "", type: "pallet", h: 40, rack: null, floor: "A", flag: false, by: "Lee K.", note: "", addedAt: T0, addedBy: "sam@example.com", ...o })];
   await putMany([
     load("fv1", 9701, "FV Base", { l: 96, w: 96, t: T0 }),
     load("fv2", 9702, "FV Stacked", { type: "crate", l: 48, w: 40, t: T0 + 1000, stacked: true }),
@@ -1938,7 +1940,8 @@ await sectionClean("items past the end of a shortened rack (P6)");
   ok("…drawn to scale, every load drawn large, in the list too", /Drawn to scale/.test(await P.textContent("#fvNote")) && await P.locator("#fvPlan .fload[data-fload]").count() === 3 && await P.locator("#fvList [data-fload]").count() === 3);
   // Standard 21: words on a load stay inside it, on desktop and phone.
   // …and none is hidden by another load or its words: what's on screen at the middle of each is that load's own mark.
-  const wordsInside = p => p.evaluate(() => [...document.querySelectorAll("#fvPlan .fmark")].flatMap(g => { const body = document.querySelector(`#fvPlan .fload[data-fload="${g.dataset.mark}"] .p-fload`); if (!body) return [{ t: g.textContent, ok: false, seen: false }]; const b = body.getBoundingClientRect(); return [...g.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { t: t.textContent, ok: r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, seen: !!top && top.closest(".fmark") === g }; }); }));
+  // (Scrolled into view first: what's on screen at a point can only be read on screen.)
+  const wordsInside = p => p.evaluate(() => (document.querySelector("#fvPlan").scrollIntoView({ block: "center" }), [...document.querySelectorAll("#fvPlan .fmark")].flatMap(g => { const body = document.querySelector(`#fvPlan .fload[data-fload="${g.dataset.mark}"] .p-fload`); if (!body) return [{ t: g.textContent, ok: false, seen: false }]; const b = body.getBoundingClientRect(); return [...g.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { t: t.textContent, ok: r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, seen: !!top && top.closest(".fmark") === g }; }); })));
   {
     const w = await wordsInside(P);
     ok("…the stacked load has its Stacked tag, and a job on its plate, each inside its load and none hidden (desktop)", w.some(x => x.t === "Stacked") && w.some(x => x.t === "FV Base") && w.every(x => x.ok && x.seen), JSON.stringify(w));
@@ -1996,7 +1999,7 @@ await sectionClean("items past the end of a shortened rack (P6)");
   }
   ok("…and on Sam's plan", !!(await until(() => drawn(P, "fv4"))));
   // Unticking Stacked on Sam's phone draws it in its own place on Ana's.
-  await put("items/fv2", { ...(await get("items/fv2")), stacked: false });
+  await put("items/fv2", toDoc({ ...(await get("items/fv2")), stacked: false }));
   ok("…a load no longer stacked moves off the one under it", !!(await until(async () => A.evaluate(() => { const r = n => document.querySelector(`#fvPlan [data-fload="${n}"] .p-fload`)?.getBoundingClientRect(); const a = r("fv1"), b = r("fv2"); return a && b && (b.left >= a.right - 0.5 || b.top >= a.bottom - 0.5) && !document.querySelector('#fvPlan [data-fload="fv2"].stk'); }))));
   // Deleted from the floor plan while open (an admin's save elsewhere): it says so.
   const fvPlan = normalize(DEFAULT_LAYOUT).items;
@@ -2010,7 +2013,7 @@ await sectionClean("items past the end of a shortened rack (P6)");
   ok("…‹ Overview on the phone goes back to the plan", await A.isVisible("#ov") && await A.isHidden("#fv"));
   await P.screenshot({ path: SHOTS + "floor-plan-loads-desktop.png" });
   // Tidy up: the loads leave (shipped), and the plan goes back to the one before.
-  for (const id of ["fv1", "fv2", "fv3", "fv4"]) { const { stacked, ...d } = await get("items/" + id); await put("items/" + id, { ...d, floor: null, status: "shipped", shippedAt: Date.now(), dock: 1 }); }
+  for (const id of ["fv1", "fv2", "fv3", "fv4"]) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, floor: null, shippedAt: Date.now(), dock: 1 })); }
   if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: (layoutBefore.rev || 0) + 4, updatedAt: Date.now() });
   await until(async () => !(await drawn(A, "fv1")));
 }

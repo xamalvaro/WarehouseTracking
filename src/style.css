@@ -160,6 +160,7 @@ button{cursor:pointer}
 .filtering .fmark{opacity:.6}
 .fvplan .fload:hover .p-fload{stroke:var(--amber);stroke-width:3;stroke-opacity:1}
 .fvside .list button{min-height:44px}
+#fv .avtop .btn{min-height:44px}
 .lane{pointer-events:none;fill:var(--amber);fill-opacity:0;transition:fill-opacity .2s}
 .lane.on{fill-opacity:.16}
 .face{cursor:pointer;outline:none}
