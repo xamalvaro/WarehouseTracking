@@ -96,6 +96,16 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "meta", "layout"), plan());
       assert.equal((await getDoc(doc(ana.db, "meta", "layout"))).data().rev, 1); // everyone can still read them
     });
+    test("shelves (BA:6): a shelf's entry sits beside the racks', and no entry is ever removed", async () => {
+      const shelf = { kind: "shelf", letter: "J", reach: "f", len: 73, depth: 24, levels: [{ id: "l1", name: "Level 1", clear: 18 }], levelsGuess: true };
+      await assert.rejects(setDoc(doc(ana.db, "meta", "racks"), { racks: { S1: shelf } }), DENIED);
+      await setDoc(doc(alice.db, "meta", "racks"), { racks: { R2: { len: 900 }, S1: shelf } });
+      await setDoc(doc(alice.db, "meta", "racks"), { racks: { S9: { ...shelf, letter: "Q" } }, updatedBy: "Alice", updatedAt: 1 }, { merge: true });
+      assert.deepEqual(Object.keys((await getDoc(doc(ana.db, "meta", "racks"))).data().racks).sort(), ["R2", "S1", "S9"]);
+      // Saved whole without one of them (a deleted shelf's letter would be free again): refused.
+      await assert.rejects(setDoc(doc(alice.db, "meta", "racks"), { racks: { R2: { len: 900 }, S1: shelf } }), DENIED);
+      await assert.rejects(updateDoc(doc(alice.db, "meta", "racks"), { "racks.S9": deleteField() }), DENIED);
+    });
     test("a floor plan save must come from the latest version (its revision goes up by one)", async () => {
       await setDoc(doc(alice.db, "meta", "layout"), plan());
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), plan()), DENIED); // rev 1 again: made from an old copy
@@ -171,7 +181,11 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "other"), onFloor({ floor: "OTHER", floorNote: "by Dock 2", stacked: true }));
       await setDoc(doc(alice.db, "items", "otherLongest"), onFloor({ floor: "OTHER", floorNote: "x".repeat(40) }));
       await setDoc(doc(alice.db, "items", "leftOther"), item({ floor: null, floorNote: null }));
+      // On a shelf (BA:6): the shelf's id as its rack, the side it's reached from (f or b) as its side.
+      await setDoc(doc(alice.db, "items", "shelfFront"), item({ rack: "S1", side: "f", level: "l1", at: 0 }));
+      await setDoc(doc(alice.db, "items", "shelfBack"), item({ rack: "TS", side: "b", level: "l4", at: 360 }));
       const bad = {
+        "a side in capitals": item({ rack: "S1", side: "F" }),
         "a small floor letter": onFloor({ floor: "a" }), "two floor letters": onFloor({ floor: "AB" }), "a number as floor": onFloor({ floor: 1 }),
         "on the floor and on a rack": item({ floor: "A" }), "on the floor but needs a spot": onFloor({ status: "needsSpot" }),
         "stacked but not on the floor": item({ stacked: true }), "stacked after leaving the floor": needsSpot({ floor: null, stacked: true }),
@@ -195,7 +209,7 @@ describe("warehouse map against the emulators", () => {
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 15);
+      assert.equal((await list("items")).length, 17);
     });
     test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
       await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));

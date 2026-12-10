@@ -152,6 +152,8 @@ button{cursor:pointer}
 .p-stktag{fill:#fff;font-family:"IBM Plex Sans";font-weight:700;paint-order:stroke;stroke:#1a1206;stroke-width:.25em;stroke-linejoin:round}
 .p-fjob{fill:var(--ink);font-family:"IBM Plex Sans";font-weight:600}
 .fstore{cursor:pointer;outline:none}
+.shelfv{cursor:pointer;outline:none}.shelfv .p-hit{fill:transparent}
+.shelfv:hover .p-shelf,.shelfv:focus-visible .p-shelf{stroke:var(--amber);stroke-width:3}
 .fstore:hover .p-store,.fstore:focus-visible .p-store{stroke:var(--amber);stroke-width:3}
 .fvplan{display:grid;place-items:center;min-height:120px}
 .fvplan svg{display:block;max-width:100%;height:auto}
@@ -502,3 +504,4 @@ body.locked{overflow:hidden}
 .edguess,.edover{margin:0}
 .edguess p{margin:0 0 6px}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}
+.chk-this{color:var(--amber)}

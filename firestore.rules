@@ -51,9 +51,10 @@ service cloud.firestore {
         && (d.get('floor', null) == 'OTHER'
               ? (str(d.get('floorNote', null), 1, 40) && d.floorNote.matches('(?s).*\\S.*'))
               : (opt(d, 'floorNote') || d.floorNote == null))
+        // On a rack: side w or e (c from long ago); on a shelf (BA:6): the side it's reached from, f (front) or b (back).
         && (d.rack == null
               ? (d.status != 'stored' || onFloor(d))
-              : (d.status != 'needsSpot' && str(d.rack, 1, 40) && d.side in ['e', 'w', 'c'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
+              : (d.status != 'needsSpot' && str(d.rack, 1, 40) && d.side in ['e', 'w', 'c', 'f', 'b'] && str(d.level, 1, 20) && num(d.at, 0, 4000)));
     }
     // Who linked or added an item (addedBy, their email) and when (addedAt) are set once, by that person, and never change.
     // The link time can't be in the future (5 minutes allowed for a phone clock running fast), so nobody can stretch the 2 hours.
@@ -108,11 +109,14 @@ service cloud.firestore {
 
     // Rack length and levels, one entry per rack: { racks: { R1: { len, depth, levels: [...], maxWeight: { middle: 300 } } } }.
     // Weight limits are a map beside the levels (BA:4a), so an older app saving the levels list leaves them. Admins only.
+    // Shelves sit beside them (BA:6, ADR 0013): { S1: { kind: 'shelf', letter: 'J', reach: 'f', len, depth, levels } }.
+    // No entry is ever removed: a deleted shelf's letter must never be given again (its labels may still be up).
     match /meta/racks {
       allow read: if allowed();
       allow create, update: if admin()
         && request.resource.data.keys().hasOnly(['racks', 'updatedBy', 'updatedAt'])
-        && request.resource.data.racks is map && request.resource.data.racks.size() <= 50;
+        && request.resource.data.racks is map && request.resource.data.racks.size() <= 50
+        && (resource == null || request.resource.data.racks.keys().hasAll(resource.data.racks.keys()));
     }
     // The shared pick list: item ids, and which of them are picked.
     match /meta/picklist {

@@ -3,7 +3,7 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
-import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, feetPerUnit } from "./layout.js";
+import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, shelfSizes, feetPerUnit } from "./layout.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import {
   spaceReport,
@@ -15,7 +15,16 @@ import {
   MAX_DEPTH,
   goodDepth,
 } from "./space.js";
-import { DEFAULT_RACK_SETUP, buildRacks, pastStretch } from "./racks.js";
+import {
+  DEFAULT_RACK_SETUP,
+  buildRacks,
+  pastStretch,
+  shelfSetup,
+  newShelf,
+  nextShelfLetter,
+  shelfSideWords,
+  SHELF_UNIT,
+} from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { codeFor, B32, misfit, goodWeight, MAX_LBS, onFloor, onOther, OTHER, NOTE_MAX, cleanNote } from "./model.js";
@@ -32,26 +41,43 @@ const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")
 
 // The floor plan drawn now (ITEMS_L, BY = by id). It changes when an admin saves a new one, and while editing it.
 // A measured floor plan (BA:5a) is drawn at its real sizes: racks at their length and depth (measure, src/layout.js).
-let ITEMS_L = measure(LAYOUT, rackSizes(null)).map(o => ({ ...o })),
+let ITEMS_L = measure(LAYOUT, { ...rackSizes(null), ...shelfSizes(shelfSetup(DEFAULT_RACK_SETUP)) }).map(o => ({
+    ...o,
+  })),
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
 
 const BEAM = 6;
 // Racks, rack sides ("faces") and walkways come from the rack setup (src/racks.js), not from this file.
+// Shelves (BA:6, ADR 0013) are stored on like one-sided racks: SHELVES and SHELF_FACES, built the same way, from the
+// shelves' setup as last heard (SHELF_SET: meta/racks over the built-in ones) and the shelves on the floor plan.
+// RK(id) and FC(face) find a rack or a shelf, and a rack side or a shelf's side, so the aisle view serves both (the
+// shelf view). FACES and RACKS alone are the racks: aisles, walkways, labels and counts.
+let SHELF_SET = {};
 const built = buildRacks(DEFAULT_RACK_SETUP, ITEMS_L);
 const { racks: RACKS, faces: FACES, letters: AISLE_LETTERS } = built;
-let WALKS = built.walks;
-Sync.setBaseRacks(RACKS);
-// Draws from another floor plan: walkways are worked out again from where the racks now stand.
-// Rack lengths and levels (meta/racks) and aisle letters (the rack setup) stay as they are. In a measured floor plan
-// every shape is drawn at its real size, racks at their length and depth as saved now (BA:5a).
+let WALKS = built.walks,
+  SHELVES = built.shelves,
+  SHELF_FACES = built.shelfFaces;
+const RK = id => RACKS[id] || SHELVES[id],
+  FC = f => FACES[f] || SHELF_FACES[f];
+const isShelf = f => !!SHELF_FACES[f];
+Sync.setBaseRacks({ ...RACKS, ...SHELVES });
+// Each rack's and shelf's real size, for a measured floor plan (BA:5a): shelves at their length and depth (BA:6).
+const sizesNow = () => ({ ...rackSizes(RACKS), ...shelfSizes(shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)) });
+// Draws from another floor plan: walkways are worked out again from where the racks now stand, and shelves from the
+// shelves now on it. Rack lengths and levels (meta/racks) and aisle letters (the rack setup) stay as they are. In a
+// measured floor plan every shape is drawn at its real size, racks and shelves at their length and depth (BA:5a).
 function usePlan(items) {
-  items = measure(items, rackSizes(RACKS));
-  const b = buildRacks(DEFAULT_RACK_SETUP, items);
+  items = measure(items, sizesNow());
+  const b = buildRacks(DEFAULT_RACK_SETUP, items, SHELF_SET);
   ITEMS_L = items.map(o => ({ ...o }));
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
   WALKS = b.walks;
-  for (const f of Object.values(b.faces)) FACES[f.id].walk = f.walk;
-  for (const r of Object.values(b.racks)) RACKS[r.id].name = r.name;
+  for (const f of Object.values(b.faces)) FC(f.id).walk = f.walk;
+  for (const r of Object.values(b.racks)) RK(r.id).name = r.name;
+  SHELVES = b.shelves;
+  SHELF_FACES = b.shelfFaces;
+  sortItems();
 }
 const FIRST_FACE = Object.keys(FACES)[0];
 // The aisle letters a rack label can start with (L-B2-03), as a pattern: [ABCDEFGH] for GK.
@@ -59,8 +85,9 @@ const AISLE = `[${AISLE_LETTERS.join("")}]`;
 const LOC_CODE = new RegExp(`^L-(${AISLE})(\\d)-(\\d{1,2})$`), // a scanned rack label: L-B2-03
   LOC_TYPED = new RegExp(`^L?-?(${AISLE})-?(\\d)-?(\\d{1,2})$`), // typed by hand: B2-3, b-2-03, L-B2-03
   LOC_SHORT = new RegExp(`^${AISLE}\\d{3}$`); // B203 is a rack label typed short, not an item code
-const walkOf = f => WALKS.find(w => w.id === FACES[f].walk);
-const faceName = f => `Aisle ${FACES[f].letter}`;
+const walkOf = f => WALKS.find(w => w.id === FC(f).walk);
+// A rack side by its aisle ("Aisle B"); a shelf by its name ("Shelf 1", BA:6).
+const faceName = f => (isShelf(f) ? RK(FC(f).rack).name : `Aisle ${FC(f).letter}`);
 
 const TYPES = {
   pallet: { name: "Pallet", sized: 1 },
@@ -92,9 +119,9 @@ const dimsOf = it => ({
 function misfitWords(it, lv) {
   const why = misfit(it, lv);
   return why === "tall"
-    ? `Too tall for the ${lv.name} level: ${it.h} in, limit ${lv.clear} in.`
+    ? `Too tall for ${lvWords(lv, true)}: ${it.h} in, limit ${lv.clear} in.`
     : why === "heavy"
-      ? `Too heavy for the ${lv.name} level: ${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs.`
+      ? `Too heavy for ${lvWords(lv, true)}: ${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs.`
       : "";
 }
 // A weight typed in a form: null when left empty, the pounds when good, NaN when it isn't whole pounds 1 to 10,000.
@@ -107,11 +134,15 @@ function weightIn(input) {
 const WEIGHT_ERR = `Weight must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 const weightBox = (name, v, id) =>
   `<label>Weight (lbs, optional)<input ${id ? `id="${id}"` : `name="${name}"`} type="number" min="1" max="${MAX_LBS}" step="1" value="${v ?? ""}" inputmode="numeric" placeholder="Not entered"></label>`;
-const levelOf = it => RACKS[it.rack].levels.find(l => l.id === it.level);
+const levelOf = it => RK(it.rack)?.levels.find(l => l.id === it.level);
+// A level in words: "Middle level" on a rack, "level 2" on a shelf (BA:6: its levels are "Level 1" up); "? level"
+// for a level that's gone. the: "the Middle level" (a shelf's stays "level 2").
+const lvWords = (lv, the) =>
+  !lv ? "? level" : /^Level \d/.test(lv.name) ? lv.name.toLowerCase() : `${the ? "the " : ""}${lv.name} level`;
 function whereWords(it) {
-  const r = RACKS[it.rack],
+  const r = RK(it.rack),
     c = (it.at + along(it) / 2) / r.len;
-  if (it.at + along(it) > r.len) return "past the end of the rack";
+  if (it.at + along(it) > r.len) return r.shelf ? "past the end of the shelf" : "past the end of the rack";
   return c < 1 / 3 ? "near the back wall" : c < 2 / 3 ? "middle of the rack" : "near the front";
 }
 // How an item is named on screen: customer and job (items from before customers were asked for show the job only).
@@ -153,26 +184,49 @@ function problems(it) {
     return p;
   }
   if (!it.rack) return p; // needs a spot: no rack to be wrong about
+  // On a rack or shelf this app doesn't know (a shelf deleted on another phone at the same moment): find it a spot.
+  if (!faceOfItem(it)) {
+    p.push(
+      `${RK(it.rack) || SHELF_SET[it.rack] ? "Its shelf" : "Its rack or shelf"} is no longer on the map: find it a spot`,
+    );
+    return p;
+  }
   const lv = levelOf(it),
-    r = RACKS[it.rack];
+    r = RK(it.rack);
   if (!lv) p.push("Its level was removed");
   else {
-    if (it.h > lv.clear) p.push(`Too tall for the ${lv.name} level (${it.h} in, limit ${lv.clear} in)`);
+    if (it.h > lv.clear) p.push(`Too tall for ${lvWords(lv, true)} (${it.h} in, limit ${lv.clear} in)`);
     if (misfit({ ...it, h: 0 }, lv) === "heavy")
       p.push(
-        `Too heavy for the ${lv.name} level (${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs)`,
+        `Too heavy for ${lvWords(lv, true)} (${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs)`,
       );
   }
-  if (it.at + along(it) > r.len) p.push("Runs past the end of the rack");
+  if (it.at + along(it) > r.len) p.push(r.shelf ? "Runs past the end of the shelf" : "Runs past the end of the rack");
   return p;
 }
 const needsAttn = it => it.flag || problems(it).length > 0;
 
-let ITEMS = [];
-const onFace = (f, lv) =>
-  ITEMS.filter(i => i.rack === FACES[f].rack && i.side === FACES[f].side && (!lv || i.level === lv));
-const fillOf = (f, lv) => Math.min(1, onFace(f, lv).reduce((a, i) => a + along(i), 0) / RACKS[FACES[f].rack].len);
-const faceOfItem = it => Object.values(FACES).find(f => f.rack === it.rack && f.side === it.side).id;
+// Items on a rack or shelf (ITEMS); LOST: on a rack or shelf this app doesn't know, kept apart so nothing breaks on
+// them, and listed under Needs attention (BA:6).
+let ITEMS = [],
+  LOST = [];
+const onFace = (f, lv) => ITEMS.filter(i => i.rack === FC(f).rack && i.side === FC(f).side && (!lv || i.level === lv));
+const fillOf = (f, lv) => Math.min(1, onFace(f, lv).reduce((a, i) => a + along(i), 0) / RK(FC(f).rack).len);
+// The rack side or shelf an item is on (its face id), or undefined when this app doesn't know it.
+const faceOfItem = it => (FC(it.rack + it.side) ? it.rack + it.side : undefined);
+// Where an item on a rack or shelf is, in words: "Aisle B, Middle level, near the front", "Shelf 1, level 2" (BA:6).
+// "reached from the front" (or back, left, right): the words for the side a shelf is reached from (BA:6).
+const shelfReachWords = r => `reached from the ${shelfSideWords(r.reach, BY[r.id])}`;
+const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
+function spotText(it) {
+  const f = faceOfItem(it);
+  if (!f) return "No longer on the map";
+  if (isShelf(f)) {
+    const r = RK(it.rack);
+    return `${r.name}, ${lvWords(levelOf(it))}${it.at + along(it) > r.len ? ", past the end of the shelf" : ""}`;
+  }
+  return `${faceName(f)}, ${lvWords(levelOf(it))}, ${whereWords(it)}`;
+}
 function when(t) {
   const d = new Date(t),
     now = new Date();
@@ -510,7 +564,7 @@ function planSvg() {
   }
   // Work lamps over each walkway (night only).
   WALKS.forEach(w => {
-    const r = w.faces.map(f => BY[FACES[f].rack]),
+    const r = w.faces.map(f => BY[FC(f).rack]),
       y0 = Math.min(...r.map(q => q.y)),
       y1 = Math.max(...r.map(q => q.y + q.h));
     s += `<ellipse class="e-glow" cx="${w.x}" cy="${(y0 + y1) / 2}" rx="70" ry="${(y1 - y0) * 0.6}" fill="url(#lamp)"/>`;
@@ -583,12 +637,19 @@ function planSvg() {
     const v = p.h > p.w,
       cx = p.x + p.w / 2,
       cy = p.y + p.h / 2,
-      n = Math.max(2, Math.round((v ? p.h : p.w) / 14));
+      n = Math.max(2, Math.round((v ? p.h : p.w) / 14)),
+      S = !edit && SHELVES[p.id];
+    // A shelf that can hold items (BA:6) opens its shelf view when tapped; a little room around it makes it easier to hit.
+    if (S) {
+      const k = ITEMS.filter(i => i.rack === p.id).length;
+      s += `<g class="shelfv" data-sv="${esc(p.id)}" tabindex="0" role="button" aria-label="Open ${esc(S.name)}, ${plural(k, "item", "items")}"><rect class="p-hit" x="${p.x - 6}" y="${p.y - 6}" width="${p.w + 12}" height="${p.h + 12}"/>`;
+    }
     s += `<rect class="p-shelf" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="1.5"/>`;
     for (let i = 1; i < n; i++)
       s += v
         ? `<line class="p-bin" x1="${p.x}" x2="${p.x + p.w}" y1="${p.y + (i * p.h) / n}" y2="${p.y + (i * p.h) / n}"/>`
         : `<line class="p-bin" y1="${p.y}" y2="${p.y + p.h}" x1="${p.x + (i * p.w) / n}" x2="${p.x + (i * p.w) / n}"/>`;
+    if (S) s += "</g>";
     shelfNames += T(
       cx,
       v ? cy : p.y - 5,
@@ -599,7 +660,7 @@ function planSvg() {
   });
   // Walkways: painted edge lines, the highlight used when you point at a rack, and the aisle letters at the entrance.
   WALKS.forEach(w => {
-    const r = w.faces.map(f => BY[FACES[f].rack]),
+    const r = w.faces.map(f => BY[FC(f).rack]),
       y0 = Math.min(...r.map(q => q.y)),
       y1 = Math.max(...r.map(q => q.y + q.h)),
       hw = w.faces.length === 2 ? (r[1].x - (r[0].x + r[0].w)) / 2 - 6 : 16;
@@ -613,7 +674,7 @@ function planSvg() {
   let plates = "";
   Object.keys(RACKS).forEach(id => {
     const r = BY[id],
-      R0 = RACKS[id],
+      R0 = RK(id),
       n = ITEMS.filter(i => i.rack === id).length,
       cx = r.x + r.w / 2,
       cy = r.y + r.h / 2;
@@ -622,7 +683,7 @@ function planSvg() {
     ["w", "e"].forEach(sd => {
       const x0 = sd === "w" ? r.x + 3 : cx + 1.5,
         ww = r.w / 2 - 4.5;
-      if (!FACES[id + sd]) {
+      if (!FC(id + sd)) {
         s += `<rect class="p-hatch" x="${x0 - 1}" y="${r.y + 2}" width="${ww + 2}" height="${Math.max(0, r.h - 4)}"><title>No aisle on this side</title></rect>`;
         return;
       }
@@ -662,14 +723,14 @@ function planSvg() {
         x = f.side === "w" ? r.x : r.x + r.w / 2;
       const hw = 150,
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
-      s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
+      s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
     });
   s += `<g pointer-events="none">${shelfNames}${plates}</g>`;
   s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
   return s + Editor.overlay(vb) + `</svg>`;
 }
 function gaugeSvg(f) {
-  const lv = RACKS[FACES[f].rack].levels,
+  const lv = RK(FC(f).rack).levels,
     n = lv.length,
     bh = Math.min(9, (34 - (n - 1) * 3) / n);
   let s = `<svg class="gauge" viewBox="0 0 96 36" aria-hidden="true">`;
@@ -697,18 +758,21 @@ function drawPlan() {
 function renderOverview() {
   st.dirty = false;
   drawPlan();
-  const all = ITEMS.length,
-    cap = Object.values(FACES).reduce((a, f) => a + RACKS[f.rack].len * RACKS[f.rack].levels.length, 0),
-    used = ITEMS.reduce((a, i) => a + along(i), 0),
-    bad = [...ITEMS, ...FLOOR_LOADS].filter(needsAttn); // loads on the floor too (BA:4b): tap one for its pop-up
+  // Racks only here: shelves get their own space with BA:6c.
+  const racked = ITEMS.filter(i => RACKS[i.rack]),
+    all = racked.length,
+    cap = Object.values(FACES).reduce((a, f) => a + RK(f.rack).len * RK(f.rack).levels.length, 0),
+    used = racked.reduce((a, i) => a + along(i), 0),
+    // Loads on the floor too (BA:4b): tap one for its pop-up. And items on a rack or shelf this app doesn't know (BA:6).
+    bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn);
   $("#tiles").innerHTML =
     `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round((used / cap) * 100)}%</b><span>rack space used</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
   $("#fill").innerHTML =
     Object.values(FACES)
       .map(f => {
         const all = onFace(f.id),
-          p = all.reduce((a, i) => a + along(i), 0) / (RACKS[f.rack].len * RACKS[f.rack].levels.length);
-        return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
+          p = all.reduce((a, i) => a + along(i), 0) / (RK(f.rack).len * RK(f.rack).levels.length);
+        return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RK(f.rack).name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
       })
       .join("") +
     // Then a row per floor storage (BA:5): how much of its floor its loads take; tap it for its floor view.
@@ -882,14 +946,14 @@ $("#space").addEventListener("click", e => {
 function itemLi(i, why) {
   const lv = onFloor(i) ? null : levelOf(i),
     p = problems(i),
-    where = onFloor(i) ? whereText(i) : `${faceName(faceOfItem(i))}, ${lv ? lv.name : "?"} level, ${whereWords(i)}`;
+    where = onFloor(i) ? whereText(i) : spotText(i);
   return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc(p[0] || i.note || "Flagged") : `${esc(where)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
 }
 
 /* ============ aisle view ============ */
 // Search filters. Several can be on at once; an item must pass all of them.
 // Filters in the same group widen the list (Bottom or Top); filters in different groups narrow it (Oversize and Bottom).
-const lvIdx = i => RACKS[i.rack].levels.findIndex(l => l.id === i.level),
+const lvIdx = i => RK(i.rack).levels.findIndex(l => l.id === i.level),
   DAY = 864e5,
   today0 = () => new Date().setHours(0, 0, 0, 0);
 const FILTERS = {
@@ -904,10 +968,10 @@ const FILTERS = {
     g: "Level",
     test: i => {
       const k = lvIdx(i);
-      return k > 0 && k < RACKS[i.rack].levels.length - 1;
+      return k > 0 && k < RK(i.rack).levels.length - 1;
     },
   },
-  lt: { name: "Top level", g: "Level", test: i => lvIdx(i) === RACKS[i.rack].levels.length - 1 },
+  lt: { name: "Top level", g: "Level", test: i => lvIdx(i) === RK(i.rack).levels.length - 1 },
   space: { name: "Empty space", g: "Space", space: true },
 };
 const FGROUPS = ["Status", "Items", "Moved", "Level", "Space"];
@@ -928,7 +992,7 @@ function filterWords() {
 // Free runs along one level of one rack side, wide enough for a small pallet (24 in), keeping 2 in from the neighbours.
 const GAPMIN = 24;
 function gapsOn(f, lvId) {
-  const r = RACKS[FACES[f].rack],
+  const r = RK(FC(f).rack),
     its = onFace(f, lvId).sort((a, b) => a.at - b.at),
     out = [];
   let x = 0,
@@ -948,7 +1012,7 @@ function gapsOn(f, lvId) {
 function gaps() {
   const out = [];
   Object.values(FACES).forEach(F =>
-    RACKS[F.rack].levels.forEach((lv, li) =>
+    RK(F.rack).levels.forEach((lv, li) =>
       gapsOn(F.id, lv.id).forEach(([a, b]) => out.push({ f: F.id, lv, li, a, b, w: b - a })),
     ),
   );
@@ -978,8 +1042,9 @@ const pastOf = (rack, side) =>
   );
 // How a rack side is drawn in the aisle view. padL is where the rack starts; past is its past-the-end stretch, drawn
 // after the end post (west side: on the right, the front end; east side: on the left, so the rack moves right).
+// A shelf (BA:6) is drawn 2.5 times larger: its levels are low, and each level's words must fit beside it.
 function geo(rack, side) {
-  const s = scale(),
+  const s = scale() * (rack.shelf ? 2.5 : 1),
     lv = rack.levels,
     base = [],
     lim = [];
@@ -1008,8 +1073,8 @@ function geo(rack, side) {
   };
 }
 function xOf(f, it, g) {
-  const r = RACKS[FACES[f].rack],
-    d = FACES[f].side === "w" ? it.at : r.len - it.at - along(it);
+  const r = RK(FC(f).rack),
+    d = FC(f).side !== "e" ? it.at : r.len - it.at - along(it);
   return g.padL + d * g.s;
 }
 // ---- drawing only what's near the screen ----
@@ -1049,13 +1114,13 @@ function itemOne(f, it, i, l, g) {
 }
 const inWin = (win, x, w) => x + w >= win.x0 && x <= win.x1;
 function gapSvg(f, g, win) {
-  const F = FACES[f],
-    r = RACKS[F.rack];
+  const F = FC(f),
+    r = RK(F.rack);
   let s = "";
   if (spaceOn())
     r.levels.forEach((l, i) =>
       gapsOn(f, l.id).forEach(([a, b]) => {
-        const d = F.side === "w" ? a : r.len - b,
+        const d = F.side !== "e" ? a : r.len - b,
           x = g.padL + d * g.s,
           w = (b - a) * g.s,
           y = g.lim[i] + 4,
@@ -1067,7 +1132,7 @@ function gapSvg(f, g, win) {
   return s;
 }
 function itemSvg(f, g, win) {
-  const r = RACKS[FACES[f].rack];
+  const r = RK(FC(f).rack);
   let s = "";
   r.levels.forEach((l, i) => {
     s +=
@@ -1094,8 +1159,8 @@ function ensureWin() {
   if (!A || !B) return;
   const f = st.face,
     win = winAround(l),
-    r = RACKS[FACES[f].rack],
-    g = geo(r, FACES[f].side);
+    r = RK(FC(f).rack),
+    g = geo(r, FC(f).side);
   r.levels.forEach((lv, i) => {
     const grp = B.querySelector(`.lvl[data-level="${lv.id}"]`);
     if (!grp) return;
@@ -1119,21 +1184,21 @@ function ensureWin() {
 // Where the view starts when you walk in: at the front (dock end), or centred on a found item.
 function itemLeft(f, id) {
   const it = findAny(id);
-  if (!it || !it.rack || it.rack !== FACES[f].rack) return null;
-  const g = geo(RACKS[FACES[f].rack], FACES[f].side);
+  if (!it || !it.rack || it.rack !== FC(f).rack) return null;
+  const g = geo(RK(FC(f).rack), FC(f).side);
   return xOf(f, it, g) + (along(it) * g.s) / 2 - scW() / 2;
 }
 function aimAt(f, found) {
-  const g = geo(RACKS[FACES[f].rack], FACES[f].side),
+  const g = geo(RK(FC(f).rack), FC(f).side),
     cw = scW(),
     max = Math.max(0, g.W - cw),
     l = found ? itemLeft(f, found) : null;
-  return Math.max(0, Math.min(max, l != null ? l : FACES[f].side === "w" ? max : 0));
+  return Math.max(0, Math.min(max, l != null ? l : FC(f).side === "w" ? max : 0));
 }
 // Pre-draw on press: the rack is drawn while your finger or mouse button is still down, so the walk-in starts at once.
 const verKey = () => [DV, st.sel, st.found, st.mode, [...st.filters].join(","), scale(), svgCls()].join("|");
 function prep(f) {
-  if (!FACES[f] || st.view !== "ov" || st.busy) return;
+  if (!FC(f) || st.view !== "ov" || st.busy) return;
   const left = aimAt(f, null),
     win = winAround(left);
   $("#scroller").innerHTML = elevSvg(f, win);
@@ -1176,16 +1241,18 @@ document.addEventListener(
   { passive: true },
 );
 function elevSvg(f, win) {
-  const F = FACES[f],
-    r = RACKS[F.rack],
+  const F = FC(f),
+    r = RK(F.rack),
     g = geo(r, F.side),
-    flip = F.side === "e";
-  let s = `<svg width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="${esc(faceName(f))} side of ${esc(r.name)}"${svgCls()}>`;
+    flip = F.side === "e",
+    shelf = !!r.shelf;
+  let s = `<svg width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="${shelf ? `${esc(r.name)}, ${shelfReachWords(r)}` : `${esc(faceName(f))} side of ${esc(r.name)}`}"${svgCls()}>`;
   s += `<rect class="e-bg" width="${g.W}" height="${g.H}"/>`;
   s += `<g id="winA">${lampSvg(r, g, win)}</g>`;
   s += `<rect class="e-floor" x="0" y="${g.floorY}" width="${g.W}" height="${g.H - g.floorY}"/>`;
   const topY = g.lim[g.lim.length - 1] - BEAM * g.s;
-  for (let d = 0; d <= r.len; d += 96) {
+  // Posts: every 8 ft on a rack (a section), every 72.5 in unit on a shelf (BA:6).
+  for (let d = 0; d <= r.len; d += shelf ? SHELF_UNIT : 96) {
     const x = g.padL + Math.min(d, r.len) * g.s;
     s += R(x - 1.5 * g.s, topY, 3 * g.s, g.floorY - topY, "", ` class="e-post"`);
   }
@@ -1195,7 +1262,7 @@ function elevSvg(f, win) {
   });
   s += `<line class="e-limit" x1="${g.padL}" x2="${g.padL + r.len * g.s}" y1="${g.lim[g.lim.length - 1]}" y2="${g.lim[g.lim.length - 1]}"/>`;
   const wallX = flip ? g.padL + r.len * g.s + 8 : 0;
-  s += R(wallX, 0, 20, g.floorY, "", ` class="e-wallbar"`);
+  if (!shelf) s += R(wallX, 0, 20, g.floorY, "", ` class="e-wallbar"`);
   // Past the end of the rack (P6): items left beyond the end once it was shortened stand on a dashed stretch of floor.
   let pastWords = "";
   if (g.past) {
@@ -1204,15 +1271,16 @@ function elevSvg(f, win) {
       cx = x + w / 2;
     s += `<g class="e-past" pointer-events="none"><rect x="${x.toFixed(1)}" y="${topY}" width="${w.toFixed(1)}" height="${(g.floorY - topY).toFixed(1)}" rx="6"/></g>`;
     // Its words go on top of the items (drawn after them) so a load standing there never hides them.
-    pastWords = `<text class="e-pastw" pointer-events="none" x="${cx.toFixed(1)}" y="${topY + 18}" text-anchor="middle"><tspan x="${cx.toFixed(1)}">Past the end</tspan><tspan x="${cx.toFixed(1)}" dy="15">of the rack</tspan></text>`;
+    pastWords = `<text class="e-pastw" pointer-events="none" x="${cx.toFixed(1)}" y="${topY + 18}" text-anchor="middle"><tspan x="${cx.toFixed(1)}">Past the end</tspan><tspan x="${cx.toFixed(1)}" dy="15">of the ${shelf ? "shelf" : "rack"}</tspan></text>`;
   }
-  s += `<text class="e-end" x="${flip ? g.W - 34 : 34}" y="${g.floorY + 24}" text-anchor="${flip ? "end" : "start"}">Back wall</text><text class="e-end" x="${flip ? 34 : g.W - 34}" y="${g.floorY + 24}" text-anchor="${flip ? "start" : "end"}">Front · docks</text>`;
+  if (!shelf)
+    s += `<text class="e-end" x="${flip ? g.W - 34 : 34}" y="${g.floorY + 24}" text-anchor="${flip ? "end" : "start"}">Back wall</text><text class="e-end" x="${flip ? 34 : g.W - 34}" y="${g.floorY + 24}" text-anchor="${flip ? "start" : "end"}">Front · docks</text>`;
   s += `<g id="winB">${itemSvg(f, g, win)}</g>${pastWords}`;
   s += `<g id="ghost" pointer-events="none"></g>`;
   return s + `</svg>`;
 }
 function lvlColSvg(f) {
-  const r = RACKS[FACES[f].rack],
+  const r = RK(FC(f).rack),
     g = geo(r),
     w = PHONE.matches ? 58 : 78;
   let s = `<svg width="${w}" height="${g.H}" viewBox="0 0 ${w} ${g.H}">`;
@@ -1224,8 +1292,8 @@ function lvlColSvg(f) {
   return s + `<rect x="0" y="${g.floorY}" width="${w}" height="${g.H - g.floorY}" fill="var(--floor)"/></svg>`;
 }
 function renderMini(f) {
-  const F = FACES[f],
-    r = RACKS[F.rack],
+  const F = FC(f),
+    r = RK(F.rack),
     n = r.levels.length,
     rh = 24 / n,
     past = pastOf(r, F.side),
@@ -1233,7 +1301,7 @@ function renderMini(f) {
   let s = "";
   r.levels.forEach((l, i) =>
     onFace(f, l.id).forEach(it => {
-      const d = F.side === "w" ? it.at : past + r.len - it.at - along(it);
+      const d = F.side !== "e" ? it.at : past + r.len - it.at - along(it);
       s += `<rect class="${needsAttn(it) ? "m-bad" : "m-it"}${filtering() && matchF(it) ? " match" : ""}" x="${((d / all) * 1000).toFixed(1)}" y="${(3 + (n - 1 - i) * rh).toFixed(1)}" width="${Math.max(2, (along(it) / all) * 1000 - 2).toFixed(1)}" height="${(rh - 2).toFixed(1)}"/>`;
     }),
   );
@@ -1241,8 +1309,8 @@ function renderMini(f) {
   m.setAttribute("viewBox", "0 0 1000 30");
   m.innerHTML = s;
   $("#mini").classList.toggle("filtering", filtering());
-  $("#endL").textContent = F.side === "w" ? "Back wall" : "Front";
-  $("#endR").textContent = F.side === "w" ? "Front" : "Back wall";
+  $("#endL").textContent = r.shelf ? "" : F.side === "w" ? "Back wall" : "Front";
+  $("#endR").textContent = r.shelf ? "" : F.side === "w" ? "Front" : "Back wall";
   syncWin();
 }
 function syncWin() {
@@ -1259,11 +1327,26 @@ function renderAisle() {
   renderSide();
 }
 // The title, Turn around and the walkway tabs: these follow the floor plan (walkways can change when it's saved).
+// A shelf (BA:6) has no walkway and no other side: its name and letter, the side it's reached from and how full it is.
 function renderAisleHead() {
   const f = st.face,
-    F = FACES[f],
-    r = RACKS[F.rack],
-    w = walkOf(f),
+    F = FC(f),
+    r = RK(F.rack);
+  $("#av").classList.toggle("shelfv", !!r.shelf);
+  $("#editRack").textContent = r.shelf ? "Edit shelf" : "Edit rack";
+  $("#countAv").hidden = !!r.shelf; // Count this shelf comes with BA:6b
+  if (r.shelf) {
+    const n = onFace(f).length,
+      cap = r.len * r.levels.length,
+      p = cap ? onFace(f).reduce((a, i) => a + along(i), 0) / cap : 0;
+    $("#avTitle").textContent = `${r.name} · ${r.letter}`;
+    $("#avSub").textContent =
+      `${cap1(shelfReachWords(r))} · ${plural(n, "item", "items")} · ${Math.round(Math.min(1, p) * 100)}% full`;
+    $("#turn").hidden = true;
+    $("#walks").innerHTML = "";
+    return;
+  }
+  const w = walkOf(f),
     other = w.faces.find(x => x !== f);
   $("#avTitle").textContent = `${faceName(f)} · ${r.name}`;
   $("#avSub").textContent = `Walkway ${w.name}. The back wall is on your ${F.side === "w" ? "left" : "right"}.`;
@@ -1271,7 +1354,7 @@ function renderAisleHead() {
   t.hidden = !other;
   if (other) {
     t.textContent = `Turn around ↻ ${faceName(other)}`;
-    t.setAttribute("aria-label", `Turn around to ${faceName(other)}, ${RACKS[FACES[other].rack].name}`);
+    t.setAttribute("aria-label", `Turn around to ${faceName(other)}, ${RK(FC(other).rack).name}`);
   }
   $("#walks").innerHTML = WALKS.map(
     x => `<button type="button" role="tab" data-walk="${x.id}" aria-selected="${x.id === w.id}">${x.name}</button>`,
@@ -1283,7 +1366,7 @@ let LASTPAD = { f: null, padL: 0 };
 function drawElev() {
   const sc = $("#scroller"),
     f = st.face,
-    padL = geo(RACKS[FACES[f].rack], FACES[f].side).padL,
+    padL = geo(RK(FC(f).rack), FC(f).side).padL,
     keep = WANT != null ? WANT : sc.scrollLeft + (LASTPAD.f === f ? padL - LASTPAD.padL : 0),
     cw = scW();
   WANT = null;
@@ -1309,7 +1392,7 @@ function drawElev() {
 }
 function scrollToFront() {
   const sc = $("#scroller");
-  sc.scrollLeft = FACES[st.face].side === "w" ? sc.scrollWidth : 0;
+  sc.scrollLeft = FC(st.face).side === "w" ? sc.scrollWidth : 0;
   syncWin();
 }
 function scrollToItem(id, smooth) {
@@ -1323,13 +1406,13 @@ function scrollToItem(id, smooth) {
 function renderSide() {
   const el = $("#side"),
     f = st.face,
-    r = RACKS[FACES[f].rack];
+    r = RK(FC(f).rack);
   if (st.mode === "item" && st.sel) {
     const it = ITEMS.find(i => i.id === st.sel),
       lv = levelOf(it),
       p = problems(it);
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
-  <dl class="dl"><dt>Where</dt><dd>${faceName(f)}, ${lv ? esc(lv.name) : "?"} level, ${whereWords(it)}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd><dt>PO</dt><dd>${esc(it.po || "None")}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
+  <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd><dt>PO</dt><dd>${esc(it.po || "None")}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>${histHtml(it)}
   <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>`;
     return;
   }
@@ -1366,12 +1449,12 @@ function renderSide() {
     return;
   }
   if (st.mode === "rack") {
-    el.innerHTML = `<h3>Edit ${esc(r.name)}</h3><p class="legend" style="margin:0 0 8px">Changes apply to both sides of the rack.</p>${rackFormHtml(st.rackDraft, true)}`;
+    el.innerHTML = `<h3>Edit ${esc(r.name)}</h3>${r.shelf ? "" : `<p class="legend" style="margin:0 0 8px">Changes apply to both sides of the rack.</p>`}${rackFormHtml(st.rackDraft, true)}`;
     return;
   }
   const items = onFace(f),
     bad = items.filter(needsAttn);
-  el.innerHTML = `<h3>${faceName(f)} side</h3><p style="margin:0 0 6px;color:var(--mist)">${esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>
+  el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${r.letter}` : `${faceName(f)} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.shelf && r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin saves them (Edit shelf).</p>` : ""}
  <table><thead><tr><th>Level</th><th>Fits up to</th><th>Weight limit</th><th>Full</th></tr></thead><tbody>${r.levels
    .slice()
    .reverse()
@@ -1380,8 +1463,8 @@ function renderSide() {
        `<tr><td>${esc(l.name)}</td><td>${l.clear} in</td><td>${goodWeight(l.maxWeight) ? `${l.maxWeight.toLocaleString()} lbs` : "None"}</td><td>${Math.round(fillOf(f, l.id) * 100)}%</td></tr>`,
    )
    .join("")}</tbody></table>
- ${bad.length ? `<div class="warnbox">${plural(bad.length, "item needs", "items need")} attention on this side.</div>` : ""}
- <p class="legend">Tap an item for details. Scroll sideways, or drag the strip above, to walk along the rack.</p>`;
+ ${bad.length ? `<div class="warnbox">${plural(bad.length, "item needs", "items need")} attention on ${r.shelf ? "this shelf" : "this side"}.</div>` : ""}
+ <p class="legend">Tap an item for details. Scroll sideways, or drag the strip above, to walk along the ${r.shelf ? "shelf" : "rack"}.</p>`;
 }
 
 /* ============ motion ============ */
@@ -1471,7 +1554,7 @@ async function openFace(f, opt = {}) {
     ov = $("#ov");
   if (from === "ov") {
     stageIntoView();
-    const walk = walkOf(f),
+    const walk = aimOf(f),
       lane = $(`#planwrap .lane[data-walk="${walk.id}"]`);
     if (lane) lane.classList.add("on");
     av.hidden = false;
@@ -1512,11 +1595,11 @@ async function openFace(f, opt = {}) {
     if (lane) lane.classList.remove("on");
     st.view = "av";
   } else {
-    const prevW = walkOf(prev),
-      turn = prevW.id === walkOf(f).id;
+    const prevW = aimOf(prev),
+      turn = !isShelf(f) && prevW.id === aimOf(f).id;
     const body = $("#avbody");
     // Draw the new side first (while nothing moves), then animate only its arrival, so no frame stalls mid-motion.
-    const dir = WALKS.indexOf(walkOf(f)) > WALKS.indexOf(prevW) ? 1 : -1;
+    const dir = WALKS.indexOf(aimOf(f)) > WALKS.indexOf(prevW) ? 1 : -1;
     WANT = aimAt(f, opt.found);
     renderAisle();
     if (opt.found) scrollToItem(opt.found);
@@ -1552,13 +1635,19 @@ async function openFace(f, opt = {}) {
       }
     }, 4000);
 }
+// Where walking into a rack side aims: its walkway. Into a shelf (BA:6): the middle of the shelf.
+function aimOf(f) {
+  if (!isShelf(f)) return walkOf(f);
+  const p = BY[FC(f).rack];
+  return { id: "shelf:" + p.id, shelf: p.id, faces: [f], x: p.x + p.w / 2, y: p.y + p.h / 2 };
+}
 async function backToOverview() {
   if (st.busy) return;
   // From the floor view (BA:5) it zooms back out of its floor storage, the same way as out of an aisle.
   const fromFloor = st.view === "fv",
     av = fromFloor ? $("#fv") : $("#av"),
     ov = $("#ov"),
-    walk = fromFloor ? floorPoint(st.floor) : walkOf(st.face);
+    walk = fromFloor ? floorPoint(st.floor) : aimOf(st.face);
   st.place = null;
   st.moving = null;
   $("#scroller").classList.remove("placing");
@@ -1586,7 +1675,9 @@ async function backToOverview() {
   if (st.dirty) renderOverview();
   const b = fromFloor
     ? $(`#planwrap .fstore[data-fv="${st.floor}"]`)
-    : $(`#planwrap .face[data-face="${walk.faces[0]}"]`);
+    : walk.shelf
+      ? $(`#planwrap .shelfv[data-sv="${walk.shelf}"]`)
+      : $(`#planwrap .face[data-face="${walk.faces[0]}"]`);
   st.floor = null;
   if (b) b.focus({ preventScroll: true });
 }
@@ -1741,8 +1832,8 @@ function svgPt(e) {
 }
 function placeAt(e) {
   const f = st.face,
-    F = FACES[f],
-    r = RACKS[F.rack],
+    F = FC(f),
+    r = RK(F.rack),
     g = geo(r, F.side),
     p = svgPt(e),
     d = st.draft,
@@ -1753,10 +1844,10 @@ function placeAt(e) {
   if (li < 0) return null;
   // Pointing at the past-the-end stretch (P6): nothing goes there, so it is like pointing off the rack.
   const raw = (p.x - g.padL) / g.s;
-  if (g.past && (F.side === "w" ? raw > r.len : raw < 0)) return null;
+  if (g.past && (F.side !== "e" ? raw > r.len : raw < 0)) return null;
   let dIn = raw - wd / 2;
   dIn = Math.round(Math.max(0, Math.min(r.len - wd, dIn)));
-  const at = F.side === "w" ? dIn : r.len - dIn - wd,
+  const at = F.side !== "e" ? dIn : r.len - dIn - wd,
     lv = r.levels[li];
   const hit = onFace(f, lv.id).find(i => i.id !== st.moving && at < i.at + along(i) && i.at < at + wd);
   const bad = misfitWords(d, lv);
@@ -1777,16 +1868,16 @@ function showGhost(e) {
   gh.innerHTML = `<g opacity=".75">${drawItem(it, q.g.padL + q.dIn * q.g.s, q.g.base[q.li], q.g.s, { bare: 1, label: false, probs: q.hit || q.bad ? ["x"] : [] })}</g>`;
   m.className = "msg " + (q.hit || q.bad ? "bad" : "ok");
   m.textContent = q.hit
-    ? `Overlaps ${itemName(q.hit)} on the ${q.lv.name} level. Pick another spot.`
+    ? `Overlaps ${itemName(q.hit)} on ${lvWords(q.lv, true)}. Pick another spot.`
     : q.bad
       ? `${q.bad} Pick another level.`
-      : `${q.lv.name} level, ${whereWords({ ...st.draft, rack: FACES[st.face].rack, at: q.at })}. ${st.moving ? (drag && drag.on ? "Let go to move it here." : "Click to move it here.") : "Click to place."}`;
+      : `${isShelf(st.face) ? q.lv.name : `${q.lv.name} level, ${whereWords({ ...st.draft, rack: FC(st.face).rack, at: q.at })}`}. ${st.moving ? (drag && drag.on ? "Let go to move it here." : "Click to move it here.") : "Click to place."}`;
   return q;
 }
 function placeClick(e) {
   const q = showGhost(e);
   if (!q || q.hit || q.bad) return;
-  const F = FACES[st.face];
+  const F = FC(st.face);
   if (st.moving) {
     const id = st.moving;
     endMove();
@@ -1843,24 +1934,31 @@ function placeClick(e) {
   $("#scroller").classList.remove("placing");
   drawElev();
   renderSide();
-  toast(`Placed ${itemName(it)} on the ${q.lv.name} level.`);
+  toast(`Placed ${itemName(it)} on ${lvWords(q.lv, true)}.`);
 }
 // The rack length and levels form (admins): in the aisle view (Edit rack) and in the floor-plan editor's side panel
 // when a rack is selected there. The form being filled in is st.rackDraft; Save rack saves it straight away.
+// A shelf (BA:6) has the same form, as Edit shelf: its length, depth, the side it's reached from and its levels (lower
+// ones allowed), marked "check this" while they're still the guess; Save shelf saves it.
+const SHELF_LEN_MIN = 24,
+  SHELF_CLEAR_MIN = 6;
 const rackFormHtml = (D, cancel) => {
-  const lv = D.levels;
-  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label><label>Depth of one side (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>
-  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
-  <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">Save rack</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
+  const lv = D.levels,
+    sh = D.shelf,
+    side = v => shelfSideWords(v, BY[D.id]);
+  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : 100}" max="4000" value="${D.len}" inputmode="numeric"></label><label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
+  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">${sh && D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
 // depth0 and each level's w0: the depth and weight limit when the form opened. Save sends them only if they were changed
 // here, so a depth or weight limit another admin saved meanwhile isn't wiped by a form that was open before it arrived.
 const rackDraftOf = id => ({
   id,
-  len: RACKS[id].len,
-  depth: RACKS[id].depth ?? null,
-  depth0: RACKS[id].depth ?? null,
-  levels: RACKS[id].levels.map(l => ({ ...l, w0: l.maxWeight ?? null })),
+  len: RK(id).len,
+  depth: RK(id).depth ?? null,
+  depth0: RK(id).depth ?? null,
+  levels: RK(id).levels.map(l => ({ ...l, w0: l.maxWeight ?? null })),
+  ...(RK(id).shelf ? { shelf: true, reach: RK(id).reach, reach0: RK(id).reach, guess: RK(id).levelsGuess } : {}),
 });
 const LIMIT_ERR = `Weight limits must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 // Draws the form again (a level added or removed) and returns it.
@@ -1888,7 +1986,7 @@ function rackAct(form, b) {
     return;
   }
   if (b.dataset.rk === "keeplen") {
-    D.len = RACKS[D.id].len;
+    D.len = RK(D.id).len;
     D.warn = "";
     D.okLen = D.warnLen = null;
     form.len.value = D.len;
@@ -1918,6 +2016,7 @@ function rackAct(form, b) {
 function syncDraft(form) {
   const D = st.rackDraft;
   D.len = Math.round(+form.len.value);
+  if (form.reach) D.reach = form.reach.value;
   // Empty: not entered. Text the number box can't read (like "1e") is kept as NaN, so Save says what's wrong.
   const dp = form.depth;
   D.depth = dp.validity.badInput ? NaN : dp.value.trim() === "" ? null : +dp.value;
@@ -1930,23 +2029,33 @@ function syncDraft(form) {
 }
 function saveRack(form) {
   const D = syncDraft(form),
-    r = RACKS[D.id],
+    r = RK(D.id),
     msg = form.querySelector(".rackmsg"),
     len = D.len,
     lv = D.levels;
-  if (!(len >= 100 && len <= 4000)) return (msg.textContent = "Rack length must be between 100 and 4,000 in.");
+  const sh = !!r.shelf,
+    word = sh ? "Shelf" : "Rack",
+    lenMin = sh ? SHELF_LEN_MIN : 100,
+    clearMin = sh ? SHELF_CLEAR_MIN : 12;
+  if (!(len >= lenMin && len <= 4000))
+    return (msg.textContent = `${word} length must be between ${lenMin} and 4,000 in.`);
   if (D.depth !== null && !goodDepth(D.depth))
-    return (msg.textContent = `Rack depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
+    return (msg.textContent = `${word} depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
   if (lv.some(l => !l.name)) return (msg.textContent = "Every level needs a name.");
-  if (lv.some(l => !(l.clear >= 12 && l.clear <= 200)))
-    return (msg.textContent = "Level heights must be between 12 and 200 in.");
+  if (lv.some(l => !(l.clear >= clearMin && l.clear <= 200)))
+    return (msg.textContent = `Level heights must be between ${clearMin} and 200 in.`);
+  // A shelf's items are stored on the side it's reached from, so that can't change under them (BA:6).
+  if (sh && D.reach !== r.reach) {
+    const n = ITEMS.filter(i => i.rack === r.id).length;
+    if (n) return (msg.textContent = `Move the ${plural(n, "item", "items")} off ${r.name} first.`);
+  }
   if (lv.some(l => Number.isNaN(l.maxWeight))) return (msg.textContent = LIMIT_ERR);
   // Shortening under items (P6): said once, with the items, before it saves. Items already past the old end aren't news.
   const cut = ITEMS.filter(i => i.rack === D.id && i.at + along(i) > len && i.at + along(i) <= r.len);
   if (cut.length && D.okLen !== len) {
     const named = cut
       .slice(0, 5)
-      .map(i => `${esc(itemName(i))} (${esc(levelOf(i)?.name || "?")} level, ${faceName(faceOfItem(i))})`);
+      .map(i => `${esc(itemName(i))} (${esc(lvWords(levelOf(i)))}, ${faceName(faceOfItem(i))})`);
     if (cut.length > 5) named.push(plural(cut.length - 5, "more", "more"));
     D.warn = `${cut.length === 1 ? "1 item would" : `${cut.length} items would`} run past the new end: ${listWords(named)}. Move them first, or shorten anyway. <span class="btns" style="margin-top:8px"><button class="btn" type="button" data-rk="shorten">Shorten anyway</button><button class="btn" type="button" data-rk="keeplen">Keep the old length</button></span>`;
     D.warnLen = len;
@@ -1964,9 +2073,16 @@ function saveRack(form) {
     else l.maxWeight = mw;
     return l;
   });
+  // A shelf: its levels are no longer a guess, and its setup is kept for when shelves are built again (BA:6).
+  if (sh) {
+    if (D.reach !== D.reach0) r.reach = D.reach;
+    r.levelsGuess = false;
+    SHELF_SET[r.id] = { kind: "shelf", letter: r.letter, reach: r.reach, len: r.len, depth: r.depth, levels: r.levels };
+  }
   st.dirty = true;
   persist();
   racksResized(); // a measured floor plan draws it at its new length and depth
+  if (sh && st.face && !FC(st.face)) st.face = r.id + r.reach; // reached from the other side now: its view follows
   if (form.closest("#side")) {
     st.mode = "info";
     drawElev();
@@ -2036,8 +2152,8 @@ function renderChips() {
   ).join("");
 }
 const gapWords = G => {
-  const r = RACKS[FACES[G.f].rack];
-  return whereWords({ rack: FACES[G.f].rack, at: G.a, l: G.w, w: G.w });
+  const r = RK(FC(G.f).rack);
+  return whereWords({ rack: FC(G.f).rack, at: G.a, l: G.w, w: G.w });
 };
 function showRes() {
   const q = $("#q").value.trim(),
@@ -2070,13 +2186,13 @@ function showRes() {
     return;
   }
   if (!q && !filtering()) {
-    const R = RV.filter(x => (x.k === "f" ? FACES[x.id] : ITEMS.some(i => i.id === x.id)));
+    const R = RV.filter(x => (x.k === "f" ? FC(x.id) : ITEMS.some(i => i.id === x.id)));
     cnt.textContent = R.length ? "Recently viewed" : "Type a job or PO, or pick a filter.";
     ul.innerHTML = R.map(x => {
       if (x.k === "f")
-        return `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RACKS[FACES[x.id].rack].name}<small>Aisle side</small></button></li>`;
+        return `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RK(FC(x.id).rack).name}<small>Aisle side</small></button></li>`;
       const i = ITEMS.find(y => y.id === x.id);
-      return `<li><button type="button" data-item="${i.id}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small></button></li>`;
+      return `<li><button type="button" data-item="${i.id}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(spotText(i))}</small></button></li>`;
     }).join("");
     panel.hidden = false;
     return;
@@ -2091,7 +2207,7 @@ function showRes() {
         .slice(0, SHOWN)
         .map(
           i =>
-            `<li><button type="button" data-item="${i.id}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level, ${whereWords(i)}</small>`}</button></li>`,
+            `<li><button type="button" data-item="${i.id}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(spotText(i))}</small>`}</button></li>`,
         )
         .join("")
     : `<li class="legend" style="padding:8px 10px">No matches${filtering() ? " with this filter" : ""}.</li>`;
@@ -2144,7 +2260,7 @@ function goToItem(id) {
   const it = ITEMS.find(i => i.id === id);
   if (!it) {
     // An item that needs a spot isn't on a rack: offer it a spot instead. A load on the floor opens its pop-up.
-    if (needsSpot.some(i => i.id === id)) openSpot(id);
+    if (needsSpot.some(i => i.id === id) || LOST.some(i => i.id === id)) openSpot(id);
     if (FLOOR_LOADS.some(i => i.id === id)) openFloor([id], "load");
     return;
   }
@@ -2176,6 +2292,13 @@ document.addEventListener("click", e => {
   const face = t.closest("[data-face]");
   if (face && st.view === "ov" && !st.busy) {
     openFace(face.dataset.face);
+    return;
+  }
+  // A shelf on the overview plan (BA:6): its shelf view opens, zooming in like walking into an aisle.
+  const sv = t.closest("[data-sv]");
+  if (sv && st.view === "ov" && !st.busy) {
+    const S = SHELVES[sv.dataset.sv];
+    if (S) openFace(S.id + S.reach);
     return;
   }
   const fvb = t.closest("[data-fv]");
@@ -2215,8 +2338,8 @@ document.addEventListener("click", e => {
   const gp = t.closest("[data-gap]");
   if (gp) {
     const [f, lv, a, b] = gp.dataset.gap.split("|"),
-      F = FACES[f],
-      r = RACKS[F.rack];
+      F = FC(f),
+      r = RK(F.rack);
     $("#res").hidden = true;
     $("#q").blur();
     showSection({ F, r, lv: r.levels.find(l => l.id === lv), a: +a, b: +b, sec: Math.floor(+a / SEC) + 1 }, false);
@@ -2262,7 +2385,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (t.closest("#editRack")) {
-    st.rackDraft = rackDraftOf(FACES[st.face].rack);
+    st.rackDraft = rackDraftOf(FC(st.face).rack);
     st.mode = "rack";
     st.place = null;
     $("#scroller").classList.remove("placing");
@@ -2396,7 +2519,7 @@ document.addEventListener("keydown", e => {
     if (e.key !== "Tab") e.preventDefault();
     return;
   }
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".face,.it,.fstore")) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".face,.it,.fstore,.shelfv")) {
     e.preventDefault();
     e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     return;
@@ -2515,7 +2638,7 @@ Editor.setup({
   startBtn: $("#editPlan"),
   // A rack selected in the editor: its length and levels form, in the side panel.
   rackForm: (el, id) => {
-    if (!RACKS[id]) return;
+    if (!RK(id)) return;
     st.rackDraft = rackDraftOf(id);
     el.innerHTML = rackFormHtml(st.rackDraft, false);
   },
@@ -2529,17 +2652,30 @@ Editor.setup({
   // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
   end: items => {
     const ok = items ? useSaved({ items }) : showSaved();
-    if (ok && items) usePlan(LAYOUT);
+    if (ok && items) {
+      giveShelfLetters(LAYOUT);
+      usePlan(LAYOUT);
+      persist(); // a new shelf's setup, with its letter
+    }
     if (!ok) usePlan(beforeEdit);
     DV++;
     renderOverview();
   },
   toast,
   when,
+  // Every id a shelf ever had: a deleted shelf keeps its letter, so a new shelf never takes its id (BA:6).
+  shelfIds: () => Object.keys(shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)),
+  // A shelf's letter and how many items are on it (one holding items can't be deleted), or the letter a new one gets.
+  shelf: id => {
+    const e = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)[id];
+    return e
+      ? { letter: e.letter, items: [...ITEMS, ...LOST].filter(i => i.rack === id).length }
+      : { next: nextShelfLetter(DEFAULT_RACK_SETUP, SHELF_SET) };
+  },
   // How many loads are in a floor storage, by letter: one with loads on it can't be deleted (BA:4b).
   loadsOn: code => loadsOn(code).length,
   // A measured floor plan draws racks at their length and depth as saved now (BA:5a).
-  racks: () => rackSizes(RACKS),
+  racks: sizesNow,
 });
 $("#editPlan").addEventListener("click", () => {
   if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
@@ -2551,7 +2687,7 @@ $("#planwrap").addEventListener("pointerover", e => {
   document.querySelectorAll("#planwrap .lane.on").forEach(l => {
     if (!st.busy) l.classList.remove("on");
   });
-  if (f) $(`#planwrap .lane[data-walk="${FACES[f.dataset.face].walk}"]`)?.classList.add("on");
+  if (f) $(`#planwrap .lane[data-walk="${FC(f.dataset.face).walk}"]`)?.classList.add("on");
 });
 [PHONE, SHORT].forEach(m =>
   m.addEventListener("change", () => {
@@ -2653,21 +2789,37 @@ const SEC = 96; // a rack section is 8 ft, the spacing of the uprights
 const secCount = r => Math.ceil(r.len / SEC);
 const secOf = it => Math.floor((it.at + along(it) / 2) / SEC) + 1;
 const faceByLetter = c => Object.values(FACES).find(f => f.letter === c);
-const locCode = (f, lvNo, n) => `L-${FACES[f].letter}${lvNo}-${String(n).padStart(2, "0")}`;
-// The items in the warehouse are in four lists: on a rack (ITEMS), on the floor (FLOOR_LOADS, BA:4b),
-// needing a spot, and shipped in the last 8 days.
+const locCode = (f, lvNo, n) => `L-${FC(f).letter}${lvNo}-${String(n).padStart(2, "0")}`;
+// The items in the warehouse are in five lists: on a rack or shelf (ITEMS), on the floor (FLOOR_LOADS, BA:4b),
+// needing a spot, shipped in the last 8 days, and LOST: on a rack or shelf this app doesn't know (BA:6).
 let SHIPPED = [],
   needsSpot = [],
   FLOOR_LOADS = [],
   LOG = [];
 const SC = { carry: [], multi: false, view: null, camOn: false };
+// Sorts the items into their lists (all of them again, or the ones given): again whenever a shelf comes or goes.
+function sortItems(all = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED]) {
+  const list = [...all];
+  ITEMS = [];
+  LOST = [];
+  FLOOR_LOADS = [];
+  needsSpot = [];
+  SHIPPED = [];
+  list.forEach(it =>
+    (it.shippedAt ? SHIPPED : onFloor(it) ? FLOOR_LOADS : !it.rack ? needsSpot : faceOfItem(it) ? ITEMS : LOST).push(
+      it,
+    ),
+  );
+}
 const findAny = id =>
   ITEMS.find(i => i.id === id) ||
+  LOST.find(i => i.id === id) ||
   FLOOR_LOADS.find(i => i.id === id) ||
   SHIPPED.find(i => i.id === id) ||
   needsSpot.find(i => i.id === id);
 const byCode = c =>
   ITEMS.find(i => i.code === c) ||
+  LOST.find(i => i.code === c) ||
   FLOOR_LOADS.find(i => i.code === c) ||
   SHIPPED.find(i => i.code === c) ||
   needsSpot.find(i => i.code === c);
@@ -2682,9 +2834,9 @@ function whereText(it) {
   if (!it.rack) return "Needs a spot";
   const f = faceOfItem(it),
     lv = levelOf(it);
-  if (it.at + along(it) > RACKS[it.rack].len)
-    return `${faceName(f)}, ${lv ? lv.name : "?"} level, past the end of the rack`;
-  return `${faceName(f)}, ${lv ? lv.name : "?"} level, section ${secOf(it)}`;
+  if (!f || isShelf(f)) return spotText(it); // on a shelf (BA:6): "Shelf 1, level 2"
+  if (it.at + along(it) > RK(it.rack).len) return `${faceName(f)}, ${lvWords(lv)}, past the end of the rack`;
+  return `${faceName(f)}, ${lvWords(lv)}, section ${secOf(it)}`;
 }
 
 // ---- saving ----
@@ -2692,7 +2844,12 @@ function whereText(it) {
 // unfinished count are kept on this device, for this person only.
 const LOCAL_KEY = "wm-local-v1";
 function persist() {
-  Sync.push({ items: [...ITEMS, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED], racks: RACKS, pl: PL, counts: COUNTS });
+  Sync.push({
+    items: [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED],
+    racks: { ...RACKS, ...SHELVES },
+    pl: PL,
+    counts: COUNTS,
+  });
   saveLocal();
 }
 function saveLocal() {
@@ -2732,7 +2889,7 @@ export function fromServer(d) {
     }
   }
   if (d.items) {
-    const all = new Map([...ITEMS, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED].map(i => [i.id, i]));
+    const all = new Map([...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED].map(i => [i.id, i]));
     d.items.forEach((doc, id) => {
       if (!doc) {
         all.delete(id);
@@ -2746,21 +2903,19 @@ export function fromServer(d) {
         Object.assign(cur, doc);
       } else all.set(id, { ...doc, id });
     });
-    ITEMS = [];
-    FLOOR_LOADS = [];
-    needsSpot = [];
-    SHIPPED = [];
-    all.forEach(it => (it.shippedAt ? SHIPPED : onFloor(it) ? FLOOR_LOADS : !it.rack ? needsSpot : ITEMS).push(it));
+    sortItems(all.values());
   }
   if (d.racks) {
     Object.entries(d.racks).forEach(([id, r]) => {
-      if (RACKS[id]) {
+      // A shelf's setup (BA:6): kept whole; the shelves are built again from it below.
+      if (r.kind === "shelf") SHELF_SET[id] = r;
+      else if (RACKS[id]) {
         RACKS[id].len = r.len;
         RACKS[id].depth = r.depth ?? null;
         RACKS[id].levels = r.levels;
       }
     });
-    // A measured floor plan draws racks at their length and depth (BA:5a).
+    // A measured floor plan draws racks and shelves at their length and depth (BA:5a); shelves are built again.
     racksResized();
   }
   if (d.pl) {
@@ -2781,6 +2936,22 @@ export function fromServer(d) {
 function racksResized() {
   if (Editor.editing()) Editor.refit();
   else usePlan(ITEMS_L);
+}
+// A floor plan saved with a new shelf on it (BA:6): the shelf gets its setup, with the next free letter (never one a
+// rack side or any shelf ever had), 73 in long (in a measured plan, the size typed for it), the levels a guess.
+function giveShelfLetters(plan) {
+  const have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET);
+  for (const p of plan.filter(i => i.kind === "shelf" && !have[i.id])) {
+    const letter = nextShelfLetter(DEFAULT_RACK_SETUP, SHELF_SET);
+    if (!letter) return;
+    const S = newShelf(letter);
+    if (p.lengthFt > 0 && p.widthFt > 0) {
+      S.len = Math.min(4000, Math.max(24, Math.round(Math.max(p.lengthFt, p.widthFt) * 12)));
+      const d = Math.round(Math.min(p.lengthFt, p.widthFt) * 12);
+      if (goodDepth(d)) S.depth = d;
+    }
+    SHELF_SET[p.id] = S;
+  }
 }
 // Draws the floor plan as last saved (a plan that has lost one of the racks is refused, and the one before stays).
 function showSaved() {
@@ -2857,7 +3028,7 @@ function parseTyped(t) {
 function locInfo(p) {
   const F = faceByLetter(p.letter);
   if (!F) return { err: `There is no aisle ${p.letter}.` };
-  const r = RACKS[F.rack],
+  const r = RK(F.rack),
     lv = r.levels[p.lvl - 1],
     n = secCount(r);
   if (!lv) return { err: `${r.name} no longer has a level ${p.lvl}. Print new labels for ${faceName(F.id)}.` };
@@ -2872,7 +3043,7 @@ const locName = L => `${faceName(L.F.id)}, ${L.lv.name} level, section ${L.sec}`
 // ---- finding room and moving ----
 // First free spot in [a,b) on one level of one rack side, keeping 2 in between items.
 function freeAt(f, lvId, a, b, wd, skip = []) {
-  const F = FACES[f];
+  const F = FC(f);
   let x = a;
   const its = ITEMS.filter(
     i => i.rack === F.rack && i.side === F.side && i.level === lvId && !skip.includes(i.id),
@@ -3868,7 +4039,7 @@ async function showSection(L, place) {
   } else await openFace(L.F.id);
   const F = L.F,
     g = geo(L.r, F.side),
-    x0 = g.padL + (F.side === "w" ? L.a : L.r.len - L.b) * g.s,
+    x0 = g.padL + (F.side !== "e" ? L.a : L.r.len - L.b) * g.s,
     w = (L.b - L.a) * g.s,
     sc = $("#scroller"),
     li = L.r.levels.findIndex(l => l.id === L.lv.id);
@@ -3989,8 +4160,8 @@ function labelList() {
     return it ? [itemLab(it)] : [];
   }
   if (LB.what === "rack") {
-    const F = FACES[LB.face],
-      r = RACKS[F.rack],
+    const F = FC(LB.face),
+      r = RK(F.rack),
       n = secCount(r),
       out = [];
     for (let s = 1; s <= n; s++)
@@ -4078,7 +4249,7 @@ function renderLabels() {
   const sel = $("#labFace");
   if (!sel.options.length) {
     sel.innerHTML = Object.values(FACES)
-      .map(f => `<option value="${f.id}">${faceName(f.id)} · ${RACKS[f.rack].name}</option>`)
+      .map(f => `<option value="${f.id}">${faceName(f.id)} · ${RK(f.rack).name}</option>`)
       .join("");
     sel.value = LB.face;
   }
@@ -4249,7 +4420,7 @@ function saveDetails(form) {
   if (wt !== null) d.weight = wt;
   // A bigger footprint must still fit where it stands.
   const wd = Math.min(d.l, d.w);
-  if (wd > along(it) && freeAt(faceOfItem(it), it.level, it.at, RACKS[it.rack].len, wd, [it.id]) !== it.at) {
+  if (wd > along(it) && freeAt(faceOfItem(it), it.level, it.at, RK(it.rack).len, wd, [it.id]) !== it.at) {
     msg.textContent = `At ${wd} in along the rack it would overlap the next item or run past the end. Move it first, then change the size.`;
     return;
   }
@@ -4295,7 +4466,7 @@ function moveTo(id, d) {
   }
   changed();
   const lv = levelOf(it);
-  toast(`Moved ${itemName(it)} to ${faceName(faceOfItem(it))}, ${lv.name} level, section ${secOf(it)}.`, {
+  toast(`Moved ${itemName(it)} to ${whereText(it)}.`, {
     undo: true,
   });
 }
@@ -4453,7 +4624,7 @@ function endDrag0(e, drop) {
     m.textContent = `Can't go there: ${q.bad.charAt(0).toLowerCase()}${q.bad.slice(1)} ${itemName(it)} stayed where it was.`;
     return;
   }
-  const F = FACES[st.face];
+  const F = FC(st.face);
   moveTo(d.id, { rack: F.rack, side: F.side, level: q.lv.id, at: q.at });
 }
 SCR.addEventListener("pointerup", e => {
@@ -4550,7 +4721,7 @@ function findSpots(d, o = {}) {
   const wd = along(d),
     all = [];
   for (const F of Object.values(FACES)) {
-    const r = RACKS[F.rack],
+    const r = RK(F.rack),
       n = secCount(r);
     r.levels.forEach((lv, li) => {
       if (misfit(d, lv)) return;
@@ -5040,7 +5211,7 @@ const placeName = k => {
 // "on Aisle B", "on Floor A", "on the floor – other": after a verb.
 const placeOn = k => (ctFloor(k) === OTHER ? "on the floor – other" : `on ${placeName(k)}`);
 const countPlaces = () => [
-  ...Object.values(FACES).map(f => ({ k: f.id, name: `${faceName(f.id)} · ${RACKS[f.rack].name}` })),
+  ...Object.values(FACES).map(f => ({ k: f.id, name: `${faceName(f.id)} · ${RK(f.rack).name}` })),
   ...floorStorages().map(f => ({ k: `F-${f.code}`, name: floorTitle(f) })),
   { k: `F-${OTHER}`, name: OTHER_NAME },
 ];
@@ -5073,7 +5244,7 @@ function startCount(f, lv) {
   renderCount();
 }
 const ctName = () =>
-  `${placeName(CT.face)}${CT.lv === "all" || ctFloor(CT.face) ? "" : `, ${RACKS[FACES[CT.face].rack].levels.find(l => l.id === CT.lv)?.name || "?"} level`}`;
+  `${placeName(CT.face)}${CT.lv === "all" || ctFloor(CT.face) ? "" : `, ${RK(FC(CT.face).rack).levels.find(l => l.id === CT.lv)?.name || "?"} level`}`;
 function ctStats() {
   const n = CT.ids.length,
     seen = CT.seen.length,
@@ -5089,7 +5260,7 @@ function fillCtLv() {
   // Floor storage has no levels: the Levels box goes.
   $("#ctForm [name=lv]").closest("label").hidden = !!ctFloor(f);
   if (ctFloor(f)) return ($("#ctForm [name=lv]").innerHTML = `<option value="all">All</option>`);
-  const r = RACKS[FACES[f].rack];
+  const r = RK(FC(f).rack);
   $("#ctForm [name=lv]").innerHTML =
     `<option value="all">All levels</option>` +
     r.levels
@@ -5385,9 +5556,9 @@ function pickOrder(ids) {
       onFloor(it)
         ? WALKS.length + (onOther(it) ? 91 : it.floor.charCodeAt(0))
         : it.rack
-          ? WALKS.findIndex(w => w.id === FACES[faceOfItem(it)].walk)
+          ? WALKS.findIndex(w => w.id === FC(faceOfItem(it)).walk)
           : WALKS.length + 100,
-    far = it => (it.rack && !onFloor(it) ? RACKS[it.rack].len - it.at : 0);
+    far = it => (it.rack && !onFloor(it) ? RK(it.rack).len - it.at : 0);
   return ids
     .map(findAny)
     .filter(Boolean)
@@ -5403,7 +5574,7 @@ function pickOrder(ids) {
 }
 // The heading a pick list item comes under: its walkway, its floor storage, Needs a spot, or Shipped.
 const pickGroup = it =>
-  it.shippedAt ? "ship" : onFloor(it) ? "floor:" + it.floor : !it.rack ? "spot" : FACES[faceOfItem(it)].walk;
+  it.shippedAt ? "ship" : onFloor(it) ? "floor:" + it.floor : !it.rack ? "spot" : FC(faceOfItem(it)).walk;
 function pickGroupName(it) {
   const k = pickGroup(it);
   return k === "ship"
@@ -5662,7 +5833,7 @@ function trendSvg(days) {
 function renderTrends() {
   const days = trendData(),
     all = [];
-  Object.values(FACES).forEach(F => RACKS[F.rack].levels.forEach(l => all.push({ f: F.id, l, p: fillOf(F.id, l.id) })));
+  Object.values(FACES).forEach(F => RK(F.rack).levels.forEach(l => all.push({ f: F.id, l, p: fillOf(F.id, l.id) })));
   const full = all.sort((a, b) => b.p - a.p).slice(0, 3),
     old = ITEMS.slice()
       .sort((a, b) => a.t - b.t)
@@ -5671,8 +5842,8 @@ function renderTrends() {
   $("#trends").innerHTML =
     `<p class="tsub">Moves recorded each day, last 7 days · ${wk} in all</p><div class="chartwrap">${trendSvg(days)}<div class="ttip" hidden></div></div>
  <details class="tdata"><summary>Show as a table</summary><table><thead><tr><th>Day</th><th>Moves</th></tr></thead><tbody>${days.map((x, k) => `<tr><td>${dayName(x.d, k)} ${x.d.toLocaleDateString([], { month: "short", day: "numeric" })}</td><td>${x.n}</td></tr>`).join("")}</tbody></table></details>
- <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x => `<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(x.l.name)} level<small>${Math.round(x.p * 100)}% full · ${RACKS[FACES[x.f].rack].name}</small></button></li>`).join("")}</ul>
- <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${i.id}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${faceName(faceOfItem(i))}, ${esc(levelOf(i)?.name || "?")} level</small></button></li>`).join("")}</ul>`;
+ <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x => `<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(x.l.name)} level<small>${Math.round(x.p * 100)}% full · ${RK(FC(x.f).rack).name}</small></button></li>`).join("")}</ul>
+ <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${i.id}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${esc(spotText(i))}</small></button></li>`).join("")}</ul>`;
   const wrap = $("#trends .chartwrap"),
     tip = wrap.querySelector(".ttip"),
     svg = wrap.querySelector("svg");
@@ -5761,9 +5932,10 @@ async function excelExport() {
       w: it.w,
       h: it.h,
       weight: goodWeight(it.weight) ? it.weight : null,
-      aisle: F ? FACES[F].letter : "",
+      // On a shelf (BA:6): no aisle or section (shelf labels come with BA:6b); where says "Shelf 1, level 2".
+      aisle: F && !isShelf(F) ? FC(F).letter : "",
       level: lv ? lv.name : "",
-      section: it.rack ? secOf(it) : null,
+      section: F && !isShelf(F) ? secOf(it) : null,
       where: whereText(it),
       attention: needsAttn(it) ? "Yes" : "",
       notes: it.note || "",
@@ -5802,7 +5974,7 @@ $("#signOut").addEventListener("click", () => Sync.signOutNow());
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
 // Which of this phone's lists hold the item (tests only): exactly one, unless something is wrong.
 export const _lists = id =>
-  Object.entries({ ITEMS, FLOOR_LOADS, needsSpot, SHIPPED })
+  Object.entries({ ITEMS, LOST, FLOOR_LOADS, needsSpot, SHIPPED })
     .filter(([, l]) => l.some(i => i.id === id))
     .map(([k]) => k);
 // Who is signed in: in the Data and account section, and on the account button in the header.

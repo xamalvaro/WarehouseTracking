@@ -8,7 +8,7 @@ import { extname, join } from "node:path";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
-import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
+import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
@@ -1670,8 +1670,8 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   ok("phone-sized targets: The size is right is 44 px tall", tall44(await tapSizes(P, '#edpanel [data-ed-act="sizeok"]')));
   await P.click('#edpanel [data-ed-act="sizeok"]');
   ok("The size is right takes the check this mark off", !(await P.isVisible('#edpanel [data-ed-act="sizeok"]')) && /size checked/.test(await P.textContent("#edbar")));
-  // Turning swaps length and width.
-  await P.click('#planwrap [data-ed="S3"]');
+  // Turning swaps length and width. (A stage zone: a shelf's size comes from its Edit shelf form since BA:6a.)
+  await P.click('#planwrap [data-ed="SZ1"]');
   const s3 = [await P.inputValue("#edLen"), await P.inputValue("#edWid")];
   await P.click('#edpanel [data-ed-act="turn"]');
   ok("turning a shape swaps its length and width", JSON.stringify([await P.inputValue("#edLen"), await P.inputValue("#edWid")]) === JSON.stringify([s3[1], s3[0]]), JSON.stringify(s3));
@@ -2171,6 +2171,149 @@ await sectionClean("floor view (BA:5)");
   await until(async () => !(await A.evaluate(() => document.querySelector('#planwrap [data-load="ff1"]'))));
 }
 await sectionClean("free floor (BA:5b)");
+
+// ================= shelves stored on like racks (BA:6a) =================
+// GK's built-in measured plan. Sam (desktop, admin) taps Shelf 1 on the plan: its shelf view zooms in. He adds a box
+// there (a pallet is refused: too tall for a shelf level), Ana's phone sees it ("Shelf 1, level 1") and opens the same
+// shelf view; Sam's Edit shelf saves new levels and Ana's open view redraws; Delete is refused while it holds an item;
+// a new shelf gets the letter Q; an item on a shelf this phone doesn't know is listed under Needs attention.
+{
+  const P = sam.page, A = ana.page;
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
+  const settle = p => p.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
+  const layoutBefore = await get("meta/layout"), racksBefore = await get("meta/racks");
+  await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  const toOverview = async p => {
+    if (await p.isVisible("#res")) await clearSearch(p);
+    if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); await settle(p); }
+  };
+  // Tapped where a person would: on the shelf, in the middle of the screen.
+  const openShelf = async (p, id) => {
+    await toOverview(p);
+    await until(() => p.evaluate(id => !!document.querySelector(`#planwrap [data-sv="${id}"]`), id));
+    const g = await p.evaluate(id => { const el = document.querySelector(`#planwrap [data-sv="${id}"] .p-shelf`); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y); return [x, y, e && !e.closest(`[data-sv="${id}"]`) ? e.outerHTML.slice(0, 100) : ""]; }, id);
+    if (g[2]) console.log("   (the shelf is covered where it's tapped: " + g[2] + ")");
+    await p.mouse.click(g[0], g[1]);
+    await p.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {});
+    await settle(p);
+  };
+  // A point on a shelf level: d inches from its left end, just above the level's floor (level 0 = the bottom one).
+  const levelPoint = (p, d, lv, len = 73) => p.evaluate(([d, lv, len]) => {
+    const sc = document.querySelector("#scroller"), svg = sc.querySelector("svg"), lim = svg.querySelector(".e-limit");
+    const x1 = +lim.getAttribute("x1"), s = (+lim.getAttribute("x2") - x1) / len, floor = +svg.querySelector(".e-floor").getAttribute("y");
+    const beams = [...svg.querySelectorAll(".e-beam")].map(b => +b.getAttribute("y")).sort((a, b) => b - a);
+    const y = (lv === 0 ? floor : beams[lv - 1]) - 10, x = x1 + d * s;
+    sc.scrollLeft = x - sc.clientWidth / 2; sc.scrollIntoView({ block: "center" });
+    const m = svg.getScreenCTM();
+    return { x: m.a * x + m.e, y: m.d * y + m.f };
+  }, [d, lv, len]);
+
+  await openShelf(P, "S1");
+  ok("BA:6a: tapping Shelf 1 on the plan opens its shelf view", await P.isVisible("#av") && await P.isHidden("#ov") && (await txt(P, "#avTitle")) === "Shelf 1 · J", await txt(P, "#avTitle"));
+  ok("…its header says the side it's reached from, its items and how full", /^Reached from the front · 0 items · 0% full$/.test(await txt(P, "#avSub")), await txt(P, "#avSub"));
+  ok("…no walkway tabs, no Turn around and no Count this side (that comes with BA:6b)", (await P.locator("#walks button").count()) === 0 && await P.isHidden("#turn") && await P.isHidden("#countAv"));
+  ok("…its side panel says its levels are a guess (check this)", /Check this: its levels are a guess/.test(await txt(P, "#side")) && /Shelf 1 · J/.test(await txt(P, "#side h3")));
+  ok("…drawn with 4 levels of 18 in, posts every 72.5 in unit", (await P.locator("#scroller .e-beam").count()) === 3 && (await P.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 18 in" }).count()) === 4);
+  // A pallet is too tall for a shelf level: refused.
+  await P.click("#addHere");
+  await P.locator("#pCust").pressSequentially("Test Builders");
+  await P.locator("#pJob").pressSequentially("Shelf Box");
+  let pt = await levelPoint(P, 30, 0);
+  await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
+  await P.waitForTimeout(400);
+  ok("a pallet is refused on a shelf level: too tall", /Too tall for level 1: 48 in, limit 18 in/.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
+  await P.selectOption("#pType", "box");
+  for (const [id, v] of [["#pL", "20"], ["#pW", "20"], ["#pH", "12"]]) await P.fill(id, v);
+  pt = await levelPoint(P, 40, 0);
+  await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
+  const box = await until(async () => (await list("items")).find(i => i.job === "Shelf Box"));
+  ok("a box added on Shelf 1 is saved on the shelf: rack S1, side f, level 1", !!box && box.rack === "S1" && box.side === "f" && box.level === "l1" && box.status === "stored", JSON.stringify(box));
+  ok("…and shown there", !!box && !!(await until(() => itemInView(P, box.id))));
+  ok("…the header counts it", /· 1 item ·/.test(await txt(P, "#avSub")));
+  // Ana's phone: search says where it is in a shelf's words, and the shelf view opens on it.
+  await openList(A);
+  await A.locator("#q").pressSequentially("Shelf Box");
+  const res = await until(async () => { const t = await txt(A, "#res"); return /Shelf 1, level 1/.test(t) && t; });
+  ok("Ana's search finds it on Shelf 1, level 1", !!res, await txt(A, "#res"));
+  await A.click(`#res [data-item="${box?.id}"]`).catch(() => {});
+  await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {}); await settle(A);
+  ok("…tapping it opens Shelf 1's view with it in view", (await txt(A, "#avTitle")) === "Shelf 1 · J" && !!(await until(() => itemInView(A, box?.id))));
+  ok("…its pop-up says where: Shelf 1, level 1", /Shelf 1, level 1/.test(await txt(A, "#side")), await txt(A, "#side"));
+  await clearSearch(A);
+  await A.click("#back"); await A.waitForSelector("#ov:not([hidden])"); await settle(A);
+  ok("…‹ Overview zooms back out to Shelf 1 on the plan", await A.isVisible("#ov") && await A.evaluate(() => document.activeElement?.dataset?.sv === "S1"));
+  await openShelf(A, "S1");
+  ok("Ana's phone: tapping Shelf 1 opens its shelf view", (await txt(A, "#avTitle")) === "Shelf 1 · J");
+  ok("…its buttons are 44 px tall", tall44(await tapSizes(A, "#av .avtop .btn:not([hidden])")), JSON.stringify(await tapSizes(A, "#av .avtop .btn:not([hidden])")));
+  // Standard 21: each level's words stay inside its level (between its beams) on the phone.
+  const lvWordsIn = p => p.evaluate(() => { const svg = document.querySelector("#lvlcol"), bars = [...svg.querySelectorAll("rect")].map(r => r.getBBox()); return [...svg.querySelectorAll("text")].map(t => { const b = t.getBBox(); return { t: t.textContent, ok: b.width > 0 && b.x >= 0 && b.x + b.width <= +svg.getAttribute("width") + 0.5 && bars.every(r => b.y + b.height <= r.y + 0.5 || b.y >= r.y + r.height - 0.5) }; }); });
+  {
+    const w = await lvWordsIn(A);
+    ok("…each level's words stay inside its level (phone)", w.length === 12 && w.every(x => x.ok), JSON.stringify(w.filter(x => !x.ok)));
+  }
+  await A.screenshot({ path: SHOTS + "shelf-view-phone.png" });
+
+  // Sam's Edit shelf (Edit floor plan, Shelf 1 selected): Delete refused while it holds the box.
+  await toOverview(P);
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="S1"]');
+  ok("Edit floor plan: Shelf 1's panel shows its letter and the Edit shelf form", /Known as Shelf 1 · J/.test(await txt(P, "#edpanel")) && await P.isVisible('#edpanel .rackform [name="reach"]') && /Save shelf/.test(await txt(P, "#edpanel .rackform")));
+  ok("…its boxes and buttons are 44 px tall", tall44(await tapSizes(P, "#edpanel .rackform input, #edpanel .rackform select, #edpanel .rackform button")));
+  await P.click('#edpanel [data-ed-act="delete"]');
+  ok("Delete is refused while it holds an item", /Move the 1 item off Shelf 1 first/.test(await txt(P, "#edbar")) && (await P.locator('#planwrap [data-ed="S1"]').count()) === 1, await txt(P, "#edbar"));
+  ok("…and changing the side it's reached from is refused too", await (async () => { await P.selectOption('#edpanel [name="reach"]', "b"); await P.click('#edpanel .rackform button[type="submit"]'); const m = await txt(P, "#edpanel .rackmsg"); await P.selectOption('#edpanel [name="reach"]', "f"); return /Move the 1 item off Shelf 1 first/.test(m); })());
+  // Standard 7: a weight limit another admin saves while the form is open isn't wiped by this save.
+  const rk1 = await get("meta/racks");
+  await put("meta/racks", { ...(rk1 || {}), racks: { ...(rk1?.racks || {}), S1: { ...newShelf("J"), maxWeight: { l2: 40 } } } });
+  await until(async () => /40 lbs|40/.test(await P.inputValue('#edpanel [name="m1"]').catch(() => "")) || true, 1500);
+  // Standard 24: shortening under the box warns; a length typed after the warning warns again.
+  await P.fill('#edpanel [name="len"]', "30");
+  await P.click('#edpanel .rackform button[type="submit"]');
+  const warned = /run past the new end: Shelf Box/.test(await txt(P, "#edpanel .rackmsg")) || /would run past the new end/.test(await txt(P, "#edpanel .rackmsg"));
+  await P.fill('#edpanel [name="len"]', "28");
+  await P.click('#edpanel [data-rk="shorten"]');
+  await P.waitForTimeout(400);
+  ok("Save shelf warns before shortening under the box, and again for a length typed after the warning", warned && /would run past the new end/.test(await txt(P, "#edpanel .rackmsg")) && (await get("meta/racks"))?.racks?.S1?.len !== 28);
+  await P.click('#edpanel [data-rk="keeplen"]');
+  await P.fill('#edpanel [name="c0"]', "30");
+  await P.click('#edpanel .rackform button[type="submit"]');
+  const saved = await until(async () => { const r = (await get("meta/racks"))?.racks?.S1; return r && r.levels?.[0]?.clear === 30 && r; });
+  ok("Save shelf saves the levels: no longer a guess, letter and side kept, the other admin's weight limit kept", !!saved && saved.kind === "shelf" && saved.letter === "J" && saved.reach === "f" && saved.len === 73 && !("levelsGuess" in saved) && saved.maxWeight?.l2 === 40, JSON.stringify(saved));
+  ok("…Ana's open shelf view redraws: level 1 fits up to 30 in", !!(await until(async () => (await A.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 30 in" }).count()) === 1)) && !/Check this/.test(await txt(A, "#side")));
+  // Add › Shelf: a new shelf gets the next letter (Q) once the floor plan is saved.
+  await P.click('#edbar [data-ed-act="add"]');
+  await P.click('#edbar [data-ed-add="shelf"]');
+  if (await P.isVisible("#edNewLen")) { await P.locator("#edNewLen").pressSequentially("6"); await P.locator("#edNewWid").pressSequentially("2"); await P.click('#edbar [data-ed-act="addsized"]'); }
+  ok("Add › Shelf: its panel says the letter it will get", /It gets the letter Q when the floor plan is saved/.test(await txt(P, "#edpanel")), await txt(P, "#edpanel"));
+  const newId = await P.evaluate(() => document.querySelector("#planwrap .ed-sel")?.closest("[data-ed]")?.dataset.ed || [...document.querySelectorAll("#planwrap [data-ed]")].map(e => e.dataset.ed).filter(i => /^S\d+$/.test(i)).sort().pop());
+  await P.click('#edbar [data-ed-act="save"]');
+  const qEntry = await until(async () => { const r = (await get("meta/racks"))?.racks || {}; return Object.entries(r).find(([, v]) => v.letter === "Q"); });
+  ok("…saved, it has its setup in meta/racks: letter Q, 72 in long, levels a guess", !!qEntry && qEntry[1].kind === "shelf" && qEntry[1].len === 72 && qEntry[1].levelsGuess === true, JSON.stringify(qEntry));
+  // Deleted (empty): its entry stays, so Q is never given again.
+  await until(async () => await P.isVisible("#editPlan") && await P.isEnabled("#editPlan"));
+  await P.click("#editPlan");
+  await P.click(`#planwrap [data-ed="${qEntry?.[0]}"]`);
+  await P.click('#edpanel [data-ed-act="delete"]');
+  await P.click('#edbar [data-ed-act="save"]');
+  await until(async () => !(await get("meta/layout")).items.some(i => i.id === qEntry?.[0]));
+  ok("an empty shelf can be deleted; its letter is kept in meta/racks", !(await get("meta/layout")).items.some(i => i.id === qEntry?.[0]) && (await get("meta/racks")).racks[qEntry?.[0]]?.letter === "Q", String(newId));
+  // An item on a shelf this phone doesn't know (deleted on another phone at the same moment): Needs attention, no break.
+  await put("items/lost1", toDoc({ code: codeFor(9801), customer: "Test Builders", job: "Lost Shelf Box", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S77", side: "f", level: "l1", at: 0, flag: false, by: "Lee K.", note: "", t: Date.now() }));
+  await toOverview(P);
+  ok("an item on a shelf this phone doesn't know is listed under Needs attention", !!(await until(async () => /Lost Shelf Box/.test(await txt(P, "#attn")) && /no longer on the map/.test(await txt(P, "#attn")))), await txt(P, "#attn"));
+  await P.click('#attn [data-item="lost1"]');
+  ok("…tapping it offers Find a spot", !!(await until(() => P.isVisible("#spot"))));
+  await P.click("#spotClose");
+  await P.screenshot({ path: SHOTS + "shelf-plan-desktop.png" });
+  // Tidy up: the boxes leave (shipped); plan and racks go back to before.
+  for (const id of ["lost1", box?.id].filter(Boolean)) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+  await toOverview(A);
+  if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
+  await put("meta/racks", racksBefore || { racks: {} });
+  await until(async () => (await A.locator("#lvlcol").count()) >= 0);
+}
+
+await sectionClean("shelves (BA:6a)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));

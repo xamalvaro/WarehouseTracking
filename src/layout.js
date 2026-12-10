@@ -173,6 +173,13 @@ export function rackSizes(racks, setup = DEFAULT_RACK_SETUP) {
   return out;
 }
 
+// Each shelf's real size from its setup (BA:6): { S1: { len, depth, shelf: true } } (shelfSetup in src/racks.js).
+export function shelfSizes(setup) {
+  const out = {};
+  for (const [id, s] of Object.entries(setup || {})) out[id] = { len: s.len, depth: s.depth ?? null, shelf: true };
+  return out;
+}
+
 // Drawn sizes from real sizes, in a measured plan with the building's size: the walls take the building's shape
 // (height = width × widthFt / lengthFt), every shape with a size is drawn at it, and every rack at its length (down) and
 // depth × sides (across; kept as drawn while its depth isn't entered). Places (x, y) never change here. A sketch plan
@@ -186,6 +193,17 @@ export function measure(items, racks = {}) {
     if (i === W) return i.h === H ? i : { ...i, h: H };
     let w = i.w,
       h = i.h;
+    // A shelf with its setup (BA:6) is drawn from its length and depth, like a rack: its real size gives way to them,
+    // its longer side staying the way it is drawn.
+    const sh = i.kind === "shelf" && racks[i.id];
+    if (sh && sh.len > 0 && sh.depth > 0) {
+      const a = r2(sh.len / 12),
+        b = r2(sh.depth / 12),
+        [lengthFt, widthFt] = i.w >= i.h ? [a, b] : [b, a];
+      const out = { ...i, lengthFt, widthFt, w: clamp(r2(lengthFt / fpu), 0.01, LIMIT), h: clamp(r2(widthFt / fpu), 0.01, LIMIT) };
+      delete out.ftGuess;
+      return ["lengthFt", "widthFt", "w", "h", "ftGuess"].every(k => out[k] === i[k]) ? i : out;
+    }
     if (SIZED.has(i.kind) && hasSize(i)) [w, h] = [i.lengthFt / fpu, i.widthFt / fpu];
     const r = i.kind === "rack" && racks[i.id];
     if (r) {
@@ -281,8 +299,9 @@ export function bounds(L, pad = 36) {
 
 // A short id that is not used yet, like "R7" or "S6".
 const PREFIX = { rack: "R", shelf: "S", stage: "SZ", area: "A", floor: "F", dock: "D", label: "L" };
-export function newId(kind, L) {
-  const p = PREFIX[kind] || "X", used = new Set(L.items.map(i => i.id));
+// taken: ids to skip as well (a deleted shelf's id keeps its letter in meta/racks, so a new shelf never reuses it, BA:6).
+export function newId(kind, L, taken = []) {
+  const p = PREFIX[kind] || "X", used = new Set([...L.items.map(i => i.id), ...taken]);
   for (let n = 1; ; n++) if (!used.has(p + n)) return p + n;
 }
 
@@ -291,7 +310,7 @@ export function newId(kind, L) {
 // New floor storage gets the first letter no other floor storage has; null when all 26 are taken.
 // A new dock goes last in the plan, so the docks before it keep their numbers (Dock 1 is D-1 on the dock labels).
 export function makeItem(kind, L, at = { x: 500, y: 300 }, opts = {}) {
-  const id = newId(kind, L), count = L.items.filter(i => i.kind === kind).length + 1;
+  const id = newId(kind, L, opts.taken), count = L.items.filter(i => i.kind === kind).length + 1;
   const size = { rack: [46, 200], shelf: [68, 14], stage: [120, 28], area: [160, 110], floor: [160, 80], dock: [60, 7], label: [100, 20] }[kind] || [100, 20];
   const base = { id, kind, x: Math.round(at.x - size[0] / 2), y: Math.round(at.y - size[1] / 2), w: size[0], h: size[1] };
   if (kind === "rack") return { ...base, name: "Rack " + count };

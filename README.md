@@ -61,6 +61,14 @@ Loads that don't go on a rack are set down in **floor storage** (drawn on the fl
 - Edit floor plan won't delete floor storage with loads on it; deleting an empty one reminds you to take its label down.
 - Every phone must take the new version: an older app's change to a load on the floor (or on the floor – other) is refused (it says to reload).
 
+## Shelves
+Shelves (Shelf 1 to 5 on the plan) hold items like a rack with one side (BA:6). Each has a **letter** after the racks' (Shelf 1 = J, Shelf 2 = K, Shelf 3 = M, Shelf 4 = N, Shelf 5 = P; never I, L or O), a length, a depth (24 in), levels, and is **Reached from** one side (front or back; left or right for a shelf standing the other way, like Shelf 4).
+- **Shelf view**: tap a shelf on the plan and it zooms in, like walking into an aisle: "Shelf 1 · J", the side it's reached from, its items and how full; its levels bottom to top with posts every 72.5 in unit. Add, drag and move items there as on a rack side; a level refuses an item too tall or too heavy. Search and pop-ups say "Shelf 1, level 2".
+- **Edit shelf**: in Edit floor plan, select a shelf: its length, depth, Reached from and levels (height and weight limit). Save shelf saves straight away. Levels start as a guess (4 levels of 18 in), marked **check this** until an admin saves them. Shortening under items warns first; the side it's reached from can't change while items are on it.
+- **Add › Shelf** gives a new shelf the next free letter once the floor plan is saved (Q for GK). **Delete** is refused while a shelf holds items; an empty one can be deleted, and its letter is never given again (its labels may still be up).
+- Not yet: shelf labels, scanning and counting (BA:6b); shelf space, fill and Find a spot (BA:6c).
+- **Every phone must take the new version before anything is put on a shelf**: an app from before BA:6a breaks on an item stored on one.
+
 ## Space in square feet
 The **Space** card on the overview splits the building into **Floor space**, racks, shelves, tenant space and **Not usable** (every zone, the outlined areas: Office space, Truck pickup, Forklift charging), in square feet, then shows **Rack space**: the shelf area on every level of each rack, used and free (tap a rack for its levels).
 - The building's real size: an admin opens **Edit floor plan**, selects the warehouse walls (tap their edge) and types the real length (along the back wall) and width (back wall to the front) in feet, then **Save**.
@@ -105,7 +113,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 
 ## Database
 - `items/{id}`: one per item. Only items with status `new` (a label linked by mistake) or `shipped` can be deleted.
-- `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, rack-side counts.
+- `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, rack-side counts. `meta/racks` also holds each shelf's setup (`kind: "shelf"`, `letter`, `reach`, `len`, `depth`, `levels`; ADR 0013); an entry is never removed. An item on a shelf has the shelf's id as `rack` and `f` or `b` (front, back) as `side`.
 - `meta/seq`: the next label numbers. Each phone reserves 20 at a time, so it can label items offline.
 - `meta/layout`: the floor plan, saved whole by admins with a revision number and the version before the last save (ADR 0008). Optional: the built-in one is used until saved. The warehouse walls item can carry the building's real size, `lengthFt` and `widthFt`.
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
