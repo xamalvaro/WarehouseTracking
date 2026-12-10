@@ -2076,7 +2076,7 @@ await sectionClean("floor view (BA:5)");
   for (const [p, what] of [[P, "desktop"], [A, "phone"]]) {
     const r = await until(async () => { const r = await read(p); return r.total && r.floor !== null && r.total === want(r) && r; }) || (await read(p));
     ok(`BA:5b (${what}): with Empty space on, the plan's total is the Space card's floor space less used`, r.total === want(r) && r.used === 64 + 24, JSON.stringify(r) + (r.used === 64 + 24 ? "" : " · why: " + JSON.stringify({ db: [await get("items/ff1"), await get("items/ff2")], lists: await p.evaluate(() => [window.__app.lists("ff1"), window.__app.lists("ff2")]), net: await p.textContent("#net").catch(() => ""), view: await p.evaluate(() => [...document.querySelectorAll(".view")].filter(v => !v.hidden).map(v => v.id)), errors: [...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])].slice(0, 3) })));
-    ok(`…(${what}) the floor is shaded: the floor inside the walls less areas, shelves and racks, and each stage zone and floor storage`, r.shaded === 1 + 2 + 1 && r.masked > 5, JSON.stringify(r));
+    ok(`…(${what}) the floor is shaded: the floor inside the walls less areas, shelves and racks, and each stage zone and floor storage`, r.shaded === 1 + 2 + 1 && r.masked === normalize(DEFAULT_LAYOUT).items.filter(i => ["area", "shelf", "rack"].includes(i.kind)).length, JSON.stringify(r));
     ok(`…(${what}) a line says the load on the floor – other is taken off but not on the map`, r.other === "Less 24 sq ft for 1 load on the floor – other (not on the map)", r.other);
     ok(`…(${what}) the list starts with the total`, r.count.startsWith(r.total + " (less 24 sq ft"), r.count);
     ok(`…(${what}) the filter bar says it too, at full size`, r.bar.startsWith(r.total + " · ") && /empty spaces? shown$/.test(r.bar), r.bar);
@@ -2118,12 +2118,17 @@ await sectionClean("floor view (BA:5)");
     const after = await until(async () => { const r = await read(A); return r.total === `${(before - 25).toLocaleString("en-US")} sq ft free floor` && r.bar.startsWith(r.total) && r; });
     ok("…a load put on Floor A takes 25 sq ft off the other phone's total, on the plan and in the filter bar", !!after, JSON.stringify(await read(A)));
   }
-  // On the phone, tapping Floor A's row in the list opens its floor view.
+  // On the phone, from inside an aisle (the search box is there in every view): tapping Floor A's row in the list goes
+  // back out and opens its floor view, and the list closes.
+  await A.evaluate(() => document.querySelector('#planwrap .face[data-face="R1e"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
+  await A.evaluate(() => document.querySelector("#q").blur());
   await A.click("#q");
   await A.click('#rlist [data-fv="A"]');
-  await A.waitForSelector("#fv:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await A.waitForSelector("#fv:not([hidden])", { timeout: 8000 }).catch(() => {});
   await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
-  ok("…(phone) tapping Floor A's row in the list opens its floor view, and the list closes", await A.isVisible("#fv") && /Floor A/.test(await A.textContent("#fvTitle")) && await A.isHidden("#res"));
+  ok("…(phone) from inside an aisle, tapping Floor A's row in the list opens its floor view, and the list closes", await A.isVisible("#fv") && await A.isHidden("#av") && /Floor A/.test(await A.textContent("#fvTitle")) && await A.isHidden("#res"));
   await toOverview(A);
   if (await A.isVisible("#res")) await clearSearch(A);
   // The plan's top just under the sticky header, for the screenshot.
@@ -2140,7 +2145,8 @@ await sectionClean("floor view (BA:5)");
     const [plan, two, space, fill] = [await box(P, ".plancard"), await box(P, ".two"), await box(P, "#spaceCard"), await box(P, ".fillcard")];
     const lefts = await P.evaluate(() => new Set([...document.querySelectorAll("#space .sptbl")].map(t => Math.round(t.getBoundingClientRect().left))).size);
     ok("desktop: the Space card is in the left column, under Recently moved and Needs attention", space.l === plan.l && space.r === plan.r && space.t >= two.b && fill.l > plan.r, JSON.stringify({ plan, two, space, fill }));
-    ok("…its tables side by side", lefts >= 2, String(lefts));
+    const split = await P.evaluate(() => [...document.querySelectorAll("#space .spgrp")].filter(g => new Set([...g.children].map(c => Math.round(c.getBoundingClientRect().left))).size > 1).map(g => g.textContent.slice(0, 30)));
+    ok("…its tables side by side, each kept with the notes under it", lefts >= 2 && split.length === 0, JSON.stringify({ lefts, split }));
     const [f, sp, tr, tw] = [await box(A, ".fillcard"), await box(A, "#spaceCard"), await box(A, ".trends"), await box(A, ".two")];
     ok("phone: the Space card comes after Fill and before Trends, then Recently moved", sp.t >= f.b && tr.t >= sp.b && tw.t >= tr.b, JSON.stringify({ f, sp, tr, tw }));
   }

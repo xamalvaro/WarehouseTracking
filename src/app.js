@@ -5,7 +5,16 @@ import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
 import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, feetPerUnit } from "./layout.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
-import { spaceReport, shownSpace, floorUse, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
+import {
+  spaceReport,
+  shownSpace,
+  floorUse,
+  freeFloorWords,
+  storageFreeWords,
+  MIN_DEPTH,
+  MAX_DEPTH,
+  goodDepth,
+} from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks, pastStretch } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
@@ -464,26 +473,8 @@ function loadsTop(spots, big, k = 1) {
   });
   return bodies.join("") + marks.join("");
 }
-// Free floor's words (BA:5b), from the Space card's numbers (shownSpace): the total, "about" on a sketch plan, or why
-// it isn't known; and, when loads are on the floor – other, that they are taken off though not on the map.
-function freeFloorWords() {
-  const S = shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())),
-    F = S.freeFloor,
-    n = v => v.toLocaleString("en-US");
-  return {
-    total:
-      F.sqft !== null
-        ? `${S.measured ? "" : "about "}${n(F.sqft)} sq ft free floor`
-        : F.why === "building"
-          ? "Free floor: building size not entered"
-          : F.why === "sizes"
-            ? "Free floor needs every size"
-            : "Free floor needs every rack's depth",
-    other: F.other
-      ? `Less ${n(F.other.used)} sq ft for ${plural(F.other.loads, "load", "loads")} on the floor – other (not on the map)`
-      : "",
-  };
-}
+// Free floor's words for the plan, the list and the filter bar (BA:5b): freeFloorWords in src/space.js.
+const freeWords = () => freeFloorWords(shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())));
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
@@ -508,10 +499,14 @@ function planSvg() {
     s +=
       `<mask id="freemask" maskUnits="userSpaceOnUse" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="#fff"/>${off.map(o => `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="#000"/>`).join("")}</mask>` +
       `<rect class="p-free" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" mask="url(#freemask)"/>`;
-    const F = freeFloorWords();
-    s += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot">${esc(F.total)}</text>`;
+    // Left of "Back wall" and right of it, each made smaller to fit when the walls are drawn narrow (letters 0.62 and
+    // 0.68 em wide at most, with the tags' spacing).
+    const F = freeWords(),
+      side = W.w / 2 - 34,
+      fit = (t, max, em) => Math.max(5, Math.min(max, side / (Math.max(1, t.length) * em))).toFixed(2);
+    s += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`;
     if (F.other)
-      s += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother">${esc(F.other)}</text>`;
+      s += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`;
   }
   // Work lamps over each walkway (night only).
   WALKS.forEach(w => {
@@ -860,6 +855,18 @@ function renderSpace() {
         ? `<p class="legend">From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth.</p>`
         : `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`);
   $("#space").innerHTML = h;
+  // Each table with the notes under it, kept together when the card lays its tables side by side (desktop).
+  const sp = $("#space");
+  let grp = null;
+  [...sp.children].forEach(el => {
+    if (el.classList.contains("spsize")) return;
+    if (el.tagName === "TABLE" || !grp) {
+      grp = document.createElement("div");
+      grp.className = "spgrp";
+      sp.insertBefore(grp, el);
+    }
+    grp.appendChild(el);
+  });
 }
 $("#space").addEventListener("click", e => {
   const b = e.target.closest("[data-sprack]");
@@ -2039,14 +2046,15 @@ function showRes() {
   if (!q && !filtering() && spaceOn()) {
     const G = gaps().sort((a, b) => b.w - a.w),
       tot = G.reduce((t, g) => t + g.w, 0);
-    const F = freeFloorWords();
+    const F = freeWords();
     // Free floor first (BA:5b): its total, then a row per floor storage (tap: its floor view); then the racks.
     cnt.textContent = `${F.total}${F.other ? ` (${F.other.replace("Less", "less")})` : ""} · ${plural(G.length, "empty space", "empty spaces")} of ${GAPMIN} in or more · ${Math.round(tot / 12).toLocaleString()} ft along the racks in all. Biggest first.`;
     ul.innerHTML =
       floorStorages()
         .map(f => {
-          const R = floorFill(f.code);
-          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${R.total === null ? "size not known yet" : `${spaceOf(ITEMS_L)?.measured ? "" : "about "}${Math.max(0, R.total - R.used).toLocaleString("en-US")} sq ft free`}<small>Floor storage · ${plural(R.n, "load", "loads")}</small></button></li>`;
+          const S = shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())),
+            row = S.storage.find(r => r.code === f.code);
+          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${row ? storageFreeWords(row, S.measured) : "size not known yet"}<small>Floor storage · ${plural(loadsOn(f.code).length, "load", "loads")}</small></button></li>`;
         })
         .join("") +
       G.slice(0, SHOWN)
@@ -2097,14 +2105,24 @@ let fbarWas = null;
 function renderFbar() {
   const n = ITEMS.filter(matchF).length,
     bar = $("#fbar"),
-    h = st.filters.size
-      ? `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt">${[filtering() ? plural(n, "item matches", "items match") : "", spaceOn() ? `${freeFloorWords().total} · ${plural(gaps().length, "empty space", "empty spaces")} shown` : ""].filter(Boolean).join(" · ")}</span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`
-      : "";
-  // Only when its words change: redrawing it for nothing would take the keyboard's place off its buttons (standard 23).
-  if (h === fbarWas) return;
-  fbarWas = h;
-  bar.innerHTML = h;
-  bar.hidden = !h;
+    keys = [...st.filters].join(),
+    cnt = [
+      filtering() ? plural(n, "item matches", "items match") : "",
+      spaceOn() ? `${freeWords().total} · ${plural(gaps().length, "empty space", "empty spaces")} shown` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  // Same filters: only the count's words change, so the keyboard's place on its buttons stays (standard 23).
+  if (keys === fbarWas) {
+    if (keys) bar.querySelector(".cnt").textContent = cnt;
+    return;
+  }
+  fbarWas = keys;
+  bar.innerHTML = keys
+    ? `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt"></span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`
+    : "";
+  if (keys) bar.querySelector(".cnt").textContent = cnt;
+  bar.hidden = !keys;
 }
 function applyFilters() {
   renderFbar();
@@ -2158,12 +2176,19 @@ document.addEventListener("click", e => {
     return;
   }
   const fvb = t.closest("[data-fv]");
+  // From the Empty space list (BA:5b), in any view: the list closes, as for a rack's empty space, and the floor view
+  // opens from the overview (out of another floor view at once, out of an aisle the usual way).
+  if (fvb && fvb.closest("#res") && !st.busy) {
+    $("#res").hidden = true;
+    $("#q").blur();
+    (async () => {
+      if (st.view === "fv") leaveFloorView();
+      else if (st.view === "av") await backToOverview();
+      if (st.view === "ov") openFloorView(fvb.dataset.fv);
+    })();
+    return;
+  }
   if (fvb && st.view === "ov" && !st.busy) {
-    // From the Empty space list (BA:5b): the list closes, as for a rack's empty space, so it doesn't cover the view.
-    if (fvb.closest("#res")) {
-      $("#res").hidden = true;
-      $("#q").blur();
-    }
     openFloorView(fvb.dataset.fv);
     return;
   }

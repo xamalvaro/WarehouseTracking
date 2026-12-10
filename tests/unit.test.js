@@ -459,7 +459,7 @@ test("rack space: per-level lines ignore capitals and leave out levels with no n
 // ---------- Export to Excel (src/xlsx.js, src/export.js; BA:2b) ----------
 import { toXlsx, colName, excelDay } from "../src/xlsx.js";
 import { itemsSheet, spaceSheet, workbook } from "../src/export.js";
-import { shownSpace } from "../src/space.js";
+import { shownSpace, freeFloorWords, storageFreeWords } from "../src/space.js";
 import { readXlsx, values } from "./xlsx-read.mjs";
 
 test("excel: text stays text exactly as typed; numbers are numbers; empty cells are left out", () => {
@@ -763,6 +763,30 @@ test("free floor (BA:5b): floor space less floor space used, as on the Space car
   // More used than there is floor space: 0, never below.
   const big = [{ floor: "OTHER", l: 12 * 400, w: 12 * 400 }];
   assert.equal(shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), big)).freeFloor.sqft, 0);
+});
+test("free floor's words (BA:5b): the total, about on a sketch plan, why it isn't known, and the On the floor – other line", () => {
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    other = [{ floor: "OTHER", l: 72, w: 48 }, { floor: "OTHER", l: 144, w: 120 }],
+    plan = [...sketch(), f],
+    words = (items, racks, loads) => freeFloorWords(shownSpace(spaceReport(items, racks, loads))),
+    S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), other)),
+    n = S.freeFloor.sqft.toLocaleString("en-US");
+  // A sketch plan: about. Two loads on the floor – other: 24 + 120 sq ft.
+  assert.deepEqual(freeFloorWords(S), { total: `about ${n} sq ft free floor`, other: "Less 144 sq ft for 2 loads on the floor – other (not on the map)" });
+  assert.equal(words(plan, sketchRacks(null).slice(0, 2), other.slice(0, 1)).other, "Less 24 sq ft for 1 load on the floor – other (not on the map)");
+  // None there: no line. A measured plan: no "about".
+  assert.equal(words(plan, sketchRacks(null).slice(0, 2), []).other, "");
+  const m = plan.map(i => (i.kind === "building" ? { ...i, measured: true } : { ...i, lengthFt: 10, widthFt: 10 }));
+  assert.match(words(m, sketchRacks(null).slice(0, 2), []).total, /^[\d,]+ sq ft free floor$/);
+  // Not known: why, and no Other line (there's no total to take it from).
+  assert.deepEqual(words([...sketch({}), f], [], other), { total: "Free floor: building size not entered", other: "" });
+  assert.deepEqual(words(plan, sketchRacks(null), other), { total: "Free floor needs every rack's depth", other: "" });
+  assert.equal(words(plan.map(i => (i.kind === "building" ? { ...i, measured: true } : i)), [], other).total, "Free floor needs every size");
+  // A floor storage's row in the list: free, about on a sketch plan, overfull by how much, size not known.
+  assert.equal(storageFreeWords({ sqft: 1402, free: 1313 }, true), "1,313 sq ft free");
+  assert.equal(storageFreeWords({ sqft: 800, free: 762 }, false), "about 762 sq ft free");
+  assert.equal(storageFreeWords({ sqft: 400, free: -225 }, true), "overfull by 225 sq ft");
+  assert.equal(storageFreeWords({ sqft: null, free: null }, true), "size not known yet");
 });
 test("on the floor – other (BA:4c): its note is saved tidied, 1 to 40 characters, and only there", () => {
   const d = { code: "I-7F3K", job: "J", po: "", type: "pallet", l: 40, w: 48, h: 50, rack: null, flag: false, by: "Sam R.", t: 1 };
