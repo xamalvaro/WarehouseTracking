@@ -1301,6 +1301,9 @@ test("shelves: setup from meta/racks over the built-in one; a shelf added on the
   assert.ok(b.shelfFaces.S9b && !b.shelfFaces.S9f);
   assert.equal(b.shelves.S1.len, 80);
   assert.equal(b.shelves.S1.levelsGuess, false);
+  // As read back from meta/racks, once its levels are saved: no levelsGuess at all. No longer a guess.
+  const { levelsGuess, ...savedS1 } = newShelf("J");
+  assert.equal(buildRacks(DEFAULT_RACK_SETUP, plan, { S1: savedS1 }).shelves.S1.levelsGuess, false);
   // Deleted from the plan: no shelf, no side, but its entry is still in the setup (its letter kept).
   const gone = buildRacks(DEFAULT_RACK_SETUP, plan.filter(i => i.id !== "S2"), saved);
   assert.ok(!gone.shelves.S2 && !gone.shelfFaces.S2f);

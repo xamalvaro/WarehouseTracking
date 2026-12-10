@@ -116,7 +116,8 @@ export function buildRacks(setup, planItems, shelves = {}) {
 export function shelfSetup(setup, shelves = {}) {
   const out = {};
   for (const s of setup.shelves || []) out[s.id] = { ...s };
-  for (const [id, s] of Object.entries(shelves || {})) if (s && s.kind === "shelf") out[id] = { ...out[id], ...s, id };
+  // A saved entry replaces the built-in one whole: a field it doesn't have (levelsGuess once levels are saved) is gone.
+  for (const [id, s] of Object.entries(shelves || {})) if (s && s.kind === "shelf") out[id] = { ...s, id };
   return out;
 }
 
