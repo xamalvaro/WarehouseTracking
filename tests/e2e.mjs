@@ -707,7 +707,8 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   P.__offline = true; await sam.ctx.setOffline(true);
   await edAct("save");
   ok("offline, Save says to connect first and keeps the changes", !!(await until(async () => /offline/i.test(await P.textContent("#edbar")))) && (await P.isVisible("#edbar")) && JSON.stringify(await selBox()) === "[311,422,68,14]" && (await saved()).rev === 5);
-  await sam.ctx.setOffline(false); P.__offline = false;
+  // Offline errors can reach the console just after the connection is back: wait for them before counting errors again.
+  await sam.ctx.setOffline(false); await P.waitForTimeout(1500); P.__offline = false;
   // Online but the database can't be reached (Wi-Fi with no internet): after a while Save says so, and Cancel works again.
   await P.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true })); // the phone thinks it's online
   P.__offline = true; await sam.ctx.setOffline(true);
