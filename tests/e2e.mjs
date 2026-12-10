@@ -2040,6 +2040,8 @@ await sectionClean("floor view (BA:5)");
   const emptyOn = async p => {
     await toOverview(p);
     await clearSearch(p);
+    // Escape leaves the cursor in the search box: out of it first, so tapping it opens the list with its filters.
+    await p.evaluate(() => document.querySelector("#q").blur());
     await p.click("#q");
     await p.click('#res [data-filter="space"]');
     await p.waitForSelector("#planwrap .p-freetot", { timeout: 5000 }).catch(() => {});
@@ -2116,7 +2118,7 @@ await sectionClean("floor view (BA:5)");
   await A.screenshot({ path: SHOTS + "free-floor-phone.png" });
   // Empty space off: no shading, no total.
   for (const p of [P, A]) {
-    if (await p.isHidden("#res")) await p.click("#q");
+    if (await p.isHidden("#res")) { await p.evaluate(() => document.querySelector("#q").blur()); await p.click("#q"); }
     await p.click('#res [data-filter="space"]');
     await clearSearch(p);
   }
