@@ -441,9 +441,13 @@ function loadsTop(spots, big, k = 1) {
     const { x, y, w, h } = box(p),
       tagFs = Math.min(big ? 12 : 10, (w - 4) / (7 * 0.6), h - 3),
       tag = p.stacked && tagFs >= (big ? 8 : 3),
-      job = big && it.job ? it.job : "",
-      jobFs = Math.min(13, (w - 10) / (Math.max(1, job.length) * 0.72)), // 0.72 em a letter: wide ones like W and M fit too
-      jobFits = job && jobFs >= 9 && h >= jobFs * 1.5 + 8 + (tag ? tagFs + 6 : 0),
+      // Its job at up to 13 px; at 10 px cut short with "…" when it's too long, if 4 letters still fit. 0.72 em a letter:
+      // wide ones like W and M fit too.
+      fit = (w - 10) / (Math.max(1, (it.job || "").length) * 0.72),
+      room = Math.floor((w - 10) / (10 * 0.72)),
+      job = !big || !it.job ? "" : fit >= 10 ? it.job : room >= 4 ? it.job.slice(0, room - 1).trimEnd() + "…" : "",
+      jobFs = fit >= 10 ? Math.min(13, fit) : 10,
+      jobFits = job && h >= jobFs * 1.5 + 8 + (tag ? tagFs + 6 : 0),
       plateY = under.has(it.id)
         ? y + h - jobFs * 1.5 - 4
         : tag
