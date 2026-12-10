@@ -1922,6 +1922,8 @@ await sectionClean("items past the end of a shortened rack (P6)");
   const openFv = async p => {
     // From wherever the last section left this phone (Ana was still in an aisle): back to the overview first.
     if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); }
+    // The search list left open by the last section covers the plan on a phone: closed first, as a person would.
+    if (await p.isVisible("#res")) await clearSearch(p);
     // Floor A is at the top of the plan: scrolled to the middle of the screen, clear of the sticky header.
     await p.evaluate(() => document.querySelector('#planwrap [data-fv="A"]').scrollIntoView({ block: "center" }));
     const g = await p.evaluate(() => { const r = document.querySelector('#planwrap [data-fv="A"] .p-store').getBoundingClientRect(), x = r.left + 6, y = r.bottom - 6, e = document.elementFromPoint(x, y); return [x, y, e && !e.closest('[data-fv="A"]') ? e.outerHTML.slice(0, 100) : ""]; });
@@ -1936,7 +1938,7 @@ await sectionClean("items past the end of a shortened rack (P6)");
   ok("…drawn to scale, every load drawn large, in the list too", /Drawn to scale/.test(await P.textContent("#fvNote")) && await P.locator("#fvPlan .fload[data-fload]").count() === 3 && await P.locator("#fvList [data-fload]").count() === 3);
   // Standard 21: words on a load stay inside it, on desktop and phone.
   // …and none is hidden by another load or its words: what's on screen at the middle of each is that load's own mark.
-  const wordsInside = p => p.evaluate(() => [...document.querySelectorAll("#fvPlan .fmark")].flatMap(g => { const b = document.querySelector(`#fvPlan .fload[data-fload="${g.dataset.mark}"] .p-fload`).getBoundingClientRect(); return [...g.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { t: t.textContent, ok: r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, seen: !!top && top.closest(".fmark") === g }; }); }));
+  const wordsInside = p => p.evaluate(() => [...document.querySelectorAll("#fvPlan .fmark")].flatMap(g => { const body = document.querySelector(`#fvPlan .fload[data-fload="${g.dataset.mark}"] .p-fload`); if (!body) return [{ t: g.textContent, ok: false, seen: false }]; const b = body.getBoundingClientRect(); return [...g.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { t: t.textContent, ok: r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, seen: !!top && top.closest(".fmark") === g }; }); }));
   {
     const w = await wordsInside(P);
     ok("…the stacked load has its Stacked tag, and a job on its plate, each inside its load and none hidden (desktop)", w.some(x => x.t === "Stacked") && w.some(x => x.t === "FV Base") && w.every(x => x.ok && x.seen), JSON.stringify(w));
