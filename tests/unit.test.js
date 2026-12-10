@@ -912,6 +912,15 @@ test("44 px browser checks all go through tapSizes", () => {
   assert.deepEqual(own, [], "a 44 px check measuring on its own: use tapSizes with tall44 or big44");
 });
 
+// Retro 2026-12-10 (P6): an "item in view" check measured a hidden screen and passed (a hidden item measures 0 × 0 inside
+// a 0 × 0 scroller). Every check that measures where an item on a rack side is on screen goes through itemInView.
+test("browser checks of an item in view all go through itemInView", () => {
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8").split("\n");
+  const own = e2e.filter(l => /#scroller \.it\[data-id=/.test(l) && /getBoundingClientRect/.test(l));
+  assert.deepEqual(own.map(l => l.trim().slice(0, 100)), [], "an item measured on screen on its own: use itemInView");
+  assert.ok(e2e.some(l => /^const itemInView = /.test(l)), "the itemInView helper is there");
+});
+
 // ---------- Measured floor plan (BA:5a, ADR 0012) ----------
 import { feetPerUnit, measure, stretch, turnMeasured, unmeasured, overlaps, rackSizes, sizeLocked, goodSize, isMeasured, SIZED } from "../src/layout.js";
 
@@ -1109,4 +1118,14 @@ test("measured plan: GK's built-in plan has nothing drawn over anything else", (
   assert.deepEqual(overlaps(items).map(([a, b]) => [a.id, b.id].sort().join("+")), []);
   const R4 = items.find(i => i.id === "R4"), R5 = items.find(i => i.id === "R5"), fpu = feetPerUnit(items);
   assert.ok(Math.abs(R4.h * fpu - 568 / 12) < 0.05 && Math.abs(R5.h * fpu - 71) < 0.05, JSON.stringify([R4.h * fpu, R5.h * fpu]));
+});
+
+// ---------- Past the end of the rack (P6) ----------
+import { pastStretch, PAST_MIN, PAST_ROOM } from "../src/racks.js";
+test("the past-the-end stretch is long enough for the item furthest past the end, and absent when none is", () => {
+  assert.equal(pastStretch(1000, []), 0);
+  assert.equal(pastStretch(1000, [{ at: 900, run: 100 }]), 0, "ending exactly at the end isn't past it");
+  assert.equal(pastStretch(1000, [{ at: 980, run: 40 }]), PAST_MIN, "a little past: the stretch is still wide enough for its words");
+  assert.equal(pastStretch(1000, [{ at: 1090, run: 40 }, { at: 990, run: 40 }]), 130 + PAST_ROOM, "the furthest one decides, with room to spare");
+  assert.equal(pastStretch(1000, [{ at: 1200.5, run: 40 }]), 241 + PAST_ROOM, "whole inches, rounded up");
 });

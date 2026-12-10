@@ -89,7 +89,7 @@ button{cursor:pointer}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .nscard{grid-column:1/-1}
 .nsbtns{padding:2px 8px 10px}
-.nsbtns .btn{min-height:44px}
+.nsbtns .btn,.rackmsg .btn{min-height:44px}
 .flnote .btn,.form.flnote input{min-height:44px}.flnote .notes{margin-top:4px}.ctnote .flnote{flex:1 1 100%}
 .ovr{display:grid;gap:16px;min-width:0}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -175,6 +175,8 @@ button{cursor:pointer}
 .e-post{fill:var(--steel2)}
 .e-limit{stroke:var(--mist);stroke-width:1.5;stroke-dasharray:6 5;fill:none}
 .e-end{fill:var(--mist);font:500 12px "IBM Plex Sans"}
+.e-past rect{fill:var(--brick);fill-opacity:.07;stroke:var(--brickT);stroke-width:2;stroke-dasharray:8 6}
+.e-pastw{fill:var(--brickT);font:500 12px "IBM Plex Sans";paint-order:stroke;stroke:var(--elev);stroke-width:3px}
 .e-wallbar{fill:var(--line)}
 .e-lvl{fill:var(--ink);font:700 14px Oxanium}
 .e-lvlsub{fill:var(--mist);font:500 11px "IBM Plex Sans"}
