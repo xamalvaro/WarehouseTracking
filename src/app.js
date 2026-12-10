@@ -2153,6 +2153,11 @@ document.addEventListener("click", e => {
   }
   const fvb = t.closest("[data-fv]");
   if (fvb && st.view === "ov" && !st.busy) {
+    // From the Empty space list (BA:5b): the list closes, as for a rack's empty space, so it doesn't cover the view.
+    if (fvb.closest("#res")) {
+      $("#res").hidden = true;
+      $("#q").blur();
+    }
     openFloorView(fvb.dataset.fv);
     return;
   }

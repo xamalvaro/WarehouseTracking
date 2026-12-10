@@ -2070,7 +2070,7 @@ await sectionClean("floor view (BA:5)");
   const want = r => `${(r.floor - r.used).toLocaleString("en-US")} sq ft free floor`;
   for (const [p, what] of [[P, "desktop"], [A, "phone"]]) {
     const r = await until(async () => { const r = await read(p); return r.total && r.floor !== null && r.total === want(r) && r; }) || (await read(p));
-    ok(`BA:5b (${what}): with Empty space on, the plan's total is the Space card's floor space less used`, r.total === want(r) && r.used === 64 + 24, JSON.stringify(r));
+    ok(`BA:5b (${what}): with Empty space on, the plan's total is the Space card's floor space less used`, r.total === want(r) && r.used === 64 + 24, JSON.stringify(r) + (r.used === 64 + 24 ? "" : " · why: " + JSON.stringify({ db: [await get("items/ff1"), await get("items/ff2")], lists: await p.evaluate(() => [window.__app.lists("ff1"), window.__app.lists("ff2")]), net: await p.textContent("#net").catch(() => ""), view: await p.evaluate(() => [...document.querySelectorAll(".view")].filter(v => !v.hidden).map(v => v.id)), errors: [...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])].slice(0, 3) })));
     ok(`…(${what}) the floor is shaded: the floor inside the walls less areas, shelves and racks, and each stage zone and floor storage`, r.shaded === 1 + 2 + 1 && r.masked > 5, JSON.stringify(r));
     ok(`…(${what}) a line says the load on the floor – other is taken off but not on the map`, r.other === "Less 24 sq ft for 1 load on the floor – other (not on the map)", r.other);
     ok(`…(${what}) the list starts with the total`, r.count.startsWith(r.total + " (less 24 sq ft"), r.count);
@@ -2117,7 +2117,7 @@ await sectionClean("floor view (BA:5)");
   await A.click('#rlist [data-fv="A"]');
   await A.waitForSelector("#fv:not([hidden])", { timeout: 5000 }).catch(() => {});
   await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
-  ok("…(phone) tapping Floor A's row in the list opens its floor view", await A.isVisible("#fv") && /Floor A/.test(await A.textContent("#fvTitle")));
+  ok("…(phone) tapping Floor A's row in the list opens its floor view, and the list closes", await A.isVisible("#fv") && /Floor A/.test(await A.textContent("#fvTitle")) && await A.isHidden("#res"));
   await toOverview(A);
   if (await A.isVisible("#res")) await clearSearch(A);
   await A.evaluate(() => document.querySelector("#planwrap .p-freetot").scrollIntoView({ block: "start" }));
