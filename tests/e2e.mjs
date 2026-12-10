@@ -2124,8 +2124,13 @@ await sectionClean("floor view (BA:5)");
   ok("…(phone) tapping Floor A's row in the list opens its floor view, and the list closes", await A.isVisible("#fv") && /Floor A/.test(await A.textContent("#fvTitle")) && await A.isHidden("#res"));
   await toOverview(A);
   if (await A.isVisible("#res")) await clearSearch(A);
-  await A.evaluate(() => document.querySelector("#planwrap .p-freetot").scrollIntoView({ block: "start" }));
+  // The plan's top just under the sticky header, for the screenshot.
+  await A.evaluate(() => { const h = document.querySelector(".top").offsetHeight, t = document.querySelector("#planwrap").getBoundingClientRect().top; window.scrollTo(0, scrollY + t - h - 8); });
   await A.screenshot({ path: SHOTS + "free-floor-phone.png" });
+  await A.evaluate(() => document.querySelector("#q").blur());
+  await A.click("#q");
+  await A.screenshot({ path: SHOTS + "free-floor-phone-list.png" });
+  await clearSearch(A);
   // Empty space off: no shading, no total.
   for (const p of [P, A]) {
     if (await p.isHidden("#res")) { await p.evaluate(() => document.querySelector("#q").blur()); await p.click("#q"); }
