@@ -2026,8 +2026,10 @@ await sectionClean("floor view (BA:5)");
 // card's floor space less used, the Other line says what isn't on the map, and the list starts with the floor storage.
 {
   const P = sam.page, A = ana.page;
-  const layoutBefore = await get("meta/layout");
+  const layoutBefore = await get("meta/layout"), racksBefore = await get("meta/racks");
   await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  // Every rack 50 in deep a side (as measured), or floor space, and so free floor, can't be worked out.
+  await put("meta/racks", { racks: Object.fromEntries(Object.values(SETUP.racks).map(r => [r.id, { len: r.len, levels: r.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })), ...(racksBefore?.racks?.[r.id] || {}), depth: 50 }])), updatedBy: "Test", updatedAt: Date.now() });
   const T0 = Date.now() - 60000;
   const load = (id, n, job, o) => [`items/${id}`, toDoc({ code: codeFor(n), customer: "Test Builders", job, po: "", type: "pallet", h: 40, rack: null, floor: "A", flag: false, by: "Lee K.", note: "", addedAt: T0, addedBy: "sam@example.com", ...o })];
   await putMany([
@@ -2085,8 +2087,10 @@ await sectionClean("floor view (BA:5)");
     }
   }
   // Standard 21: no shading is drawn after a word on the plan where it overlaps it; and the total and the Other line
-  // are what's on screen at their middle.
+  // are what's on screen at their middle (the search list closed first: Empty space stays on).
   for (const [p, what] of [[P, "desktop"], [A, "phone"]]) {
+    await clearSearch(p);
+    await p.evaluate(() => document.querySelector("#q").blur());
     const bad = await p.evaluate(() => {
       const free = [...document.querySelectorAll("#planwrap .p-free")].map(f => [f, f.getBoundingClientRect()]);
       return [...document.querySelectorAll("#planwrap text")].flatMap(t => {
@@ -2108,6 +2112,7 @@ await sectionClean("floor view (BA:5)");
     ok("…a load put on Floor A takes 25 sq ft off the other phone's total", !!after, JSON.stringify(await read(A)));
   }
   // On the phone, tapping Floor A's row in the list opens its floor view.
+  await A.click("#q");
   await A.click('#rlist [data-fv="A"]');
   await A.waitForSelector("#fv:not([hidden])", { timeout: 5000 }).catch(() => {});
   await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
@@ -2126,6 +2131,7 @@ await sectionClean("floor view (BA:5)");
   // Tidy up: the loads leave (shipped), and the plan goes back to the one before.
   for (const id of ["ff1", "ff2", "ff3"]) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, floor: null, floorNote: null, shippedAt: Date.now(), dock: 1 })); }
   if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: (layoutBefore.rev || 0) + 4, updatedAt: Date.now() });
+  if (racksBefore) await put("meta/racks", racksBefore);
   await until(async () => !(await A.evaluate(() => document.querySelector('#planwrap [data-load="ff1"]'))));
 }
 await sectionClean("free floor (BA:5b)");

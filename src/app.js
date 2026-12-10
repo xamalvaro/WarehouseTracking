@@ -560,6 +560,16 @@ function planSvg() {
     s += loadsTop(FL[f.code] ? FL[f.code].spots : [], false);
     s += `<g${turned ? ` transform="rotate(-90 ${cx} ${cy})"` : ""}>${lines.map(l => T(cx, cy + l.dy, l.text, cls[l.kind], ` style="font-size:${l.size}px"`)).join("")}</g></g>`;
   });
+  // Stage zones before docks, text and shelves: their free floor shading (BA:5b) under every word drawn later.
+  K("stage").forEach(p => {
+    const v = p.h > p.w,
+      cx = p.x + p.w / 2,
+      cy = p.y + p.h / 2;
+    s +=
+      `<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>` +
+      freeRect(p) +
+      T(cx, cy + 4, p.name, "p-stagetxt", v ? ` transform="rotate(-90 ${cx} ${cy})"` : "");
+  });
   K("dock").forEach(d => {
     s += `<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`;
     if (d.w > d.h)
@@ -588,15 +598,6 @@ function planSvg() {
       "p-mist",
       ` font-size="10.5"${v ? ` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w / 2 - 6})"` : ""}`,
     );
-  });
-  K("stage").forEach(p => {
-    const v = p.h > p.w,
-      cx = p.x + p.w / 2,
-      cy = p.y + p.h / 2;
-    s +=
-      `<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>` +
-      freeRect(p) +
-      T(cx, cy + 4, p.name, "p-stagetxt", v ? ` transform="rotate(-90 ${cx} ${cy})"` : "");
   });
   // Walkways: painted edge lines, the highlight used when you point at a rack, and the aisle letters at the entrance.
   WALKS.forEach(w => {
