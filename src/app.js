@@ -2930,10 +2930,10 @@ export function fromServer(d) {
     sortItems(all.values());
   }
   if (d.racks) {
+    // The shelves' setup (BA:6) as saved now, whole (meta/racks is heard whole); shelves are built again from it below.
+    SHELF_SET = Object.fromEntries(Object.entries(d.racks).filter(([, r]) => r.kind === "shelf"));
     Object.entries(d.racks).forEach(([id, r]) => {
-      // A shelf's setup (BA:6): kept whole; the shelves are built again from it below.
-      if (r.kind === "shelf") SHELF_SET[id] = r;
-      else if (RACKS[id]) {
+      if (r.kind !== "shelf" && RACKS[id]) {
         RACKS[id].len = r.len;
         RACKS[id].depth = r.depth ?? null;
         RACKS[id].levels = r.levels;

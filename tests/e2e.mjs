@@ -2292,7 +2292,8 @@ await sectionClean("free floor (BA:5b)");
   await P.click('#edpanel .rackform button[type="submit"]');
   const saved = await until(async () => { const r = (await get("meta/racks"))?.racks?.S1; return r && r.levels?.[0]?.clear === 30 && r; });
   ok("Save shelf saves the levels: no longer a guess, letter and side kept, the other admin's weight limit kept", !!saved && saved.kind === "shelf" && saved.letter === "J" && saved.reach === "f" && saved.len === 73 && !("levelsGuess" in saved) && saved.maxWeight?.l2 === 40, JSON.stringify(saved));
-  ok("…Ana's open shelf view redraws: level 1 fits up to 30 in", !!(await until(async () => (await A.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 30 in" }).count()) === 1)) && !/Check this/.test(await txt(A, "#side")));
+  ok("…Ana's open shelf view redraws: level 1 fits up to 30 in", !!(await until(async () => (await A.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 30 in" }).count()) === 1)) && !/Check this/.test(await txt(A, "#side")),
+    JSON.stringify({ title: await txt(A, "#avTitle"), av: await A.isVisible("#av"), col: await txt(A, "#lvlcol"), side: (await txt(A, "#side")).slice(0, 160), saved: (await get("meta/racks"))?.racks?.S1?.levels?.[0] }));
   // Add › Shelf: a new shelf gets the next free letter once the floor plan is saved (Q for GK; an earlier section
   // here already added a shelf, so whichever letter no shelf has had yet).
   const had = new Set(Object.values((await get("meta/racks"))?.racks || {}).map(r => r.letter).filter(Boolean));
