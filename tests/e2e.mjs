@@ -2345,7 +2345,7 @@ await sectionClean("shelves (BA:6a)");
 // ================= every list takes every kind of item =================
 // Retro 2026-12-10 (BA:6a): the pick list crashed on an item on a shelf, and lost items were missing from search and
 // export. One item of each kind (on a rack, on a shelf, on a shelf the app doesn't know, on the floor, needing a spot,
-// shipped) goes through every list on both phones: search, Recently moved, Needs attention, the pick list, export.
+// shipped) goes through every list on both phones: search, Recently moved, Needs attention, Needs a spot, the pick list, export.
 // A new kind of item gets a line here.
 {
   const P = sam.page, A = ana.page;
@@ -2374,8 +2374,9 @@ await sectionClean("shelves (BA:6a)");
     const res = await until(async () => { const t = await txt(p, "#res"); return live.every(id => t.includes(job(id))) && t; });
     ok(`${who}: search lists an item of every kind`, !!res, await txt(p, "#res"));
     await clearSearch(p);
-    ok(`${who}: Recently moved lists the rack, shelf and floor items`, !!(await until(async () => ["ekRack", "ekShelf", "ekFloor"].every(id => (await txt(p, "#recent")).includes(job(id))))), await txt(p, "#recent"));
-    ok(`${who}: Needs attention lists the lost item and the one needing a spot`, !!(await until(async () => ["ekLost", "ekSpot"].every(id => (await txt(p, "#attn")).includes(job(id))))), await txt(p, "#attn"));
+    ok(`${who}: Recently moved lists the rack, shelf and floor items`, !!(await until(async () => (t => ["ekRack", "ekShelf", "ekFloor"].every(id => t.includes(job(id))))(await txt(p, "#recent")))), await txt(p, "#recent"));
+    ok(`${who}: Needs attention lists the lost item`, !!(await until(async () => (await txt(p, "#attn")).includes(job("ekLost")))), await txt(p, "#attn"));
+    ok(`${who}: Needs a spot lists the item needing a spot`, !!(await until(async () => (await txt(p, "#nsList")).includes(job("ekSpot")))), await txt(p, "#nsList"));
     await p.click("#pickOv");
     const pk = await until(async () => { const t = await txt(p, "#pickBody"); return live.every(id => t.includes(job(id))) && t; });
     ok(`${who}: the pick list shows an item of every kind`, !!pk, await txt(p, "#pickBody"));
