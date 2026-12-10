@@ -106,9 +106,13 @@ Asked for by Alvaro on 2026-12-07. **These come last**: after the planned batche
   - **Fill card**: "Rack fill by aisle" becomes **"Fill by aisle and floor storage"**: after the aisles a row per floor storage ("Floor A · 3 loads · 120 of 400 sq ft", a one-bar gauge, %, amber over 85%); tapping it opens its floor view.
   - Checks: browser: a load put on the floor appears in its floor storage on both phones; a stacked one drawn on top; tapping Floor A zooms in and tapping a load opens its pop-up; the list's tap targets 44 px (`tapSizes`); the fill row and its %; 60 fps still holds with a full floor storage, zooming in and out.
 
-- [ ] **BA:5b Show free floor.** *Impact high, work small.* Needs BA:5.
-  - The overview's **Empty space** view (today: free rack space) also shades **free floor**: floor space (walkways, stage zones, floor storage) that nothing is drawn on, and inside floor storage the part no load covers. A total on the plan: "8,400 sq ft free floor" (floor space less floor used, as on the Space card).
-  - Checks: unit (free floor equals floor space less floor used); browser: turn on Empty space and see floor shaded and the total, matching the Space card.
+- [ ] **BA:5b Show free floor.** *Impact high, work small.* Needs BA:5. Grilled 2026-12-10 (four questions, each the recommended choice).
+  - The overview's **Empty space** view (today: free rack space) also shades **free floor** light amber (the same amber as free rack space, fainter): the building's floor that no rack, shelf, tenant area or zone (Not usable) is drawn on (walkways, stage zones, open floor), and inside floor storage the part no load covers (stacked loads add nothing). Right in how much, roughly right in where (ADR 0012).
+  - **A total on the plan**: "8,400 sq ft free floor" (Floor space less Floor space used, the Space card's rounded numbers; "about" on a sketch plan; never below 0). When floor space can't be worked out the floor is still shaded and the total says why, in the Space card's words: "Free floor needs every size" (measured plan), "needs every rack's depth", or the building's size isn't entered.
+  - **On the floor – other**: when loads are there, a line under the total: "Less 120 sq ft for 3 loads on the floor – other (not on the map)", since the shading can't show them.
+  - **The Empty space list** (under the search box) starts with a row per floor storage: "Floor A · 1,318 sq ft free" (or "size not known yet"), 44 px; tapping one opens its floor view. Then the rack empty spaces as today.
+  - Not in it: shading inside the floor view; any change to the Space card or the Excel file.
+  - Checks: unit (free floor equals floor space less floor used; not known when floor space isn't; never below 0; Other's loads and count); browser, desktop and phone: turn on Empty space and see floor shaded and the total, matching the Space card; a load put on the floor shrinks it on the other phone; the Other line; the floor storage rows (44 px, tap opens the floor view); the total's words not hidden (standard 21).
 
 - [ ] **BA:6 Shelving like racks.** *Impact medium, work large.*
   - Shelves (Shelf 1 to 5 on the plan) get the same setup as racks: real length, levels with height limits, sides, and labels. Walking into a shelf shows it drawn to scale like a rack side, and items can be added, moved, scanned and counted there.

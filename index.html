@@ -61,12 +61,13 @@
      <div class="card"><h3>Needs attention</h3><ul class="list" id="attn"></ul></div>
      <div class="card nscard" id="nsCard" hidden><h3>Needs a spot <span id="nsCount" class="legend"></span></h3><p class="legend">Labelled, but not on a rack yet. Tap one to find it a spot.</p><ul class="list" id="nsList"></ul></div>
     </div>
+    <!-- In the wide left column on a desktop, its tables side by side; on a phone after Fill, as before (style.css). -->
+    <div class="card spacecard" id="spaceCard"><h3>Space</h3><div id="space"></div></div>
    </div>
    <div class="ovr" id="ovside">
     <div class="card edpanel" id="edpanel" role="region" aria-label="Selected on the floor plan" hidden></div>
     <div class="tiles" id="tiles"></div>
-    <div class="card"><h3>Fill by aisle and floor storage</h3><div class="rows" id="fill"></div><p class="legend">Each aisle's gauge shows the top, middle and bottom level, in that order. A floor storage's shows how much of its floor its loads take (stacked loads take none). Amber means more than 85% full.</p></div>
-    <div class="card spacecard" id="spaceCard"><h3>Space</h3><div id="space"></div></div>
+    <div class="card fillcard"><h3>Fill by aisle and floor storage</h3><div class="rows" id="fill"></div><p class="legend">Each aisle's gauge shows the top, middle and bottom level, in that order. A floor storage's shows how much of its floor its loads take (stacked loads take none). Amber means more than 85% full.</p></div>
     <div class="card trends"><h3>Trends</h3><div id="trends"></div></div>
    </div>
   </div>

@@ -5,7 +5,16 @@ import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
 import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, feetPerUnit } from "./layout.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
-import { spaceReport, shownSpace, floorUse, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
+import {
+  spaceReport,
+  shownSpace,
+  floorUse,
+  freeFloorWords,
+  storageFreeWords,
+  MIN_DEPTH,
+  MAX_DEPTH,
+  goodDepth,
+} from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks, pastStretch } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
@@ -464,6 +473,8 @@ function loadsTop(spots, big, k = 1) {
   });
   return bodies.join("") + marks.join("");
 }
+// Free floor's words for the plan, the list and the filter bar (BA:5b): freeFloorWords in src/space.js.
+const freeWords = () => freeFloorWords(shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())));
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
@@ -472,6 +483,31 @@ function planSvg() {
   let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
   s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
+  // Free floor (BA:5b), with Empty space on: the floor inside the walls that no area, shelf or rack is drawn on, light
+  // amber. Stage zones and floor storage are drawn over it, so each gets its own (floor storage under its loads).
+  // Right in how much, roughly right in where (ADR 0012). The total and the On the floor – other line above the walls.
+  const free = spaceOn() && !edit,
+    freeRect = o => (free ? `<rect class="p-free" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"/>` : "");
+  if (free) {
+    const off = [
+      ...K("area"),
+      ...K("shelf"),
+      ...Object.keys(RACKS)
+        .map(id => BY[id])
+        .filter(Boolean),
+    ];
+    s +=
+      `<mask id="freemask" maskUnits="userSpaceOnUse" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="#fff"/>${off.map(o => `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="#000"/>`).join("")}</mask>` +
+      `<rect class="p-free" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" mask="url(#freemask)"/>`;
+    // Left of "Back wall" and right of it, each made smaller to fit when the walls are drawn narrow (letters 0.62 and
+    // 0.68 em wide at most, with the tags' spacing).
+    const F = freeWords(),
+      side = W.w / 2 - 34,
+      fit = (t, max, em) => Math.max(5, Math.min(max, side / (Math.max(1, t.length) * em))).toFixed(2);
+    s += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`;
+    if (F.other)
+      s += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`;
+  }
   // Work lamps over each walkway (night only).
   WALKS.forEach(w => {
     const r = w.faces.map(f => BY[FACES[f].rack]),
@@ -515,9 +551,19 @@ function planSvg() {
       tap = edit
         ? ""
         : ` class="fstore" data-fv="${esc(f.code)}" tabindex="0" role="button" aria-label="Open ${esc(floorTitle(f))}, ${plural(n, "load", "loads")}"`;
-    s += `<g data-floor="${f.id}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>`;
+    s += `<g data-floor="${f.id}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>${freeRect(f)}`;
     s += loadsTop(FL[f.code] ? FL[f.code].spots : [], false);
     s += `<g${turned ? ` transform="rotate(-90 ${cx} ${cy})"` : ""}>${lines.map(l => T(cx, cy + l.dy, l.text, cls[l.kind], ` style="font-size:${l.size}px"`)).join("")}</g></g>`;
+  });
+  // Stage zones before docks, text and shelves: their free floor shading (BA:5b) under every word drawn later.
+  K("stage").forEach(p => {
+    const v = p.h > p.w,
+      cx = p.x + p.w / 2,
+      cy = p.y + p.h / 2;
+    s +=
+      `<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>` +
+      freeRect(p) +
+      T(cx, cy + 4, p.name, "p-stagetxt", v ? ` transform="rotate(-90 ${cx} ${cy})"` : "");
   });
   K("dock").forEach(d => {
     s += `<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`;
@@ -530,6 +576,9 @@ function planSvg() {
       cy = l.y + l.h / 2;
     s += T(cx, cy + 4, l.name, "p-tag", v ? ` transform="rotate(90 ${cx} ${cy})"` : "");
   });
+  // A shelf's name is drawn after the racks, with the plates, letting taps through: it sits just past a rack's end,
+  // where the rack's empty space shading would lie over it (standard 21).
+  let shelfNames = "";
   K("shelf").forEach(p => {
     const v = p.h > p.w,
       cx = p.x + p.w / 2,
@@ -540,21 +589,13 @@ function planSvg() {
       s += v
         ? `<line class="p-bin" x1="${p.x}" x2="${p.x + p.w}" y1="${p.y + (i * p.h) / n}" y2="${p.y + (i * p.h) / n}"/>`
         : `<line class="p-bin" y1="${p.y}" y2="${p.y + p.h}" x1="${p.x + (i * p.w) / n}" x2="${p.x + (i * p.w) / n}"/>`;
-    s += T(
+    shelfNames += T(
       cx,
       v ? cy : p.y - 5,
       p.name,
       "p-mist",
       ` font-size="10.5"${v ? ` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w / 2 - 6})"` : ""}`,
     );
-  });
-  K("stage").forEach(p => {
-    const v = p.h > p.w,
-      cx = p.x + p.w / 2,
-      cy = p.y + p.h / 2;
-    s +=
-      `<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>` +
-      T(cx, cy + 4, p.name, "p-stagetxt", v ? ` transform="rotate(-90 ${cx} ${cy})"` : "");
   });
   // Walkways: painted edge lines, the highlight used when you point at a rack, and the aisle letters at the entrance.
   WALKS.forEach(w => {
@@ -623,7 +664,7 @@ function planSvg() {
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
       s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
     });
-  s += `<g pointer-events="none">${plates}</g>`;
+  s += `<g pointer-events="none">${shelfNames}${plates}</g>`;
   s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
   return s + Editor.overlay(vb) + `</svg>`;
 }
@@ -817,6 +858,18 @@ function renderSpace() {
         ? `<p class="legend">From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth.</p>`
         : `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`);
   $("#space").innerHTML = h;
+  // Each table with the notes under it, kept together when the card lays its tables side by side (desktop).
+  const sp = $("#space");
+  let grp = null;
+  [...sp.children].forEach(el => {
+    if (el.classList.contains("spsize")) return;
+    if (el.tagName === "TABLE" || !grp) {
+      grp = document.createElement("div");
+      grp.className = "spgrp";
+      sp.insertBefore(grp, el);
+    }
+    grp.appendChild(el);
+  });
 }
 $("#space").addEventListener("click", e => {
   const b = e.target.closest("[data-sprack]");
@@ -1382,6 +1435,9 @@ function zoomFrames(walk) {
     ],
   };
 }
+// What fades while the plan zooms into an aisle or floor storage and back: every card but the plan, one by one (on a
+// phone their columns are display: contents, which can't fade), and the plan's heading.
+const ovCards = () => [...document.querySelectorAll("#ovside > *, .two, #spaceCard, .planhead")];
 function stageIntoView() {
   const top = $(".top"),
     h = getComputedStyle(top).position === "sticky" ? top.offsetHeight : 0,
@@ -1434,9 +1490,7 @@ async function openFace(f, opt = {}) {
         pw = $("#planwrap");
       pw.style.transformOrigin = z.origin;
       anim(pw, z.k, { duration: 900 });
-      anim($("#ovside"), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 });
-      anim($(".two"), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 });
-      anim($(".planhead"), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 });
+      ovCards().forEach(c => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 280 }));
       // The rack fades in as the floor plan zoom ends. Only opacity moves: stretching or sliding the whole
       // aisle view missed frames on big screens, a fade keeps 60 fps.
       anim(av, [{ opacity: 0 }, { opacity: 1 }], { duration: 460, delay: 660, easing: "ease-out" });
@@ -1522,9 +1576,7 @@ async function backToOverview() {
       pw = $("#planwrap");
     pw.style.transformOrigin = z.origin;
     anim(pw, [z.k[2], { transform: z.k[1].transform, opacity: 1, offset: 0.4 }, z.k[0]], { duration: 620, delay: 120 });
-    ["#ovside", ".two", ".planhead"].forEach(q =>
-      anim($(q), [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 480 }),
-    );
+    ovCards().forEach(c => anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 480 }));
   });
   av.hidden = true;
   done();
@@ -1590,7 +1642,7 @@ async function openFloorView(code) {
       pw = $("#planwrap");
     pw.style.transformOrigin = z.origin;
     anim(pw, z.k, { duration: 900 });
-    ["#ovside", ".two", ".planhead"].forEach(q => anim($(q), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 }));
+    ovCards().forEach(c => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 280 }));
     // As walking into an aisle: only opacity moves for the whole view, so 60 fps holds.
     anim(fv, [{ opacity: 0 }, { opacity: 1 }], { duration: 460, delay: 660, easing: "ease-out" });
     ["#fvbody .fvcard", "#fvSide"].forEach((q, i) =>
@@ -1997,13 +2049,23 @@ function showRes() {
   if (!q && !filtering() && spaceOn()) {
     const G = gaps().sort((a, b) => b.w - a.w),
       tot = G.reduce((t, g) => t + g.w, 0);
-    cnt.textContent = `${plural(G.length, "empty space", "empty spaces")} of ${GAPMIN} in or more · ${Math.round(tot / 12).toLocaleString()} ft along the racks in all. Biggest first.`;
-    ul.innerHTML = G.slice(0, SHOWN)
-      .map(
-        g =>
-          `<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(g.lv.name)} level · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
-      )
-      .join("");
+    const F = freeWords();
+    // Free floor first (BA:5b): its total, then a row per floor storage (tap: its floor view); then the racks.
+    cnt.textContent = `${F.total}${F.other ? ` (${F.other.replace("Less", "less")})` : ""} · ${plural(G.length, "empty space", "empty spaces")} of ${GAPMIN} in or more · ${Math.round(tot / 12).toLocaleString()} ft along the racks in all. Biggest first.`;
+    ul.innerHTML =
+      floorStorages()
+        .map(f => {
+          const S = shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())),
+            row = S.storage.find(r => r.code === f.code);
+          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${row ? storageFreeWords(row, S.measured) : "size not known yet"}<small>Floor storage · ${plural(loadsOn(f.code).length, "load", "loads")}</small></button></li>`;
+        })
+        .join("") +
+      G.slice(0, SHOWN)
+        .map(
+          g =>
+            `<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(g.lv.name)} level · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
+        )
+        .join("");
     panel.hidden = false;
     return;
   }
@@ -2040,16 +2102,33 @@ function toggleFilter(k) {
   st.filters.has(k) ? st.filters.delete(k) : st.filters.add(k);
   applyFilters();
 }
-function applyFilters() {
+// The filter bar: the filters on, how many items match, and with Empty space the free floor total (BA:5b) and the empty
+// spaces on the racks. Drawn again when a filter changes and when another phone's change arrives.
+let fbarWas = null;
+function renderFbar() {
   const n = ITEMS.filter(matchF).length,
-    bar = $("#fbar");
-  if (st.filters.size) {
-    bar.innerHTML = `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt">${[filtering() ? plural(n, "item matches", "items match") : "", spaceOn() ? plural(gaps().length, "empty space", "empty spaces") + " shown" : ""].filter(Boolean).join(" · ")}</span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`;
-    bar.hidden = false;
-  } else {
-    bar.hidden = true;
-    bar.innerHTML = "";
+    bar = $("#fbar"),
+    keys = [...st.filters].join(),
+    cnt = [
+      filtering() ? plural(n, "item matches", "items match") : "",
+      spaceOn() ? `${freeWords().total} · ${plural(gaps().length, "empty space", "empty spaces")} shown` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  // Same filters: only the count's words change, so the keyboard's place on its buttons stays (standard 23).
+  if (keys === fbarWas) {
+    if (keys) bar.querySelector(".cnt").textContent = cnt;
+    return;
   }
+  fbarWas = keys;
+  bar.innerHTML = keys
+    ? `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt"></span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`
+    : "";
+  if (keys) bar.querySelector(".cnt").textContent = cnt;
+  bar.hidden = !keys;
+}
+function applyFilters() {
+  renderFbar();
   if (st.view === "ov") renderOverview();
   else {
     st.dirty = true;
@@ -2100,6 +2179,18 @@ document.addEventListener("click", e => {
     return;
   }
   const fvb = t.closest("[data-fv]");
+  // From the Empty space list (BA:5b), in any view: the list closes, as for a rack's empty space, and the floor view
+  // opens from the overview (out of another floor view at once, out of an aisle the usual way).
+  if (fvb && fvb.closest("#res") && !st.busy) {
+    $("#res").hidden = true;
+    $("#q").blur();
+    (async () => {
+      if (st.view === "fv") leaveFloorView();
+      else if (st.view === "av") await backToOverview();
+      if (st.view === "ov") openFloorView(fvb.dataset.fv);
+    })();
+    return;
+  }
   if (fvb && st.view === "ov" && !st.busy) {
     openFloorView(fvb.dataset.fv);
     return;
@@ -2706,6 +2797,7 @@ const typing = (el, type) => {
 function redrawRemote() {
   st.dirty = true;
   DV++;
+  renderFbar();
   if (drag && drag.on) {
     remoteLater = true;
     return;

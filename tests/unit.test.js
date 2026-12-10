@@ -459,7 +459,7 @@ test("rack space: per-level lines ignore capitals and leave out levels with no n
 // ---------- Export to Excel (src/xlsx.js, src/export.js; BA:2b) ----------
 import { toXlsx, colName, excelDay } from "../src/xlsx.js";
 import { itemsSheet, spaceSheet, workbook } from "../src/export.js";
-import { shownSpace } from "../src/space.js";
+import { shownSpace, freeFloorWords, storageFreeWords } from "../src/space.js";
 import { readXlsx, values } from "./xlsx-read.mjs";
 
 test("excel: text stays text exactly as typed; numbers are numbers; empty cells are left out", () => {
@@ -742,6 +742,52 @@ test("on the floor – other (BA:4c): counted in floor space used, in no floor s
   const vo = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(sketch(), [], loads.slice(1))))])).sheets[0]);
   assert.deepEqual(vo[vo.findIndex(r => r[0] === "Floor storage") + 1], ["On the floor – other", "", "", 30]);
 });
+test("free floor (BA:5b): floor space less floor space used, as on the Space card; why it isn't known; never below 0", () => {
+  // The sketch and the two racks with a depth, Floor A (800 sq ft) and one load of 60 × 60 in (25 sq ft) on it, and On the
+  // floor – other 72 × 48 in (24 sq ft). Floor space used: 25 + 24 = 49 sq ft.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    loads = [{ floor: "A", l: 60, w: 60 }, { floor: "OTHER", l: 72, w: 48 }, { floor: "OTHER", l: 48, w: 40, stacked: true }],
+    plan = [...sketch(), f],
+    S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), loads)),
+    floor = S.split.find(r => r.name === "Floor space").sqft;
+  assert.ok(floor > 1000);
+  assert.deepEqual(S.freeFloor, { sqft: floor - 49, why: null, other: { used: 24, loads: 2 } });
+  // No loads anywhere: all of floor space is free, and no On the floor – other line.
+  assert.deepEqual(shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2))).freeFloor, { sqft: floor, why: null, other: null });
+  // Not known: the building's size not entered; a rack's depth missing (Rack Z); in a measured plan, a shape's size missing.
+  assert.deepEqual(shownSpace(spaceReport([...sketch({}), f], sketchRacks(null).slice(0, 2), loads)).freeFloor,
+    { sqft: null, why: "building", other: { used: 24, loads: 2 } });
+  assert.equal(shownSpace(spaceReport(plan, sketchRacks(null), loads)).freeFloor.why, "depth");
+  const m = plan.map(i => (i.kind === "building" ? { ...i, measured: true } : i));
+  assert.equal(shownSpace(spaceReport(m, sketchRacks(null).slice(0, 2), loads)).freeFloor.why, "sizes");
+  // More used than there is floor space: 0, never below.
+  const big = [{ floor: "OTHER", l: 12 * 400, w: 12 * 400 }];
+  assert.equal(shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), big)).freeFloor.sqft, 0);
+});
+test("free floor's words (BA:5b): the total, about on a sketch plan, why it isn't known, and the On the floor – other line", () => {
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    other = [{ floor: "OTHER", l: 72, w: 48 }, { floor: "OTHER", l: 144, w: 120 }],
+    plan = [...sketch(), f],
+    words = (items, racks, loads) => freeFloorWords(shownSpace(spaceReport(items, racks, loads))),
+    S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), other)),
+    n = S.freeFloor.sqft.toLocaleString("en-US");
+  // A sketch plan: about. Two loads on the floor – other: 24 + 120 sq ft.
+  assert.deepEqual(freeFloorWords(S), { total: `about ${n} sq ft free floor`, other: "Less 144 sq ft for 2 loads on the floor – other (not on the map)" });
+  assert.equal(words(plan, sketchRacks(null).slice(0, 2), other.slice(0, 1)).other, "Less 24 sq ft for 1 load on the floor – other (not on the map)");
+  // None there: no line. A measured plan: no "about".
+  assert.equal(words(plan, sketchRacks(null).slice(0, 2), []).other, "");
+  const m = plan.map(i => (i.kind === "building" ? { ...i, measured: true } : { ...i, lengthFt: 10, widthFt: 10 }));
+  assert.match(words(m, sketchRacks(null).slice(0, 2), []).total, /^[\d,]+ sq ft free floor$/);
+  // Not known: why, and no Other line (there's no total to take it from).
+  assert.deepEqual(words([...sketch({}), f], [], other), { total: "Free floor: building size not entered", other: "" });
+  assert.deepEqual(words(plan, sketchRacks(null), other), { total: "Free floor needs every rack's depth", other: "" });
+  assert.equal(words(plan.map(i => (i.kind === "building" ? { ...i, measured: true } : i)), [], other).total, "Free floor needs every size");
+  // A floor storage's row in the list: free, about on a sketch plan, overfull by how much, size not known.
+  assert.equal(storageFreeWords({ sqft: 1402, free: 1313 }, true), "1,313 sq ft free");
+  assert.equal(storageFreeWords({ sqft: 800, free: 762 }, false), "about 762 sq ft free");
+  assert.equal(storageFreeWords({ sqft: 400, free: -225 }, true), "overfull by 225 sq ft");
+  assert.equal(storageFreeWords({ sqft: null, free: null }, true), "size not known yet");
+});
 test("on the floor – other (BA:4c): its note is saved tidied, 1 to 40 characters, and only there", () => {
   const d = { code: "I-7F3K", job: "J", po: "", type: "pallet", l: 40, w: 48, h: 50, rack: null, flag: false, by: "Sam R.", t: 1 };
   assert.equal(NOTE_MAX, 40);
@@ -919,6 +965,17 @@ test("browser checks of an item in view all go through itemInView", () => {
   const own = e2e.filter(l => /#scroller \.it\[data-id=/.test(l) && /getBoundingClientRect/.test(l));
   assert.deepEqual(own.map(l => l.trim().slice(0, 100)), [], "an item measured on screen on its own: use itemInView");
   assert.ok(e2e.some(l => /^const itemInView = /.test(l)), "the itemInView helper is there");
+});
+
+// Retro 2026-12-10 (BA:5b): a tap on the search box that already had the cursor opened nothing, twice. Every browser
+// check opens the search list through openList; and words under shading are found through wordsUnderShading (standard 21).
+test("browser checks open the search list through openList, and look for words under shading through wordsUnderShading", () => {
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8").split("\n");
+  const own = e2e.filter(l => /\.click\(\s*["'`]#q["'`]/.test(l) && !/^const openList = /.test(l));
+  assert.deepEqual(own.map(l => l.trim().slice(0, 100)), [], "a tap on the search box on its own: use openList");
+  assert.ok(e2e.some(l => /^const openList = /.test(l)) && e2e.some(l => /^const wordsUnderShading = /.test(l)), "the helpers are there");
+  // Every plan word compared with shading drawn after it: only inside wordsUnderShading.
+  assert.equal(e2e.filter(l => /querySelectorAll\("#planwrap text"\)/.test(l) && /compareDocumentPosition|\.p-free|\.p-gap/.test(e2e.slice(e2e.indexOf(l) - 3, e2e.indexOf(l) + 3).join(" "))).length, 1, "words under shading measured on their own: use wordsUnderShading");
 });
 
 // ---------- Measured floor plan (BA:5a, ADR 0012) ----------

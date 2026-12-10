@@ -108,6 +108,7 @@ export function spaceReport(planItems, racks, loads = []) {
 //   its rounded sqft minus its rounded used, below 0 when overfull) and floorUsed, Floor space used, adding up the
 //   rows' rounded used, with its share of the building (null without the size). `other` (BA:4c): On the floor –
 //   other's rounded used and how many loads, null when none is there; its used is in floorUsed too.
+// - freeFloor (BA:5b): see below.
 export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage: [], other: { used: 0, loads: 0 }, used: 0 } }) {
   const R = Math.round,
     of = n => (n === null ? null : sp.building > 0 ? n / sp.building : 0),
@@ -170,5 +171,44 @@ export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage
   out.other = ot.loads ? { used: R(ot.used), loads: ot.loads } : null;
   const fu = out.storage.reduce((t, f) => t + f.used, 0) + (out.other ? out.other.used : 0);
   out.floorUsed = { sqft: fu, of: sp ? of(fu) : null };
+  // Free floor (BA:5b): floor space less floor space used, never below 0; null while floor space isn't known, with why
+  // (the Space card's reason): "building" (its size not entered), "sizes" (a measured plan's shape with no size), "depth"
+  // (a rack's depth). other: On the floor – other's used and loads (taken off, but on no place on the plan), or null.
+  const fs = out.split && out.split[0].sqft;
+  out.freeFloor = {
+    sqft: fs === null || fs === undefined ? null : Math.max(0, fs - fu),
+    why: !sp ? "building" : fs !== null ? null : out.notMeasured.length ? "sizes" : "depth",
+    other: out.other,
+  };
   return out;
+}
+
+// Free floor's words (BA:5b), from shownSpace(...): `total`, "about" on a sketch plan, or why it isn't known; `other`,
+// when loads are on the floor – other and the total is known: that they are taken off though not on the map ("" if not).
+export function freeFloorWords(S) {
+  const F = S.freeFloor,
+    n = v => v.toLocaleString("en-US");
+  return {
+    total:
+      F.sqft !== null
+        ? `${S.measured ? "" : "about "}${n(F.sqft)} sq ft free floor`
+        : F.why === "building"
+          ? "Free floor: building size not entered"
+          : F.why === "sizes"
+            ? "Free floor needs every size"
+            : "Free floor needs every rack's depth",
+    other:
+      F.other && F.sqft !== null
+        ? `Less ${n(F.other.used)} sq ft for ${F.other.loads === 1 ? "1 load" : `${n(F.other.loads)} loads`} on the floor – other (not on the map)`
+        : "",
+  };
+}
+// A floor storage's row in the Empty space list (BA:5b): its free square feet, "about" on a sketch plan; overfull says
+// by how much; null size: not known yet. row: one of shownSpace(...).storage.
+export function storageFreeWords(row, measured) {
+  if (row.sqft === null) return "size not known yet";
+  const a = measured ? "" : "about ";
+  return row.free < 0
+    ? `overfull by ${a}${(-row.free).toLocaleString("en-US")} sq ft`
+    : `${a}${row.free.toLocaleString("en-US")} sq ft free`;
 }
