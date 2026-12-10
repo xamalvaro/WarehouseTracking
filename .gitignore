@@ -6,3 +6,4 @@ src/firebase.js
 dist-emu/
 test-results/
 dist-before/
+tests/.dbg/

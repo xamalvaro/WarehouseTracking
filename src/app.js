@@ -3,7 +3,8 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
-import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes } from "./layout.js";
+import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, feetPerUnit } from "./layout.js";
+import { floorLayout, floorLayouts } from "./floorview.js";
 import { spaceReport, shownSpace, floorUse, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
 import { DEFAULT_RACK_SETUP, buildRacks, pastStretch } from "./racks.js";
 import * as Editor from "./editor.js";
@@ -421,6 +422,48 @@ function zoneName(a, x, y) {
   return T(x, c - 0.2 * fs, l1, "p-mist", f) + T(x, c + 0.9 * fs, l2, "p-mist", f);
 }
 const sqft = n => Math.round(n).toLocaleString("en-US") + " sq ft";
+// Loads on the floor seen from above (BA:5): each in its type's colour, a stacked one outlined dashed. Drawn in two
+// passes, so nothing drawn later hides a load's words: first every load, then on top of them all, each load's marks
+// (its "Stacked" tag and attention mark, and in the floor view its job on a plate when it fits; a load with another
+// stacked on it has its plate at its bottom edge, clear of the one on top). big: the floor view, where a load and its
+// marks can be tapped. spots: from floorLayout, in the drawing's units; k: drawing units per plan unit.
+const TOP = { pallet: "#a07b4c", crate: "#c29a63", box: "#b8905e", unpal: "#8794b3", stock: "#7a68b0" };
+function loadsTop(spots, big, k = 1) {
+  const its = spots.map(p => [p, findAny(p.id)]).filter(([, it]) => it),
+    under = new Set(spots.map(p => p.on).filter(Boolean)),
+    tapId = id => (big ? ` data-fload="${esc(id)}"` : ` data-load="${esc(id)}"`),
+    box = p => ({ x: p.x * k, y: p.y * k, w: p.w * k, h: p.h * k });
+  const bodies = its.map(([p, it]) => {
+    const { x, y, w, h } = box(p);
+    return `<g class="fload${p.stacked ? " stk" : ""}${filtering() && matchF(it) ? " match" : ""}"${tapId(it.id)}><rect class="p-fload" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${Math.min(big ? 3 : 0.6, w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"><title>${esc(itemName(it))}${p.stacked ? ", stacked" : ""}</title></rect></g>`;
+  });
+  const marks = its.map(([p, it]) => {
+    const { x, y, w, h } = box(p),
+      tagFs = Math.min(big ? 12 : 10, (w - 4) / (7 * 0.6), h - 3),
+      tag = p.stacked && tagFs >= (big ? 8 : 3),
+      // Its job at up to 13 px; at 10 px cut short with "…" when it's too long, if 4 letters still fit. 0.72 em a letter:
+      // wide ones like W and M fit too.
+      fit = (w - 10) / (Math.max(1, (it.job || "").length) * 0.72),
+      room = Math.floor((w - 10) / (10 * 0.72)),
+      job = !big || !it.job ? "" : fit >= 10 ? it.job : room >= 4 ? it.job.slice(0, room - 1).trimEnd() + "…" : "",
+      jobFs = fit >= 10 ? Math.min(13, fit) : 10,
+      jobFits = job && h >= jobFs * 1.5 + 8 + (tag ? tagFs + 6 : 0),
+      plateY = under.has(it.id)
+        ? y + h - jobFs * 1.5 - 4
+        : tag
+          ? Math.max(y + tagFs + 6, y + h / 2 - jobFs * 0.75)
+          : y + h / 2 - jobFs * 0.75,
+      r = Math.min(big ? 7 : 3.5, w / 3, h / 3);
+    let m = "";
+    if (tag) m += T(x + w / 2, y + tagFs + 1.5, "Stacked", "p-stktag", ` style="font-size:${tagFs.toFixed(2)}px"`);
+    if (jobFits)
+      m += `<rect class="p-plate" x="${(x + 4).toFixed(2)}" y="${plateY.toFixed(2)}" width="${(w - 8).toFixed(2)}" height="${(jobFs * 1.5).toFixed(2)}" rx="3"/>${T(x + w / 2, plateY + jobFs * 1.1, job, "p-fjob", ` style="font-size:${jobFs.toFixed(2)}px"`)}`;
+    if (needsAttn(it))
+      m += `<circle class="p-attn" cx="${(x + w - r).toFixed(2)}" cy="${(y + r).toFixed(2)}" r="${r.toFixed(2)}"${big ? "" : ` style="stroke-width:${(r / 3).toFixed(2)}px"`}><title>${esc(itemName(it))} needs attention</title></circle>`;
+    return m ? `<g class="fmark" data-mark="${esc(it.id)}"${big ? tapId(it.id) : ""}>${m}</g>` : "";
+  });
+  return bodies.join("") + marks.join("");
+}
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
@@ -460,13 +503,20 @@ function planSvg() {
   });
   // Floor storage (BA:3): marked out on the floor with a faint pallet grid; its name, its letter and, once the
   // building's real size is entered, its square feet (left out when none of it is outside areas), fitted inside it.
+  // Its loads (BA:5) are drawn on it, seen from above, under its words; tapping it opens its floor view.
+  const FL = floorLayouts(ITEMS_L, floorLoadsAt(), feetPerUnit(ITEMS_L));
   K("floor").forEach(f => {
     const own = space && space.floorById[f.id],
       { turned, lines } = floorWords(f, own >= 0.5 ? sqftOn(own) : ""),
       cx = f.x + f.w / 2,
       cy = f.y + f.h / 2,
-      cls = { name: "p-storetxt", code: "p-tag p-storecode", sqft: "p-tag p-sqft" };
-    s += `<g data-floor="${f.id}"><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>`;
+      cls = { name: "p-storetxt", code: "p-tag p-storecode", sqft: "p-tag p-sqft" },
+      n = loadsOn(f.code).length,
+      tap = edit
+        ? ""
+        : ` class="fstore" data-fv="${esc(f.code)}" tabindex="0" role="button" aria-label="Open ${esc(floorTitle(f))}, ${plural(n, "load", "loads")}"`;
+    s += `<g data-floor="${f.id}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>`;
+    s += loadsTop(FL[f.code] ? FL[f.code].spots : [], false);
     s += `<g${turned ? ` transform="rotate(-90 ${cx} ${cy})"` : ""}>${lines.map(l => T(cx, cy + l.dy, l.text, cls[l.kind], ` style="font-size:${l.size}px"`)).join("")}</g></g>`;
   });
   K("dock").forEach(d => {
@@ -592,6 +642,12 @@ function gaugeSvg(f) {
   return s + `</svg>`;
 }
 
+// A floor storage's one-bar gauge on the fill card (BA:5): amber over 85%; empty while its size isn't known.
+function floorGauge(p) {
+  const w = p === null ? 0 : 96 * Math.min(1, p);
+  return `<svg class="gauge" viewBox="0 0 96 36" aria-hidden="true"><rect x="0" y="13" width="96" height="10" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="13" width="${w.toFixed(1)}" height="10" rx="2" fill="${p > 0.85 ? "var(--amber)" : "var(--steel)"}"/></svg>`;
+}
+
 /* ============ overview ============ */
 function drawPlan() {
   $("#planwrap").innerHTML = planSvg();
@@ -606,13 +662,22 @@ function renderOverview() {
     bad = [...ITEMS, ...FLOOR_LOADS].filter(needsAttn); // loads on the floor too (BA:4b): tap one for its pop-up
   $("#tiles").innerHTML =
     `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round((used / cap) * 100)}%</b><span>rack space used</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
-  $("#fill").innerHTML = Object.values(FACES)
-    .map(f => {
-      const all = onFace(f.id),
-        p = all.reduce((a, i) => a + along(i), 0) / (RACKS[f.rack].len * RACKS[f.rack].levels.length);
-      return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
-    })
-    .join("");
+  $("#fill").innerHTML =
+    Object.values(FACES)
+      .map(f => {
+        const all = onFace(f.id),
+          p = all.reduce((a, i) => a + along(i), 0) / (RACKS[f.rack].len * RACKS[f.rack].levels.length);
+        return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RACKS[f.rack].name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
+      })
+      .join("") +
+    // Then a row per floor storage (BA:5): how much of its floor its loads take; tap it for its floor view.
+    floorStorages()
+      .map(f => {
+        const F = floorFill(f.code),
+          pc = F.p === null ? "–" : `${Math.round(F.p * 100)}%`;
+        return `<button class="row" type="button" data-fv="${esc(f.code)}" aria-label="Open ${esc(floorTitle(f))}, ${F.p === null ? "size not known yet" : `${pc} full`}"><span class="chip storechip">F${esc(f.code)}</span><span class="nm">${esc(floorTitle(f))}<small>${F.words.replace(" used", "")}</small></span>${floorGauge(F.p)}<span class="pc">${pc}</span></button>`;
+      })
+      .join("");
   $("#recent").innerHTML = [...ITEMS, ...FLOOR_LOADS]
     .sort((a, b) => b.t - a.t)
     .slice(0, 6)
@@ -848,6 +913,7 @@ const st = {
   busy: false,
   draft: null,
   spaceOpen: new Set(), // racks opened on the Space card to show their levels
+  floor: null, // the floor storage open in the floor view (BA:5): its letter
 };
 const SHORT = matchMedia("(max-height: 500px)");
 const scale = () => (SHORT.matches ? 0.95 : PHONE.matches ? 1.15 : 1.6);
@@ -1330,6 +1396,8 @@ async function openFace(f, opt = {}) {
     return;
   }
   if (!opt.found) rvAdd("f", f);
+  // From the floor view (BA:5), e.g. a search result on a rack: back to the overview at once, then walk in from there.
+  if (st.view === "fv") leaveFloorView();
   const from = st.view,
     prev = st.face;
   st.face = f;
@@ -1432,9 +1500,11 @@ async function openFace(f, opt = {}) {
 }
 async function backToOverview() {
   if (st.busy) return;
-  const av = $("#av"),
+  // From the floor view (BA:5) it zooms back out of its floor storage, the same way as out of an aisle.
+  const fromFloor = st.view === "fv",
+    av = fromFloor ? $("#fv") : $("#av"),
     ov = $("#ov"),
-    walk = walkOf(st.face);
+    walk = fromFloor ? floorPoint(st.floor) : walkOf(st.face);
   st.place = null;
   st.moving = null;
   $("#scroller").classList.remove("placing");
@@ -1460,9 +1530,147 @@ async function backToOverview() {
   done();
   st.view = "ov";
   st.face = null;
-  const b = $(`#planwrap .face[data-face="${walk.faces[0]}"]`);
+  // A change that arrived during the zoom out went to the view being left.
+  if (st.dirty) renderOverview();
+  const b = fromFloor
+    ? $(`#planwrap .fstore[data-fv="${st.floor}"]`)
+    : $(`#planwrap .face[data-face="${walk.faces[0]}"]`);
+  st.floor = null;
   if (b) b.focus({ preventScroll: true });
 }
+
+/* ============ floor view: one floor storage drawn large (BA:5) ============ */
+// Tapping a floor storage on the plan (or its row on the fill card) zooms into it, like walking into an aisle. Its
+// loads are drawn from above as on the plan (floorLayout: rows, oldest first, to scale or shrunk to fit), larger, with
+// their job on a plate when it fits; tap one for its pop-up. The list beside or under it keeps every tap 44 px.
+// st.floor: the open floor storage's letter.
+// Where the zoom aims: the middle of the floor storage, or of the plan if it was deleted meanwhile.
+function floorPoint(code) {
+  const f = floorOf(code),
+    vb = viewBox(ITEMS_L);
+  return f ? { x: f.x + f.w / 2, y: f.y + f.h / 2 } : { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 };
+}
+// "3 loads · 120 of 400 sq ft used", as the Space card rounds them; "size not known yet" before the building's size.
+function floorFill(code) {
+  const row = floorUse(ITEMS_L, floorLoads()).storage.find(r => r.code === code),
+    n = loadsOn(code).length,
+    known = row && row.sqft !== null,
+    used = row ? Math.round(row.used) : 0,
+    total = known ? Math.round(row.sqft) : null;
+  return {
+    n,
+    used,
+    total,
+    p: known && total > 0 ? used / total : known ? (used > 0 ? 1 : 0) : null,
+    // A sketch floor plan's square feet are worked out from the drawing: "about" (BA:5a).
+    words: `${plural(n, "load", "loads")} · ${known ? `${used.toLocaleString("en-US")} of ${spaceOf(ITEMS_L)?.measured ? "" : "about "}${total.toLocaleString("en-US")} sq ft used` : "size not known yet"}`,
+  };
+}
+async function openFloorView(code) {
+  if (st.busy) return;
+  if (Editor.editing()) {
+    toast("Save or cancel your floor plan changes first.");
+    return;
+  }
+  if (!floorOf(code)) return;
+  st.floor = code;
+  const fv = $("#fv"),
+    ov = $("#ov");
+  stageIntoView();
+  fv.hidden = false;
+  fv.style.willChange = "opacity";
+  renderFloorView();
+  const done = await play(() => {
+    if (RM.matches) {
+      anim(ov, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 });
+      anim(fv, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 150 });
+      return;
+    }
+    const z = zoomFrames(floorPoint(code)),
+      pw = $("#planwrap");
+    pw.style.transformOrigin = z.origin;
+    anim(pw, z.k, { duration: 900 });
+    ["#ovside", ".two", ".planhead"].forEach(q => anim($(q), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 }));
+    // As walking into an aisle: only opacity moves for the whole view, so 60 fps holds.
+    anim(fv, [{ opacity: 0 }, { opacity: 1 }], { duration: 460, delay: 660, easing: "ease-out" });
+    ["#fvbody .fvcard", "#fvSide"].forEach((q, i) =>
+      anim(
+        $(q),
+        [
+          { transform: "translateY(10px)", opacity: 0 },
+          { transform: "translateY(0)", opacity: 1 },
+        ],
+        { duration: 240, delay: 1000 + i * 90, easing: "ease-out" },
+      ),
+    );
+  });
+  ov.hidden = true;
+  done();
+  fv.style.willChange = "";
+  st.view = "fv";
+  // Drawn again now it's settled: a change from another phone or a resize during the zoom went to the overview.
+  renderFloorView();
+  $("#fvBack").focus({ preventScroll: true });
+}
+function renderFloorView() {
+  const f = floorOf(st.floor);
+  if (!f) {
+    // Deleted from the floor plan by an admin while it was open.
+    $("#fvTitle").textContent = `Floor ${st.floor}`;
+    $("#fvSub").textContent = "Not on the floor plan any more.";
+    $("#fvPlan").innerHTML = "";
+    $("#fvNote").textContent = "An admin deleted it from the floor plan. Go back to the overview.";
+    $("#fvList").innerHTML = "";
+    $("#countFv").disabled = true;
+    return;
+  }
+  $("#countFv").disabled = false;
+  const fill = floorFill(f.code),
+    L = floorLayout(
+      f,
+      floorLoadsAt().filter(l => l.floor === f.code),
+      feetPerUnit(ITEMS_L),
+    );
+  $("#fvTitle").textContent = floorTitle(f);
+  $("#fvSub").textContent = fill.words;
+  // As large as fits: the card's width, and not taller than most of the screen.
+  const box = $("#fvPlan"),
+    cw = Math.max(200, box.clientWidth || 600),
+    maxH = Math.max(220, Math.min(PHONE.matches ? innerHeight * 0.5 : 620, innerHeight - 220)),
+    k = Math.min(cw / f.w, maxH / f.h),
+    W = f.w * k,
+    H = f.h * k;
+  box.innerHTML = `<svg viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" width="${W.toFixed(2)}" height="${H.toFixed(2)}" role="img" aria-label="${esc(floorTitle(f))} seen from above, ${plural(fill.n, "load", "loads")}"${svgCls()}>${DEFS}<rect class="p-store" x="0" y="0" width="${W.toFixed(2)}" height="${H.toFixed(2)}" rx="3"/>${loadsTop(L.spots, true, k)}</svg>`;
+  $("#fvNote").textContent = !L.spots.length
+    ? "Nothing on it yet. Scan an item, then this floor storage's label, or choose Put on the floor."
+    : `${L.toScale ? "Drawn to scale" : "Shrunk to fit"}, oldest first: the map knows which floor storage a load is in, not where in it. Tap a load to open it.`;
+  // The list, in the same order as drawn. The load whose row had the cursor keeps it through the redraw.
+  const order = L.spots.map(p => findAny(p.id)).filter(Boolean),
+    had = document.activeElement?.closest?.("#fvList [data-fload]")?.dataset.fload;
+  $("#fvList").innerHTML = order.length
+    ? order
+        .map(
+          i =>
+            `<li><button type="button" data-fload="${esc(i.id)}"><b>${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${i.l} × ${i.w} in${i.stacked ? " · stacked" : ""}${needsAttn(i) ? ` · ${esc(problems(i)[0] || i.note || "Flagged")}` : ""}</small></button></li>`,
+        )
+        .join("")
+    : `<li class="legend">No loads here.</li>`;
+  if (had) $(`#fvList [data-fload="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+}
+function leaveFloorView() {
+  $("#fv").hidden = true;
+  $("#ov").hidden = false;
+  st.view = "ov";
+  st.floor = null;
+  if (st.dirty) renderOverview();
+}
+let fvResize = 0;
+addEventListener("resize", () => {
+  clearTimeout(fvResize);
+  fvResize = setTimeout(() => st.view === "fv" && !st.busy && renderFloorView(), 120);
+});
+$("#spotFv").addEventListener("click", () => openSpot(SC.carry[0] || null));
+$("#countFv").addEventListener("click", openCount);
 
 /* ============ placing and editing ============ */
 function updDraftSize() {
@@ -1845,7 +2053,8 @@ function applyFilters() {
   if (st.view === "ov") renderOverview();
   else {
     st.dirty = true;
-    drawElev();
+    if (st.view === "fv") renderFloorView();
+    else drawElev();
   }
   if (!$("#res").hidden) showRes();
 }
@@ -1890,6 +2099,16 @@ document.addEventListener("click", e => {
     openFace(face.dataset.face);
     return;
   }
+  const fvb = t.closest("[data-fv]");
+  if (fvb && st.view === "ov" && !st.busy) {
+    openFloorView(fvb.dataset.fv);
+    return;
+  }
+  const fl = t.closest("[data-fload]");
+  if (fl) {
+    openFloor([fl.dataset.fload], "load");
+    return;
+  }
   const itb = t.closest("[data-item]");
   if (itb) {
     goToItem(itb.dataset.item);
@@ -1912,7 +2131,7 @@ document.addEventListener("click", e => {
     showSection({ F, r, lv: r.levels.find(l => l.id === lv), a: +a, b: +b, sec: Math.floor(+a / SEC) + 1 }, false);
     return;
   }
-  if (t.closest("#back")) {
+  if (t.closest("#back,#fvBack")) {
     backToOverview();
     return;
   }
@@ -2086,7 +2305,7 @@ document.addEventListener("keydown", e => {
     if (e.key !== "Tab") e.preventDefault();
     return;
   }
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".face,.it")) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".face,.it,.fstore")) {
     e.preventDefault();
     e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     return;
@@ -2501,7 +2720,8 @@ function redrawRemote() {
     }
     drawElev();
     if (st.mode !== "details" && (!(st.mode === "place" || st.mode === "rack") || !typing($("#side")))) renderSide();
-  } else renderOverview();
+  } else if (st.view === "fv") renderFloorView();
+  else renderOverview();
   renderInHand();
   if (!$("#scan").hidden && !typing($("#scanbox"))) renderScan();
   if (!$("#res").hidden) showRes();
@@ -2817,7 +3037,8 @@ function changed() {
   if (st.view === "av") {
     drawElev();
     renderSide();
-  } else renderOverview();
+  } else if (st.view === "fv") renderFloorView();
+  else renderOverview();
   renderInHand();
   if (!$("#scan").hidden) renderScan();
   if (!$("#res").hidden) showRes();
@@ -2963,6 +3184,10 @@ const floorTitle = f => `Floor ${f.code}${f.name && f.name !== "Floor storage" ?
 const floorLoads = (skip = []) =>
   FLOOR_LOADS.filter(i => !skip.includes(i.id)).map(i => ({ floor: i.floor, l: i.l, w: i.w, stacked: !!i.stacked }));
 const loadsOn = code => FLOOR_LOADS.filter(i => i.floor === code);
+// What the floor view lays out (BA:5): every load on the floor, with when it was put there (t, its last move: ticking
+// Stacked or flagging it doesn't change it), so they're laid out oldest first.
+const floorLoadsAt = () =>
+  FLOOR_LOADS.map(i => ({ id: i.id, floor: i.floor, l: i.l, w: i.w, stacked: !!i.stacked, t: i.t || 0 }));
 // On the floor – other (BA:4c): loads set down anywhere else on the floor (by a dock, in a walkway), with a note of
 // where. One printed label, F-OTHER; no size, so it never looks full. Its loads still take floor space.
 const OTHER_NAME = "On the floor – other";
@@ -3036,13 +3261,15 @@ const looksFull = r => r.free !== null && r.need > r.free;
 const fullWords = (code, r) =>
   `Floor ${code} looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free, this needs ${r.need.toLocaleString("en-US")}.`;
 function putOnFloor(ids, code, how, note) {
-  const moves = [];
-  ids.forEach(id => {
+  const moves = [],
+    t0 = Date.now();
+  // A millisecond apart, in the order they were carried: the floor view draws them in that order (BA:5).
+  ids.forEach((id, n) => {
     const it = findAny(id);
     if (!it) return; // a shipped one that came back (in hand) goes on the floor too, as on a rack
     const from = snap(it),
       fw = whereText(it);
-    restore(it, { where: "floor", floor: code, floorNote: note, by: ME(), t: Date.now() });
+    restore(it, { where: "floor", floor: code, floorNote: note, by: ME(), t: t0 + n });
     addHist(it, fw, how);
     moves.push({ id, from });
   });
@@ -4412,7 +4639,7 @@ $("#spotbox").addEventListener("click", e => {
 });
 
 /* ============ on the floor: a load's pop-up, and choosing a floor storage (BA:4b) ============ */
-// Loads on the floor aren't drawn on the plan until BA:5: search finds them, and tapping one opens this pop-up.
+// A load on the floor is tapped in its floor view (BA:5), or found by search: tapping it opens this pop-up.
 // mode "load": one load's menu. mode "choose": Put on the floor, choosing a floor storage for ids (or On the floor –
 // other). mode "note": where on the floor – other, before putting ids there. mode "renote": Change note (BA:4c).
 // FD.warn: the letter whose "looks full" warning is showing. FD.done: just put on the floor here (Undo, Stacked).
@@ -4440,6 +4667,9 @@ function closeFloor() {
   $("#floorDlg").hidden = true;
   document.body.style.overflow = "";
   if (floorOpener && floorOpener.isConnected && floorOpener.focus) floorOpener.focus({ preventScroll: true });
+  // Opened from the floor view's list, redrawn since: back to that load's row.
+  else if (st.view === "fv" && FD.ids[0])
+    $(`#fvList [data-fload="${CSS.escape(FD.ids[0])}"]`)?.focus({ preventScroll: true });
 }
 function renderFloor() {
   const its = FD.ids.map(findAny).filter(Boolean),
@@ -4779,7 +5009,7 @@ function fillCtLv() {
 function renderCount() {
   const el = $("#countBody");
   if (!CT) {
-    const cur = st.view === "av" ? st.face : FIRST_FACE;
+    const cur = st.view === "av" ? st.face : st.view === "fv" ? `F-${st.floor}` : FIRST_FACE;
     el.innerHTML = `<p style="margin-top:0">Walk one aisle side or floor storage and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
   <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Where<select name="f">${countPlaces()
     .map(p => `<option value="${p.k}"${p.k === cur ? " selected" : ""}>${esc(p.name)}</option>`)
@@ -5416,7 +5646,7 @@ $("#textSize").addEventListener("click", () => {
   fitPage();
   if (st.view === "av") {
     drawElev();
-  }
+  } else if (st.view === "fv") renderFloorView();
 });
 syncText();
 // ---- data and account section ----

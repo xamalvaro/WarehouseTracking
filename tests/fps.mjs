@@ -24,6 +24,8 @@ if (!BASE) {
 const PROVE = process.argv.includes("--prove");
 
 await clearAll(); await clearAuth(); await allow("sam@example.com"); await putMany(warehouse());
+// A full floor storage (BA:5): 30 loads on Floor A of the built-in plan, every fifth one stacked.
+await putMany(Array.from({ length: 30 }, (_, k) => [`items/fload${k}`, { code: "I-F" + String(k).padStart(3, "0"), customer: "Test Builders", job: "Floor " + (5000 + k), po: "", type: k % 3 ? "pallet" : "crate", l: 40 + (k % 4) * 12, w: 48, h: 40, rack: null, floor: "A", stacked: k % 5 === 4 || undefined, flag: k === 7, by: "Lee K.", note: "", t: 1000 + k, status: "stored" }]).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined))]));
 
 const RECORDER = () => {
   window.__rec = { on: false, fr: [], lt: [] };
@@ -94,6 +96,19 @@ async function run(name, ctxOpts, throttle) {
     await measure(`scrolling back along ${face}`, along(-dir));
     await p.evaluate(() => scrollTo(0, 0));
     await measure("back to the overview", async () => { await p.click("#back"); await p.waitForSelector("#av", { state: "hidden" }); }, 1200);
+  }
+  {
+    // Zooming into a full floor storage's floor view, and back (BA:5).
+    const fa = p.locator('#planwrap [data-fv="A"] .p-store');
+    await fa.scrollIntoViewIfNeeded(); const box = await fa.boundingBox();
+    const x = box.x + 8, y = box.y + box.height - 8;
+    await measure("zooming into Floor A (30 loads)", async () => {
+      if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+      else { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up(); }
+      await p.waitForSelector("#fv:not([hidden])");
+    }, 1500);
+    await p.evaluate(() => scrollTo(0, 0));
+    await measure("back out of Floor A", async () => { await p.click("#fvBack"); await p.waitForSelector("#fv", { state: "hidden" }); }, 1200);
   }
   await measure("typing a search", async () => { await p.click("#q"); await p.keyboard.type("4212", { delay: 120 }); });
   await p.fill("#q", ""); await p.keyboard.press("Escape").catch(() => {});

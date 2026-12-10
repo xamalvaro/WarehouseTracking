@@ -1129,3 +1129,62 @@ test("the past-the-end stretch is long enough for the item furthest past the end
   assert.equal(pastStretch(1000, [{ at: 1090, run: 40 }, { at: 990, run: 40 }]), 130 + PAST_ROOM, "the furthest one decides, with room to spare");
   assert.equal(pastStretch(1000, [{ at: 1200.5, run: 40 }]), 241 + PAST_ROOM, "whole inches, rounded up");
 });
+
+// ---------- Floor view: loads drawn in their floor storage (src/floorview.js, BA:5) ----------
+import { floorLayout, floorLayouts, FLOOR_GAP } from "../src/floorview.js";
+
+test("floor view: loads go in rows, oldest first, to scale; a stacked one sits on the one before, offset", () => {
+  // Worked out by hand first. A floor storage 20 × 10 units at 1 ft a unit, so 1/12 unit an inch; gap 6 in = 0.5.
+  // A 48 × 40 (t1) at (0.5, 0.5), 4 × 3.33; B 40 × 48 (t2) turned the same way, at (5, 0.5); C 60 × 24 (t3) stacked on
+  // B: offset a fifth of B's shorter side (0.67) to (5.67, 1.17), 5 × 2; D 120 × 96 (t4) still fits the row: 9.5 + 10
+  // = 19.5, the edge less the gap, at (9.5, 0.5), 10 × 8; the row ends at 8.5, inside 9.5.
+  const loads = [{ id: "d", l: 120, w: 96, t: 4 }, { id: "c", l: 60, w: 24, t: 3, stacked: true }, { id: "a", l: 48, w: 40, t: 1 }, { id: "b", l: 40, w: 48, t: 2 }];
+  const L = floorLayout({ w: 20, h: 10 }, loads, 1), r = v => +v.toFixed(2);
+  assert.equal(L.toScale, true);
+  assert.deepEqual(L.spots.map(s => [s.id, r(s.x), r(s.y), r(s.w), r(s.h), s.on]), [
+    ["a", 0.5, 0.5, 4, 3.33, null], ["b", 5, 0.5, 4, 3.33, null], ["c", 5.67, 1.17, 5, 2, "b"], ["d", 9.5, 0.5, 10, 8, null]]);
+  // One unit narrower and D goes to the next row: y = 0.5 + 3.33 + 0.5, which needs 3.83 + 8 + 0.5 > 10: shrunk to fit.
+  const S = floorLayout({ w: 19, h: 10 }, loads, 1);
+  assert.equal(S.toScale, false); assert.ok(S.k < 1 / 12 && S.k > 0.06, `shrunk a little, ${S.k}`);
+  // A floor storage taller than wide: the longer side runs down.
+  const T = floorLayout({ w: 10, h: 20 }, [{ id: "a", l: 48, w: 40, t: 1 }], 1);
+  assert.deepEqual([r(T.spots[0].w), r(T.spots[0].h)], [3.33, 4]);
+  // A stacked load with nothing before it is set down like any other.
+  const F = floorLayout({ w: 20, h: 10 }, [{ id: "s", l: 48, w: 40, t: 1, stacked: true }], 1);
+  assert.deepEqual([F.spots[0].x, F.spots[0].on, F.spots[0].stacked], [0.5, null, true]);
+  assert.deepEqual(floorLayout({ w: 20, h: 10 }, [], 1).spots, []);
+});
+
+test("floor view: with no scale, loads are shrunk to fit together, never bigger than a quarter of the floor storage", () => {
+  // No feet per unit (a sketch plan, or no building size): one 120 in load in a 20 × 10 box is at most 2.5 long.
+  const one = floorLayout({ w: 20, h: 10 }, [{ id: "a", l: 120, w: 96, t: 1 }], null);
+  assert.equal(one.toScale, false); assert.ok(Math.abs(one.spots[0].w - 2.5) < 1e-9, one.spots[0].w);
+  // Same scale for every load, so sizes still compare: 60 in is half of 120 in.
+  const two = floorLayout({ w: 20, h: 10 }, [{ id: "a", l: 120, w: 96, t: 1 }, { id: "b", l: 60, w: 48, t: 2 }], null);
+  assert.ok(Math.abs(two.spots[1].w * 2 - two.spots[0].w) < 1e-9);
+});
+
+test("floor view: however many loads, every one is inside its floor storage and none sits on another unless stacked", () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let run = 0; run < 200; run++) {
+    const box = { w: 5 + rnd() * 60, h: 5 + rnd() * 60 }, n = 1 + Math.floor(rnd() * 40),
+      loads = Array.from({ length: n }, (_, k) => ({ id: "i" + k, l: 12 + Math.floor(rnd() * 200), w: 12 + Math.floor(rnd() * 200), t: Math.floor(rnd() * 5), stacked: rnd() < 0.2 })),
+      L = floorLayout(box, loads, rnd() < 0.5 ? null : 0.5 + rnd() * 2);
+    assert.equal(L.spots.length, n);
+    for (const s of L.spots) assert.ok(s.x >= -1e-9 && s.y >= -1e-9 && s.x + s.w <= box.w + 1e-6 && s.y + s.h <= box.h + 1e-6, `run ${run}: ${JSON.stringify(s)} in ${JSON.stringify(box)}`);
+    const flat = L.spots.filter(s => !s.on);
+    for (let a = 0; a < flat.length; a++)
+      for (let b = a + 1; b < flat.length; b++) {
+        const p = flat[a], q = flat[b];
+        assert.ok(Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x) <= 1e-6 || Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y) <= 1e-6, `run ${run}: ${p.id} and ${q.id} overlap`);
+      }
+  }
+});
+
+test("floor view: each floor storage's loads are placed on the plan where the floor storage is", () => {
+  const plan = [{ kind: "floor", code: "A", x: 100, y: 50, w: 20, h: 10 }, { kind: "floor", code: "B", x: 0, y: 0, w: 20, h: 10 }];
+  const out = floorLayouts(plan, [{ id: "a", floor: "A", l: 48, w: 40, t: 1 }, { id: "o", floor: "OTHER", l: 48, w: 40, t: 1 }], 1);
+  assert.deepEqual(Object.keys(out), ["A", "B"]); assert.equal(out.B.spots.length, 0);
+  assert.deepEqual([out.A.spots[0].x, out.A.spots[0].y], [100 + FLOOR_GAP / 12, 50 + FLOOR_GAP / 12]);
+});
