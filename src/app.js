@@ -5,7 +5,7 @@ import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
 import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes } from "./layout.js";
 import { spaceReport, shownSpace, floorUse, MIN_DEPTH, MAX_DEPTH, goodDepth } from "./space.js";
-import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
+import { DEFAULT_RACK_SETUP, buildRacks, pastStretch } from "./racks.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { codeFor, B32, misfit, goodWeight, MAX_LBS, onFloor, onOther, OTHER, NOTE_MAX, cleanNote } from "./model.js";
@@ -101,6 +101,7 @@ const levelOf = it => RACKS[it.rack].levels.find(l => l.id === it.level);
 function whereWords(it) {
   const r = RACKS[it.rack],
     c = (it.at + along(it) / 2) / r.len;
+  if (it.at + along(it) > r.len) return "past the end of the rack";
   return c < 1 / 3 ? "near the back wall" : c < 2 / 3 ? "middle of the rack" : "near the front";
 }
 // How an item is named on screen: customer and job (items from before customers were asked for show the job only).
@@ -553,8 +554,9 @@ function planSvg() {
       s += `<line class="p-upr" x1="${r.x}" x2="${r.x + r.w}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
     }
     s += `<line class="p-spine" x1="${cx}" x2="${cx}" y1="${r.y}" y2="${r.y + r.h}"/>`;
+    // An item past the end of the rack (P6) has its mark at the rack's end, not off it.
     ITEMS.filter(i => i.rack === id && needsAttn(i)).forEach(i => {
-      s += `<circle class="p-attn" cx="${i.side === "w" ? r.x - 5 : r.x + r.w + 5}" cy="${(r.y + ((i.at + along(i) / 2) / R0.len) * r.h).toFixed(1)}" r="4.5"><title>${esc(itemName(i))} needs attention</title></circle>`;
+      s += `<circle class="p-attn" cx="${i.side === "w" ? r.x - 5 : r.x + r.w + 5}" cy="${Math.min(r.y + ((i.at + along(i) / 2) / R0.len) * r.h, r.y + r.h - 4.5).toFixed(1)}" r="4.5"><title>${esc(itemName(i))} needs attention</title></circle>`;
     });
     plates +=
       `<rect class="p-plate" x="${r.x + 6}" y="${cy - 14}" width="${r.w - 12}" height="28" rx="4"/>` +
@@ -815,7 +817,8 @@ function gapsOn(f, lvId) {
     first = true;
   for (const i of its) {
     const a = first ? 0 : x + 2,
-      b = i.at - 2;
+      b = Math.min(i.at - 2, r.len); // empty space stops at the rack's end: never on the past-the-end stretch (P6)
+    if (a >= r.len) break;
     if (b - a >= GAPMIN) out.push([a, b]);
     x = Math.max(x, i.at + along(i));
     first = false;
@@ -848,7 +851,15 @@ const st = {
 };
 const SHORT = matchMedia("(max-height: 500px)");
 const scale = () => (SHORT.matches ? 0.95 : PHONE.matches ? 1.15 : 1.6);
-function geo(rack) {
+// The past-the-end stretch of one rack side (P6): inches of floor drawn beyond the end post, 0 when nothing is past the end.
+const pastOf = (rack, side) =>
+  pastStretch(
+    rack.len,
+    ITEMS.filter(i => i.rack === rack.id && i.side === side).map(i => ({ at: i.at, run: along(i) })),
+  );
+// How a rack side is drawn in the aisle view. padL is where the rack starts; past is its past-the-end stretch, drawn
+// after the end post (west side: on the right, the front end; east side: on the left, so the rack moves right).
+function geo(rack, side) {
   const s = scale(),
     lv = rack.levels,
     base = [],
@@ -865,7 +876,17 @@ function geo(rack) {
     base[i] = i ? lim[i - 1] - BEAM * s : floorY;
     lim[i] = base[i] - l.clear * s;
   });
-  return { s, base, lim, floorY, H: floorY + 40, padL: 28, W: 56 + rack.len * s };
+  const past = side ? pastOf(rack, side) : 0;
+  return {
+    s,
+    base,
+    lim,
+    floorY,
+    H: floorY + 40,
+    past,
+    padL: 28 + (side === "e" ? past * s : 0),
+    W: 56 + (rack.len + past) * s,
+  };
 }
 function xOf(f, it, g) {
   const r = RACKS[FACES[f].rack],
@@ -955,7 +976,7 @@ function ensureWin() {
   const f = st.face,
     win = winAround(l),
     r = RACKS[FACES[f].rack],
-    g = geo(r);
+    g = geo(r, FACES[f].side);
   r.levels.forEach((lv, i) => {
     const grp = B.querySelector(`.lvl[data-level="${lv.id}"]`);
     if (!grp) return;
@@ -980,11 +1001,11 @@ function ensureWin() {
 function itemLeft(f, id) {
   const it = findAny(id);
   if (!it || !it.rack || it.rack !== FACES[f].rack) return null;
-  const g = geo(RACKS[FACES[f].rack]);
+  const g = geo(RACKS[FACES[f].rack], FACES[f].side);
   return xOf(f, it, g) + (along(it) * g.s) / 2 - scW() / 2;
 }
 function aimAt(f, found) {
-  const g = geo(RACKS[FACES[f].rack]),
+  const g = geo(RACKS[FACES[f].rack], FACES[f].side),
     cw = scW(),
     max = Math.max(0, g.W - cw),
     l = found ? itemLeft(f, found) : null;
@@ -1038,7 +1059,7 @@ document.addEventListener(
 function elevSvg(f, win) {
   const F = FACES[f],
     r = RACKS[F.rack],
-    g = geo(r),
+    g = geo(r, F.side),
     flip = F.side === "e";
   let s = `<svg width="${g.W}" height="${g.H}" viewBox="0 0 ${g.W} ${g.H}" role="img" aria-label="${esc(faceName(f))} side of ${esc(r.name)}"${svgCls()}>`;
   s += `<rect class="e-bg" width="${g.W}" height="${g.H}"/>`;
@@ -1055,9 +1076,19 @@ function elevSvg(f, win) {
   });
   s += `<line class="e-limit" x1="${g.padL}" x2="${g.padL + r.len * g.s}" y1="${g.lim[g.lim.length - 1]}" y2="${g.lim[g.lim.length - 1]}"/>`;
   const wallX = flip ? g.padL + r.len * g.s + 8 : 0;
-  s += R(wallX, 0, g.padL - 8, g.floorY, "", ` class="e-wallbar"`);
+  s += R(wallX, 0, 20, g.floorY, "", ` class="e-wallbar"`);
+  // Past the end of the rack (P6): items left beyond the end once it was shortened stand on a dashed stretch of floor.
+  let pastWords = "";
+  if (g.past) {
+    const x = flip ? 28 : g.padL + r.len * g.s + 4 * g.s,
+      w = g.past * g.s - 4 * g.s,
+      cx = x + w / 2;
+    s += `<g class="e-past" pointer-events="none"><rect x="${x.toFixed(1)}" y="${topY}" width="${w.toFixed(1)}" height="${(g.floorY - topY).toFixed(1)}" rx="6"/></g>`;
+    // Its words go on top of the items (drawn after them) so a load standing there never hides them.
+    pastWords = `<text class="e-pastw" pointer-events="none" x="${cx.toFixed(1)}" y="${topY + 18}" text-anchor="middle"><tspan x="${cx.toFixed(1)}">Past the end</tspan><tspan x="${cx.toFixed(1)}" dy="15">of the rack</tspan></text>`;
+  }
   s += `<text class="e-end" x="${flip ? g.W - 34 : 34}" y="${g.floorY + 24}" text-anchor="${flip ? "end" : "start"}">Back wall</text><text class="e-end" x="${flip ? 34 : g.W - 34}" y="${g.floorY + 24}" text-anchor="${flip ? "start" : "end"}">Front · docks</text>`;
-  s += `<g id="winB">${itemSvg(f, g, win)}</g>`;
+  s += `<g id="winB">${itemSvg(f, g, win)}</g>${pastWords}`;
   s += `<g id="ghost" pointer-events="none"></g>`;
   return s + `</svg>`;
 }
@@ -1077,12 +1108,14 @@ function renderMini(f) {
   const F = FACES[f],
     r = RACKS[F.rack],
     n = r.levels.length,
-    rh = 24 / n;
+    rh = 24 / n,
+    past = pastOf(r, F.side),
+    all = r.len + past; // the strip is the whole picture: the rack and its past-the-end stretch (P6)
   let s = "";
   r.levels.forEach((l, i) =>
     onFace(f, l.id).forEach(it => {
-      const d = F.side === "w" ? it.at : r.len - it.at - along(it);
-      s += `<rect class="${needsAttn(it) ? "m-bad" : "m-it"}${filtering() && matchF(it) ? " match" : ""}" x="${((d / r.len) * 1000).toFixed(1)}" y="${(3 + (n - 1 - i) * rh).toFixed(1)}" width="${Math.max(2, (along(it) / r.len) * 1000 - 2).toFixed(1)}" height="${(rh - 2).toFixed(1)}"/>`;
+      const d = F.side === "w" ? it.at : past + r.len - it.at - along(it);
+      s += `<rect class="${needsAttn(it) ? "m-bad" : "m-it"}${filtering() && matchF(it) ? " match" : ""}" x="${((d / all) * 1000).toFixed(1)}" y="${(3 + (n - 1 - i) * rh).toFixed(1)}" width="${Math.max(2, (along(it) / all) * 1000 - 2).toFixed(1)}" height="${(rh - 2).toFixed(1)}"/>`;
     }),
   );
   const m = $("#miniSvg");
@@ -1125,12 +1158,17 @@ function renderAisleHead() {
     x => `<button type="button" role="tab" data-walk="${x.id}" aria-selected="${x.id === w.id}">${x.name}</button>`,
   ).join("");
 }
+// Where the rack starts in the picture, last drawn (P6): an east side's rack moves right when its past-the-end stretch
+// comes, so the view moves with it and what you were looking at stays put.
+let LASTPAD = { f: null, padL: 0 };
 function drawElev() {
   const sc = $("#scroller"),
     f = st.face,
-    keep = WANT != null ? WANT : sc.scrollLeft,
+    padL = geo(RACKS[FACES[f].rack], FACES[f].side).padL,
+    keep = WANT != null ? WANT : sc.scrollLeft + (LASTPAD.f === f ? padL - LASTPAD.padL : 0),
     cw = scW();
   WANT = null;
+  LASTPAD = { f, padL };
   if (
     PREP &&
     PREP.f === f &&
@@ -1445,7 +1483,7 @@ function placeAt(e) {
   const f = st.face,
     F = FACES[f],
     r = RACKS[F.rack],
-    g = geo(r),
+    g = geo(r, F.side),
     p = svgPt(e),
     d = st.draft,
     wd = along(d);
@@ -1453,7 +1491,10 @@ function placeAt(e) {
     (l, i) => p.y <= g.base[i] && p.y >= g.lim[i] - (i === r.levels.length - 1 ? 40 : BEAM * g.s),
   );
   if (li < 0) return null;
-  let dIn = (p.x - g.padL) / g.s - wd / 2;
+  // Pointing at the past-the-end stretch (P6): nothing goes there, so it is like pointing off the rack.
+  const raw = (p.x - g.padL) / g.s;
+  if (g.past && (F.side === "w" ? raw > r.len : raw < 0)) return null;
+  let dIn = raw - wd / 2;
   dIn = Math.round(Math.max(0, Math.min(r.len - wd, dIn)));
   const at = F.side === "w" ? dIn : r.len - dIn - wd,
     lv = r.levels[li];
@@ -1550,7 +1591,7 @@ const rackFormHtml = (D, cancel) => {
   const lv = D.levels;
   return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>Rack length (in)<input name="len" type="number" min="100" max="4000" value="${D.len}" inputmode="numeric"></label><label>Depth of one side (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>
   <div style="display:grid;gap:6px"><span class="legend" style="margin:0">Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="12" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
-  <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save rack</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
+  <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">Save rack</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
 // depth0 and each level's w0: the depth and weight limit when the form opened. Save sends them only if they were changed
 // here, so a depth or weight limit another admin saved meanwhile isn't wiped by a form that was open before it arrived.
@@ -1579,6 +1620,22 @@ function rackAct(form, b) {
     return (form.querySelector(".rackmsg").textContent =
       `Rack depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
   if (D.levels.some(l => Number.isNaN(l.maxWeight))) return (form.querySelector(".rackmsg").textContent = LIMIT_ERR);
+  // The shortening warning (P6): Shorten anyway saves this length; Keep the old length puts the saved one back.
+  if (b.dataset.rk === "shorten") {
+    D.okLen = D.warnLen; // only the length the warning was about: a length typed since is checked again
+
+    saveRack(form);
+    return;
+  }
+  if (b.dataset.rk === "keeplen") {
+    D.len = RACKS[D.id].len;
+    D.warn = "";
+    D.okLen = D.warnLen = null;
+    form.len.value = D.len;
+    form.querySelector(".rackmsg").textContent = "";
+    form.len.focus();
+    return;
+  }
   if (b.dataset.rk === "addlvl") {
     D.levels.push({ id: "l" + Date.now(), name: "Level " + (D.levels.length + 1), clear: 60, w0: null });
     redrawRackForm(form)
@@ -1624,6 +1681,21 @@ function saveRack(form) {
   if (lv.some(l => !(l.clear >= 12 && l.clear <= 200)))
     return (msg.textContent = "Level heights must be between 12 and 200 in.");
   if (lv.some(l => Number.isNaN(l.maxWeight))) return (msg.textContent = LIMIT_ERR);
+  // Shortening under items (P6): said once, with the items, before it saves. Items already past the old end aren't news.
+  const cut = ITEMS.filter(i => i.rack === D.id && i.at + along(i) > len && i.at + along(i) <= r.len);
+  if (cut.length && D.okLen !== len) {
+    const named = cut
+      .slice(0, 5)
+      .map(i => `${esc(itemName(i))} (${esc(levelOf(i)?.name || "?")} level, ${faceName(faceOfItem(i))})`);
+    if (cut.length > 5) named.push(plural(cut.length - 5, "more", "more"));
+    D.warn = `${cut.length === 1 ? "1 item would" : `${cut.length} items would`} run past the new end: ${listWords(named)}. Move them first, or shorten anyway. <span class="btns" style="margin-top:8px"><button class="btn" type="button" data-rk="shorten">Shorten anyway</button><button class="btn" type="button" data-rk="keeplen">Keep the old length</button></span>`;
+    D.warnLen = len;
+    D.okLen = null; // an earlier Shorten anyway never carries over to a new warning
+    msg.innerHTML = D.warn;
+    $(`[data-rk="shorten"]`, form)?.focus();
+    return;
+  }
+  D.warn = "";
   r.len = len;
   if (!Object.is(D.depth, D.depth0)) r.depth = D.depth;
   r.levels = lv.map(({ w0, ...l }) => {
@@ -2300,6 +2372,8 @@ function whereText(it) {
   if (!it.rack) return "Needs a spot";
   const f = faceOfItem(it),
     lv = levelOf(it);
+  if (it.at + along(it) > RACKS[it.rack].len)
+    return `${faceName(f)}, ${lv ? lv.name : "?"} level, past the end of the rack`;
   return `${faceName(f)}, ${lv ? lv.name : "?"} level, section ${secOf(it)}`;
 }
 
@@ -3473,8 +3547,8 @@ $("#scanbox").addEventListener("submit", e => {
 async function showSection(L, place) {
   if (st.view === "av" && st.face === L.F.id) {
   } else await openFace(L.F.id);
-  const g = geo(L.r),
-    F = L.F,
+  const F = L.F,
+    g = geo(L.r, F.side),
     x0 = g.padL + (F.side === "w" ? L.a : L.r.len - L.b) * g.s,
     w = (L.b - L.a) * g.s,
     sc = $("#scroller"),

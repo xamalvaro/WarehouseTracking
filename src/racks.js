@@ -92,3 +92,14 @@ function walkways(faces, plan) {
     .filter(f => !taken.has(f))
     .map(f => (partner[f] ? [f, partner[f]] : [f]));
 }
+
+// Past the end of the rack (P6): items left beyond a rack's end once it was shortened. The aisle view draws a
+// past-the-end stretch of floor beyond the end post, long enough to hold them with room to spare, so they can still
+// be seen, tapped and moved. Items are [{ at, run }] (run: inches along the rack); the answer is the stretch's length
+// in inches, 0 when nothing is past the end. At least PAST_MIN, so its words fit inside it.
+export const PAST_MIN = 96,
+  PAST_ROOM = 24;
+export function pastStretch(len, items) {
+  const over = Math.max(0, ...items.map(i => i.at + i.run - len));
+  return over > 0 ? Math.max(PAST_MIN, Math.ceil(over) + PAST_ROOM) : 0;
+}

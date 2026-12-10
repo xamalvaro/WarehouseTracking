@@ -1745,6 +1745,132 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
 }
 
 await sectionClean("measured floor plan (BA:5a)");
+// ================= items past the end of a shortened rack (P6) =================
+// Two items near the end of Rack 3, one on each side. Sam shortens the rack under them: Save rack warns first and lists
+// them; Shorten anyway saves. Each side then draws a past-the-end stretch, where the item is seen, tapped, opened and
+// moved to a free place (Sam on the desktop, Ana on her phone), after which it no longer needs attention.
+{
+  const P = sam.page, A = ana.page, R = "R3", LEN0 = SETUP.racks.R3.len, LEN = LEN0 - 150;
+  const racksBefore = await get("meta/racks");
+  const p6 = (id, side, job) => [`items/${id}`, { code: codeFor(id === "p6w" ? 9601 : 9602), customer: "Test Builders", job, po: "None", type: "pallet", l: 40, w: 48, h: 40, rack: R, side, level: "top", at: LEN0 - 60, flag: false, by: "Lee K.", t: Date.now(), note: "", status: "stored" }];
+  await putMany([p6("p6w", "w", "Past End West"), p6("p6e", "e", "Past End East")]);
+  const atOf = async id => (await get("items/" + id))?.at;
+  // Short waits that fail a check rather than stop the run (the code before P6 has no warning to wait for).
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
+  const tap = (p, sel) => p.click(sel, { timeout: 4000 }).catch(e => console.log("   (click " + sel + ": " + e.message.split("\n")[0] + ")"));
+  await until(async () => /Past End West/.test(await search(P, "Past End West")));
+  await clearSearch(P);
+  // Sam walks into Aisle D (Rack 3, west side) and shortens the rack in Edit rack.
+  await P.evaluate(() => document.querySelector('#fill [data-face="R3w"]').click());
+  await P.waitForSelector("#av:not([hidden])"); await P.waitForFunction(() => !document.querySelector("#skip").offsetParent);
+  await P.click("#editRack");
+  await P.fill('#side .rackform [name="len"]', String(LEN));
+  await P.click('#side .rackform button[type="submit"]');
+  const warn = await until(async () => { const t = await txt(P, "#side .rackmsg"); return /2 items would run past the new end/.test(t) && t; }, 3000);
+  ok("P6: shortening a rack under items warns first and names them", !!warn && /Past End West/.test(warn) && /Past End East/.test(warn), String(warn || await txt(P, "#side .rackmsg")));
+  ok("…and saves nothing yet", (await get("meta/racks"))?.racks?.R3?.len !== LEN);
+  ok("…its Shorten anyway and Keep the old length buttons are 44 px tall", tall44(await tapSizes(P, '#side .rackmsg button')), JSON.stringify(await tapSizes(P, '#side .rackmsg button')));
+  // Standard 7/23: another admin's rack save while the warning is open leaves it, and the typed length, alone.
+  { const rk = await get("meta/racks"); await put("meta/racks", { ...rk, racks: { ...(rk?.racks || {}), R2: { ...(rk?.racks?.R2 || { len: SETUP.racks.R2.len, levels: SETUP.racks.R2.levels }), depth: 44 } } }); }
+  await until(async () => P.evaluate(() => window.__app && true), 1500); await P.waitForTimeout(1200);
+  ok("…another admin's rack save meanwhile leaves the warning and the typed length", /would run past the new end/.test(await txt(P, "#side .rackmsg").catch(() => "")) && (await P.inputValue('#side .rackform [name="len"]', { timeout: 1500 }).catch(() => "")) === String(LEN));
+  // A length typed after the warning is checked again: Shorten anyway only ever confirms the length it warned about.
+  await P.fill('#side .rackform [name="len"]', String(LEN - 50));
+  await tap(P, '#side .rackmsg [data-rk="shorten"]');
+  await P.waitForTimeout(800);
+  ok("…a length typed after the warning isn't saved by Shorten anyway: it warns again for that length", (await get("meta/racks"))?.racks?.R3?.len !== LEN - 50 && /would run past the new end/.test(await txt(P, "#side .rackmsg")));
+  await tap(P, '#side .rackmsg [data-rk="keeplen"]');
+  ok("Keep the old length puts the saved length back and clears the warning", (await P.inputValue('#side .rackform [name="len"]', { timeout: 1500 }).catch(() => "")) === String(LEN0) && !(await txt(P, "#side .rackmsg")) && (await get("meta/racks"))?.racks?.R3?.len !== LEN);
+  await P.fill('#side .rackform [name="len"]', String(LEN));
+  await P.click('#side .rackform button[type="submit"]');
+  await P.waitForTimeout(500);
+  ok("…Save rack warns again after Keep the old length (nothing approved earlier carries over)", /2 items would run past the new end/.test(await txt(P, "#side .rackmsg")) && (await get("meta/racks"))?.racks?.R3?.len !== LEN);
+  await tap(P, '#side .rackmsg [data-rk="shorten"]');
+  ok("Shorten anyway saves the shorter length", !!(await until(async () => (await get("meta/racks"))?.racks?.R3?.len === LEN)));
+  // The past-the-end stretch, with the item on it, inside the picture (it used to be drawn off the picture's edge).
+  const onStretch = (p, id) => p.evaluate(id => {
+    const svg = document.querySelector("#scroller svg"), st = svg && svg.querySelector(".e-past"), it = svg && svg.querySelector(`.it[data-id="${id}"]`);
+    if (!st || !it) return { stretch: !!st, item: !!it };
+    const W = +svg.getAttribute("width"), b = it.getBBox(), r = st.querySelector("rect").getBBox(), words = svg.querySelector(".e-pastw");
+    const sb = st.querySelector("rect").getBoundingClientRect(), wb = words ? words.getBoundingClientRect() : null;
+    return { stretch: true, item: true, inPicture: b.x >= 0 && b.x + b.width <= W, onIt: b.x >= r.x - 0.5 && b.x + b.width <= r.x + r.width + 0.5,
+      words: words ? words.textContent : "", wordsIn: !!wb && wb.left >= sb.left - 0.5 && wb.right <= sb.right + 0.5 && wb.top >= sb.top - 0.5 && wb.bottom <= sb.bottom + 0.5 };
+  }, id);
+  const st1 = await until(async () => { const s = await onStretch(P, "p6w"); return s.inPicture && s; });
+  ok("desktop: a past-the-end stretch is drawn and the item past the end is on it, inside the picture", !!st1 && st1.onIt && /Past the end/.test(st1.words), JSON.stringify(st1 || await onStretch(P, "p6w")));
+  ok("…its words stay inside the stretch (standard 21)", !!st1 && st1.wordsIn);
+  ok("…the strip above the rack shows it inside the strip", await P.evaluate(() => [...document.querySelectorAll("#miniSvg rect")].every(r => +r.getAttribute("x") >= 0 && +r.getAttribute("x") + +r.getAttribute("width") <= 1000.5)));
+  // On the overview, its attention mark is drawn at the rack's end, not off it.
+  await P.click("#back"); await P.waitForSelector("#av[hidden]", { state: "attached" }); await P.waitForTimeout(300);
+  const dot = await P.evaluate(() => {
+    const c = [...document.querySelectorAll("#planwrap .p-attn")].find(e => /Past End West/.test(e.textContent)), rk = document.querySelector('#planwrap [data-face="R3w"]');
+    if (!c || !rk) return null;
+    const a = c.getBoundingClientRect(), b = rk.getBoundingClientRect();
+    return { cy: a.top + a.height / 2, top: b.top, bottom: b.bottom };
+  });
+  ok("overview: the attention mark of an item past the end is drawn at the rack's end, not off it", !!dot && dot.cy <= dot.bottom + 0.5 && dot.cy >= dot.top, JSON.stringify(dot));
+  // Found from search: the view opens on it, on the stretch, in view.
+  await P.fill("#q", "Past End West"); await P.waitForTimeout(250);
+  await tap(P, '#rlist [data-item="p6w"]');
+  await P.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {}); await P.waitForTimeout(800);
+  const inView = p => p.evaluate(id => { const g = document.querySelector(`#scroller .it[data-id="${id}"]`), s = document.querySelector("#scroller").getBoundingClientRect(); if (!g || document.querySelector("#av").hidden) return null; const b = g.getBoundingClientRect(); return b.width > 0 && b.left >= s.left - 2 && b.right <= s.right + 2; }, "p6w");
+  ok("found from search, the view opens on it, on the stretch", await inView(P) === true);
+  // Tapped, opened, moved to a free place on the rack.
+  const moveToFree = async (p, id, side) => {
+    if (await p.isVisible('#side [data-act="close"]')) await tap(p, '#side [data-act="close"]'); // so the tap is what opens it
+    await tap(p, `#scroller .it[data-id="${id}"]`);
+    const opened = /Runs past the end of the rack/.test(await txt(p, "#side"));
+    await tap(p, '#side [data-act="move"]');
+    // Pointing at the stretch: nothing goes there (it says to point at the rack, and nothing moves).
+    const sb = await p.evaluate(() => { const r = document.querySelector("#scroller .e-past rect"); if (!r) return null; r.scrollIntoView({ block: "center", inline: "center" }); const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height * 0.3 }; });
+    if (sb) { await p.waitForTimeout(300); await p.mouse.click(sb.x, sb.y); await p.waitForTimeout(500); }
+    const refused = !!sb && /Point at a level on the rack/.test(await txt(p, "#msg")) && (await get("items/" + id))?.at === LEN0 - 60;
+    // A free run of 44 in on this side's top level, inside the new length (from the database).
+    const on = (await list("items")).filter(i => i.rack === R && i.side === side && i.level === "top" && i.status === "stored" && i.id !== id).map(i => [i.at, i.at + Math.min(i.l, i.w)]).sort((a, b) => a[0] - b[0]);
+    let at = null;
+    for (let x = 2; x + 44 <= LEN; x += 2) if (on.every(([a, b]) => x + 44 <= a || x >= b)) { at = x + 2; break; }
+    const pt = await p.evaluate(([at, side, len]) => {
+      const sc = document.querySelector("#scroller"), svg = sc.querySelector("svg"), lim = svg && svg.querySelector(".e-limit");
+      if (!lim) return null;
+      const x1 = +lim.getAttribute("x1"), s = (+lim.getAttribute("x2") - x1) / len, beams = [...svg.querySelectorAll(".e-beam")].map(b => +b.getAttribute("y")).sort((a, b) => a - b);
+      const d = side === "w" ? at : len - at - 40, x = x1 + (d + 20) * s, y = beams[0] - 12; // the top level sits on the highest beam
+      sc.scrollLeft = x - sc.clientWidth / 2;
+      sc.scrollIntoView({ block: "center" });
+      return { x, y };
+    }, [at, side, LEN]);
+    if (!pt) return { opened, d: null, at };
+    await p.waitForTimeout(300);
+    const scr = await p.evaluate(({ x, y }) => { const m = document.querySelector("#scroller svg").getScreenCTM(); return { x: m.a * x + m.e, y: m.d * y + m.f }; }, pt);
+    await p.mouse.click(scr.x, scr.y);
+    const d = await until(async () => { const v = await get("items/" + id); return v && v.at + 40 <= LEN && v.at !== LEN0 - 60 && v; });
+    await p.waitForTimeout(400);
+    const seen = await p.evaluate(id => { const g = document.querySelector(`#scroller .it[data-id="${id}"]`), s = document.querySelector("#scroller").getBoundingClientRect(); if (!g) return false; const b = g.getBoundingClientRect(); return b.width > 0 && b.left >= s.left - 2 && b.right <= s.right + 2; }, id);
+    return { opened, d, at, refused, seen, msg: d ? "" : await txt(p, "#msg") };
+  };
+  const mw = await moveToFree(P, "p6w", "w");
+  ok("desktop: the item on the stretch is tapped and opened (Runs past the end of the rack)", mw.opened);
+  ok("…pointing at the stretch to move it there says to point at the rack, and moves nothing", mw.refused);
+  ok("…and moved to a free place on the rack", !!mw.d, JSON.stringify({ at: mw.at, now: await atOf("p6w"), msg: mw.msg }));
+  ok("…after which it no longer needs attention, and the stretch is gone from that side", !!(await until(async () => !/Runs past the end/.test(await txt(P, "#side")) && !(await P.locator("#scroller .e-past").count()))));
+  if (await P.isVisible("#av")) { await P.click("#back"); await P.waitForSelector("#av[hidden]", { state: "attached" }); }
+  // Ana, on her phone, finds the east-side one from search and moves it.
+  await A.fill("#q", "Past End East"); await A.waitForTimeout(250);
+  await tap(A, '#rlist [data-item="p6e"]');
+  await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {}); await A.waitForTimeout(800);
+  const st2 = await until(async () => { const s = await onStretch(A, "p6e"); return s.inPicture && s; });
+  ok("phone: the other side's item past the end is on its stretch, inside the picture", !!st2 && st2.onIt && st2.wordsIn, JSON.stringify(st2 || await onStretch(A, "p6e")));
+  await A.screenshot({ path: SHOTS + "past-end-phone.png" });
+  const me = await moveToFree(A, "p6e", "e");
+  ok("phone: pointing at the stretch moves nothing", me.refused);
+  ok("…once moved, the east side's picture doesn't jump as its stretch goes: the item is still in view", me.seen);
+  ok("phone: tapped, opened and moved to a free place", me.opened && !!me.d, JSON.stringify({ opened: me.opened, at: me.at, now: await atOf("p6e"), msg: me.msg }));
+  ok("…seen on the desktop: nothing on Rack 3 needs attention for running past the end", !!(await until(async () => P.evaluate(() => ![...document.querySelectorAll("#planwrap .p-attn")].some(e => /Past End/.test(e.textContent))))));
+  if (await A.isVisible("#av")) { await A.click("#back"); await A.waitForSelector("#ov:not([hidden])"); }
+  await clearSearch(A); await clearSearch(P);
+  if (racksBefore) await put("meta/racks", racksBefore);
+}
+
+await sectionClean("items past the end of a shortened rack (P6)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));

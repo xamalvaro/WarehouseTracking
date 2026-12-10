@@ -43,6 +43,8 @@ The old map kept boxes in the `boxes` collection. They are real stock, but they 
 Scanning a blank item label for the first time links it to a new item that **needs a spot** (it has a label but isn't on a rack yet). These are listed on the overview's **Needs a spot** card and found by search; tap one for **Find a spot**. Only the person who linked it (within 2 hours: Undo) or an admin can delete one. Before real items go in, run `docs/go-live-checklist.md`.
 
 ## What a rack level takes
+An admin can shorten a rack with items near its end: **Save rack** first lists the items that would run **past the end of the rack** (**Shorten anyway** or **Keep the old length**). Items past the end need attention; in the aisle view they stand on a dashed **Past the end** stretch beyond the end post, where they can be tapped and moved onto the rack.
+
 Each level has a height limit and may have a **weight limit** (the heaviest single load it takes). An admin sets both in the rack form (**Edit rack** in an aisle, or select the rack in Edit floor plan): the second number box on each level row is the weight limit in pounds; empty means no limit. Items have an optional **Weight (lbs)**, typed when they are added or in Edit details. A rack **refuses** an item too tall or too heavy for a level, like a full section: scanning, dragging and Add item here say why and suggest a level that fits, and Find a spot leaves those levels out. An item with no weight entered is never refused for its weight.
 
 ## On the floor

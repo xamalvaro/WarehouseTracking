@@ -1110,3 +1110,13 @@ test("measured plan: GK's built-in plan has nothing drawn over anything else", (
   const R4 = items.find(i => i.id === "R4"), R5 = items.find(i => i.id === "R5"), fpu = feetPerUnit(items);
   assert.ok(Math.abs(R4.h * fpu - 568 / 12) < 0.05 && Math.abs(R5.h * fpu - 71) < 0.05, JSON.stringify([R4.h * fpu, R5.h * fpu]));
 });
+
+// ---------- Past the end of the rack (P6) ----------
+import { pastStretch, PAST_MIN, PAST_ROOM } from "../src/racks.js";
+test("the past-the-end stretch is long enough for the item furthest past the end, and absent when none is", () => {
+  assert.equal(pastStretch(1000, []), 0);
+  assert.equal(pastStretch(1000, [{ at: 900, run: 100 }]), 0, "ending exactly at the end isn't past it");
+  assert.equal(pastStretch(1000, [{ at: 980, run: 40 }]), PAST_MIN, "a little past: the stretch is still wide enough for its words");
+  assert.equal(pastStretch(1000, [{ at: 1090, run: 40 }, { at: 990, run: 40 }]), 130 + PAST_ROOM, "the furthest one decides, with room to spare");
+  assert.equal(pastStretch(1000, [{ at: 1200.5, run: 40 }]), 241 + PAST_ROOM, "whole inches, rounded up");
+});
