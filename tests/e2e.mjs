@@ -2063,8 +2063,12 @@ await sectionClean("floor view (BA:5)");
       shapes: ["area", "shelf", "stage", "floor"],
     };
   });
-  const arrived = await until(async () => /1 load/.test(await P.textContent('#fill [data-fv="A"]').catch(() => "")), 15000);
-  if (!arrived) console.log("    (BA:5b loads not shown: database " + JSON.stringify(await get("items/ff1")) + "; app lists " + JSON.stringify(await P.evaluate(() => window.__app.lists("ff1"))) + "; page errors " + JSON.stringify([...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])].slice(0, 3)) + ")");
+  // Both phones have both loads before anything is read.
+  {
+    const t0 = Date.now(), has = p => p.evaluate(() => window.__app.lists("ff1").includes("FLOOR_LOADS") && window.__app.lists("ff2").includes("FLOOR_LOADS"));
+    const both = await until(async () => (await has(P)) && (await has(A)), 60000);
+    console.log(`    (BA:5b: both phones had the loads after ${Date.now() - t0} ms${both ? "" : ": not in 60 s, desktop " + (await has(P)) + ", phone " + (await has(A))})`);
+  }
   await emptyOn(P);
   await emptyOn(A);
   const want = r => `${(r.floor - r.used).toLocaleString("en-US")} sq ft free floor`;
