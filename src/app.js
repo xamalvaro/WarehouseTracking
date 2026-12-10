@@ -1336,12 +1336,8 @@ function renderAisleHead() {
   $("#editRack").textContent = r.shelf ? "Edit shelf" : "Edit rack";
   $("#countAv").hidden = !!r.shelf; // Count this shelf comes with BA:6b
   if (r.shelf) {
-    const n = onFace(f).length,
-      cap = r.len * r.levels.length,
-      p = cap ? onFace(f).reduce((a, i) => a + along(i), 0) / cap : 0;
     $("#avTitle").textContent = `${r.name} · ${r.letter}`;
-    $("#avSub").textContent =
-      `${cap1(shelfReachWords(r))} · ${plural(n, "item", "items")} · ${Math.round(Math.min(1, p) * 100)}% full`;
+    shelfSub();
     $("#turn").hidden = true;
     $("#walks").innerHTML = "";
     return;
@@ -1364,6 +1360,7 @@ function renderAisleHead() {
 // comes, so the view moves with it and what you were looking at stays put.
 let LASTPAD = { f: null, padL: 0 };
 function drawElev() {
+  if (isShelf(st.face)) shelfSub(); // its items and how full change with what's drawn (BA:6)
   const sc = $("#scroller"),
     f = st.face,
     padL = geo(RK(FC(f).rack), FC(f).side).padL,
@@ -1634,6 +1631,30 @@ async function openFace(f, opt = {}) {
         mark("found", null);
       }
     }, 4000);
+}
+// A shelf view's line under its title: the side it's reached from, its items and how full (redrawn with the shelf).
+function shelfSub() {
+  const f = st.face,
+    r = RK(FC(f).rack),
+    n = onFace(f).length,
+    cap = r.len * r.levels.length,
+    p = cap ? onFace(f).reduce((a, i) => a + along(i), 0) / cap : 0;
+  $("#avSub").textContent =
+    `${cap1(shelfReachWords(r))} · ${plural(n, "item", "items")} · ${Math.round(Math.min(1, p) * 100)}% full`;
+}
+// The open shelf view's shelf was taken off the floor plan on another phone: straight back to the overview.
+function shelfGone() {
+  st.view = "ov";
+  st.face = null;
+  st.mode = "info";
+  st.sel = null;
+  st.place = null;
+  st.moving = null;
+  $("#scroller").classList.remove("placing");
+  $("#av").hidden = true;
+  $("#ov").hidden = false;
+  renderOverview();
+  toast("That shelf was taken off the floor plan.");
 }
 // Where walking into a rack side aims: its walkway. Into a shelf (BA:6): the middle of the shelf.
 function aimOf(f) {
@@ -2135,6 +2156,7 @@ function search(q) {
   // Loads on the floor (BA:4b) and items that need a spot are found by text; filters are about racks.
   return [
     ...(q && !filtering() ? needsSpot.filter(hit) : []),
+    ...(q && !filtering() ? LOST.filter(hit) : []), // on a rack or shelf this phone doesn't know (BA:6)
     ...(q && !filtering() ? FLOOR_LOADS.filter(hit) : []),
     ...ITEMS.filter(i => matchF(i) && (!q || hit(i))),
   ];
@@ -2190,7 +2212,9 @@ function showRes() {
     cnt.textContent = R.length ? "Recently viewed" : "Type a job or PO, or pick a filter.";
     ul.innerHTML = R.map(x => {
       if (x.k === "f")
-        return `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RK(FC(x.id).rack).name}<small>Aisle side</small></button></li>`;
+        return isShelf(x.id)
+          ? `<li><button type="button" data-rvface="${x.id}">${esc(faceName(x.id))} · ${FC(x.id).letter}<small>Shelf</small></button></li>`
+          : `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RK(FC(x.id).rack).name}<small>Aisle side</small></button></li>`;
       const i = ITEMS.find(y => y.id === x.id);
       return `<li><button type="button" data-item="${i.id}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(spotText(i))}</small></button></li>`;
     }).join("");
@@ -2974,6 +2998,15 @@ function redrawRemote() {
     return;
   }
   remoteLater = false;
+  // A shelf whose view is open here (BA:6): reached from the other side now (another admin's save), the view follows;
+  // taken off the floor plan, it closes, back to the overview. (A shelf's face is its id and one letter: S1f.)
+  if (st.view === "av" && st.face && !FC(st.face)) {
+    const id = st.face.slice(0, -1);
+    if (SHELVES[id]) {
+      st.face = id + SHELVES[id].reach;
+      planNew = true;
+    } else shelfGone();
+  }
   if (planNew && st.view === "av") renderAisleHead();
   planNew = false;
   if (st.view === "av") {
@@ -3069,11 +3102,13 @@ const snap = it => ({
 function listOf(it) {
   return ITEMS.includes(it)
     ? ITEMS
-    : FLOOR_LOADS.includes(it)
-      ? FLOOR_LOADS
-      : SHIPPED.includes(it)
-        ? SHIPPED
-        : needsSpot;
+    : LOST.includes(it)
+      ? LOST
+      : FLOOR_LOADS.includes(it)
+        ? FLOOR_LOADS
+        : SHIPPED.includes(it)
+          ? SHIPPED
+          : needsSpot;
 }
 function restore(it, s) {
   if (s.hl != null && it.hist) it.hist.length = Math.min(it.hist.length, s.hl);
@@ -3111,7 +3146,8 @@ function restore(it, s) {
     needsSpot.push(it);
   } else {
     Object.assign(it, { rack: s.rack, side: s.side, level: s.level, at: s.at, by: s.by, t: s.t });
-    ITEMS.push(it);
+    // Back onto a shelf deleted meanwhile (BA:6): kept apart, under Needs attention, like any item on one.
+    (faceOfItem(it) ? ITEMS : LOST).push(it);
   }
 }
 // Racks refuse what doesn't fit (BA:4a): an item too tall or too heavy for the level, or a full section.
@@ -4421,7 +4457,7 @@ function saveDetails(form) {
   // A bigger footprint must still fit where it stands.
   const wd = Math.min(d.l, d.w);
   if (wd > along(it) && freeAt(faceOfItem(it), it.level, it.at, RK(it.rack).len, wd, [it.id]) !== it.at) {
-    msg.textContent = `At ${wd} in along the rack it would overlap the next item or run past the end. Move it first, then change the size.`;
+    msg.textContent = `At ${wd} in along the ${RK(it.rack)?.shelf ? "shelf" : "rack"} it would overlap the next item or run past the end. Move it first, then change the size.`;
     return;
   }
   const keys = ["customer", "job", "po", "itemNo", "type", "l", "w", "h", "weight", "note", "unknown"],
@@ -5556,9 +5592,13 @@ function pickOrder(ids) {
       onFloor(it)
         ? WALKS.length + (onOther(it) ? 91 : it.floor.charCodeAt(0))
         : it.rack
-          ? WALKS.findIndex(w => w.id === FC(faceOfItem(it)).walk)
+          ? pickGroup(it).startsWith("shelf:")
+            ? WALKS.length + 50 // shelves (BA:6) after the walkways, before the floor
+            : pickGroup(it) === "lost"
+              ? WALKS.length + 99
+              : WALKS.findIndex(w => w.id === pickGroup(it))
           : WALKS.length + 100,
-    far = it => (it.rack && !onFloor(it) ? RK(it.rack).len - it.at : 0);
+    far = it => (it.rack && !onFloor(it) && RK(it.rack) ? RK(it.rack).len - it.at : 0);
   return ids
     .map(findAny)
     .filter(Boolean)
@@ -5572,9 +5612,15 @@ function pickOrder(ids) {
       return wa % 2 ? db - da : da - db;
     });
 }
-// The heading a pick list item comes under: its walkway, its floor storage, Needs a spot, or Shipped.
-const pickGroup = it =>
-  it.shippedAt ? "ship" : onFloor(it) ? "floor:" + it.floor : !it.rack ? "spot" : FC(faceOfItem(it)).walk;
+// The heading a pick list item comes under: its walkway, its shelf (BA:6), its floor storage, Needs a spot, or Shipped;
+// "lost" for an item on a rack or shelf this phone doesn't know.
+const pickGroup = it => {
+  if (it.shippedAt) return "ship";
+  if (onFloor(it)) return "floor:" + it.floor;
+  if (!it.rack) return "spot";
+  const f = faceOfItem(it);
+  return !f ? "lost" : isShelf(f) ? "shelf:" + it.rack : FC(f).walk;
+};
 function pickGroupName(it) {
   const k = pickGroup(it);
   return k === "ship"
@@ -5585,7 +5631,11 @@ function pickGroupName(it) {
         ? onOther(it)
           ? OTHER_NAME
           : `Floor ${it.floor}`
-        : `Walkway ${WALKS.find(x => x.id === k).name}`;
+        : k === "lost"
+          ? "No longer on the map"
+          : k.startsWith("shelf:")
+            ? RK(it.rack).name
+            : `Walkway ${WALKS.find(x => x.id === k).name}`;
 }
 function togglePick(id) {
   const it = findAny(id);
@@ -5916,7 +5966,7 @@ syncText();
 // Export to Excel (BA:2b): a real .xlsx with an Items sheet and a Space sheet. The file maker (src/export.js) is
 // loaded only now; the service worker keeps it like every built file, so this works offline too.
 async function excelExport() {
-  const items = [...ITEMS, ...FLOOR_LOADS, ...needsSpot].map(it => {
+  const items = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot].map(it => {
     const F = it.rack ? faceOfItem(it) : null,
       lv = it.rack ? levelOf(it) : null,
       t = TYPES[it.type];

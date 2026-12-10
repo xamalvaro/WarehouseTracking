@@ -386,15 +386,10 @@ function bar() {
 function panel(force) {
   if (!E.on) return;
   const it = E.sel && find(E.sel);
-  // A shelf's panel (BA:6) is drawn again (its name, after Undo), unless someone is in its Edit shelf form.
-  const form = H.panel.querySelector(".rackform");
-  if (
-    !force &&
-    it &&
-    E.shown === it.id &&
-    (it.kind === "rack" || (it.kind === "shelf" && form && form.contains(document.activeElement)))
-  )
-    return;
+  if (!force && it && it.kind === "rack" && E.shown === it.id) return;
+  // A shelf's panel (BA:6) is drawn again (its name after Undo, its size after Turn), but its Edit shelf form, maybe
+  // half filled in, is kept as it is and put back (standard 23).
+  const keep = it && it.kind === "shelf" && E.shown === it.id ? H.panel.querySelector(".edrack") : null;
   E.shown = it ? it.id : null;
   E.typing = null;
   let h;
@@ -457,7 +452,8 @@ function panel(force) {
   }
   H.panel.innerHTML = h;
   const host = H.panel.querySelector(".edrack");
-  if (it && (it.kind === "rack" || it.kind === "shelf") && !E.lost && host) H.rackForm(host, it.id);
+  if (host && keep && keep.querySelector(".rackform")) host.replaceWith(keep);
+  else if (it && (it.kind === "rack" || it.kind === "shelf") && !E.lost && host) H.rackForm(host, it.id);
 }
 // Typing a name or picking a colour: the plan shows it as you go; Undo takes back the whole field at once.
 function panelInput(e) {
