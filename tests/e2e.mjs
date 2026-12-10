@@ -1701,15 +1701,15 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await drag(`#planwrap [data-ed="${added}"]`, (jkNow[0] + 30 - (nb[0] + nb[2] / 2)) * k, (jkNow[1] + 60 - (nb[1] + nb[3] / 2)) * k);
   ok("two shapes drawn over each other are both outlined, and the panel says to drag them apart", !!(await until(async () => (await P.locator(`#planwrap .ed-over[data-over="t1"]`).count()) === 1 && (await P.locator(`#planwrap .ed-over[data-over="${added}"]`).count()) === 1)) && /Overlaps JK[^]*drag them apart/.test(await P.textContent("#edOver")), await P.textContent("#edOver"));
 
-  // A shape with no size: Save lists it, and still saves.
-  await P.click('#planwrap [data-ed="S1"]');
+  // A shape with no size: Save lists it, and still saves. (A stage zone: a shelf's size comes from its setup, BA:6a.)
+  await P.click('#planwrap [data-ed="SZ1"]');
   await P.fill("#edLen", "");
   ok("emptying a size says it isn't counted", /No size yet/.test(await P.textContent("#edpanel .edsqft")));
   await edAct("save");
   await P.waitForSelector('#edbar [data-ed-act="mine"]');
   await edAct("mine");
   const sv = await until(async () => { const d = await saved(); return d && d.rev === mid.rev + 2 && d; });
-  ok("Save lists what has no size yet, and still saves", !!sv && /Still to measure: Shelf 1 has no size yet;[^]*Rack 1 has no depth/.test(await P.textContent("#toast")), await P.textContent("#toast"));
+  ok("Save lists what has no size yet, and still saves", !!sv && /Still to measure: Stage zone 1 has no size yet;[^]*Rack 1 has no depth/.test(await P.textContent("#toast")), await P.textContent("#toast"));
   const W = sv && sv.items[0], JK = sv && sv.items.find(i => i.id === "t1");
   ok("…the measured plan is saved with JK's typed size", !!W && W.measured === true && JK.lengthFt === 45.5 && JK.widthFt === 110 && !JK.ftGuess && sv.v === 3, JSON.stringify([W, JK]));
 
@@ -1717,7 +1717,7 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   ok("the other phone's plan shows JK's 5,005 sq ft", !!(await until(async () => (await texts(A)).includes("5,005 sq ft"))), JSON.stringify((await texts(A)).filter(t => /sq ft/.test(t))));
   const sp = await A.textContent("#space");
   ok("…and its Space card: JK 5,005 and the new area's whole 200, though they overlap", /JK5,005/.test(sp.replace(/\s+/g, "")) && /Newtenantarea200/.test(sp.replace(/\s+/g, "")), sp.slice(sp.indexOf("Tenant space")));
-  ok("…and it says what isn't measured yet, with floor space left blank", /Not measured yet: Shelf 1/.test(sp) && /Floor spaceNeeds every size/.test(sp.replace(/\s+/g, " ").replace(/Floor space\s+Needs/, "Floor spaceNeeds")), sp.slice(0, 600));
+  ok("…and it says what isn't measured yet, with floor space left blank", /Not measured yet: Stage zone 1/.test(sp) && /Floor spaceNeeds every size/.test(sp.replace(/\s+/g, " ").replace(/Floor space\s+Needs/, "Floor spaceNeeds")), sp.slice(0, 600));
   ok("…and which sizes are still to check (not Floor A: its size was confirmed)", /not checked yet: [^.]*Stage zone 1/.test(sp) && !/not checked yet: [^.]*Floor A/.test(sp), sp.slice(0, 500));
 
   // Standard 21: words stay inside floor storage after the stretch, on a desktop and a phone.
