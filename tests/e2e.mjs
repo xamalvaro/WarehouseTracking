@@ -1908,7 +1908,7 @@ await sectionClean("items past the end of a shortened rack (P6)");
     ok("…in rows, oldest first: the third load comes after the first along the row", !!r3 && r3[0] > r1[0] + r1[2] - 0.01, JSON.stringify({ r1, r3 }));
     const order = await P.evaluate(() => [...document.querySelectorAll('#planwrap [data-fv="A"] [data-load]')].map(g => g.dataset.load));
     ok("…a stacked load is drawn on top of the one put down before it, offset", !!r2 && r2[0] > r1[0] && r2[1] > r1[1] && r2[0] < r1[0] + r1[2] && order.indexOf("fv2") > order.indexOf("fv1") && await P.locator('#planwrap [data-load="fv2"].stk').count() === 1, JSON.stringify({ r1, r2, order }));
-    ok("…a load that needs attention has the attention mark", await P.locator('#planwrap [data-load="fv3"] .p-attn').count() === 1 && await P.locator('#planwrap [data-load="fv1"] .p-attn').count() === 0);
+    ok("…a load that needs attention has the attention mark", await P.locator('#planwrap [data-mark="fv3"] .p-attn').count() === 1 && await P.locator('#planwrap [data-mark="fv1"] .p-attn').count() === 0);
   }
   // The fill card: a row for Floor A after the aisles, its % as the Space card's used of sq ft.
   {
@@ -1920,6 +1920,9 @@ await sectionClean("items past the end of a shortened rack (P6)");
   }
   // Sam taps Floor A on the plan: it zooms in to its floor view.
   const openFv = async p => {
+    // From wherever the last section left this phone (Ana was still in an aisle): back to the overview first.
+    if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); }
+    await p.locator("#planwrap").scrollIntoViewIfNeeded();
     const g = await p.evaluate(() => { const r = document.querySelector('#planwrap [data-fv="A"] .p-store').getBoundingClientRect(); return [r.left + 6, r.bottom - 6]; });
     await p.mouse.click(g[0], g[1]);
     await p.waitForSelector("#fv:not([hidden])", { timeout: 5000 }).catch(() => {});
@@ -1929,14 +1932,15 @@ await sectionClean("items past the end of a shortened rack (P6)");
   await openFv(P);
   ok("tapping Floor A on the plan opens its floor view", await P.isVisible("#fv") && await P.isHidden("#ov") && /Floor A/.test(await P.textContent("#fvTitle")), await P.textContent("#fvTitle").catch(() => ""));
   ok("…its header says the loads and sq ft used", /^3 loads · \d+ of [\d,]+ sq ft used$/.test(await P.textContent("#fvSub")), await P.textContent("#fvSub"));
-  ok("…drawn to scale, every load drawn large, in the list too", /Drawn to scale/.test(await P.textContent("#fvNote")) && await P.locator("#fvPlan [data-fload]").count() === 3 && await P.locator("#fvList [data-fload]").count() === 3);
+  ok("…drawn to scale, every load drawn large, in the list too", /Drawn to scale/.test(await P.textContent("#fvNote")) && await P.locator("#fvPlan .fload[data-fload]").count() === 3 && await P.locator("#fvList [data-fload]").count() === 3);
   // Standard 21: words on a load stay inside it, on desktop and phone.
-  const wordsInside = p => p.evaluate(() => [...document.querySelectorAll("#fvPlan [data-fload]")].flatMap(g => { const b = g.querySelector(".p-fload").getBoundingClientRect(); return [...g.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(); return { t: t.textContent, ok: r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 }; }); }));
+  // …and none is hidden by another load or its words: what's on screen at the middle of each is that load's own mark.
+  const wordsInside = p => p.evaluate(() => [...document.querySelectorAll("#fvPlan .fmark")].flatMap(g => { const b = document.querySelector(`#fvPlan .fload[data-fload="${g.dataset.mark}"] .p-fload`).getBoundingClientRect(); return [...g.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { t: t.textContent, ok: r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, seen: !!top && top.closest(".fmark") === g }; }); }));
   {
     const w = await wordsInside(P);
-    ok("…the stacked load has its Stacked tag, and a job on its plate, each inside its load (desktop)", w.some(x => x.t === "Stacked") && w.some(x => x.t === "FV Base") && w.every(x => x.ok), JSON.stringify(w));
+    ok("…the stacked load has its Stacked tag, and a job on its plate, each inside its load and none hidden (desktop)", w.some(x => x.t === "Stacked") && w.some(x => x.t === "FV Base") && w.every(x => x.ok && x.seen), JSON.stringify(w));
   }
-  await P.click('#fvPlan [data-fload="fv3"]');
+  await P.click('#fvPlan .fload[data-fload="fv3"]');
   await P.waitForSelector("#floorDlg:not([hidden])", { timeout: 3000 }).catch(() => {});
   ok("tapping a load in the floor view opens its pop-up", await P.isVisible("#floorDlg") && /FV Flagged/.test(await P.textContent("#floorBody")) && /Wrapping torn/.test(await P.textContent("#floorBody")));
   await P.click("#floorClose");
@@ -1969,20 +1973,25 @@ await sectionClean("items past the end of a shortened rack (P6)");
   // Ana, on her phone: the same floor view, the list's tap targets 44 px, and a load put there by Sam arriving.
   await A.locator("#planwrap").scrollIntoViewIfNeeded();
   await openFv(A);
-  ok("Ana's phone: tapping Floor A opens its floor view", await A.isVisible("#fv") && await A.locator("#fvPlan [data-fload]").count() === 3);
+  ok("Ana's phone: tapping Floor A opens its floor view", await A.isVisible("#fv") && await A.locator("#fvPlan .fload[data-fload]").count() === 3);
   ok("…its list of loads and its buttons are 44 px tall", tall44(await tapSizes(A, "#fvList button")) && tall44(await tapSizes(A, "#fv .avtop .btn")), JSON.stringify([...(await tapSizes(A, "#fvList button")), ...(await tapSizes(A, "#fv .avtop .btn"))]));
   ok("…the drawing fits the phone's screen", await A.evaluate(() => { const b = document.querySelector("#fvPlan svg").getBoundingClientRect(); return b.width > 100 && b.left >= -1 && b.right <= innerWidth + 1; }));
   {
     const w = await wordsInside(A);
-    ok("…words on its loads stay inside them (phone)", w.length > 0 && w.every(x => x.ok), JSON.stringify(w));
+    ok("…words on its loads stay inside them, none hidden (phone)", w.length > 0 && w.every(x => x.ok && x.seen), JSON.stringify(w));
   }
   await A.screenshot({ path: SHOTS + "floor-view-phone.png" });
   await A.click('#fvList [data-fload="fv1"]');
   await A.waitForSelector("#floorDlg:not([hidden])", { timeout: 3000 }).catch(() => {});
   ok("…tapping a load in the list opens its pop-up", await A.isVisible("#floorDlg") && /FV Base/.test(await A.textContent("#floorBody")));
   await A.click("#floorClose");
-  await put(...load("fv4", 9704, "FV Late Arrival", { l: 40, w: 40, t: Date.now() }));
-  ok("…a load Sam's side puts on Floor A appears in Ana's open floor view", !!(await until(async () => (await A.locator('#fvPlan [data-fload="fv4"]').count()) === 1 && /FV Late Arrival/.test(await A.textContent("#fvList")))) && /^4 loads/.test(await A.textContent("#fvSub")));
+  await put(...load("fv4", 9704, "WWMM Late Arrival", { l: 40, w: 40, t: Date.now() }));
+  ok("…a load Sam's side puts on Floor A appears in Ana's open floor view", !!(await until(async () => (await A.locator('#fvPlan .fload[data-fload="fv4"]').count()) === 1 && /WWMM Late Arrival/.test(await A.textContent("#fvList")))) && /^4 loads/.test(await A.textContent("#fvSub")));
+  {
+    // Standard 21: a small load with a long job of wide letters keeps its words inside it, or shows none.
+    const w = await wordsInside(A);
+    ok("…a small load with a long, wide job keeps its words inside it", w.every(x => x.ok && x.seen), JSON.stringify(w));
+  }
   ok("…and on Sam's plan", !!(await until(() => drawn(P, "fv4"))));
   // Unticking Stacked on Sam's phone draws it in its own place on Ana's.
   await put("items/fv2", { ...(await get("items/fv2")), stacked: false });

@@ -155,7 +155,9 @@ button{cursor:pointer}
 .fstore:hover .p-store,.fstore:focus-visible .p-store{stroke:var(--amber);stroke-width:3}
 .fvplan{display:grid;place-items:center;min-height:120px}
 .fvplan svg{display:block;max-width:100%;height:auto}
-.fvplan .fload{cursor:pointer}
+.fvplan .fload,.fvplan .fmark{cursor:pointer}
+#planwrap .fmark{pointer-events:none}
+.filtering .fmark{opacity:.6}
 .fvplan .fload:hover .p-fload{stroke:var(--amber);stroke-width:3;stroke-opacity:1}
 .fvside .list button{min-height:44px}
 .lane{pointer-events:none;fill:var(--amber);fill-opacity:0;transition:fill-opacity .2s}

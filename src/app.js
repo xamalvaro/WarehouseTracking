@@ -422,33 +422,43 @@ function zoneName(a, x, y) {
   return T(x, c - 0.2 * fs, l1, "p-mist", f) + T(x, c + 0.9 * fs, l2, "p-mist", f);
 }
 const sqft = n => Math.round(n).toLocaleString("en-US") + " sq ft";
-// A load on the floor seen from above (BA:5): its type's colour, the attention mark on its corner, and a stacked one
-// outlined dashed with a "Stacked" tag when the tag fits inside it. big: the floor view, which also puts its job on a
-// plate when that fits and makes it tappable. p: a spot from floorLayout, in the drawing's units.
+// Loads on the floor seen from above (BA:5): each in its type's colour, a stacked one outlined dashed. Drawn in two
+// passes, so nothing drawn later hides a load's words: first every load, then on top of them all, each load's marks
+// (its "Stacked" tag and attention mark, and in the floor view its job on a plate when it fits; a load with another
+// stacked on it has its plate at its bottom edge, clear of the one on top). big: the floor view, where a load and its
+// marks can be tapped. spots: from floorLayout, in the drawing's units; k: drawing units per plan unit.
 const TOP = { pallet: "#a07b4c", crate: "#c29a63", box: "#b8905e", unpal: "#8794b3", stock: "#7a68b0" };
-function loadTop(p, big, k = 1) {
-  const it = findAny(p.id);
-  if (!it) return "";
-  const x = p.x * k,
-    y = p.y * k,
-    w = p.w * k,
-    h = p.h * k,
-    fs = big ? 12 : 10,
-    tagFs = Math.min(fs, (w - 4) / (7 * 0.6), h - 3),
-    job = big && it.job ? it.job : "",
-    jobFs = Math.min(13, (w - 10) / (Math.max(1, job.length) * 0.6)),
-    jobFits = job && jobFs >= 9 && h >= jobFs + (p.stacked ? tagFs + 10 : 8),
-    attn = needsAttn(it),
-    r = Math.min(big ? 7 : 3.5, w / 3, h / 3);
-  let s = `<g class="fload${p.stacked ? " stk" : ""}${filtering() && matchF(it) ? " match" : ""}"${big ? ` data-fload="${esc(it.id)}"` : ` data-load="${esc(it.id)}"`}>`;
-  s += `<rect class="p-fload" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${Math.min(big ? 3 : 0.6, w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"><title>${esc(itemName(it))}${p.stacked ? ", stacked" : ""}</title></rect>`;
-  if (p.stacked && tagFs >= (big ? 8 : 3))
-    s += T(x + w / 2, y + tagFs + 1.5, "Stacked", "p-stktag", ` style="font-size:${tagFs.toFixed(2)}px"`);
-  if (jobFits)
-    s += `<rect class="p-plate" x="${(x + 4).toFixed(2)}" y="${(y + h / 2 - jobFs * 0.75).toFixed(2)}" width="${(w - 8).toFixed(2)}" height="${(jobFs * 1.5).toFixed(2)}" rx="3"/>${T(x + w / 2, y + h / 2 + jobFs * 0.35, job, "p-fjob", ` style="font-size:${jobFs.toFixed(2)}px"`)}`;
-  if (attn)
-    s += `<circle class="p-attn" cx="${(x + w - r).toFixed(2)}" cy="${(y + r).toFixed(2)}" r="${r.toFixed(2)}"${big ? "" : ` stroke-width="${(r / 3).toFixed(2)}"`}><title>${esc(itemName(it))} needs attention</title></circle>`;
-  return s + `</g>`;
+function loadsTop(spots, big, k = 1) {
+  const its = spots.map(p => [p, findAny(p.id)]).filter(([, it]) => it),
+    under = new Set(spots.map(p => p.on).filter(Boolean)),
+    tapId = id => (big ? ` data-fload="${esc(id)}"` : ` data-load="${esc(id)}"`),
+    box = p => ({ x: p.x * k, y: p.y * k, w: p.w * k, h: p.h * k });
+  const bodies = its.map(([p, it]) => {
+    const { x, y, w, h } = box(p);
+    return `<g class="fload${p.stacked ? " stk" : ""}${filtering() && matchF(it) ? " match" : ""}"${tapId(it.id)}><rect class="p-fload" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${Math.min(big ? 3 : 0.6, w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"><title>${esc(itemName(it))}${p.stacked ? ", stacked" : ""}</title></rect></g>`;
+  });
+  const marks = its.map(([p, it]) => {
+    const { x, y, w, h } = box(p),
+      tagFs = Math.min(big ? 12 : 10, (w - 4) / (7 * 0.6), h - 3),
+      tag = p.stacked && tagFs >= (big ? 8 : 3),
+      job = big && it.job ? it.job : "",
+      jobFs = Math.min(13, (w - 10) / (Math.max(1, job.length) * 0.72)), // 0.72 em a letter: wide ones like W and M fit too
+      jobFits = job && jobFs >= 9 && h >= jobFs * 1.5 + 8 + (tag ? tagFs + 6 : 0),
+      plateY = under.has(it.id)
+        ? y + h - jobFs * 1.5 - 4
+        : tag
+          ? Math.max(y + tagFs + 6, y + h / 2 - jobFs * 0.75)
+          : y + h / 2 - jobFs * 0.75,
+      r = Math.min(big ? 7 : 3.5, w / 3, h / 3);
+    let m = "";
+    if (tag) m += T(x + w / 2, y + tagFs + 1.5, "Stacked", "p-stktag", ` style="font-size:${tagFs.toFixed(2)}px"`);
+    if (jobFits)
+      m += `<rect class="p-plate" x="${(x + 4).toFixed(2)}" y="${plateY.toFixed(2)}" width="${(w - 8).toFixed(2)}" height="${(jobFs * 1.5).toFixed(2)}" rx="3"/>${T(x + w / 2, plateY + jobFs * 1.1, job, "p-fjob", ` style="font-size:${jobFs.toFixed(2)}px"`)}`;
+    if (needsAttn(it))
+      m += `<circle class="p-attn" cx="${(x + w - r).toFixed(2)}" cy="${(y + r).toFixed(2)}" r="${r.toFixed(2)}"${big ? "" : ` style="stroke-width:${(r / 3).toFixed(2)}px"`}><title>${esc(itemName(it))} needs attention</title></circle>`;
+    return m ? `<g class="fmark" data-mark="${esc(it.id)}"${big ? tapId(it.id) : ""}>${m}</g>` : "";
+  });
+  return bodies.join("") + marks.join("");
 }
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
@@ -502,7 +512,7 @@ function planSvg() {
         ? ""
         : ` class="fstore" data-fv="${esc(f.code)}" tabindex="0" role="button" aria-label="Open ${esc(floorTitle(f))}, ${plural(n, "load", "loads")}"`;
     s += `<g data-floor="${f.id}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>`;
-    s += (FL[f.code] ? FL[f.code].spots : []).map(p => loadTop(p, false)).join("");
+    s += loadsTop(FL[f.code] ? FL[f.code].spots : [], false);
     s += `<g${turned ? ` transform="rotate(-90 ${cx} ${cy})"` : ""}>${lines.map(l => T(cx, cy + l.dy, l.text, cls[l.kind], ` style="font-size:${l.size}px"`)).join("")}</g></g>`;
   });
   K("dock").forEach(d => {
@@ -1516,6 +1526,8 @@ async function backToOverview() {
   done();
   st.view = "ov";
   st.face = null;
+  // A change that arrived during the zoom out went to the view being left.
+  if (st.dirty) renderOverview();
   const b = fromFloor
     ? $(`#planwrap .fstore[data-fv="${st.floor}"]`)
     : $(`#planwrap .face[data-face="${walk.faces[0]}"]`);
@@ -1546,7 +1558,8 @@ function floorFill(code) {
     used,
     total,
     p: known && total > 0 ? used / total : known ? (used > 0 ? 1 : 0) : null,
-    words: `${plural(n, "load", "loads")} · ${known ? `${used.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} sq ft used` : "size not known yet"}`,
+    // A sketch floor plan's square feet are worked out from the drawing: "about" (BA:5a).
+    words: `${plural(n, "load", "loads")} · ${known ? `${used.toLocaleString("en-US")} of ${spaceOf(ITEMS_L)?.measured ? "" : "about "}${total.toLocaleString("en-US")} sq ft used` : "size not known yet"}`,
   };
 }
 async function openFloorView(code) {
@@ -1591,6 +1604,9 @@ async function openFloorView(code) {
   done();
   fv.style.willChange = "";
   st.view = "fv";
+  // Drawn again now it's settled: a change from another phone or a resize during the zoom went to the overview.
+  renderFloorView();
+  $("#fvBack").focus({ preventScroll: true });
 }
 function renderFloorView() {
   const f = floorOf(st.floor);
@@ -1620,12 +1636,13 @@ function renderFloorView() {
     k = Math.min(cw / f.w, maxH / f.h),
     W = f.w * k,
     H = f.h * k;
-  box.innerHTML = `<svg viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" width="${W.toFixed(2)}" height="${H.toFixed(2)}" role="img" aria-label="${esc(floorTitle(f))} seen from above, ${plural(fill.n, "load", "loads")}"${svgCls()}>${DEFS}<rect class="p-store" x="0" y="0" width="${W.toFixed(2)}" height="${H.toFixed(2)}" rx="3"/>${L.spots.map(p => loadTop(p, true, k)).join("")}</svg>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" width="${W.toFixed(2)}" height="${H.toFixed(2)}" role="img" aria-label="${esc(floorTitle(f))} seen from above, ${plural(fill.n, "load", "loads")}"${svgCls()}>${DEFS}<rect class="p-store" x="0" y="0" width="${W.toFixed(2)}" height="${H.toFixed(2)}" rx="3"/>${loadsTop(L.spots, true, k)}</svg>`;
   $("#fvNote").textContent = !L.spots.length
     ? "Nothing on it yet. Scan an item, then this floor storage's label, or choose Put on the floor."
     : `${L.toScale ? "Drawn to scale" : "Shrunk to fit"}, oldest first: the map knows which floor storage a load is in, not where in it. Tap a load to open it.`;
-  // The list, in the same order as drawn.
-  const order = L.spots.map(p => findAny(p.id)).filter(Boolean);
+  // The list, in the same order as drawn. The load whose row had the cursor keeps it through the redraw.
+  const order = L.spots.map(p => findAny(p.id)).filter(Boolean),
+    had = document.activeElement?.closest?.("#fvList [data-fload]")?.dataset.fload;
   $("#fvList").innerHTML = order.length
     ? order
         .map(
@@ -1634,6 +1651,7 @@ function renderFloorView() {
         )
         .join("")
     : `<li class="legend">No loads here.</li>`;
+  if (had) $(`#fvList [data-fload="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
 }
 function leaveFloorView() {
   $("#fv").hidden = true;
@@ -3239,13 +3257,15 @@ const looksFull = r => r.free !== null && r.need > r.free;
 const fullWords = (code, r) =>
   `Floor ${code} looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free, this needs ${r.need.toLocaleString("en-US")}.`;
 function putOnFloor(ids, code, how, note) {
-  const moves = [];
-  ids.forEach(id => {
+  const moves = [],
+    t0 = Date.now();
+  // A millisecond apart, in the order they were carried: the floor view draws them in that order (BA:5).
+  ids.forEach((id, n) => {
     const it = findAny(id);
     if (!it) return; // a shipped one that came back (in hand) goes on the floor too, as on a rack
     const from = snap(it),
       fw = whereText(it);
-    restore(it, { where: "floor", floor: code, floorNote: note, by: ME(), t: Date.now() });
+    restore(it, { where: "floor", floor: code, floorNote: note, by: ME(), t: t0 + n });
     addHist(it, fw, how);
     moves.push({ id, from });
   });
@@ -4643,6 +4663,9 @@ function closeFloor() {
   $("#floorDlg").hidden = true;
   document.body.style.overflow = "";
   if (floorOpener && floorOpener.isConnected && floorOpener.focus) floorOpener.focus({ preventScroll: true });
+  // Opened from the floor view's list, redrawn since: back to that load's row.
+  else if (st.view === "fv" && FD.ids[0])
+    $(`#fvList [data-fload="${CSS.escape(FD.ids[0])}"]`)?.focus({ preventScroll: true });
 }
 function renderFloor() {
   const its = FD.ids.map(findAny).filter(Boolean),
@@ -5619,7 +5642,7 @@ $("#textSize").addEventListener("click", () => {
   fitPage();
   if (st.view === "av") {
     drawElev();
-  }
+  } else if (st.view === "fv") renderFloorView();
 });
 syncText();
 // ---- data and account section ----
