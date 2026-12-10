@@ -101,6 +101,7 @@ button{cursor:pointer}
 .row{display:grid;grid-template-columns:44px 1fr 96px 44px;align-items:center;gap:10px;text-align:left;background:none;border:1px solid transparent;border-radius:9px;padding:6px 8px;min-height:48px}
 .row:hover,.row:focus-visible{background:var(--floor);border-color:var(--line)}
 .chip{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:8px;background:var(--steel2);color:var(--rackInk);font:700 18px Oxanium}
+.chip.storechip{background:var(--floor);color:var(--ink);border:1.5px solid var(--steel);font-size:15px}
 .row .nm{font-weight:600;line-height:1.2}
 .row .nm small{display:block;font-weight:400;color:var(--mist);font-size:12px}
 .row .pc{font:600 14px Oxanium;text-align:right}
@@ -144,6 +145,19 @@ button{cursor:pointer}
 .p-paint{stroke:var(--mist);stroke-opacity:.3;stroke-width:1.5;stroke-dasharray:10 8}
 .p-decal{fill:var(--bg);stroke:var(--amber);stroke-width:1.5}
 .p-letter{fill:var(--amberT);font:700 12px Oxanium}
+.p-fload{stroke:#3b2c18;stroke-width:1;vector-effect:non-scaling-stroke;stroke-opacity:.7}
+.stk .p-fload{stroke:var(--ink);stroke-opacity:1;stroke-dasharray:4 3}
+.filtering .fload:not(.match){opacity:.25}
+.filtering .fload.match .p-fload{stroke:var(--amber);stroke-width:2.5;stroke-opacity:1}
+.p-stktag{fill:#fff;font-family:"IBM Plex Sans";font-weight:700;paint-order:stroke;stroke:#1a1206;stroke-width:.25em;stroke-linejoin:round}
+.p-fjob{fill:var(--ink);font-family:"IBM Plex Sans";font-weight:600}
+.fstore{cursor:pointer;outline:none}
+.fstore:hover .p-store,.fstore:focus-visible .p-store{stroke:var(--amber);stroke-width:3}
+.fvplan{display:grid;place-items:center;min-height:120px}
+.fvplan svg{display:block;max-width:100%;height:auto}
+.fvplan .fload{cursor:pointer}
+.fvplan .fload:hover .p-fload{stroke:var(--amber);stroke-width:3;stroke-opacity:1}
+.fvside .list button{min-height:44px}
 .lane{pointer-events:none;fill:var(--amber);fill-opacity:0;transition:fill-opacity .2s}
 .lane.on{fill-opacity:.16}
 .face{cursor:pointer;outline:none}
