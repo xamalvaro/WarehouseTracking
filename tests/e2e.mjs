@@ -106,6 +106,21 @@ const openScan = async p => { if (await p.isHidden("#scan")) await p.click((awai
 const closeScan = async p => { if (await p.isVisible("#scan")) await p.click("#scanClose"); };
 const search = async (p, q) => { await p.fill("#q", q); await p.waitForTimeout(250); return p.textContent("#res"); };
 const clearSearch = async p => { await p.fill("#q", ""); await p.press("#q", "Escape"); };
+// Opens the search list with its filters, as a tap on the search box does (retro 2026-12-10, BA:5b): Escape leaves the
+// cursor in the box, and a tap on a box that already has it opens nothing, so out of it first. Every tap on the search
+// box goes through here (tests/unit.test.js refuses one on its own).
+const openList = async p => { await p.evaluate(() => document.querySelector("#q").blur()); await p.click("#q"); await p.waitForSelector("#res:not([hidden])", { timeout: 5000 }).catch(() => {}); };
+// Words on the overview plan under see-through shading drawn after them (standard 21, retro 2026-12-10, BA:5b): shading
+// ignores taps, so what's on screen at a word's middle can't catch it. Lists each word that a later .p-free or .p-gap
+// overlaps on screen.
+const wordsUnderShading = p => p.evaluate(() => {
+  const shade = [...document.querySelectorAll("#planwrap .p-free, #planwrap .p-gap")].map(f => [f, f.getBoundingClientRect()]);
+  return [...document.querySelectorAll("#planwrap text")].flatMap(t => {
+    const r = t.getBoundingClientRect();
+    if (!r.width) return [];
+    return shade.filter(([f, b]) => (t.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top).map(() => t.textContent);
+  });
+});
 const tiles = p => p.textContent("#tiles");
 // Tap targets (standard 10): every element matching sel, measured on screen once the page's animations have finished.
 // A pop-up still scaling in reads small half way (retro 2026-12-09); a target shrunk for good is still caught. Every
@@ -2042,9 +2057,7 @@ await sectionClean("floor view (BA:5)");
   const emptyOn = async p => {
     await toOverview(p);
     await clearSearch(p);
-    // Escape leaves the cursor in the search box: out of it first, so tapping it opens the list with its filters.
-    await p.evaluate(() => document.querySelector("#q").blur());
-    await p.click("#q");
+    await openList(p);
     await p.click('#res [data-filter="space"]');
     await p.waitForSelector("#planwrap .p-freetot", { timeout: 5000 }).catch(() => {});
   };
@@ -2098,14 +2111,7 @@ await sectionClean("floor view (BA:5)");
   for (const [p, what] of [[P, "desktop"], [A, "phone"]]) {
     await clearSearch(p);
     await p.evaluate(() => document.querySelector("#q").blur());
-    const bad = await p.evaluate(() => {
-      const free = [...document.querySelectorAll("#planwrap .p-free")].map(f => [f, f.getBoundingClientRect()]);
-      return [...document.querySelectorAll("#planwrap text")].flatMap(t => {
-        const r = t.getBoundingClientRect();
-        if (!r.width) return [];
-        return free.filter(([f, b]) => (t.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top).map(() => t.textContent);
-      });
-    });
+    const bad = await wordsUnderShading(p);
     ok(`…(${what}) no word on the plan is under shading drawn after it`, bad.length === 0, JSON.stringify(bad));
     const seen = await p.evaluate(() => [".p-freetot", ".p-freeother"].map(sel => { const t = document.querySelector("#planwrap " + sel); if (!t) return false; t.scrollIntoView({ block: "center" }); const r = t.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e === t; }));
     ok(`…(${what}) the total and the Other line are not hidden`, seen.every(Boolean), JSON.stringify(seen));
@@ -2114,17 +2120,19 @@ await sectionClean("floor view (BA:5)");
   // A load put on Floor A from the desktop: the phone's total goes down by its 25 sq ft (60 × 60 in).
   {
     const before = (await read(A)).floor - (await read(A)).used;
+    // Standard 23: the keyboard's place on the filter bar stays while its words change.
+    await A.focus('#fbar [data-unfilter="all"]');
     await putMany([load("ff3", 9803, "FF Second", { l: 60, w: 60, t: T0 + 2000 })]);
     const after = await until(async () => { const r = await read(A); return r.total === `${(before - 25).toLocaleString("en-US")} sq ft free floor` && r.bar.startsWith(r.total) && r; });
     ok("…a load put on Floor A takes 25 sq ft off the other phone's total, on the plan and in the filter bar", !!after, JSON.stringify(await read(A)));
+    ok("…and the keyboard's place on the filter bar's Clear filters stays (standard 23)", await A.evaluate(() => document.activeElement?.matches('#fbar [data-unfilter="all"]')), await A.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
   }
   // On the phone, from inside an aisle (the search box is there in every view): tapping Floor A's row in the list goes
   // back out and opens its floor view, and the list closes.
   await A.evaluate(() => document.querySelector('#planwrap .face[data-face="R1e"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {});
   await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
-  await A.evaluate(() => document.querySelector("#q").blur());
-  await A.click("#q");
+  await openList(A);
   await A.click('#rlist [data-fv="A"]');
   await A.waitForSelector("#fv:not([hidden])", { timeout: 8000 }).catch(() => {});
   await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
@@ -2134,8 +2142,7 @@ await sectionClean("floor view (BA:5)");
   // The plan's top just under the sticky header, for the screenshot.
   await A.evaluate(() => { const h = document.querySelector(".top").offsetHeight, t = document.querySelector("#planwrap").getBoundingClientRect().top; window.scrollTo(0, scrollY + t - h - 8); });
   await A.screenshot({ path: SHOTS + "free-floor-phone.png" });
-  await A.evaluate(() => document.querySelector("#q").blur());
-  await A.click("#q");
+  await openList(A);
   await A.screenshot({ path: SHOTS + "free-floor-phone-list.png" });
   await clearSearch(A);
   // The overview's cards (Alvaro, 2026-12-10): on a desktop the Space card is in the wide left column, under Recently
@@ -2152,7 +2159,7 @@ await sectionClean("floor view (BA:5)");
   }
   // Empty space off: no shading, no total.
   for (const p of [P, A]) {
-    if (await p.isHidden("#res")) { await p.evaluate(() => document.querySelector("#q").blur()); await p.click("#q"); }
+    if (await p.isHidden("#res")) await openList(p);
     await p.click('#res [data-filter="space"]');
     await clearSearch(p);
   }

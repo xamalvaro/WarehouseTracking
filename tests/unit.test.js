@@ -967,6 +967,17 @@ test("browser checks of an item in view all go through itemInView", () => {
   assert.ok(e2e.some(l => /^const itemInView = /.test(l)), "the itemInView helper is there");
 });
 
+// Retro 2026-12-10 (BA:5b): a tap on the search box that already had the cursor opened nothing, twice. Every browser
+// check opens the search list through openList; and words under shading are found through wordsUnderShading (standard 21).
+test("browser checks open the search list through openList, and look for words under shading through wordsUnderShading", () => {
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8").split("\n");
+  const own = e2e.filter(l => /\.click\(\s*["'`]#q["'`]/.test(l) && !/^const openList = /.test(l));
+  assert.deepEqual(own.map(l => l.trim().slice(0, 100)), [], "a tap on the search box on its own: use openList");
+  assert.ok(e2e.some(l => /^const openList = /.test(l)) && e2e.some(l => /^const wordsUnderShading = /.test(l)), "the helpers are there");
+  // Every plan word compared with shading drawn after it: only inside wordsUnderShading.
+  assert.equal(e2e.filter(l => /querySelectorAll\("#planwrap text"\)/.test(l) && /compareDocumentPosition|\.p-free|\.p-gap/.test(e2e.slice(e2e.indexOf(l) - 3, e2e.indexOf(l) + 3).join(" "))).length, 1, "words under shading measured on their own: use wordsUnderShading");
+});
+
 // ---------- Measured floor plan (BA:5a, ADR 0012) ----------
 import { feetPerUnit, measure, stretch, turnMeasured, unmeasured, overlaps, rackSizes, sizeLocked, goodSize, isMeasured, SIZED } from "../src/layout.js";
 
