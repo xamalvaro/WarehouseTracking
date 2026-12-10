@@ -66,7 +66,9 @@ Shelves (Shelf 1 to 5 on the plan) hold items like a rack with one side (BA:6). 
 - **Shelf view**: tap a shelf on the plan and it zooms in, like walking into an aisle: "Shelf 1 · J", the side it's reached from, its items and how full; its levels bottom to top with posts every 72.5 in unit. Add, drag and move items there as on a rack side; a level refuses an item too tall or too heavy. Search and pop-ups say "Shelf 1, level 2".
 - **Edit shelf**: in Edit floor plan, select a shelf: its length, depth, Reached from and levels (height and weight limit). Save shelf saves straight away. Levels start as a guess (4 levels of 18 in), marked **check this** until an admin saves them. Shortening under items warns first; the side it's reached from can't change while items are on it.
 - **Add › Shelf** gives a new shelf the next free letter once the floor plan is saved (Q for GK). **Delete** is refused while a shelf holds items; an empty one can be deleted, and its letter is never given again (its labels may still be up).
-- Not yet: shelf labels, scanning and counting (BA:6b); shelf space, fill and Find a spot (BA:6c).
+- **Shelf labels** (BA:6b): Print labels › Shelf labels prints one per unit and level, like rack labels, with the shelf's letter (`L-J2-01`: Shelf 1, level 2, unit 1). Scan an item, then a shelf label, to put it there; scan one with nothing in hand to see what's there and open the shelf view. Typed by hand as `J2-1`. A deleted shelf's labels say to take them down.
+- **Count this shelf** in the shelf view (or choose the shelf in Count's Where list): counted like an aisle side; its last count is kept under its letter.
+- Not yet: shelf space, fill and Find a spot (BA:6c).
 - **Every phone must take the new version before anything is put on a shelf**: an app from before BA:6a breaks on an item stored on one.
 
 ## Space in square feet
@@ -113,7 +115,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 
 ## Database
 - `items/{id}`: one per item. Only items with status `new` (a label linked by mistake) or `shipped` can be deleted.
-- `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, rack-side counts. `meta/racks` also holds each shelf's setup (`kind: "shelf"`, `letter`, `reach`, `len`, `depth`, `levels`; ADR 0013); an entry is never removed. An item on a shelf has the shelf's id as `rack` and `f` or `b` (front, back) as `side`.
+- `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, the last counts (by rack side, shelf letter or floor storage). `meta/racks` also holds each shelf's setup (`kind: "shelf"`, `letter`, `reach`, `len`, `depth`, `levels`; ADR 0013); an entry is never removed. An item on a shelf has the shelf's id as `rack` and `f` or `b` (front, back) as `side`.
 - `meta/seq`: the next label numbers. Each phone reserves 20 at a time, so it can label items offline.
 - `meta/layout`: the floor plan, saved whole by admins with a revision number and the version before the last save (ADR 0008). Optional: the built-in one is used until saved. The warehouse walls item can carry the building's real size, `lengthFt` and `widthFt`.
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
