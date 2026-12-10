@@ -2342,6 +2342,52 @@ await sectionClean("free floor (BA:5b)");
 }
 
 await sectionClean("shelves (BA:6a)");
+// ================= every list takes every kind of item =================
+// Retro 2026-12-10 (BA:6a): the pick list crashed on an item on a shelf, and lost items were missing from search and
+// export. One item of each kind (on a rack, on a shelf, on a shelf the app doesn't know, on the floor, needing a spot,
+// shipped) goes through every list on both phones: search, Recently moved, Needs attention, the pick list, export.
+// A new kind of item gets a line here.
+{
+  const P = sam.page, A = ana.page;
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
+  const layoutBefore = await get("meta/layout");
+  await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  const T = Date.now(), base = { customer: "Test Builders", po: "", type: "box", l: 20, w: 20, h: 10, flag: false, by: "Lee K.", note: "", addedAt: T, addedBy: "sam@example.com" };
+  const KINDS = {
+    ekRack: { job: "Every Kind Rack", rack: "R2", side: "w", level: "top", at: 0 },
+    ekShelf: { job: "Every Kind Shelf", rack: "S2", side: "f", level: "l1", at: 0 },
+    ekLost: { job: "Every Kind Lost", rack: "S78", side: "f", level: "l1", at: 0 },
+    ekFloor: { job: "Every Kind Floor", rack: null, floor: "OTHER", floorNote: "by Dock 3", type: "pallet", l: 40, w: 48, h: 40 },
+    ekSpot: { job: "Every Kind Spot", rack: null },
+    ekShip: { job: "Every Kind Shipped", rack: "R2", side: "w", level: "top", at: 300, shippedAt: T, dock: 1 },
+  };
+  let n = 9810;
+  for (const [id, k] of Object.entries(KINDS)) await put("items/" + id, toDoc({ ...base, code: codeFor(n++), t: T + n, ...k }));
+  const ids = Object.keys(KINDS), live = ids.filter(id => id !== "ekShip"), job = id => KINDS[id].job;
+  await put("meta/picklist", { ids, picked: [] });
+  for (const [who, p] of [["Sam", P], ["Ana", A]]) {
+    if (await p.isVisible("#res")) await clearSearch(p);
+    if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); }
+    await openList(p);
+    await p.fill("#q", "");
+    await p.locator("#q").pressSequentially("Every Kind");
+    const res = await until(async () => { const t = await txt(p, "#res"); return live.every(id => t.includes(job(id))) && t; });
+    ok(`${who}: search lists an item of every kind`, !!res, await txt(p, "#res"));
+    await clearSearch(p);
+    ok(`${who}: Recently moved lists the rack, shelf and floor items`, !!(await until(async () => ["ekRack", "ekShelf", "ekFloor"].every(id => (await txt(p, "#recent")).includes(job(id))))), await txt(p, "#recent"));
+    ok(`${who}: Needs attention lists the lost item and the one needing a spot`, !!(await until(async () => ["ekLost", "ekSpot"].every(id => (await txt(p, "#attn")).includes(job(id))))), await txt(p, "#attn"));
+    await p.click("#pickOv");
+    const pk = await until(async () => { const t = await txt(p, "#pickBody"); return live.every(id => t.includes(job(id))) && t; });
+    ok(`${who}: the pick list shows an item of every kind`, !!pk, await txt(p, "#pickBody"));
+    await p.click('#pick [data-close="pick"]');
+  }
+  const xi = (await exportXlsx(P)).sheet("Items"), rows = xi.map(r => r.join(" "));
+  ok("export lists an item of every kind still in the warehouse", live.every(id => rows.some(r => r.includes(job(id)))), rows.filter(r => /Every Kind/.test(r)).join(" | "));
+  await put("meta/picklist", { ids: [], picked: [] });
+  for (const id of live) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+  if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
+}
+await sectionClean("every list takes every kind of item");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));

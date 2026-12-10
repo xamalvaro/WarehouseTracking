@@ -35,5 +35,8 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 24. A button that goes ahead anyway after a warning (like Shorten anyway) confirms only what its warning named. If anything it depends on changed since (a box retyped, the list it named), it warns again instead, and an earlier "anyway" never carries over to a new warning. Its browser check changes the value after the warning, presses the button, and sees the warning again with nothing saved. Older ones (Put it there anyway, BA:4b) get the check when next changed. (Added 2026-12-10 after P6's review: Shorten anyway saved a length typed after the warning, and an earlier Shorten anyway skipped the next one.)
 
+25. Test data read back from the database is written in the shape the database gives back: a field that isn't saved is left out, never set to `undefined` or `null`, and a saved entry is checked against the built-in one it replaces (a flag the built-in one has and the saved one doesn't). (Added 2026-12-10 after BA:6a: a saved shelf kept the built-in "levels are a guess" flag, and the unit test passed because its data carried the flag.)
+26. A new kind of item (where it can be: on a rack, on a shelf, lost, on the floor, needing a spot, shipped) gets a line in "every list takes every kind of item" in `tests/e2e.mjs`: search, Recently moved, Needs attention, the pick list and export must all take it. (Added 2026-12-10 after BA:6a's review: the pick list crashed on an item on a shelf.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
