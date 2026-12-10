@@ -23,8 +23,12 @@ import {
   newShelf,
   nextShelfLetter,
   shelfSideWords,
-  SHELF_UNIT,
+  sectionCount,
+  sectionSpan,
+  sectionAt,
+  labelLetters,
 } from "./racks.js";
+import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { codeFor, B32, misfit, goodWeight, MAX_LBS, onFloor, onOther, OTHER, NOTE_MAX, cleanNote } from "./model.js";
@@ -80,14 +84,13 @@ function usePlan(items) {
   sortItems();
 }
 const FIRST_FACE = Object.keys(FACES)[0];
-// The aisle letters a rack label can start with (L-B2-03), as a pattern: [ABCDEFGH] for GK.
-const AISLE = `[${AISLE_LETTERS.join("")}]`;
-const LOC_CODE = new RegExp(`^L-(${AISLE})(\\d)-(\\d{1,2})$`), // a scanned rack label: L-B2-03
-  LOC_TYPED = new RegExp(`^L?-?(${AISLE})-?(\\d)-?(\\d{1,2})$`), // typed by hand: B2-3, b-2-03, L-B2-03
-  LOC_SHORT = new RegExp(`^${AISLE}\\d{3}$`); // B203 is a rack label typed short, not an item code
+// The letters a rack or shelf label can start with (L-B2-03, L-J2-01): the aisles', and every shelf's ever given, a
+// deleted shelf's too (BA:6b). Worked out each time: a shelf added on another phone is read at once.
+const LOC_LETTERS = () => labelLetters(DEFAULT_RACK_SETUP, SHELF_SET);
 const walkOf = f => WALKS.find(w => w.id === FC(f).walk);
 // A rack side by its aisle ("Aisle B"); a shelf by its name ("Shelf 1", BA:6).
-const faceName = f => (isShelf(f) ? RK(FC(f).rack).name : `Aisle ${FC(f).letter}`);
+const faceName = f =>
+  isShelf(f) ? RK(FC(f).rack).name : FC(f) ? `Aisle ${FC(f).letter}` : "A shelf no longer on the map";
 
 const TYPES = {
   pallet: { name: "Pallet", sized: 1 },
@@ -1251,9 +1254,9 @@ function elevSvg(f, win) {
   s += `<g id="winA">${lampSvg(r, g, win)}</g>`;
   s += `<rect class="e-floor" x="0" y="${g.floorY}" width="${g.W}" height="${g.H - g.floorY}"/>`;
   const topY = g.lim[g.lim.length - 1] - BEAM * g.s;
-  // Posts: every 8 ft on a rack (a section), every 72.5 in unit on a shelf (BA:6).
-  for (let d = 0; d <= r.len; d += shelf ? SHELF_UNIT : 96) {
-    const x = g.padL + Math.min(d, r.len) * g.s;
+  // Posts: where each section starts, every 8 ft on a rack, every 72.5 in unit on a shelf (BA:6); then the end post.
+  for (let k = 1; k <= secCount(r); k++) {
+    const x = g.padL + sectionSpan(r, k).a * g.s;
     s += R(x - 1.5 * g.s, topY, 3 * g.s, g.floorY - topY, "", ` class="e-post"`);
   }
   s += R(g.padL + r.len * g.s - 1.5 * g.s, topY, 3 * g.s, g.floorY - topY, "", ` class="e-post"`);
@@ -1334,7 +1337,7 @@ function renderAisleHead() {
     r = RK(F.rack);
   $("#av").classList.toggle("shelfv", !!r.shelf);
   $("#editRack").textContent = r.shelf ? "Edit shelf" : "Edit rack";
-  $("#countAv").hidden = !!r.shelf; // Count this shelf comes with BA:6b
+  $("#countAv").textContent = r.shelf ? "Count this shelf" : "Count this side";
   if (r.shelf) {
     $("#avTitle").textContent = `${r.name} · ${r.letter}`;
     shelfSub();
@@ -1971,6 +1974,18 @@ const rackFormHtml = (D, cancel) => {
   <div style="display:grid;gap:6px"><span class="legend" style="margin:0">${sh && D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
+// An open Edit shelf form whose shelf was turned around on another phone (standard 27): unless its side was changed
+// here, the form shows the side it's reached from now. What was typed in the other boxes stays.
+function rackFormFollows() {
+  const D = st.rackDraft;
+  if (!D || !D.shelf || !RK(D.id) || RK(D.id).reach === D.reach0) return;
+  const now = RK(D.id).reach;
+  document.querySelectorAll(".rackform").forEach(f => {
+    if (f.dataset.rack === D.id && f.reach && f.reach.value === D.reach0) f.reach.value = now;
+  });
+  if (D.reach === D.reach0) D.reach = now;
+  D.reach0 = now;
+}
 // depth0 and each level's w0: the depth and weight limit when the form opened. Save sends them only if they were changed
 // here, so a depth or weight limit another admin saved meanwhile isn't wiped by a form that was open before it arrived.
 const rackDraftOf = id => ({
@@ -2065,8 +2080,9 @@ function saveRack(form) {
   if (lv.some(l => !l.name)) return (msg.textContent = "Every level needs a name.");
   if (lv.some(l => !(l.clear >= clearMin && l.clear <= 200)))
     return (msg.textContent = `Level heights must be between ${clearMin} and 200 in.`);
-  // A shelf's items are stored on the side it's reached from, so that can't change under them (BA:6).
-  if (sh && D.reach !== r.reach) {
+  // A shelf's items are stored on the side it's reached from, so that can't change under them (BA:6): refused only
+  // when changed in this form (another phone may have turned it while the form was open, standard 27).
+  if (sh && D.reach !== D.reach0 && D.reach !== r.reach) {
     const n = ITEMS.filter(i => i.rack === r.id).length;
     if (n) return (msg.textContent = `Move the ${plural(n, "item", "items")} off ${r.name} first.`);
   }
@@ -2366,7 +2382,7 @@ document.addEventListener("click", e => {
       r = RK(F.rack);
     $("#res").hidden = true;
     $("#q").blur();
-    showSection({ F, r, lv: r.levels.find(l => l.id === lv), a: +a, b: +b, sec: Math.floor(+a / SEC) + 1 }, false);
+    showSection({ F, r, lv: r.levels.find(l => l.id === lv), a: +a, b: +b, sec: sectionAt(r, +a) }, false);
     return;
   }
   if (t.closest("#back,#fvBack")) {
@@ -2684,6 +2700,9 @@ Editor.setup({
     if (!ok) usePlan(beforeEdit);
     DV++;
     renderOverview();
+    // Shelves may have come or gone with the plan shown now (standard 27): the label sheet and a count follow.
+    countFollowsShelf();
+    renderLabels();
   },
   toast,
   when,
@@ -2809,11 +2828,14 @@ function check() {
 check();
 
 /* ============ labels, scanning and moving ============ */
-const SEC = 96; // a rack section is 8 ft, the spacing of the uprights
-const secCount = r => Math.ceil(r.len / SEC);
-const secOf = it => Math.floor((it.at + along(it) / 2) / SEC) + 1;
-const faceByLetter = c => Object.values(FACES).find(f => f.letter === c);
-const locCode = (f, lvNo, n) => `L-${FC(f).letter}${lvNo}-${String(n).padStart(2, "0")}`;
+// Sections: 8 ft on a rack, one 72.5 in unit on a shelf (BA:6b; sectionSpan in src/racks.js). "section 3" on a rack,
+// "unit 1" on a shelf.
+const secCount = r => sectionCount(r);
+const secOf = it => sectionAt(RK(it.rack), it.at + along(it) / 2);
+const secWord = r => (r.shelf ? "unit" : "section");
+// The rack side or shelf a label's letter names (a shelf's letter, BA:6b).
+const faceByLetter = c => [...Object.values(FACES), ...Object.values(SHELF_FACES)].find(f => f.letter === c);
+const locCode = (f, lvNo, n) => locCodeOf(FC(f).letter, lvNo, n);
 // The items in the warehouse are in five lists: on a rack or shelf (ITEMS), on the floor (FLOOR_LOADS, BA:4b),
 // needing a spot, shipped in the last 8 days, and LOST: on a rack or shelf this app doesn't know (BA:6).
 let SHIPPED = [],
@@ -3007,6 +3029,8 @@ function redrawRemote() {
       planNew = true;
     } else shelfGone();
   }
+  countFollowsShelf();
+  rackFormFollows();
   if (planNew && st.view === "av") renderAisleHead();
   planNew = false;
   if (st.view === "av") {
@@ -3028,50 +3052,40 @@ function redrawRemote() {
 }
 
 // ---- reading codes ----
-function parseCode(raw) {
-  let t = String(raw || "").trim();
-  const m = t.match(/[#?&/]s[=/]([A-Za-z0-9-]+)/);
-  if (m) t = m[1];
-  t = t.toUpperCase();
-  if (/^I-[0-9A-Z]{4}$/.test(t)) return { kind: "item", code: t };
-  let k = t.match(LOC_CODE);
-  if (k) return { kind: "loc", code: t, letter: k[1], lvl: +k[2], sec: +k[3] };
-  k = t.match(/^D-(\d)$/);
-  if (k) return { kind: "dock", code: t, n: +k[1] };
-  k = t.match(/^F-([A-Z]|OTHER)$/); // a floor storage label (BA:4b): F-A is Floor A; F-OTHER, on the floor – other (BA:4c)
-  if (k) return { kind: "floor", code: t, letter: k[1] };
-  return null;
-}
+const parseCode = raw => readCode(raw, LOC_LETTERS());
+// A short code typed (J201) that is both a label and an item's code is the item (BA:6b review: shelves' letters J, K,
+// M, N, P, Q are item code letters too, so a code that worked before shelves still finds its item).
 function parseTyped(t) {
-  t = String(t)
-    .trim()
-    .toUpperCase()
-    .replace(/[·\s_.]+/g, "-")
-    .replace(/-+/g, "-");
-  if (/^[0-9A-Z]{4}$/.test(t) && !LOC_SHORT.test(t)) t = "I-" + t;
-  let m = t.match(LOC_TYPED);
-  if (m) t = `L-${m[1]}${m[2]}-${m[3].padStart(2, "0")}`;
-  m = t.match(/^D(?:OCK)?-?(\d)$/);
-  if (m) t = "D-" + m[1];
-  m = t.match(/^F(?:LOOR)?-?([A-Z])$/); // FA, F-A, Floor A
-  if (m) t = "F-" + m[1];
-  if (/^(?:F(?:LOOR)?-?)?OTHER$/.test(t)) t = "F-OTHER"; // F-OTHER, FOTHER, Other, Floor other
-  return parseCode(t);
+  const p = readTyped(t, LOC_LETTERS()),
+    s = String(t).trim().toUpperCase();
+  return p && p.kind === "loc" && /^[0-9A-Z]{4}$/.test(s) && byCode("I-" + s) ? { kind: "item", code: "I-" + s } : p;
 }
+// What a rack or shelf label names now: { F, r, lv, sec, a, b }, or { err, shelf } when it is out of date. A deleted
+// shelf's letter is still read (BA:6b): its labels may still be up.
 function locInfo(p) {
   const F = faceByLetter(p.letter);
-  if (!F) return { err: `There is no aisle ${p.letter}.` };
+  if (!F)
+    return Object.values(shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)).some(s => s.letter === p.letter)
+      ? {
+          shelf: true,
+          err: `The shelf with the letter ${p.letter} isn't on the floor plan any more. Take its labels down.`,
+        }
+      : { err: `There is no aisle ${p.letter}.` };
   const r = RK(F.rack),
+    shelf = !!r.shelf,
     lv = r.levels[p.lvl - 1],
-    n = secCount(r);
-  if (!lv) return { err: `${r.name} no longer has a level ${p.lvl}. Print new labels for ${faceName(F.id)}.` };
+    n = secCount(r),
+    w = secWord(r);
+  if (!lv) return { shelf, err: `${r.name} no longer has a level ${p.lvl}. Print new labels for ${faceName(F.id)}.` };
   if (p.sec < 1 || p.sec > n)
     return {
-      err: `${faceName(F.id)} has sections 1 to ${n}, so section ${p.sec} no longer exists. Print new labels for it.`,
+      shelf,
+      err: `${faceName(F.id)} has ${n === 1 ? `only ${w} 1` : `${w}s 1 to ${n}`}, so ${w} ${p.sec} no longer exists. Print new labels for it.`,
     };
-  return { F, r, lv, sec: p.sec, a: (p.sec - 1) * SEC, b: Math.min(r.len, p.sec * SEC) };
+  return { F, r, lv, sec: p.sec, ...sectionSpan(r, p.sec) };
 }
-const locName = L => `${faceName(L.F.id)}, ${L.lv.name} level, section ${L.sec}`;
+// "Aisle B, Middle level, section 3"; "Shelf 1, level 2, unit 1" (BA:6b).
+const locName = L => `${faceName(L.F.id)}, ${lvWords(L.lv)}, ${secWord(L.r)} ${L.sec}`;
 
 // ---- finding room and moving ----
 // First free spot in [a,b) on one level of one rack side, keeping 2 in between items.
@@ -3204,8 +3218,7 @@ function altSpot(ids, L) {
         const sec = L.sec + d * sg;
         if (sec < 1 || sec > n) continue;
         if (!d && lv.id === L.lv.id) continue;
-        const a = (sec - 1) * SEC,
-          b = Math.min(r.len, sec * SEC);
+        const { a, b } = sectionSpan(r, sec);
         if (freeAt(L.F.id, lv.id, a, b, along(it), [it.id]) != null) return { L: { ...L, sec, a, b, lv }, lvId: lv.id };
       }
   return null;
@@ -3238,8 +3251,8 @@ function undoLast() {
           it.note = f.note;
         }
       });
-    if (a.prev) COUNTS[a.face] = a.prev;
-    else delete COUNTS[a.face];
+    if (a.prev) COUNTS[a.key ?? a.face] = a.prev;
+    else delete COUNTS[a.key ?? a.face];
     CT = a.ct;
   }
   SC.view = {
@@ -3386,7 +3399,7 @@ function handleCode(raw, src) {
     SC.view = {
       type: "bad",
       big: "Not a Warehouse map label",
-      text: "Scan an item label, a rack label, a floor storage label or a dock label.",
+      text: "Scan an item label, a rack or shelf label, a floor storage label or a dock label.",
     };
     return renderScan();
   }
@@ -3424,7 +3437,7 @@ function onItem(code) {
 function onLoc(p) {
   const L = locInfo(p);
   if (L.err) {
-    SC.view = { type: "bad", big: "That rack label is out of date", text: L.err };
+    SC.view = { type: "bad", big: `That ${L.shelf ? "shelf" : "rack"} label is out of date`, text: L.err };
     return renderScan();
   }
   if (!SC.carry.length) {
@@ -3720,20 +3733,20 @@ function renderScan() {
         // Worked out again on every draw: the item or the level may have changed on another phone meanwhile.
         const why = it ? misfit(it, pr.L.lv) : "",
           head = many
-            ? `${pr.ids.length} items can't go in section ${pr.L.sec}`
+            ? `${pr.ids.length} items can't go in ${secWord(pr.L.r)} ${pr.L.sec}`
             : why
-              ? `${itemName(it)} is too ${why} for the ${pr.L.lv.name} level`
-              : `No room in section ${pr.L.sec}`,
+              ? `${itemName(it)} is too ${why} for ${lvWords(pr.L.lv, true)}`
+              : `No room in ${secWord(pr.L.r)} ${pr.L.sec}`,
           body = many
             ? `${locName(pr.L)}: too tall, too heavy or no room for them. Scan them one at a time to see why.`
             : why === "tall"
               ? `${itemName(it)} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.`
               : why === "heavy"
                 ? `${itemName(it)} weighs ${it.weight.toLocaleString()} lbs; this level takes up to ${pr.L.lv.maxWeight.toLocaleString()} lbs.`
-                : `${locName(pr.L)} is full for this one (${along(it)} in along the rack).`;
+                : `${locName(pr.L)} is full for this one (${along(it)} in along the ${pr.L.r.shelf ? "shelf" : "rack"}).`;
         h += `<div class="scard bad pop"><b class="big">${esc(head)}</b>
     <p>${esc(body)}</p><div class="btns">
-    ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.alt.L.lv.name)}, section ${pr.alt.L.sec}</button>` : ""}
+    ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.L.r.shelf ? lvWords(pr.alt.L.lv) : pr.alt.L.lv.name)}, ${secWord(pr.L.r)} ${pr.alt.L.sec}</button>` : ""}
     <button class="btn" type="button" data-sc="screen">Choose on screen</button></div></div>`;
       }
     } else if (v.type === "bad")
@@ -3757,7 +3770,7 @@ function renderScan() {
         const its = ITEMS.filter(
           i => i.rack === L.F.rack && i.side === L.F.side && i.level === L.lv.id && i.at < L.b && i.at + along(i) > L.a,
         ).sort((p, q) => p.at - q.at);
-        h += `<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length ? `${plural(its.length, "item", "items")} here. Pick one up to move it, or scan an item first and then this label to put it here.` : "Empty. Scan an item first, then this label, to put it here."}</p>${its.length ? `<ul>${its.map(i => itemRow(i, `<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>` : ""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the rack</button></div></div>`;
+        h += `<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length ? `${plural(its.length, "item", "items")} here. Pick one up to move it, or scan an item first and then this label to put it here.` : "Empty. Scan an item first, then this label, to put it here."}</p>${its.length ? `<ul>${its.map(i => itemRow(i, `<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>` : ""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the ${L.r.shelf ? "shelf" : "rack"}</button></div></div>`;
       }
     } else if (v.type === "blank") {
       h += `<div class="scard info pop"><b class="big">Blank label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
@@ -3783,7 +3796,7 @@ function renderScan() {
         ? `<p class="prompt">${SC.multi ? "Scan more items, or where they go." : "Now scan where it goes."}</p>`
         : v && v.type === "blank"
           ? ""
-          : `<p class="prompt">${SC.task ? taskPrompt() : done ? "Next: scan another item." : "Scan an item, a rack label, a floor storage label or a dock label."}</p>`;
+          : `<p class="prompt">${SC.task ? taskPrompt() : done ? "Next: scan another item." : "Scan an item, a rack or shelf label, a floor storage label or a dock label."}</p>`;
   h = taskBar() + (done ? out + next + hand : next + hand + out);
   el.innerHTML = h;
   renderInHand();
@@ -4154,6 +4167,7 @@ let BLANK_AT = null;
 const LB = {
   what: "rack",
   face: FACES.R2w ? "R2w" : FIRST_FACE, // GK's labels start at aisle B
+  shelf: null, // the shelf's id (S1) for Shelf labels (BA:6b): its side may change, its id doesn't
   count: 10,
   tpl: "5163",
   start: 1,
@@ -4208,6 +4222,25 @@ function labelList() {
           big: r.levels[li - 1].name,
           bars: lvBars(r, li),
           sub: `Section ${s} of ${n}`,
+          sm: locCode(F.id, li, s),
+        });
+    return out;
+  }
+  if (LB.what === "shelf") {
+    // Shelf labels (BA:6b): one per unit and level, same shape as rack labels (L-J2-01), "Shelf 1 · Level 2 · Unit 1".
+    const F = labShelfFace();
+    if (!F) return [];
+    const r = RK(F.rack),
+      n = secCount(r),
+      out = [];
+    for (let s = 1; s <= n; s++)
+      for (let li = r.levels.length; li >= 1; li--)
+        out.push({
+          code: locCode(F.id, li, s),
+          k: `${r.name} · ${F.letter}`,
+          big: r.levels[li - 1].name,
+          bars: lvBars(r, li),
+          sub: `Unit ${s} of ${n}`,
           sm: locCode(F.id, li, s),
         });
     return out;
@@ -4278,6 +4311,11 @@ function pageHtml(pg, T, live) {
     })
     .join("")}</div>`;
 }
+// The shelves that can have labels, by letter, and the one chosen (the first when it was deleted meanwhile).
+const labShelves = () => Object.values(SHELF_FACES).sort((a, b) => a.letter.localeCompare(b.letter));
+// A shelf chosen and then taken off the plan on another phone stays chosen, with no sheet (BA:6b review: switching to
+// another shelf by itself would print the wrong labels).
+const labShelfFace = () => (LB.shelf ? labShelves().find(f => f.rack === LB.shelf) || null : labShelves()[0] || null);
 // The label sheet is drawn only once the Labels section is near the screen, so opening the page stays quick.
 let labSeen = false;
 function renderLabels() {
@@ -4290,6 +4328,17 @@ function renderLabels() {
     sel.value = LB.face;
   }
   $("#labFaceL").hidden = !(LB.what === "rack" || LB.what === "items") || !!LB.one;
+  // Shelves come and go (Edit floor plan, on any phone): the list is filled again only when it changed.
+  const ss = $("#labShelf"),
+    opts = labShelves()
+      .map(f => `<option value="${f.rack}">${esc(RK(f.rack).name)} · ${f.letter}</option>`)
+      .join("");
+  if (ss.dataset.opts !== opts) {
+    ss.innerHTML = opts;
+    ss.dataset.opts = opts;
+  }
+  ss.value = labShelfFace() ? labShelfFace().rack : "";
+  $("#labShelfL").hidden = LB.what !== "shelf" || !!LB.one;
   $("#labCountL").hidden = LB.what !== "blank" || !!LB.one;
   const T = AVERY[LB.tpl],
     list = labelList(),
@@ -4299,7 +4348,11 @@ function renderLabels() {
   $("#labSum").textContent = LB.one
     ? `One label for ${findAny(LB.one) ? itemName(findAny(LB.one)) : ""}. ` +
       `Pick "Start at label number" to use a spot on a partly used sheet.`
-    : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
+    : LB.what === "shelf" && !labShelfFace()
+      ? LB.shelf
+        ? "That shelf isn't on the floor plan any more. Choose another shelf."
+        : "No shelves on the floor plan."
+      : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
   $("#pgNo").textContent = pg.length ? `Sheet ${LB.page + 1} of ${pg.length}` : "";
   $("#pgPrev").disabled = LB.page <= 0;
   $("#pgNext").disabled = LB.page >= pg.length - 1;
@@ -4312,11 +4365,12 @@ function fitPage() {
   if (p) p.style.transform = `scale(${w.clientWidth / 816})`;
 }
 new ResizeObserver(fitPage).observe($("#pgwrap"));
-["labWhat", "labFace", "labCount", "labTpl", "labStart"].forEach(id =>
+["labWhat", "labFace", "labShelf", "labCount", "labTpl", "labStart"].forEach(id =>
   $("#" + id).addEventListener("input", () => {
     LB.one = null;
     LB.what = $("#labWhat").value;
     LB.face = $("#labFace").value || LB.face; // the aisle list is filled once the Labels section is first seen
+    LB.shelf = $("#labShelf").value || LB.shelf;
     LB.count = +$("#labCount").value || 1;
     LB.tpl = $("#labTpl").value;
     LB.start = +$("#labStart").value || 1;
@@ -4762,8 +4816,7 @@ function findSpots(d, o = {}) {
     r.levels.forEach((lv, li) => {
       if (misfit(d, lv)) return;
       for (let k = 1; k <= n; k++) {
-        const a = (k - 1) * SEC,
-          b = Math.min(r.len, k * SEC),
+        const { a, b } = sectionSpan(r, k),
           x = freeAt(F.id, lv.id, a, b, wd, o.skip || []);
         if (x == null) continue;
         const front = r.len - b;
@@ -5248,9 +5301,27 @@ const placeName = k => {
 const placeOn = k => (ctFloor(k) === OTHER ? "on the floor – other" : `on ${placeName(k)}`);
 const countPlaces = () => [
   ...Object.values(FACES).map(f => ({ k: f.id, name: `${faceName(f.id)} · ${RK(f.rack).name}` })),
+  // Shelves (BA:6b), after the aisle sides: counted like an aisle side.
+  ...labShelves().map(f => ({ k: f.id, name: `${RK(f.rack).name} · ${f.letter}` })),
   ...floorStorages().map(f => ({ k: `F-${f.code}`, name: floorTitle(f) })),
   { k: `F-${OTHER}`, name: OTHER_NAME },
 ];
+// A shelf being counted, turned around on another phone (BA:6b review): the count follows it to its new side (its
+// items moved with it: a side changes only while the shelf is empty). Taken off the floor plan: the count stops.
+function countFollowsShelf() {
+  if (!CT || ctFloor(CT.face) || FC(CT.face)) return;
+  const id = CT.face.slice(0, -1);
+  if (SHELVES[id]) CT.face = id + SHELVES[id].reach;
+  else {
+    CT = null;
+    if (SC.task === "count") SC.task = null;
+    toast("The shelf being counted was taken off the floor plan, so the count was stopped.");
+  }
+  persist();
+}
+// Where a count's last result is kept in meta/counts: the rack side (R2w), F-A, F-OTHER, or a shelf's letter (BA:6b:
+// a shelf's side may change, its letter never does).
+const ctKey = k => (isShelf(k) ? FC(k).letter : k);
 // Is this item where the count is? (Rack side and level, or the floor storage.)
 const inCount = (it, k, lv) => {
   const c = ctFloor(k);
@@ -5280,7 +5351,7 @@ function startCount(f, lv) {
   renderCount();
 }
 const ctName = () =>
-  `${placeName(CT.face)}${CT.lv === "all" || ctFloor(CT.face) ? "" : `, ${RK(FC(CT.face).rack).levels.find(l => l.id === CT.lv)?.name || "?"} level`}`;
+  `${placeName(CT.face)}${CT.lv === "all" || ctFloor(CT.face) ? "" : `, ${lvWords(RK(FC(CT.face).rack).levels.find(l => l.id === CT.lv))}`}`;
 function ctStats() {
   const n = CT.ids.length,
     seen = CT.seen.length,
@@ -5302,14 +5373,15 @@ function fillCtLv() {
     r.levels
       .slice()
       .reverse()
-      .map(l => `<option value="${l.id}">${esc(l.name)} level</option>`)
+      .map(l => `<option value="${l.id}">${esc(cap1(lvWords(l)))}</option>`)
       .join("");
 }
 function renderCount() {
   const el = $("#countBody");
+  countFollowsShelf();
   if (!CT) {
     const cur = st.view === "av" ? st.face : st.view === "fv" ? `F-${st.floor}` : FIRST_FACE;
-    el.innerHTML = `<p style="margin-top:0">Walk one aisle side or floor storage and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
+    el.innerHTML = `<p style="margin-top:0">Walk one aisle side, shelf or floor storage and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
   <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Where<select name="f">${countPlaces()
     .map(p => `<option value="${p.k}"${p.k === cur ? " selected" : ""}>${esc(p.name)}</option>`)
     .join(
@@ -5317,7 +5389,7 @@ function renderCount() {
     )}</select></label><label>Levels<select name="lv"></select></label></div><div class="btns"><button class="btn go" type="submit">Start count</button></div></form>
   <h4 class="hh">Last counts</h4><ul class="hist">${countPlaces()
     .map(p => {
-      const c = COUNTS[p.k];
+      const c = COUNTS[ctKey(p.k)];
       return `<li>${esc(ctFloor(p.k) ? p.name : faceName(p.k))}<small>${c ? `${when(c.t)} · ${c.found} of ${c.total} found${c.missing ? ` · ${c.missing} missing` : ""}${c.extra ? ` · ${c.extra} out of place` : ""}` : "Not counted yet"}</small></li>`;
     })
     .join("")}</ul>`;
@@ -5374,12 +5446,12 @@ function renderCount() {
                   ? fl === OTHER
                     ? `<li class="cthead">${esc(sc || "No note")}</li>`
                     : ""
-                  : `<li class="cthead">Section ${sc}</li>`)
+                  : `<li class="cthead">${cap1(secWord(RK(FC(CT.face).rack)))} ${sc}</li>`)
               : "",
           stt = CT.seen.includes(id) ? "here" : CT.miss.includes(id) ? "miss" : "",
           sub = fl
             ? `${onFloor(it) && it.floor === fl ? (it.stacked ? "Stacked · " : "") : `Now ${whereText(it)} · `}label ${esc(it.code.slice(2))}`
-            : `${esc(levelOf(it)?.name || "?")} level · label ${esc(it.code.slice(2))}`;
+            : `${esc(cap1(lvWords(levelOf(it))))} · label ${esc(it.code.slice(2))}`;
         return (
           head +
           `<li class="${stt}"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${sub}</small></span><button class="btn ctb" type="button" data-ct="here" data-id="${id}" aria-pressed="${stt === "here"}">Here</button><button class="btn ctb" type="button" data-ct="miss" data-id="${id}" aria-pressed="${stt === "miss"}">Missing</button></li>`
@@ -5411,9 +5483,10 @@ function saveCount() {
       const it = findAny(id);
       flag(id, `Found ${placeOn(CT.face)} in the count on ${day}; the map said ${whereText(it)}`);
     });
-  const prev = COUNTS[CT.face];
-  COUNTS[CT.face] = { t: Date.now(), found: S.seen, total: S.n, missing: S.miss, extra: S.extra };
-  LOG.push({ kind: "count", moves: [], flags, face: CT.face, prev, ct: CT, t: Date.now() });
+  const key = ctKey(CT.face),
+    prev = COUNTS[key];
+  COUNTS[key] = { t: Date.now(), found: S.seen, total: S.n, missing: S.miss, extra: S.extra };
+  LOG.push({ kind: "count", moves: [], flags, face: CT.face, key, prev, ct: CT, t: Date.now() });
   const nm = ctName();
   CT = null;
   changed();
@@ -5982,10 +6055,10 @@ async function excelExport() {
       w: it.w,
       h: it.h,
       weight: goodWeight(it.weight) ? it.weight : null,
-      // On a shelf (BA:6): no aisle or section (shelf labels come with BA:6b); where says "Shelf 1, level 2".
+      // On a shelf (BA:6): no aisle; its section is the unit its label names (BA:6b); where says "Shelf 1, level 2".
       aisle: F && !isShelf(F) ? FC(F).letter : "",
       level: lv ? lv.name : "",
-      section: F && !isShelf(F) ? secOf(it) : null,
+      section: F && !(isShelf(F) && it.at + along(it) > RK(it.rack).len) ? secOf(it) : null,
       where: whereText(it),
       attention: needsAttn(it) ? "Yes" : "",
       notes: it.note || "",

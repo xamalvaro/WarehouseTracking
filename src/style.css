@@ -386,7 +386,7 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 /* labels */
 .labform{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
 .labform label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
-.labform select,.labform input{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}
+.labform select,.labform input{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .labbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 .labbar .sum{color:var(--mist);font-size:14px;flex:1;min-width:200px}
 .pgnav{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mist)}

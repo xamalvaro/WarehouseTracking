@@ -1363,3 +1363,93 @@ test("shelves: a new shelf never takes the id of a deleted one (its letter stays
   assert.equal(makeItem("shelf", L).id, "S3");
   assert.equal(makeItem("shelf", L, undefined, { taken: ["S3", "S4"] }).id, "S5");
 });
+
+// ---------- Shelf labels: sections, letters and reading codes (BA:6b) ----------
+import { sectionCount, sectionSpan, sectionAt, labelLetters, RACK_SECTION } from "../src/racks.js";
+import { readCode, readTyped, locCode } from "../src/labels.js";
+
+test("sections: a rack's are 8 ft; a shelf's are 72.5 in units, as many as its length holds, edges in whole inches", () => {
+  // Worked out by hand: Rack 2 is 1,200 in: 12 sections of 96 and a 13th of 48 (1,152 to 1,200).
+  const rack = { len: 1200 };
+  assert.equal(RACK_SECTION, 96);
+  assert.equal(sectionCount(rack), 13);
+  assert.deepEqual(sectionSpan(rack, 1), { a: 0, b: 96 });
+  assert.deepEqual(sectionSpan(rack, 13), { a: 1152, b: 1200 });
+  assert.equal(sectionAt(rack, 95), 1);
+  assert.equal(sectionAt(rack, 96), 2);
+  assert.equal(sectionAt(rack, 1250), 14, "past a rack's end the numbers go on, as before");
+  // Shelf 1 (73 in) is one unit, not one and a sliver; Shelf 3 (145 in) two, the second from 73; Shelf 4 (435) six.
+  const s1 = { shelf: true, len: 73 }, s3 = { shelf: true, len: 145 }, s4 = { kind: "shelf", len: 435 };
+  assert.equal(sectionCount(s1), 1);
+  assert.deepEqual(sectionSpan(s1, 1), { a: 0, b: 73 });
+  assert.equal(sectionCount(s3), 2);
+  assert.deepEqual(sectionSpan(s3, 1), { a: 0, b: 73 });
+  assert.deepEqual(sectionSpan(s3, 2), { a: 73, b: 145 });
+  assert.equal(sectionCount(s4), 6, "a shelf's setup as saved (kind: shelf) counts as a shelf too");
+  assert.deepEqual(sectionSpan(s4, 6), { a: 363, b: 435 });
+  assert.equal(sectionAt(s3, 72.9), 1);
+  assert.equal(sectionAt(s3, 73), 2);
+  assert.equal(sectionAt(s1, 90), 1, "past a shelf's end is its last unit");
+  // A short shelf (24 in, the least) still has one unit; a 110 in one has two (1.52 units, to the nearest).
+  assert.equal(sectionCount({ shelf: true, len: 24 }), 1);
+  assert.equal(sectionCount({ shelf: true, len: 110 }), 2);
+  // Every unit's edges are whole inches and the units cover the shelf with no gap.
+  for (const len of [24, 73, 100, 145, 217, 435, 1000]) {
+    const r = { shelf: true, len }, n = sectionCount(r);
+    for (let k = 1; k <= n; k++) {
+      const { a, b } = sectionSpan(r, k);
+      assert.ok(Number.isInteger(a) && Number.isInteger(b) && b > a, `${len} in, unit ${k}`);
+      if (k > 1) assert.equal(a, sectionSpan(r, k - 1).b);
+    }
+    assert.equal(sectionSpan(r, n).b, len);
+  }
+});
+
+test("shelf labels: their letters are read, a deleted shelf's too; a letter nobody has is not", () => {
+  const letters = labelLetters(DEFAULT_RACK_SETUP);
+  assert.deepEqual(letters, ["A", "B", "C", "D", "E", "F", "G", "H", "J", "K", "M", "N", "P"]);
+  // A shelf added (Q), as read back from meta/racks: its letter is read at once; S2 (K) is deleted from the plan but its
+  // entry stays, so K is still read (its labels may still be up).
+  const { levelsGuess, ...q } = newShelf("Q");
+  assert.ok(labelLetters(DEFAULT_RACK_SETUP, { S9: q }).includes("Q"));
+  assert.ok(labelLetters(DEFAULT_RACK_SETUP, { S9: q }).includes("K"));
+  assert.ok(!labelLetters(DEFAULT_RACK_SETUP, { S9: { ...q, letter: "q1" } }).includes("q1"), "a broken letter isn't read");
+  const withQ = labelLetters(DEFAULT_RACK_SETUP, { S9: q });
+  assert.deepEqual(readCode("L-J2-01", letters), { kind: "loc", code: "L-J2-01", letter: "J", lvl: 2, sec: 1 });
+  assert.deepEqual(readCode("https://x.example.com/#s=L-N4-06", letters), { kind: "loc", code: "L-N4-06", letter: "N", lvl: 4, sec: 6 });
+  assert.equal(readCode("L-Q1-01", letters), null, "Q is nobody's yet");
+  assert.equal(readCode("L-Q1-01", withQ).letter, "Q");
+  assert.equal(readCode("L-B2-03", letters).letter, "B", "rack labels as before");
+  assert.deepEqual(readCode("i-7kq2", letters), { kind: "item", code: "I-7KQ2" });
+  assert.deepEqual(readCode("F-OTHER", letters), { kind: "floor", code: "F-OTHER", letter: "OTHER" });
+  assert.deepEqual(readCode("D-3", letters), { kind: "dock", code: "D-3", n: 3 });
+  assert.equal(locCode("J", 2, 1), "L-J2-01");
+});
+
+test("shelf labels: typed by hand like a rack label (J2-1, j-2-01, J201); a code whose letter is nobody's is an item", () => {
+  const letters = labelLetters(DEFAULT_RACK_SETUP);
+  for (const t of ["J2-1", "j-2-01", "J 2 1", "L-J2-01", "J201", "j.2.1"]) assert.equal(readTyped(t, letters)?.code, "L-J2-01", t);
+  assert.equal(readTyped("B2-3", letters).code, "L-B2-03");
+  assert.equal(readTyped("B203", letters).code, "L-B2-03");
+  // Q isn't a rack's or shelf's letter yet: Q201 is an item's code. Once a shelf has Q, it is that shelf's label.
+  assert.deepEqual(readTyped("Q201", letters), { kind: "item", code: "I-Q201" });
+  const { levelsGuess, ...q } = newShelf("Q");
+  assert.equal(readTyped("Q201", labelLetters(DEFAULT_RACK_SETUP, { S9: q })).code, "L-Q2-01");
+  assert.equal(readTyped("7KQ2", letters).code, "I-7KQ2");
+  assert.equal(readTyped("Dock 2", letters).code, "D-2");
+  assert.equal(readTyped("Floor A", letters).code, "F-A");
+  assert.equal(readTyped("other", letters).code, "F-OTHER");
+});
+
+// ---------- The sabotage list for npm run test:prove (standard 14) ----------
+import { SABOTAGE, sabotaged } from "./sabotage.mjs";
+test("every sabotage's line is in its file exactly once, and every check it names exists in the browser test", () => {
+  const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  assert.doesNotThrow(() => sabotaged(read));
+  const e2e = read("tests/e2e.mjs");
+  for (const s of SABOTAGE) {
+    assert.ok(s.fails.length, s.name);
+    for (const n of s.fails) assert.ok(e2e.includes(`ok(${JSON.stringify(n)}`), `"${n}" (${s.name}) isn't a check in tests/e2e.mjs`);
+  }
+  assert.throws(() => sabotaged(() => ""), /is in src\/app.js 0 times, not once/);
+});

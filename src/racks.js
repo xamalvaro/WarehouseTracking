@@ -19,6 +19,41 @@ export const SHELF_SIDES = ["f", "b"],
   SHELF_UNIT = 72.5,
   SHELF_DEPTH = 24,
   SHELF_LEN = 73;
+// Sections (BA:6b): a rack's are 8 ft, the spacing of its uprights; a shelf's are its 72.5 in units. Labels name one
+// (L-B2-03: aisle B, level 2, section 3; L-J2-01: Shelf 1's level 2, unit 1), numbered from where the rack or shelf
+// starts (inch 0). A rack's last section is what's left (Rack 2: 12 of 8 ft and one of 4 ft). A shelf has as many
+// units as its length holds, to the nearest (a 73 in shelf is one unit, 145 in two): its last unit takes what's over.
+// Section edges are whole inches (a shelf's second unit starts at 73 in).
+export const RACK_SECTION = 96;
+const isShelfSetup = r => !!r && (r.shelf === true || r.kind === "shelf");
+export const sectionLen = r => (isShelfSetup(r) ? SHELF_UNIT : RACK_SECTION);
+export const sectionCount = r =>
+  isShelfSetup(r) ? Math.max(1, Math.round(r.len / SHELF_UNIT)) : Math.max(1, Math.ceil(r.len / RACK_SECTION));
+// Section n's stretch along the rack or shelf, in inches: { a, b } (a included, b not).
+export function sectionSpan(r, n) {
+  const u = sectionLen(r),
+    c = sectionCount(r);
+  return { a: Math.round((n - 1) * u), b: n >= c ? r.len : Math.min(r.len, Math.round(n * u)) };
+}
+// The section at x inches along. On a rack, past its end the numbers go on (as they always have); on a shelf, past
+// its end is its last unit.
+export function sectionAt(r, x) {
+  if (!isShelfSetup(r)) return Math.floor(x / RACK_SECTION) + 1;
+  const c = sectionCount(r);
+  let n = 1;
+  while (n < c && sectionSpan(r, n + 1).a <= x) n++;
+  return n;
+}
+// The letters a rack or shelf label can start with: every rack side's, and every shelf's ever given, a deleted
+// shelf's too (its labels may still be up: scanning one says it is gone, rather than "not a label").
+export function labelLetters(setup, shelves = {}) {
+  const all = [
+    ...setup.racks.flatMap(r => Object.values(r.sides || {})),
+    ...Object.values(shelfSetup(setup, shelves)).map(s => s.letter),
+  ];
+  return [...new Set(all.filter(c => typeof c === "string" && /^[A-Z]$/.test(c)))].sort();
+}
+
 // Levels start as a guess (Alvaro doesn't know them yet): 4 levels of 18 in clear, marked "check this" (levelsGuess).
 export const shelfGuessLevels = () =>
   [1, 2, 3, 4].map(n => ({ id: "l" + n, name: "Level " + n, clear: 18 }));
