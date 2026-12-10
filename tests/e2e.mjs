@@ -1946,7 +1946,8 @@ await sectionClean("items past the end of a shortened rack (P6)");
     const w = await wordsInside(P);
     ok("…the stacked load has its Stacked tag, and a job on its plate, each inside its load and none hidden (desktop)", w.some(x => x.t === "Stacked") && w.some(x => x.t === "FV Base") && w.every(x => x.ok && x.seen), JSON.stringify(w));
   }
-  await P.click('#fvPlan .fload[data-fload="fv3"]');
+  // A real tap on the load's middle, where its own job plate sits on top (the plate opens the same load).
+  await P.locator('#fvPlan .fload[data-fload="fv3"]').click({ force: true });
   await P.waitForSelector("#floorDlg:not([hidden])", { timeout: 3000 }).catch(() => {});
   ok("tapping a load in the floor view opens its pop-up", await P.isVisible("#floorDlg") && /FV Flagged/.test(await P.textContent("#floorBody")) && /Wrapping torn/.test(await P.textContent("#floorBody")));
   await P.click("#floorClose");
