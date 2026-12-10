@@ -1922,13 +1922,14 @@ await sectionClean("items past the end of a shortened rack (P6)");
   const openFv = async p => {
     // From wherever the last section left this phone (Ana was still in an aisle): back to the overview first.
     if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); }
-    await p.locator("#planwrap").scrollIntoViewIfNeeded();
-    const g = await p.evaluate(() => { const r = document.querySelector('#planwrap [data-fv="A"] .p-store').getBoundingClientRect(); return [r.left + 6, r.bottom - 6]; });
+    // Floor A is at the top of the plan: scrolled to the middle of the screen, clear of the sticky header.
+    await p.evaluate(() => document.querySelector('#planwrap [data-fv="A"]').scrollIntoView({ block: "center" }));
+    const g = await p.evaluate(() => { const r = document.querySelector('#planwrap [data-fv="A"] .p-store').getBoundingClientRect(), x = r.left + 6, y = r.bottom - 6, e = document.elementFromPoint(x, y); return [x, y, e && !e.closest('[data-fv="A"]') ? e.outerHTML.slice(0, 100) : ""]; });
+    if (g[2]) console.log("   (Floor A is covered where it's tapped: " + g[2] + ")");
     await p.mouse.click(g[0], g[1]);
     await p.waitForSelector("#fv:not([hidden])", { timeout: 5000 }).catch(() => {});
     await p.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
   };
-  await P.locator("#planwrap").scrollIntoViewIfNeeded();
   await openFv(P);
   ok("tapping Floor A on the plan opens its floor view", await P.isVisible("#fv") && await P.isHidden("#ov") && /Floor A/.test(await P.textContent("#fvTitle")), await P.textContent("#fvTitle").catch(() => ""));
   ok("…its header says the loads and sq ft used", /^3 loads · \d+ of [\d,]+ sq ft used$/.test(await P.textContent("#fvSub")), await P.textContent("#fvSub"));
@@ -1971,7 +1972,6 @@ await sectionClean("items past the end of a shortened rack (P6)");
   await P.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
 
   // Ana, on her phone: the same floor view, the list's tap targets 44 px, and a load put there by Sam arriving.
-  await A.locator("#planwrap").scrollIntoViewIfNeeded();
   await openFv(A);
   ok("Ana's phone: tapping Floor A opens its floor view", await A.isVisible("#fv") && await A.locator("#fvPlan .fload[data-fload]").count() === 3);
   ok("…its list of loads and its buttons are 44 px tall", tall44(await tapSizes(A, "#fvList button")) && tall44(await tapSizes(A, "#fv .avtop .btn")), JSON.stringify([...(await tapSizes(A, "#fvList button")), ...(await tapSizes(A, "#fv .avtop .btn"))]));
