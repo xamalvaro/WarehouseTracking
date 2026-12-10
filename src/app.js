@@ -1974,6 +1974,18 @@ const rackFormHtml = (D, cancel) => {
   <div style="display:grid;gap:6px"><span class="legend" style="margin:0">${sh && D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
+// An open Edit shelf form whose shelf was turned around on another phone (standard 27): unless its side was changed
+// here, the form shows the side it's reached from now. What was typed in the other boxes stays.
+function rackFormFollows() {
+  const D = st.rackDraft;
+  if (!D || !D.shelf || !RK(D.id) || RK(D.id).reach === D.reach0) return;
+  const now = RK(D.id).reach;
+  document.querySelectorAll(".rackform").forEach(f => {
+    if (f.dataset.rack === D.id && f.reach && f.reach.value === D.reach0) f.reach.value = now;
+  });
+  if (D.reach === D.reach0) D.reach = now;
+  D.reach0 = now;
+}
 // depth0 and each level's w0: the depth and weight limit when the form opened. Save sends them only if they were changed
 // here, so a depth or weight limit another admin saved meanwhile isn't wiped by a form that was open before it arrived.
 const rackDraftOf = id => ({
@@ -2068,8 +2080,9 @@ function saveRack(form) {
   if (lv.some(l => !l.name)) return (msg.textContent = "Every level needs a name.");
   if (lv.some(l => !(l.clear >= clearMin && l.clear <= 200)))
     return (msg.textContent = `Level heights must be between ${clearMin} and 200 in.`);
-  // A shelf's items are stored on the side it's reached from, so that can't change under them (BA:6).
-  if (sh && D.reach !== r.reach) {
+  // A shelf's items are stored on the side it's reached from, so that can't change under them (BA:6): refused only
+  // when changed in this form (another phone may have turned it while the form was open, standard 27).
+  if (sh && D.reach !== D.reach0 && D.reach !== r.reach) {
     const n = ITEMS.filter(i => i.rack === r.id).length;
     if (n) return (msg.textContent = `Move the ${plural(n, "item", "items")} off ${r.name} first.`);
   }
@@ -2687,6 +2700,9 @@ Editor.setup({
     if (!ok) usePlan(beforeEdit);
     DV++;
     renderOverview();
+    // Shelves may have come or gone with the plan shown now (standard 27): the label sheet and a count follow.
+    countFollowsShelf();
+    renderLabels();
   },
   toast,
   when,
@@ -3014,6 +3030,7 @@ function redrawRemote() {
     } else shelfGone();
   }
   countFollowsShelf();
+  rackFormFollows();
   if (planNew && st.view === "av") renderAisleHead();
   planNew = false;
   if (st.view === "av") {

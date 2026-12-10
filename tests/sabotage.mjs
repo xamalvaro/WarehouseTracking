@@ -1,0 +1,63 @@
+// Standard 14 as a command (retro 2026-12-10, BA:6b): ways to break the app on purpose, each with the browser checks
+// that must fail when it is broken that way. `npm run test:prove` applies them all, runs the browser test once and
+// says which were caught (tests/prove.mjs). Each `find` must be in its file exactly once: tests/unit.test.js checks
+// that, so a reformatted line (Prettier) is caught at once instead of silently not breaking anything. Each name in
+// `fails` is a browser check's name, exactly as tests/e2e.mjs prints it; the unit test checks they exist.
+// A new check that guards a fix gets a line here when it is added.
+export const SABOTAGE = [
+  {
+    name: "a count doesn't follow its shelf turned around or deleted on another phone (BA:6b review)",
+    file: "src/app.js",
+    find: "  if (!CT || ctFloor(CT.face) || FC(CT.face)) return;",
+    put: "  return;",
+    fails: ["…the count goes on", "…and Count opens on its choices, not the stopped count"],
+  },
+  {
+    name: "a short item code that reads like a shelf label is read as the label (BA:6b review)",
+    file: "src/app.js",
+    find: '  return p && p.kind === "loc" && /^[0-9A-Z]{4}$/.test(s) && byCode("I-" + s) ? { kind: "item", code: "I-" + s } : p;',
+    put: "  return p;",
+    fails: ["typing a short item code that reads like a shelf label (K455) picks up the item"],
+  },
+  {
+    name: "a label sheet switches by itself when its shelf is deleted (BA:6b review)",
+    file: "src/app.js",
+    find: "const labShelfFace = () => (LB.shelf ? labShelves().find(f => f.rack === LB.shelf) || null : labShelves()[0] || null);",
+    put: "const labShelfFace = () => labShelves().find(f => f.rack === LB.shelf) || labShelves()[0] || null;",
+    fails: ["…the label sheet stays on it and says it's gone"],
+  },
+  {
+    name: "an open Edit shelf form keeps showing the old side after another phone turns the shelf (standard 27)",
+    file: "src/app.js",
+    find: "  if (!D || !D.shelf || !RK(D.id) || RK(D.id).reach === D.reach0) return;",
+    put: "  return;",
+    fails: ["…the open Edit shelf form shows the side it's reached from now, keeping what was typed"],
+  },
+  {
+    name: "Save shelf refuses a side change nobody made here, after another phone turned the shelf (standard 27)",
+    file: "src/app.js",
+    find: "  if (sh && D.reach !== D.reach0 && D.reach !== r.reach) {",
+    put: "  if (sh && D.reach !== r.reach) {",
+    fails: ["…Save shelf on the form saves what was typed, the shelf still reached from the back"],
+  },
+  {
+    name: "the label sheet isn't redrawn when the editor closes on a plan without its shelf (standard 27)",
+    file: "src/app.js",
+    find: "    countFollowsShelf();\n    renderLabels();\n  },",
+    put: "  },",
+    fails: ["…the label sheet stays on it and says it's gone"],
+  },
+];
+
+// The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`
+// isn't in its file exactly once.
+export function sabotaged(read) {
+  const out = {};
+  for (const s of SABOTAGE) {
+    const text = out[s.file] ?? read(s.file),
+      n = text.split(s.find).length - 1;
+    if (n !== 1) throw new Error(`Sabotage "${s.name}": its line is in ${s.file} ${n} times, not once.`);
+    out[s.file] = text.replace(s.find, s.put);
+  }
+  return out;
+}

@@ -1440,3 +1440,16 @@ test("shelf labels: typed by hand like a rack label (J2-1, j-2-01, J201); a code
   assert.equal(readTyped("Floor A", letters).code, "F-A");
   assert.equal(readTyped("other", letters).code, "F-OTHER");
 });
+
+// ---------- The sabotage list for npm run test:prove (standard 14) ----------
+import { SABOTAGE, sabotaged } from "./sabotage.mjs";
+test("every sabotage's line is in its file exactly once, and every check it names exists in the browser test", () => {
+  const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  assert.doesNotThrow(() => sabotaged(read));
+  const e2e = read("tests/e2e.mjs");
+  for (const s of SABOTAGE) {
+    assert.ok(s.fails.length, s.name);
+    for (const n of s.fails) assert.ok(e2e.includes(`ok(${JSON.stringify(n)}`), `"${n}" (${s.name}) isn't a check in tests/e2e.mjs`);
+  }
+  assert.throws(() => sabotaged(() => ""), /is in src\/app.js 0 times, not once/);
+});

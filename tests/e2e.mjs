@@ -2459,28 +2459,8 @@ await sectionClean("shelves (BA:6a)");
   await A.click("#countOv");
   const lastCounts = async () => (await txt(A, "#countBody")).split("Last counts")[1] || "";
   ok("Ana's Last counts shows Shelf 1's count", !!(await until(async () => /Shelf 1[^]{0,30}1 of 2 found · 1 missing · 1 out of place/.test(await lastCounts()))), await lastCounts());
+  await A.click('#count [data-close="count"]');
 
-  // Review fixes. Ana counts the empty Shelf 2 with Scan labels open while an admin turns it around: the count follows
-  // it (it used to crash the scan screen). Sam has Shelf 5's labels open. Then both shelves are taken off the plan:
-  // Ana's count stops and says why; Sam's sheet stays on Shelf 5 and says it's gone, instead of switching shelves.
-  await until(async () => { await A.selectOption("#ctForm [name=f]", "S2f"); await A.waitForTimeout(400); return (await A.inputValue("#ctForm [name=f]")) === "S2f"; });
-  await A.click('#ctForm button[type="submit"]');
-  await A.click('#countBody [data-ct="scan"]');
-  await A.waitForSelector("#scan:not([hidden])");
-  await P.locator("#labels").scrollIntoViewIfNeeded();
-  await P.selectOption("#labWhat", "shelf");
-  await P.selectOption("#labShelf", "S5");
-  await put("meta/racks", { racks: { ...((await get("meta/racks"))?.racks || {}), S2: { ...newShelf("K"), reach: "b" } } });
-  await A.waitForTimeout(1500);
-  ok("a shelf being counted, turned around on another phone: the count goes on", /Counting Shelf 2/.test(await txt(A, "#sstate")) && !ana.errors.slice(errSeen[1]).length, (await txt(A, "#sstate")) + " " + ana.errors.slice(errSeen[1]).join(" | "));
-  {
-    const lay = await get("meta/layout");
-    await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S2" && i.id !== "S5"), rev: lay.rev + 1, updatedAt: Date.now() });
-  }
-  ok("…taken off the floor plan: the count stops and says why", !!(await until(async () => /taken off the floor plan, so the count was stopped/.test(await txt(A, "#toast")))) && !/Counting Shelf 2/.test(await txt(A, "#sstate")), await txt(A, "#toast"));
-  await closeScan(A);
-  ok("the labels sheet for a shelf taken off the plan stays on it and prints nothing", !!(await until(async () => /That shelf isn't on the floor plan any more/.test(await txt(P, "#labSum")))) && (await P.locator("#pgwrap .lab").count()) === 0, await txt(P, "#labSum"));
-  await P.selectOption("#labWhat", "rack");
   // An item whose code looks like a shelf label typed short (J201: Shelf 1, level 2, unit 1) is still found by it.
   let nj = 9900;
   while (!/^I-[JKMNP]\d{3}$/.test(codeFor(nj))) nj++;
@@ -2488,7 +2468,7 @@ await sectionClean("shelves (BA:6a)");
   await until(async () => /Shelf Lookalike/.test(await txt(A, "#nsList")));
   await openScan(A);
   await typeCode(A, codeFor(nj).slice(2));
-  ok(`typing ${codeFor(nj).slice(2)} (an item's code that reads like a shelf label) picks up the item`, !!(await until(async () => /In hand[^]*Shelf Lookalike/.test(await txt(A, "#sstate")))), await txt(A, "#sstate"));
+  ok("typing a short item code that reads like a shelf label (K455) picks up the item", !!(await until(async () => /In hand[^]*Shelf Lookalike/.test(await txt(A, "#sstate")))), await txt(A, "#sstate"));
   await A.click('#sstate [data-putdown="b6j"]').catch(() => {});
   await closeScan(A);
 
@@ -2498,6 +2478,67 @@ await sectionClean("shelves (BA:6a)");
   await put("meta/racks", racksBefore || { racks: {} });
 }
 await sectionClean("shelf labels, scanning and counting (BA:6b)");
+// ================= anything open on a shelf, when the shelf is turned around or deleted (standard 27) =================
+// Retro 2026-12-10 (BA:6b review): a shelf turned around or deleted on another phone mid-count crashed the scan screen,
+// and a label sheet switched to another shelf by itself. Everything that can be held open on one shelf is open here at
+// once, on Shelf 2 (K, empty): Ana's shelf view and her count of it with Scan labels open; Sam's label sheet and his
+// Edit shelf form (Edit floor plan). Another admin turns Shelf 2 around, then deletes it. A new thing that can be held
+// open on a shelf gets a line here.
+{
+  const P = sam.page, A = ana.page, txt = shelfTxt;
+  const layoutBefore = await get("meta/layout"), racksBefore = await get("meta/racks");
+  await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/racks", { racks: {} });
+  // Ana: Shelf 2's view, then Count this shelf, Scan labels.
+  await openShelf(A, "S2");
+  await A.click("#countAv");
+  await A.click('#ctForm button[type="submit"]');
+  await A.click('#countBody [data-ct="scan"]');
+  await A.waitForSelector("#scan:not([hidden])");
+  // Sam: Shelf 2's label sheet, and its Edit shelf form with a level height typed but not saved.
+  await toOverview(P);
+  await P.locator("#labels").scrollIntoViewIfNeeded();
+  await P.selectOption("#labWhat", "shelf");
+  await P.selectOption("#labShelf", "S2");
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="S2"]');
+  await P.fill('#edpanel [name="c0"]', "17");
+  const errs = () => [...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])];
+
+  // Turned around: reached from the back now.
+  await put("meta/racks", { racks: { S2: { ...newShelf("K"), reach: "b" } } });
+  ok("standard 27, turned: the shelf view follows it (reached from the back)", !!(await until(async () => (await txt(A, "#avSub")).startsWith("Reached from the back"))) && (await txt(A, "#avTitle")) === "Shelf 2 · K", await txt(A, "#avSub"));
+  ok("…the count goes on", /Counting Shelf 2/.test(await txt(A, "#sstate")) && !errs().length, (await txt(A, "#sstate")) + " " + errs().join(" | "));
+  ok("…the label sheet stays on it, its labels the same", (await P.inputValue("#labShelf")) === "S2" && (await P.$$eval("#pgwrap .lab", l => l[0]?.dataset.code)) === "L-K4-01", await txt(P, "#labSum"));
+  ok("…the open Edit shelf form shows the side it's reached from now, keeping what was typed", !!(await until(async () => (await P.inputValue('#edpanel [name="reach"]').catch(() => "")) === "b")) && (await P.inputValue('#edpanel [name="c0"]')) === "17",
+    JSON.stringify([await P.inputValue('#edpanel [name="reach"]').catch(e => String(e)), await P.inputValue('#edpanel [name="c0"]').catch(() => "")]));
+  // Another phone puts a box on its new side; Save shelf here saves the typed height and leaves the side alone.
+  await put("items/s27a", toDoc({ code: codeFor(9870), customer: "Test Builders", job: "Turned Shelf Box", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S2", side: "b", level: "l2", at: 0, flag: false, by: "Lee K.", note: "", t: Date.now() }));
+  await until(async () => /1 item/.test(await txt(A, "#avSub")));
+  await P.click('#edpanel .rackform button[type="submit"]');
+  const sv = await until(async () => { const r = (await get("meta/racks"))?.racks?.S2; return r && r.levels?.[0]?.clear === 17 && r; });
+  ok("…Save shelf on the form saves what was typed, the shelf still reached from the back", !!sv && sv.reach === "b", (await txt(P, "#edpanel .rackmsg")) + " " + JSON.stringify(sv));
+  { const d = await get("items/s27a"); await put("items/s27a", toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+  await until(async () => /0 items/.test(await txt(A, "#avSub")));
+
+  // Deleted: another admin saves the floor plan without it.
+  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S2"), rev: lay.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() }); }
+  ok("standard 27, deleted: the shelf view closes, back to the overview", !!(await until(async () => await A.isVisible("#ov") && await A.isHidden("#av"))));
+  ok("…the count stops", !/Counting Shelf 2/.test(await txt(A, "#sstate")) && !errs().length, (await txt(A, "#sstate")) + " " + errs().join(" | "));
+  await closeScan(A);
+  await A.click("#countOv");
+  ok("…and Count opens on its choices, not the stopped count", await A.isVisible("#ctForm") && !(await A.locator('#ctForm [name=f] option[value="S2f"]').count()));
+  await A.click('#count [data-close="count"]');
+  ok("…the editor, still holding Shelf 2 in its own draft, says another admin saved", /Lee K\. saved the floor plan[^]*while you were editing/.test(await txt(P, "#edbar")) && !errs().length, (await txt(P, "#edbar")).slice(0, 200) + " " + errs().join(" | "));
+  await P.click('#edbar [data-ed-act="cancel"]');
+  await until(async () => await P.isVisible("#editPlan"));
+  // While editing, Sam's phone shows his own draft, which still has Shelf 2; once he leaves it, the sheet says it's gone.
+  ok("…the label sheet stays on it and says it's gone", /That shelf isn't on the floor plan any more/.test(await txt(P, "#labSum")) && (await P.locator("#pgwrap .lab").count()) === 0, await txt(P, "#labSum"));
+  await P.selectOption("#labWhat", "rack");
+  if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
+  await put("meta/racks", racksBefore || { racks: {} });
+}
+await sectionClean("anything open on a shelf, turned around or deleted (standard 27)");
 // ================= every list takes every kind of item =================
 // Retro 2026-12-10 (BA:6a): the pick list crashed on an item on a shelf, and lost items were missing from search and
 // export. One item of each kind (on a rack, on a shelf, on a shelf the app doesn't know, on the floor, needing a spot,
