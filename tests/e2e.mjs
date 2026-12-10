@@ -2063,7 +2063,8 @@ await sectionClean("floor view (BA:5)");
       shapes: ["area", "shelf", "stage", "floor"],
     };
   });
-  await until(async () => /1 load/.test(await P.textContent('#fill [data-fv="A"]').catch(() => "")));
+  const arrived = await until(async () => /1 load/.test(await P.textContent('#fill [data-fv="A"]').catch(() => "")), 15000);
+  if (!arrived) console.log("    (BA:5b loads not shown: database " + JSON.stringify(await get("items/ff1")) + "; app lists " + JSON.stringify(await P.evaluate(() => window.__app.lists("ff1"))) + "; page errors " + JSON.stringify([...sam.errors.slice(errSeen[0]), ...ana.errors.slice(errSeen[1])].slice(0, 3)) + ")");
   await emptyOn(P);
   await emptyOn(A);
   const want = r => `${(r.floor - r.used).toLocaleString("en-US")} sq ft free floor`;
@@ -2100,7 +2101,7 @@ await sectionClean("floor view (BA:5)");
       });
     });
     ok(`…(${what}) no word on the plan is under shading drawn after it`, bad.length === 0, JSON.stringify(bad));
-    const seen = await p.evaluate(() => [".p-freetot", ".p-freeother"].map(sel => { const t = document.querySelector("#planwrap " + sel); t.scrollIntoView({ block: "center" }); const r = t.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e === t; }));
+    const seen = await p.evaluate(() => [".p-freetot", ".p-freeother"].map(sel => { const t = document.querySelector("#planwrap " + sel); if (!t) return false; t.scrollIntoView({ block: "center" }); const r = t.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e === t; }));
     ok(`…(${what}) the total and the Other line are not hidden`, seen.every(Boolean), JSON.stringify(seen));
   }
   await P.screenshot({ path: SHOTS + "free-floor-desktop.png" });
