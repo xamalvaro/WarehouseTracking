@@ -576,6 +576,9 @@ function planSvg() {
       cy = l.y + l.h / 2;
     s += T(cx, cy + 4, l.name, "p-tag", v ? ` transform="rotate(90 ${cx} ${cy})"` : "");
   });
+  // A shelf's name is drawn after the racks, with the plates, letting taps through: it sits just past a rack's end,
+  // where the rack's empty space shading would lie over it (standard 21).
+  let shelfNames = "";
   K("shelf").forEach(p => {
     const v = p.h > p.w,
       cx = p.x + p.w / 2,
@@ -586,7 +589,7 @@ function planSvg() {
       s += v
         ? `<line class="p-bin" x1="${p.x}" x2="${p.x + p.w}" y1="${p.y + (i * p.h) / n}" y2="${p.y + (i * p.h) / n}"/>`
         : `<line class="p-bin" y1="${p.y}" y2="${p.y + p.h}" x1="${p.x + (i * p.w) / n}" x2="${p.x + (i * p.w) / n}"/>`;
-    s += T(
+    shelfNames += T(
       cx,
       v ? cy : p.y - 5,
       p.name,
@@ -661,7 +664,7 @@ function planSvg() {
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
       s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RACKS[f.rack].name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
     });
-  s += `<g pointer-events="none">${plates}</g>`;
+  s += `<g pointer-events="none">${shelfNames}${plates}</g>`;
   s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
   return s + Editor.overlay(vb) + `</svg>`;
 }
