@@ -333,6 +333,8 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .spacing .it:not(.match){opacity:.45}
 .spacing .p-load:not(.match){fill-opacity:.12}
 .p-gap{fill:var(--amber);fill-opacity:.32}
+.p-free{fill:var(--amber);fill-opacity:.13;pointer-events:none}
+.p-freetot{fill:var(--amberT);font:600 13px "IBM Plex Sans";paint-order:stroke;stroke:var(--floor);stroke-width:4px;stroke-linejoin:round}
 /* scanning */
 .scan{position:fixed;inset:0;z-index:40;background:rgba(8,11,19,.62);display:flex;align-items:center;justify-content:center;padding:16px}
 .scanbox{position:relative;width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:var(--lift);padding:14px 16px 18px}

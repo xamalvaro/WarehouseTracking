@@ -742,6 +742,28 @@ test("on the floor – other (BA:4c): counted in floor space used, in no floor s
   const vo = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(sketch(), [], loads.slice(1))))])).sheets[0]);
   assert.deepEqual(vo[vo.findIndex(r => r[0] === "Floor storage") + 1], ["On the floor – other", "", "", 30]);
 });
+test("free floor (BA:5b): floor space less floor space used, as on the Space card; why it isn't known; never below 0", () => {
+  // The sketch and the two racks with a depth, Floor A (800 sq ft) and one load of 60 × 60 in (25 sq ft) on it, and On the
+  // floor – other 72 × 48 in (24 sq ft). Floor space used: 25 + 24 = 49 sq ft.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    loads = [{ floor: "A", l: 60, w: 60 }, { floor: "OTHER", l: 72, w: 48 }, { floor: "OTHER", l: 48, w: 40, stacked: true }],
+    plan = [...sketch(), f],
+    S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), loads)),
+    floor = S.split.find(r => r.name === "Floor space").sqft;
+  assert.ok(floor > 1000);
+  assert.deepEqual(S.freeFloor, { sqft: floor - 49, why: null, other: { used: 24, loads: 2 } });
+  // No loads anywhere: all of floor space is free, and no On the floor – other line.
+  assert.deepEqual(shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2))).freeFloor, { sqft: floor, why: null, other: null });
+  // Not known: the building's size not entered; a rack's depth missing (Rack Z); in a measured plan, a shape's size missing.
+  assert.deepEqual(shownSpace(spaceReport([...sketch({}), f], sketchRacks(null).slice(0, 2), loads)).freeFloor,
+    { sqft: null, why: "building", other: { used: 24, loads: 2 } });
+  assert.equal(shownSpace(spaceReport(plan, sketchRacks(null), loads)).freeFloor.why, "depth");
+  const m = plan.map(i => (i.kind === "building" ? { ...i, measured: true } : i));
+  assert.equal(shownSpace(spaceReport(m, sketchRacks(null).slice(0, 2), loads)).freeFloor.why, "sizes");
+  // More used than there is floor space: 0, never below.
+  const big = [{ floor: "OTHER", l: 12 * 400, w: 12 * 400 }];
+  assert.equal(shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), big)).freeFloor.sqft, 0);
+});
 test("on the floor – other (BA:4c): its note is saved tidied, 1 to 40 characters, and only there", () => {
   const d = { code: "I-7F3K", job: "J", po: "", type: "pallet", l: 40, w: 48, h: 50, rack: null, flag: false, by: "Sam R.", t: 1 };
   assert.equal(NOTE_MAX, 40);

@@ -464,6 +464,26 @@ function loadsTop(spots, big, k = 1) {
   });
   return bodies.join("") + marks.join("");
 }
+// Free floor's words (BA:5b), from the Space card's numbers (shownSpace): the total, "about" on a sketch plan, or why
+// it isn't known; and, when loads are on the floor – other, that they are taken off though not on the map.
+function freeFloorWords() {
+  const S = shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())),
+    F = S.freeFloor,
+    n = v => v.toLocaleString("en-US");
+  return {
+    total:
+      F.sqft !== null
+        ? `${S.measured ? "" : "about "}${n(F.sqft)} sq ft free floor`
+        : F.why === "building"
+          ? "Free floor: building size not entered"
+          : F.why === "sizes"
+            ? "Free floor needs every size"
+            : "Free floor needs every rack's depth",
+    other: F.other
+      ? `Less ${n(F.other.used)} sq ft for ${plural(F.other.loads, "load", "loads")} on the floor – other (not on the map)`
+      : "",
+  };
+}
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
@@ -472,6 +492,27 @@ function planSvg() {
   let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
   s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
+  // Free floor (BA:5b), with Empty space on: the floor inside the walls that no area, shelf or rack is drawn on, light
+  // amber. Stage zones and floor storage are drawn over it, so each gets its own (floor storage under its loads).
+  // Right in how much, roughly right in where (ADR 0012). The total and the On the floor – other line above the walls.
+  const free = spaceOn() && !edit,
+    freeRect = o => (free ? `<rect class="p-free" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"/>` : "");
+  if (free) {
+    const off = [
+      ...K("area"),
+      ...K("shelf"),
+      ...Object.keys(RACKS)
+        .map(id => BY[id])
+        .filter(Boolean),
+    ];
+    s +=
+      `<mask id="freemask" maskUnits="userSpaceOnUse" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="#fff"/>${off.map(o => `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="#000"/>`).join("")}</mask>` +
+      `<rect class="p-free" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" mask="url(#freemask)"/>`;
+    const F = freeFloorWords();
+    s += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot">${esc(F.total)}</text>`;
+    if (F.other)
+      s += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother">${esc(F.other)}</text>`;
+  }
   // Work lamps over each walkway (night only).
   WALKS.forEach(w => {
     const r = w.faces.map(f => BY[FACES[f].rack]),
@@ -515,7 +556,7 @@ function planSvg() {
       tap = edit
         ? ""
         : ` class="fstore" data-fv="${esc(f.code)}" tabindex="0" role="button" aria-label="Open ${esc(floorTitle(f))}, ${plural(n, "load", "loads")}"`;
-    s += `<g data-floor="${f.id}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>`;
+    s += `<g data-floor="${f.id}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>${freeRect(f)}`;
     s += loadsTop(FL[f.code] ? FL[f.code].spots : [], false);
     s += `<g${turned ? ` transform="rotate(-90 ${cx} ${cy})"` : ""}>${lines.map(l => T(cx, cy + l.dy, l.text, cls[l.kind], ` style="font-size:${l.size}px"`)).join("")}</g></g>`;
   });
@@ -554,6 +595,7 @@ function planSvg() {
       cy = p.y + p.h / 2;
     s +=
       `<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>` +
+      freeRect(p) +
       T(cx, cy + 4, p.name, "p-stagetxt", v ? ` transform="rotate(-90 ${cx} ${cy})"` : "");
   });
   // Walkways: painted edge lines, the highlight used when you point at a rack, and the aisle letters at the entrance.
@@ -1997,13 +2039,22 @@ function showRes() {
   if (!q && !filtering() && spaceOn()) {
     const G = gaps().sort((a, b) => b.w - a.w),
       tot = G.reduce((t, g) => t + g.w, 0);
-    cnt.textContent = `${plural(G.length, "empty space", "empty spaces")} of ${GAPMIN} in or more · ${Math.round(tot / 12).toLocaleString()} ft along the racks in all. Biggest first.`;
-    ul.innerHTML = G.slice(0, SHOWN)
-      .map(
-        g =>
-          `<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(g.lv.name)} level · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
-      )
-      .join("");
+    const F = freeFloorWords();
+    // Free floor first (BA:5b): its total, then a row per floor storage (tap: its floor view); then the racks.
+    cnt.textContent = `${F.total}${F.other ? ` (${F.other.replace("Less", "less")})` : ""} · ${plural(G.length, "empty space", "empty spaces")} of ${GAPMIN} in or more · ${Math.round(tot / 12).toLocaleString()} ft along the racks in all. Biggest first.`;
+    ul.innerHTML =
+      floorStorages()
+        .map(f => {
+          const R = floorFill(f.code);
+          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${R.total === null ? "size not known yet" : `${spaceOf(ITEMS_L)?.measured ? "" : "about "}${Math.max(0, R.total - R.used).toLocaleString("en-US")} sq ft free`}<small>Floor storage · ${plural(R.n, "load", "loads")}</small></button></li>`;
+        })
+        .join("") +
+      G.slice(0, SHOWN)
+        .map(
+          g =>
+            `<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(g.lv.name)} level · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
+        )
+        .join("");
     panel.hidden = false;
     return;
   }
