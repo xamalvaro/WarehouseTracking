@@ -442,7 +442,10 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 .sw span{display:block;padding:5px 8px}
 .sw small{color:var(--mist)}
 .typ p{margin:4px 0}
-@media (max-width:1060px){.ov{grid-template-columns:1fr}.ovl{display:contents}.plancard{order:1}.ovr{order:2}.two{order:3}.avgrid{grid-template-columns:1fr}}
+/* Space card (desktop): in the wide left column, its tables side by side, each kept whole. */
+#space{columns:320px 3;column-gap:28px}#space>*{break-inside:avoid}#space>.spsize{column-span:all}
+/* One column (phones, narrow windows): the cards in the order they always had; the Space card after Fill. */
+@media (max-width:1060px){.ov{grid-template-columns:1fr}.ovl,.ovr{display:contents}.plancard{order:1}.edpanel{order:2}.tiles{order:3}.fillcard{order:4}.spacecard{order:5}.trends{order:6}.two{order:7}.avgrid{grid-template-columns:1fr}#space{columns:auto}}
 @media (max-width:700px){
  .top{flex-wrap:wrap;padding:10px 14px;gap:8px}
  .srch{order:3;flex-basis:100%;max-width:none}

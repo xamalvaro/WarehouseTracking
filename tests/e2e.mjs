@@ -2058,6 +2058,7 @@ await sectionClean("floor view (BA:5)");
       total: document.querySelector("#planwrap .p-freetot")?.textContent || "",
       other: document.querySelector("#planwrap .p-freeother")?.textContent || "",
       count: document.querySelector("#rcount")?.textContent || "",
+      bar: document.querySelector("#fbar .cnt")?.textContent || "",
       shaded: document.querySelectorAll("#planwrap .p-free").length,
       masked: document.querySelectorAll("#planwrap #freemask rect[fill='#000']").length,
       shapes: ["area", "shelf", "stage", "floor"],
@@ -2078,6 +2079,7 @@ await sectionClean("floor view (BA:5)");
     ok(`…(${what}) the floor is shaded: the floor inside the walls less areas, shelves and racks, and each stage zone and floor storage`, r.shaded === 1 + 2 + 1 && r.masked > 5, JSON.stringify(r));
     ok(`…(${what}) a line says the load on the floor – other is taken off but not on the map`, r.other === "Less 24 sq ft for 1 load on the floor – other (not on the map)", r.other);
     ok(`…(${what}) the list starts with the total`, r.count.startsWith(r.total + " (less 24 sq ft"), r.count);
+    ok(`…(${what}) the filter bar says it too, at full size`, r.bar.startsWith(r.total + " · ") && /empty spaces? shown$/.test(r.bar), r.bar);
   }
   // Floor A's shading is under its loads, and the list has a row for it: its free as the Space card's, 44 px, and
   // tapping it opens its floor view.
@@ -2113,8 +2115,8 @@ await sectionClean("floor view (BA:5)");
   {
     const before = (await read(A)).floor - (await read(A)).used;
     await putMany([load("ff3", 9803, "FF Second", { l: 60, w: 60, t: T0 + 2000 })]);
-    const after = await until(async () => { const r = await read(A); return r.total === `${(before - 25).toLocaleString("en-US")} sq ft free floor` && r; });
-    ok("…a load put on Floor A takes 25 sq ft off the other phone's total", !!after, JSON.stringify(await read(A)));
+    const after = await until(async () => { const r = await read(A); return r.total === `${(before - 25).toLocaleString("en-US")} sq ft free floor` && r.bar.startsWith(r.total) && r; });
+    ok("…a load put on Floor A takes 25 sq ft off the other phone's total, on the plan and in the filter bar", !!after, JSON.stringify(await read(A)));
   }
   // On the phone, tapping Floor A's row in the list opens its floor view.
   await A.click("#q");
@@ -2131,6 +2133,17 @@ await sectionClean("floor view (BA:5)");
   await A.click("#q");
   await A.screenshot({ path: SHOTS + "free-floor-phone-list.png" });
   await clearSearch(A);
+  // The overview's cards (Alvaro, 2026-12-10): on a desktop the Space card is in the wide left column, under Recently
+  // moved and Needs attention, its tables side by side; on a phone it comes after Fill and before Trends, as before.
+  {
+    const box = (p, sel) => p.evaluate(sel => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top + scrollY), b: Math.round(b.bottom + scrollY) }; }, sel);
+    const [plan, two, space, fill] = [await box(P, ".plancard"), await box(P, ".two"), await box(P, "#spaceCard"), await box(P, ".fillcard")];
+    const lefts = await P.evaluate(() => new Set([...document.querySelectorAll("#space .sptbl")].map(t => Math.round(t.getBoundingClientRect().left))).size);
+    ok("desktop: the Space card is in the left column, under Recently moved and Needs attention", space.l === plan.l && space.r === plan.r && space.t >= two.b && fill.l > plan.r, JSON.stringify({ plan, two, space, fill }));
+    ok("…its tables side by side", lefts >= 2, String(lefts));
+    const [f, sp, tr, tw] = [await box(A, ".fillcard"), await box(A, "#spaceCard"), await box(A, ".trends"), await box(A, ".two")];
+    ok("phone: the Space card comes after Fill and before Trends, then Recently moved", sp.t >= f.b && tr.t >= sp.b && tw.t >= tr.b, JSON.stringify({ f, sp, tr, tw }));
+  }
   // Empty space off: no shading, no total.
   for (const p of [P, A]) {
     if (await p.isHidden("#res")) { await p.evaluate(() => document.querySelector("#q").blur()); await p.click("#q"); }

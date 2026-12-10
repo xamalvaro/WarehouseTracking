@@ -1425,6 +1425,9 @@ function zoomFrames(walk) {
     ],
   };
 }
+// What fades while the plan zooms into an aisle or floor storage and back: every card but the plan, one by one (on a
+// phone their columns are display: contents, which can't fade), and the plan's heading.
+const ovCards = () => [...document.querySelectorAll("#ovside > *, .two, #spaceCard, .planhead")];
 function stageIntoView() {
   const top = $(".top"),
     h = getComputedStyle(top).position === "sticky" ? top.offsetHeight : 0,
@@ -1477,9 +1480,7 @@ async function openFace(f, opt = {}) {
         pw = $("#planwrap");
       pw.style.transformOrigin = z.origin;
       anim(pw, z.k, { duration: 900 });
-      anim($("#ovside"), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 });
-      anim($(".two"), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 });
-      anim($(".planhead"), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 });
+      ovCards().forEach(c => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 280 }));
       // The rack fades in as the floor plan zoom ends. Only opacity moves: stretching or sliding the whole
       // aisle view missed frames on big screens, a fade keeps 60 fps.
       anim(av, [{ opacity: 0 }, { opacity: 1 }], { duration: 460, delay: 660, easing: "ease-out" });
@@ -1565,9 +1566,7 @@ async function backToOverview() {
       pw = $("#planwrap");
     pw.style.transformOrigin = z.origin;
     anim(pw, [z.k[2], { transform: z.k[1].transform, opacity: 1, offset: 0.4 }, z.k[0]], { duration: 620, delay: 120 });
-    ["#ovside", ".two", ".planhead"].forEach(q =>
-      anim($(q), [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 480 }),
-    );
+    ovCards().forEach(c => anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 480 }));
   });
   av.hidden = true;
   done();
@@ -1633,7 +1632,7 @@ async function openFloorView(code) {
       pw = $("#planwrap");
     pw.style.transformOrigin = z.origin;
     anim(pw, z.k, { duration: 900 });
-    ["#ovside", ".two", ".planhead"].forEach(q => anim($(q), [{ opacity: 1 }, { opacity: 0 }], { duration: 280 }));
+    ovCards().forEach(c => anim(c, [{ opacity: 1 }, { opacity: 0 }], { duration: 280 }));
     // As walking into an aisle: only opacity moves for the whole view, so 60 fps holds.
     anim(fv, [{ opacity: 0 }, { opacity: 1 }], { duration: 460, delay: 660, easing: "ease-out" });
     ["#fvbody .fvcard", "#fvSide"].forEach((q, i) =>
@@ -2092,16 +2091,23 @@ function toggleFilter(k) {
   st.filters.has(k) ? st.filters.delete(k) : st.filters.add(k);
   applyFilters();
 }
-function applyFilters() {
+// The filter bar: the filters on, how many items match, and with Empty space the free floor total (BA:5b) and the empty
+// spaces on the racks. Drawn again when a filter changes and when another phone's change arrives.
+let fbarWas = null;
+function renderFbar() {
   const n = ITEMS.filter(matchF).length,
-    bar = $("#fbar");
-  if (st.filters.size) {
-    bar.innerHTML = `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt">${[filtering() ? plural(n, "item matches", "items match") : "", spaceOn() ? plural(gaps().length, "empty space", "empty spaces") + " shown" : ""].filter(Boolean).join(" · ")}</span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`;
-    bar.hidden = false;
-  } else {
-    bar.hidden = true;
-    bar.innerHTML = "";
-  }
+    bar = $("#fbar"),
+    h = st.filters.size
+      ? `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt">${[filtering() ? plural(n, "item matches", "items match") : "", spaceOn() ? `${freeFloorWords().total} · ${plural(gaps().length, "empty space", "empty spaces")} shown` : ""].filter(Boolean).join(" · ")}</span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`
+      : "";
+  // Only when its words change: redrawing it for nothing would take the keyboard's place off its buttons (standard 23).
+  if (h === fbarWas) return;
+  fbarWas = h;
+  bar.innerHTML = h;
+  bar.hidden = !h;
+}
+function applyFilters() {
+  renderFbar();
   if (st.view === "ov") renderOverview();
   else {
     st.dirty = true;
@@ -2763,6 +2769,7 @@ const typing = (el, type) => {
 function redrawRemote() {
   st.dirty = true;
   DV++;
+  renderFbar();
   if (drag && drag.on) {
     remoteLater = true;
     return;
