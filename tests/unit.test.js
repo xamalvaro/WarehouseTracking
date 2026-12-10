@@ -912,6 +912,15 @@ test("44 px browser checks all go through tapSizes", () => {
   assert.deepEqual(own, [], "a 44 px check measuring on its own: use tapSizes with tall44 or big44");
 });
 
+// Retro 2026-12-10 (P6): an "item in view" check measured a hidden screen and passed (a hidden item measures 0 × 0 inside
+// a 0 × 0 scroller). Every check that measures where an item on a rack side is on screen goes through itemInView.
+test("browser checks of an item in view all go through itemInView", () => {
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8").split("\n");
+  const own = e2e.filter(l => /#scroller \.it\[data-id=/.test(l) && /getBoundingClientRect/.test(l));
+  assert.deepEqual(own.map(l => l.trim().slice(0, 100)), [], "an item measured on screen on its own: use itemInView");
+  assert.ok(e2e.some(l => /^const itemInView = /.test(l)), "the itemInView helper is there");
+});
+
 // ---------- Measured floor plan (BA:5a, ADR 0012) ----------
 import { feetPerUnit, measure, stretch, turnMeasured, unmeasured, overlaps, rackSizes, sizeLocked, goodSize, isMeasured, SIZED } from "../src/layout.js";
 

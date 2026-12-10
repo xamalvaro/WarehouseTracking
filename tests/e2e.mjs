@@ -115,6 +115,15 @@ const tapSizes = (p, sel) => p.evaluate(async sel => {
   await Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, 2000))]);
   return [...document.querySelectorAll(sel)].map(e => { const b = e.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), what: e.name || e.getAttribute("data-ed") || e.textContent.trim().slice(0, 24) || e.className.baseVal || e.className }; });
 }, sel);
+// An item on a rack side in view (retro 2026-12-10, P6): drawn, its rack side visible, a real size, and within the
+// scroller from side to side. A hidden screen measures 0 × 0 and used to pass. Every such check goes through here
+// (tests/unit.test.js refuses one that measures on its own).
+const itemInView = (p, id) => p.evaluate(id => {
+  const sc = document.querySelector("#scroller"), g = sc && sc.querySelector(`.it[data-id="${id}"]`);
+  if (!g || !sc.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const b = g.getBoundingClientRect(), s = sc.getBoundingClientRect();
+  return b.width > 0 && b.height > 0 && s.width > 0 && b.left >= s.left - 2 && b.right <= s.right + 2;
+}, id);
 const tall44 = s => s.length > 0 && s.every(x => x.h >= 43.5); // at least 44 px tall
 const big44 = s => s.length > 0 && s.every(x => x.w >= 43.5 && x.h >= 43.5); // at least 44 px both ways
 // Standard 22: a box the app gives the cursor while scanning refuses a label's code (a scanner gun types into it and
@@ -1813,8 +1822,7 @@ await sectionClean("measured floor plan (BA:5a)");
   await P.fill("#q", "Past End West"); await P.waitForTimeout(250);
   await tap(P, '#rlist [data-item="p6w"]');
   await P.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {}); await P.waitForTimeout(800);
-  const inView = p => p.evaluate(id => { const g = document.querySelector(`#scroller .it[data-id="${id}"]`), s = document.querySelector("#scroller").getBoundingClientRect(); if (!g || document.querySelector("#av").hidden) return null; const b = g.getBoundingClientRect(); return b.width > 0 && b.left >= s.left - 2 && b.right <= s.right + 2; }, "p6w");
-  ok("found from search, the view opens on it, on the stretch", await inView(P) === true);
+  ok("found from search, the view opens on it, on the stretch", await itemInView(P, "p6w"));
   // Tapped, opened, moved to a free place on the rack.
   const moveToFree = async (p, id, side) => {
     if (await p.isVisible('#side [data-act="close"]')) await tap(p, '#side [data-act="close"]'); // so the tap is what opens it
@@ -1844,7 +1852,7 @@ await sectionClean("measured floor plan (BA:5a)");
     await p.mouse.click(scr.x, scr.y);
     const d = await until(async () => { const v = await get("items/" + id); return v && v.at + 40 <= LEN && v.at !== LEN0 - 60 && v; });
     await p.waitForTimeout(400);
-    const seen = await p.evaluate(id => { const g = document.querySelector(`#scroller .it[data-id="${id}"]`), s = document.querySelector("#scroller").getBoundingClientRect(); if (!g) return false; const b = g.getBoundingClientRect(); return b.width > 0 && b.left >= s.left - 2 && b.right <= s.right + 2; }, id);
+    const seen = await itemInView(p, id);
     return { opened, d, at, refused, seen, msg: d ? "" : await txt(p, "#msg") };
   };
   const mw = await moveToFree(P, "p6w", "w");
@@ -1975,7 +1983,7 @@ await sectionClean("installable app and updates");
   await p.fill("#q", target.job.replace("Job ", "")); await p.waitForTimeout(250);
   await p.click(`#rlist [data-item="${target.id}"]`, { timeout: 5000 }).catch(e => console.log("   (result click: " + e.message.split("\n")[0] + ")"));
   await p.waitForSelector("#av:not([hidden])", { timeout: 8000 }).catch(() => {}); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(400);
-  const box = await p.evaluate(id => { const g = document.querySelector(`#scroller .it[data-id="${id}"]`), s = document.querySelector("#scroller").getBoundingClientRect(); if (!g) return null; const b = g.getBoundingClientRect(); return { inView: b.left >= s.left - 2 && b.right <= s.right + 2 }; }, target.id);
+  const box = { inView: await itemInView(p, target.id) };
   ok("a found item far along the rack is drawn and in view", box && box.inView, JSON.stringify(box) + " " + await p.textContent("#avTitle") + " / " + target.job + " " + target.rack + target.side + " res:" + (await p.textContent("#res")).slice(0, 200));
   if (await p.isVisible("#av")) { await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); }
 }
