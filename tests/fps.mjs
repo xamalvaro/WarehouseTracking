@@ -110,6 +110,19 @@ async function run(name, ctxOpts, throttle) {
     await p.evaluate(() => scrollTo(0, 0));
     await measure("back out of Floor A", async () => { await p.click("#fvBack"); await p.waitForSelector("#fv", { state: "hidden" }); }, 1200);
   }
+  {
+    // Zooming into Shelf 1's shelf view, and back (BA:6a): tapped in its middle.
+    const sh = p.locator('#planwrap [data-sv="S1"] .p-shelf');
+    await sh.scrollIntoViewIfNeeded(); const box = await sh.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await measure("zooming into Shelf 1", async () => {
+      if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+      else { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up(); }
+      await p.waitForSelector("#av:not([hidden])");
+    }, 1500);
+    await p.evaluate(() => scrollTo(0, 0));
+    await measure("back out of Shelf 1", async () => { await p.click("#back"); await p.waitForSelector("#av", { state: "hidden" }); }, 1200);
+  }
   await measure("typing a search", async () => { await p.click("#q"); await p.keyboard.type("4212", { delay: 120 }); });
   await p.fill("#q", ""); await p.keyboard.press("Escape").catch(() => {});
   await measure("opening and closing Scan", async () => {

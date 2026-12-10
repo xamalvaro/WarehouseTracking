@@ -136,7 +136,11 @@ export const box = () => (E.drag ? E.vb : null);
 //   end(items | null): editing ended; show these, or the latest saved plan
 //   toast(text), when(t)
 //   loadsOn(letter): how many loads are in that floor storage (BA:4b); one with loads can't be deleted
-//   racks(): each rack's length, depth and sides now (rackSizes): a measured plan draws racks at them (BA:5a)
+//   racks(): each rack's length, depth and sides now (rackSizes): a measured plan draws racks at them (BA:5a), and
+//     each shelf's length and depth (shelfSizes, BA:6): a measured plan draws a shelf with its setup at them
+//   shelfIds(): every id a shelf ever had (BA:6): a new shelf never takes one
+//   shelf(id): a shelf's setup as { letter, items } (BA:6), or { next } (the letter it gets once the plan is saved, or
+//     null when they've run out): one holding items can't be deleted
 export function setup(hooks) {
   H = hooks;
   const w = H.wrap;
@@ -383,6 +387,9 @@ function panel(force) {
   if (!E.on) return;
   const it = E.sel && find(E.sel);
   if (!force && it && it.kind === "rack" && E.shown === it.id) return;
+  // A shelf's panel (BA:6) is drawn again (its name after Undo, its size after Turn), but its Edit shelf form, maybe
+  // half filled in, is kept as it is and put back (standard 23).
+  const keep = it && it.kind === "shelf" && E.shown === it.id ? H.panel.querySelector(".edrack") : null;
   E.shown = it ? it.id : null;
   E.typing = null;
   let h;
@@ -398,7 +405,9 @@ function panel(force) {
         h += `<fieldset class="edfill"><legend>Shown as</legend>${r(1, it.fill, "Tenant area: filled, marked leased")}${r(0, !it.fill, "Zone: outlined")}</fieldset>`;
         if (it.fill) h += `<label>Colour<input id="edColor" type="color" value="${esc(it.color)}"></label>`;
       }
-      if (measured() && SIZED.has(it.kind)) {
+      // A shelf with its setup (BA:6) is drawn from its length and depth, typed in the Edit shelf form below.
+      const shelf = it.kind === "shelf" ? H.shelf(it.id) : null;
+      if (measured() && SIZED.has(it.kind) && !(shelf && shelf.letter)) {
         // Measured floor plan (BA:5a): its real size, typed; its drawn size comes from it.
         const box = (id, k, text) =>
           `<label>${text}<input id="${id}" type="number" inputmode="decimal" min="${MIN_SIZE}" max="${MAX_FT}" step="any" value="${it[k] ?? ""}" autocomplete="off"></label>`;
@@ -412,7 +421,15 @@ function panel(force) {
             ? ` ${H.loadsOn(it.code) === 1 ? "1 load is" : `${H.loadsOn(it.code)} loads are`} on it, so it can't be deleted until they're moved.`
             : ""
         }</p>`;
-      h += `</div><p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
+      if (shelf)
+        h += shelf.letter
+          ? `<p class="legend edcode">Known as <b>${esc(it.name)} · ${esc(shelf.letter)}</b>: the letter never changes.${
+              shelf.items
+                ? ` ${shelf.items === 1 ? "1 item is" : `${shelf.items} items are`} on it, so it can't be deleted until they're moved.`
+                : ""
+            }</p>`
+          : `<p class="legend edcode">${shelf.next ? `It gets the letter <b>${esc(shelf.next)}</b> when the floor plan is saved; then items can go on it.` : "No letters are left for a new shelf."}</p>`;
+      h += `</div><p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>${shelf && shelf.letter && !E.lost ? `<h3 class="edshelf">Edit shelf</h3><div class="edrack"></div>` : ""}`;
     } else if (it.kind === "rack" && E.lost)
       h += `<p class="legend">Only admins can change a rack's length and levels.</p>`;
     else if (it.kind === "rack")
@@ -434,7 +451,9 @@ function panel(force) {
     }
   }
   H.panel.innerHTML = h;
-  if (it && it.kind === "rack" && !E.lost) H.rackForm(H.panel.querySelector(".edrack"), it.id);
+  const host = H.panel.querySelector(".edrack");
+  if (host && keep && keep.querySelector(".rackform")) host.replaceWith(keep);
+  else if (it && (it.kind === "rack" || it.kind === "shelf") && !E.lost && host) H.rackForm(host, it.id);
 }
 // Typing a name or picking a colour: the plan shows it as you go; Undo takes back the whole field at once.
 function panelInput(e) {
@@ -544,7 +563,10 @@ function add(key, size) {
     return;
   }
   const mid = { x: W.x + W.w / 2, y: W.y + W.h / 2 };
-  let it = makeItem(a.kind, { items: E.draft }, mid, a.opts);
+  let it = makeItem(a.kind, { items: E.draft }, mid, {
+    ...a.opts,
+    ...(a.kind === "shelf" ? { taken: H.shelfIds() } : {}),
+  });
   if (!it) return;
   if (size && measured()) {
     // Drawn at its real size, centred where it would have gone.
@@ -768,6 +790,12 @@ function barClick(e) {
       E.bad = [
         `Floor ${it.code} can't be deleted: ${n === 1 ? "1 load is" : `${n} loads are`} on it. Move them first.`,
       ];
+      return bar();
+    }
+    // A shelf holding items can't be deleted (BA:6); an empty one can, and its letter is never given again.
+    const k = it.kind === "shelf" ? H.shelf(it.id).items || 0 : 0;
+    if (k) {
+      E.bad = [`Move the ${k === 1 ? "1 item" : `${k} items`} off ${it.name} first.`];
       return bar();
     }
     change(() => {

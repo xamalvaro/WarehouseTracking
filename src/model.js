@@ -84,17 +84,24 @@ const num = (v, lo, hi) => typeof v === "number" && Number.isFinite(v) && v >= l
 // Weight limits are saved as a map beside the levels ({ maxWeight: { middle: 300 } }), not inside them: the levels are
 // saved as one list, and an older app saving it would drop a field it doesn't know. A map is merged, so it stays.
 // Here each good limit is put on its level as maxWeight.
+// A shelf (BA:6, ADR 0013) is kept beside the racks with kind "shelf", its letter, the side it is reached from ("f" or
+// "b") and levelsGuess (its levels still the guess, "check this"); it may be shorter (from SHELF_MIN in) and have
+// lower levels (from 6 in).
+export const SHELF_MIN = 24;
 export function cleanRack(r) {
-  if (!r || !num(r.len, 100, 4000) || !Array.isArray(r.levels) || r.levels.length < 1 || r.levels.length > 6) return null;
+  const shelf = !!r && r.kind === "shelf";
+  if (shelf && (typeof r.letter !== "string" || !/^[A-Z]$/.test(r.letter) || !["f", "b"].includes(r.reach))) return null;
+  if (!r || !num(r.len, shelf ? SHELF_MIN : 100, 4000) || !Array.isArray(r.levels) || r.levels.length < 1 || r.levels.length > 6) return null;
   const levels = [];
   for (const l of r.levels) {
-    if (!l || typeof l.id !== "string" || !l.id || typeof l.name !== "string" || !num(l.clear, 12, 200)) return null;
+    if (!l || typeof l.id !== "string" || !l.id || typeof l.name !== "string" || !num(l.clear, shelf ? 6 : 12, 200)) return null;
     levels.push({ id: l.id.slice(0, 20), name: l.name.slice(0, 20), clear: Math.round(l.clear) });
   }
   const mw = r.maxWeight && typeof r.maxWeight === "object" && !Array.isArray(r.maxWeight) ? r.maxWeight : {};
   for (const l of levels) if (goodWeight(mw[l.id])) l.maxWeight = mw[l.id];
   // Rack depth (BA:2): kept when it's whole inches in range; missing or broken means "not entered yet".
-  return goodDepth(r.depth) ? { len: Math.round(r.len), depth: r.depth, levels } : { len: Math.round(r.len), levels };
+  const out = goodDepth(r.depth) ? { len: Math.round(r.len), depth: r.depth, levels } : { len: Math.round(r.len), levels };
+  return shelf ? { kind: "shelf", letter: r.letter, reach: r.reach, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}) } : out;
 }
 
 // Milliseconds from a number or a date text (shipped times were once saved as text), or 0.

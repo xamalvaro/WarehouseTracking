@@ -1245,3 +1245,121 @@ test("floor view: each floor storage's loads are placed on the plan where the fl
   assert.deepEqual(Object.keys(out), ["A", "B"]); assert.equal(out.B.spots.length, 0);
   assert.deepEqual([out.A.spots[0].x, out.A.spots[0].y], [100 + FLOOR_GAP / 12, 50 + FLOOR_GAP / 12]);
 });
+
+// ---------- Shelves stored on like one-sided racks (BA:6a, ADR 0013) ----------
+import { newShelf, nextShelfLetter, shelfSetup, shelfSideWords, SHELF_UNIT } from "../src/racks.js";
+import { shelfSizes } from "../src/layout.js";
+
+test("shelves: built like racks, one side each, with the letters J, K, M, N, P after the racks'", () => {
+  const plan = normalize(DEFAULT_LAYOUT).items;
+  const { racks, faces, shelves, shelfFaces, letters } = buildRacks(DEFAULT_RACK_SETUP, plan);
+  assert.deepEqual(Object.keys(shelves).sort(), ["S1", "S2", "S3", "S5", "TS"]);
+  assert.deepEqual(
+    Object.fromEntries(Object.values(shelves).map(s => [s.name, s.letter])),
+    { "Shelf 1": "J", "Shelf 2": "K", "Shelf 3": "M", "Shelf 4": "N", "Shelf 5": "P" },
+  );
+  // One side each: the side it's reached from; a rack's tables are unchanged by them.
+  for (const s of Object.values(shelves)) {
+    const own = Object.values(shelfFaces).filter(f => f.rack === s.id);
+    assert.equal(own.length, 1);
+    assert.equal(own[0].side, s.reach);
+    assert.equal(own[0].id, s.id + s.reach);
+    assert.ok(!faces[own[0].id] && !racks[s.id], "shelves stay out of the racks' tables");
+    assert.ok(!letters.includes(s.letter));
+    assert.equal(s.depth, 24);
+    assert.deepEqual(s.levels.map(l => l.clear), [18, 18, 18, 18]);
+    assert.equal(s.levelsGuess, true);
+  }
+  assert.equal(SHELF_UNIT, 72.5);
+  assert.equal(shelves.S3.len, 145); // two units
+});
+
+test("shelves: a new shelf's letter skips I, L, O, the racks' and every letter ever given", () => {
+  assert.equal(nextShelfLetter(DEFAULT_RACK_SETUP), "Q");
+  // A deleted shelf's entry stays in meta/racks: its letter is still taken.
+  assert.equal(nextShelfLetter(DEFAULT_RACK_SETUP, { S9: newShelf("Q") }), "R");
+  const many = Object.fromEntries("QRSTUVWXYZ".split("").map((c, i) => ["N" + i, newShelf(c)]));
+  assert.equal(nextShelfLetter(DEFAULT_RACK_SETUP, many), null, "none left: the letters ran out");
+  for (const c of "ILO") assert.notEqual(nextShelfLetter({ racks: [], shelves: [] }, Object.fromEntries("ABCDEFGHJK".split("").map(x => [x, newShelf(x)]))), c);
+  const letters = new Set();
+  let set = {};
+  for (let n = 0; n < 30; n++) {
+    const c = nextShelfLetter(DEFAULT_RACK_SETUP, set);
+    if (!c) break;
+    assert.ok(!letters.has(c) && !"ILO".includes(c));
+    letters.add(c);
+    set = { ...set, ["X" + n]: newShelf(c) };
+  }
+});
+
+test("shelves: setup from meta/racks over the built-in one; a shelf added on the plan, a deleted one and a clash", () => {
+  const plan = normalize(DEFAULT_LAYOUT).items;
+  const added = { ...plan.find(i => i.id === "S1"), id: "S9", name: "Shelf 9", y: 10 };
+  const saved = { S9: { ...newShelf("Q"), reach: "b", len: 140 }, S1: { ...newShelf("J"), len: 80, levelsGuess: undefined } };
+  const b = buildRacks(DEFAULT_RACK_SETUP, [...plan, added], saved);
+  assert.equal(b.shelves.S9.letter, "Q");
+  assert.ok(b.shelfFaces.S9b && !b.shelfFaces.S9f);
+  assert.equal(b.shelves.S1.len, 80);
+  assert.equal(b.shelves.S1.levelsGuess, false);
+  // As read back from meta/racks, once its levels are saved: no levelsGuess at all. No longer a guess.
+  const { levelsGuess, ...savedS1 } = newShelf("J");
+  assert.equal(buildRacks(DEFAULT_RACK_SETUP, plan, { S1: savedS1 }).shelves.S1.levelsGuess, false);
+  // Deleted from the plan: no shelf, no side, but its entry is still in the setup (its letter kept).
+  const gone = buildRacks(DEFAULT_RACK_SETUP, plan.filter(i => i.id !== "S2"), saved);
+  assert.ok(!gone.shelves.S2 && !gone.shelfFaces.S2f);
+  assert.equal(shelfSetup(DEFAULT_RACK_SETUP, saved).S2.letter, "K");
+  // Two admins gave the same letter at once: the later shelf is left out, never a throw.
+  const clash = buildRacks(DEFAULT_RACK_SETUP, [...plan, added], { S9: newShelf("J") });
+  assert.ok(clash.shelves.S1 && !clash.shelves.S9);
+  // A letter a rack side has, or a broken entry: left out.
+  assert.ok(!buildRacks(DEFAULT_RACK_SETUP, [...plan, added], { S9: newShelf("B") }).shelves.S9);
+  assert.ok(!buildRacks(DEFAULT_RACK_SETUP, [...plan, added], { S9: { ...newShelf("Q"), reach: "w" } }).shelves.S9);
+});
+
+test("shelves: their side in words: front or back, left or right when drawn taller than wide", () => {
+  assert.equal(shelfSideWords("f", { w: 68, h: 14 }), "front");
+  assert.equal(shelfSideWords("b", { w: 68, h: 14 }), "back");
+  assert.equal(shelfSideWords("f", { w: 16, h: 170 }), "left");
+  assert.equal(shelfSideWords("b", { w: 16, h: 170 }), "right");
+});
+
+test("shelves: cleanRack reads a shelf's setup and refuses a broken one", () => {
+  const S = { ...newShelf("Q"), maxWeight: { l2: 40 } };
+  const c = cleanRack(S);
+  assert.equal(c.kind, "shelf");
+  assert.equal(c.letter, "Q");
+  assert.equal(c.reach, "f");
+  assert.equal(c.len, 73);
+  assert.equal(c.depth, 24);
+  assert.equal(c.levelsGuess, true);
+  assert.equal(c.levels[1].maxWeight, 40);
+  assert.equal(cleanRack({ ...S, levelsGuess: undefined }).levelsGuess, undefined);
+  // Shorter than a rack, and lower levels, are fine on a shelf; not on a rack.
+  assert.ok(cleanRack({ ...S, len: 24, levels: [{ id: "l1", name: "Level 1", clear: 6 }] }));
+  assert.equal(cleanRack({ len: 73, levels: S.levels }), null);
+  for (const bad of [{ letter: "q" }, { letter: "QQ" }, { letter: 7 }, { reach: "w" }, { reach: null }, { len: 23 }])
+    assert.equal(cleanRack({ ...S, ...bad }), null, JSON.stringify(bad));
+});
+
+test("shelves: a measured floor plan draws a shelf from its length and depth, keeping which way it stands", () => {
+  const plan = normalize(DEFAULT_LAYOUT).items,
+    fpu = feetPerUnit(plan),
+    sizes = { ...rackSizes(null), ...shelfSizes(shelfSetup(DEFAULT_RACK_SETUP, { S1: { ...newShelf("J"), len: 146 } })) },
+    m = Object.fromEntries(measure(plan, sizes).map(i => [i.id, i]));
+  assert.ok(fpu > 0);
+  // Shelf 1: wide, so its length runs across.
+  assert.equal(m.S1.lengthFt, Math.round((146 / 12) * 100) / 100);
+  assert.equal(m.S1.widthFt, 2);
+  assert.ok(Math.abs(m.S1.w - m.S1.lengthFt / fpu) < 0.01 && Math.abs(m.S1.h - 2 / fpu) < 0.01);
+  // Shelf 4 stands the other way: its length runs down.
+  assert.equal(m.TS.widthFt, Math.round((435 / 12) * 100) / 100);
+  assert.equal(m.TS.lengthFt, 2);
+  assert.ok(m.TS.h > m.TS.w);
+  assert.ok(!m.S1.ftGuess);
+});
+
+test("shelves: a new shelf never takes the id of a deleted one (its letter stays with that id)", () => {
+  const L = { items: [{ id: "S1", kind: "shelf" }, { id: "S2", kind: "shelf" }] };
+  assert.equal(makeItem("shelf", L).id, "S3");
+  assert.equal(makeItem("shelf", L, undefined, { taken: ["S3", "S4"] }).id, "S5");
+});

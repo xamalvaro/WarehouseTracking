@@ -152,6 +152,8 @@ button{cursor:pointer}
 .p-stktag{fill:#fff;font-family:"IBM Plex Sans";font-weight:700;paint-order:stroke;stroke:#1a1206;stroke-width:.25em;stroke-linejoin:round}
 .p-fjob{fill:var(--ink);font-family:"IBM Plex Sans";font-weight:600}
 .fstore{cursor:pointer;outline:none}
+.shelfv{cursor:pointer;outline:none}.shelfv .p-hit{fill:transparent}
+.shelfv:hover .p-shelf,.shelfv:focus-visible .p-shelf{stroke:var(--amber);stroke-width:3}
 .fstore:hover .p-store,.fstore:focus-visible .p-store{stroke:var(--amber);stroke-width:3}
 .fvplan{display:grid;place-items:center;min-height:120px}
 .fvplan svg{display:block;max-width:100%;height:auto}
@@ -160,7 +162,7 @@ button{cursor:pointer}
 .filtering .fmark{opacity:.6}
 .fvplan .fload:hover .p-fload{stroke:var(--amber);stroke-width:3;stroke-opacity:1}
 .fvside .list button{min-height:44px}
-#fv .avtop .btn{min-height:44px}
+#fv .avtop .btn,#av.shelfv .avtop .btn{min-height:44px}
 .lane{pointer-events:none;fill:var(--amber);fill-opacity:0;transition:fill-opacity .2s}
 .lane.on{fill-opacity:.16}
 .face{cursor:pointer;outline:none}
@@ -225,6 +227,7 @@ button{cursor:pointer}
 .form input[type=checkbox]{width:auto;min-height:0;flex:none}
 .form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
 .form input,.form select{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
+.rackform select{min-height:44px}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .lvrow{display:grid;grid-template-columns:minmax(0,1fr) 72px 88px 44px;gap:6px;align-items:end}
 .lvrow button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
@@ -502,3 +505,4 @@ body.locked{overflow:hidden}
 .edguess,.edover{margin:0}
 .edguess p{margin:0 0 6px}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}
+.chk-this{color:var(--amber)}

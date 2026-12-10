@@ -42,9 +42,12 @@ export async function signOutNow() { await signOut(auth); location.reload(); }
 export function setBaseRacks(r) { baseRacks = pickRacks(r); }
 // A rack as it's saved: the depth and the weight limits are left out when none are entered, so it compares equal to
 // what cleanRack reads back. Weight limits go in a map beside the levels (BA:4a, see cleanRack in model.js).
+// A shelf (BA:6) also carries kind "shelf", its letter, the side it's reached from, and levelsGuess while its levels
+// are still the guess.
 const rackDoc = x => {
   const mw = Object.fromEntries(x.levels.filter(l => l.maxWeight != null).map(l => [l.id, l.maxWeight]));
   return {
+    ...(x.kind === "shelf" || x.shelf ? { kind: "shelf", letter: x.letter, reach: x.reach, ...(x.levelsGuess ? { levelsGuess: true } : {}) } : {}),
     len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
     ...(Object.keys(mw).length ? { maxWeight: mw } : {})
   };
@@ -113,7 +116,11 @@ export function listen(dataFn, statusFn) {
     if (s.metadata.hasPendingWrites && knownRacks) return;
     const raw = s.exists() && s.data().racks || {}, out = {};
     knownRacks = { ...baseRacks };
-    for (const [id, r] of Object.entries(raw)) { const c = cleanRack(r); if (c && baseRacks[id]) { out[id] = c; knownRacks[id] = rackDoc(c); } }
+    // A rack's entry only for a rack this app knows; any other id only as a shelf (added in Edit floor plan, BA:6).
+    for (const [id, r] of Object.entries(raw)) {
+      const c = cleanRack(r);
+      if (c && (c.kind === "shelf") === (baseRacks[id] ? baseRacks[id].kind === "shelf" : true) && id.length <= 40) { out[id] = c; knownRacks[id] = rackDoc(c); }
+    }
     onData({ racks: copy(out) });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
@@ -187,6 +194,11 @@ export function push({ items, racks, pl, counts }) {
       // saved meanwhile isn't sent back as it was (standard 7). An emptied one is deleted on purpose; an older app,
       // which never sends either, leaves them alone.
       const k = knownRacks[id] || {}, out = { len: r.len, levels: r.levels };
+      // A shelf's letter and kind are sent every time (they never change); levelsGuess goes once its levels are saved.
+      if (r.kind === "shelf") {
+        Object.assign(out, { kind: "shelf", letter: r.letter, reach: r.reach });
+        if (!!r.levelsGuess !== !!k.levelsGuess) out.levelsGuess = r.levelsGuess ? true : deleteField();
+      }
       if (r.depth !== k.depth) out.depth = r.depth == null ? deleteField() : r.depth;
       const was = k.maxWeight || {}, nowW = r.maxWeight || {}, mw = {};
       for (const l of new Set([...Object.keys(was), ...Object.keys(nowW)]))

@@ -8,7 +8,7 @@ import { extname, join } from "node:path";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
-import { DEFAULT_RACK_SETUP, buildRacks } from "../src/racks.js";
+import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
@@ -707,7 +707,8 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   P.__offline = true; await sam.ctx.setOffline(true);
   await edAct("save");
   ok("offline, Save says to connect first and keeps the changes", !!(await until(async () => /offline/i.test(await P.textContent("#edbar")))) && (await P.isVisible("#edbar")) && JSON.stringify(await selBox()) === "[311,422,68,14]" && (await saved()).rev === 5);
-  await sam.ctx.setOffline(false); P.__offline = false;
+  // Offline errors can reach the console just after the connection is back: wait for them before counting errors again.
+  await sam.ctx.setOffline(false); await P.waitForTimeout(1500); P.__offline = false;
   // Online but the database can't be reached (Wi-Fi with no internet): after a while Save says so, and Cancel works again.
   await P.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true })); // the phone thinks it's online
   P.__offline = true; await sam.ctx.setOffline(true);
@@ -1670,8 +1671,8 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   ok("phone-sized targets: The size is right is 44 px tall", tall44(await tapSizes(P, '#edpanel [data-ed-act="sizeok"]')));
   await P.click('#edpanel [data-ed-act="sizeok"]');
   ok("The size is right takes the check this mark off", !(await P.isVisible('#edpanel [data-ed-act="sizeok"]')) && /size checked/.test(await P.textContent("#edbar")));
-  // Turning swaps length and width.
-  await P.click('#planwrap [data-ed="S3"]');
+  // Turning swaps length and width. (A stage zone: a shelf's size comes from its Edit shelf form since BA:6a.)
+  await P.click('#planwrap [data-ed="SZ1"]');
   const s3 = [await P.inputValue("#edLen"), await P.inputValue("#edWid")];
   await P.click('#edpanel [data-ed-act="turn"]');
   ok("turning a shape swaps its length and width", JSON.stringify([await P.inputValue("#edLen"), await P.inputValue("#edWid")]) === JSON.stringify([s3[1], s3[0]]), JSON.stringify(s3));
@@ -1701,15 +1702,15 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await drag(`#planwrap [data-ed="${added}"]`, (jkNow[0] + 30 - (nb[0] + nb[2] / 2)) * k, (jkNow[1] + 60 - (nb[1] + nb[3] / 2)) * k);
   ok("two shapes drawn over each other are both outlined, and the panel says to drag them apart", !!(await until(async () => (await P.locator(`#planwrap .ed-over[data-over="t1"]`).count()) === 1 && (await P.locator(`#planwrap .ed-over[data-over="${added}"]`).count()) === 1)) && /Overlaps JK[^]*drag them apart/.test(await P.textContent("#edOver")), await P.textContent("#edOver"));
 
-  // A shape with no size: Save lists it, and still saves.
-  await P.click('#planwrap [data-ed="S1"]');
+  // A shape with no size: Save lists it, and still saves. (A stage zone: a shelf's size comes from its setup, BA:6a.)
+  await P.click('#planwrap [data-ed="SZ1"]');
   await P.fill("#edLen", "");
   ok("emptying a size says it isn't counted", /No size yet/.test(await P.textContent("#edpanel .edsqft")));
   await edAct("save");
   await P.waitForSelector('#edbar [data-ed-act="mine"]');
   await edAct("mine");
   const sv = await until(async () => { const d = await saved(); return d && d.rev === mid.rev + 2 && d; });
-  ok("Save lists what has no size yet, and still saves", !!sv && /Still to measure: Shelf 1 has no size yet;[^]*Rack 1 has no depth/.test(await P.textContent("#toast")), await P.textContent("#toast"));
+  ok("Save lists what has no size yet, and still saves", !!sv && /Still to measure: Stage zone 1 has no size yet;[^]*Rack 1 has no depth/.test(await P.textContent("#toast")), await P.textContent("#toast"));
   const W = sv && sv.items[0], JK = sv && sv.items.find(i => i.id === "t1");
   ok("…the measured plan is saved with JK's typed size", !!W && W.measured === true && JK.lengthFt === 45.5 && JK.widthFt === 110 && !JK.ftGuess && sv.v === 3, JSON.stringify([W, JK]));
 
@@ -1717,8 +1718,8 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   ok("the other phone's plan shows JK's 5,005 sq ft", !!(await until(async () => (await texts(A)).includes("5,005 sq ft"))), JSON.stringify((await texts(A)).filter(t => /sq ft/.test(t))));
   const sp = await A.textContent("#space");
   ok("…and its Space card: JK 5,005 and the new area's whole 200, though they overlap", /JK5,005/.test(sp.replace(/\s+/g, "")) && /Newtenantarea200/.test(sp.replace(/\s+/g, "")), sp.slice(sp.indexOf("Tenant space")));
-  ok("…and it says what isn't measured yet, with floor space left blank", /Not measured yet: Shelf 1/.test(sp) && /Floor spaceNeeds every size/.test(sp.replace(/\s+/g, " ").replace(/Floor space\s+Needs/, "Floor spaceNeeds")), sp.slice(0, 600));
-  ok("…and which sizes are still to check (not Floor A: its size was confirmed)", /not checked yet: [^.]*Stage zone 1/.test(sp) && !/not checked yet: [^.]*Floor A/.test(sp), sp.slice(0, 500));
+  ok("…and it says what isn't measured yet, with floor space left blank", /Not measured yet: Stage zone 1/.test(sp) && /Floor spaceNeeds every size/.test(sp.replace(/\s+/g, " ").replace(/Floor space\s+Needs/, "Floor spaceNeeds")), sp.slice(0, 600));
+  ok("…and which sizes are still to check (not Floor A: its size was confirmed)", /not checked yet: [^.]*Stage zone 2/.test(sp) && !/not checked yet: [^.]*Floor A/.test(sp), sp.slice(0, 500));
 
   // Standard 21: words stay inside floor storage after the stretch, on a desktop and a phone.
   const floorFit = p => p.evaluate(() => [...document.querySelectorAll("#planwrap [data-floor]")].map(g => {
@@ -2171,6 +2172,224 @@ await sectionClean("floor view (BA:5)");
   await until(async () => !(await A.evaluate(() => document.querySelector('#planwrap [data-load="ff1"]'))));
 }
 await sectionClean("free floor (BA:5b)");
+
+// ================= shelves stored on like racks (BA:6a) =================
+// GK's built-in measured plan. Sam (desktop, admin) taps Shelf 1 on the plan: its shelf view zooms in. He adds a box
+// there (a pallet is refused: too tall for a shelf level), Ana's phone sees it ("Shelf 1, level 1") and opens the same
+// shelf view; Sam's Edit shelf saves new levels and Ana's open view redraws; Delete is refused while it holds an item;
+// a new shelf gets the letter Q; an item on a shelf this phone doesn't know is listed under Needs attention.
+{
+  const P = sam.page, A = ana.page;
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
+  const settle = p => p.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
+  const layoutBefore = await get("meta/layout"), racksBefore = await get("meta/racks");
+  await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  const toOverview = async p => {
+    if (await p.isVisible("#res")) await clearSearch(p);
+    if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); await settle(p); }
+  };
+  // Tapped where a person would: on the shelf, in the middle of the screen.
+  const openShelf = async (p, id) => {
+    await toOverview(p);
+    await until(() => p.evaluate(id => !!document.querySelector(`#planwrap [data-sv="${id}"]`), id));
+    const g = await p.evaluate(id => { const el = document.querySelector(`#planwrap [data-sv="${id}"] .p-shelf`); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y); return [x, y, e && !e.closest(`[data-sv="${id}"]`) ? e.outerHTML.slice(0, 100) : ""]; }, id);
+    if (g[2]) console.log("   (the shelf is covered where it's tapped: " + g[2] + ")");
+    await p.mouse.click(g[0], g[1]);
+    await p.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {});
+    await settle(p);
+  };
+  // A point on a shelf level: d inches from its left end, just above the level's floor (level 0 = the bottom one).
+  const levelPoint = (p, d, lv, len = 73) => p.evaluate(([d, lv, len]) => {
+    const sc = document.querySelector("#scroller"), svg = sc.querySelector("svg"), lim = svg.querySelector(".e-limit");
+    const x1 = +lim.getAttribute("x1"), s = (+lim.getAttribute("x2") - x1) / len, floor = +svg.querySelector(".e-floor").getAttribute("y");
+    const beams = [...svg.querySelectorAll(".e-beam")].map(b => +b.getAttribute("y")).sort((a, b) => b - a);
+    const y = (lv === 0 ? floor : beams[lv - 1]) - 10, x = x1 + d * s;
+    sc.scrollLeft = x - sc.clientWidth / 2; sc.scrollIntoView({ block: "center" });
+    const m = svg.getScreenCTM();
+    return { x: m.a * x + m.e, y: m.d * y + m.f };
+  }, [d, lv, len]);
+
+  await openShelf(P, "S1");
+  ok("BA:6a: tapping Shelf 1 on the plan opens its shelf view", await P.isVisible("#av") && await P.isHidden("#ov") && (await txt(P, "#avTitle")) === "Shelf 1 · J", await txt(P, "#avTitle"));
+  ok("…its header says the side it's reached from, its items and how full", /^Reached from the front · 0 items · 0% full$/.test(await txt(P, "#avSub")), await txt(P, "#avSub"));
+  ok("…no walkway tabs, no Turn around and no Count this side (that comes with BA:6b)", (await P.locator("#walks button").count()) === 0 && await P.isHidden("#turn") && await P.isHidden("#countAv"));
+  ok("…its side panel says its levels are a guess (check this)", /Check this: its levels are a guess/.test(await txt(P, "#side")) && /Shelf 1 · J/.test(await txt(P, "#side h3")));
+  ok("…drawn with 4 levels of 18 in, posts every 72.5 in unit", (await P.locator("#scroller .e-beam").count()) === 3 && (await P.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 18 in" }).count()) === 4);
+  // A pallet is too tall for a shelf level: refused.
+  await P.click("#addHere");
+  await P.locator("#pCust").pressSequentially("Test Builders");
+  await P.locator("#pJob").pressSequentially("Shelf Box");
+  let pt = await levelPoint(P, 30, 0);
+  await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
+  await P.waitForTimeout(400);
+  ok("a pallet is refused on a shelf level: too tall", /Too tall for level 1: \d+ in, limit 18 in/.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
+  await P.selectOption("#pType", "box");
+  for (const [id, v] of [["#pL", "20"], ["#pW", "20"], ["#pH", "12"]]) await P.fill(id, v);
+  pt = await levelPoint(P, 40, 0);
+  await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
+  const box = await until(async () => (await list("items")).find(i => i.job === "Shelf Box"));
+  ok("a box added on Shelf 1 is saved on the shelf: rack S1, side f, level 1", !!box && box.rack === "S1" && box.side === "f" && box.level === "l1" && box.status === "stored", JSON.stringify(box));
+  ok("…and shown there", !!box && !!(await until(() => itemInView(P, box.id))));
+  ok("…the header counts it", /· 1 item ·/.test(await txt(P, "#avSub")));
+  // On the pick list it comes under its shelf, after the walkways, in its shelf's words.
+  await put("meta/picklist", { ids: [box?.id], picked: [] });
+  await toOverview(P);
+  await until(async () => true, 300);
+  await P.click("#pickOv");
+  const pk = await until(async () => { const t = await txt(P, "#pickBody"); return /Shelf Box/.test(t) && t; });
+  ok("the pick list shows a box on a shelf under Shelf 1, in its words", !!pk && /Shelf 1/.test(pk) && /level 1/.test(pk), pk || "");
+  await P.click('#pick [data-close="pick"]');
+  await put("meta/picklist", { ids: [], picked: [] });
+  await openShelf(P, "S1");
+  // Ana's phone: search says where it is in a shelf's words, and the shelf view opens on it.
+  await openList(A);
+  await A.locator("#q").pressSequentially("Shelf Box");
+  const res = await until(async () => { const t = await txt(A, "#res"); return /Shelf 1, level 1/.test(t) && t; });
+  ok("Ana's search finds it on Shelf 1, level 1", !!res, await txt(A, "#res"));
+  await A.click(`#res [data-item="${box?.id}"]`).catch(() => {});
+  await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {}); await settle(A);
+  ok("…tapping it opens Shelf 1's view with it in view", (await txt(A, "#avTitle")) === "Shelf 1 · J" && !!(await until(() => itemInView(A, box?.id))));
+  ok("…its pop-up says where: Shelf 1, level 1", /Shelf 1, level 1/.test(await txt(A, "#side")), await txt(A, "#side"));
+  await clearSearch(A);
+  await A.click("#back"); await A.waitForSelector("#ov:not([hidden])"); await settle(A);
+  ok("…‹ Overview zooms back out to Shelf 1 on the plan", await A.isVisible("#ov") && await A.evaluate(() => document.activeElement?.dataset?.sv === "S1"));
+  await openShelf(A, "S1");
+  ok("Ana's phone: tapping Shelf 1 opens its shelf view", (await txt(A, "#avTitle")) === "Shelf 1 · J");
+  ok("…its buttons are 44 px tall", tall44(await tapSizes(A, "#av .avtop .btn:not([hidden])")), JSON.stringify(await tapSizes(A, "#av .avtop .btn:not([hidden])")));
+  // Standard 21: each level's words stay inside its level (between its beams) on the phone.
+  const lvWordsIn = p => p.evaluate(() => { const svg = document.querySelector("#lvlcol"), bars = [...svg.querySelectorAll("rect")].map(r => r.getBBox()); return [...svg.querySelectorAll("text")].map(t => { const b = t.getBBox(); return { t: t.textContent, ok: b.width > 0 && b.x >= 0 && b.x + b.width <= +svg.getAttribute("width") + 0.5 && bars.every(r => b.y + b.height <= r.y + 0.5 || b.y >= r.y + r.height - 0.5) }; }); });
+  {
+    const w = await lvWordsIn(A);
+    ok("…each level's words stay inside its level (phone)", w.length === 12 && w.every(x => x.ok), JSON.stringify(w.filter(x => !x.ok)));
+  }
+  await A.screenshot({ path: SHOTS + "shelf-view-phone.png" });
+
+  // Sam's Edit shelf (Edit floor plan, Shelf 1 selected): Delete refused while it holds the box.
+  await toOverview(P);
+  await P.click("#editPlan");
+  await P.click('#planwrap [data-ed="S1"]');
+  ok("Edit floor plan: Shelf 1's panel shows its letter and the Edit shelf form", /Known as Shelf 1 · J/.test(await txt(P, "#edpanel")) && await P.isVisible('#edpanel .rackform [name="reach"]') && /Save shelf/.test(await txt(P, "#edpanel .rackform")));
+  {
+    const sz = await tapSizes(P, '#edpanel .rackform [name="len"], #edpanel .rackform [name="depth"], #edpanel .rackform [name="reach"], #edpanel .rackform button[type="submit"]');
+    ok("…its length, depth and Reached from boxes and Save shelf are 44 px tall", sz.length === 4 && tall44(sz), JSON.stringify(sz));
+  }
+  await P.click('#edpanel [data-ed-act="delete"]');
+  ok("Delete is refused while it holds an item", /Move the 1 item off Shelf 1 first/.test(await txt(P, "#edbar")) && (await P.locator('#planwrap [data-ed="S1"]').count()) === 1, await txt(P, "#edbar"));
+  ok("…and changing the side it's reached from is refused too", await (async () => { await P.selectOption('#edpanel [name="reach"]', "b"); await P.click('#edpanel .rackform button[type="submit"]'); const m = await txt(P, "#edpanel .rackmsg"); await P.selectOption('#edpanel [name="reach"]', "f"); return /Move the 1 item off Shelf 1 first/.test(m); })());
+  // Standard 7: a weight limit another admin saves while the form is open isn't wiped by this save.
+  const rk1 = await get("meta/racks");
+  await put("meta/racks", { ...(rk1 || {}), racks: { ...(rk1?.racks || {}), S1: { ...newShelf("J"), maxWeight: { l2: 40 } } } });
+  await until(async () => /40 lbs|40/.test(await P.inputValue('#edpanel [name="m1"]').catch(() => "")) || true, 1500);
+  // Standard 24: shortening under the box warns; a length typed after the warning warns again.
+  await P.fill('#edpanel [name="len"]', "30");
+  await P.click('#edpanel .rackform button[type="submit"]');
+  const warned = /run past the new end: Shelf Box/.test(await txt(P, "#edpanel .rackmsg")) || /would run past the new end/.test(await txt(P, "#edpanel .rackmsg"));
+  await P.fill('#edpanel [name="len"]', "28");
+  await P.click('#edpanel [data-rk="shorten"]');
+  await P.waitForTimeout(400);
+  ok("Save shelf warns before shortening under the box, and again for a length typed after the warning", warned && /would run past the new end/.test(await txt(P, "#edpanel .rackmsg")) && (await get("meta/racks"))?.racks?.S1?.len !== 28);
+  await P.click('#edpanel [data-rk="keeplen"]');
+  await P.fill('#edpanel [name="c0"]', "30");
+  await P.click('#edpanel .rackform button[type="submit"]');
+  const saved = await until(async () => { const r = (await get("meta/racks"))?.racks?.S1; return r && r.levels?.[0]?.clear === 30 && r; });
+  ok("Save shelf saves the levels: no longer a guess, letter and side kept, the other admin's weight limit kept", !!saved && saved.kind === "shelf" && saved.letter === "J" && saved.reach === "f" && saved.len === 73 && !("levelsGuess" in saved) && saved.maxWeight?.l2 === 40, JSON.stringify(saved));
+  ok("…Ana's open shelf view redraws: level 1 fits up to 30 in", !!(await until(async () => (await A.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 30 in" }).count()) === 1)) && !/Check this/.test(await txt(A, "#side")),
+    JSON.stringify({ title: await txt(A, "#avTitle"), av: await A.isVisible("#av"), col: await txt(A, "#lvlcol"), side: (await txt(A, "#side")).slice(0, 160), saved: (await get("meta/racks"))?.racks?.S1?.levels?.[0] }));
+  // Add › Shelf: a new shelf gets the next free letter once the floor plan is saved (Q for GK; an earlier section
+  // here already added a shelf, so whichever letter no shelf has had yet).
+  const had = new Set(Object.values((await get("meta/racks"))?.racks || {}).map(r => r.letter).filter(Boolean));
+  const nextLetter = [..."QRSTUVWXYZ"].find(c => !had.has(c));
+  await P.click('#edbar [data-ed-act="add"]');
+  await P.click('#edbar [data-ed-add="shelf"]');
+  if (await P.isVisible("#edNewLen")) { await P.locator("#edNewLen").pressSequentially("6"); await P.locator("#edNewWid").pressSequentially("2"); await P.click('#edbar [data-ed-act="addsized"]'); }
+  ok("Add › Shelf: its panel says the letter it will get", new RegExp(`It gets the letter ${nextLetter} when the floor plan is saved`).test(await txt(P, "#edpanel")), nextLetter + " " + (await txt(P, "#edpanel")));
+  const newId = await P.evaluate(() => document.querySelector("#planwrap .ed-sel")?.closest("[data-ed]")?.dataset.ed || [...document.querySelectorAll("#planwrap [data-ed]")].map(e => e.dataset.ed).filter(i => /^S\d+$/.test(i)).sort().pop());
+  await P.click('#edbar [data-ed-act="save"]');
+  const qEntry = await until(async () => { const r = (await get("meta/racks"))?.racks || {}; return Object.entries(r).find(([, v]) => v.letter === nextLetter); });
+  ok(`…saved, it has its setup in meta/racks: letter ${nextLetter}, 72 in long, levels a guess`, !!qEntry && qEntry[1].kind === "shelf" && qEntry[1].len === 72 && qEntry[1].levelsGuess === true, JSON.stringify(qEntry));
+  // Deleted (empty): its entry stays, so Q is never given again.
+  await until(async () => await P.isVisible("#editPlan") && await P.isEnabled("#editPlan"));
+  await P.click("#editPlan");
+  await P.click(`#planwrap [data-ed="${qEntry?.[0]}"]`);
+  await P.click('#edpanel [data-ed-act="delete"]');
+  await P.click('#edbar [data-ed-act="save"]');
+  await until(async () => !(await get("meta/layout")).items.some(i => i.id === qEntry?.[0]));
+  ok("an empty shelf can be deleted; its letter is kept in meta/racks", !(await get("meta/layout")).items.some(i => i.id === qEntry?.[0]) && (await get("meta/racks")).racks[qEntry?.[0]]?.letter === nextLetter, String(newId));
+  // An item on a shelf this phone doesn't know (deleted on another phone at the same moment): Needs attention, no break.
+  await put("items/lost1", toDoc({ code: codeFor(9801), customer: "Test Builders", job: "Lost Shelf Box", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S77", side: "f", level: "l1", at: 0, flag: false, by: "Lee K.", note: "", t: Date.now() }));
+  await toOverview(P);
+  ok("an item on a shelf this phone doesn't know is listed under Needs attention", !!(await until(async () => /Lost Shelf Box/.test(await txt(P, "#attn")) && /no longer on the map/.test(await txt(P, "#attn")))), await txt(P, "#attn"));
+  await P.click('#attn [data-item="lost1"]');
+  ok("…tapping it offers Find a spot", !!(await until(() => P.isVisible("#spot"))));
+  // Moved to a rack from there: it's on the rack, and nothing else drops out of this phone's lists.
+  const nsBefore = await P.evaluate(() => document.querySelectorAll("#nsList [data-ns]").length);
+  await P.click('#spot [data-do="move"]');
+  const moved = await until(async () => { const d = await get("items/lost1"); return d && d.rack && d.rack.startsWith("R") && d; });
+  await P.waitForTimeout(500);
+  ok("…Move here puts it on a rack, and no other item drops off the map", !!moved && !/Lost Shelf Box/.test(await txt(P, "#attn")) && (await P.evaluate(() => document.querySelectorAll("#nsList [data-ns]").length)) === nsBefore, JSON.stringify(moved));
+  if (await P.isVisible("#spot")) await P.click("#spotClose");
+  await P.screenshot({ path: SHOTS + "shelf-plan-desktop.png" });
+  // Tidy up: the boxes leave (shipped); plan and racks go back to before.
+  for (const id of ["lost1", box?.id].filter(Boolean)) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+  // Ana has the (now empty) Shelf 1 open when another admin takes it off the floor plan: back to the overview.
+  await openShelf(A, "S1");
+  const lay = await get("meta/layout");
+  await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S1"), rev: lay.rev + 1, updatedAt: Date.now() });
+  ok("a shelf taken off the plan on another phone closes its open view, back to the overview", !!(await until(async () => await A.isVisible("#ov") && await A.isHidden("#av"))) && /That shelf was taken off the floor plan/.test(await txt(A, "#toast")), await txt(A, "#toast"));
+  await toOverview(A);
+  if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
+  await put("meta/racks", racksBefore || { racks: {} });
+  await until(async () => (await A.locator("#lvlcol").count()) >= 0);
+}
+
+await sectionClean("shelves (BA:6a)");
+// ================= every list takes every kind of item =================
+// Retro 2026-12-10 (BA:6a): the pick list crashed on an item on a shelf, and lost items were missing from search and
+// export. One item of each kind (on a rack, on a shelf, on a shelf the app doesn't know, on the floor, needing a spot,
+// shipped) goes through every list on both phones: search, Recently moved, Needs attention, Needs a spot, the pick list, export.
+// A new kind of item gets a line here.
+{
+  const P = sam.page, A = ana.page;
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
+  const layoutBefore = await get("meta/layout");
+  await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  const T = Date.now(), base = { customer: "Test Builders", po: "", type: "box", l: 20, w: 20, h: 10, flag: false, by: "Lee K.", note: "", addedAt: T, addedBy: "sam@example.com" };
+  const KINDS = {
+    ekRack: { job: "Every Kind Rack", rack: "R2", side: "w", level: "top", at: 0 },
+    ekShelf: { job: "Every Kind Shelf", rack: "S2", side: "f", level: "l1", at: 0 },
+    ekLost: { job: "Every Kind Lost", rack: "S78", side: "f", level: "l1", at: 0 },
+    ekFloor: { job: "Every Kind Floor", rack: null, floor: "OTHER", floorNote: "by Dock 3", type: "pallet", l: 40, w: 48, h: 40 },
+    ekSpot: { job: "Every Kind Spot", rack: null },
+    ekShip: { job: "Every Kind Shipped", rack: "R2", side: "w", level: "top", at: 300, shippedAt: T, dock: 1 },
+  };
+  let n = 9810;
+  for (const [id, k] of Object.entries(KINDS)) await put("items/" + id, toDoc({ ...base, code: codeFor(n++), t: T + n, ...k }));
+  const ids = Object.keys(KINDS), live = ids.filter(id => id !== "ekShip"), job = id => KINDS[id].job;
+  await put("meta/picklist", { ids, picked: [] });
+  for (const [who, p] of [["Sam", P], ["Ana", A]]) {
+    if (await p.isVisible("#res")) await clearSearch(p);
+    if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); }
+    await openList(p);
+    await p.fill("#q", "");
+    await p.locator("#q").pressSequentially("Every Kind");
+    const res = await until(async () => { const t = await txt(p, "#res"); return live.every(id => t.includes(job(id))) && t; });
+    ok(`${who}: search lists an item of every kind`, !!res, await txt(p, "#res"));
+    await clearSearch(p);
+    ok(`${who}: Recently moved lists the rack, shelf and floor items`, !!(await until(async () => (t => ["ekRack", "ekShelf", "ekFloor"].every(id => t.includes(job(id))))(await txt(p, "#recent")))), await txt(p, "#recent"));
+    ok(`${who}: Needs attention lists the lost item`, !!(await until(async () => (await txt(p, "#attn")).includes(job("ekLost")))), await txt(p, "#attn"));
+    ok(`${who}: Needs a spot lists the item needing a spot`, !!(await until(async () => (await txt(p, "#nsList")).includes(job("ekSpot")))), await txt(p, "#nsList"));
+    await p.click("#pickOv");
+    const pk = await until(async () => { const t = await txt(p, "#pickBody"); return live.every(id => t.includes(job(id))) && t; });
+    ok(`${who}: the pick list shows an item of every kind`, !!pk, await txt(p, "#pickBody"));
+    await p.click('#pick [data-close="pick"]');
+  }
+  const xi = (await exportXlsx(P)).sheet("Items"), rows = xi.map(r => r.join(" "));
+  ok("export lists an item of every kind still in the warehouse", live.every(id => rows.some(r => r.includes(job(id)))), rows.filter(r => /Every Kind/.test(r)).join(" | "));
+  await put("meta/picklist", { ids: [], picked: [] });
+  for (const id of live) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+  if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
+}
+await sectionClean("every list takes every kind of item");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));

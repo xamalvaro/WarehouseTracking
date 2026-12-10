@@ -11,6 +11,46 @@ const LEVELS = [
   { id: "top", name: "Top", clear: 75 },
 ];
 
+// ---- shelves (BA:6) ----
+// A shelf has one side, the one it is reached from: "f" (front) or "b" (back). On a shelf drawn wider than tall that is
+// its bottom or top edge on the floor plan; on one drawn taller than wide, its left or right edge (shelfSideWords).
+// A section on a shelf is one unit of 72.5 in (a rack's is 8 ft).
+export const SHELF_SIDES = ["f", "b"],
+  SHELF_UNIT = 72.5,
+  SHELF_DEPTH = 24,
+  SHELF_LEN = 73;
+// Levels start as a guess (Alvaro doesn't know them yet): 4 levels of 18 in clear, marked "check this" (levelsGuess).
+export const shelfGuessLevels = () =>
+  [1, 2, 3, 4].map(n => ({ id: "l" + n, name: "Level " + n, clear: 18 }));
+export function newShelf(letter, len = SHELF_LEN, reach = "f", id) {
+  return {
+    ...(id ? { id } : {}),
+    kind: "shelf",
+    letter,
+    reach,
+    len,
+    depth: SHELF_DEPTH,
+    levels: shelfGuessLevels(),
+    levelsGuess: true,
+  };
+}
+// The words for a shelf's side: front or back, or left or right on a shelf drawn taller than wide.
+export const shelfSideWords = (side, planItem) =>
+  planItem && planItem.h > planItem.w ? (side === "b" ? "right" : "left") : side === "b" ? "back" : "front";
+// The letters a shelf can get: A to Z without I and O (read as 1 and 0) and L (a label would read L-L2-01). The spec's
+// J, K, M, N, P for GK's five shelves already skips L.
+const SHELF_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ".split("");
+// The next letter for a new shelf: the first one no rack side and no shelf ever had (a deleted shelf's entry stays,
+// so its letter is never given again: its labels may still be up). null when they have run out.
+export function nextShelfLetter(setup, shelves = {}) {
+  const taken = new Set([
+    ...setup.racks.flatMap(r => Object.values(r.sides || {})),
+    ...(setup.shelves || []).map(s => s.letter),
+    ...Object.values(shelves).map(s => s && s.letter),
+  ]);
+  return SHELF_LETTERS.find(c => !taken.has(c)) || null;
+}
+
 // GK Logistics, as built. Lengths and heights are inches; levels go from the floor up.
 export const DEFAULT_RACK_SETUP = {
   racks: [
@@ -21,6 +61,15 @@ export const DEFAULT_RACK_SETUP = {
     { id: "R4", len: 568, levels: LEVELS, sides: { w: "F", e: "G" } },
     { id: "R5", len: 852, levels: LEVELS, sides: { w: "H" } },
   ],
+  // Shelves (BA:6, ADR 0013): stored on like one-sided racks. Keyed by their floor-plan id. Their letters come after the
+  // racks', skipping I and O, and are never changed or given again. Their levels are a guess until an admin saves them.
+  shelves: [
+    { id: "S1", letter: "J", reach: "f", len: 73 },
+    { id: "S2", letter: "K", reach: "f", len: 73 },
+    { id: "S3", letter: "M", reach: "f", len: 145 },
+    { id: "TS", letter: "N", reach: "b", len: 435 },
+    { id: "S5", letter: "P", reach: "f", len: 73 },
+  ].map(s => newShelf(s.letter, s.len, s.reach, s.id)),
 };
 
 const SIDES = ["w", "e"]; // w = left (west) side of the rack on the floor plan, e = right (east) side
@@ -29,11 +78,13 @@ const SIDES = ["w", "e"]; // w = left (west) side of the rack on the floor plan,
 export const WALKWAY_MIN = 24,
   WALKWAY_MAX = 160;
 
-// Builds { racks, faces, walks, letters } from a rack setup and the floor-plan items (for names and positions).
+// Builds { racks, faces, walks, letters, shelves, shelfFaces } from a rack setup and the floor-plan items (for names
+// and positions), and the shelves' setup ({ S1: { kind: "shelf", letter, reach, len, depth, levels } }, from
+// meta/racks over the built-in ones; see shelfSetup).
 // racks: { R1: { id, name, len, levels } }
 // faces: { R1e: { id, rack, side, letter, walk } }, in rack order, west side first (a "face" is a rack side)
 // walks: [{ id: "AB", name: "A · B", faces: ["R1e", "R2w"], x, y }], west to east; x and y = middle of the walkway on the plan
-export function buildRacks(setup, planItems) {
+export function buildRacks(setup, planItems, shelves = {}) {
   const plan = Object.fromEntries(planItems.map(o => [o.id, o]));
   const racks = {},
     faces = {};
@@ -57,7 +108,46 @@ export function buildRacks(setup, planItems) {
     return { id, faces: ids, name: ids.map(f => faces[f].letter).join(" · "), x, y };
   });
   walks.sort((a, b) => a.x - b.x || a.y - b.y);
-  return { racks, faces, walks, letters };
+  return { racks, faces, walks, letters, ...buildShelves(shelfSetup(setup, shelves), plan, letters) };
+}
+
+// The shelves' setup: the built-in ones, then each one from meta/racks over them. Entries stay after a shelf is
+// deleted from the floor plan (its letter is kept), so this can name shelves that aren't on the plan.
+export function shelfSetup(setup, shelves = {}) {
+  const out = {};
+  for (const s of setup.shelves || []) out[s.id] = { ...s };
+  // A saved entry replaces the built-in one whole: a field it doesn't have (levelsGuess once levels are saved) is gone.
+  for (const [id, s] of Object.entries(shelves || {})) if (s && s.kind === "shelf") out[id] = { ...s, id };
+  return out;
+}
+
+// Shelves as one-sided racks: shelves { S1: { id, name, len, depth, levels, letter, reach, levelsGuess, shelf: true } }
+// and shelfFaces { S1f: { id, rack, side, letter, shelf: true } }, only for shelves on the floor plan. A shelf whose
+// letter a rack side or an earlier shelf already has is left out (two admins adding shelves at the same moment), so
+// nothing can be put on it until that is sorted; it never throws.
+function buildShelves(setup, plan, rackLetters) {
+  const shelves = {},
+    shelfFaces = {},
+    used = new Set(rackLetters);
+  for (const s of Object.values(setup)) {
+    const p = plan[s.id];
+    if (!p || p.kind !== "shelf" || !/^[A-Z]$/.test(s.letter || "") || used.has(s.letter)) continue;
+    if (!SHELF_SIDES.includes(s.reach)) continue;
+    used.add(s.letter);
+    shelves[s.id] = {
+      id: s.id,
+      name: p.name,
+      shelf: true,
+      letter: s.letter,
+      reach: s.reach,
+      len: s.len,
+      depth: s.depth ?? null,
+      levels: s.levels.map(l => ({ ...l })),
+      levelsGuess: !!s.levelsGuess,
+    };
+    shelfFaces[s.id + s.reach] = { id: s.id + s.reach, rack: s.id, side: s.reach, letter: s.letter, shelf: true };
+  }
+  return { shelves, shelfFaces };
 }
 
 // Which rack sides share a walkway, from where the racks stand: a rack's east side and the west side of the
