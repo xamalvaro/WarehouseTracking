@@ -18,7 +18,7 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 
 ## 3. The floor plan (an admin, in Edit floor plan)
 - [ ] **If the live site's saved floor plan is from before 2026-12-08**: add Floor A (Add › Floor storage, top right, JK's right edge to Forklift charging, a walkway before Racks 4 and 5), Forklift charging and Dock 4 loading (Add › Zone), and narrow JK.
-- [ ] **Measured floor plan**: select the warehouse walls, choose Measured floor plan (195 × 175 ft), then type each shape's size from the table in `docs/specs/boss-additions.md` (BA:5a); every shape starts marked "check this" until typed or confirmed.
+- [ ] **Measured floor plan**: select the warehouse walls and press **Use GK's measured sizes**, then **Save**. This puts in every size from the table in `docs/specs/boss-additions.md` (BA:5a) in one step (walls 195 × 175 ft, JK 45.5 × 110 ft = 5,005 sq ft, and so on); names and colours stay, Dock 4 loading goes. Square feet on the map then lose "about". A shape added since is kept, marked "check this": type its size. (Or type each size by hand: choose Measured floor plan, then each shape's Length and Width.)
 - [ ] **Racks 4 and 5**: if Edit rack shows 1,200 in, change to **568 in** (Rack 4) and **852 in** (Rack 5).
 - [ ] **Each rack's depth of one side** (50 in, Edit rack). Note: an item deeper than the depth + 3 in then shows under Needs attention as **Too deep**.
 - [ ] **Each shelf** (select it, Edit shelf): length, depth, the side it's reached from, and its **levels** (they start as a guess, 4 × 18 in, "check this"). Find a spot offers shelves first, so wrong guesses send items to the wrong place.

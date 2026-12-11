@@ -136,6 +136,13 @@ export const SABOTAGE = [
     put: "#fv .avtop .btn,#av.shelfv .avtop .btn{min-height:44px}",
     fails: ["phone: the aisle view's header buttons are 44 px tall"],
   },
+  {
+    name: "Use GK's measured sizes leaves the plan as it was (the live site's sketch plan)",
+    file: "src/editor.js",
+    find: "    change(() => (E.draft = useBuiltIn(E.draft, H.racks())));",
+    put: "    change(() => {});",
+    fails: ["Use GK's measured sizes makes the plan measured: JK reads 5,005 sq ft, not about", "…and the other phone shows JK at 5,005 sq ft"],
+  },
 ];
 
 // The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`
