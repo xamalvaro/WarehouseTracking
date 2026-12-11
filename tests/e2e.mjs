@@ -2536,6 +2536,8 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   // Another phone puts a box on its new side; Save shelf here saves the typed height and leaves the side alone.
   await put("items/s27a", toDoc({ code: codeFor(9870), customer: "Test Builders", job: "Turned Shelf Box", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S2", side: "b", level: "l2", at: 0, flag: false, by: "Lee K.", note: "", t: Date.now() }));
   await until(async () => /1 item/.test(await txt(A, "#avSub")));
+  // Sam's phone, the one saving, knows the box too (else Save shelf's refusal, under test:prove, depended on timing).
+  await until(() => P.evaluate(() => !!window.__app.peek("s27a")));
   await P.click('#edpanel .rackform button[type="submit"]');
   const sv = await until(async () => { const r = (await get("meta/racks"))?.racks?.S2; return r && r.levels?.[0]?.clear === 17 && r; });
   ok("…Save shelf on the form saves what was typed, the shelf still reached from the back", !!sv && sv.reach === "b", (await txt(P, "#edpanel .rackmsg")) + " " + JSON.stringify(sv));
