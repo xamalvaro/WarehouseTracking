@@ -1582,3 +1582,72 @@ test("browser checks pick Space card tables by their own class, never 'every tab
   const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8");
   assert.ok(!/\.sptbl:not\(/.test(e2e), "tests/e2e.mjs picks Space card tables with .sptbl:not(…): name the tables it means (.sptenant, .spnotuse…)");
 });
+
+// ---------- Import items (SU:1, src/importcsv.js) ----------
+import { parseCsv, readItems, templateCsv, sameKey, decodeCsv, MAX_ROWS } from "../src/importcsv.js";
+
+test("import (SU:1): reads a CSV as Excel writes it: quotes, doubled quotes, line breaks in quotes, CRLF, BOM, ; or tabs", () => {
+  const rows = parseCsv('﻿a,b,c\r\n"x, y","say ""hi""","two\r\nlines"\r\n1,2,3');
+  assert.deepEqual(rows.map(r => r.cells), [["a", "b", "c"], ["x, y", 'say "hi"', "two\r\nlines"], ["1", "2", "3"]]);
+  assert.deepEqual(rows.map(r => r.line), [1, 2, 4], "a row is numbered by the line it starts on");
+  assert.deepEqual(parseCsv("a;b\n1,5;2").map(r => r.cells), [["a", "b"], ["1,5", "2"]], "semicolons when the first line uses them");
+  assert.deepEqual(parseCsv("a\tb\n1\t2\n").map(r => r.cells), [["a", "b"], ["1", "2"]], "tabs; no empty row for the last line break");
+});
+
+const HEAD = "Customer,Job,PO,Item #,Type,Length,Width,Height,Weight,Notes\n";
+test("import (SU:1): a good row becomes an item, in the shape Add item saves (sizes and weight rounded, empty ones left out)", () => {
+  const r = readItems(HEAD + "Test Builders, Ridgeview Elementary ,PO-1,12,pallet,40,48.4,50 in,\"1,200 lbs\",Fragile\nTest Builders,Ridgeview Elementary,,,Stock items,10,10,10,,\n");
+  assert.deepEqual(r.refused, []);
+  assert.deepEqual(r.ready.map(x => x.item), [
+    { customer: "Test Builders", job: "Ridgeview Elementary", po: "PO-1", itemNo: "12", note: "Fragile", type: "pallet", l: 40, w: 48, h: 50, weight: 1200 },
+    { customer: "Test Builders", job: "Ridgeview Elementary", po: "", note: "", type: "stock", l: 10, w: 10, h: 10 },
+  ]);
+  assert.deepEqual(r.ready.map(x => x.line), [2, 3]);
+});
+
+test("import (SU:1): every bad value refuses its row with its line and why, never fixed silently; blank rows are ignored", () => {
+  const r = readItems(HEAD + ",,,,Skid-ish,0,201,abc,0.2,\n\n,,,,,,,,,\nTest Builders,R,,,Box,1,1,1,10001,\nTest Builders,R,,,Crate,1,1,1,,\n");
+  assert.deepEqual(r.refused, [
+    { line: 2, why: 'Customer is missing; Job is missing; Type "Skid-ish" isn\'t Pallet, Crate, Box, Un-palletized or Stock items; Length must be 1 to 200 in; Width must be 1 to 200 in; Height must be 1 to 200 in; Weight must be 1 to 10,000 lbs, or empty' },
+    { line: 5, why: "Weight must be 1 to 10,000 lbs, or empty" },
+  ]);
+  assert.deepEqual(r.ready.map(x => x.line), [6]);
+  assert.match(readItems(HEAD.replace("Customer", "Client") + `${"x".repeat(81)},J,,,Box,1,1,1,,\n`).refused[0].why, /Customer is over 80 characters/);
+});
+
+test("import (SU:1): columns found by heading in any order; the Excel export's own file comes back in; other columns listed", () => {
+  const r = readItems("Label,Height (in),TYPE,Weight (lbs),Width (in),Length (in),job,customer,Aisle\nI-7KQ2,50,Un-palletized,,48,40,Ridgeview Elementary,Test Builders,B\n");
+  assert.deepEqual(r.ready[0].item, { customer: "Test Builders", job: "Ridgeview Elementary", po: "", note: "", type: "unpal", l: 40, w: 48, h: 50 });
+  assert.deepEqual(r.ignored, ["Label", "Aisle"]);
+});
+
+test("import (SU:1): a file that can't be read at all says why", () => {
+  assert.match(readItems("").err, /empty/);
+  assert.match(readItems("a,b\n1,2\n").err, /column headings/);
+  assert.match(readItems("Customer,Job,Type,Length,Width\n").err, /^No Height column/);
+  assert.match(readItems("Customer,Job,Type\n").err, /^No Length, Width and Height columns/);
+  assert.match(readItems(HEAD).err, /no items/);
+  assert.match(readItems(HEAD + "T,J,,,Box,1,1,1,,\n".repeat(MAX_ROWS + 1)).err, /at most 1,000/);
+  assert.equal(readItems(HEAD + "T,J,,,Box,1,1,1,,\n".repeat(MAX_ROWS)).ready.length, MAX_ROWS);
+});
+
+test("import (SU:1): rows like items already on the map are skipped, one for one, so a file imported twice doesn't double up", () => {
+  const onMap = [{ customer: "Test Builders", job: "Ridgeview Elementary", po: "None", type: "box" }];
+  const r = readItems(HEAD + "test builders,Ridgeview  Elementary,,,Box,1,1,1,,\nTest Builders,Ridgeview Elementary,,,Box,1,1,1,,\nTest Builders,Ridgeview Elementary,PO-2,,Box,1,1,1,,\n", onMap);
+  assert.deepEqual(r.skipped.map(x => x.line), [2], "case, spacing and an older PO of 'None' don't matter; only as many as are on the map");
+  assert.deepEqual(r.ready.map(x => x.line), [3, 4]);
+  assert.notEqual(sameKey({ customer: "A", job: "B", itemNo: "1" }), sameKey({ customer: "A", job: "B", itemNo: "2" }));
+});
+
+test("import (SU:1): the template reads back as two good rows of made-up names", () => {
+  const r = readItems(templateCsv());
+  assert.equal(r.ready.length, 2);
+  assert.deepEqual(r.refused, []);
+  assert.deepEqual(r.ignored, []);
+  assert.ok(r.ready.every(x => x.item.customer === "Test Builders"));
+});
+
+test("import (SU:1): a file saved by Excel as plain CSV on Windows (Windows-1252) keeps its accents; UTF-8 stays UTF-8", () => {
+  assert.equal(decodeCsv(new Uint8Array([0x4a, 0x6f, 0x73, 0xe9])), "José", "é as one Windows-1252 byte");
+  assert.equal(decodeCsv(new TextEncoder().encode("\ufeffJosé, Peña")), "José, Peña", "the byte-order mark is dropped");
+});

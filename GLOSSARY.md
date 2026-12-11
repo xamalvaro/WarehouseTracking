@@ -78,6 +78,9 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 
 ## Working together
 - **Export to Excel**: the button in Data and account that downloads a real Excel file (`warehouse-2026-12-08.xlsx`) with two sheets: **Items** (every item in the warehouse, not shipped ones) and **Space** (every row of the Space card, rack levels too, with the card's numbers). Made in the app, no outside library; works offline. *Code:* `src/export.js` (the sheets), `src/xlsx.js` (the file). The numbers both the card and the Space sheet show: `shownSpace` in `src/space.js`.
+- **Import items**: an admin adding many items at once from a **CSV file** (Data and account › Import items; SU:1). The file is checked first (**Import 240 items**, rows that can't be imported, rows **skipped** because they may already be on the map); every imported item gets a new item label number and goes to **Needs a spot**. *Code:* `src/importcsv.js` (reading and checking the file), `reserveItems` in `src/sync.js`.
+- **Labels for the last import**: the Print labels choice that prints an item label for each item of the last import made on this phone, still in the warehouse. *Code:* `LB.what === "import"`.
+- **Setup** (selling): a new warehouse's first steps, SU:1 to SU:6 in `docs/specs/selling.md`.
 - **Pick list**: the shared list of items to pull. Database: `meta/picklist`.
 - **Count**: checking one rack side, one shelf, one floor storage or On the floor – other: items found against items expected. Database: `meta/counts`, keyed by the rack side (`R2w`), the shelf's letter (`J`: its side may change, its letter never does; BA:6b), `F-A` or `F-OTHER`.
 - **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`. Anyone not on it is signed out and sent to the **Not authorized** page (`public/not-authorized.html`).

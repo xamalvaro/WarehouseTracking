@@ -309,6 +309,18 @@ export function takeCode(isUsed) {
   // Offline with no reserved numbers left: a random number from a range nobody hands out.
   for (;;) { const c = codeFor(FALLBACK_START + Math.floor(Math.random() * (BLANK_START - FALLBACK_START))); if (!isUsed(c)) return c; }
 }
+// Import items (SU:1): `n` item-label codes at once, claimed from the database so no other phone gets them.
+// Codes another item already has (an offline phone's fallback code) are passed over and more are claimed.
+export async function reserveItems(n, isUsed) {
+  const out = [];
+  try {
+    while (out.length < n) {
+      const want = n - out.length, at = await reserve("item", want, ITEM_START);
+      for (let k = 0; k < want; k++) { const c = codeFor(at + k); if (!isUsed(c) && !out.includes(c)) out.push(c); }
+    }
+  } catch (e) { throw new Error("Connect to the internet to import items, so no two items get the same label."); }
+  return out;
+}
 export const blankNext = () => seq.blank;
 export async function reserveBlank(n) {
   try { const at = await reserve("blank", n, BLANK_START); seq.blank = Math.max(seq.blank, at + n); return at; }

@@ -2879,6 +2879,80 @@ await sectionClean("too deep for a rack or shelf");
   if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
 }
 await sectionClean("every list takes every kind of item");
+// ================= import items from a CSV file (SU:1) =================
+{
+  const P = sam.page, A = ana.page;
+  const T0 = Date.now();
+  await put("items/impDup", toDoc({ customer: "Test Builders", job: "Import Duplicate", po: "PO-7", type: "box", l: 20, w: 20, h: 10, rack: null, flag: false, by: "Lee K.", t: T0, note: "", code: codeFor(9850), addedAt: T0, addedBy: "sam@example.com" }));
+  await until(() => P.evaluate(() => !!window.__app?.peek?.("impDup")));
+  const csv = rows => ({ name: "items.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\r\n") + "\r\n") });
+  const FILE = csv([
+    "Customer,Job,PO,Item #,Type,Length (in),Width (in),Height (in),Weight (lbs),Notes,Label",
+    'Test Builders,Import Alpha,PO-1,1,Pallet,40,48,50,"1,200",Top heavy,X',
+    "Test Builders,,PO-2,,Box,20,20,20,,,",
+    "Test Builders,Import Beta,,,Crate,36,44,30,,,",
+    "Test Builders,Import Duplicate,PO-7,,Box,20,20,10,,,",
+  ]);
+  const box = () => P.textContent("#importBox");
+  // Standard 14: a step that can't be done (a button missing because the app is broken) fails its checks, never stops the run.
+  const goText = () => P.textContent("#importBox [data-imp=go]", { timeout: 1500 }).catch(() => "");
+  const step = f => f().catch(e => console.log("    import step: " + String(e.message).split("\n")[0]));
+  ok("import: someone who isn't an admin doesn't see Import items", await A.isHidden("#importCard"));
+  await P.locator("#data").scrollIntoViewIfNeeded();
+  ok("import: an admin sees Import items in Data and account", await P.isVisible("#importChoose"));
+  {
+    const [dl] = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click("#importTpl")]);
+    const t = readFileSync(await dl.path(), "utf8");
+    ok("import: the template downloads as a CSV with the columns", dl.suggestedFilename() === "items-template.csv" && /Customer,Job,PO,Item #,Type,Length \(in\),Width \(in\),Height \(in\),Weight \(lbs\),Notes/.test(t), t.slice(0, 120));
+  }
+  await P.setInputFiles("#importFile", csv(["a,b", "1,2"]));
+  ok("import: a file without the headings says so, and offers nothing to import", !!(await until(async () => /column headings/.test(await box()))) && !(await P.locator("#importBox [data-imp=go]").count()), await box());
+  const before = (await list("items")).length;
+  await P.setInputFiles("#importFile", FILE);
+  const chk = await until(async () => /2 items ready to import/.test(await box()) && box());
+  ok("import: the file is checked first: ready rows, rows that can't be imported with their row and why, skipped rows, columns not read", !!chk && /1 row can't be imported/.test(chk) && /Row 3: Job is missing/.test(chk) && /1 row has the same customer, job, PO and item #/.test(chk) && /Row 5: Test Builders · Import Duplicate · PO PO-7/.test(chk) && /Columns not read: Label/.test(chk), chk || await box());
+  ok("…nothing is saved before Import", (await list("items")).length === before);
+  ok("…its button says how many", (await goText()) === "Import 2 items");
+  await step(() => P.check("#impAnyway"));
+  ok("…Import it anyway adds the skipped row to the count", (await goText()) === "Import 3 items" && (await P.isChecked("#impAnyway", { timeout: 1500 }).catch(() => false)));
+  await step(() => P.uncheck("#impAnyway"));
+  ok("import: its buttons and the anyway box are at least 44 px tall", tall44(await tapSizes(P, "#importBox .btn, #importBox .chk, #importCard .btns .btn")), JSON.stringify(await tapSizes(P, "#importBox .btn, #importBox .chk")));
+  await step(() => P.click("#importBox [data-imp=cancel]"));
+  ok("import: Cancel saves nothing and closes the check", (await box()) === "" && (await list("items")).length === before);
+  // Standard 24: an item added on another phone after the check changes what is skipped: Import checks again first.
+  await P.setInputFiles("#importFile", FILE);
+  await until(async () => /2 items ready/.test(await box()));
+  await put("items/impBeta", toDoc({ customer: "Test Builders", job: "Import Beta", po: "", type: "crate", l: 36, w: 44, h: 30, rack: null, flag: false, by: "Lee K.", t: T0, note: "", code: codeFor(9851), addedAt: T0, addedBy: "sam@example.com" }));
+  await until(() => P.evaluate(() => !!window.__app?.peek?.("impBeta")));
+  await step(() => P.click("#importBox [data-imp=go]"));
+  ok("import: when the map changed since the check, Import shows the new check and saves nothing", !!(await until(async () => /The map changed since the file was checked/.test(await box()) && /1 item ready/.test(await box()))) && (await list("items")).length === before + 1, await box());
+  const seqBefore = (await get("meta/seq"))?.item;
+  await step(() => P.click("#importBox [data-imp=go]"));
+  const made = await until(async () => { const l = (await list("items")).filter(i => i.job === "Import Alpha"); return l.length === 1 && l; });
+  const alpha = made && made[0];
+  ok("import: Import saves the item, needing a spot, with a new label number claimed from the database", !!alpha && alpha.status === "needsSpot" && alpha.rack === null && /^I-/.test(alpha.code) && alpha.code !== codeFor(9850) && (await get("meta/seq"))?.item > (seqBefore || 0), JSON.stringify([alpha, seqBefore, await get("meta/seq")]));
+  ok("…with every value from its row, and who imported it and from which file", !!alpha && alpha.customer === "Test Builders" && alpha.po === "PO-1" && alpha.itemNo === "1" && alpha.type === "pallet" && alpha.l === 40 && alpha.w === 48 && alpha.h === 50 && alpha.weight === 1200 && alpha.note === "Top heavy" && alpha.addedBy === "sam@example.com" && alpha.hist?.[0]?.how === "import" && alpha.hist[0].from === "items.csv", JSON.stringify(alpha));
+  ok("…skipped rows aren't added", (await list("items")).filter(i => /Import (Beta|Duplicate)/.test(i.job)).length === 2);
+  ok("import: it says how many were imported, and the other phone lists it under Needs a spot", /Imported 1 item/.test(await box()) && !!(await until(async () => /Import Alpha/.test(await A.textContent("#nsList")) && /imported/.test(await A.textContent("#nsList")))), await A.textContent("#nsList"));
+  await step(() => P.click("#importBox [data-imp=print]"));
+  const labs = await until(async () => { const c = await P.locator("#pgwrap .lab").evaluateAll(l => l.map(e => e.dataset.code)); return c.length === 1 && c; });
+  ok("import: Print their labels opens Labels for the last import, with a label for each imported item", (await P.inputValue("#labWhat")) === "import" && !!labs && labs[0] === alpha?.code, JSON.stringify(labs));
+  ok("…and its history says it was imported", await P.evaluate(id => { const it = window.__app.peek(id); return !!it && it.hist[0].how === "import"; }, alpha?.id || ""));
+  // Offline, nothing can be imported: label numbers must come from the database.
+  P.__offline = true;
+  await sam.ctx.setOffline(true);
+  await P.setInputFiles("#importFile", csv(["Customer,Job,Type,Length,Width,Height", "Test Builders,Import Offline,Box,1,1,1"]));
+  await until(async () => /1 item ready/.test(await box()));
+  await step(() => P.click("#importBox [data-imp=go]"));
+  ok("import: offline, Import says to connect and saves nothing", !!(await until(async () => /Connect to the internet to import items/.test(await box()))), await box());
+  await sam.ctx.setOffline(false);
+  P.__offline = false;
+  await step(() => P.click("#importBox [data-imp=cancel]"));
+  ok("…and nothing was queued to send later", !(await until(async () => (await list("items")).some(i => i.job === "Import Offline"), 3000)));
+  await P.selectOption("#labWhat", "rack");
+  for (const i of (await list("items")).filter(i => /^Import /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
+}
+await sectionClean("import items from a CSV file (SU:1)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
