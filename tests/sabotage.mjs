@@ -93,8 +93,9 @@ export const SABOTAGE = [
     file: "src/model.js",
     find: '  if (tooDeep(it, depth)) return "deep";',
     put: "",
+    // Not "too deep: Find a spot offers a 36 in box no shelf …": "Find a spot leaves shelves out" above, applied in the
+    // same run, keeps it passing.
     fails: [
-      "too deep: Find a spot offers a 36 in box no shelf (24 in deep takes up to 27 in), only racks",
       "…a 60 in crate is too deep for every rack side (50 in takes up to 53 in) and shelf, and Find a spot says so",
       "…scanning it, then a shelf label (L-J1-01), is refused: too deep for Shelf 1, and why",
       "a box too deep for a shelf is refused there: Too deep for Shelf 1: 36 in, limit 27 in (24 in deep)",
