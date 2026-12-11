@@ -71,8 +71,11 @@ export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
       return { code: f.code, name: f.name, sqft, used, free: sqft === null ? null : sqft - used, loads: on.length };
     });
   // On the floor – other (BA:4c): loads set down anywhere else on the floor. In no floor storage, but they take floor.
+  // A pinned one (FP:2) is on the map at its pin; `away` and `awayUsed` count only the loads without a pin.
   const on = loads.filter(l => l.floor === "OTHER"),
-    other = { used: on.filter(l => !l.stacked).reduce((t, l) => t + l.l * l.w, 0) / SQIN, loads: on.length };
+    sq = ls => ls.filter(l => !l.stacked).reduce((t, l) => t + l.l * l.w, 0) / SQIN,
+    off = on.filter(l => !l.pinned),
+    other = { used: sq(on), loads: on.length, awayUsed: sq(off), away: off.length };
   return { storage, other, used: storage.reduce((t, f) => t + f.used, 0) + other.used };
 }
 
@@ -191,7 +194,9 @@ export function shownSpace({
     };
   });
   const ot = floorStorage.other || { used: 0, loads: 0 };
-  out.other = ot.loads ? { used: R(ot.used), loads: ot.loads } : null;
+  out.other = ot.loads
+    ? { used: R(ot.used), loads: ot.loads, awayUsed: R(ot.awayUsed ?? ot.used), away: ot.away ?? ot.loads }
+    : null;
   const fu = out.storage.reduce((t, f) => t + f.used, 0) + (out.other ? out.other.used : 0);
   out.floorUsed = { sqft: fu, of: sp ? of(fu) : null };
   // Free floor (BA:5b): floor space less floor space used, never below 0; null while floor space isn't known, with why
@@ -207,7 +212,8 @@ export function shownSpace({
 }
 
 // Free floor's words (BA:5b), from shownSpace(...): `total`, "about" on a sketch plan, or why it isn't known; `other`,
-// when loads are on the floor – other and the total is known: that they are taken off though not on the map ("" if not).
+// when loads are on the floor – other without a pin (FP:2) and the total is known: that they are taken off though not on
+// the map ("" if not). A pinned load is taken off at its pin on the map.
 export function freeFloorWords(S) {
   const F = S.freeFloor,
     n = v => v.toLocaleString("en-US");
@@ -221,8 +227,8 @@ export function freeFloorWords(S) {
             ? "Free floor needs every size"
             : "Free floor needs every rack's depth",
     other:
-      F.other && F.sqft !== null
-        ? `Less ${n(F.other.used)} sq ft for ${F.other.loads === 1 ? "1 load" : `${n(F.other.loads)} loads`} on the floor – other (not on the map)`
+      F.other && F.other.away && F.sqft !== null
+        ? `Less ${n(F.other.awayUsed)} sq ft for ${F.other.away === 1 ? "1 load" : `${n(F.other.away)} loads`} on the floor – other (not on the map)`
         : "",
   };
 }

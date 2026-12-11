@@ -512,3 +512,18 @@ body.locked{overflow:hidden}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}
 .chk-this{color:var(--amber)}
 .sp-chk{display:block;font-size:11px;font-weight:600;padding:0 0 4px 20px;margin-top:-8px}
+/* Pins (FP:2): a load On the floor – other placed on the plan. The marker is drawn small; its tap target is 44 px. */
+#planwrap.pinning svg{cursor:crosshair;touch-action:manipulation}
+.p-pinhit{fill:transparent;cursor:pointer}
+.p-pin{fill:var(--amber);stroke:#fff}
+.p-pin.attn{fill:var(--brick)}
+.p-pinload.stk{stroke:var(--ink);stroke-opacity:1;stroke-dasharray:4 3}
+.p-pinring{fill:none;stroke:var(--amber)}
+.pin.on .p-pin{fill:#2f7de1}
+.pin.on .p-pinring{stroke:#2f7de1}
+#planwrap.pinning .pin.on{cursor:grab}
+.p-pinload{opacity:.9}
+.pinbar{border:1px solid var(--line);border-radius:10px;padding:10px;margin:0 6px 10px}
+.ctpins svg{display:block;width:100%;height:auto;max-height:50vh}
+.p-pinno{fill:#0e1320;font-weight:700;text-anchor:middle}
+.ctpinlist{margin:6px 0 0;padding-left:22px;font-size:13px;color:var(--mist)}

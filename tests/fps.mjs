@@ -26,6 +26,13 @@ const PROVE = process.argv.includes("--prove");
 await clearAll(); await clearAuth(); await allow("sam@example.com"); await putMany(warehouse());
 // A full floor storage (BA:5): 30 loads on Floor A of the built-in plan, every fifth one stacked.
 await putMany(Array.from({ length: 30 }, (_, k) => [`items/fload${k}`, { code: "I-F" + String(k).padStart(3, "0"), customer: "Test Builders", job: "Floor " + (5000 + k), po: "", type: k % 3 ? "pallet" : "crate", l: 40 + (k % 4) * 12, w: 48, h: 40, rack: null, floor: "A", stacked: k % 5 === 4 || undefined, flag: k === 7, by: "Lee K.", note: "", t: 1000 + k, status: "stored" }]).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined))]));
+// Pinned loads On the floor – other (FP:2): 20 pins in front of the docks and along the walkway by Rack 3, drawn on the
+// overview plan in every step below; then a search that zooms the map to one.
+{
+  const { DEFAULT_LAYOUT, normalize } = await import("../src/layout.js");
+  const L = normalize(DEFAULT_LAYOUT).items, D1 = L.find(i => i.id === "D1"), R3 = L.find(i => i.id === "R3");
+  await putMany(Array.from({ length: 20 }, (_, k) => [`items/pin${k}`, { code: "I-P" + String(k).padStart(3, "0"), customer: "Test Builders", job: "Pinned " + (6000 + k), po: "", type: "pallet", l: 48, w: 40, h: 40, rack: null, floor: "OTHER", floorNote: "by Dock 1", seenAt: Date.now(), flag: false, by: "Sam R.", t: Date.now() - k, status: "stored", pin: k < 10 ? { x: D1.x + k * 12, y: D1.y - 20 } : { x: R3.x - 15, y: R3.y + (k - 10) * 25 + 20 } }]));
+}
 
 const RECORDER = () => {
   window.__rec = { on: false, fr: [], lt: [] };
@@ -123,6 +130,12 @@ async function run(name, ctxOpts, throttle) {
     await p.evaluate(() => scrollTo(0, 0));
     await measure("back out of Shelf 1", async () => { await p.click("#back"); await p.waitForSelector("#av", { state: "hidden" }); }, 1200);
   }
+  await measure("showing a pin (search)", async () => {
+    await p.click("#q"); await p.keyboard.type("6003", { delay: 60 }); await p.waitForSelector('#res [data-item="pin3"]', { timeout: 5000 }).catch(() => {});
+    await p.click('#res [data-item="pin3"]').catch(() => {}); await p.waitForTimeout(600);
+    await p.click('#pinbar [data-pinact="whole"]').catch(() => {}); await p.waitForTimeout(400);
+  }, 900);
+  await p.fill("#q", ""); await p.keyboard.press("Escape").catch(() => {});
   await measure("typing a search", async () => { await p.click("#q"); await p.keyboard.type("4212", { delay: 120 }); });
   await p.fill("#q", ""); await p.keyboard.press("Escape").catch(() => {});
   await measure("opening and closing Scan", async () => {
