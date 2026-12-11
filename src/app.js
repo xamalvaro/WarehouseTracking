@@ -33,7 +33,20 @@ import {
 import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
-import { codeFor, B32, misfit, goodWeight, MAX_LBS, onFloor, onOther, OTHER, NOTE_MAX, cleanNote } from "./model.js";
+import {
+  codeFor,
+  B32,
+  misfit,
+  tooDeep,
+  deepLimit,
+  goodWeight,
+  MAX_LBS,
+  onFloor,
+  onOther,
+  OTHER,
+  NOTE_MAX,
+  cleanNote,
+} from "./model.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -120,15 +133,20 @@ const dimsOf = it => ({
   h: it.h,
   ...(goodWeight(it.weight) ? { weight: it.weight } : {}),
 });
-// Why an item can't go on a level, in words (BA:4a): too tall, too heavy, or "" when it fits.
-function misfitWords(it, lv) {
-  const why = misfit(it, lv);
+// Why an item can't go on a level of rack or shelf r, in words (BA:4a): too tall, too heavy, too deep, or "" when it fits.
+function misfitWords(it, lv, r) {
+  const why = misfit(it, lv, r.depth);
   return why === "tall"
     ? `Too tall for ${lvWords(lv, true)}: ${it.h} in, limit ${lv.clear} in.`
     : why === "heavy"
       ? `Too heavy for ${lvWords(lv, true)}: ${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs.`
-      : "";
+      : why === "deep"
+        ? `Too deep for ${deepWords(it, r)}.`
+        : "";
 }
+// "Shelf 1: 36 in, limit 27 in (24 in deep)": an item's longer side against what a rack side or shelf takes (OVERHANG).
+const deepWords = (it, r) =>
+  `${r.name}: ${Math.max(it.l, it.w)} in, limit ${deepLimit(r.depth)} in (${r.depth} in deep)`;
 // A weight typed in a form: null when left empty, the pounds when good, NaN when it isn't whole pounds 1 to 10,000.
 function weightIn(input) {
   if (input.validity.badInput) return NaN;
@@ -201,11 +219,13 @@ function problems(it) {
   if (!lv) p.push("Its level was removed");
   else {
     if (it.h > lv.clear) p.push(`Too tall for ${lvWords(lv, true)} (${it.h} in, limit ${lv.clear} in)`);
-    if (misfit({ ...it, h: 0 }, lv) === "heavy")
+    if (misfit({ ...it, h: 0 }, lv, null) === "heavy")
       p.push(
         `Too heavy for ${lvWords(lv, true)} (${it.weight.toLocaleString()} lbs, limit ${lv.maxWeight.toLocaleString()} lbs)`,
       );
   }
+  if (tooDeep(it, r.depth))
+    p.push(`Too deep for ${r.name} (${Math.max(it.l, it.w)} in, limit ${deepLimit(r.depth)} in)`);
   if (it.at + along(it) > r.len) p.push(r.shelf ? "Runs past the end of the shelf" : "Runs past the end of the rack");
   return p;
 }
@@ -1944,7 +1964,7 @@ function placeAt(e) {
   const at = F.side !== "e" ? dIn : r.len - dIn - wd,
     lv = r.levels[li];
   const hit = onFace(f, lv.id).find(i => i.id !== st.moving && at < i.at + along(i) && i.at < at + wd);
-  const bad = misfitWords(d, lv);
+  const bad = misfitWords(d, lv, r);
   return { lv, li, at, dIn, hit, bad, g };
 }
 function showGhost(e) {
@@ -1964,7 +1984,7 @@ function showGhost(e) {
   m.textContent = q.hit
     ? `Overlaps ${itemName(q.hit)} on ${lvWords(q.lv, true)}. Pick another spot.`
     : q.bad
-      ? `${q.bad} Pick another level.`
+      ? `${q.bad} ${misfit(st.draft, q.lv, RK(FC(st.face).rack).depth) === "deep" ? "Pick another rack or shelf." : "Pick another level."}`
       : `${isShelf(st.face) ? q.lv.name : `${q.lv.name} level, ${whereWords({ ...st.draft, rack: FC(st.face).rack, at: q.at })}`}. ${st.moving ? (drag && drag.on ? "Let go to move it here." : "Click to move it here.") : "Click to place."}`;
   return q;
 }
@@ -3263,7 +3283,7 @@ function placeItems(ids, L, lvId) {
   ids.forEach(id => {
     const it = findAny(id);
     if (!it) return;
-    if (misfit(it, lv)) {
+    if (misfit(it, lv, L.r.depth)) {
       misfits.push(id);
       return;
     }
@@ -3294,13 +3314,13 @@ function shipItems(ids, dock) {
   if (moves.length) LOG.push({ kind: "ship", moves, t: Date.now() });
   return moves;
 }
-// Another spot for items that did not fit: the nearest section on a level it fits (height and weight), with room for the first one.
+// Another spot for items that did not fit: the nearest section on a level it fits (height, weight and depth), with room for the first one.
 function altSpot(ids, L) {
   const it = findAny(ids[0]),
     r = L.r,
     n = secCount(r),
     lvs = r.levels
-      .filter(l => !misfit(it, l))
+      .filter(l => !misfit(it, l, r.depth))
       .sort((p, q) => (p.id === L.lv.id ? -1 : 0) - (q.id === L.lv.id ? -1 : 0));
   for (let d = 0; d < n; d++)
     for (const sg of d ? [1, -1] : [1])
@@ -3548,7 +3568,12 @@ function doPlace(ids, L, lvId) {
     text: done.length ? `to ${locName(Lv)}.` : "",
     undo: done.length > 0,
     problem: rest.length
-      ? { ids: rest, L: Lv, why: res.misfits.length ? misfit(findAny(rest[0]), Lv.lv) : "", alt: altSpot(rest, Lv) }
+      ? {
+          ids: rest,
+          L: Lv,
+          why: res.misfits.length ? misfit(findAny(rest[0]), Lv.lv, Lv.r.depth) : "",
+          alt: altSpot(rest, Lv),
+        }
       : null,
   };
   changed();
@@ -3821,19 +3846,24 @@ function renderScan() {
         const it = findAny(pr.ids[0]),
           many = pr.ids.length > 1;
         // Worked out again on every draw: the item or the level may have changed on another phone meanwhile.
-        const why = it ? misfit(it, pr.L.lv) : "",
+        const r = RK(pr.L.r.id) || pr.L.r,
+          why = it ? misfit(it, pr.L.lv, r.depth) : "",
           head = many
             ? `${pr.ids.length} items can't go in ${secWord(pr.L.r)} ${pr.L.sec}`
-            : why
-              ? `${itemName(it)} is too ${why} for ${lvWords(pr.L.lv, true)}`
-              : `No room in ${secWord(pr.L.r)} ${pr.L.sec}`,
+            : why === "deep"
+              ? `${itemName(it)} is too deep for ${r.name}`
+              : why
+                ? `${itemName(it)} is too ${why} for ${lvWords(pr.L.lv, true)}`
+                : `No room in ${secWord(pr.L.r)} ${pr.L.sec}`,
           body = many
-            ? `${locName(pr.L)}: too tall, too heavy or no room for them. Scan them one at a time to see why.`
-            : why === "tall"
-              ? `${itemName(it)} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.`
-              : why === "heavy"
-                ? `${itemName(it)} weighs ${it.weight.toLocaleString()} lbs; this level takes up to ${pr.L.lv.maxWeight.toLocaleString()} lbs.`
-                : `${locName(pr.L)} is full for this one (${along(it)} in along the ${pr.L.r.shelf ? "shelf" : "rack"}).`;
+            ? `${locName(pr.L)}: too tall, too heavy, too deep or no room for them. Scan them one at a time to see why.`
+            : why === "deep"
+              ? `${itemName(it)} is ${Math.max(it.l, it.w)} in on its longer side; ${r.name} is ${r.depth} in deep and takes up to ${deepLimit(r.depth)} in.`
+              : why === "tall"
+                ? `${itemName(it)} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.`
+                : why === "heavy"
+                  ? `${itemName(it)} weighs ${it.weight.toLocaleString()} lbs; this level takes up to ${pr.L.lv.maxWeight.toLocaleString()} lbs.`
+                  : `${locName(pr.L)} is full for this one (${along(it)} in along the ${pr.L.r.shelf ? "shelf" : "rack"}).`;
         h += `<div class="scard bad pop"><b class="big">${esc(head)}</b>
     <p>${esc(body)}</p><div class="btns">
     ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.L.r.shelf ? lvWords(pr.alt.L.lv) : pr.alt.L.lv.name)}, ${secWord(pr.L.r)} ${pr.alt.L.sec}</button>` : ""}
@@ -4895,7 +4925,7 @@ document.addEventListener(
   true,
 );
 
-// Find a spot: every section with room on a level the item fits (height and weight). Shelves first (BA:6c), then racks
+// Find a spot: every section with room on a level the item fits (height, weight and the rack's or shelf's depth). Shelves first (BA:6c), then racks
 // (rankSpots); best first in each: least wasted height, then on a rack closest to the docks, on a shelf its first unit.
 function findSpots(d, o = {}) {
   const wd = along(d),
@@ -4904,7 +4934,7 @@ function findSpots(d, o = {}) {
     const r = RK(F.rack),
       n = secCount(r);
     r.levels.forEach((lv, li) => {
-      if (misfit(d, lv)) return;
+      if (misfit(d, lv, r.depth)) return;
       for (let k = 1; k <= n; k++) {
         const { a, b } = sectionSpan(r, k),
           x = freeAt(F.id, lv.id, a, b, wd, o.skip || []);
@@ -5000,7 +5030,7 @@ function renderSpotList() {
   SP.list = list;
   if (total) SP.warn = null;
   $("#spotList").innerHTML =
-    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. ${list.some(s => s.r.shelf) ? "Shelves first, then racks; best first: least wasted height, then a shelf's first unit or the rack end closest to the docks." : "Best first: least wasted height, then closest to the docks."}` : [...Object.values(RACKS), ...Object.values(SHELVES)].some(r => r.levels.some(l => !misfit(SP.d, l))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack or shelf level takes ${it ? "it" : "this"}: too tall or too heavy for every level.`}</p>
+    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. ${list.some(s => s.r.shelf) ? "Shelves first, then racks; best first: least wasted height, then a shelf's first unit or the rack end closest to the docks." : "Best first: least wasted height, then closest to the docks."}` : [...Object.values(RACKS), ...Object.values(SHELVES)].some(r => r.levels.some(l => !misfit(SP.d, l, r.depth))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack or shelf level takes ${it ? "it" : "this"}: too tall, too heavy or too deep for every level.`}</p>
  <ul class="spots">${list.map((s, k) => `<li><span><b>${s.r.shelf ? `${esc(s.r.name)} · ${lvWords(s.lv)} · unit ${s.sec}` : `${faceName(s.F.id)} · ${esc(s.lv.name)} level · section ${s.sec}`}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
 }
 $("#spotOv").addEventListener("click", () => openSpot(SC.carry[0] || null));
