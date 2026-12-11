@@ -566,7 +566,7 @@ await sectionClean("two people at once");
   // Too tall for every level: Find a spot says so, rather than "make room".
   await P.fill('#spotForm [name="weight"]', ""); await P.fill('#spotForm [name="h"]', ""); await P.locator('#spotForm [name="h"]').pressSequentially("199");
   const none = await P.textContent("#spotList .rcount");
-  ok("Find a spot says when no rack level takes an item at all", /No rack or shelf level takes this: too tall or too heavy for every level\./.test(none), none);
+  ok("Find a spot says when no rack level takes an item at all", /No rack or shelf level takes this: too tall, too heavy or too deep for every level\./.test(none), none);
   ok("Find a spot leaves out levels a load is too heavy for", free > 0 && heavy > 0 && heavy < free && !/Aisle [BC] · Middle/.test(await P.textContent("#spotList")), JSON.stringify([free, heavy]));
   await P.click("#spotClose");
   // A new arrival's weight, typed when linking a blank label on the phone.
@@ -1021,10 +1021,11 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     const lv = await rackRows(ana.page);
     ok("tapping a rack shows its levels, top first, each with its shelf area", lv.slice(1, 4).map(r => r.split(" | ").slice(0, 2).join(" ")).join(",") === "Top 420,Middle 420,Bottom 420" && (await ana.page.getAttribute('#space [data-sprack="R1"]', "aria-expanded")) === "true", JSON.stringify(lv));
     ok("…and one line per level across the racks", /Top: \d+% used · Middle: \d+% used · Bottom: \d+% used/.test(await ana.page.textContent("#space .splv")));
-    // Placing an item on Rack 1 (scan the item, then a rack label) raises Rack 1's used.
+    // Placing an item on Rack 1 (scan the item, then a rack label) raises Rack 1's used. 40 × 44 in: 44 in front to
+    // back fits a 42 in rack side (up to 45 in; a 48 in side would be too deep).
     const usedOf = r => +r.split(" | ")[2].replace(/,/g, "");
     const before = usedOf(await row(ana.page, "Rack 1"));
-    await put("items/ba2", { code: codeFor(950), customer: "Test Builders", job: "Rack Space", po: "", type: "box", l: 40, w: 48, h: 20, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" });
+    await put("items/ba2", { code: codeFor(950), customer: "Test Builders", job: "Rack Space", po: "", type: "box", l: 40, w: 44, h: 20, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" });
     await until(async () => /Rack Space/.test(await sam.page.textContent("#nsList"))); // Sam's phone knows the item
     const spot = roomy((await list("items")).filter(i => i.rack === "R1"), [], "");
     await openScan(sam.page);
@@ -2192,7 +2193,7 @@ const openShelf = async (p, id) => {
 };
 // ================= shelves stored on like racks (BA:6a) =================
 // GK's built-in measured plan. Sam (desktop, admin) taps Shelf 1 on the plan: its shelf view zooms in. He adds a box
-// there (a pallet is refused: too tall for a shelf level), Ana's phone sees it ("Shelf 1, level 1") and opens the same
+// there (a tall box is refused: too tall for a shelf level), Ana's phone sees it ("Shelf 1, level 1") and opens the same
 // shelf view; Sam's Edit shelf saves new levels and Ana's open view redraws; Delete is refused while it holds an item;
 // a new shelf gets the letter Q; an item on a shelf this phone doesn't know is listed under Needs attention.
 {
@@ -2216,14 +2217,34 @@ const openShelf = async (p, id) => {
   ok("…no walkway tabs and no Turn around; Count this shelf (BA:6b)", (await P.locator("#walks button").count()) === 0 && await P.isHidden("#turn") && await P.isVisible("#countAv") && (await txt(P, "#countAv")) === "Count this shelf", await txt(P, "#countAv"));
   ok("…its side panel says its levels are a guess (check this)", /Check this: its levels are a guess/.test(await txt(P, "#side")) && /Shelf 1 · J/.test(await txt(P, "#side h3")));
   ok("…drawn with 4 levels of 18 in, posts every 72.5 in unit", (await P.locator("#scroller .e-beam").count()) === 3 && (await P.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 18 in" }).count()) === 4);
-  // A pallet is too tall for a shelf level: refused.
+  // A box too tall for a shelf level (30 in, levels 18 in): refused. (A pallet is too deep for a shelf before that.)
   await P.click("#addHere");
   await P.locator("#pCust").pressSequentially("Test Builders");
   await P.locator("#pJob").pressSequentially("Shelf Box");
+  await P.selectOption("#pType", "box");
+  for (const [id, v] of [["#pL", "20"], ["#pW", "20"], ["#pH", "30"]]) await P.fill(id, v);
   let pt = await levelPoint(P, 30, 0);
   await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
   await P.waitForTimeout(400);
-  ok("a pallet is refused on a shelf level: too tall", /Too tall for level 1: \d+ in, limit 18 in/.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
+  ok("a tall box is refused on a shelf level: too tall", /Too tall for level 1: \d+ in, limit 18 in/.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
+  // A box too deep for the shelf (36 in on its longer side; 24 in deep takes up to 27 in): refused, and no other level helps.
+  await P.selectOption("#pType", "box");
+  for (const [id, v] of [["#pL", "36"], ["#pW", "20"], ["#pH", "12"]]) await P.fill(id, v);
+  pt = await levelPoint(P, 30, 0);
+  await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
+  await P.waitForTimeout(400);
+  ok("a box too deep for a shelf is refused there: Too deep for Shelf 1: 36 in, limit 27 in (24 in deep)", /Too deep for Shelf 1: 36 in, limit 27 in \(24 in deep\)\. Pick another rack or shelf\./.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
+  // Placed after all (only when the rule is broken): take it off (named apart, so the checks below find the right box)
+  // and open the form again, so they still run and fail cleanly (standard 14).
+  if (!(await P.isVisible("#pType"))) {
+    for (const i of (await list("items")).filter(i => i.job === "Shelf Box")) {
+      await put("items/" + i.id, toDoc({ ...i, job: "Shelf Box Too Deep", shippedAt: Date.now(), dock: 1 }));
+      await until(() => P.evaluate(id => !document.querySelector(`#scroller .it[data-id="${id}"]`), i.id)); // gone from Sam's shelf view: it doesn't block the next box
+    }
+    await P.click("#addHere");
+    await P.locator("#pCust").pressSequentially("Test Builders");
+    await P.locator("#pJob").pressSequentially("Shelf Box");
+  }
   await P.selectOption("#pType", "box");
   for (const [id, v] of [["#pL", "20"], ["#pW", "20"], ["#pH", "12"]]) await P.fill(id, v);
   pt = await levelPoint(P, 40, 0);
@@ -2346,7 +2367,7 @@ const openShelf = async (p, id) => {
 await sectionClean("shelves (BA:6a)");
 // ================= shelf labels, scanning and counting (BA:6b) =================
 // GK's built-in plan. Sam (desktop) prints Shelf 3's labels (two units, four levels: L-M4-01 first) and taps one as a
-// scan. Ana (phone) scans a box, then L-J2-01: it goes on Shelf 1, level 2, unit 1; a pallet is refused there (too
+// scan. Ana (phone) scans a box, then L-J2-01: it goes on Shelf 1, level 2, unit 1; a tall box is refused there (too
 // tall). Typed J2-1 with nothing in hand shows that spot and Show on the shelf opens it. A unit that doesn't exist and
 // a deleted shelf's label say they are out of date. Sam counts Shelf 1 from its shelf view: one here, one missing, one
 // out of place; the last count is saved under J and Ana sees it.
@@ -2360,7 +2381,7 @@ await sectionClean("shelves (BA:6a)");
     b6a: { job: "Shelf Scan Box", rack: null },
     b6b: { job: "Shelf Count Box", rack: "S1", side: "f", level: "l1", at: 40 },
     b6c: { job: "Shelf Stray Box", rack: "R2", side: "w", level: "top", at: 500 },
-    b6p: { job: "Shelf Pallet", rack: null, type: "pallet", l: 40, w: 48, h: 48 },
+    b6p: { job: "Shelf Tall Box", rack: null, h: 30 },
   };
   let n = 9830;
   const code = {};
@@ -2401,11 +2422,11 @@ await sectionClean("shelves (BA:6a)");
   ok("…the scan screen says so in a shelf's words", /Moved Test Builders · Shelf Scan Box/.test(await txt(A, "#sstate")) && /to Shelf 1, level 2, unit 1\./.test(await txt(A, "#sstate")), await txt(A, "#sstate"));
   ok("…Sam's phone sees it on Shelf 1, level 2", !!(await until(async () => /Shelf 1, level 2/.test(await search(P, "Shelf Scan Box")))), await txt(P, "#res"));
   await clearSearch(P);
-  // A pallet is too tall for a shelf level: refused, with another spot or Choose on screen.
+  // A box too tall for a shelf level (30 in, levels 18 in): refused, with another spot or Choose on screen.
   await typeCode(A, code.b6p);
   await typeCode(A, "L-J1-01");
   await A.waitForTimeout(300);
-  ok("a pallet scanned to L-J1-01 is refused: too tall for level 1", /Shelf Pallet is too tall for level 1/.test(await txt(A, "#sstate")) && !(await get("items/b6p")).rack, await txt(A, "#sstate"));
+  ok("a tall box scanned to L-J1-01 is refused: too tall for level 1", /Shelf Tall Box is too tall for level 1/.test(await txt(A, "#sstate")) && !(await get("items/b6p")).rack, await txt(A, "#sstate"));
   // Put down (it stays where it was). Typed short, with nothing in hand: the spot and what's on it; Show on the shelf
   // opens Shelf 1 there.
   await A.click('#sstate [data-putdown="b6p"]');
@@ -2515,6 +2536,8 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   // Another phone puts a box on its new side; Save shelf here saves the typed height and leaves the side alone.
   await put("items/s27a", toDoc({ code: codeFor(9870), customer: "Test Builders", job: "Turned Shelf Box", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S2", side: "b", level: "l2", at: 0, flag: false, by: "Lee K.", note: "", t: Date.now() }));
   await until(async () => /1 item/.test(await txt(A, "#avSub")));
+  // Sam's phone, the one saving, knows the box too (else Save shelf's refusal, under test:prove, depended on timing).
+  await until(() => P.evaluate(() => !!window.__app.peek("s27a")));
   await P.click('#edpanel .rackform button[type="submit"]');
   const sv = await until(async () => { const r = (await get("meta/racks"))?.racks?.S2; return r && r.levels?.[0]?.clear === 17 && r; });
   ok("…Save shelf on the form saves what was typed, the shelf still reached from the back", !!sv && sv.reach === "b", (await txt(P, "#edpanel .rackmsg")) + " " + JSON.stringify(sv));
@@ -2540,19 +2563,19 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
 }
 await sectionClean("anything open on a shelf, turned around or deleted (standard 27)");
 // ================= shelf space, fill, empty space and Find a spot (BA:6c) =================
-// GK's built-in measured plan, every shelf empty, its levels the guess (4 × 18 in). A 36 × 36 × 12 in box needs a spot:
-// Sam's Find a spot offers Shelf 1 first and he moves it there. Ana's phone: the Space card's Shelf space (Shelf 1: 4
-// levels of 73 × 24 in = 12 sq ft each, 48; used 36 × 24 / 144 = 6; free 42; check this), the fill row (36 of 292 in,
-// 12%) and the Empty space list and plan change. A pallet is offered a rack. The Excel Space sheet has the same rows.
+// GK's built-in measured plan, every shelf empty, its levels the guess (4 × 18 in). A 24 × 24 × 12 in box needs a spot
+// (a 36 in box is too deep for a 24 in shelf): Sam's Find a spot offers Shelf 1 first and he moves it there. Ana's phone:
+// the Space card's Shelf space (Shelf 1: 4 levels of 73 × 24 in = 12 sq ft each, 48; used 24 × 24 / 144 = 4; free 44;
+// check this), the fill row (24 of 292 in, 8%) and the Empty space list and plan change. A pallet is offered a rack. The Excel Space sheet has the same rows.
 {
   const P = sam.page, A = ana.page, txt = shelfTxt;
   const layoutBefore = await get("meta/layout"), racksBefore = await get("meta/racks");
   await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
   await put("meta/racks", { racks: {} });
   const T0 = Date.now() - 60000;
-  await put("items/s6c1", toDoc({ code: codeFor(9880), customer: "Test Builders", job: "Shelf Space Box", po: "", type: "box", l: 36, w: 36, h: 12, rack: null, flag: false, by: "Lee K.", note: "", addedAt: T0, addedBy: "sam@example.com", t: T0 }));
+  await put("items/s6c1", toDoc({ code: codeFor(9880), customer: "Test Builders", job: "Shelf Space Box", po: "", type: "box", l: 24, w: 24, h: 12, rack: null, flag: false, by: "Lee K.", note: "", addedAt: T0, addedBy: "sam@example.com", t: T0 }));
   // Shelf 4 stands the other way and is reached from the back (its right side): a box at its inch 0 sits at its bottom end.
-  await put("items/s6c3", toDoc({ code: codeFor(9882), customer: "Test Builders", job: "Shelf Four Box", po: "", type: "box", l: 36, w: 36, h: 12, rack: "TS", side: "b", level: "l1", at: 0, flag: false, by: "Lee K.", note: "", t: T0 }));
+  await put("items/s6c3", toDoc({ code: codeFor(9882), customer: "Test Builders", job: "Shelf Four Box", po: "", type: "box", l: 24, w: 24, h: 12, rack: "TS", side: "b", level: "l1", at: 0, flag: false, by: "Lee K.", note: "", t: T0 }));
   await toOverview(A);
   // Ana's Space card: the Shelf space table, Shelf 1's row; the fill card's Shelf 1 row; the Empty space list's.
   const shelfRow = (p, id) => p.evaluate(id => {
@@ -2587,7 +2610,7 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   ok("…Move here puts it on Shelf 1, level 1", !!on && on.side === "f" && on.level === "l1", JSON.stringify(on));
   await toOverview(P);
   // Free on Shelf 1 now: level 1 from 2 in past the box to 73 in (and before it, if Find a spot left 24 in there), levels 2 to 4 all 73.
-  const at1 = on?.at || 0, runs1 = [...(at1 - 2 >= 24 ? [[0, at1 - 2]] : []), ...(35 - at1 >= 24 ? [[at1 + 38, 73]] : [])],
+  const at1 = on?.at || 0, runs1 = [...(at1 - 2 >= 24 ? [[0, at1 - 2]] : []), ...(47 - at1 >= 24 ? [[at1 + 26, 73]] : [])],
     freeIn = runs1.reduce((t, [a, b]) => t + b - a, 0);
   const e1 = await until(async () => { const t = await A.textContent('#res [data-sv="S1"]').catch(() => ""); return t && !t.startsWith("Shelf 1 · 24 ft") && t; });
   ok("…and changes by itself once the box is on it, to its free feet: Shelf · J · 1 item", !!e1 && e1.includes(`Shelf 1 · ${Math.round((freeIn + 219) / 12)} ft free`) && /Shelf · J · 1 item · 4 levels · levels: check this/.test(e1), (e1 || "") + " at " + at1);
@@ -2595,15 +2618,15 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   await clearSearch(A);
 
   // Ana's phone, without touching anything: Space card, fill row.
-  const r1 = await until(async () => { const r = await shelfRow(A, "S1"); return r && r.nums[1] === "6" && r; });
-  ok("Ana's Space card: Shelf 1 now 48 sq ft, 6 used, 42 free, 12% (36 × 24 in on one level of four)", !!r1 && JSON.stringify(r1.nums) === JSON.stringify(["48", "6", "42", "12%"]), JSON.stringify(r1 || (await shelfRow(A, "S1"))));
+  const r1 = await until(async () => { const r = await shelfRow(A, "S1"); return r && r.nums[1] === "4" && r; });
+  ok("Ana's Space card: Shelf 1 now 48 sq ft, 4 used, 44 free, 8% (24 × 24 in on one level of four)", !!r1 && JSON.stringify(r1.nums) === JSON.stringify(["48", "4", "44", "8%"]), JSON.stringify(r1 || (await shelfRow(A, "S1"))));
   ok("…the Shelf space Total adds up its rows", await A.evaluate(() => {
     const n = t => +t.textContent.replace(/[^\d]/g, ""), rows = [...document.querySelectorAll("#space .spshelf tbody tr.sprow")], tot = [...document.querySelectorAll("#space .spshelf tfoot td")];
     return rows.length > 0 && tot.length >= 3 && [0, 1, 2].every(k => rows.reduce((t, r) => t + n(r.querySelectorAll("td.num")[k]), 0) === n(tot[k]));
   }));
-  ok("…its fill row: 1 item, 12%", /Shelf 1[^]*1 item[^]*12%$/.test(await fillRow(A)), await fillRow(A));
+  ok("…its fill row: 1 item, 8%", /Shelf 1[^]*1 item[^]*8%$/.test(await fillRow(A)), await fillRow(A));
   await A.click('#space [data-sprack="S1"]', { timeout: 3000 }).catch(() => {});
-  ok("…tapping Shelf 1 on the Space card shows its levels, top first", JSON.stringify(await A.$$eval("#space .spshelf .splvl td:first-child", t => t.map(x => x.textContent))) === JSON.stringify(["Level 4", "Level 3", "Level 2", "Level 1"]) && (await A.$$eval("#space .spshelf .splvl", t => t[3]?.textContent || "")).includes("6"));
+  ok("…tapping Shelf 1 on the Space card shows its levels, top first", JSON.stringify(await A.$$eval("#space .spshelf .splvl td:first-child", t => t.map(x => x.textContent))) === JSON.stringify(["Level 4", "Level 3", "Level 2", "Level 1"]) && (await A.$$eval("#space .spshelf .splvl", t => t[3]?.textContent || "")).includes("4"));
   ok("…its toggle is 44 px tall", tall44(await tapSizes(A, '#space .spshelf .sptog')), JSON.stringify(await tapSizes(A, '#space .spshelf .sptog')));
   await A.click('#space [data-sprack="S1"]', { timeout: 3000 }).catch(() => {});
 
@@ -2628,9 +2651,9 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
     ok("…free shelf space is shaded on Shelf 1 on the plan: three whole levels, and level 1's free runs beside the box (from its left)", inside && full.length === 3 && short.length === runs1.length && runs1.every(([a, b], k) => near(short[k].x, S1.x + (a / 73) * S1.w) && near(short[k].w, ((b - a) / 73) * S1.w)), JSON.stringify({ S1, r, runs1 }));
   }
   {
-    // Shelf 4 is reached from its right side: inch 0 at its bottom end, so level 1's free run starts at its top and stops 38 in short of the bottom.
+    // Shelf 4 is reached from its right side: inch 0 at its bottom end, so level 1's free run starts at its top and stops 26 in short of the bottom.
     const { s: S4, r, inside } = await shadeOf(A, "TS"), short = r.filter(b => !near(b.h, S4.h));
-    ok("…on Shelf 4 (reached from the back, standing the other way) level 1's free run runs from its top to just short of the box at its bottom end", inside && r.length === 4 && short.length === 1 && near(short[0].y, S4.y) && near(short[0].h, (397 / 435) * S4.h), JSON.stringify({ S4, r }));
+    ok("…on Shelf 4 (reached from the back, standing the other way) level 1's free run runs from its top to just short of the box at its bottom end", inside && r.length === 4 && short.length === 1 && near(short[0].y, S4.y) && near(short[0].h, (409 / 435) * S4.h), JSON.stringify({ S4, r }));
   }
   ok("…no word on the plan is under that shading (standard 21)", !(await wordsUnderShading(A)).length, JSON.stringify(await wordsUnderShading(A)));
   await A.screenshot({ path: SHOTS + "shelf-space-phone.png" });
@@ -2658,7 +2681,7 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   for (const [n, v] of [["l", "40"], ["w", "48"], ["h", "48"]]) await P.fill(`#spotForm [name="${n}"]`, v);
   await P.dispatchEvent('#spotForm [name="h"]', "input");
   const ps = await P.$$eval("#spotList .spots li b", b => b.map(x => x.textContent));
-  ok("Find a spot offers a pallet a rack (too tall for every shelf level)", ps.length > 0 && /^Aisle /.test(ps[0]) && !ps.some(t => /Shelf/.test(t)) && !/Shelves first/.test(await txt(P, "#spotList")), JSON.stringify(ps));
+  ok("Find a spot offers a pallet a rack (too tall and too deep for every shelf)", ps.length > 0 && /^Aisle /.test(ps[0]) && !ps.some(t => /Shelf/.test(t)) && !/Shelves first/.test(await txt(P, "#spotList")), JSON.stringify(ps));
   // Shelves first even where a rack wastes less height (BA:6c): Shelf 2's level saved 80 in clear, a 50 in tall box
   // wastes 30 in there and 10 in on a rack's Middle level, and is still offered Shelf 2 first.
   await put("meta/racks", { racks: { S2: { ...newShelf("K"), levels: [{ id: "l1", name: "Level 1", clear: 80 }], levelsGuess: false } } });
@@ -2678,7 +2701,7 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   // The Excel file's Space sheet: the same Shelf space rows.
   const x = await exportXlsx(P);
   const sh = x.sheet("Space"), at = sh.findIndex(r => r[0] === "Shelf space");
-  ok("the Excel Space sheet has the Shelf space table: Shelf 1 48, 6 used, 42 free, levels to check", at > sh.findIndex(r => r[0] === "Rack space") && JSON.stringify(sh[at + 1].slice(0, 5)) === JSON.stringify(["Shelf 1", "All levels (levels: check this)", 48, 6, 42]), JSON.stringify(sh.slice(at, at + 3)));
+  ok("the Excel Space sheet has the Shelf space table: Shelf 1 48, 4 used, 44 free, levels to check", at > sh.findIndex(r => r[0] === "Rack space") && JSON.stringify(sh[at + 1].slice(0, 5)) === JSON.stringify(["Shelf 1", "All levels (levels: check this)", 48, 4, 44]), JSON.stringify(sh.slice(at, at + 3)));
   await P.screenshot({ path: SHOTS + "shelf-space-desktop.png", fullPage: true });
 
   // Standard 27 (BA:6c review): Find a spot held open on a shelf spot while another phone turns that shelf around, then
@@ -2705,6 +2728,89 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   await put("meta/racks", racksBefore || { racks: {} });
 }
 await sectionClean("shelf space, fill, empty space and Find a spot (BA:6c)");
+// ================= too deep for a rack or shelf =================
+// An item's longer side goes into a rack side or shelf, and may hang over by 3 in (OVERHANG, Alvaro 2026-12-11). GK's
+// built-in measured plan: every shelf 24 in deep (takes up to 27 in), every rack side given 50 in (up to 53 in). Deep Box
+// (36 × 20 in) is offered racks only and refused by a scan of a shelf label; Edge Box (27 × 20 in, exactly the limit) is
+// still offered a shelf first; Long Crate (60 × 40 in) is too deep for every rack and shelf; Over Box (36 × 20 in), on
+// Shelf 2 already (written straight to the database), is listed under Needs attention. Then the aisle view's header
+// buttons on a phone (they were 40.5 px).
+{
+  const P = sam.page, A = ana.page, txt = shelfTxt;
+  const layoutBefore = await get("meta/layout"), racksBefore = await get("meta/racks");
+  await put("meta/layout", { v: 3, items: normalize(DEFAULT_LAYOUT).items, rev: (layoutBefore?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  await put("meta/racks", { racks: Object.fromEntries(Object.values(SETUP.racks).map(r => [r.id, { len: r.len, levels: r.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })), depth: 50 }])), updatedBy: "Test", updatedAt: Date.now() });
+  const T = Date.now(), base = { customer: "Test Builders", po: "", type: "box", h: 12, flag: false, by: "Lee K.", note: "", addedAt: T, addedBy: "sam@example.com" };
+  const D = {
+    tdDeep: { job: "Deep Box", l: 36, w: 20, rack: null },
+    tdEdge: { job: "Edge Box", l: 27, w: 20, rack: null },
+    tdLong: { job: "Long Crate", type: "crate", l: 60, w: 40, h: 30, rack: null },
+    tdOver: { job: "Over Box", l: 36, w: 20, rack: "S2", side: "f", level: "l1", at: 0 },
+    tdGrow: { job: "Grow Box", l: 20, w: 20, rack: "S3", side: "f", level: "l1", at: 0 },
+  };
+  let n = 9860;
+  const code = {};
+  for (const [id, k] of Object.entries(D)) { code[id] = codeFor(n++); await put("items/" + id, toDoc({ ...base, code: code[id], t: T + n, ...k })); }
+  await toOverview(P); await toOverview(A);
+  // Find a spot for one item, opened from search as a person would: its spots and its words.
+  const spotsFor = async (id, job) => {
+    await toOverview(P);
+    await clearSearch(P);
+    await openList(P);
+    await P.locator("#q").pressSequentially(job);
+    await P.click(`#res [data-item="${id}"]`).catch(() => {});
+    await P.waitForSelector("#spot:not([hidden])", { timeout: 5000 }).catch(() => {});
+    const r = { spots: await P.$$eval("#spotList .spots li b", b => b.map(x => x.textContent)), text: await txt(P, "#spotList") };
+    await P.click("#spotClose").catch(() => {});
+    await clearSearch(P);
+    return r;
+  };
+  const deep = await spotsFor("tdDeep", "Deep Box");
+  ok("too deep: Find a spot offers a 36 in box no shelf (24 in deep takes up to 27 in), only racks", deep.spots.length > 0 && deep.spots.every(t => /^Aisle /.test(t)) && !/Shelves first/.test(deep.text), JSON.stringify(deep.spots));
+  const edge = await spotsFor("tdEdge", "Edge Box");
+  ok("…a 27 in box (exactly 24 + 3 in) is still offered a shelf first", edge.spots[0] === "Shelf 1 · level 1 · unit 1", JSON.stringify(edge.spots));
+  const long = await spotsFor("tdLong", "Long Crate");
+  ok("…a 60 in crate is too deep for every rack side (50 in takes up to 53 in) and shelf, and Find a spot says so", /No rack or shelf level takes it: too tall, too heavy or too deep for every level\./.test(long.text) && !long.spots.some(t => /^(Aisle|Shelf) /.test(t)), long.text.slice(0, 300));
+  ok("…an item already on a shelf it's too deep for is listed under Needs attention, saying why", !!(await until(async () => /Over Box/.test(await txt(P, "#attn")) && /Too deep for Shelf 2 \(36 in, limit 27 in\)/.test(await txt(P, "#attn")))), await txt(P, "#attn"));
+  // Sam widens Grow Box (on Shelf 3) to 36 in in Edit details: saved, and he's told it no longer fits there.
+  await openList(P);
+  await P.locator("#q").pressSequentially("Grow Box");
+  await P.click('#res [data-item="tdGrow"]').catch(() => {});
+  await P.waitForSelector('#side [data-act="details"]', { timeout: 5000 }).catch(() => {});
+  await P.click('#side [data-act="details"]', { timeout: 5000 }).catch(() => {});
+  await P.fill('#detForm [name="w"]', "36", { timeout: 5000 }).catch(() => {}); await P.click('#detForm button[type="submit"]', { timeout: 5000 }).catch(() => {});
+  ok("…a size typed in Edit details that makes an item too deep for its shelf is saved, and says to move it", !!(await until(async () => (await get("items/tdGrow"))?.w === 36)) && /Too deep for Shelf 3 \(36 in, limit 27 in\): move it\./.test(await txt(P, "#toast")), await txt(P, "#toast"));
+  await P.click('#side [data-act="close"]').catch(() => {});
+  await toOverview(P);
+  await clearSearch(P);
+  // Ana scans Deep Box, then Shelf 1's level 1 label: refused, saying why; no other spot on that shelf is offered.
+  await openScan(A);
+  await typeCode(A, code.tdDeep);
+  await typeCode(A, "L-J1-01");
+  const said = (await until(async () => { const t = await txt(A, "#sstate"); return /too deep/.test(t) && t; })) || (await txt(A, "#sstate"));
+  ok("…scanning it, then a shelf label (L-J1-01), is refused: too deep for Shelf 1, and why", /Deep Box is too deep for Shelf 1/.test(said) && /Deep Box is 36 in on its longer side; Shelf 1 is 24 in deep and takes up to 27 in\./.test(said) && !(await get("items/tdDeep")).rack, said);
+  ok("…its card offers Find a spot, not another level of the same shelf", !(await A.locator('#sstate [data-sc="alt"]').count()) && (await A.locator('#sstate [data-sc="spot"]').count()) === 1, await txt(A, "#sstate"));
+  await A.click('#sstate [data-sc="spot"]', { timeout: 3000 }).catch(() => {});
+  await A.waitForSelector("#spot:not([hidden])", { timeout: 5000 }).catch(() => {});
+  const fs = await A.$$eval("#spotList .spots li b", b => b.map(x => x.textContent)).catch(() => []);
+  ok("…Find a spot opens for it, offering racks only, and says how deep it is (36 in front to back)", await A.isVisible("#spot") && fs.length > 0 && fs.every(t => /^Aisle /.test(t)) && /36 in front to back/.test(await txt(A, "#spotBody")), JSON.stringify(fs));
+  await A.click("#spotClose").catch(() => {});
+  await openScan(A);
+  await A.click('#sstate [data-putdown="tdDeep"]').catch(() => {});
+  await closeScan(A);
+  // A phone's aisle view: its header buttons are 44 px tall, as the shelf and floor views' are.
+  await toOverview(A);
+  await A.evaluate(() => document.querySelector('#fill [data-face="R2w"]').click());
+  await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {}); await settle(A);
+  const avb = await tapSizes(A, "#av .avtop .btn:not([hidden])");
+  ok("phone: the aisle view's header buttons are 44 px tall", await A.evaluate(() => !document.querySelector("#av").classList.contains("shelfv")) && tall44(avb), JSON.stringify(avb));
+  await toOverview(A);
+
+  for (const id of Object.keys(D)) { const d = await get("items/" + id); if (d) await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+  if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
+  await put("meta/racks", racksBefore || { racks: {} });
+}
+await sectionClean("too deep for a rack or shelf");
 // ================= every list takes every kind of item =================
 // Retro 2026-12-10 (BA:6a): the pick list crashed on an item on a shelf, and lost items were missing from search and
 // export. One item of each kind (on a rack, on a shelf, on a shelf the app doesn't know, on the floor, needing a spot,

@@ -61,7 +61,7 @@ export const SABOTAGE = [
     put: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads()));",
     fails: [
       "BA:6c: the Space card has a Shelf space table after Rack space",
-      "the Excel Space sheet has the Shelf space table: Shelf 1 48, 6 used, 42 free, levels to check",
+      "the Excel Space sheet has the Shelf space table: Shelf 1 48, 4 used, 44 free, levels to check",
     ],
   },
   {
@@ -87,6 +87,54 @@ export const SABOTAGE = [
     find: '  if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();',
     put: "",
     fails: ["…turned around on another phone: the open list follows it (reached from the back)", "…deleted on another phone: the open list stops offering it"],
+  },
+  {
+    name: "misfit lets a too-deep item on a rack or shelf (too deep)",
+    file: "src/model.js",
+    find: '  if (tooDeep(it, depth)) return "deep";',
+    put: "",
+    // Not "too deep: Find a spot offers a 36 in box no shelf …": "Find a spot leaves shelves out" above, applied in the
+    // same run, keeps it passing.
+    fails: [
+      "…a 60 in crate is too deep for every rack side (50 in takes up to 53 in) and shelf, and Find a spot says so",
+      "…scanning it, then a shelf label (L-J1-01), is refused: too deep for Shelf 1, and why",
+      "a box too deep for a shelf is refused there: Too deep for Shelf 1: 36 in, limit 27 in (24 in deep)",
+    ],
+  },
+  {
+    name: "no overhang allowed: a box exactly 3 in over a shelf's depth is refused (too deep)",
+    file: "src/model.js",
+    find: "export const OVERHANG = 3;",
+    put: "export const OVERHANG = 0;",
+    fails: ["…a 27 in box (exactly 24 + 3 in) is still offered a shelf first"],
+  },
+  {
+    name: "an item already too deep for its rack or shelf isn't listed under Needs attention (too deep)",
+    file: "src/app.js",
+    find: "  if (tooDeep(it, r.depth))\n",
+    put: "  if (false)\n",
+    fails: ["…an item already on a shelf it's too deep for is listed under Needs attention, saying why"],
+  },
+  {
+    name: "the other spot offered after a refusal ignores depth (too deep, review)",
+    file: "src/app.js",
+    find: "      .filter(l => !misfit(it, l, r.depth))\n      .sort(",
+    put: "      .filter(l => !misfit(it, l, null))\n      .sort(",
+    fails: ["…its card offers Find a spot, not another level of the same shelf"],
+  },
+  {
+    name: "Edit details doesn't say a new size makes the item too deep where it stands (too deep, review)",
+    file: "src/app.js",
+    find: "/^Too (tall|heavy|deep)/",
+    put: "/^Too (tall|heavy)/",
+    fails: ["…a size typed in Edit details that makes an item too deep for its shelf is saved, and says to move it"],
+  },
+  {
+    name: "the aisle view's header buttons are 40.5 px on a phone",
+    file: "src/style.css",
+    find: "#fv .avtop .btn,#av .avtop .btn{min-height:44px}",
+    put: "#fv .avtop .btn,#av.shelfv .avtop .btn{min-height:44px}",
+    fails: ["phone: the aisle view's header buttons are 44 px tall"],
   },
 ];
 

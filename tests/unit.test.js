@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -81,6 +81,39 @@ test("a level refuses an item too tall for it or heavier than its weight limit; 
   assert.equal(misfit(it(70, 900), middle), "tall"); // both: too tall is said first
   assert.equal(misfit(it(50), middle), "");          // weight not entered
   assert.equal(misfit(it(50, 9000), top), "");       // no weight limit on Top
+});
+test("too deep: an item's longer side may hang over a rack side or shelf by OVERHANG in; no depth entered is never refused by depth", () => {
+  const lv = { id: "1", name: "Level 1", clear: 60, maxWeight: 300 };
+  const it = (l, w, h = 20, weight) => ({ l, w, h, ...(weight === undefined ? {} : { weight }) });
+  assert.equal(OVERHANG, 3);
+  assert.equal(misfit(it(27, 10), lv, 24), "");        // exactly at the limit (24 + 3): fits
+  assert.equal(misfit(it(10, 28), lv, 24), "deep");    // the longer side counts, whichever it is
+  assert.equal(misfit(it(36, 20), lv, 24), "deep");
+  assert.equal(misfit(it(48, 40), lv, 50), "");         // a pallet on a 50 in rack side
+  assert.equal(misfit(it(54, 40), lv, 50), "deep");
+  assert.equal(misfit(it(36, 20), lv), "");             // no depth entered
+  assert.equal(misfit(it(36, 20), lv, null), "");
+  assert.equal(misfit(it(36, 20, 70, 900), lv, 24), "deep"); // too deep is said first (no level of it will do)
+  assert.equal(misfit(it(20, 20, 70, 900), lv, 24), "tall");  // then too tall, then too heavy
+  assert.equal(misfit(it(20, 20, 20, 900), lv, 24), "heavy");
+});
+test("every misfit( in the app is given the rack's or shelf's depth (a forgotten one would let a too-deep item on)", () => {
+  const src = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  // The top-level arguments of each call: commas inside (), {} or [] don't count.
+  const args = at => {
+    let depth = 0, n = 1;
+    for (let i = at; i < src.length; i++) {
+      const c = src[i];
+      if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) { if (depth-- === 0) return n; }
+      else if (c === "," && depth === 0) n++;
+    }
+    return n;
+  };
+  const calls = [...src.matchAll(/\bmisfit(Words)?\(/g)].map(m => ({ at: m.index, n: args(m.index + m[0].length) }));
+  assert.ok(calls.length >= 8, `found ${calls.length} calls`);
+  const bad = calls.filter(c => c.n < 3).map(c => src.slice(c.at, c.at + 60));
+  assert.deepEqual(bad, [], "misfit( calls without a depth");
 });
 test("weight limits: read back per level from the rack's map; broken ones or ones for a removed level are dropped", () => {
   const levels = [{ id: "bottom", name: "Bottom", clear: 90 }, { id: "middle", name: "Middle", clear: 60 }];
