@@ -3041,6 +3041,7 @@ export function fromServer(d) {
     ADMIN = d.admin;
     $("#editRack").hidden = !ADMIN;
     $("#editPlan").hidden = !ADMIN;
+    $("#importCard").hidden = !ADMIN;
     if (!ADMIN) Editor.adminLost();
     if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
@@ -3429,7 +3430,7 @@ function renderNeedsSpot() {
   $("#nsList").innerHTML = list
     .map(i => {
       const open = NS.open === i.id;
-      return `<li><button type="button" data-ns="${i.id}" aria-expanded="${open}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${i.addedAt ? `linked ${ago(i.addedAt)}` : `by ${esc(i.by)}`} · label ${esc(i.code.slice(2))}</small></button>${
+      return `<li><button type="button" data-ns="${i.id}" aria-expanded="${open}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${i.addedAt ? `${i.hist && i.hist[0] && i.hist[0].how === "import" ? "imported" : "linked"} ${ago(i.addedAt)}` : `by ${esc(i.by)}`} · label ${esc(i.code.slice(2))}</small></button>${
         open
           ? `<div class="btns nsbtns"><button class="btn go" type="button" data-nsdo="spot">Find a spot</button><button class="btn" type="button" data-nsdo="floor">Put on the floor</button>${mayDelete(i) ? `<button class="btn" type="button" data-nsdo="del">Delete</button>` : ""}</div>`
           : ""
@@ -4413,6 +4414,7 @@ function labelList() {
       return { code: c, k: "Warehouse map", big: c.slice(2), sub: "Scan to set up", sm: "Blank item label" };
     });
   }
+  if (LB.what === "import") return lastImport().map(itemLab);
   return onFace(LB.face)
     .slice()
     .sort((a, b) => a.at - b.at)
@@ -4485,7 +4487,9 @@ function renderLabels() {
       ? LB.shelf
         ? "That shelf isn't on the floor plan any more. Choose another shelf."
         : "No shelves on the floor plan."
-      : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
+      : LB.what === "import" && !list.length
+        ? "No items imported on this phone yet, or they have all shipped. Import items in Data and account."
+        : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
   $("#pgNo").textContent = pg.length ? `Sheet ${LB.page + 1} of ${pg.length}` : "";
   $("#pgPrev").disabled = LB.page <= 0;
   $("#pgNext").disabled = LB.page >= pg.length - 1;
@@ -4589,7 +4593,9 @@ function histHtml(it) {
     .map(h =>
       h.how === "details"
         ? `<li>Details changed<small>${esc(h.what || "")}${h.what ? " · " : ""}${esc(h.by)}, ${when(h.t)}</small></li>`
-        : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
+        : h.how === "import"
+          ? `<li>Imported<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}</small></li>`
+          : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
     )
     .join(
       "",
@@ -6048,7 +6054,7 @@ function trendData() {
     };
   [...ITEMS, ...FLOOR_LOADS, ...SHIPPED].forEach(it => {
     add(it.id, it.t);
-    (it.hist || []).forEach(h => h.how !== "details" && add(it.id, h.t));
+    (it.hist || []).forEach(h => h.how !== "details" && h.how !== "import" && add(it.id, h.t));
     if (it.shippedAt) add(it.id, it.shippedAt);
   });
   return days;
@@ -6225,6 +6231,166 @@ async function excelExport() {
   }
 }
 $("#xlsxBtn").addEventListener("click", excelExport);
+
+// Import items (SU:1, admins): a CSV file checked row by row (src/importcsv.js, loaded only now), then every good row
+// added to Needs a spot with a new item label number claimed from the database. Nothing is saved before Import.
+// The ids of this phone's last import are kept on the phone, for Print labels › Labels for the last import.
+const importKey = () => "wm-import-" + Sync.uid();
+function lastImport() {
+  let ids = [];
+  try {
+    ids = JSON.parse(localStorage.getItem(importKey()) || "[]");
+  } catch (e) {}
+  return (Array.isArray(ids) ? ids : [])
+    .map(findAny)
+    .filter(it => it && !it.shippedAt)
+    .sort((a, b) => (a.code < b.code ? -1 : 1));
+}
+const IM = { name: "", text: "", res: null, err: "", busy: false, done: 0, note: "" };
+const onMapNow = () => [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot];
+function renderImport() {
+  const box = $("#importBox"),
+    r = IM.res,
+    rowList = (rows, words) =>
+      `<ul class="implist">${rows
+        .slice(0, 50)
+        .map(x => `<li>Row ${x.line}: ${esc(words(x))}</li>`)
+        .join("")}${rows.length > 50 ? `<li>and ${plural(rows.length - 50, "more row", "more rows")}</li>` : ""}</ul>`;
+  if (IM.busy) box.innerHTML = `<p>Importing ${esc(IM.name)}…</p>`;
+  else if (IM.done)
+    box.innerHTML = `<p class="msg ok">Imported ${plural(IM.done, "item", "items")}. They are listed under Needs a spot until they are put away. Print their labels and stick one on each.</p><div class="btns"><button class="btn go" type="button" data-imp="print">Print their labels</button></div>`;
+  else if (IM.err) box.innerHTML = `<p class="msg bad">${esc(IM.err)}</p>`;
+  else if (r) {
+    const anyway = !!$("#impAnyway")?.checked,
+      n = r.ready.length + (anyway ? r.skipped.length : 0);
+    box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${
+      r.refused.length
+        ? `<div class="warnbox">${plural(r.refused.length, "row can't", "rows can't")} be imported. Fix ${r.refused.length === 1 ? "it" : "them"} in the file and import it again${r.ready.length ? ", or import the rest now" : ""}.</div>${rowList(r.refused, x => x.why)}`
+        : ""
+    }${
+      r.skipped.length
+        ? `<p>${plural(r.skipped.length, "row has", "rows have")} the same customer, job, PO and item # as an item already on the map, so ${r.skipped.length === 1 ? "it is" : "they are"} skipped.</p>${rowList(r.skipped, x => `${x.item.customer} · ${x.item.job}${x.item.po ? ` · PO ${x.item.po}` : ""}`)}<label class="chk"><input type="checkbox" id="impAnyway"${anyway ? " checked" : ""}> Import ${r.skipped.length === 1 ? "it" : "them"} anyway</label>`
+        : ""
+    }${r.ignored.length ? `<p class="legend">Columns not read: ${esc(r.ignored.join(", "))}.</p>` : ""}<div class="btns">${
+      n ? `<button class="btn go" type="button" data-imp="go">Import ${plural(n, "item", "items")}</button>` : ""
+    }<button class="btn" type="button" data-imp="cancel">${n ? "Cancel" : "Close"}</button></div>`;
+  } else box.innerHTML = "";
+}
+$("#importChoose").addEventListener("click", () => $("#importFile").click());
+$("#importFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = ""; // the same file can be chosen again
+  if (!f) return;
+  Object.assign(IM, { name: f.name, text: "", res: null, err: "", done: 0, note: "" });
+  try {
+    const { readItems, decodeCsv, MAX_BYTES } = await import("./importcsv.js");
+    if (f.size > MAX_BYTES) IM.err = "This file is over 2 MB. Split it into smaller files.";
+    else if (!/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type))
+      IM.err = "Choose a CSV file. In Excel: File › Save As, then choose CSV.";
+    else {
+      IM.text = decodeCsv(new Uint8Array(await f.arrayBuffer()));
+      const r = readItems(IM.text, onMapNow());
+      if (r.err) IM.err = r.err;
+      else IM.res = r;
+    }
+  } catch (err) {
+    console.error(err);
+    IM.err = "The file couldn't be read. Try again.";
+  }
+  renderImport();
+});
+$("#importTpl").addEventListener("click", async () => {
+  const { templateCsv } = await import("./importcsv.js"),
+    a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([templateCsv()], { type: "text/csv" }));
+  a.download = "items-template.csv";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1000);
+});
+$("#importBox").addEventListener("change", e => {
+  if (e.target.id === "impAnyway") {
+    renderImport();
+    $("#impAnyway").focus();
+  }
+});
+$("#importBox").addEventListener("click", async e => {
+  const b = e.target.closest("[data-imp]");
+  if (!b) return;
+  const act = b.dataset.imp;
+  if (act === "cancel") {
+    Object.assign(IM, { res: null, text: "", note: "" });
+    renderImport();
+    return;
+  }
+  if (act === "print") {
+    labSeen = true;
+    LB.one = null;
+    LB.what = "import";
+    LB.page = 0;
+    $("#labWhat").value = "import";
+    renderLabels();
+    $("#labels").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth", block: "start" });
+    return;
+  }
+  if (act !== "go" || !IM.res || IM.busy) return;
+  if (!ADMIN) {
+    IM.note = "Only admins can import items.";
+    renderImport();
+    return;
+  }
+  // Checked again against the map as it is now (standard 24): items added on another phone since the check may change
+  // what is skipped, and Import goes ahead only with what it said.
+  const { readItems } = await import("./importcsv.js"),
+    anyway = !!$("#impAnyway")?.checked,
+    shown = IM.res,
+    now = readItems(IM.text, onMapNow());
+  if (now.err || now.ready.length !== shown.ready.length || now.skipped.length !== shown.skipped.length) {
+    IM.res = now.err ? null : now;
+    IM.err = now.err || "";
+    IM.note = "The map changed since the file was checked. Here is the new check.";
+    renderImport();
+    return;
+  }
+  const rows = [...now.ready, ...(anyway ? now.skipped : [])].sort((a, b) => a.line - b.line);
+  IM.busy = true;
+  renderImport();
+  let codes;
+  try {
+    const used = new Set([...onMapNow(), ...SHIPPED].map(i => i.code));
+    codes = await Sync.reserveItems(rows.length, c => used.has(c));
+  } catch (err) {
+    IM.busy = false;
+    IM.note = err.message;
+    renderImport();
+    return;
+  }
+  const t = Date.now(),
+    from = IM.name.slice(0, 60),
+    made = rows.map(({ item }, k) => ({
+      id: Sync.newId(),
+      addedAt: t,
+      addedBy: Sync.email(),
+      code: codes[k],
+      ...item,
+      rack: null,
+      flag: false,
+      by: ME(),
+      t,
+      hist: [{ how: "import", from, to: "Needs a spot", by: ME(), t }],
+    }));
+  needsSpot.push(...made);
+  try {
+    localStorage.setItem(importKey(), JSON.stringify(made.map(i => i.id)));
+  } catch (e) {}
+  Object.assign(IM, { busy: false, res: null, text: "", note: "", done: made.length });
+  changed();
+  renderImport();
+  $("#importBox [data-imp=print]").focus();
+});
 $("#signOut").addEventListener("click", () => Sync.signOutNow());
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
 // Which of this phone's lists hold the item (tests only): exactly one, unless something is wrong.

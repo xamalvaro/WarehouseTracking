@@ -6,6 +6,27 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "Import goes ahead with an old check after the map changed on another phone (SU:1, standard 24)",
+    file: "src/app.js",
+    find: "  if (now.err || now.ready.length !== shown.ready.length || now.skipped.length !== shown.skipped.length) {",
+    put: "  if (now.err) {",
+    fails: ["import: when the map changed since the check, Import shows the new check and saves nothing"],
+  },
+  {
+    name: "Import items shown to someone who isn't an admin (SU:1)",
+    file: "src/app.js",
+    find: '    $("#importCard").hidden = !ADMIN;',
+    put: '    $("#importCard").hidden = false;',
+    fails: ["import: someone who isn't an admin doesn't see Import items"],
+  },
+  {
+    name: "a row like an item already on the map is imported again (SU:1)",
+    file: "src/importcsv.js",
+    find: "    else if (have.get(sameKey(x.item))) {",
+    put: "    else if (false) {",
+    fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, skipped rows, columns not read"],
+  },
+  {
     name: "a count doesn't follow its shelf turned around or deleted on another phone (BA:6b review)",
     file: "src/app.js",
     find: "  if (!CT || ctFloor(CT.face) || FC(CT.face)) return;",

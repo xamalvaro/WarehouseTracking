@@ -486,6 +486,10 @@ body.locked{overflow:hidden}
 .netpill.on{border-color:var(--good);color:var(--goodT)}
 .form .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .datacard p{margin:0 0 8px}
+#importCard{margin-top:12px}
+#importCard h3{margin:0 0 6px}
+#importBox .chk,#importCard .btn{min-height:44px}
+.implist{margin:0 0 10px;padding-left:20px;max-height:220px;overflow:auto;font-size:14px;color:var(--mist)}
 .labform label{min-width:0}
 .labform select,.labform input{width:100%;min-width:0;text-overflow:ellipsis}
 .updbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;border:1px solid var(--amber);background:var(--panel);color:var(--ink);border-radius:999px;padding:10px 18px;font:600 14px "IBM Plex Sans",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer}

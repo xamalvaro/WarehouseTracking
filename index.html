@@ -117,7 +117,7 @@
   <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
   <div class="card">
    <div class="labform">
-    <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="shelf">Shelf labels</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option></select></label>
+    <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="shelf">Shelf labels</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="import">Labels for the last import</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option></select></label>
     <label id="labFaceL">Aisle<select id="labFace"></select></label>
     <label id="labShelfL" hidden>Shelf<select id="labShelf"></select></label>
     <label id="labCountL" hidden>How many<input id="labCount" type="number" min="1" max="300" value="10" inputmode="numeric"></label>
@@ -172,6 +172,16 @@
     <button class="btn" id="signOut" type="button">Sign out</button>
    </div>
    <p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
+  </div>
+  <div class="card datacard" id="importCard" hidden>
+   <h3>Import items</h3>
+   <p class="legend">Add many items at once from a CSV file, one item per row. In Excel: File › Save As › CSV. Each item gets a new label and is listed under Needs a spot until it is put away.</p>
+   <div class="btns">
+    <button class="btn go" id="importChoose" type="button">Choose a CSV file</button>
+    <button class="btn" id="importTpl" type="button">Download the template</button>
+   </div>
+   <input type="file" id="importFile" accept=".csv,text/csv" hidden>
+   <div id="importBox" aria-live="polite"></div>
   </div>
  </section>
 </div>
