@@ -1453,3 +1453,61 @@ test("every sabotage's line is in its file exactly once, and every check it name
   }
   assert.throws(() => sabotaged(() => ""), /is in src\/app.js 0 times, not once/);
 });
+
+// ---- BA:6c: shelf space, Find a spot's order, free shelf space on the plan ----
+import { rankSpots, shelfRun } from "../src/racks.js";
+// Shelves worked out by hand (144 sq in = 1 sq ft; a shelf has one side):
+//   Shelf 1: 73 in long, 24 deep, 4 levels (still a guess). Each level 73 × 24 / 144 = 12.17 → 12; total 48.
+//     Level 1: 40 in used → 40 × 24 / 144 = 6.67 → 7, free 5. Level 2: 100 in used, capped at 73 → 12, free 0.
+//     Levels 3 and 4: nothing. Shelf 1: 48, used 19, free 29; used % from the exact numbers: 18.83 / 48.67.
+//   Shelf 3: 145 in long, 24 deep, 2 levels, nothing on it: each 145 × 24 / 144 = 24.17 → 24; total 48, free 48.
+//   Shelf space total: 96, used 19, free 77. Racks, the building split and floor space don't change.
+const sketchShelves = () => [
+  { id: "S1", name: "Shelf 1", len: 73, depth: 24, guess: true, levels: [
+    { id: "l1", name: "Level 1", used: [40] }, { id: "l2", name: "Level 2", used: [100] },
+    { id: "l3", name: "Level 3", used: [0] }, { id: "l4", name: "Level 4", used: [0] }] },
+  { id: "S3", name: "Shelf 3", len: 145, depth: 24, levels: [
+    { id: "l1", name: "Level 1", used: [0] }, { id: "l2", name: "Level 2", used: [0] }] },
+];
+test("shelf space (BA:6c): length × depth on every level, used capped at the shelf's length; worked out by hand", () => {
+  const S = shownSpace(spaceReport(sketch(), sketchRacks(24).slice(0, 2), [], sketchShelves()));
+  assert.deepEqual(S.shelves.map(s => [s.name, s.total, s.used, s.free, !!s.guess]), [["Shelf 1", 48, 19, 29, true], ["Shelf 3", 48, 0, 48, false]]);
+  assert.deepEqual(S.shelves[0].levels.map(l => [l.name, l.total, l.used, l.free]), [["Level 1", 12, 7, 5], ["Level 2", 12, 12, 0], ["Level 3", 12, 0, 12], ["Level 4", 12, 0, 12]]);
+  assert.ok(Math.abs(S.shelves[0].usedOf - (40 * 24 + 73 * 24) / 144 / ((73 * 24 * 4) / 144)) < 1e-9);
+  assert.deepEqual([S.shelfTotal.total, S.shelfTotal.used, S.shelfTotal.free], [96, 19, 77]);
+});
+test("shelf space (BA:6c): shelves change nothing in rack space, the levels across racks or the building split", () => {
+  const without = shownSpace(spaceReport(sketch(), sketchRacks(24).slice(0, 2))),
+    withS = shownSpace(spaceReport(sketch(), sketchRacks(24).slice(0, 2), [], sketchShelves()));
+  assert.deepEqual([withS.racks, withS.rackTotal, withS.levels, withS.split], [without.racks, without.rackTotal, without.levels, without.split]);
+  assert.deepEqual([without.shelves, without.shelfTotal], [[], null]);
+});
+test("excel (BA:6c): the Space sheet has a Shelf space table after rack space, with the card's numbers", () => {
+  const S = shownSpace(spaceReport(sketch(), sketchRacks(24).slice(0, 2), [], sketchShelves()));
+  const v = values(readXlsx(toXlsx([spaceSheet(S)])).sheets[0]);
+  const at = v.findIndex(r => r[0] === "Shelf space"),
+    rack = v.findIndex(r => r[0] === "Rack space");
+  assert.ok(at > rack && rack >= 0, "Shelf space comes after Rack space");
+  assert.deepEqual(v[at], ["Shelf space", "Level", "Sq ft", "Used", "Free", "Used %"]);
+  assert.deepEqual(v[at + 1].slice(0, 5), ["Shelf 1", "All levels (levels: check this)", 48, 19, 29]);
+  assert.deepEqual(v[at + 2].slice(0, 5), ["Shelf 1", "Level 4", 12, 0, 12]);
+  const tot = v.findIndex((r, i) => i > at && r[0] === "Total");
+  assert.deepEqual(v[tot].slice(0, 5), ["Total", "", 96, 19, 77]);
+});
+test("find a spot (BA:6c): shelves first, then racks; best first in each; at most 2 per rack side or shelf", () => {
+  const s = (face, shelf, score) => ({ F: { id: face, shelf }, score });
+  const all = [s("R1e", false, 0), s("R1e", false, 1), s("R1e", false, 2), s("S1f", true, 9), s("S3f", true, 5), s("R2w", false, 3), s("S1f", true, 8), s("S1f", true, 7)];
+  assert.deepEqual(rankSpots(all, 6).map(x => [x.F.id, x.score]), [["S3f", 5], ["S1f", 7], ["S1f", 8], ["R1e", 0], ["R1e", 1], ["R2w", 3]]);
+  assert.deepEqual(rankSpots(all, 2).map(x => x.F.id), ["S3f", "S1f"]);
+  assert.deepEqual(rankSpots([s("R1e", false, 4), s("R1e", false, 2)], 6).map(x => x.score), [2, 4]);
+});
+test("free shelf space on the plan (BA:6c): inches along, as seen by someone standing on the side it is reached from", () => {
+  const wide = { x: 100, y: 50, w: 80, h: 10 },
+    tall = { x: 0, y: 0, w: 10, h: 80 };
+  // 160 in long drawn 80 units long: half a unit an inch. From the front, inch 0 is at the left; from the back, right.
+  assert.deepEqual(shelfRun(wide, "f", 160, 20, 60), { x: 110, y: 50, w: 20, h: 10 });
+  assert.deepEqual(shelfRun(wide, "b", 160, 20, 60), { x: 150, y: 50, w: 20, h: 10 });
+  // Drawn taller than wide: reached from the left, inch 0 at the top; from the right, at the bottom.
+  assert.deepEqual(shelfRun(tall, "f", 160, 20, 60), { x: 0, y: 10, w: 10, h: 20 });
+  assert.deepEqual(shelfRun(tall, "b", 160, 20, 60), { x: 0, y: 50, w: 10, h: 20 });
+});

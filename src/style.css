@@ -102,13 +102,14 @@ button{cursor:pointer}
 .row:hover,.row:focus-visible{background:var(--floor);border-color:var(--line)}
 .chip{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:8px;background:var(--steel2);color:var(--rackInk);font:700 18px Oxanium}
 .chip.storechip{background:var(--floor);color:var(--ink);border:1.5px solid var(--steel);font-size:15px}
+.chip.shelfchip{background:var(--floor);color:var(--ink);border:1.5px dashed var(--steel)}
 .row .nm{font-weight:600;line-height:1.2}
 .row .nm small{display:block;font-weight:400;color:var(--mist);font-size:12px}
 .row .pc{font:600 14px Oxanium;text-align:right}
 .gauge{display:block;width:96px;height:36px}
 .legend{font-size:12px;color:var(--mist);margin:8px 0 0}
 .spsize{margin:0 0 4px;font-size:14px}
-.sptbl{margin-top:8px}.sptog{display:flex;align-items:center;gap:6px;min-height:44px;width:100%;padding:0 4px 0 0;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}.sptog:hover,.sptog:focus-visible{text-decoration:underline}.splvl td:first-child{padding-left:22px;color:var(--mist)}.splv{margin:6px 0 0;font-size:14px}.sprack td,.sprack th{padding-left:4px;padding-right:4px;vertical-align:middle}.sprow td{padding-top:0;padding-bottom:0}.sptbl .num{text-align:right;white-space:nowrap}.sptbl tfoot th,.sptbl tfoot td{font-weight:600;border-bottom:0}
+.sptbl{margin-top:8px}.sptog{display:flex;align-items:center;gap:6px;min-height:44px;width:100%;padding:0 4px 0 0;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}.sptog:hover,.sptog:focus-visible{text-decoration:underline}.splvl td:first-child{padding-left:22px;color:var(--mist)}.splv{margin:6px 0 0;font-size:14px}.sprack td,.sprack th,.spshelf td,.spshelf th{padding-left:4px;padding-right:4px;vertical-align:middle}.sprow td{padding-top:0;padding-bottom:0}.sptbl .num{text-align:right;white-space:nowrap}.sptbl tfoot th,.sptbl tfoot td{font-weight:600;border-bottom:0}
 .list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .list button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:7px 8px}
 .list button:hover,.list button:focus-visible{background:var(--floor)}
@@ -506,3 +507,4 @@ body.locked{overflow:hidden}
 .edguess p{margin:0 0 6px}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}
 .chk-this{color:var(--amber)}
+.sp-chk{display:block;font-size:11px;font-weight:600;padding:0 0 4px 20px;margin-top:-8px}

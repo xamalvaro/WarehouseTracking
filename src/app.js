@@ -27,6 +27,8 @@ import {
   sectionSpan,
   sectionAt,
   labelLetters,
+  rankSpots,
+  shelfRun,
 } from "./racks.js";
 import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
@@ -531,7 +533,7 @@ function loadsTop(spots, big, k = 1) {
   return bodies.join("") + marks.join("");
 }
 // Free floor's words for the plan, the list and the filter bar (BA:5b): freeFloorWords in src/space.js.
-const freeWords = () => freeFloorWords(shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())));
+const freeWords = () => freeFloorWords(spaceNow());
 function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
@@ -652,6 +654,14 @@ function planSvg() {
       s += v
         ? `<line class="p-bin" x1="${p.x}" x2="${p.x + p.w}" y1="${p.y + (i * p.h) / n}" y2="${p.y + (i * p.h) / n}"/>`
         : `<line class="p-bin" y1="${p.y}" y2="${p.y + p.h}" x1="${p.x + (i * p.w) / n}" x2="${p.x + (i * p.w) / n}"/>`;
+    // Empty space (BA:6c): each level's free runs drawn see-through, as on a rack, so darker means free on more levels.
+    if (S && free)
+      S.levels.forEach(l =>
+        gapsOn(S.id + S.reach, l.id).forEach(([a, b]) => {
+          const q = shelfRun(p, S.reach, S.len, a, b);
+          s += `<rect class="p-gap p-shelfgap" x="${q.x.toFixed(1)}" y="${q.y.toFixed(1)}" width="${q.w.toFixed(1)}" height="${q.h.toFixed(1)}"/>`;
+        }),
+      );
     if (S) s += "</g>";
     shelfNames += T(
       cx,
@@ -761,7 +771,7 @@ function drawPlan() {
 function renderOverview() {
   st.dirty = false;
   drawPlan();
-  // Racks only here: shelves get their own space with BA:6c.
+  // Racks only in the tiles; shelves have their rows on the fill card and their table on the Space card (BA:6c).
   const racked = ITEMS.filter(i => RACKS[i.rack]),
     all = racked.length,
     cap = Object.values(FACES).reduce((a, f) => a + RK(f.rack).len * RK(f.rack).levels.length, 0),
@@ -776,6 +786,16 @@ function renderOverview() {
         const all = onFace(f.id),
           p = all.reduce((a, i) => a + along(i), 0) / (RK(f.rack).len * RK(f.rack).levels.length);
         return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RK(f.rack).name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
+      })
+      .join("") +
+    // Then a row per shelf (BA:6c), by letter: how full its levels are; tap it for its shelf view.
+    Object.values(SHELVES)
+      .sort((a, b) => (a.letter < b.letter ? -1 : 1))
+      .map(r => {
+        const f = r.id + r.reach,
+          all = onFace(f),
+          p = all.reduce((a, i) => a + along(i), 0) / (r.len * r.levels.length);
+        return `<button class="row" type="button" data-face="${f}" aria-label="Open ${esc(r.name)}, ${Math.round(p * 100)}% full"><span class="chip shelfchip">${r.letter}</span><span class="nm">${esc(r.name)}<small>Shelf · ${plural(all.length, "item", "items")}${r.levelsGuess ? ` · <span class="chk-this">levels: check this</span>` : ""}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
       })
       .join("") +
     // Then a row per floor storage (BA:5): how much of its floor its loads take; tap it for its floor view.
@@ -819,9 +839,27 @@ const rackInputs = () =>
       })),
     };
   });
+// Shelf space (BA:6c): each shelf on the floor plan, as a one-sided rack; `guess` while its levels are a guess.
+const shelfInputs = () =>
+  Object.values(SHELVES)
+    .sort((a, b) => (a.letter < b.letter ? -1 : 1))
+    .map(r => ({
+      id: r.id,
+      name: r.name,
+      len: r.len,
+      depth: r.depth,
+      ...(r.levelsGuess ? { guess: true } : {}),
+      levels: r.levels.map(l => ({
+        id: l.id,
+        name: l.name,
+        used: [onFace(r.id + r.reach, l.id).reduce((a, i) => a + along(i), 0)],
+      })),
+    }));
+// Everything on the Space card, as shown (rounded so every table adds up; the same in the Excel file and free floor).
+const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads(), shelfInputs()));
 function renderSpace() {
   // The numbers are shownSpace's (src/space.js): rounded so every table adds up, and the same in the Excel file.
-  const S = shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads()));
+  const S = spaceNow();
   const num = n => Math.round(n).toLocaleString("en-US"),
     ft = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 }),
     pc = f => {
@@ -900,6 +938,34 @@ function renderSpace() {
       ? ` No depth yet for ${esc(listWords(S.missing))}: an admin enters it with Edit rack (open an aisle) or in Edit floor plan (select the rack).`
       : ""
   }</p>`;
+  // Shelf space (BA:6c): as rack space, a row per shelf on the floor plan (tap it for its levels, top first); a shelf
+  // whose levels are still a guess says "check this".
+  if (S.shelves.length)
+    h +=
+      `<table class="sptbl spshelf">${head("Shelf space", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${S.shelves
+        .map(r => {
+          if (r.missing)
+            return `<tr><td>${esc(r.name)}</td><td colspan="4" class="num legend">Depth not entered</td></tr>`;
+          const open = st.spaceOpen.has(r.id);
+          return (
+            `<tr class="sprow"><td><button type="button" class="sptog" data-sprack="${esc(r.id)}" aria-expanded="${open}"><span aria-hidden="true">${open ? "▾" : "▸"}</span> ${esc(r.name)}</button>${r.guess ? `<small class="chk-this sp-chk">check this</small>` : ""}</td>${cells(r)}</tr>` +
+            (open
+              ? r.levels
+                  .slice()
+                  .reverse()
+                  .map(l => `<tr class="splvl"><td>${esc(l.name)}</td>${cells(l)}</tr>`)
+                  .join("")
+              : "")
+          );
+        })
+        .join(
+          "",
+        )}</tbody>${S.shelfTotal ? `<tfoot><tr><th scope="row">Total</th>${cells(S.shelfTotal)}</tr></tfoot>` : ""}</table>` +
+      `<p class="legend">Shelf space is the shelf area on every level of a shelf: its length × depth × levels. Used is the length items take along a level times the shelf's depth.${
+        S.shelves.some(r => r.guess)
+          ? " Check this: a shelf's levels are a guess until an admin saves them (Edit shelf), so its space is too."
+          : ""
+      }</p>`;
   // Floor storage (BA:4b): a row per floor storage; its square feet need the building's size, used doesn't.
   // On the floor – other (BA:4c) last, used only: it has no size of its own.
   if (S.storage.length || S.other)
@@ -2209,9 +2275,19 @@ function showRes() {
     ul.innerHTML =
       floorStorages()
         .map(f => {
-          const S = shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())),
+          const S = spaceNow(),
             row = S.storage.find(r => r.code === f.code);
           return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${row ? storageFreeWords(row, S.measured) : "size not known yet"}<small>Floor storage · ${plural(loadsOn(f.code).length, "load", "loads")}</small></button></li>`;
+        })
+        .join("") +
+      // Then a row per shelf (BA:6c), by letter: its empty space on every level added up (tap: its shelf view).
+      Object.values(SHELVES)
+        .sort((a, b) => (a.letter < b.letter ? -1 : 1))
+        .map(r => {
+          const f = r.id + r.reach,
+            free = r.levels.reduce((t, l) => t + gapsOn(f, l.id).reduce((u, [a, b]) => u + b - a, 0), 0),
+            ft = Math.round(free / 12);
+          return `<li><button type="button" data-sv="${esc(r.id)}">${esc(r.name)} · ${free < GAPMIN ? "no empty space" : `${ft.toLocaleString("en-US")} ft free`}<small>Shelf ${r.letter} · ${plural(onFace(f).length, "item", "items")} · ${plural(r.levels.length, "level", "levels")}${r.levelsGuess ? " · levels: check this" : ""}</small></button></li>`;
         })
         .join("") +
       G.slice(0, SHOWN)
@@ -2334,8 +2410,16 @@ document.addEventListener("click", e => {
     openFace(face.dataset.face);
     return;
   }
-  // A shelf on the overview plan (BA:6): its shelf view opens, zooming in like walking into an aisle.
+  // A shelf on the overview plan (BA:6): its shelf view opens, zooming in like walking into an aisle. From the Empty
+  // space list (BA:6c), in any view: the list closes and the shelf view opens, as for a recently viewed shelf.
   const sv = t.closest("[data-sv]");
+  if (sv && sv.closest("#res")) {
+    $("#res").hidden = true;
+    $("#q").blur();
+    const S = SHELVES[sv.dataset.sv];
+    if (S && !(st.view === "av" && st.face === S.id + S.reach)) openFace(S.id + S.reach);
+    return;
+  }
   if (sv && st.view === "ov" && !st.busy) {
     const S = SHELVES[sv.dataset.sv];
     if (S) openFace(S.id + S.reach);
@@ -4805,12 +4889,12 @@ document.addEventListener(
   true,
 );
 
-// Find a spot: every section with room on a level the item fits (height and weight), best first: least wasted height,
-// then closest to the docks.
+// Find a spot: every section with room on a level the item fits (height and weight). Shelves first (BA:6c), then racks
+// (rankSpots); best first in each: least wasted height, then on a rack closest to the docks, on a shelf its first unit.
 function findSpots(d, o = {}) {
   const wd = along(d),
     all = [];
-  for (const F of Object.values(FACES)) {
+  for (const F of [...Object.values(SHELF_FACES), ...Object.values(FACES)]) {
     const r = RK(F.rack),
       n = secCount(r);
     r.levels.forEach((lv, li) => {
@@ -4819,20 +4903,13 @@ function findSpots(d, o = {}) {
         const { a, b } = sectionSpan(r, k),
           x = freeAt(F.id, lv.id, a, b, wd, o.skip || []);
         if (x == null) continue;
-        const front = r.len - b;
-        all.push({ F, r, lv, li, sec: k, a, b, x, head: lv.clear - d.h, front, score: lv.clear - d.h + front / 24 });
+        const front = r.len - b,
+          head = lv.clear - d.h;
+        all.push({ F, r, lv, li, sec: k, a, b, x, head, front, score: head + (r.shelf ? a / 1e4 : front / 24) });
       }
     });
   }
-  all.sort((p, q) => p.score - q.score);
-  const per = {},
-    list = [];
-  for (const s of all) {
-    if ((per[s.F.id] = (per[s.F.id] || 0) + 1) > 2) continue;
-    list.push(s);
-    if (list.length >= (o.n || 6)) break;
-  }
-  return { list, total: all.length };
+  return { list: rankSpots(all, o.n || 6), total: all.length };
 }
 const SP = { for: null, d: { type: "pallet", l: 40, w: 48, h: 48 }, list: [], warn: null };
 let spotOpener = null;
@@ -4917,8 +4994,8 @@ function renderSpotList() {
   SP.list = list;
   if (total) SP.warn = null;
   $("#spotList").innerHTML =
-    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. Best first: least wasted height, then closest to the docks.` : Object.values(RACKS).some(r => r.levels.some(l => !misfit(SP.d, l))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack level takes ${it ? "it" : "this"}: too tall or too heavy for every level.`}</p>
- <ul class="spots">${list.map((s, k) => `<li><span><b>${faceName(s.F.id)} · ${esc(s.lv.name)} level · section ${s.sec}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
+    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. ${list.some(s => s.r.shelf) ? "Shelves first, then racks. " : ""}Best first: least wasted height, then closest to the docks.` : [...Object.values(RACKS), ...Object.values(SHELVES)].some(r => r.levels.some(l => !misfit(SP.d, l))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack or shelf level takes ${it ? "it" : "this"}: too tall or too heavy for every level.`}</p>
+ <ul class="spots">${list.map((s, k) => `<li><span><b>${s.r.shelf ? `${esc(s.r.name)} · ${lvWords(s.lv)} · unit ${s.sec}` : `${faceName(s.F.id)} · ${esc(s.lv.name)} level · section ${s.sec}`}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
 }
 $("#spotOv").addEventListener("click", () => openSpot(SC.carry[0] || null));
 $("#spotAv").addEventListener("click", () => openSpot(st.moving || SC.carry[0] || null));
@@ -6071,7 +6148,7 @@ async function excelExport() {
   btn.disabled = true;
   try {
     const { workbook } = await import("./export.js");
-    const bytes = workbook(items, shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads())));
+    const bytes = workbook(items, spaceNow());
     const a = document.createElement("a"),
       d = new Date(),
       p = n => String(n).padStart(2, "0");

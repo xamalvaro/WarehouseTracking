@@ -47,6 +47,30 @@ export const SABOTAGE = [
     put: "  },",
     fails: ["…the label sheet stays on it and says it's gone"],
   },
+  {
+    name: "Find a spot leaves shelves out (BA:6c)",
+    file: "src/app.js",
+    find: "  for (const F of [...Object.values(SHELF_FACES), ...Object.values(FACES)]) {",
+    put: "  for (const F of Object.values(FACES)) {",
+    fails: ["Find a spot offers a small box a shelf first: Shelf 1, level 1, unit 1"],
+  },
+  {
+    name: "the Space card and Excel file leave shelf space out (BA:6c)",
+    file: "src/app.js",
+    find: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads(), shelfInputs()));",
+    put: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads()));",
+    fails: [
+      "BA:6c: the Space card has a Shelf space table after Rack space",
+      "the Excel Space sheet has the Shelf space table: Shelf 1 48, 6 used, 42 free, levels to check",
+    ],
+  },
+  {
+    name: "free shelf space isn't shaded on the plan (BA:6c)",
+    file: "src/app.js",
+    find: "    if (S && free)",
+    put: "    if (false)",
+    fails: ["…free shelf space is shaded on Shelf 1 on the plan: each level's free runs, inside the shelf"],
+  },
 ];
 
 // The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`

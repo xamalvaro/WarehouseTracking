@@ -228,3 +228,31 @@ export function pastStretch(len, items) {
   const over = Math.max(0, ...items.map(i => i.at + i.run - len));
   return over > 0 ? Math.max(PAST_MIN, Math.ceil(over) + PAST_ROOM) : 0;
 }
+
+// Find a spot's order (BA:6c): spots on a shelf first, then on racks; in each, best first (lowest score: least wasted
+// height, then closest to the docks); at most 2 per rack side or shelf, so one doesn't fill the list; n at most.
+// spots: [{ F: { id, shelf }, score, ... }].
+export function rankSpots(spots, n = 6) {
+  const by = shelf => spots.filter(s => !!s.F.shelf === shelf).sort((p, q) => p.score - q.score),
+    per = {},
+    out = [];
+  for (const s of [...by(true), ...by(false)]) {
+    if ((per[s.F.id] = (per[s.F.id] || 0) + 1) > 2) continue;
+    out.push(s);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+// Where inches a to b along a shelf lie on its floor-plan shape p ({ x, y, w, h }) (BA:6c: its free space shaded on
+// the plan). Inch 0 is at the left of someone standing on the side it is reached from, facing it, as in the shelf
+// view: from the front (bottom edge), the plan's left; from the back (top edge), its right; on a shelf drawn taller
+// than wide, from the left side the top, from the right side the bottom. The whole depth is shaded.
+export function shelfRun(p, reach, len, a, b) {
+  const tall = p.h > p.w,
+    long = tall ? p.h : p.w,
+    u = long / len,
+    from = reach === "b" ? long - b * u : a * u,
+    size = (b - a) * u;
+  return tall ? { x: p.x, y: p.y + from, w: p.w, h: size } : { x: p.x + from, y: p.y, w: size, h: p.h };
+}
