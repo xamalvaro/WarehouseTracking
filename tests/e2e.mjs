@@ -2193,7 +2193,7 @@ const openShelf = async (p, id) => {
 };
 // ================= shelves stored on like racks (BA:6a) =================
 // GK's built-in measured plan. Sam (desktop, admin) taps Shelf 1 on the plan: its shelf view zooms in. He adds a box
-// there (a pallet is refused: too tall for a shelf level), Ana's phone sees it ("Shelf 1, level 1") and opens the same
+// there (a tall box is refused: too tall for a shelf level), Ana's phone sees it ("Shelf 1, level 1") and opens the same
 // shelf view; Sam's Edit shelf saves new levels and Ana's open view redraws; Delete is refused while it holds an item;
 // a new shelf gets the letter Q; an item on a shelf this phone doesn't know is listed under Needs attention.
 {
@@ -2217,14 +2217,16 @@ const openShelf = async (p, id) => {
   ok("…no walkway tabs and no Turn around; Count this shelf (BA:6b)", (await P.locator("#walks button").count()) === 0 && await P.isHidden("#turn") && await P.isVisible("#countAv") && (await txt(P, "#countAv")) === "Count this shelf", await txt(P, "#countAv"));
   ok("…its side panel says its levels are a guess (check this)", /Check this: its levels are a guess/.test(await txt(P, "#side")) && /Shelf 1 · J/.test(await txt(P, "#side h3")));
   ok("…drawn with 4 levels of 18 in, posts every 72.5 in unit", (await P.locator("#scroller .e-beam").count()) === 3 && (await P.locator("#lvlcol text.e-lvlsub", { hasText: "≤ 18 in" }).count()) === 4);
-  // A pallet is too tall for a shelf level: refused.
+  // A box too tall for a shelf level (30 in, levels 18 in): refused. (A pallet is too deep for a shelf before that.)
   await P.click("#addHere");
   await P.locator("#pCust").pressSequentially("Test Builders");
   await P.locator("#pJob").pressSequentially("Shelf Box");
+  await P.selectOption("#pType", "box");
+  for (const [id, v] of [["#pL", "20"], ["#pW", "20"], ["#pH", "30"]]) await P.fill(id, v);
   let pt = await levelPoint(P, 30, 0);
   await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
   await P.waitForTimeout(400);
-  ok("a pallet is refused on a shelf level: too tall", /Too tall for level 1: \d+ in, limit 18 in/.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
+  ok("a tall box is refused on a shelf level: too tall", /Too tall for level 1: \d+ in, limit 18 in/.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
   // A box too deep for the shelf (36 in on its longer side; 24 in deep takes up to 27 in): refused, and no other level helps.
   await P.selectOption("#pType", "box");
   for (const [id, v] of [["#pL", "36"], ["#pW", "20"], ["#pH", "12"]]) await P.fill(id, v);
@@ -2354,7 +2356,7 @@ const openShelf = async (p, id) => {
 await sectionClean("shelves (BA:6a)");
 // ================= shelf labels, scanning and counting (BA:6b) =================
 // GK's built-in plan. Sam (desktop) prints Shelf 3's labels (two units, four levels: L-M4-01 first) and taps one as a
-// scan. Ana (phone) scans a box, then L-J2-01: it goes on Shelf 1, level 2, unit 1; a pallet is refused there (too
+// scan. Ana (phone) scans a box, then L-J2-01: it goes on Shelf 1, level 2, unit 1; a tall box is refused there (too
 // tall). Typed J2-1 with nothing in hand shows that spot and Show on the shelf opens it. A unit that doesn't exist and
 // a deleted shelf's label say they are out of date. Sam counts Shelf 1 from its shelf view: one here, one missing, one
 // out of place; the last count is saved under J and Ana sees it.
@@ -2368,7 +2370,7 @@ await sectionClean("shelves (BA:6a)");
     b6a: { job: "Shelf Scan Box", rack: null },
     b6b: { job: "Shelf Count Box", rack: "S1", side: "f", level: "l1", at: 40 },
     b6c: { job: "Shelf Stray Box", rack: "R2", side: "w", level: "top", at: 500 },
-    b6p: { job: "Shelf Pallet", rack: null, type: "pallet", l: 40, w: 48, h: 48 },
+    b6p: { job: "Shelf Tall Box", rack: null, h: 30 },
   };
   let n = 9830;
   const code = {};
@@ -2409,11 +2411,11 @@ await sectionClean("shelves (BA:6a)");
   ok("…the scan screen says so in a shelf's words", /Moved Test Builders · Shelf Scan Box/.test(await txt(A, "#sstate")) && /to Shelf 1, level 2, unit 1\./.test(await txt(A, "#sstate")), await txt(A, "#sstate"));
   ok("…Sam's phone sees it on Shelf 1, level 2", !!(await until(async () => /Shelf 1, level 2/.test(await search(P, "Shelf Scan Box")))), await txt(P, "#res"));
   await clearSearch(P);
-  // A pallet is too tall for a shelf level: refused, with another spot or Choose on screen.
+  // A box too tall for a shelf level (30 in, levels 18 in): refused, with another spot or Choose on screen.
   await typeCode(A, code.b6p);
   await typeCode(A, "L-J1-01");
   await A.waitForTimeout(300);
-  ok("a pallet scanned to L-J1-01 is refused: too tall for level 1", /Shelf Pallet is too tall for level 1/.test(await txt(A, "#sstate")) && !(await get("items/b6p")).rack, await txt(A, "#sstate"));
+  ok("a tall box scanned to L-J1-01 is refused: too tall for level 1", /Shelf Tall Box is too tall for level 1/.test(await txt(A, "#sstate")) && !(await get("items/b6p")).rack, await txt(A, "#sstate"));
   // Put down (it stays where it was). Typed short, with nothing in hand: the spot and what's on it; Show on the shelf
   // opens Shelf 1 there.
   await A.click('#sstate [data-putdown="b6p"]');
@@ -2666,7 +2668,7 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   for (const [n, v] of [["l", "40"], ["w", "48"], ["h", "48"]]) await P.fill(`#spotForm [name="${n}"]`, v);
   await P.dispatchEvent('#spotForm [name="h"]', "input");
   const ps = await P.$$eval("#spotList .spots li b", b => b.map(x => x.textContent));
-  ok("Find a spot offers a pallet a rack (too tall for every shelf level)", ps.length > 0 && /^Aisle /.test(ps[0]) && !ps.some(t => /Shelf/.test(t)) && !/Shelves first/.test(await txt(P, "#spotList")), JSON.stringify(ps));
+  ok("Find a spot offers a pallet a rack (too tall and too deep for every shelf)", ps.length > 0 && /^Aisle /.test(ps[0]) && !ps.some(t => /Shelf/.test(t)) && !/Shelves first/.test(await txt(P, "#spotList")), JSON.stringify(ps));
   // Shelves first even where a rack wastes less height (BA:6c): Shelf 2's level saved 80 in clear, a 50 in tall box
   // wastes 30 in there and 10 in on a rack's Middle level, and is still offered Shelf 2 first.
   await put("meta/racks", { racks: { S2: { ...newShelf("K"), levels: [{ id: "l1", name: "Level 1", clear: 80 }], levelsGuess: false } } });
