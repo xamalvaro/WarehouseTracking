@@ -2599,13 +2599,13 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   ok("Ana's Space card: Shelf 1 now 48 sq ft, 6 used, 42 free, 12% (36 × 24 in on one level of four)", !!r1 && JSON.stringify(r1.nums) === JSON.stringify(["48", "6", "42", "12%"]), JSON.stringify(r1 || (await shelfRow(A, "S1"))));
   ok("…the Shelf space Total adds up its rows", await A.evaluate(() => {
     const n = t => +t.textContent.replace(/[^\d]/g, ""), rows = [...document.querySelectorAll("#space .spshelf tbody tr.sprow")], tot = [...document.querySelectorAll("#space .spshelf tfoot td")];
-    return [0, 1, 2].every(k => rows.reduce((t, r) => t + n(r.querySelectorAll("td.num")[k]), 0) === n(tot[k]));
+    return rows.length > 0 && tot.length >= 3 && [0, 1, 2].every(k => rows.reduce((t, r) => t + n(r.querySelectorAll("td.num")[k]), 0) === n(tot[k]));
   }));
   ok("…its fill row: 1 item, 12%", /Shelf 1[^]*1 item[^]*12%$/.test(await fillRow(A)), await fillRow(A));
-  await A.click('#space [data-sprack="S1"]');
-  ok("…tapping Shelf 1 on the Space card shows its levels, top first", JSON.stringify(await A.$$eval("#space .spshelf .splvl td:first-child", t => t.map(x => x.textContent))) === JSON.stringify(["Level 4", "Level 3", "Level 2", "Level 1"]) && (await A.$$eval("#space .spshelf .splvl", t => t[3].textContent)).includes("6"));
+  await A.click('#space [data-sprack="S1"]', { timeout: 3000 }).catch(() => {});
+  ok("…tapping Shelf 1 on the Space card shows its levels, top first", JSON.stringify(await A.$$eval("#space .spshelf .splvl td:first-child", t => t.map(x => x.textContent))) === JSON.stringify(["Level 4", "Level 3", "Level 2", "Level 1"]) && (await A.$$eval("#space .spshelf .splvl", t => t[3]?.textContent || "")).includes("6"));
   ok("…its toggle is 44 px tall", tall44(await tapSizes(A, '#space .spshelf .sptog')), JSON.stringify(await tapSizes(A, '#space .spshelf .sptog')));
-  await A.click('#space [data-sprack="S1"]');
+  await A.click('#space [data-sprack="S1"]', { timeout: 3000 }).catch(() => {});
 
   // Empty space on Ana's phone: Shelf 1's row and shading.
   await clearSearch(A);
