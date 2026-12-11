@@ -9,7 +9,7 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 - [x] **Reset the counts and pick list.** Done 2026-12-08. Delete `meta/counts` and `meta/picklist` if they hold test data.
 
 ## 1. People and sign-in (Firebase console)
-- [ ] **Only Google sign-in is turned on.** Firebase console › Authentication › Sign-in method: Google enabled, every other provider (Email/Password, Anonymous, …) **off**. The rules let in anyone whose sign-in email is on the allowed list and don't ask whether that email was proven, so an Email/Password account made with a listed person's address would get in. (A rules fix is proposed in PROGRESS, 2026-12-11.)
+- [ ] **Only Google sign-in is turned on.** Firebase console › Authentication › Sign-in method: Google enabled, every other provider (Email/Password, Anonymous, …) **off**. Since 2026-12-11 the rules also refuse any sign-in whose email isn't verified (an Email/Password account made with a listed person's address), but Google-only keeps it simple.
 - [ ] **Check the allowed list.** Only real people in `allowed` (document ID = their Google email, all lower case), and `admin: true` only on those who should edit the floor plan, racks and shelves.
 - [ ] **Choose the contact name** on the "not authorized" page: `CONTACT:` in `public/not-authorized.html` (still `______`; README says how).
 

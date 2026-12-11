@@ -4,7 +4,7 @@
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
-import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from "firebase/auth";
+import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword } from "firebase/auth";
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, terminate
 } from "firebase/firestore";
@@ -78,6 +78,31 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(getDocs(collection(alice.db, "allowed")), DENIED);
       await assert.rejects(setDoc(doc(alice.db, "photos", "x"), { a: 1 }), DENIED);
       await assert.rejects(setDoc(doc(alice.db, "other", "x"), { a: 1 }), DENIED);
+    });
+    // Go-live readiness, 2026-12-11: only a proven (verified) email gets in. An Email/Password account made with a listed
+    // person's address isn't verified; if that sign-in method were ever turned on, it must not get in as them.
+    test("an unverified account with a listed person's email gets nothing, not even as an admin", async () => {
+      await allow("carol@example.com", { admin: true });
+      await put("items/a", item());
+      const app = initializeApp({ projectId: PROJECT, apiKey: "fake-key", authDomain: "localhost" }, "carol" + n++);
+      const auth = getAuth(app);
+      connectAuthEmulator(auth, "http://" + AU, { disableWarnings: true });
+      const db = getFirestore(app);
+      connectFirestoreEmulator(db, fsHost, Number(fsPort));
+      try {
+        const u = (await createUserWithEmailAndPassword(auth, "carol@example.com", "not-google-1")).user;
+        assert.equal(u.emailVerified, false);
+        await assert.rejects(getDoc(doc(db, "allowed", "carol@example.com")), DENIED);
+        await assert.rejects(getDocs(collection(db, "items")), DENIED);
+        await assert.rejects(setDoc(doc(db, "items", "b"), item({ addedBy: "carol@example.com" })), DENIED);
+        await assert.rejects(updateDoc(doc(db, "items", "a"), { job: "Job 1" }), DENIED);
+        for (const m of ["racks", "picklist", "counts", "seq", "layout", "cleanup"]) await assert.rejects(getDoc(doc(db, "meta", m)), DENIED);
+        await assert.rejects(setDoc(doc(db, "meta", "racks"), { racks: {} }), DENIED);
+        await assert.rejects(setDoc(doc(db, "meta", "layout"), plan()), DENIED);
+      } finally {
+        await terminate(db);
+        await deleteApp(app);
+      }
     });
     test("the old map's boxes can be read but not changed", async () => {
       await put("boxes/b1", { label: "Job 1", status: "stored", movedBy: "Sam" });

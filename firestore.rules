@@ -2,8 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Only Google accounts listed in the "allowed" collection (document ID = email address) can use the map.
+    // The email must be proven (verified: every Google account's is), so an account made some other way with a listed
+    // person's address never gets in as them (go-live readiness, 2026-12-11).
+    function verified() {
+      return request.auth != null && request.auth.token.get('email_verified', false) == true;
+    }
     function allowed() {
-      return request.auth != null
+      return verified()
         && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email));
     }
     // Admins (an allowed-list entry with admin: true, set in the Firebase console) can also change rack sizes and the floor plan.
@@ -104,7 +109,7 @@ service cloud.firestore {
 
     // Your own allowed-list entry, so the map knows whether you're an admin. Nobody can change the list from the app.
     match /allowed/{email} {
-      allow get: if request.auth != null && request.auth.token.email == email;
+      allow get: if verified() && request.auth.token.email == email;
     }
 
     // Rack length and levels, one entry per rack: { racks: { R1: { len, depth, levels: [...], maxWeight: { middle: 300 } } } }.
