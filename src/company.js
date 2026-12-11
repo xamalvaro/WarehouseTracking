@@ -1,4 +1,4 @@
-// The company's name and logo (SU:2b, ADR 0015): one database document, meta/company { name, logo }, read
+// The company's name, logo and theme (SU:2b, SU:2c, ADR 0015): one database document, meta/company { name, logo, theme }, read
 // by anyone signed in and changed by admins (firestore.rules). Until an admin saves a name, the copy's starting name from copies.json (COPY.name) is shown. No Firebase and no page here: src/logo.js shrinks the
 // picture on the phone, src/sync.js saves it, src/app.js shows it.
 
@@ -33,11 +33,29 @@ export const logoBytes = url => {
   return Math.floor((b.length * 3) / 4) - (b.endsWith("==") ? 2 : b.endsWith("=") ? 1 : 0);
 };
 
-// The company as the app uses it, from meta/company as read (or nothing saved yet): { name, logo }. A name or logo that
-// isn't right is left out (the starting name, no logo), never shown.
+// Themes (SU:2c): the accent colour, made for both Lights (night and day stay each phone's own switch). The colours
+// are in src/style.css ([data-theme=…]); firestore.rules lists the same ids (the unit test checks all three agree).
+// Amber, today's look, is the starting theme. No red or green: in the app red means a problem and green means OK.
+export const THEMES = [
+  { id: "amber", name: "Amber" },
+  { id: "blue", name: "Blue" },
+  { id: "teal", name: "Teal" },
+  { id: "purple", name: "Purple" },
+  { id: "indigo", name: "Indigo" },
+  { id: "pink", name: "Pink" },
+  { id: "yellow", name: "Yellow" },
+];
+export const START_THEME = "amber";
+export const goodTheme = v => THEMES.some(t => t.id === v);
+export const themeName = id => (THEMES.find(t => t.id === id) || THEMES[0]).name;
+// The theme a phone shows: its own choice (Data and account › Theme on this phone), or else the company's.
+export const shownTheme = (mine, company) => (goodTheme(mine) ? mine : goodTheme(company) ? company : START_THEME);
+
+// The company as the app uses it, from meta/company as read (or nothing saved yet): { name, logo, theme }. A name,
+// logo or theme that isn't right is left out (the starting name, no logo, Amber), never shown.
 export function companyOf(d, startName) {
   const name = d && typeof d.name === "string" && !nameProblem(d.name) ? cleanName(d.name) : startName;
-  return { name, logo: d && goodLogo(d.logo) ? d.logo : null };
+  return { name, logo: d && goodLogo(d.logo) ? d.logo : null, theme: d && goodTheme(d.theme) ? d.theme : START_THEME };
 }
 // The browser tab: "Warehouse map · Acme Storage".
 export const tabTitle = name => `Warehouse map · ${name}`;

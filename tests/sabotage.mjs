@@ -6,6 +6,40 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "the company's theme overrides a phone's own pick (SU:2c)",
+    file: "src/app.js",
+    find: "  html.dataset.theme = shownTheme(MY_THEME, COMPANY.theme);",
+    put: "  html.dataset.theme = shownTheme(null, COMPANY.theme);",
+    fails: [
+      "themes: picking Purple on a phone shows it on that phone only, and saves nothing to the database",
+      "themes: the company's next theme (Teal) leaves that phone on Purple, its Company's theme button now reading Teal",
+    ],
+  },
+  {
+    name: "the theme pickers are made again on another phone's change, losing the cursor (SU:2c, standard 23)",
+    file: "src/app.js",
+    find: "function showTheme() {",
+    put: 'function showTheme() {\n  $("#myTheme").innerHTML = $("#myTheme").innerHTML;',
+    fails: ["…and the cursor stays on the button it was on"],
+  },
+  {
+    name: "a theme's day writing colour is too light to read (SU:2c)",
+    file: "src/style.css",
+    find: "[data-theme=teal][data-lights=day]{--accentT:#0b6e69}",
+    put: "[data-theme=teal][data-lights=day]{--accentT:#3ccfc6}",
+    fails: ["themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)"],
+  },
+  {
+    name: "the page opens without the theme kept on the phone (SU:2c)",
+    file: "index.html",
+    find: "var k=m||c;",
+    put: "var k=null;",
+    fails: [
+      "themes: a phone's own theme shows as the page opens, before the app has loaded",
+      "…and the page then opens in the company's last theme heard, Teal, before the app has loaded",
+    ],
+  },
+  {
     name: "another admin's company name overwrites what this admin typed (SU:2b, standard 7)",
     file: "src/app.js",
     find: '  if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;',

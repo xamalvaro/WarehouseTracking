@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Warehouse map">
 <script>try{if(localStorage.getItem("ns-text")==="big")document.documentElement.dataset.text="big"}catch(e){}</script>
-<script>(function(){var t=null;try{t=localStorage.getItem("ns-theme")}catch(e){}var d=matchMedia("(prefers-color-scheme: light)").matches?"day":"night";var h=document.documentElement;h.dataset.pref=(t==="day"||t==="night")?t:"auto";h.dataset.theme=h.dataset.pref==="auto"?d:t})()</script>
+<script>(function(){var t=null,m=null,c=null;try{t=localStorage.getItem("ns-theme");m=localStorage.getItem("ns-mytheme");c=localStorage.getItem("ns-cotheme")}catch(e){}var d=matchMedia("(prefers-color-scheme: light)").matches?"day":"night";var h=document.documentElement;h.dataset.pref=(t==="day"||t==="night")?t:"auto";h.dataset.lights=h.dataset.pref==="auto"?d:t;var k=m||c;if(k&&/^[a-z]+$/.test(k))h.dataset.theme=k})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 </head>
@@ -174,6 +174,12 @@
    </div>
    <p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
   </div>
+  <div class="card datacard" id="myThemeCard">
+   <h3>Theme on this phone</h3>
+   <p class="legend">The colour of buttons and marks on this phone. Lights at the top still switches between night and day.</p>
+   <div class="thpick" id="myTheme" role="group" aria-label="Theme on this phone"></div>
+   <p class="msg" id="myThemeMsg" aria-live="polite"></p>
+  </div>
   <div class="card datacard" id="companyCard" hidden>
    <h3>Company</h3>
    <p class="legend">Your company's name and logo, shown at the top of the map, in the browser tab and on the page for anyone who isn't on the list.</p>
@@ -189,6 +195,10 @@
    </div>
    <input type="file" id="coFile" accept="image/*" hidden>
    <p class="msg" id="coLogoMsg" aria-live="polite"></p>
+   <h4 class="coh">Company's theme</h4>
+   <p class="legend">The colour every phone shows, unless someone picks another in Theme on this phone.</p>
+   <div class="thpick" id="coTheme" role="group" aria-label="Company's theme"></div>
+   <p class="msg" id="coThemeMsg" aria-live="polite"></p>
   </div>
   <div class="card datacard" id="importCard" hidden>
    <h3>Import items</h3>

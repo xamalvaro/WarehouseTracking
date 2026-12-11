@@ -541,6 +541,15 @@ describe("warehouse map against the emulators", () => {
       for (const b of bad) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), co(b)), DENIED, JSON.stringify(b).slice(0, 80));
       assert.deepEqual(Object.keys(await get("meta/company")).sort(), ["logo", "name"]);
     });
+    test("the company's theme (SU:2c): an admin's save of one of the themes goes through, keeping the name; anything else, or anyone else, is refused", async () => {
+      await put("meta/company", co());
+      alice.sync.saveCompany({ theme: "teal" });
+      await wait(async () => (await get("meta/company"))?.theme === "teal");
+      assert.equal((await get("meta/company")).name, "Acme Storage");
+      for (const c of [ana, bob, nobody]) await assert.rejects(setDoc(doc(c.db, "meta", "company"), { theme: "blue" }, { merge: true }), DENIED);
+      for (const t of ["red", "Blue", "", null, 3, ["blue"]]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { theme: t }, { merge: true }), DENIED, JSON.stringify(t));
+      assert.equal((await get("meta/company")).theme, "teal");
+    });
   });
 
   describe("60-day cleanup", () => {

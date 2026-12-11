@@ -11,6 +11,7 @@ import { codeFor, BLANK_START, toDoc } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
+import { THEMES } from "../src/company.js";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
 // of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
 const SKETCH = normalize(SKETCH_LAYOUT).items;
@@ -469,6 +470,69 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
 }
 
 await sectionClean("two people at once");
+// ================= themes (SU:2c) =================
+// A theme is the accent colour (THEMES in src/company.js), in both Lights. The admin sets the company's; anyone may pick
+// their own phone's in Data and account. Left on Teal for the company, so every later section's checks (44 px
+// included) run once in a theme that isn't the starting one; the SU:2b section puts the starting theme back.
+{
+  const P = sam.page, A = ana.page;
+  const step = f => f().catch(e => console.log("    theme step: " + String(e.message).split("\n")[0]));
+  const shown = p => p.evaluate(() => document.documentElement.dataset.theme || "").catch(() => "");
+  const pressed = (p, sel) => p.evaluate(sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.textContent.trim()), sel).catch(() => []);
+  // Text contrast (WCAG): every theme in both Lights, on its main pairs, read from the page's own colours.
+  const pairs = await P.evaluate(async ids => {
+    const lum = c => { const v = c.match(/[\d.]+/g).slice(0, 3).map(n => n / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const h = document.documentElement, was = { t: h.dataset.theme, l: h.dataset.lights };
+    // Real elements carry the pairs: a Save button (writing on the accent) and accent-coloured writing on a card, the page and the floor.
+    const probe = document.createElement("div");
+    probe.innerHTML = '<button class="btn go">Save</button><div class="card"><span class="linkbtn">a</span></div><span class="linkbtn" id="pgT">b</span>';
+    document.body.append(probe);
+    const out = [];
+    for (const lights of ["night", "day"]) for (const t of ids) {
+      h.dataset.lights = lights; h.dataset.theme = t;
+      const go = getComputedStyle(probe.querySelector(".btn.go")), cs = getComputedStyle(h), v = k => { const e = document.createElement("i"); e.style.color = cs.getPropertyValue(k); probe.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+      const T = getComputedStyle(probe.querySelector(".card .linkbtn")).color;
+      out.push({ t, lights, go: ratio(go.color, go.backgroundColor), card: ratio(T, getComputedStyle(probe.querySelector(".card")).backgroundColor), page: ratio(getComputedStyle(probe.querySelector("#pgT")).color, v("--bg")), floor: ratio(T, v("--floor")) });
+    }
+    probe.remove(); h.dataset.theme = was.t; h.dataset.lights = was.l;
+    return out;
+  }, THEMES.map(t => t.id)).catch(e => [{ err: e.message }]);
+  const low = pairs.filter(x => !(x.go >= 4.5 && x.card >= 4.5 && x.page >= 4.5 && x.floor >= 4.5));
+  ok("themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)", pairs.length === THEMES.length * 2 && !low.length, JSON.stringify(low.length ? low : pairs).slice(0, 400));
+  ok("themes: the map opens in the starting theme, Amber, on both phones", (await shown(P)) === "amber" && (await shown(A)) === "amber", (await shown(P)) + " " + (await shown(A)));
+  await step(() => P.locator("#companyCard").scrollIntoViewIfNeeded());
+  ok("themes: an admin sees Company's theme, Amber pressed; someone who isn't an admin sees only Theme on this phone", (await P.isVisible("#coTheme")) && JSON.stringify(await pressed(P, "#coTheme button")) === '["Amber"]' && (await A.isHidden("#coTheme")) && (await A.isVisible("#myTheme")));
+  ok("themes: every theme button is at least 44 px tall, on a computer and a phone", tall44(await tapSizes(P, "#coTheme button, #myTheme button")) && tall44(await tapSizes(A, "#myTheme button")), JSON.stringify(await tapSizes(A, "#myTheme button")));
+  ok("themes: Theme on this phone starts on Company's theme (Amber)", JSON.stringify(await pressed(A, "#myTheme button")) === '["Company\'s theme (Amber)"]', JSON.stringify(await pressed(A, "#myTheme button")));
+  // The admin sets Blue: saved, and the other phone follows.
+  await step(() => P.click('#coTheme [data-cotheme="blue"]'));
+  ok("themes: an admin's Company's theme › Blue is saved, sending only the theme", !!(await until(async () => JSON.stringify(await get("meta/company")) === '{"theme":"blue"}')), JSON.stringify(await get("meta/company")));
+  ok("…this phone shows it at once and says so", (await shown(P)) === "blue" && /Every phone on the company's theme shows Blue/.test(await P.textContent("#coThemeMsg").catch(() => "")), await P.textContent("#coThemeMsg").catch(() => ""));
+  ok("…and the other phone follows within seconds, its Save buttons in the new colour", !!(await until(async () => (await shown(A)) === "blue")) && (await A.evaluate(() => { const b = document.createElement("button"); b.className = "btn go"; document.body.append(b); const c = getComputedStyle(b).backgroundColor; b.remove(); return c; })) === "rgb(106, 174, 255)");
+  ok("…where Theme on this phone now reads Company's theme (Blue)", !!(await until(async () => JSON.stringify(await pressed(A, "#myTheme button")) === '["Company\'s theme (Blue)"]')), JSON.stringify(await pressed(A, "#myTheme button")));
+  // A phone's own choice goes first, and isn't saved to the database.
+  await step(() => A.locator("#myThemeCard").scrollIntoViewIfNeeded());
+  await step(() => A.click('#myTheme [data-mytheme="purple"]'));
+  ok("themes: picking Purple on a phone shows it on that phone only, and saves nothing to the database", (await shown(A)) === "purple" && (await shown(P)) === "blue" && (await get("meta/company"))?.theme === "blue" && /This phone shows Purple/.test(await A.textContent("#myThemeMsg").catch(() => "")));
+  // Standard 23: another admin's change moves which button is pressed, never the one someone is on.
+  await step(() => A.focus('#myTheme [data-mytheme="purple"]'));
+  await step(() => P.click('#coTheme [data-cotheme="teal"]'));
+  ok("themes: the company's next theme (Teal) leaves that phone on Purple, its Company's theme button now reading Teal", !!(await until(async () => JSON.stringify(await pressed(A, "#myTheme button")) === '["Purple"]' && /Company's theme \(Teal\)/.test(await A.textContent("#myTheme")))) && (await shown(A)) === "purple");
+  ok("…and the cursor stays on the button it was on", await A.evaluate(() => document.activeElement?.dataset.mytheme === "purple").catch(() => false));
+  // Reopened, the page shows the phone's own theme before the app has loaded: index.html's first script (run again
+  // here on its own, the theme taken off first) reads it from the phone.
+  const opening = p => p.evaluate(() => { const h = document.documentElement, s = [...document.querySelectorAll("head script:not([src])")].find(x => /ns-mytheme/.test(x.textContent)); delete h.dataset.theme; if (s) new Function(s.textContent)(); return h.dataset.theme || ""; }).catch(() => "");
+  ok("themes: a phone's own theme shows as the page opens, before the app has loaded", (await opening(A)) === "purple", await shown(A));
+  await step(() => A.click('#myTheme [data-mytheme=""]'));
+  ok("themes: Company's theme puts the phone back on the company's (Teal)", (await shown(A)) === "teal" && /follows the company's theme \(Teal\)/.test(await A.textContent("#myThemeMsg").catch(() => "")));
+  ok("…and the page then opens in the company's last theme heard, Teal, before the app has loaded", (await opening(A)) === "teal", await shown(A));
+  await A.screenshot({ path: SHOTS + "theme-teal-phone.png" });
+  await P.screenshot({ path: SHOTS + "theme-teal-desktop.png" });
+  await step(() => P.evaluate(() => scrollTo(0, 0)));
+  await step(() => A.evaluate(() => scrollTo(0, 0)));
+}
+await sectionClean("themes (SU:2c)");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================
 {
   const P = sam.page, A = ana.page;

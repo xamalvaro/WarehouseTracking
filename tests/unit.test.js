@@ -1764,16 +1764,16 @@ test("pin (FP:2): a whole-plan tool moves each pin with the shape it was nearest
 });
 import { useBuiltIn as useBuiltInSync } from "../src/layout.js";
 
-import { NAME_MAX, LOGO_MAX_BYTES, LOGO_MAX_CHARS, LOGO_H, LOGO_W, LOGO_SHOWN_H, cleanName, nameProblem, goodLogo, logoBytes, companyOf, tabTitle, logoSizes } from "../src/company.js";
+import { NAME_MAX, LOGO_MAX_BYTES, LOGO_MAX_CHARS, LOGO_H, LOGO_W, LOGO_SHOWN_H, cleanName, nameProblem, goodLogo, logoBytes, companyOf, tabTitle, logoSizes, THEMES, START_THEME, shownTheme, themeName } from "../src/company.js";
 test("company (SU:2b): a name is 1 to 60 characters, not only spaces; a bad saved name or logo shows the starting name and no logo", () => {
   assert.equal(cleanName("  Acme   Storage "), "Acme Storage");
   assert.equal(nameProblem("   "), "Type the company's name.");
   assert.equal(nameProblem("x".repeat(NAME_MAX)), "");
   assert.match(nameProblem("x".repeat(NAME_MAX + 1)), /at most 60/);
   const png = "data:image/png;base64,iVBORw0KGgo=";
-  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png }, "Start Co"), { name: "Acme Storage", logo: png });
-  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null });
-  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=" }, "Start Co"), { name: "Start Co", logo: null });
+  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png, theme: "blue" }, "Start Co"), { name: "Acme Storage", logo: png, theme: "blue" });
+  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null, theme: "amber" });
+  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=", theme: "red" }, "Start Co"), { name: "Start Co", logo: null, theme: "amber" });
   assert.equal(companyOf({ logo: "javascript:alert(1)" }, "S").logo, null);
   assert.equal(companyOf({ logo: "https://example.com/a.png" }, "S").logo, null);
   assert.equal(companyOf({ logo: "data:image/png;base64," + "A".repeat(LOGO_MAX_CHARS) }, "S").logo, null);
@@ -1802,4 +1802,27 @@ test("company (SU:2b): a logo is shrunk to at most 480 × 120, never made bigger
   // The smallest size always fits in 100 KB, even unpacked (4 bytes a pixel).
   const [w, h] = s[s.length - 1];
   assert.ok(w * h * 4 < LOGO_MAX_BYTES);
+});
+
+test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same themes; a phone's own choice goes first", () => {
+  const ids = THEMES.map(t => t.id);
+  assert.equal(START_THEME, "amber");
+  assert.equal(new Set(ids).size, ids.length);
+  ids.forEach(id => assert.match(id, /^[a-z]+$/, "index.html only takes plain lowercase ids"));
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
+    block = rules.slice(rules.indexOf("function validCompany"), rules.indexOf("match /meta/company")),
+    listed = (block.match(/d\.theme in \[([^\]]*)\]/) || [, ""])[1].match(/'([a-z]+)'/g)?.map(x => x.slice(1, -1));
+  assert.deepEqual(listed, ids, "firestore.rules' theme list");
+  assert.match(block, /hasOnly\(\['name', 'logo', 'theme'\]\)/);
+  const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  for (const id of ids) {
+    const night = css.match(new RegExp(`\\[data-theme=${id}\\]\\{([^}]*)\\}`)), day = css.match(new RegExp(`\\[data-theme=${id}\\]\\[data-lights=day\\]\\{([^}]*)\\}`));
+    assert.ok(night && /--accent:/.test(night[1]) && /--accentT:/.test(night[1]) && /--onAccent:/.test(night[1]), `${id}: night colours in src/style.css`);
+    assert.ok(day && /--accentT:/.test(day[1]), `${id}: day writing colour in src/style.css`);
+  }
+  assert.ok(!/\[data-theme=(day|night)\]/.test(css), "Lights are data-lights, not data-theme");
+  assert.equal(shownTheme("teal", "blue"), "teal");
+  assert.equal(shownTheme(null, "blue"), "blue");
+  assert.equal(shownTheme("orange", "red"), "amber");
+  assert.equal(themeName("purple"), "Purple");
 });
