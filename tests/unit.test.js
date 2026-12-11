@@ -1027,6 +1027,29 @@ const mplan = () => [
 ];
 const mracks = { R1: { len: 240, depth: 30, sides: 2 } };
 
+test("Use GK's measured sizes: the live site's sketch plan becomes the built-in measured plan, names kept", async () => {
+  const { useBuiltIn, DEFAULT_LAYOUT } = await import("../src/layout.js");
+  const R = rackSizes({});
+  // GK's plan as saved before BA:5a, with the building's size typed (as on the live site), JK renamed by an admin, and
+  // a zone added since.
+  const live = normalize(SKETCH_LAYOUT).items.map(i =>
+    i.kind === "building" ? { ...i, lengthFt: 195, widthFt: 175 } : i.id === "t1" ? { ...i, name: "JK Inc" } : i);
+  live.push({ id: "A1", kind: "area", name: "Pallet return", x: 600, y: 360, w: 40, h: 40, fill: false, color: "#8a9499", lx: .5, ly: .5 });
+  const out = useBuiltIn(live, R), byId = id => out.find(i => i.id === id);
+  assert.equal(isMeasured(out), true);
+  // JK: 45.5 × 110 ft = 5,005 sq ft (its lease is about 5,000), not the sketch's 2,936; the name stays.
+  assert.deepEqual([byId("t1").lengthFt, byId("t1").widthFt, byId("t1").name, byId("t1").ftGuess], [45.5, 110, "JK Inc", undefined]);
+  // Dock 4 loading isn't real (BA:5a): gone. The added zone stays, its size a "check this" start.
+  assert.equal(byId("LZ4"), undefined);
+  assert.equal(byId("A1").ftGuess, true);
+  assert.deepEqual(unmeasured(out, R).guess.map(i => i.id), ["A1"]);
+  // Everything else is exactly the built-in plan.
+  const want = measure(normalize(DEFAULT_LAYOUT).items, R);
+  for (const b of want) {
+    const a = byId(b.id);
+    assert.deepEqual({ ...a, name: b.name }, b, b.id);
+  }
+});
 test("measured plan: turning it on stretches the walls to the building's shape and keeps every place relative to them", () => {
   const before = mplan(), after = turnMeasured(before, mracks), W = after[0];
   assert.equal(W.measured, true);

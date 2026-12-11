@@ -37,6 +37,7 @@ import {
   overlaps,
   sizeLocked,
   isMeasured,
+  useBuiltIn,
 } from "./layout.js";
 
 // What the Add menu offers. An area is a tenant area (filled, coloured) or a zone (outlined).
@@ -448,6 +449,8 @@ function panel(force) {
       h += `<p class="legend">${on ? "Drag an edge of the walls to move them. Their shape comes from the building's real size." : "Drag an edge of the walls to move them, or a corner to resize them."}</p><div class="form">${ft("edLenFt", "lengthFt", "Real length (ft), along the back wall")}${ft("edWidFt", "widthFt", "Real width (ft), back wall to the front")}</div><p class="legend">Measured inside the walls. Square feet on the floor plan and in the Space card are worked out from it.</p>`;
       // Measured or sketch (BA:5a, ADR 0012).
       h += `<fieldset class="edfill edmeasured"><legend>Floor plan</legend>${r(1, on, "Measured floor plan: every shape has its real size in feet; square feet are exact")}${r(0, !on, "Sketch floor plan: shapes dragged to look right; square feet are about right")}</fieldset>`;
+      // GK's measurements (BA:5a's table) in one step, for a plan saved before they were built in.
+      h += `<p class="legend">GK's measured sizes: walls 195 × 175 ft, and every area, floor storage, shelf and stage zone at its real size and place from the measurements. Names and colours stay.</p><div class="btns"><button class="btn" type="button" data-ed-act="builtin">Use GK's measured sizes</button></div>`;
     }
   }
   H.panel.innerHTML = h;
@@ -767,6 +770,17 @@ function barClick(e) {
     bar();
     panel();
     H.panel.querySelector("#edLen")?.focus({ preventScroll: true });
+    return;
+  }
+  // GK's measured sizes onto a sketch plan saved before BA:5a: one step, Undo takes it back, Save keeps it.
+  if (a === "builtin" && it && it.kind === "building" && !E.saving) {
+    change(() => (E.draft = useBuiltIn(E.draft, H.racks())));
+    E.note =
+      "GK's measured sizes put in: 195 × 175 ft, every shape at its real size. Save to keep them; Undo takes them back.";
+    H.toast("GK's measured sizes put in");
+    bar();
+    panel();
+    H.panel.querySelector('[data-ed-act="builtin"]')?.focus({ preventScroll: true });
     return;
   }
   if (a === "add") {

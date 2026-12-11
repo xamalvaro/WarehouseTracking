@@ -1621,6 +1621,27 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   ok("a sketch floor plan shows square feet as about", !!(await until(async () => (await texts(A)).includes(jkAbout) && (await texts(P)).includes(jkAbout))), JSON.stringify((await texts(A)).filter(t => /sq ft/.test(t))));
   ok("…and the Space card says it's a sketch", /Sketch floor plan: these square feet are about right/.test(await A.textContent("#space")));
 
+  // Use GK's measured sizes (the live site's plan was saved as a sketch before BA:5a): one tap on the walls' panel
+  // makes it the built-in measured plan. JK becomes 45.5 × 110 ft = 5,005 sq ft, no longer "about"; Save keeps it.
+  {
+    await P.click("#editPlan");
+    await selectWalls();
+    ok("phone-sized targets: Use GK's measured sizes is 44 px tall", tall44(await tapSizes(P, '#edpanel [data-ed-act="builtin"]')), JSON.stringify(await tapSizes(P, '#edpanel [data-ed-act="builtin"]')));
+    await P.click('#edpanel [data-ed-act="builtin"]');
+    ok("Use GK's measured sizes makes the plan measured: JK reads 5,005 sq ft, not about", !!(await until(async () => (await texts(P)).includes("5,005 sq ft"))) && (await P.isChecked('[name="edMeasured"][value="1"]')), JSON.stringify((await texts(P)).filter(t => /sq ft/.test(t))));
+    ok("…and the walls take the building's shape (852.56 units tall)", Math.abs((await wallBox(P))[3] - 852.56) < 0.05, JSON.stringify(await wallBox(P)));
+    const r0 = (await saved()).rev;
+    await edAct("save");
+    const kept = await until(async () => { const l = await saved(); return l.rev > r0 && l; });
+    const jk = kept && kept.items.find(i => i.id === "t1");
+    ok("…Save keeps GK's sizes: JK 45.5 × 110 ft, measured walls, Dock 4 loading gone", !!jk && jk.lengthFt === 45.5 && jk.widthFt === 110 && !jk.ftGuess && kept.items[0].measured === true && !kept.items.some(i => i.id === "LZ4"), JSON.stringify(jk));
+    ok("…and the other phone shows JK at 5,005 sq ft", !!(await until(async () => (await texts(A)).includes("5,005 sq ft"))), JSON.stringify((await texts(A)).filter(t => /sq ft/.test(t))));
+    // Back to the sketch plan for the checks below.
+    const now = await saved();
+    await put("meta/layout", { v: 3, items: SKETCH.map(i => (i.kind === "building" ? { ...i, lengthFt: 195, widthFt: 175 } : i)), rev: now.rev + 1, updatedBy: "Test", updatedAt: Date.now() });
+    await until(async () => (await texts(A)).includes(jkAbout) && (await texts(P)).includes(jkAbout));
+  }
+
   // Measured on: the walls take the building's shape, 950 × 175 / 195 = 852.56 units tall, and everything inside
   // stretches with them; Undo takes it back.
   await P.click("#editPlan");

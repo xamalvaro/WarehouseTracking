@@ -251,6 +251,30 @@ export function turnMeasured(items, racks = {}) {
   return stretch(guessed, racks);
 }
 
+// GK's measurements put onto a plan saved before BA:5a (the live site's sketch plan): the walls take the building's
+// real size (195 × 175 ft) and the plan turns measured; every shape that is also in the built-in plan (by id) takes its
+// place and real size from it, no longer "check this". Names, colours and letters stay as saved. Shapes added since
+// keep their place, stretched, with their drawn size as a "check this" start; one deleted since stays deleted. Dock 4
+// loading isn't real (BA:5a) and goes. Racks and shelves are then drawn at their length and depth. racks: rackSizes(...).
+export function useBuiltIn(items, racks = {}) {
+  const ref = new Map(DEFAULT_LAYOUT.items.map(i => [i.id, i])),
+    RW = ref.get("WALL"),
+    kept = items.filter(i => i.id !== "LZ4").map(i => (i.kind === "building" ? { ...i, lengthFt: RW.lengthFt, widthFt: RW.widthFt } : i)),
+    on = turnMeasured(kept, racks);
+  const out = on.map(i => {
+    const b = ref.get(i.id);
+    if (!b || b.kind !== i.kind) return i;
+    const next = { ...i, x: b.x, y: b.y, w: b.w, h: b.h };
+    if (b.lengthFt !== undefined) {
+      next.lengthFt = b.lengthFt;
+      next.widthFt = b.widthFt;
+      delete next.ftGuess;
+    }
+    return next;
+  });
+  return measure(out, racks);
+}
+
 // In a measured plan: what isn't measured yet, in plan order. size: shapes with no real size (left out of every
 // total); depth: racks with no depth (racks: rackSizes(...)); guess: sizes worked out from the drawing, not yet checked.
 export function unmeasured(items, racks = {}) {
