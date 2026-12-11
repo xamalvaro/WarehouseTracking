@@ -879,7 +879,7 @@ test("last seen and the pin (FP:1, ADR 0014): saved only on the floor – other,
 });
 import { floorWords, PLAN_VERSION, KINDS } from "../src/layout.js";
 import { floorUse } from "../src/space.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 test("floor storage: a letter that isn't text (a list holding \"A\") is fixed on loading and refused on saving", () => {
   const base = normalize(null).items.filter(i => i.kind !== "floor");
@@ -1833,4 +1833,16 @@ test("themes (SU:2c): no colour named amber is left in the app's code (it is --a
     // The Amber theme's own colours live only in src/style.css's theme lines.
     assert.ok(!/--amber/.test(t) && (f === "src/style.css" || !/#ffb547|rgba\(255, ?181, ?71/i.test(t)), f);
   }
+});
+
+// Retro SU:2 (2026-12-11): a colour renamed or mistyped is invisible to every browser check (the guide's arrows kept
+// --amberT after it became --accentT, and .netpill.err used a --bad that never existed). Every var(--name) the app uses
+// is set somewhere in src/style.css, or has a fallback.
+test("every colour name the app uses (var(--name)) is set in src/style.css", () => {
+  const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8"),
+    css = read("src/style.css"),
+    set = new Set([...css.matchAll(/(?:^|[;{\s])(--[\w-]+)\s*:/g)].map(m => m[1])),
+    files = ["src/style.css", "index.html", ...readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js")).map(f => "src/" + f)],
+    missing = files.flatMap(f => [...read(f).matchAll(/var\((--[\w-]+)\s*([,)])/g)].filter(m => m[2] === ")" && !set.has(m[1])).map(m => `${f}: ${m[1]}`));
+  assert.deepEqual([...new Set(missing)], []);
 });
