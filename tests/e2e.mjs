@@ -998,7 +998,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     await P.click('#planwrap [data-ed="R3"]');
     ok("…Rack 3's form opens with no depth", (await P.inputValue(depthBox)) === "");
     const rk = (await get("meta/racks")).racks;
-    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48 } } });
+    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48 } }, updatedBy: "Lee K.", updatedAt: Date.now() });
     await until(async () => /^Rack 3 \| 2,400 \|/.test(await row(P, "Rack 3")));
     await P.fill('#edpanel .rackform [name="len"]', "1210");
     await P.click(saveRack);
@@ -1675,7 +1675,7 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await P.locator("#edLen").pressSequentially("45.5");
   // Standard 7: Lee saves the floor plan from his phone while Sam's panel is open, half typed.
   const mid = await saved();
-  await put("meta/layout", { ...mid, items: mid.items.map(i => (i.id === "S3" ? { ...i, x: 300 } : i)), rev: mid.rev + 1 });
+  await put("meta/layout", { ...mid, items: mid.items.map(i => (i.id === "S3" ? { ...i, x: 300 } : i)), rev: mid.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() });
   await until(async () => /Lee K\. saved the floor plan/.test(await P.textContent("#edbar")));
   ok("another admin's save while the panel is open doesn't wipe what's typed in it", (await P.inputValue("#edLen")) === "45.5" && /JK/.test(await P.textContent("#edpanel h3")));
   await P.fill("#edWid", "");
@@ -2566,7 +2566,7 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   await until(async () => /0 items/.test(await txt(A, "#avSub")));
 
   // Deleted: another admin saves the floor plan without it.
-  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S2"), rev: lay.rev + 1 }); }
+  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S2"), rev: lay.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() }); }
   ok("standard 27, deleted: the shelf view closes, back to the overview", !!(await until(async () => await A.isVisible("#ov") && await A.isHidden("#av"))));
   ok("…the count stops", !/Counting Shelf 2/.test(await txt(A, "#sstate")) && !errs().length, (await txt(A, "#sstate")) + " " + errs().join(" | "));
   await closeScan(A);
@@ -2737,7 +2737,7 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   ok("standard 27: Find a spot is open on Shelf 1, level 1, unit 1, reached from the front", /^Shelf 1 · level 1 · unit 1[^]*Reached from the front/.test(await firstSpot()), await firstSpot());
   await put("meta/racks", { racks: { S1: { ...newShelf("J"), reach: "b" } } });
   ok("…turned around on another phone: the open list follows it (reached from the back)", !!(await until(async () => /^Shelf 1 · level 1 · unit 1[^]*Reached from the back/.test(await firstSpot()))), await firstSpot());
-  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S1"), rev: lay.rev + 1 }); }
+  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S1"), rev: lay.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() }); }
   ok("…deleted on another phone: the open list stops offering it", !!(await until(async () => { const t = await firstSpot(); return t && !/^Shelf 1 /.test(t) && /^Shelf 2 · level 1 · unit 1/.test(t); })), await firstSpot());
   await P.click('#spotList [data-spot="0"][data-do="move"]');
   const put2 = await until(async () => { const d = await get("items/s6c2"); return d && d.rack && d; });

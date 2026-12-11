@@ -10,7 +10,9 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map. To make someone an **admin** (can change rack sizes and the floor plan with **Edit floor plan**), add a field `admin` (boolean) set to `true` in their document. Changes take effect within seconds; nobody can change the list from the app. Only a **verified** email gets in (every Google account's is), so keep Google as the only sign-in method in Firebase › Authentication.
 4. `npm install`, then `npx firebase login` and `npx firebase use warehousepackagetracking`.
 
-**Not on the list:** anyone who signs in with an account that isn't on the allowed list (or is taken off it while using the map) is signed out and sent to `/not-authorized.html`. To put a contact name on that page, open `public/not-authorized.html`, find the `CONTACT:` note, and replace the `______` under it.
+**Company name and logo:** an admin sets them in Data and account › Company (saved in `meta/company`, readable by anyone signed in; the logo is shrunk on the phone to at most 100 KB). Until then the copy's starting name from `copies.json` shows.
+
+**Not on the list:** anyone who signs in with an account that isn't on the allowed list (or is taken off it while using the map) is signed out and sent to `/not-authorized.html`, which shows the company's name. To put a contact name on that page, open `public/not-authorized.html`, find the `CONTACT:` note, and replace the `______` under it.
 
 ## Run and deploy
 - Try it on your computer: `npm run dev`

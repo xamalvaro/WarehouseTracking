@@ -56,8 +56,8 @@ Add one line to `copies.json` in this repository, after GK's:
 ```
 { "id": "acme", "project": "acme-warehouse", "name": "Acme Storage", "builtInPlan": false }
 ```
-- `name` is the company's name as it shows at the top of the map, in the browser tab and on the "not authorized" page
-  (at most 60 characters).
+- `name` is the company's starting name, shown at the top of the map, in the browser tab and on the "not authorized"
+  page (at most 60 characters) until an admin saves one in Data and account › Company, where the logo is chosen too.
 - `builtInPlan` is **false** for every copy but GK's.
 
 Merge it into `main` (through a pull request: the tests check the list). Once every test passes, GitHub publishes
