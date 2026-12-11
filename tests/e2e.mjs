@@ -2237,7 +2237,10 @@ const openShelf = async (p, id) => {
   // Placed after all (only when the rule is broken): take it off (named apart, so the checks below find the right box)
   // and open the form again, so they still run and fail cleanly (standard 14).
   if (!(await P.isVisible("#pType"))) {
-    for (const i of (await list("items")).filter(i => i.job === "Shelf Box")) await put("items/" + i.id, toDoc({ ...i, job: "Shelf Box Too Deep", shippedAt: Date.now(), dock: 1 }));
+    for (const i of (await list("items")).filter(i => i.job === "Shelf Box")) {
+      await put("items/" + i.id, toDoc({ ...i, job: "Shelf Box Too Deep", shippedAt: Date.now(), dock: 1 }));
+      await until(() => P.evaluate(id => !document.querySelector(`#scroller .it[data-id="${id}"]`), i.id)); // gone from Sam's shelf view: it doesn't block the next box
+    }
     await P.click("#addHere");
     await P.locator("#pCust").pressSequentially("Test Builders");
     await P.locator("#pJob").pressSequentially("Shelf Box");
