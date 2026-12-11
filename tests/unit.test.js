@@ -1826,3 +1826,11 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
   assert.equal(shownTheme("orange", "red"), "amber");
   assert.equal(themeName("purple"), "Purple");
 });
+
+test("themes (SU:2c): no colour named amber is left in the app's code (it is --accent, which follows the theme)", () => {
+  for (const f of ["src/style.css", "src/app.js", "src/editor.js", "index.html"]) {
+    const t = readFileSync(new URL("../" + f, import.meta.url), "utf8");
+    // The Amber theme's own colours live only in src/style.css's theme lines.
+    assert.ok(!/--amber/.test(t) && (f === "src/style.css" || !/#ffb547|rgba\(255, ?181, ?71/i.test(t)), f);
+  }
+});

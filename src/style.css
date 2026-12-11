@@ -255,8 +255,8 @@ button{cursor:pointer}
 .lvrow button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 /* batch 2: count, pick list, trends, guide, larger text */
-:root{--chart:#cf8a2a}
-[data-lights=day]{--chart:#b06c00}
+:root{--chart:var(--accent)}
+[data-lights=day]{--chart:var(--accentT)}
 html[data-text=big] body{zoom:1.18}
 html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .tools{display:flex;flex-wrap:wrap;gap:8px;width:100%}

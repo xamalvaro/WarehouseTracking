@@ -493,13 +493,13 @@ await sectionClean("two people at once");
       h.dataset.lights = lights; h.dataset.theme = t;
       const go = getComputedStyle(probe.querySelector(".btn.go")), cs = getComputedStyle(h), v = k => { const e = document.createElement("i"); e.style.color = cs.getPropertyValue(k); probe.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
       const T = getComputedStyle(probe.querySelector(".card .linkbtn")).color;
-      out.push({ t, lights, go: ratio(go.color, go.backgroundColor), card: ratio(T, getComputedStyle(probe.querySelector(".card")).backgroundColor), page: ratio(getComputedStyle(probe.querySelector("#pgT")).color, v("--bg")), floor: ratio(T, v("--floor")) });
+      out.push({ t, lights, bg: go.backgroundColor, go: ratio(go.color, go.backgroundColor), card: ratio(T, getComputedStyle(probe.querySelector(".card")).backgroundColor), page: ratio(getComputedStyle(probe.querySelector("#pgT")).color, v("--bg")), floor: ratio(T, v("--floor")) });
     }
     probe.remove(); h.dataset.theme = was.t; h.dataset.lights = was.l;
     return out;
   }, THEMES.map(t => t.id)).catch(e => [{ err: e.message }]);
   const low = pairs.filter(x => !(x.go >= 4.5 && x.card >= 4.5 && x.page >= 4.5 && x.floor >= 4.5));
-  ok("themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)", pairs.length === THEMES.length * 2 && !low.length, JSON.stringify(low.length ? low : pairs).slice(0, 400));
+  ok("themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)", pairs.length === THEMES.length * 2 && !low.length && new Set(pairs.map(x => x.bg)).size === THEMES.length, JSON.stringify(low.length ? low : pairs).slice(0, 400));
   ok("themes: the map opens in the starting theme, Amber, on both phones", (await shown(P)) === "amber" && (await shown(A)) === "amber", (await shown(P)) + " " + (await shown(A)));
   await step(() => P.locator("#companyCard").scrollIntoViewIfNeeded());
   ok("themes: an admin sees Company's theme, Amber pressed; someone who isn't an admin sees only Theme on this phone", (await P.isVisible("#coTheme")) && JSON.stringify(await pressed(P, "#coTheme button")) === '["Amber"]' && (await A.isHidden("#coTheme")) && (await A.isVisible("#myTheme")));
