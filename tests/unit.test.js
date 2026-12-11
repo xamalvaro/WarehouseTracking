@@ -1015,6 +1015,7 @@ const CURSOR_BOXES = {
   '[name="edMeasured"]': null, // measured or sketch floor plan (BA:5a)
   "#edNew": null, // Add's size boxes in a measured plan (BA:5a)
   "#edLen": null, // a shape's real size (BA:5a)
+  "#ppEmail": null, // People's email box (SU:5a; admins, in Data and account)
 };
 test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
   // The editor gives boxes the cursor too (BA:5a): both files are read.
@@ -1845,4 +1846,27 @@ test("every colour name the app uses (var(--name)) is set in src/style.css", () 
     files = ["src/style.css", "index.html", ...readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js")).map(f => "src/" + f)],
     missing = files.flatMap(f => [...read(f).matchAll(/var\((--[\w-]+)\s*([,)])/g)].filter(m => m[2] === ")" && !set.has(m[1])).map(m => `${f}: ${m[1]}`));
   assert.deepEqual([...new Set(missing)], []);
+});
+
+import { cleanEmail, emailProblem, peopleInOrder, roleWords, EMAIL_MAX } from "../src/people.js";
+test("people (SU:5a): a typed email is checked like the database rules check it", () => {
+  // The rules' own pattern and length (firestore.rules, goodEmail), so the screen and the rules can't drift apart.
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
+    m = rules.match(/function goodEmail\(e\) \{\s*return e\.size\(\) <= (\d+) && e == e\.lower\(\) && e\.matches\('([^']+)'\);/);
+  assert.ok(m, "goodEmail in firestore.rules");
+  assert.equal(Number(m[1]), EMAIL_MAX);
+  const ruleOk = e => e.length <= EMAIL_MAX && e === e.toLowerCase() && new RegExp("^(?:" + m[2].replace(/\\\\/g, "\\") + ")$").test(e);
+  const tries = ["jo@example.com", "jo.park@acme.co.uk", "a+b@x.io", "nobody", "a@b", "@acme.com", "jo park@acme.com", "jo@acme.com.",
+    "jo@@acme.com", "jo/x@acme.com", "x".repeat(250) + "@a.co", "x".repeat(245) + "@a.co"];
+  for (const t of tries) assert.equal(emailProblem(t) === "", ruleOk(cleanEmail(t)), t);
+  assert.equal(cleanEmail("  Jo.Park@ACME.com "), "jo.park@acme.com");
+  assert.equal(emailProblem("  Jo.Park@ACME.com "), "");
+  assert.equal(emailProblem("   "), "Type the person's email.");
+  assert.match(emailProblem("jo"), /isn't an email/);
+});
+test("people (SU:5a): you first, then admins, then workers, each A to Z", () => {
+  const l = [{ email: "zed@x.com", admin: false }, { email: "kim@x.com", admin: true }, { email: "me@x.com", admin: true }, { email: "abe@x.com", admin: false }, { email: "ann@x.com", admin: true }];
+  assert.deepEqual(peopleInOrder(l, "me@x.com").map(p => p.email), ["me@x.com", "ann@x.com", "kim@x.com", "abe@x.com", "zed@x.com"]);
+  assert.equal(roleWords(l[2], "me@x.com"), "Admin · You");
+  assert.equal(roleWords(l[0], "me@x.com"), "Worker");
 });

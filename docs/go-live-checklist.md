@@ -10,7 +10,7 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 
 ## 1. People and sign-in (Firebase console)
 - [ ] **Only Google sign-in is turned on.** Firebase console › Authentication › Sign-in method: Google enabled, every other provider (Email/Password, Anonymous, …) **off**. Since 2026-12-11 the rules also refuse any sign-in whose email isn't verified (an Email/Password account made with a listed person's address), but Google-only keeps it simple.
-- [ ] **Check the allowed list.** Only real people in `allowed` (document ID = their Google email, all lower case), and `admin: true` only on those who should edit the floor plan, racks and shelves.
+- [ ] **Check the allowed list.** Only real people in `allowed` (document ID = their Google email, all lower case), and `admin: true` only on those who should edit the floor plan, racks, shelves and (since SU:5a) the allowed list itself. An entry with capital letters in its ID never matches anyone: remove it and add the person again in Data and account › People.
 - [ ] **Choose the contact name** on the "not authorized" page: `CONTACT:` in `public/not-authorized.html` (still `______`; README says how).
 
 ## 2. Every phone on the newest version

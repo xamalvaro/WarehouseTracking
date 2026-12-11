@@ -3371,6 +3371,91 @@ await sectionClean("import items from a CSV file (SU:1)");
   await step(() => P.fill("#coName", "GK Logistics"));
 }
 await sectionClean("company name and logo (SU:2b)");
+// ================= people (SU:5a) =================
+// Admins add, change and remove who can open the map in Data and account › People. The database rules are tested in
+// tests/emulator.test.js; here everything is done through the screen, and each change is seen on the person's phone.
+{
+  const P = sam.page, A = ana.page;
+  const step = f => f().catch(e => console.log("    people step: " + String(e.message).split("\n")[0]));
+  const rows = p => p.$$eval("#ppList [data-pp]", rs => rs.map(r => ({ email: r.dataset.pp, role: r.querySelector("small")?.textContent || "", btns: [...r.querySelectorAll("button")].map(b => b.textContent) }))).catch(() => []);
+  const row = (p, email) => p.locator(`#ppList [data-pp="${email}"]`);
+  const msg = () => P.textContent("#ppMsg").catch(() => "");
+  const add = async (email, admin = false) => { await P.fill("#ppEmail", email); await P.setChecked("#ppAdmin", admin); await P.click("#ppAdd"); };
+  ok("people: someone who isn't an admin doesn't see People", await A.isHidden("#peopleCard"));
+  await step(() => P.locator("#peopleCard").scrollIntoViewIfNeeded());
+  const first = await until(async () => { const r = await rows(P); return r.length === 2 && r; });
+  ok("people: an admin sees the list, themselves first with no buttons, then each worker with Make admin and Remove",
+    JSON.stringify(first) === JSON.stringify([{ email: "sam@example.com", role: "Admin · You", btns: [] }, { email: "ana@example.com", role: "Worker", btns: ["Make admin", "Remove"] }]) && /On the list \(2\)/.test(await P.textContent("#ppHead")), JSON.stringify(first));
+  { const ts = await tapSizes(P, "#peopleCard .btn, #ppEmail, #peopleCard .chk"); ok("people: its buttons, the email box and the Admin tick are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  for (const [typed, want, why] of [["  ", /Type the person's email/, "an empty email"], ["jo park", /isn't an email/, "something that isn't an email"], ["Sam@Example.com", /That's you/, "your own email"], ["ANA@example.com ", /already on the list/, "someone already on it"]]) {
+    await step(() => add(typed));
+    ok(`people: ${why} says so and adds nothing`, want.test(await msg()) && (await list("allowed")).length === 2, await msg());
+  }
+  // Added as an admin, tidied to lower case; the box empties for the next one.
+  await step(() => add("  Jo.Park@Acme.com ", true));
+  ok("people: Add person saves the email in lower case, with Admin as ticked", !!(await until(async () => (await get("allowed/jo.park@acme.com"))?.admin === true)), JSON.stringify(await list("allowed")));
+  ok("…says to tell them, empties the box and the tick, and lists them as an admin", /Added jo\.park@acme\.com as an admin\. Tell them/.test(await msg()) && (await P.inputValue("#ppEmail")) === "" && !(await P.isChecked("#ppAdmin"))
+    && !!(await until(async () => (await rows(P)).some(r => r.email === "jo.park@acme.com" && r.role === "Admin" && r.btns.join() === "Make worker,Remove"))), JSON.stringify(await rows(P)));
+  // Jo can now open the map on a phone, as an admin, and sees Sam's row with buttons but not their own.
+  let J = null;
+  try { J = await person("jo.park@acme.com", "Jo Park", { ...devices["iPhone 13"] }); } catch (e) { console.log("    people step: Jo couldn't open the map: " + String(e.message).split("\n")[0]); }
+  ok("people: the person added opens the map", !!J);
+  // The checks below always print, failing when Jo couldn't open the map (standard 14: a check that never runs proves nothing).
+  const JP = J ? J.page : null;
+  {
+    const jr = JP && await until(async () => { const r = await rows(JP); return r.length === 3 && r; });
+    ok("…as an admin, with People showing them first with no buttons", !!jr && jr[0].email === "jo.park@acme.com" && jr[0].btns.length === 0 && jr.find(r => r.email === "sam@example.com")?.btns.join() === "Make worker,Remove", JSON.stringify(jr));
+    // Make worker: saved, and Jo's phone loses People within seconds.
+    await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="role"]').click());
+    ok("people: Make worker takes admin away in the database", !!(await until(async () => (await get("allowed/jo.park@acme.com"))?.admin === false)));
+    ok("…says so, keeps the cursor on that row's button (now Make admin), and Jo's phone no longer shows People",
+      /is a worker now/.test(await msg()) && (await P.evaluate(() => document.activeElement?.textContent)) === "Make admin" && !!JP && !!(await until(() => JP.isHidden("#peopleCard"))), await msg());
+  }
+  // Make admin on Ana: her phone shows People; then back to a worker.
+  await step(() => row(P, "ana@example.com").locator('[data-ppact="role"]').click());
+  ok("people: Make admin makes Ana an admin, and her phone shows People within seconds", !!(await until(async () => (await get("allowed/ana@example.com"))?.admin === true)) && !!(await until(() => A.isVisible("#peopleCard"))));
+  await step(() => row(P, "ana@example.com").locator('[data-ppact="role"]').click());
+  ok("…and Make worker hides it again", !!(await until(async () => (await get("allowed/ana@example.com"))?.admin === false)) && !!(await until(() => A.isHidden("#peopleCard"))));
+  // Remove asks once, in the row; Cancel keeps them, with the cursor back on Remove.
+  await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="remove"]').click());
+  ok("people: Remove asks first, in the row, with the cursor on its Remove", /Remove jo\.park@acme\.com\? They can't open the map/.test(await row(P, "jo.park@acme.com").textContent().catch(() => "")) && (await P.evaluate(() => document.activeElement?.dataset.ppact)) === "yes");
+  // Standard 23: another admin's change arriving redraws the list but leaves the question and the typed email alone.
+  await step(() => P.fill("#ppEmail", "typed@example.com"));
+  await allow("kim@example.com", { admin: false });
+  ok("people: another admin's change shows within seconds, the question and the typed email staying", !!(await until(async () => (await rows(P)).some(r => r.email === "kim@example.com")))
+    && /Remove jo\.park/.test(await row(P, "jo.park@acme.com").textContent().catch(() => "")) && (await P.inputValue("#ppEmail")) === "typed@example.com");
+  await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="no"]').click());
+  ok("people: Cancel removes nobody and puts the cursor back on Remove", (await get("allowed/jo.park@acme.com")) !== null && (await P.evaluate(() => document.activeElement?.closest("[data-pp]")?.dataset.pp + " " + document.activeElement?.dataset.ppact)) === "jo.park@acme.com remove");
+  await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="remove"]').click());
+  await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="yes"]').click());
+  ok("people: Remove takes them off the list in the database and on screen", !!(await until(async () => (await get("allowed/jo.park@acme.com")) === null)) && !(await rows(P)).some(r => r.email === "jo.park@acme.com") && /Removed jo\.park@acme\.com/.test(await msg()));
+  ok("…and their phone is sent to the not-authorized page within seconds", !!JP && !!(await JP.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)));
+  if (J) await J.ctx.close();
+  await P.screenshot({ path: SHOTS + "people-desktop.png" });
+  // Offline (standard 20: a phone that never changed the list before): someone added shows at once, and is saved
+  // once the connection is back.
+  {
+    await allow("dee@example.com", { admin: true });
+    const D = await person("dee@example.com", "Dee Admin", { ...devices["Pixel 7"] });
+    await until(async () => (await rows(D.page)).length === 4);
+    { const ts = await tapSizes(D.page, "#peopleCard .btn, #ppEmail, #peopleCard .chk"); ok("people on a phone: buttons, the email box and the tick are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+    ok("people on a phone: the card isn't wider than the screen", await D.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll("#ppList .pprow")].every(r => r.scrollWidth <= r.clientWidth + 1)).catch(() => false));
+    D.page.__offline = true;
+    await D.ctx.setOffline(true);
+    await D.page.fill("#ppEmail", "lin@example.com").catch(() => {});
+    await D.page.click("#ppAdd").catch(() => {});
+    ok("people offline: someone added shows on the list at once", !!(await until(async () => (await rows(D.page)).some(r => r.email === "lin@example.com"), 5000)) && (await get("allowed/lin@example.com")) === null);
+    await D.ctx.setOffline(false);
+    D.page.__offline = false;
+    ok("…and is saved once back online", !!(await until(async () => (await get("allowed/lin@example.com"))?.admin === false, 20000)));
+    ok("people offline: no errors in the console", D.errors.filter(e => !OFFLINE_NOISE.test(e)).length === 0, D.errors.slice(0, 3).join(" | "));
+    await D.ctx.close();
+  }
+  for (const e of ["dee@example.com", "kim@example.com", "lin@example.com"]) await disallow(e);
+  await step(() => P.fill("#ppEmail", ""));
+  await until(async () => (await rows(P)).length === 2);
+}
+await sectionClean("people (SU:5a)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));

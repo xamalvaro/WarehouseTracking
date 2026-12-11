@@ -93,8 +93,9 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Setup** (selling): a new warehouse's first steps, SU:1 to SU:6 in `docs/specs/selling.md`.
 - **Pick list**: the shared list of items to pull. Database: `meta/picklist`.
 - **Count**: checking one rack side, one shelf, one floor storage or On the floor – other: items found against items expected. Database: `meta/counts`, keyed by the rack side (`R2w`), the shelf's letter (`J`: its side may change, its letter never does; BA:6b), `F-A` or `F-OTHER`.
-- **Allowed list**: the Google accounts that may open the map. Database: `allowed/{email}`. Anyone not on it is signed out and sent to the **Not authorized** page (`public/not-authorized.html`).
-- **Admin**: someone on the allowed list who can also change rack sizes and the floor plan. Database: `admin: true` in their `allowed/{email}` entry, set in the Firebase console.
+- **Allowed list**: the people (by email) who may open the map. Database: `allowed/{email}`, the email in lower case, holding only `admin`. Admins change it on screen in Data and account › **People** (SU:5a); nobody changes or removes their own entry, so the last admin can never go. Anyone not on it is signed out and sent to the **Not authorized** page (`public/not-authorized.html`).
+- **Admin**: someone on the allowed list who can also change rack sizes and the floor plan. Database: `admin: true` in their `allowed/{email}` entry, set by another admin in People (a copy's first admin in the Firebase console). Also changes the allowed list, the company and imports items.
+- **Worker**: someone on the allowed list who isn't an admin (`admin: false`, or no `admin` from before SU:5a). Shown in People as "Worker".
 - **Overview** / **Aisle view**: the two main screens: the whole floor plan, and one rack side. *Code:* `ov`, `av`.
 - **Offline**: no connection. Changes wait on the phone and are sent when it's back ("Offline · 2 waiting").
 - **Back online**: shown for 3 seconds when the connection returns, then "Sending 2…" while waiting changes go out. **Connecting…**: online, but the map hasn't reached the warehouse data for over 4 seconds.
