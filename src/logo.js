@@ -12,7 +12,10 @@ function load(file) {
     const img = new Image(),
       url = URL.createObjectURL(file);
     img.onload = () => ok(img);
-    img.onerror = () => no(new LogoProblem("This picture couldn't be read. Try a PNG or JPG file."));
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      no(new LogoProblem("This picture couldn't be read. Try a PNG or JPG file."));
+    };
     img.src = url;
   });
 }

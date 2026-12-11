@@ -20,6 +20,13 @@ export const SABOTAGE = [
     fails: ["…kept at most 480 × 120 and shown at the top at most 40 px tall"],
   },
   {
+    name: "saving the logo also sends a name (SU:2b, standard 7)",
+    file: "src/sync.js",
+    find: '  if ("name" in ch) out.name = ch.name;',
+    put: '  out.name = ch.name ?? "Acme Storage";',
+    fails: ["…keeping the name another admin saved (only the logo is sent)"],
+  },
+  {
     name: "the not-authorized page isn't given the company's name (SU:2b)",
     file: "src/main.js",
     find: '    try { sessionStorage.setItem("wm-company", companyOf(co, COPY.name).name); } catch (x) { /* private mode */ }',

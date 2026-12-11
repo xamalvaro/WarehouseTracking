@@ -998,7 +998,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     await P.click('#planwrap [data-ed="R3"]');
     ok("…Rack 3's form opens with no depth", (await P.inputValue(depthBox)) === "");
     const rk = (await get("meta/racks")).racks;
-    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48 } }, updatedBy: "Lee K.", updatedAt: Date.now() });
+    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48 } } });
     await until(async () => /^Rack 3 \| 2,400 \|/.test(await row(P, "Rack 3")));
     await P.fill('#edpanel .rackform [name="len"]', "1210");
     await P.click(saveRack);
@@ -1675,7 +1675,7 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   await P.locator("#edLen").pressSequentially("45.5");
   // Standard 7: Lee saves the floor plan from his phone while Sam's panel is open, half typed.
   const mid = await saved();
-  await put("meta/layout", { ...mid, items: mid.items.map(i => (i.id === "S3" ? { ...i, x: 300 } : i)), rev: mid.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() });
+  await put("meta/layout", { ...mid, items: mid.items.map(i => (i.id === "S3" ? { ...i, x: 300 } : i)), rev: mid.rev + 1 });
   await until(async () => /Lee K\. saved the floor plan/.test(await P.textContent("#edbar")));
   ok("another admin's save while the panel is open doesn't wipe what's typed in it", (await P.inputValue("#edLen")) === "45.5" && /JK/.test(await P.textContent("#edpanel h3")));
   await P.fill("#edWid", "");
@@ -2566,7 +2566,7 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   await until(async () => /0 items/.test(await txt(A, "#avSub")));
 
   // Deleted: another admin saves the floor plan without it.
-  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S2"), rev: lay.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() }); }
+  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S2"), rev: lay.rev + 1 }); }
   ok("standard 27, deleted: the shelf view closes, back to the overview", !!(await until(async () => await A.isVisible("#ov") && await A.isHidden("#av"))));
   ok("…the count stops", !/Counting Shelf 2/.test(await txt(A, "#sstate")) && !errs().length, (await txt(A, "#sstate")) + " " + errs().join(" | "));
   await closeScan(A);
@@ -2737,7 +2737,7 @@ await sectionClean("anything open on a shelf, turned around or deleted (standard
   ok("standard 27: Find a spot is open on Shelf 1, level 1, unit 1, reached from the front", /^Shelf 1 · level 1 · unit 1[^]*Reached from the front/.test(await firstSpot()), await firstSpot());
   await put("meta/racks", { racks: { S1: { ...newShelf("J"), reach: "b" } } });
   ok("…turned around on another phone: the open list follows it (reached from the back)", !!(await until(async () => /^Shelf 1 · level 1 · unit 1[^]*Reached from the back/.test(await firstSpot()))), await firstSpot());
-  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S1"), rev: lay.rev + 1, updatedBy: "Lee K.", updatedAt: Date.now() }); }
+  { const lay = await get("meta/layout"); await put("meta/layout", { ...lay, items: lay.items.filter(i => i.id !== "S1"), rev: lay.rev + 1 }); }
   ok("…deleted on another phone: the open list stops offering it", !!(await until(async () => { const t = await firstSpot(); return t && !/^Shelf 1 /.test(t) && /^Shelf 2 · level 1 · unit 1/.test(t); })), await firstSpot());
   await P.click('#spotList [data-spot="0"][data-do="move"]');
   const put2 = await until(async () => { const d = await get("items/s6c2"); return d && d.rack && d; });
@@ -3239,11 +3239,11 @@ await sectionClean("import items from a CSV file (SU:1)");
   ok("…and the message goes once something is typed", (await coMsg()) === "", await coMsg());
   // Standards 7 and 23: another admin's save follows into the box only while this admin hasn't changed it.
   await step(() => P.fill("#coName", "Acme Storage"));
-  await put("meta/company", { name: "Bolt Freight", updatedBy: "Lee K.", updatedAt: Date.now() });
-  ok("company: another admin's new name shows in the box while it is unchanged here", !!(await until(async () => (await P.inputValue("#coName")) === "Bolt Freight")), await P.inputValue("#coName"));
+  await put("meta/company", { name: "Bolt Freight" });
+  ok("company: another admin's new name shows in the box while it is unchanged here", !!(await until(async () => (await P.inputValue("#coName")) === "Bolt Freight")), await P.inputValue("#coName").catch(() => ""));
   await step(() => P.fill("#coName", "Typed Here"));
-  await put("meta/company", { name: "Cedar Supply", updatedBy: "Lee K.", updatedAt: Date.now() });
-  ok("…but what this admin typed stays, while the top of the map follows the new name", !!(await until(async () => (await top(P)).name === "Cedar Supply")) && (await P.inputValue("#coName")) === "Typed Here");
+  await put("meta/company", { name: "Cedar Supply" });
+  ok("…but what this admin typed stays, while the top of the map follows the new name", !!(await until(async () => (await top(P)).name === "Cedar Supply")) && (await P.inputValue("#coName").catch(() => "")) === "Typed Here");
   // A picture far over 100 KB (random dots don't pack small), made in the browser as a PNG file.
   const big = Buffer.from(await P.evaluate(() => {
     const c = document.createElement("canvas"); c.width = 1600; c.height = 900;
@@ -3256,9 +3256,9 @@ await sectionClean("import items from a CSV file (SU:1)");
   const saved = await until(async () => { const d = await get("meta/company"); return d?.logo && d; }, 15000);
   ok(`company: Choose logo shrinks a ${Math.round(big.length / 1024)} KB picture on the phone to at most 100 KB and saves it`, !!saved && big.length > 1024 * 1024 && /^data:image\/(png|webp);base64,/.test(saved.logo) && saved.logo.length <= 137000, saved ? saved.logo.slice(0, 40) + " " + saved.logo.length : "none");
   ok("…keeping the name another admin saved (only the logo is sent)", saved?.name === "Cedar Supply", saved?.name);
-  const dims = await P.evaluate(() => { const l = document.querySelector("#brandLogo"); return { w: l.naturalWidth, h: l.naturalHeight, shown: l.getBoundingClientRect().height, vis: l.checkVisibility() }; });
+  const dims = await P.evaluate(() => { const l = document.querySelector("#brandLogo"); return l ? { w: l.naturalWidth, h: l.naturalHeight, shown: l.getBoundingClientRect().height, vis: l.checkVisibility() } : {}; }).catch(() => ({}));
   ok("…kept at most 480 × 120 and shown at the top at most 40 px tall", /Saved/.test(await logoMsg()) && dims.vis && dims.w <= 480 && dims.h <= 120 && dims.h >= 40 && dims.shown > 20 && dims.shown <= 40.5, JSON.stringify(dims) + " " + await logoMsg());
-  ok("…and the other phone shows it, at most 40 px tall, the top bar not wider than the phone", !!(await until(async () => (await top(A)).logo === saved?.logo)) && await A.evaluate(() => { const l = document.querySelector("#brandLogo"), b = l.getBoundingClientRect(), t = document.querySelector(".top"); return b.height > 10 && b.height <= 40.5 && t.scrollWidth <= t.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }));
+  ok("…and the other phone shows it, at most 40 px tall, the top bar not wider than the phone", !!(await until(async () => (await top(A)).logo === saved?.logo)) && await A.evaluate(() => { const l = document.querySelector("#brandLogo"), b = l?.getBoundingClientRect() || { height: 0 }, t = document.querySelector(".top"); return b.height > 10 && b.height <= 40.5 && t.scrollWidth <= t.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }).catch(() => false));
   await A.screenshot({ path: SHOTS + "company-phone.png" });
   await P.screenshot({ path: SHOTS + "company-desktop.png" });
   ok("company: Remove logo shows once there is one", await P.isVisible("#coRemove"));
@@ -3275,13 +3275,34 @@ await sectionClean("import items from a CSV file (SU:1)");
   // Someone not on the allowed list sees the company's name on the not-authorized page.
   {
     const out = await person(null, null, {}, { signIn: false });
-    await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger"));
+    await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger")).catch(() => {});
     await out.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).catch(() => {});
-    const na = await out.page.evaluate(() => ({ co: document.getElementById("co")?.textContent || "", shown: !document.getElementById("co")?.hidden, title: document.title }));
+    const na = await out.page.evaluate(() => ({ co: document.getElementById("co")?.textContent || "", shown: !document.getElementById("co")?.hidden, title: document.title })).catch(() => ({}));
     ok("company: the not-authorized page shows the company's name, in the tab too", na.shown && na.co === "Cedar Supply" && na.title === "Not authorized · Cedar Supply", JSON.stringify(na));
     await out.ctx.close();
   }
-  await put("meta/company", { name: "GK Logistics", updatedBy: "Lee K.", updatedAt: Date.now() });
+  // Offline (standard 20: a phone that never chose a logo or saved a name before): both are kept on the phone and shown
+  // at once, then sent when the connection is back. The shrinking code comes from the copy saved when the app was installed.
+  {
+    await allow("dee@example.com", { admin: true });
+    const D = await person("dee@example.com", "Dee Admin", { ...devices["Pixel 7"] });
+    await D.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
+    await D.page.waitForSelector("#companyCard:not([hidden])", { timeout: 8000 }).catch(() => {});
+    D.page.__offline = true;
+    await D.ctx.setOffline(true);
+    await D.page.fill("#coName", "Offline Storage").catch(() => {});
+    await D.page.click("#coSave").catch(() => {});
+    await D.page.setInputFiles("#coFile", { name: "logo.png", mimeType: "image/png", buffer: big }).catch(() => {});
+    const shown = await until(async () => { const t = await top(D.page); return t.name === "Offline Storage" && t.logo && t; }, 15000);
+    ok("company offline: a name and a logo saved offline show at the top at once", !!shown && !(await get("meta/company"))?.logo, JSON.stringify(shown).slice(0, 120));
+    await D.ctx.setOffline(false);
+    D.page.__offline = false;
+    ok("…and reach the database once back online", !!(await until(async () => { const d = await get("meta/company"); return d?.name === "Offline Storage" && d.logo === shown?.logo; }, 20000)));
+    ok("company offline: no errors in the console", D.errors.filter(e => !OFFLINE_NOISE.test(e)).length === 0, D.errors.slice(0, 3).join(" | "));
+    await D.ctx.close();
+    await disallow("dee@example.com");
+  }
+  await put("meta/company", { name: "GK Logistics" });
   await until(async () => (await top(A)).name === "GK Logistics");
   await step(() => P.fill("#coName", "GK Logistics"));
 }

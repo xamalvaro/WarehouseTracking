@@ -6963,6 +6963,8 @@ function showCompany(c) {
     img.hidden = !c.logo;
   }
   $("#coNoLogo").hidden = !!c.logo;
+  // Another admin removed the logo while this one was on Remove logo: the cursor goes to Choose logo (standard 23).
+  if (!c.logo && document.activeElement === $("#coRemove")) $("#coChoose").focus();
   $("#coRemove").hidden = !c.logo;
   // The name box follows another admin's save only while this admin hasn't changed it (standards 7 and 23).
   const box = $("#coName");
@@ -6984,6 +6986,11 @@ $("#coForm").addEventListener("submit", e => {
     return;
   }
   box.value = name;
+  if (!ADMIN) {
+    msg.className = "msg bad";
+    msg.textContent = "Only an admin can change the name.";
+    return;
+  }
   if (name !== COMPANY.name) {
     Sync.saveCompany({ name });
     showCompany({ ...COMPANY, name });
@@ -7006,6 +7013,8 @@ $("#coFile").addEventListener("change", async e => {
   try {
     const { shrinkLogo } = await import("./logo.js"),
       logo = await shrinkLogo(f);
+    // Admin taken away while the picture was being shrunk: the database would refuse it.
+    if (!ADMIN) throw Object.assign(new Error("Only an admin can change the logo."), { forPerson: true });
     Sync.saveCompany({ logo });
     showCompany({ ...COMPANY, logo });
     msg.className = "msg ok";

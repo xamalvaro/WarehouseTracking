@@ -285,8 +285,9 @@ export async function saveLayout(items, baseRev) {
 // ---- the company's name and logo (meta/company, SU:2b; admins only) ----
 // Sends only what changed: { name } or { logo } (logo null removes it), so an admin saving the name never puts back an
 // older logo, or the other way round (standard 7). Kept on the phone and sent later when offline, like other changes.
+// Not who saved it: anyone signed in can read meta/company, strangers too.
 export function saveCompany(ch) {
-  const out = { updatedBy: me(), updatedAt: Date.now() };
+  const out = {};
   if ("name" in ch) out.name = ch.name;
   if ("logo" in ch) out.logo = ch.logo == null ? deleteField() : ch.logo;
   send(setDoc(doc(db, "meta", "company"), out, { merge: true }));

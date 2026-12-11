@@ -1,6 +1,5 @@
-// The company's name and logo (SU:2b, ADR 0015): one database document, meta/company { name, logo, updatedBy,
-// updatedAt }, read by anyone signed in and changed by admins (firestore.rules). Until an admin saves a name, the
-// copy's starting name from copies.json (COPY.name) is shown. No Firebase and no page here: src/logo.js shrinks the
+// The company's name and logo (SU:2b, ADR 0015): one database document, meta/company { name, logo }, read
+// by anyone signed in and changed by admins (firestore.rules). Until an admin saves a name, the copy's starting name from copies.json (COPY.name) is shown. No Firebase and no page here: src/logo.js shrinks the
 // picture on the phone, src/sync.js saves it, src/app.js shows it.
 
 // The company's name: 1 to 60 characters, not only spaces.
@@ -24,7 +23,7 @@ export const cleanName = s => String(s ?? "").replace(/\s+/g, " ").trim();
 export function nameProblem(s) {
   const n = cleanName(s);
   if (!n) return "Type the company's name.";
-  if (n.length > NAME_MAX) return `The name can be at most ${NAME_MAX} characters.`;
+  if ([...n].length > NAME_MAX) return `The name can be at most ${NAME_MAX} characters.`;
   return "";
 }
 export const goodLogo = v => typeof v === "string" && v.length <= LOGO_MAX_CHARS && LOGO_RE.test(v);

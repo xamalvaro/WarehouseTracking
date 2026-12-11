@@ -73,9 +73,11 @@ function boot(app) {
   async function refuse(email) {
     gate("Not authorized", "This account isn't on the map's allowed list.");
     try { sessionStorage.setItem("wm-refused", email || ""); } catch (x) { /* private mode */ }
-    // The company's name for that page (SU:2b): anyone signed in may read it. 3 seconds at most, else the starting name.
-    let co = null;
-    try { co = await Promise.race([getDoc(doc(db, "meta", "company")).then(s => s.data()), new Promise(r => setTimeout(r, 3000))]); } catch (x) { /* offline */ }
+    // The company's name for that page (SU:2b): anyone signed in may read it, strangers too. Read here, like the floor
+    // plan below, because the map (and src/sync.js) never starts for them. 1.5 seconds at most, else the starting name.
+    let co = null, t = 0;
+    try { co = await Promise.race([getDoc(doc(db, "meta", "company")).then(s => s.data()), new Promise(r => { t = setTimeout(r, 1500); })]); } catch (x) { /* offline */ }
+    clearTimeout(t);
     try { sessionStorage.setItem("wm-company", companyOf(co, COPY.name).name); } catch (x) { /* private mode */ }
     try { await signOut(auth); } catch (x) { /* already signed out */ }
     location.replace("/not-authorized.html");
