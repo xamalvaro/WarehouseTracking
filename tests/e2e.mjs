@@ -3214,6 +3214,78 @@ await sectionClean("Pin (FP:2)");
   for (const i of (await list("items")).filter(i => /^Import /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
 }
 await sectionClean("import items from a CSV file (SU:1)");
+// ================= company name and logo (SU:2b) =================
+{
+  const P = sam.page, A = ana.page;
+  // Standard 14: a step that can't be done (a button missing because the app is broken) fails its checks, never stops the run.
+  const step = f => f().catch(e => console.log("    company step: " + String(e.message).split("\n")[0]));
+  const top = p => p.evaluate(() => ({ name: document.querySelector(".brand .brandtx span")?.textContent || "", title: document.title, logo: (l => (l && !l.hidden && l.getAttribute("src")) || "")(document.querySelector("#brandLogo")) }));
+  const coMsg = () => P.textContent("#coMsg").catch(() => ""), logoMsg = () => P.textContent("#coLogoMsg").catch(() => "");
+  ok("company: someone who isn't an admin doesn't see Company", await A.isHidden("#companyCard"));
+  await step(() => P.locator("#companyCard").scrollIntoViewIfNeeded());
+  ok("company: an admin sees Company in Data and account, the name box holding the starting name", await P.isVisible("#coName") && (await P.inputValue("#coName").catch(() => "")) === "GK Logistics");
+  ok("company: until an admin saves one, the top of the map and the tab show the copy's starting name", ((t) => t.name === "GK Logistics" && t.title === "Warehouse map · GK Logistics" && !t.logo)(await top(A)), JSON.stringify(await top(A)));
+  ok("company: its buttons and the name box are at least 44 px tall", tall44(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName")), JSON.stringify(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName")));
+  // A name: saved, shown at the top and in the tab on both phones.
+  await step(() => P.fill("#coName", "  Acme   Storage "));
+  await step(() => P.click("#coSave"));
+  ok("company: Save name saves the name, tidied", !!(await until(async () => (await get("meta/company"))?.name === "Acme Storage")), JSON.stringify(await get("meta/company")));
+  ok("…says so, and the top of the map and the tab show it", /Saved/.test(await coMsg()) && ((t) => t.name === "Acme Storage" && t.title === "Warehouse map · Acme Storage")(await top(P)), JSON.stringify(await top(P)));
+  ok("…and on the other phone", !!(await until(async () => { const t = await top(A); return t.name === "Acme Storage" && t.title === "Warehouse map · Acme Storage"; })), JSON.stringify(await top(A)));
+  await step(() => P.fill("#coName", "   "));
+  await step(() => P.click("#coSave"));
+  ok("company: an empty name says so and saves nothing", /Type the company's name/.test(await coMsg()) && (await get("meta/company"))?.name === "Acme Storage", await coMsg());
+  await step(() => P.locator("#coName").pressSequentially("A"));
+  ok("…and the message goes once something is typed", (await coMsg()) === "", await coMsg());
+  // Standards 7 and 23: another admin's save follows into the box only while this admin hasn't changed it.
+  await step(() => P.fill("#coName", "Acme Storage"));
+  await put("meta/company", { name: "Bolt Freight", updatedBy: "Lee K.", updatedAt: Date.now() });
+  ok("company: another admin's new name shows in the box while it is unchanged here", !!(await until(async () => (await P.inputValue("#coName")) === "Bolt Freight")), await P.inputValue("#coName"));
+  await step(() => P.fill("#coName", "Typed Here"));
+  await put("meta/company", { name: "Cedar Supply", updatedBy: "Lee K.", updatedAt: Date.now() });
+  ok("…but what this admin typed stays, while the top of the map follows the new name", !!(await until(async () => (await top(P)).name === "Cedar Supply")) && (await P.inputValue("#coName")) === "Typed Here");
+  // A picture far over 100 KB (random dots don't pack small), made in the browser as a PNG file.
+  const big = Buffer.from(await P.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 1600; c.height = 900;
+    const g = c.getContext("2d"), d = g.createImageData(1600, 900);
+    for (let i = 0; i < d.data.length; i++) d.data[i] = (i % 4 === 3) ? 255 : (Math.random() * 256) | 0;
+    g.putImageData(d, 0, 0);
+    return c.toDataURL("image/png").split(",")[1];
+  }), "base64");
+  await step(() => P.setInputFiles("#coFile", { name: "logo.png", mimeType: "image/png", buffer: big }));
+  const saved = await until(async () => { const d = await get("meta/company"); return d?.logo && d; }, 15000);
+  ok(`company: Choose logo shrinks a ${Math.round(big.length / 1024)} KB picture on the phone to at most 100 KB and saves it`, !!saved && big.length > 1024 * 1024 && /^data:image\/(png|webp);base64,/.test(saved.logo) && saved.logo.length <= 137000, saved ? saved.logo.slice(0, 40) + " " + saved.logo.length : "none");
+  ok("…keeping the name another admin saved (only the logo is sent)", saved?.name === "Cedar Supply", saved?.name);
+  const dims = await P.evaluate(() => { const l = document.querySelector("#brandLogo"); return { w: l.naturalWidth, h: l.naturalHeight, shown: l.getBoundingClientRect().height, vis: l.checkVisibility() }; });
+  ok("…kept at most 480 × 120 and shown at the top at most 40 px tall", /Saved/.test(await logoMsg()) && dims.vis && dims.w <= 480 && dims.h <= 120 && dims.h >= 40 && dims.shown > 20 && dims.shown <= 40.5, JSON.stringify(dims) + " " + await logoMsg());
+  ok("…and the other phone shows it, at most 40 px tall, the top bar not wider than the phone", !!(await until(async () => (await top(A)).logo === saved?.logo)) && await A.evaluate(() => { const l = document.querySelector("#brandLogo"), b = l.getBoundingClientRect(), t = document.querySelector(".top"); return b.height > 10 && b.height <= 40.5 && t.scrollWidth <= t.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }));
+  await A.screenshot({ path: SHOTS + "company-phone.png" });
+  await P.screenshot({ path: SHOTS + "company-desktop.png" });
+  ok("company: Remove logo shows once there is one", await P.isVisible("#coRemove"));
+  // Files that aren't a picture, or are over 10 MB, say why and change nothing.
+  await step(() => P.setInputFiles("#coFile", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }));
+  ok("company: a file that isn't a picture says so and saves nothing", !!(await until(async () => /Choose a picture/.test(await logoMsg()))) && (await get("meta/company"))?.logo === saved?.logo, await logoMsg());
+  await step(() => P.setInputFiles("#coFile", { name: "huge.png", mimeType: "image/png", buffer: Buffer.alloc(10 * 1024 * 1024 + 1) }));
+  ok("company: a picture over 10 MB says so and saves nothing", !!(await until(async () => /over 10 MB/.test(await logoMsg()))) && (await get("meta/company"))?.logo === saved?.logo, await logoMsg());
+  await step(() => P.setInputFiles("#coFile", { name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not a picture at all") }));
+  ok("company: a broken picture says it couldn't be read and saves nothing", !!(await until(async () => /couldn't be read/.test(await logoMsg()))) && (await get("meta/company"))?.logo === saved?.logo, await logoMsg());
+  await step(() => P.click("#coRemove"));
+  ok("company: Remove logo removes it from the database, keeping the name", !!(await until(async () => { const d = await get("meta/company"); return d && !("logo" in d) && d.name === "Cedar Supply"; })));
+  ok("…and from the top of both phones", !!(await until(async () => !(await top(A)).logo)) && !(await top(P)).logo && await P.isHidden("#coRemove"));
+  // Someone not on the allowed list sees the company's name on the not-authorized page.
+  {
+    const out = await person(null, null, {}, { signIn: false });
+    await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger"));
+    await out.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).catch(() => {});
+    const na = await out.page.evaluate(() => ({ co: document.getElementById("co")?.textContent || "", shown: !document.getElementById("co")?.hidden, title: document.title }));
+    ok("company: the not-authorized page shows the company's name, in the tab too", na.shown && na.co === "Cedar Supply" && na.title === "Not authorized · Cedar Supply", JSON.stringify(na));
+    await out.ctx.close();
+  }
+  await put("meta/company", { name: "GK Logistics", updatedBy: "Lee K.", updatedAt: Date.now() });
+  await until(async () => (await top(A)).name === "GK Logistics");
+  await step(() => P.fill("#coName", "GK Logistics"));
+}
+await sectionClean("company name and logo (SU:2b)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));

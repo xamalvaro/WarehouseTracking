@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Warehouse map</title>
+<title>Warehouse map · %COPY_NAME%</title>
 <meta name="description" content="%COPY_NAME% warehouse map: racks, items and label scanning.">
 <meta name="theme-color" content="#0e1320">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -28,7 +28,7 @@
 <noscript><p style="padding:20px">The warehouse map needs JavaScript turned on.</p></noscript>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false" id="defs"></svg>
 <header class="top">
- <div class="brand"><b>Warehouse map</b><span>%COPY_NAME%</span></div>
+ <div class="brand"><img class="brandlogo" id="brandLogo" alt="" hidden><div class="brandtx"><b>Warehouse map</b><span>%COPY_NAME%</span></div></div>
  <div class="srch" role="search">
   <input id="q" type="search" autocomplete="off" placeholder="Find a customer, job, PO or type" aria-label="Find a customer, job, PO or item type" aria-controls="res">
   <div class="res" id="res" hidden>
@@ -173,6 +173,22 @@
     <button class="btn" id="signOut" type="button">Sign out</button>
    </div>
    <p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
+  </div>
+  <div class="card datacard" id="companyCard" hidden>
+   <h3>Company</h3>
+   <p class="legend">Your company's name and logo, shown at the top of the map, in the browser tab and on the page for anyone who isn't on the list.</p>
+   <form class="form coform" id="coForm" novalidate>
+    <label>Company name<input id="coName" maxlength="60" autocomplete="organization"></label>
+    <div class="btns"><button class="btn go" id="coSave" type="submit">Save name</button></div>
+    <p class="msg" id="coMsg" aria-live="polite"></p>
+   </form>
+   <div class="cologo"><img id="coLogo" alt="Your logo" hidden><span class="legend" id="coNoLogo">No logo yet.</span></div>
+   <div class="btns">
+    <button class="btn" id="coChoose" type="button">Choose logo</button>
+    <button class="btn" id="coRemove" type="button" hidden>Remove logo</button>
+   </div>
+   <input type="file" id="coFile" accept="image/*" hidden>
+   <p class="msg" id="coLogoMsg" aria-live="polite"></p>
   </div>
   <div class="card datacard" id="importCard" hidden>
    <h3>Import items</h3>

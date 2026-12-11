@@ -6,6 +6,27 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "another admin's company name overwrites what this admin typed (SU:2b, standard 7)",
+    file: "src/app.js",
+    find: '  if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;',
+    put: "  box.value = c.name;",
+    fails: ["…but what this admin typed stays, while the top of the map follows the new name"],
+  },
+  {
+    name: "the logo is shown taller than 40 px (SU:2b)",
+    file: "src/style.css",
+    find: "max-height:40px;max-width:160px",
+    put: "max-height:90px;max-width:360px",
+    fails: ["…kept at most 480 × 120 and shown at the top at most 40 px tall"],
+  },
+  {
+    name: "the not-authorized page isn't given the company's name (SU:2b)",
+    file: "src/main.js",
+    find: '    try { sessionStorage.setItem("wm-company", companyOf(co, COPY.name).name); } catch (x) { /* private mode */ }',
+    put: "",
+    fails: ["company: the not-authorized page shows the company's name, in the tab too"],
+  },
+  {
     name: "a pin left on a rack isn't listed under Needs attention (FP:2)",
     file: "src/app.js",
     find: "      if (w) p.push(w);",

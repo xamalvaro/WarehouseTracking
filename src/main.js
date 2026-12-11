@@ -11,6 +11,8 @@ import {
 } from "firebase/firestore";
 import * as Sync from "./sync.js";
 import { useSaved } from "./floorplan.js";
+import { COPY } from "./copy.js";
+import { companyOf } from "./company.js";
 
 // Test builds (npm run build:emu) talk to the Firebase emulators on this computer, never to the live project.
 const EMU = import.meta.env.VITE_EMULATORS === "1";
@@ -71,6 +73,10 @@ function boot(app) {
   async function refuse(email) {
     gate("Not authorized", "This account isn't on the map's allowed list.");
     try { sessionStorage.setItem("wm-refused", email || ""); } catch (x) { /* private mode */ }
+    // The company's name for that page (SU:2b): anyone signed in may read it. 3 seconds at most, else the starting name.
+    let co = null;
+    try { co = await Promise.race([getDoc(doc(db, "meta", "company")).then(s => s.data()), new Promise(r => setTimeout(r, 3000))]); } catch (x) { /* offline */ }
+    try { sessionStorage.setItem("wm-company", companyOf(co, COPY.name).name); } catch (x) { /* private mode */ }
     try { await signOut(auth); } catch (x) { /* already signed out */ }
     location.replace("/not-authorized.html");
   }

@@ -34,6 +34,8 @@ import {
 import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
+import { COPY } from "./copy.js";
+import { companyOf, nameProblem, cleanName, tabTitle } from "./company.js";
 import {
   codeFor,
   B32,
@@ -3090,6 +3092,7 @@ export function fromServer(d) {
     $("#editRack").hidden = !ADMIN;
     $("#editPlan").hidden = !ADMIN;
     $("#importCard").hidden = !ADMIN;
+    $("#companyCard").hidden = !ADMIN;
     if (!ADMIN) Editor.adminLost();
     if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
@@ -3131,6 +3134,7 @@ export function fromServer(d) {
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
   }
   if (d.counts) COUNTS = d.counts;
+  if (d.company) showCompany(companyOf(d.company, COPY.name));
   if (d.layout) {
     SAVED = d.layout;
     $("#editPlan").disabled = false;
@@ -6943,6 +6947,87 @@ $("#importBox").addEventListener("click", async e => {
   $("#importBox [data-imp=print]").focus();
 });
 $("#signOut").addEventListener("click", () => Sync.signOutNow());
+
+// The company's name and logo (SU:2b, src/company.js): at the top of the map, in the browser tab, and in Data and
+// account › Company, where admins change them. Until an admin saves a name, the copy's starting name (copies.json).
+let COMPANY = { name: COPY.name, logo: null };
+function showCompany(c) {
+  const was = COMPANY;
+  COMPANY = c;
+  $(".brand .brandtx span").textContent = c.name;
+  document.title = tabTitle(c.name);
+  for (const img of [$("#brandLogo"), $("#coLogo")]) {
+    if (c.logo) {
+      if (img.getAttribute("src") !== c.logo) img.src = c.logo;
+    } else img.removeAttribute("src");
+    img.hidden = !c.logo;
+  }
+  $("#coNoLogo").hidden = !!c.logo;
+  $("#coRemove").hidden = !c.logo;
+  // The name box follows another admin's save only while this admin hasn't changed it (standards 7 and 23).
+  const box = $("#coName");
+  if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;
+  box.dataset.base = c.name;
+  if (was.name !== c.name && $("#coMsg").classList.contains("ok")) $("#coMsg").textContent = "";
+}
+showCompany(COMPANY);
+$("#coForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const box = $("#coName"),
+    msg = $("#coMsg"),
+    bad = nameProblem(box.value),
+    name = cleanName(box.value);
+  msg.className = "msg " + (bad ? "bad" : "ok");
+  if (bad) {
+    msg.textContent = bad;
+    box.focus();
+    return;
+  }
+  box.value = name;
+  if (name !== COMPANY.name) {
+    Sync.saveCompany({ name });
+    showCompany({ ...COMPANY, name });
+  }
+  msg.textContent = "Saved. The name at the top of the map has changed.";
+});
+// A "type the name" message goes once something is typed.
+$("#coName").addEventListener("input", () => {
+  if ($("#coMsg").classList.contains("bad")) $("#coMsg").textContent = "";
+});
+$("#coChoose").addEventListener("click", () => $("#coFile").click());
+$("#coFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0],
+    msg = $("#coLogoMsg");
+  e.target.value = ""; // the same picture can be chosen again
+  if (!f) return;
+  msg.className = "msg";
+  msg.textContent = "Making the picture smaller…";
+  $("#coChoose").disabled = true;
+  try {
+    const { shrinkLogo } = await import("./logo.js"),
+      logo = await shrinkLogo(f);
+    Sync.saveCompany({ logo });
+    showCompany({ ...COMPANY, logo });
+    msg.className = "msg ok";
+    msg.textContent = "Saved. The logo is at the top of the map.";
+  } catch (err) {
+    const mine = err && err.forPerson;
+    if (!mine) console.error(err);
+    msg.className = "msg bad";
+    msg.textContent = mine ? err.message : "This picture couldn't be read. Try a PNG or JPG file.";
+  } finally {
+    $("#coChoose").disabled = false;
+  }
+});
+$("#coRemove").addEventListener("click", () => {
+  const old = COMPANY.logo;
+  if (!old) return;
+  Sync.saveCompany({ logo: null });
+  showCompany({ ...COMPANY, logo: null });
+  $("#coLogoMsg").className = "msg ok";
+  $("#coChoose").focus();
+  $("#coLogoMsg").textContent = "Logo removed. Choose logo puts one back.";
+});
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
 // Which of this phone's lists hold the item (tests only): exactly one, unless something is wrong.
 export const _lists = id =>

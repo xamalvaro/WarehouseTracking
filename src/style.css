@@ -10,9 +10,12 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .top{position:sticky;top:0;z-index:20;display:flex;gap:14px;align-items:center;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
-.brand{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brandtx{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .brand b{font:700 18px Oxanium}
-.brand span{font-size:12px;color:var(--mist)}
+.brand span{font-size:12px;color:var(--mist);overflow-wrap:anywhere}
+/* The company's logo (SU:2b): at most 40 px tall, on a white chip so a dark logo shows at night too. */
+.brandlogo{display:block;width:auto;height:auto;max-height:40px;max-width:160px;padding:2px;border-radius:6px;background:#fff;object-fit:contain;flex:none}
 .srch{position:relative;flex:1;max-width:520px;margin-left:auto}
 .srch input{width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
 .srch input::placeholder{color:var(--mist)}
@@ -453,6 +456,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 @media (max-width:700px){
  .top{flex-wrap:wrap;padding:10px 14px;gap:8px}
  .srch{order:3;flex-basis:100%;max-width:none}
+ .brandlogo{max-width:110px}
  .wrap{padding:14px 12px 32px}
  .two{grid-template-columns:1fr}
  .tiles{gap:8px}.tile b{font-size:22px}
@@ -486,9 +490,16 @@ body.locked{overflow:hidden}
 .netpill.on{border-color:var(--good);color:var(--goodT)}
 .form .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .datacard p{margin:0 0 8px}
+.coform{margin:0 0 12px}.coform .btns{margin:0}
+.cologo{margin:0 0 8px;min-height:44px;display:flex;align-items:center}
+.cologo img{display:block;max-height:80px;max-width:min(320px,100%);padding:4px;border-radius:8px;background:#fff;border:1px solid var(--line)}
 #importCard{margin-top:12px}
 #importCard h3{margin:0 0 6px}
 #importBox .chk,#importCard .btn{min-height:44px}
+#companyCard{margin-top:12px}
+#companyCard h3{margin:0 0 6px}
+#companyCard .btn,#coName{min-height:44px}
+.coform label{max-width:420px}
 .implist{margin:0 0 10px;padding-left:20px;max-height:220px;overflow:auto;font-size:14px;color:var(--mist)}
 .labform label{min-width:0}
 .labform select,.labform input{width:100%;min-width:0;text-overflow:ellipsis}

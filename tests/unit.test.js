@@ -1763,3 +1763,43 @@ test("pin (FP:2): a whole-plan tool moves each pin with the shape it was nearest
   assert.equal(pinRefusal(built, moved), null, "and still on open floor");
 });
 import { useBuiltIn as useBuiltInSync } from "../src/layout.js";
+
+import { NAME_MAX, LOGO_MAX_BYTES, LOGO_MAX_CHARS, LOGO_H, LOGO_W, LOGO_SHOWN_H, cleanName, nameProblem, goodLogo, logoBytes, companyOf, tabTitle, logoSizes } from "../src/company.js";
+test("company (SU:2b): a name is 1 to 60 characters, not only spaces; a bad saved name or logo shows the starting name and no logo", () => {
+  assert.equal(cleanName("  Acme   Storage "), "Acme Storage");
+  assert.equal(nameProblem("   "), "Type the company's name.");
+  assert.equal(nameProblem("x".repeat(NAME_MAX)), "");
+  assert.match(nameProblem("x".repeat(NAME_MAX + 1)), /at most 60/);
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png }, "Start Co"), { name: "Acme Storage", logo: png });
+  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null });
+  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=" }, "Start Co"), { name: "Start Co", logo: null });
+  assert.equal(companyOf({ logo: "javascript:alert(1)" }, "S").logo, null);
+  assert.equal(companyOf({ logo: "https://example.com/a.png" }, "S").logo, null);
+  assert.equal(companyOf({ logo: "data:image/png;base64," + "A".repeat(LOGO_MAX_CHARS) }, "S").logo, null);
+  assert.equal(tabTitle("Acme Storage"), "Warehouse map · Acme Storage");
+});
+test("company (SU:2b): 100 KB of logo fits under the database's limit, and firestore.rules uses the same numbers", () => {
+  const full = "data:image/jpeg;base64," + "A".repeat(Math.ceil(LOGO_MAX_BYTES / 3) * 4);
+  assert.ok(full.length <= LOGO_MAX_CHARS && logoBytes(full) >= LOGO_MAX_BYTES, `${full.length} ${logoBytes(full)}`);
+  assert.equal(logoBytes("data:image/png;base64,QUJD"), 3);
+  assert.equal(logoBytes("data:image/png;base64,QUI="), 2);
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
+    block = rules.slice(rules.indexOf("function validCompany"), rules.indexOf("match /meta/company"));
+  assert.match(block, new RegExp(`d\\.logo\\.size\\(\\) <= ${LOGO_MAX_CHARS}\\b`));
+  assert.match(block, new RegExp(`str\\(d\\.name, 1, ${NAME_MAX}\\)`));
+  assert.ok(goodLogo("data:image/webp;base64,UklGRg==") && !goodLogo("data:image/gif;base64,R0lG"));
+});
+test("company (SU:2b): a logo is shrunk to at most 480 × 120, never made bigger, down to 40 px tall", () => {
+  const s = logoSizes(4000, 1000);
+  assert.deepEqual(s[0], [LOGO_W, LOGO_H]);
+  assert.deepEqual(s[s.length - 1], [160, LOGO_SHOWN_H]);
+  assert.ok(s.every(([w, h], i) => i === 0 || (w <= s[i - 1][0] && h <= s[i - 1][1])));
+  assert.deepEqual(logoSizes(60, 30)[0], [60, 30]); // a small logo isn't made bigger
+  assert.deepEqual(logoSizes(3000, 100)[0], [480, 16]); // a very wide one is held by its width
+  assert.ok(logoSizes(3000, 3000).every(([w, h]) => w <= LOGO_W && h <= LOGO_H));
+  assert.deepEqual(logoSizes(0, 10), []);
+  // The smallest size always fits in 100 KB, even unpacked (4 bytes a pixel).
+  const [w, h] = s[s.length - 1];
+  assert.ok(w * h * 4 < LOGO_MAX_BYTES);
+});
