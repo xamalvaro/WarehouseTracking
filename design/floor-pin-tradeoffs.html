@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floor pin trade-offs</title>
+<meta name="claude:search" content="A one-page comparison of adding a pin on a warehouse floor plan for pallets set down outside a floor storage area. It shows a floor plan sketch, phone and desktop mock-ups, upsides against downsides, the implementation steps and a recommendation. Black and white with a mint field, like a design review sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#fff);--mint:#b8f5d0;--mi:light-dark(#000,#b8f5d0);--soft:light-dark(#f2f2f2,#141414);--line:light-dark(#d4d4d4,#333);--mute:light-dark(#555,#aaa)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);font-weight:700;margin-bottom:18px}
+h3{font-size:19px;font-weight:700;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:auto}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0}
+.hero .txt{background:var(--mint);color:#000;padding:clamp(24px,4vw,56px) max(5vw,16px);display:flex;flex-direction:column;justify-content:center}
+.hero .txt p{font-size:17px}
+.verdict{margin-top:14px;border-top:2px solid #000;padding-top:14px;font-weight:600}
+.hero .pic{padding:clamp(16px,3vw,40px);display:flex;align-items:center}
+svg{display:block;width:100%;height:auto}
+.pl rect.wall{fill:var(--soft);stroke:var(--ink);stroke-width:3}
+.pl .rack{fill:var(--ink)}
+.pl .store{fill:var(--mint);stroke:#000;stroke-width:1.5}
+.pl .pal{fill:#000}
+.pl text{font:600 11px Inter,sans-serif;fill:var(--ink)}
+.pl .st{fill:#000}
+.pl .pin{fill:#ff4f00;stroke:var(--bg);stroke-width:2}
+.pl .dock{fill:var(--mute)}
+.pl .ghost{fill:none;stroke:var(--mute);stroke-dasharray:4 4}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px}
+ul.l{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+ul.l li{padding:14px 16px;background:var(--soft);border-radius:10px}
+ul.l b{display:block;font-family:"Space Grotesk",sans-serif;font-size:17px}
+.up h2::before{content:"+ ";}
+.down h2::before{content:"− ";}
+.up li{background:light-dark(#e5fbee,#0d2a1a)}
+.dev{display:grid;grid-template-columns:minmax(0,.55fr) minmax(0,1.45fr);gap:28px;align-items:start}
+@media(max-width:760px){.hero,.dev{grid-template-columns:minmax(0,1fr)}}
+.frame{border:3px solid var(--ink);border-radius:26px;padding:14px 8px;background:var(--bg)}
+.frame.desk{border-radius:10px;padding:8px}
+.cap{font-size:14px;color:var(--mute);margin-top:8px}
+.scale{display:grid;gap:10px;margin-top:12px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:14px}
+.bar{height:18px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink)}
+.steps{display:grid;gap:10px}
+.step{display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.step small{display:block;color:var(--mute);font-size:14px}
+.eff{display:flex;gap:4px;justify-content:flex-end}
+.eff span{width:22px;height:12px;border-radius:2px;background:var(--line)}
+.eff span.on{background:var(--mi)}
+.know{background:var(--ink);color:var(--bg)}
+.know ul.l li{background:light-dark(#1a1a1a,#ececec);color:var(--bg)}
+.rec{background:var(--mint);color:#000}
+.rec ol{margin:0;padding-left:1.3em;max-width:70ch}
+.rec li{margin-bottom:8px}
+.note{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+
+<section class="hero">
+  <div class="txt">
+    <h1>A pin on the map for pallets set down outside Floor storage</h1>
+    <p>Today a pallet "On the floor – other" is only a typed note, such as "by Dock 2". With a pin, you would also tap where it sits on the floor plan, and the map would draw it there.</p>
+    <p class="verdict">Worth it, if the pin is an optional extra on top of the note and is placed with a zoom-in step on phones. It's a medium-sized batch, about the size of BA:4c.</p>
+  </div>
+  <div class="pic">
+    <svg class="pl" viewBox="0 0 520 380" role="img" aria-label="Floor plan sketch: racks, Floor A and Floor B storage, and three orange pins for pallets on the floor outside them, near Dock 2, in a walkway and near the office.">
+      <rect class="wall" x="10" y="20" width="500" height="340" rx="4"/>
+      <text x="260" y="14" text-anchor="middle">Back wall</text>
+      <rect class="rack" x="40" y="50" width="300" height="16"/><text x="350" y="62">Rack 1</text>
+      <rect class="rack" x="40" y="110" width="300" height="16"/><text x="350" y="122">Rack 2</text>
+      <rect class="rack" x="40" y="170" width="300" height="16"/><text x="350" y="182">Rack 3</text>
+      <rect class="store" x="40" y="230" width="120" height="80"/><text class="st" x="50" y="248">Floor A</text>
+      <rect class="pal" x="60" y="260" width="14" height="12"/><rect class="pal" x="80" y="260" width="14" height="12"/><rect class="pal" x="100" y="260" width="14" height="12"/><rect class="pal" x="60" y="280" width="14" height="12"/>
+      <rect class="store" x="180" y="230" width="100" height="80"/><text class="st" x="190" y="248">Floor B</text>
+      <rect class="pal" x="200" y="262" width="14" height="12"/><rect class="pal" x="220" y="262" width="14" height="12"/>
+      <rect class="dock" x="320" y="352" width="50" height="8"/><text x="320" y="345">Dock 1</text>
+      <rect class="dock" x="420" y="352" width="50" height="8"/><text x="420" y="345">Dock 2</text>
+      <rect class="ghost" x="400" y="40" width="90" height="70"/><text x="410" y="80">Office</text>
+      <circle class="pin" cx="445" cy="318" r="9"/><text x="460" y="300">by Dock 2</text>
+      <circle class="pin" cx="300" cy="148" r="9"/><text x="315" y="152">aisle 2</text>
+      <circle class="pin" cx="440" cy="135" r="9"/><text x="455" y="139">by office</text>
+    </svg>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in two">
+    <div class="up">
+      <h2>Upsides</h2>
+      <ul class="l">
+        <li><b>You see it at a glance</b>Someone looking for a pallet sees where it is instead of reading "by Dock 2" and guessing which side.</li>
+        <li><b>The map tells the whole story</b>Free floor space and pallets in walkways show up where they are. Right now the map only says "not on the map".</li>
+        <li><b>Safety and tidiness</b>Pallets left in walkways or in front of docks stand out, so it's easier to see what to clear.</li>
+        <li><b>New staff find things faster</b>A pin needs no local knowledge. A note like "by the blue bin" does.</li>
+        <li><b>It builds on what's there</b>Loads in floor storage are already drawn, and the map already zooms in on tap. The pin reuses both.</li>
+      </ul>
+    </div>
+    <div class="down">
+      <h2>Downsides</h2>
+      <ul class="l">
+        <li><b>A wrong pin is believed more than a wrong note</b>If a forklift moves the pallet and nobody updates the app, a dot on the map looks certain. A stale note at least sounds rough.</li>
+        <li><b>One more step when putting a pallet down</b>Typing a note and then tapping the plan slows the busiest moment. A forgotten or rushed pin lands in the wrong spot.</li>
+        <li><b>Too rough on phones without a zoom step</b>A fingertip covers about 25 ft of the plan on a phone (see below), so a pin needs a second, zoomed-in tap.</li>
+        <li><b>Every phone must update first</b>Older apps delete fields they don't know, so this needs new database rules and a "reload first" go-live step, like BA:4c.</li>
+        <li><b>Edge cases to handle</b>Pins on a rack, outside the walls or inside Floor A, overlapping pins, and pins left behind when the floor plan is edited.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="background:var(--soft)">
+  <div class="in">
+    <h2>Phone and desktop</h2>
+    <div class="dev">
+      <div>
+        <div class="frame">
+          <svg class="pl" viewBox="0 0 200 360" role="img" aria-label="Phone mock-up: the whole plan is small, and a fingertip circle covers several racks, so a second zoomed-in step places the pin.">
+            <text x="100" y="18" text-anchor="middle">Where on the floor?</text>
+            <rect class="wall" x="8" y="30" width="184" height="126"/>
+            <rect class="rack" x="20" y="42" width="110" height="6"/><rect class="rack" x="20" y="64" width="110" height="6"/><rect class="rack" x="20" y="86" width="110" height="6"/>
+            <rect class="store" x="20" y="108" width="44" height="30"/>
+            <circle cx="160" cy="135" r="22" fill="none" stroke="#ff4f00" stroke-width="2"/>
+            <text x="100" y="176" text-anchor="middle">1. Tap the rough area</text>
+            <rect class="wall" x="8" y="190" width="184" height="126"/>
+            <rect class="dock" x="110" y="306" width="70" height="10"/><text x="118" y="300">Dock 2</text>
+            <circle class="pin" cx="150" cy="270" r="8"/>
+            <text x="100" y="338" text-anchor="middle">2. It zooms in. Tap the spot.</text>
+          </svg>
+        </div>
+        <p class="cap">Phone: a two-tap placement, with "Skip, the note is enough" always offered.</p>
+      </div>
+      <div>
+        <div class="frame desk">
+          <svg class="pl" viewBox="0 0 520 250" role="img" aria-label="Desktop mock-up: a large plan where a single click places the pin accurately, with the note box beside it.">
+            <rect class="wall" x="10" y="12" width="360" height="226"/>
+            <rect class="rack" x="30" y="34" width="220" height="12"/><rect class="rack" x="30" y="80" width="220" height="12"/><rect class="rack" x="30" y="126" width="220" height="12"/>
+            <rect class="store" x="30" y="168" width="90" height="56"/><text class="st" x="38" y="184">Floor A</text>
+            <rect class="dock" x="290" y="230" width="60" height="8"/>
+            <circle class="pin" cx="320" cy="210" r="8"/>
+            <rect x="390" y="12" width="120" height="226" fill="none" stroke="var(--line)"/>
+            <text x="400" y="36">Where on the floor?</text>
+            <rect x="400" y="46" width="100" height="24" fill="none" stroke="var(--ink)"/><text x="406" y="62">by Dock 2</text>
+            <text x="400" y="96">Pin: placed</text>
+            <rect x="400" y="200" width="100" height="26" fill="var(--ink)"/><text x="424" y="217" style="fill:var(--bg)">Put it here</text>
+          </svg>
+        </div>
+        <p class="cap">Desktop: one click is accurate enough, and you can drag the pin to fix it.</p>
+        <div class="scale" aria-label="How much floor a tap covers">
+          <div class="row"><span>Phone tap</span><div class="bar"><i style="width:100%"></i></div><span>about 25 ft</span></div>
+          <div class="row"><span>Phone, zoomed</span><div class="bar"><i style="width:20%"></i></div><span>about 5 ft</span></div>
+          <div class="row"><span>Desktop click</span><div class="bar"><i style="width:8%"></i></div><span>about 2 ft</span></div>
+          <div class="row"><span>One pallet</span><div class="bar"><i style="width:16%"></i></div><span>4 ft</span></div>
+        </div>
+        <p class="note">Rough figures for your 195 × 175 ft measured plan, with a 44 px fingertip on a 360 px phone screen and the plan about 1,000 px wide on desktop.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>What building it involves</h2>
+    <div class="steps" id="steps"></div>
+  </div>
+</section>
+
+<section class="band know">
+  <div class="in">
+    <h2>Good to know</h2>
+    <ul class="l two">
+      <li><b>The note stays</b>The pin should be an extra, not a replacement. Search, the pick list, Count and the export all work from the note today.</li>
+      <li><b>Go-live is like BA:4c</b>Publish, every phone reloads, then start pinning. An older app would otherwise wipe the pin.</li>
+      <li><b>Existing pallets have no pin</b>They keep showing as "not on the map" until someone adds a pin, for example during the next Count.</li>
+      <li><b>Sketch vs measured plan</b>On your measured plan a pin is roughly right. If a shape's size is wrong, the pin is off by the same amount.</li>
+      <li><b>Pins and plan edits</b>If an admin later moves a rack onto a pin, that pallet should show under Needs attention ("Pin is on a rack").</li>
+      <li><b>Cheaper middle ground</b>Named floor landmarks to pick from (Dock 1, Dock 2, Office) would get most of the benefit with no tapping, but at a fixed spot per landmark.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band rec">
+  <div class="in">
+    <h2>If you go ahead</h2>
+    <ol>
+      <li>Make the pin optional and keep the note required.</li>
+      <li>On phones, tap the rough area, then tap the exact spot. On desktop, one click, then drag to adjust.</li>
+      <li>Refuse pins on racks, shelves, outside the walls or inside floor storage ("Use Floor A instead").</li>
+      <li>Ask "Still here?" when a pin is older than a set number of days, and in Count.</li>
+    </ol>
+  </div>
+</section>
+
+<script>
+{
+  const steps = [
+    ["Data and database rules", "A new optional pin position on the load, kept or cleared but never deleted, and a rule so older apps must reload.", 3],
+    ["Placing the pin", "Tap-to-place on the plan, the zoomed second step on phones, drag on desktop, and Skip.", 4],
+    ["Drawing pins", "Orange dots on the floor plan, with a tap opening the load's pop-up. Free floor space uses the real spot.", 2],
+    ["Checks", "Refuse pins on racks or outside the walls, and add Needs attention for pins under a plan change.", 2],
+    ["Everywhere else", "Change note becomes Change place, plus Count, Find a spot, Help, the export and the glossary.", 2],
+    ["Tests and go-live", "End-to-end tests on phone and desktop widths, then a checklist line for reloading every phone.", 3]
+  ];
+  document.getElementById("steps").innerHTML = steps.map(([t, d, n]) =>
+    `<div class="step"><div><h3>${t}</h3><small>${d}</small></div><div class="eff" aria-label="Effort ${n} of 5">${[1,2,3,4,5].map(i => `<span class="${i <= n ? "on" : ""}"></span>`).join("")}</div></div>`
+  ).join("");
+}
+</script>
+</body>
+</html>
