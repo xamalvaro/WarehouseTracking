@@ -2974,6 +2974,172 @@ await sectionClean("every list takes every kind of item");
   for (const id of ["sh1", "sh2", "sh3", "sh4", "sh5", "sh6"]) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
 }
 await sectionClean("Still here? (FP:1)");
+// ================= Pin (FP:2) =================
+// A load On the floor – other may have a pin on the floor plan: placed by one click (computer) or two taps (phone),
+// refused on racks, zones, tenant areas, floor storage (offered instead) and outside the walls; drawn on both phones;
+// moved, removed, shown by search, counted, exported; it follows the plan when the walls' real size changes.
+{
+  const P = sam.page, A = ana.page;
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
+  const old = await get("meta/layout");
+  // GK's measured built-in plan, so pins are drawn at their real size and the points below are known.
+  const PLAN = normalize(DEFAULT_LAYOUT).items, by = id => PLAN.find(i => i.id === id), mid = o => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
+  await put("meta/layout", { v: 3, items: PLAN, rev: (old?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+  const R2 = by("R2"), R3 = by("R3"), D1 = by("D1");
+  const WALK = { x: (R2.x + R2.w + R3.x) / 2, y: R3.y + 40 }, DOCK = { x: D1.x + D1.w / 2, y: D1.y - 15 };
+  const base = { customer: "Test Builders", po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "OTHER", flag: false, by: "Lee K.", note: "", addedAt: Date.now(), addedBy: "sam@example.com", t: Date.now(), seenAt: Date.now() };
+  await putMany([
+    // Last seen 3 days ago: placing its pin makes it now.
+    ["items/pn1", toDoc({ ...base, code: codeFor(9880), job: "Pin First", floorNote: "by Rack 3", t: Date.now() - 3 * 864e5, seenAt: Date.now() - 3 * 864e5 })],
+    ["items/pn2", toDoc({ ...base, code: codeFor(9881), job: "Pin Shown", floorNote: "by Dock 1", pin: DOCK })],
+    ["items/pn3", toDoc({ ...base, code: codeFor(9882), job: "Pin Stuck", floorNote: "by Rack 3", pin: mid(R3) })],
+    ["items/pn4", toDoc({ ...base, code: codeFor(9883), job: "Pin Phone", floor: null, floorNote: undefined, seenAt: undefined, status: "needsSpot" })],
+  ]);
+  for (const p of [P, A]) {
+    if (await p.isVisible("#res")) await clearSearch(p);
+    if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back").catch(() => {}); await p.waitForSelector("#ov:not([hidden])", { timeout: 5000 }).catch(() => {}); }
+  }
+  await until(async () => (await P.locator('#planwrap [data-pin="pn2"]').count()) && (await A.locator('#planwrap [data-pin="pn2"]').count()));
+  // A plan point on screen (scrolled into view first), and a click or a finger's tap there.
+  const scr = async (p, pt) => { await p.evaluate(() => document.querySelector("#planwrap").scrollIntoView({ block: "center" })); return p.evaluate(({ x, y }) => { const m = document.querySelector("#planwrap svg").getScreenCTM(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; }, pt); };
+  const tapAt = async (p, pt, touch = false) => { const [x, y] = await scr(p, pt); if (touch) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y); await p.waitForTimeout(150); };
+  const near = (a, b, e = 0.6) => !!a && !!b && Math.abs(a.x - b.x) < e && Math.abs(a.y - b.y) < e;
+  const vbW = p => p.evaluate(() => +document.querySelector("#planwrap svg").getAttribute("viewBox").split(" ")[2]);
+  const fullW = await vbW(P);
+
+  // Sam (computer) opens Pin First from search: its pop-up offers Add pin.
+  await search(P, "Pin First");
+  await P.click('#res [data-item="pn1"]').catch(() => {});
+  await P.waitForSelector("#floorDlg:not([hidden])", { timeout: 5000 }).catch(() => {});
+  ok("Pin (FP:2): a load On the floor – other's pop-up offers Add pin", await P.isVisible('#floorBody [data-fl="pin"]') && /Add pin/.test(await txt(P, '#floorBody [data-fl="pin"]')), await txt(P, "#floorBody"));
+  await P.click('#floorBody [data-fl="pin"]').catch(() => {});
+  await P.waitForSelector("#pinbar:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await tapAt(P, mid(R3));
+  ok("…a spot on Rack 3 is refused, saying why, and nothing is saved", /That's on Rack 3/.test(await txt(P, "#pinbar")) && (await get("items/pn1"))?.pin == null, await txt(P, "#pinbar"));
+  await tapAt(P, mid(by("F1")));
+  ok("…in Floor A it offers to put it in Floor A instead", await P.isVisible('#pinbar [data-pinact="floor"]') && /That's Floor A\. Put it in Floor A instead\?/.test(await txt(P, "#pinbar")), await txt(P, "#pinbar"));
+  await tapAt(P, WALK);
+  const placed = await until(async () => { const d = await get("items/pn1"); return near(d?.pin, WALK, 3) && d; });
+  ok("…a click on open floor places it there: pin saved, Pin placed in its history, last seen now", !!placed && placed.hist?.at(-1)?.how === "pin" && placed.hist.at(-1).what === "placed" && Date.now() - placed.seenAt < 120000 && placed.floorNote === "by Rack 3", JSON.stringify(placed && { pin: placed.pin, h: placed.hist?.at(-1) }));
+  ok("…the other phone draws it on the plan", !!(await until(async () => (await A.locator('#planwrap [data-pin="pn1"]').count()) === 1)));
+  // Drag to adjust, on a computer: no new history line.
+  const histN = placed?.hist?.length;
+  // In the middle of the window: the top bar stays over the top of the page.
+  await P.evaluate(() => document.querySelector('#planwrap [data-pin="pn1"] .p-pin')?.scrollIntoView({ block: "center" }));
+  const mk = await until(() => P.locator('#planwrap [data-pin="pn1"] .p-pin').boundingBox());
+  if (mk) { await P.mouse.move(mk.x + mk.width / 2, mk.y + mk.height / 2); await P.mouse.down(); await P.mouse.move(mk.x + mk.width / 2, mk.y + mk.height / 2 + 15, { steps: 5 }); await P.mouse.move(mk.x + mk.width / 2, mk.y + mk.height / 2 + 30, { steps: 5 }); await P.mouse.up(); }
+  const dragged = await until(async () => { const d = await get("items/pn1"); return d?.pin && d.pin.y > placed.pin.y + 3 && d; });
+  ok("…dragging the pin on a computer adjusts it, with no new history line", !!dragged && dragged.hist.length === histN, JSON.stringify({ was: placed?.pin, now: (await get("items/pn1"))?.pin, bar: await txt(P, "#pinbar") }));
+  ok("…and the other phone sees it moved", !!(await until(async () => { const c = await A.evaluate(() => +document.querySelector('#planwrap [data-pin="pn1"] .p-pin')?.getAttribute("cy")); return dragged && Math.abs(c - dragged.pin.y) < 0.01; })));
+  await P.click('#pinbar [data-pinact="done"]').catch(() => {});
+  ok("…Done ends placing", await P.isHidden("#pinbar"));
+  // Ana (phone): the pin is a 44 px target; tapping it opens its pop-up.
+  ok("…on a phone the pin can be tapped: 44 px", big44(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')), JSON.stringify(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')));
+  await A.setViewportSize({ width: 844, height: 390 });
+  await A.waitForTimeout(400);
+  ok("…and held sideways", big44(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')), JSON.stringify(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')));
+  await A.setViewportSize({ width: 390, height: 664 });
+  await A.waitForTimeout(400);
+  await tapAt(A, dragged?.pin || WALK, true);
+  await A.waitForSelector("#floorDlg:not([hidden])", { timeout: 5000 }).catch(() => {});
+  ok("…tapping it on the plan opens its pop-up with Show on the map, Move pin and Remove pin", ["pinshow", "pin", "unpin"].every(Boolean) && (await A.isVisible('#floorBody [data-fl="pinshow"]')) && /Move pin/.test(await txt(A, "#floorBody")) && (await A.isVisible('#floorBody [data-fl="unpin"]')), await txt(A, "#floorBody"));
+  await A.click("#floorClose").catch(() => {});
+  // Esc while moving keeps the old pin (Sam).
+  await P.click('#planwrap [data-pin="pn1"] .p-pinhit', { force: true }).catch(() => {});
+  await P.waitForSelector("#floorDlg:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await P.click('#floorBody [data-fl="pin"]').catch(() => {});
+  await P.waitForSelector("#pinbar:not([hidden])", { timeout: 5000 }).catch(() => {});
+  const wasOn = await P.isVisible("#pinbar");
+  await P.keyboard.press("Escape");
+  await P.waitForTimeout(400);
+  ok("…Esc while moving keeps the old pin", wasOn && (await P.isHidden("#pinbar")) && near((await get("items/pn1"))?.pin, dragged?.pin, 0.01));
+  // Esc after a new spot was clicked: the old pin comes back.
+  await P.click('#planwrap [data-pin="pn1"] .p-pinhit', { force: true }).catch(() => {});
+  await P.waitForSelector("#floorDlg:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await P.click('#floorBody [data-fl="pin"]').catch(() => {});
+  await P.waitForSelector("#pinbar:not([hidden])", { timeout: 5000 }).catch(() => {});
+  const ELSE = { x: WALK.x, y: WALK.y + 60 };
+  await tapAt(P, ELSE);
+  const movedFirst = !!(await until(async () => near((await get("items/pn1"))?.pin, ELSE, 3)));
+  await P.keyboard.press("Escape");
+  ok("…Esc after a new spot was clicked puts the old pin back", movedFirst && !!(await until(async () => near((await get("items/pn1"))?.pin, dragged?.pin, 0.01))) && (await P.isHidden("#pinbar")), JSON.stringify((await get("items/pn1"))?.pin));
+  // Remove pin, then Undo.
+  await P.click('#planwrap [data-pin="pn1"] .p-pinhit', { force: true }).catch(() => {});
+  await P.waitForSelector("#floorDlg:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await P.click('#floorBody [data-fl="unpin"]').catch(() => {});
+  const removed = await until(async () => { const d = await get("items/pn1"); return d && "pin" in d && d.pin === null && d; });
+  ok("…Remove pin clears it (null, the note stays), Pin removed in its history", !!removed && removed.floorNote === "by Rack 3" && removed.hist.at(-1).what === "removed", JSON.stringify(removed?.hist?.at(-1)));
+  const goneFirst = !!removed;
+  await P.click('#floorBody [data-fl="undo"]').catch(() => {});
+  // Its history back to just before Remove pin: an Undo of something older can't pass for it.
+  ok("…Undo puts the pin back", goneFirst && !!(await until(async () => { const d = await get("items/pn1"); return near(d?.pin, dragged?.pin, 0.01) && d.hist.length === removed.hist.length - 1; })));
+  await P.click("#floorClose").catch(() => {});
+  // Ana (phone) scans Pin Phone to F-OTHER, types where, and presses Put it here and add pin: two taps place it.
+  await openScan(A);
+  await typeCode(A, codeFor(9883));
+  await typeCode(A, "F-OTHER");
+  await A.locator('#sstate [name="floorNote"]').pressSequentially("by Dock 1").catch(() => {});
+  ok("…the note box keeps refusing a label's code (a scanner gun's Enter is unchanged)", await refusesLabel(A, "#sstate", codeFor(9883)));
+  await A.locator('#sstate [name="floorNote"]').fill("").catch(() => {});
+  await A.locator('#sstate [name="floorNote"]').pressSequentially("by Dock 1").catch(() => {});
+  await A.click("#sstate [data-notepin]").catch(() => {});
+  ok("…on a phone, Put it here and add pin saves the note first", !!(await until(async () => { const d = await get("items/pn4"); return d?.floor === "OTHER" && d.floorNote === "by Dock 1"; })) && !!(await until(() => A.isVisible("#pinbar"))), await txt(A, "#pinbar"));
+  ok("…the pin bar's buttons are 44 px on a phone", tall44(await tapSizes(A, "#pinbar button")), JSON.stringify(await tapSizes(A, "#pinbar button")));
+  const w0 = await vbW(A);
+  await tapAt(A, DOCK, true);
+  ok("…the first tap zooms the plan in", (await vbW(A)) < w0 * 0.5 && /tap the spot/i.test(await txt(A, "#pinbar")), `${w0} → ${await vbW(A)}`);
+  await tapAt(A, { x: DOCK.x + 5, y: DOCK.y }, true);
+  ok("…the second tap places it", !!(await until(async () => near((await get("items/pn4"))?.pin, { x: DOCK.x + 5, y: DOCK.y }, 1.5))), JSON.stringify((await get("items/pn4"))?.pin));
+  ok("…and the other phone draws it", !!(await until(async () => (await P.locator('#planwrap [data-pin="pn4"]').count()) === 1)));
+  await A.click('#pinbar [data-pinact="done"]').catch(() => {});
+  // Needs attention: a pin on a rack.
+  ok("…a pin a plan edit left on a rack is listed under Needs attention", !!(await until(async () => /Pin Stuck[^]*?Its pin is on Rack 3: move the pin/.test(await txt(P, "#attn")))), await txt(P, "#attn"));
+  // Search zooms to a pinned load and rings it; Whole plan goes back.
+  await search(P, "Pin Shown");
+  await P.click('#res [data-item="pn2"]').catch(() => {});
+  ok("…search zooms the plan to a pinned load and rings it", !!(await until(async () => (await vbW(P)) < fullW * 0.5 && (await P.locator('#planwrap .pin.on[data-pin="pn2"]').count()) === 1)) && (await P.isHidden("#floorDlg")), `${fullW} → ${await vbW(P)}`);
+  await P.click('#pinbar [data-pinact="whole"]').catch(() => {});
+  ok("…Whole plan shows the whole plan again", !!(await until(async () => (await vbW(P)) === fullW)));
+  // A count of On the floor – other shows its pinned loads on a plan.
+  await P.click("#countOv").catch(() => {});
+  await until(async () => { await P.selectOption("#ctForm [name=f]", "F-OTHER"); await P.waitForTimeout(300); return (await P.inputValue("#ctForm [name=f]")) === "F-OTHER"; });
+  await P.click('#ctForm button[type="submit"]').catch(() => {});
+  ok("…a count of On the floor – other shows its pinned loads on a plan", !!(await until(async () => (await P.locator("#countBody .ctpins .p-pin").count()) === 4)), String(await P.locator("#countBody .ctpins .p-pin").count()));
+  await P.click('#countBody [data-ct="cancel"]').catch(() => {});
+  await P.click('#count [data-close="count"]').catch(() => {});
+  // Export: On the map.
+  const X = await exportXlsx(P).catch(() => null), rows = X ? X.sheet("Items") : [], col = rows[0]?.indexOf("On the map") ?? -1, row = j => rows.find(r => r.includes(j)) || [];
+  ok("…the export says On the map: Yes for a pinned load, blank for one without", col > 0 && row("Pin Shown")[col] === "Yes" && !row(first.job)[col], JSON.stringify(rows[0]));
+  // Moving it into floor storage clears the pin.
+  await P.evaluate(() => window.scrollTo(0, 0));
+  await search(P, "Pin Stuck");
+  await P.click('#res [data-item="pn3"]').catch(() => {});
+  await P.waitForTimeout(300);
+  await P.click('#pinbar [data-pinact="open"]').catch(() => {});
+  await P.click('#floorBody [data-fl="pin"]').catch(() => {});
+  await P.waitForSelector("#pinbar:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await tapAt(P, mid(by("F1")));
+  await P.click('#pinbar [data-pinact="floor"]').catch(() => {});
+  if (/anyway/.test(await txt(P, '#pinbar [data-pinact="floor"]'))) await P.click('#pinbar [data-pinact="floor"]').catch(() => {});
+  ok("…Put it in Floor A from the pin puts it there, its note and pin dropped (null, never deleted)", !!(await until(async () => { const d = await get("items/pn3"); return d?.floor === "A" && "pin" in d && d.pin === null && d.floorNote === null; })) && (await P.isHidden("#pinbar")), JSON.stringify(await get("items/pn3")));
+  // The walls' real width changed (the plan stretches): each pin moves with the shape it was nearest to.
+  const pin1 = (await get("items/pn1"))?.pin;
+  await P.click("#editPlan").catch(() => {});
+  const at = await P.evaluate(() => { const m = document.querySelector("#planwrap svg").getScreenCTM(); return [m.a * 170 + m.e, m.d * 52 + m.f]; });
+  await P.mouse.click(at[0], at[1]);
+  await P.waitForSelector("#edWidFt", { timeout: 5000 }).catch(() => {});
+  await P.fill("#edWidFt", "");
+  await P.locator("#edWidFt").pressSequentially("210").catch(() => {});
+  await P.click('#edbar [data-ed-act="save"]').catch(() => {});
+  const R3n = await until(async () => { const L = await get("meta/layout"); const r = L?.items?.find(i => i.id === "R3"); return r && r.y !== R3.y && r; });
+  const fol = await until(async () => { const d = await get("items/pn1"); return d?.pin && pin1 && d.pin.y !== pin1.y && d; });
+  ok("…a change to the walls' real size moves each pin with the shape it was nearest to, saying so in its history", !!R3n && !!fol && Math.abs((fol.pin.y - R3n.y) - (pin1.y - R3.y) * (R3n.h / R3.h)) < 0.6 && fol.hist.at(-1).what === "followed", JSON.stringify({ was: pin1, now: fol?.pin, R3n: R3n && [R3n.y, R3n.h] }));
+  // Tidy up: the loads leave (shipped), and the plan goes back.
+  for (const id of ["pn1", "pn2", "pn3", "pn4"]) { const d = await get("items/" + id); if (d) await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+  const now = await get("meta/layout");
+  await put("meta/layout", old ? { ...old, rev: (now?.rev || 0) + 1, updatedAt: Date.now() } : { v: 3, items: PLAN, rev: (now?.rev || 0) + 1, updatedBy: "Test", updatedAt: Date.now() });
+}
+await sectionClean("Pin (FP:2)");
 // ================= import items from a CSV file (SU:1) =================
 {
   const P = sam.page, A = ana.page;

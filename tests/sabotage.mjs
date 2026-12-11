@@ -6,6 +6,62 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "a pin left on a rack isn't listed under Needs attention (FP:2)",
+    file: "src/app.js",
+    find: "      if (w) p.push(w);",
+    put: "",
+    fails: ["…a pin a plan edit left on a rack is listed under Needs attention"],
+  },
+  {
+    name: "placing a pin doesn't set last seen (FP:2)",
+    file: "src/app.js",
+    find: "    it.pin = at;\n    it.seenAt = now;",
+    put: "    it.pin = at;",
+    fails: ["…a click on open floor places it there: pin saved, Pin placed in its history, last seen now"],
+  },
+  {
+    name: "a pin's tap target is smaller than 44 px (FP:2)",
+    file: "src/app.js",
+    find: 'r="${(22 * u).toFixed(2)}"',
+    put: 'r="${(12 * u).toFixed(2)}"',
+    fails: ["…on a phone the pin can be tapped: 44 px", "…and held sideways"],
+  },
+  {
+    name: "Esc after placing a pin keeps the new spot (FP:2 review)",
+    file: "src/app.js",
+    find: "  if (PN.on) cancelPin();\n  else endPin();",
+    put: "  endPin();",
+    fails: ["…Esc after a new spot was clicked puts the old pin back"],
+  },
+  {
+    name: "Put it in Floor A from the pin does nothing (FP:2 review)",
+    file: "src/app.js",
+    find: '    const moved = putOnFloor(ids, code, "screen");',
+    put: "    const moved = [];",
+    fails: ["…Put it in Floor A from the pin puts it there, its note and pin dropped (null, never deleted)"],
+  },
+  {
+    name: "Remove pin can't be undone (FP:2)",
+    file: "src/app.js",
+    find: '  if (moves.length) LOG.push({ kind: "move", moves, t: now });\n  changed();\n  return moves;',
+    put: "  changed();\n  return moves;",
+    fails: ["…Undo puts the pin back"],
+  },
+  {
+    name: "pins don't follow the plan when the walls' real size changes (FP:2)",
+    file: "src/editor.js",
+    find: "    moved = E.pinBase && H.pinsFollow ? H.pinsFollow(E.pinBase, E.draft) : 0;",
+    put: "    moved = 0;",
+    fails: ["…a change to the walls' real size moves each pin with the shape it was nearest to, saying so in its history"],
+  },
+  {
+    name: "a pin can go on a rack (FP:2)",
+    file: "src/pin.js",
+    find: "  if (r) return { why: `That's on ${r.name}: a load on a ${r.kind} goes on it, not on the floor.`, on: r.name };",
+    put: "",
+    fails: ["…a spot on Rack 3 is refused, saying why, and nothing is saved"],
+  },
+  {
     name: "a load on the floor – other not seen for 2 days isn't listed under Needs attention (FP:1)",
     file: "src/app.js",
     find: "    if (stillHereDue(it)) p.push(stillHereWords(it));",

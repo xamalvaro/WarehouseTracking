@@ -136,6 +136,7 @@ export const box = () => (E.drag ? E.vb : null);
 //   box(): the shown part of the plan  save(items, baseRev): Sync.saveLayout
 //   end(items | null): editing ended; show these, or the latest saved plan
 //   toast(text), when(t)
+//   pinsFollow(before, after): move pinned loads' pins with the plan (FP:2); how many moved
 //   loadsOn(letter): how many loads are in that floor storage (BA:4b); one with loads can't be deleted
 //   racks(): each rack's length, depth and sides now (rackSizes): a measured plan draws racks at them (BA:5a), and
 //     each shelf's length and depth (shelfSizes, BA:6): a measured plan draws a shelf with its setup at them
@@ -201,6 +202,8 @@ export function start(saved) {
     typing: null,
     shown: null,
     lost: false,
+    pinBase: null,
+    pinMark: null,
   });
   E.baseJson = JSON.stringify(E.draft);
   H.card.classList.add("editing");
@@ -498,6 +501,7 @@ function panelInput(e) {
       before.map(i => (i.id === it.id ? walls : i)),
       H.racks(),
     );
+    rescaled(before);
   } else replace(it.id, next);
   E.bad = [];
   E.note = "";
@@ -533,6 +537,7 @@ function panelChange(e) {
         return;
       }
       change(() => (E.draft = next));
+      rescaled(JSON.parse(E.undo[E.undo.length - 1]));
       E.note = "Floor plan stretched to the building's real shape. Undo takes it back.";
       H.toast("Floor plan stretched to the building's real shape");
     } else change(() => replace(it.id, (({ measured, ...w }) => w)(it)));
@@ -616,6 +621,14 @@ function snapshot() {
   E.undo.push(JSON.stringify(E.draft));
   if (E.undo.length > 200) E.undo.shift();
 }
+// Pins follow the plan (FP:2, ADR 0014): when a whole-plan tool moves every shape (Measured floor plan, the walls' real
+// size, Use GK's measured sizes), the plan before the first such step of this edit is kept, until Undo takes that step
+// back. On Save, each pinned load's pin moves with the shape it was nearest to (H.pinsFollow).
+function rescaled(before) {
+  if (E.pinBase) return;
+  E.pinBase = before;
+  E.pinMark = E.undo.length;
+}
 function change(fn) {
   snapshot();
   fn();
@@ -637,6 +650,7 @@ function select(id) {
 function undo() {
   if (!E.undo.length || E.saving) return;
   E.draft = JSON.parse(E.undo.pop());
+  if (E.pinBase && E.undo.length < E.pinMark) E.pinBase = E.pinMark = null;
   if (E.sel && !find(E.sel)) E.sel = E.focus = null;
   E.sizing = null; // Add's size form: the plan it was asked for may no longer be measured
   E.bad = [];
@@ -775,6 +789,7 @@ function barClick(e) {
   // GK's measured sizes onto a sketch plan saved before BA:5a: one step, Undo takes it back, Save keeps it.
   if (a === "builtin" && it && it.kind === "building" && !E.saving) {
     change(() => (E.draft = useBuiltIn(E.draft, H.racks())));
+    rescaled(JSON.parse(E.undo[E.undo.length - 1]));
     E.note =
       "GK's measured sizes put in: 195 × 175 ft, every shape at its real size. Save to keep them; Undo takes them back.";
     H.toast("GK's measured sizes put in");
@@ -897,7 +912,10 @@ async function save(rev) {
     return;
   }
   // Measured plan: what has no size yet is said, not counted silently (it still saves; BA:5a).
-  const missing = notMeasuredText(E.draft);
+  const missing = notMeasuredText(E.draft),
+    moved = E.pinBase && H.pinsFollow ? H.pinsFollow(E.pinBase, E.draft) : 0;
   end(E.draft);
-  H.toast(`Floor plan saved. Every phone shows it within seconds.${missing ? ` Still to measure: ${missing}` : ""}`);
+  H.toast(
+    `Floor plan saved. Every phone shows it within seconds.${moved ? ` ${moved === 1 ? "1 pin" : `${moved} pins`} moved with the plan.` : ""}${missing ? ` Still to measure: ${missing}` : ""}`,
+  );
 }

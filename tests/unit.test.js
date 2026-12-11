@@ -550,10 +550,10 @@ test("excel: the Items sheet, cell by cell", () => {
   const s = readXlsx(toXlsx([itemsSheet(ITEM_ROWS())])).sheets[0], v = values(s);
   assert.equal(s.name, "Items");
   assert.deepEqual(v[0], ["Customer", "Job", "PO", "Item #", "Label", "Type", "Size", "Length (in)", "Width (in)", "Height (in)", "Weight (lbs)", "Aisle", "Level",
-    "Section", "Where", "Needs attention", "Notes", "Last moved by", "Last moved", "Added"]);
+    "Section", "Where", "Needs attention", "Notes", "Last moved by", "Last moved", "Added", "On the map"]);
   assert.ok(s.rows[0].every(c => c.bold), "header is bold");
   assert.ok(s.frozen, "header stays in view");
-  assert.equal(s.widths.length, 20);
+  assert.equal(s.widths.length, 21);
   assert.deepEqual(v[1].slice(0, 18), ["Test Builders", "Ridgeview Elementary", "00123", "7", "I-7KQ2", "Pallet", "Medium", 48, 40, 36, 350, "B", "Top", 3,
     "Aisle B · Rack 2, Top level", "Yes", "wet on one side", "Sam"]);
   assert.deepEqual(s.rows[1].slice(0, 14).map(c => c.t).join(""), "sssssssnnnnssn", "sizes, weight and section are numbers, the rest text");
@@ -765,7 +765,10 @@ test("on the floor – other (BA:4c): counted in floor space used, in no floor s
   assert.deepEqual([+u.other.used.toFixed(2), u.other.loads], [30.25, 3]);
   assert.equal(+u.used.toFixed(2), 43.58);
   const S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), loads));
-  assert.deepEqual(S.other, { used: 30, loads: 3 });
+  assert.deepEqual(S.other, { used: 30, loads: 3, awayUsed: 30, away: 3 });
+  // A pinned one (FP:2) is still used floor, but on the map: only the others are "away" (not on the map).
+  const pinned = loads.map((l, n) => (n === 1 ? { ...l, pinned: true } : l));
+  assert.deepEqual(shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), pinned)).other, { used: 30, loads: 3, awayUsed: 6, away: 2 });
   assert.deepEqual([S.floorUsed.sqft, +S.floorUsed.of.toFixed(5)], [43, 0.00215]);
   // None there: no row.
   assert.equal(shownSpace(spaceReport(plan, [], loads.slice(0, 1))).other, null);
@@ -784,12 +787,12 @@ test("free floor (BA:5b): floor space less floor space used, as on the Space car
     S = shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2), loads)),
     floor = S.split.find(r => r.name === "Floor space").sqft;
   assert.ok(floor > 1000);
-  assert.deepEqual(S.freeFloor, { sqft: floor - 49, why: null, other: { used: 24, loads: 2 } });
+  assert.deepEqual(S.freeFloor, { sqft: floor - 49, why: null, other: { used: 24, loads: 2, awayUsed: 24, away: 2 } });
   // No loads anywhere: all of floor space is free, and no On the floor – other line.
   assert.deepEqual(shownSpace(spaceReport(plan, sketchRacks(null).slice(0, 2))).freeFloor, { sqft: floor, why: null, other: null });
   // Not known: the building's size not entered; a rack's depth missing (Rack Z); in a measured plan, a shape's size missing.
   assert.deepEqual(shownSpace(spaceReport([...sketch({}), f], sketchRacks(null).slice(0, 2), loads)).freeFloor,
-    { sqft: null, why: "building", other: { used: 24, loads: 2 } });
+    { sqft: null, why: "building", other: { used: 24, loads: 2, awayUsed: 24, away: 2 } });
   assert.equal(shownSpace(spaceReport(plan, sketchRacks(null), loads)).freeFloor.why, "depth");
   const m = plan.map(i => (i.kind === "building" ? { ...i, measured: true } : i));
   assert.equal(shownSpace(spaceReport(m, sketchRacks(null).slice(0, 2), loads)).freeFloor.why, "sizes");
@@ -807,6 +810,9 @@ test("free floor's words (BA:5b): the total, about on a sketch plan, why it isn'
   // A sketch plan: about. Two loads on the floor – other: 24 + 120 sq ft.
   assert.deepEqual(freeFloorWords(S), { total: `about ${n} sq ft free floor`, other: "Less 144 sq ft for 2 loads on the floor – other (not on the map)" });
   assert.equal(words(plan, sketchRacks(null).slice(0, 2), other.slice(0, 1)).other, "Less 24 sq ft for 1 load on the floor – other (not on the map)");
+  // Pinned (FP:2): on the map, so left out of the line; every one pinned: no line.
+  assert.equal(words(plan, sketchRacks(null).slice(0, 2), [{ ...other[0], pinned: true }, other[1]]).other, "Less 120 sq ft for 1 load on the floor – other (not on the map)");
+  assert.equal(words(plan, sketchRacks(null).slice(0, 2), other.map(l => ({ ...l, pinned: true }))).other, "");
   // None there: no line. A measured plan: no "about".
   assert.equal(words(plan, sketchRacks(null).slice(0, 2), []).other, "");
   const m = plan.map(i => (i.kind === "building" ? { ...i, measured: true } : { ...i, lengthFt: 10, widthFt: 10 }));
@@ -1690,3 +1696,70 @@ test("import (SU:1): a file saved by Excel as plain CSV on Windows (Windows-1252
   assert.equal(decodeCsv(new Uint8Array([0x4a, 0x6f, 0x73, 0xe9])), "José", "é as one Windows-1252 byte");
   assert.equal(decodeCsv(new TextEncoder().encode("\ufeffJosé, Peña")), "José, Peña", "the byte-order mark is dropped");
 });
+
+// ---- the pin (FP:2, ADR 0014) ----
+import { pinRefusal, pinProblem, pinBox, followPins } from "../src/pin.js";
+test("pin (FP:2): allowed on walkways, stage zones, open floor and in front of docks; refused elsewhere, saying why", () => {
+  const plan = normalize(DEFAULT_LAYOUT).items, by = id => plan.find(i => i.id === id),
+    mid = o => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
+  // Refused, each saying why: a rack, a shelf, outside the walls, a tenant area, every Not usable zone, floor storage.
+  assert.match(pinRefusal(plan, mid(by("R3"))).why, /^That's on Rack 3/);
+  assert.match(pinRefusal(plan, mid(by("S1"))).why, /^That's on Shelf 1/);
+  const W = by("WALL");
+  assert.equal(pinRefusal(plan, { x: W.x - 5, y: W.y + 5 }).why, "That's outside the walls.");
+  assert.equal(pinRefusal(plan, mid(by("t1"))).why, "That's JK's leased area.");
+  for (const z of ["OFF", "TRK", "FC"]) assert.match(pinRefusal(plan, mid(by(z))).why, /a Not usable zone\.$/, z);
+  assert.deepEqual(pinRefusal(plan, mid(by("F1"))), { why: "That's Floor A.", on: "Floor A", floor: "A" });
+  // Allowed: a stage zone, in front of a dock, open floor between racks (a walkway).
+  const stage = plan.find(i => i.kind === "stage");
+  if (stage) assert.equal(pinRefusal(plan, mid(stage)), null);
+  const d = by("D1");
+  assert.equal(pinRefusal(plan, { x: d.x + d.w / 2, y: d.y - 10 }), null);
+  const r2 = by("R2"), r3 = by("R3");
+  assert.equal(pinRefusal(plan, { x: (r2.x + r2.w + r3.x) / 2, y: r3.y + 40 }), null);
+  // Needs attention after a later plan edit: "Its pin is on Rack 3: move the pin"; fine or no pin: "".
+  assert.equal(pinProblem(plan, mid(r3)), "Its pin is on Rack 3: move the pin");
+  assert.equal(pinProblem(plan, { x: d.x + d.w / 2, y: d.y - 10 }), "");
+  assert.equal(pinProblem(plan, null), "");
+});
+test("pin (FP:2): drawn at the load's real size on a measured plan, longer side across; none without a scale", () => {
+  // 48 × 40 in at 0.2 ft a unit: 4 ft = 20 units by 3.33 ft = 16.67 units, centred on the pin.
+  const b = pinBox({ l: 40, w: 48 }, { x: 100, y: 50 }, 0.2);
+  assert.deepEqual([b.x, b.y, b.w, +b.h.toFixed(2)].map(v => +v.toFixed(2)), [90, 41.67, 20, 16.67]);
+  assert.equal(pinBox({ l: 40, w: 48 }, { x: 100, y: 50 }, null), null);
+});
+test("pin (FP:2): a whole-plan tool moves each pin with the shape it was nearest to", () => {
+  // The walls stretched down twice as far (a plan turned measured): a pin 10 units right of Rack 1's middle stays 10 × 1
+  // to its right, at the middle of the rack as stretched; one below the rack keeps its share along it and its gap × 2.
+  const before = [
+      { id: "W", kind: "building", x: 0, y: 0, w: 200, h: 100 },
+      { id: "R1", kind: "rack", name: "Rack 1", x: 50, y: 20, w: 10, h: 40 },
+      { id: "A", kind: "area", name: "Office", x: 150, y: 0, w: 50, h: 30 },
+    ],
+    after = [
+      { id: "W", kind: "building", x: 0, y: 0, w: 200, h: 200 },
+      { id: "R1", kind: "rack", name: "Rack 1", x: 50, y: 40, w: 10, h: 80 },
+      { id: "A", kind: "area", name: "Office", x: 150, y: 0, w: 50, h: 60 },
+    ];
+  const out = followPins(before, after, { a: { x: 70, y: 40 }, b: { x: 55, y: 65 }, c: { x: 175, y: 31 }, none: null });
+  assert.deepEqual(out.a, { x: 70, y: 80 });
+  assert.deepEqual(out.b, { x: 55, y: 130 });
+  // Beside Office, 1 below it: still 2 (1 × 2) below it as stretched.
+  assert.deepEqual(out.c, { x: 175, y: 62 });
+  assert.equal("none" in out, false);
+  // Nothing moved: no pin moves (only the pins that move come back).
+  assert.deepEqual(followPins(before, before, { a: { x: 70, y: 40 } }), {});
+  // Use GK's measured sizes on the live site's sketch plan: a pin just below Rack 3's foot, in its walkway, stays just
+  // below Rack 3's foot, wherever the rack now is.
+  const live = normalize(SKETCH_LAYOUT).items.map(i => (i.kind === "building" ? { ...i, lengthFt: 195, widthFt: 175 } : i)),
+    R3 = live.find(i => i.id === "R3"),
+    pin = { x: R3.x + R3.w / 2, y: R3.y + R3.h + 6 },
+    built = useBuiltInSync(live),
+    N3 = built.find(i => i.id === "R3"),
+    moved = followPins(live, built, { p: pin }).p || pin,
+    W0 = live.find(i => i.kind === "building"), W1 = built.find(i => i.kind === "building");
+  assert.ok(Math.abs(moved.x - (N3.x + N3.w / 2)) < 0.01, "still at Rack 3's middle");
+  assert.ok(Math.abs(moved.y - (N3.y + N3.h + 6 * (W1.h / W0.h))) < 0.01, "still just below its foot");
+  assert.equal(pinRefusal(built, moved), null, "and still on open floor");
+});
+import { useBuiltIn as useBuiltInSync } from "../src/layout.js";

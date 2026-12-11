@@ -5,6 +5,7 @@ import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
 import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, shelfSizes, feetPerUnit } from "./layout.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
+import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import {
   spaceReport,
   shownSpace,
@@ -48,6 +49,7 @@ import {
   cleanNote,
   stillHereDue,
   stillHereWords,
+  goodPin,
 } from "./model.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
@@ -208,6 +210,11 @@ function problems(it) {
     if (!onOther(it) && !floorOf(it.floor)) p.push(`Floor ${it.floor} is no longer on the floor plan`);
     // Still here? (FP:1): on the floor – other and not seen for 2 days.
     if (stillHereDue(it)) p.push(stillHereWords(it));
+    // Its pin (FP:2), left on a rack, a zone, floor storage or outside the walls by a later floor plan edit.
+    if (pinnedOf(it)) {
+      const w = pinProblem(ITEMS_L, it.pin);
+      if (w) p.push(w);
+    }
     return p;
   }
   if (!it.rack) return p; // needs a spot: no rack to be wrong about
@@ -562,7 +569,7 @@ function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
     edit = Editor.editing(),
-    vb = Editor.box() || viewBox(ITEMS_L);
+    vb = Editor.box() || PZ || viewBox(ITEMS_L);
   let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
   s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
@@ -578,6 +585,8 @@ function planSvg() {
       ...Object.keys(RACKS)
         .map(id => BY[id])
         .filter(Boolean),
+      // A pinned load (FP:2) takes its floor at its pin; a stacked one takes none.
+      ...pinBoxes().filter(b => !b.it.stacked),
     ];
     s +=
       `<mask id="freemask" maskUnits="userSpaceOnUse" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="#fff"/>${off.map(o => `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="#000"/>`).join("")}</mask>` +
@@ -624,6 +633,8 @@ function planSvg() {
   // building's real size is entered, its square feet (left out when none of it is outside areas), fitted inside it.
   // Its loads (BA:5) are drawn on it, seen from above, under its words; tapping it opens its floor view.
   const FL = floorLayouts(ITEMS_L, floorLoadsAt(), feetPerUnit(ITEMS_L));
+  // Words drawn last, over the pins (FP:2): stage zones' names, floor text and the walkway letters.
+  let topWords = "";
   K("floor").forEach(f => {
     const own = space && space.floorById[f.id],
       { turned, lines } = floorWords(f, own >= 0.5 ? sqftOn(own) : ""),
@@ -643,10 +654,9 @@ function planSvg() {
     const v = p.h > p.w,
       cx = p.x + p.w / 2,
       cy = p.y + p.h / 2;
-    s +=
-      `<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>` +
-      freeRect(p) +
-      T(cx, cy + 4, p.name, "p-stagetxt", v ? ` transform="rotate(-90 ${cx} ${cy})"` : "");
+    s += `<rect class="p-stage" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>` + freeRect(p);
+    // Its name is drawn on top, with the plates: a pin may stand on a stage zone (FP:2) and must not hide it (standard 21).
+    topWords += T(cx, cy + 4, p.name, "p-stagetxt", v ? ` transform="rotate(-90 ${cx} ${cy})"` : "");
   });
   K("dock").forEach(d => {
     s += `<rect class="p-dock" x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}"/>`;
@@ -657,7 +667,7 @@ function planSvg() {
     const v = l.h > l.w,
       cx = l.x + l.w / 2,
       cy = l.y + l.h / 2;
-    s += T(cx, cy + 4, l.name, "p-tag", v ? ` transform="rotate(90 ${cx} ${cy})"` : "");
+    topWords += T(cx, cy + 4, l.name, "p-tag", v ? ` transform="rotate(90 ${cx} ${cy})"` : "");
   });
   // A shelf's name is drawn after the racks, with the plates, letting taps through: it sits just past a rack's end,
   // where the rack's empty space shading would lie over it (standard 21).
@@ -704,7 +714,8 @@ function planSvg() {
     s += `<line class="p-paint" x1="${w.x - hw}" x2="${w.x - hw}" y1="${y0 + 4}" y2="${y1}"/><line class="p-paint" x1="${w.x + hw}" x2="${w.x + hw}" y1="${y0 + 4}" y2="${y1}"/>`;
     s += `<rect class="lane" data-walk="${w.id}" x="${w.x - hw}" y="${y0}" width="${2 * hw}" height="${y1 - y0}" rx="4"/>`;
     const tw = w.name.length > 1 ? 40 : 22;
-    s +=
+    // On top too (FP:2): a pin may stand in a walkway, by its letter.
+    topWords +=
       `<rect class="p-decal" x="${w.x - tw / 2}" y="${y1 + 6}" width="${tw}" height="18" rx="9"/>` +
       T(w.x, y1 + 19, w.name, "p-letter");
   });
@@ -762,7 +773,8 @@ function planSvg() {
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
       s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
     });
-  s += `<g pointer-events="none">${shelfNames}${plates}</g>`;
+  if (!edit) s += pinsSvg(vb);
+  s += `<g pointer-events="none">${shelfNames}${plates}${topWords}</g>`;
   s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
   return s + Editor.overlay(vb) + `</svg>`;
 }
@@ -2405,7 +2417,9 @@ function goToItem(id) {
   if (!it) {
     // An item that needs a spot isn't on a rack: offer it a spot instead. A load on the floor opens its pop-up.
     if (needsSpot.some(i => i.id === id) || LOST.some(i => i.id === id)) openSpot(id);
-    if (FLOOR_LOADS.some(i => i.id === id)) openFloor([id], "load");
+    // A pinned load (FP:2): the plan zooms in on its pin; tapping the pin (or Open it) opens its pop-up.
+    if (pinnedOf(findAny(id)) && !Editor.editing()) lookAtPin(id);
+    else if (FLOOR_LOADS.some(i => i.id === id)) openFloor([id], "load");
     return;
   }
   const f = faceOfItem(it);
@@ -2468,6 +2482,11 @@ document.addEventListener("click", e => {
   }
   if (fvb && st.view === "ov" && !st.busy) {
     openFloorView(fvb.dataset.fv);
+    return;
+  }
+  const pn = t.closest("[data-pin]");
+  if (pn && !PN.on && !st.busy) {
+    openFloor([pn.dataset.pin], "load");
     return;
   }
   const fl = t.closest("[data-fload]");
@@ -2801,6 +2820,29 @@ Editor.setup({
   },
   box: () => viewBox(ITEMS_L),
   save: Sync.saveLayout,
+  // A whole-plan tool moved every shape (FP:2): each pin follows the shape it was nearest to, with "Pin moved with the
+  // floor plan" in its history (not a move: who moved it last and when stay).
+  pinsFollow: (before, after) => {
+    const its = FLOOR_LOADS.filter(pinnedOf),
+      to = followPins(before, after, Object.fromEntries(its.map(it => [it.id, it.pin]))),
+      now = Date.now();
+    for (const it of its) {
+      if (!to[it.id]) continue;
+      it.pin = to[it.id];
+      (it.hist = it.hist || []).push({
+        from: whereText(it),
+        to: whereText(it),
+        what: "followed",
+        by: ME(),
+        t: now,
+        how: "pin",
+      });
+      if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
+    }
+    const n = Object.keys(to).length;
+    if (n) changed();
+    return n;
+  },
   // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
   end: items => {
     const ok = items ? useSaved({ items }) : showSaved();
@@ -2835,6 +2877,8 @@ Editor.setup({
 $("#editPlan").addEventListener("click", () => {
   if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
   beforeEdit = ITEMS_L;
+  // Placing a pin or looking at one (FP:2) ends: the editor has the whole plan, and its own taps.
+  if (PN.on || PN.look || PZ) endPin();
   Editor.start(SAVED);
 });
 $("#planwrap").addEventListener("pointerover", e => {
@@ -3133,7 +3177,8 @@ function redrawRemote() {
   st.dirty = true;
   DV++;
   renderFbar();
-  if (drag && drag.on) {
+  // A rack item or a pin (FP:2) being dragged: redrawn once it is let go.
+  if ((drag && drag.on) || PN.drag) {
     remoteLater = true;
     return;
   }
@@ -3658,7 +3703,14 @@ const floorOf = code => ITEMS_L.find(o => o.kind === "floor" && o.code === code)
 // "Floor A", or "Floor A · By Rack 2" when it has a name of its own.
 const floorTitle = f => `Floor ${f.code}${f.name && f.name !== "Floor storage" ? ` · ${f.name}` : ""}`;
 const floorLoads = (skip = []) =>
-  FLOOR_LOADS.filter(i => !skip.includes(i.id)).map(i => ({ floor: i.floor, l: i.l, w: i.w, stacked: !!i.stacked }));
+  FLOOR_LOADS.filter(i => !skip.includes(i.id)).map(i => ({
+    floor: i.floor,
+    l: i.l,
+    w: i.w,
+    stacked: !!i.stacked,
+    // On the map at its pin only where it is drawn at its size (a measured plan with the building's size, FP:2).
+    pinned: pinnedOf(i) && !!feetPerUnit(ITEMS_L),
+  }));
 const loadsOn = code => FLOOR_LOADS.filter(i => i.floor === code);
 // What the floor view lays out (BA:5): every load on the floor, with when it was put there (t, its last move: ticking
 // Stacked or flagging it doesn't change it), so they're laid out oldest first.
@@ -3690,7 +3742,7 @@ function recentNotes() {
 // null until typed in), and what's wrong with it is said under it (NOTE.err).
 let NOTE = { ctx: null, draft: null, err: "" };
 const noteOpen = ctx => (NOTE = { ctx, draft: null, err: "" });
-function noteForm(ctx, go = "Put it here", value = "") {
+function noteForm(ctx, go = "Put it here", value = "", pin = false) {
   const mine = NOTE.ctx === ctx,
     v = mine && NOTE.draft !== null ? NOTE.draft : value,
     err = mine ? NOTE.err : "",
@@ -3699,7 +3751,7 @@ function noteForm(ctx, go = "Put it here", value = "") {
     recent.length
       ? `<p class="legend" style="margin:6px 0 0">Or tap one used lately:</p><div class="btns notes">${recent.map(n => `<button class="btn" type="button" data-notepick="${esc(n)}">${esc(n)}</button>`).join("")}</div>`
       : ""
-  }<div class="btns"><button class="btn go" type="submit">${go}</button><button class="btn" type="button" data-notecancel>Cancel</button></div></form>`;
+  }<div class="btns"><button class="btn go" type="submit">${go}</button>${pin ? `<button class="btn" type="button" data-notepin>Put it here and add pin</button>` : ""}<button class="btn" type="button" data-notecancel>Cancel</button></div></form>`;
 }
 // A note box's answer: the note, or "" with what's wrong said under the box. A label's code isn't a note: a scanner
 // gun types into the box that has the cursor and presses Enter (review 2026-12-09), so the next item scanned after
@@ -3960,7 +4012,7 @@ function renderScan() {
     else if (v.type === "floorfull")
       h += `<div class="scard bad pop"><b class="big">${esc(v.text)}</b><p>Put it there anyway if it fits, or choose another floor storage.</p><div class="btns"><button class="btn go" type="button" data-sc="floorany">Put it there anyway</button><button class="btn" type="button" data-sc="floorchoose">Choose another</button></div></div>`;
     else if (v.type === "floornote")
-      h += `<div class="scard info pop"><b class="big">${esc(OTHER_NAME)}</b>${noteForm("scan")}</div>`;
+      h += `<div class="scard info pop"><b class="big">${esc(OTHER_NAME)}</b>${noteForm("scan", "Put it here", "", true)}</div>`;
     else if (v.type === "info")
       h += `<div class="scard info pop"><p>${esc(v.text)}</p>${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
     else if (v.type === "pickadd") {
@@ -4675,7 +4727,9 @@ function histHtml(it) {
           ? `<li>Imported<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}</small></li>`
           : h.how === "seen"
             ? `<li>Still here, ${esc(h.what || "")}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
-            : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
+            : h.how === "pin"
+              ? `<li>${PIN_WORDS[h.what] || "Pin moved"}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
+              : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
     )
     .join(
       "",
@@ -5258,7 +5312,12 @@ function renderFloor() {
   let h = head;
   if (FD.mode === "note" || FD.mode === "renote") {
     $("#floorTitle").textContent = FD.mode === "note" ? OTHER_NAME : "Change note";
-    h += noteForm("floor", FD.mode === "note" ? "Put it here" : "Save note", FD.mode === "renote" ? it.floorNote : "");
+    h += noteForm(
+      "floor",
+      FD.mode === "note" ? "Put it here" : "Save note",
+      FD.mode === "renote" ? it.floorNote : "",
+      FD.mode === "note",
+    );
   } else if (FD.mode === "choose") {
     $("#floorTitle").textContent = "Put on the floor";
     const all = floorStorages();
@@ -5288,13 +5347,20 @@ function renderFloor() {
       h += `<div class="scard bad stillq"><b class="big">Still here?</b><p>${esc(stillHereWords(it).replace(/^Still here\? /, ""))}. Is it still there?</p><div class="btns"><button class="btn go" type="button" data-fl="seen">Still here</button><button class="btn" type="button" data-fl="moveit">Move it</button>${it.flag && /^Not found /.test(it.note || "") ? "" : `<button class="btn" type="button" data-fl="notfound">Not found</button>`}</div></div>`;
     h +=
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
-      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button></div>` +
+      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button></div>` +
       (needsAttn(it)
         ? `<p class="legend">Needs attention: ${esc([...problems(it), it.flag ? it.note || "Flagged" : ""].filter(Boolean).join(". "))}.</p>`
         : "");
   }
   $("#floorBody").innerHTML = h;
 }
+// The pin's buttons in a load's pop-up (FP:2): Add pin, or Show on the map, Move pin and Remove pin once placed.
+const pinButtons = it =>
+  !onOther(it) || it.shippedAt
+    ? ""
+    : pinnedOf(it)
+      ? `<button class="btn" type="button" data-fl="pinshow">Show on the map</button><button class="btn" type="button" data-fl="pin">Move pin</button><button class="btn" type="button" data-fl="unpin">Remove pin</button>`
+      : `<button class="btn" type="button" data-fl="pin">Add pin</button>`;
 // The last row of a choice of floor storage: On the floor – other (asks where on the floor next).
 const otherRow = ids =>
   `<li><span><b>${OTHER_NAME}</b><small>${plural(loadsOn(OTHER).filter(i => !ids.includes(i.id)).length, "load", "loads")} · anywhere else on the floor, with a note of where</small></span><button class="btn go" type="button" data-fl="other">Put it here</button></li>`;
@@ -5383,6 +5449,16 @@ $("#floorDlg").addEventListener("click", e => {
     togglePick(it.id);
     return renderFloor();
   }
+  if (a === "pin") return startPin(FD.ids.slice(0, 1));
+  if (a === "pinshow") {
+    closeFloor();
+    return lookAtPin(it.id);
+  }
+  if (a === "unpin") {
+    if (removePin([it.id]).length) FD.done = "Pin removed";
+    renderFloor();
+    return $('#floorBody [data-fl="undo"]')?.focus({ preventScroll: true });
+  }
   if (a === "flag") {
     it.flag = !it.flag;
     if (it.flag && !it.note) it.note = "Flagged from the floor";
@@ -5399,7 +5475,7 @@ $("#floorDlg").addEventListener("click", e => {
 });
 
 // The note box ("Where on the floor?", BA:4c), wherever it is: the scan sheet, the pop-up or a count.
-function noteDone(form, picked) {
+function noteDone(form, picked, pin = false) {
   const ctx = form.dataset.note,
     note = noteFrom(form, picked),
     redraw = { scan: renderScan, floor: renderFloor, count: renderCount }[ctx],
@@ -5411,10 +5487,14 @@ function noteDone(form, picked) {
   if (ctx === "scan") {
     const ids = (SC.view?.ids || []).filter(id => findAny(id));
     if (ids.length) doFloor(ids, OTHER, true, note);
+    // Put it here and add pin (FP:2): the note is saved first (still required), then the pin is placed.
+    if (pin && ids.some(id => onOther(findAny(id)))) return startPin(ids);
     $('#sstate [data-sc="stack"]')?.focus({ preventScroll: true });
   } else if (ctx === "floor") {
-    if (FD.mode === "note") floorPut(OTHER, true, note);
-    else if (note === FD.noteWas && findAny(FD.ids[0])?.floorNote !== FD.noteWas) {
+    if (FD.mode === "note") {
+      floorPut(OTHER, true, note);
+      if (pin && FD.ids.some(id => onOther(findAny(id)))) startPin(FD.ids.slice());
+    } else if (note === FD.noteWas && findAny(FD.ids[0])?.floorNote !== FD.noteWas) {
       // Standard 7: left as it was opened, while another phone changed it: that newer note stays, and is shown.
       const now = findAny(FD.ids[0]).floorNote;
       FD.noteWas = now;
@@ -5458,10 +5538,345 @@ document.addEventListener("click", e => {
   if (!f) return;
   const pick = e.target.closest("[data-notepick]");
   if (pick) noteDone(f, pick.dataset.notepick);
+  else if (e.target.closest("[data-notepin]")) noteDone(f, undefined, true);
   else if (e.target.closest("[data-notecancel]")) noteCancel(f);
 });
 document.addEventListener("input", e => {
   if (e.target.name === "floorNote") Object.assign(NOTE, { ctx: e.target.form?.dataset.note, draft: e.target.value });
+});
+
+/* ============ pins (FP:2, ADR 0014) ============ */
+// A load On the floor – other may have a pin: where on the floor plan it stands. Optional; the floor note stays
+// required. Placing: on a phone, tap the rough area (the plan zooms in), then tap the spot; on a computer, click the
+// spot, then drag the pin to adjust. Each placing is one Undo step. Esc or Cancel before placing keeps the old pin.
+const COARSE = matchMedia("(pointer: coarse)");
+const pinnedOf = it => !!it && onOther(it) && !it.shippedAt && goodPin(it.pin);
+const PIN_WORDS = {
+  placed: "Pin placed",
+  moved: "Pin moved",
+  removed: "Pin removed",
+  followed: "Pin moved with the floor plan",
+};
+// PZ: the part of the plan shown zoomed in (placing on a phone, or Show on the map), or null for the whole plan.
+let PZ = null;
+// PN: placing a pin (on) or looking at one (look: its id). ids: the loads being pinned; step: "area" (a phone's first
+// tap) or "spot"; saved: placed at least once since this placing began (later taps or drags adjust it, no new history);
+// why / offer: the last spot refused and why, offer: a floor storage letter to put it in instead.
+const PN = {
+  on: false,
+  ids: [],
+  step: "spot",
+  saved: false,
+  why: "",
+  offer: null,
+  look: null,
+  drag: null,
+  log: null,
+  full: null,
+};
+// Plan units per screen pixel on the overview plan, for marks that must be a size on screen (44 px to tap).
+const unitsPerPx = vb => vb.w / Math.max(1, $("#planwrap").clientWidth || 1);
+function pinBoxes() {
+  const fpu = feetPerUnit(ITEMS_L);
+  return FLOOR_LOADS.filter(pinnedOf)
+    .map(it => ({ it, ...(pinBox(it, it.pin, fpu) || {}) }))
+    .filter(b => b.w > 0);
+}
+// The pinned loads on the plan: each from above at its real size (a measured plan with the building's size), then a
+// round marker at its pin with a 44 px tap target that opens its pop-up. While placing, the loads being pinned are
+// drawn highlighted; Show on the map rings the one looked at.
+function pinsSvg(vb) {
+  const u = unitsPerPx(vb),
+    fpu = feetPerUnit(ITEMS_L);
+  let bodies = "",
+    marks = "";
+  for (const it of FLOOR_LOADS.filter(pinnedOf)) {
+    const b = pinBox(it, it.pin, fpu),
+      on = (PN.on && PN.ids.includes(it.id)) || PN.look === it.id,
+      { x, y } = it.pin;
+    if (b)
+      bodies += `<rect class="p-fload p-pinload${it.stacked ? " stk" : ""}" x="${b.x.toFixed(2)}" y="${b.y.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" rx="${Math.min(0.6, b.w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"/>`;
+    marks +=
+      `<g class="pin${on ? " on" : ""}${filtering() && matchF(it) ? " match" : ""}" data-pin="${esc(it.id)}" tabindex="0" role="button" aria-label="${esc(itemName(it))}, pinned ${esc(cleanNote(it.floorNote))}">` +
+      `<circle class="p-pinhit" cx="${x}" cy="${y}" r="${(22 * u).toFixed(2)}"/>` +
+      (on
+        ? `<circle class="p-pinring" cx="${x}" cy="${y}" r="${(15 * u).toFixed(2)}" style="stroke-width:${(3 * u).toFixed(2)}px"/>`
+        : "") +
+      `<circle class="p-pin${needsAttn(it) ? " attn" : ""}" cx="${x}" cy="${y}" r="${(7 * u).toFixed(2)}" style="stroke-width:${(2 * u).toFixed(2)}px"><title>${esc(itemName(it))} · ${esc(cleanNote(it.floorNote))}</title></circle></g>`;
+  }
+  return bodies + marks;
+}
+// The part of the plan around p that a phone's first tap zooms to: a quarter of the plan across, kept inside it.
+function zoomAround(p) {
+  const all = viewBox(ITEMS_L),
+    w = all.w / 4,
+    h = all.h / 4,
+    c = (v, lo, span, len) => Math.max(lo, Math.min(v - len / 2, lo + span - len));
+  return { x: c(p.x, all.x, all.w, w), y: c(p.y, all.y, all.h, h), w, h };
+}
+function planPt(e) {
+  const svg = $("#planwrap svg"),
+    q = svg.createSVGPoint();
+  q.x = e.clientX;
+  q.y = e.clientY;
+  return q.matrixTransform(svg.getScreenCTM().inverse());
+}
+// Out of an aisle or floor view to the overview plan, where pins are placed and shown.
+async function toOverview() {
+  if (st.view === "fv") leaveFloorView();
+  else if (st.view === "av") await backToOverview();
+  return st.view === "ov";
+}
+async function startPin(ids) {
+  ids = ids.filter(id => onOther(findAny(id)));
+  if (!ids.length || st.busy) return;
+  if (Editor.editing()) return toast("Save or cancel your floor plan changes first.");
+  if (!$("#floorDlg").hidden) closeFloor();
+  if (!$("#scan").hidden) closeScan();
+  if (!(await toOverview())) return;
+  const it = findAny(ids[0]);
+  Object.assign(PN, {
+    on: true,
+    ids,
+    saved: false,
+    why: "",
+    offer: null,
+    look: null,
+    drag: null,
+    log: null,
+    full: null,
+  });
+  // A phone taps the rough area first; with a pin already there, it starts zoomed in on it.
+  PN.step = COARSE.matches && !pinnedOf(it) ? "area" : "spot";
+  PZ = COARSE.matches && pinnedOf(it) ? zoomAround(it.pin) : null;
+  $("#planwrap").classList.add("pinning");
+  stageIntoView();
+  drawPlan();
+  pinBar();
+  $("#pinbar .btn")?.focus({ preventScroll: true });
+}
+function endPin(say) {
+  Object.assign(PN, {
+    on: false,
+    ids: [],
+    saved: false,
+    why: "",
+    offer: null,
+    look: null,
+    drag: null,
+    log: null,
+    full: null,
+  });
+  PZ = null;
+  $("#planwrap").classList.remove("pinning");
+  $("#pinbar").hidden = true;
+  $("#pinbar").innerHTML = "";
+  drawPlan();
+  if (say) toast(say);
+}
+// Show on the map: the plan zooms in on the pin and rings it; Whole plan goes back.
+async function lookAtPin(id) {
+  const it = findAny(id);
+  if (!pinnedOf(it) || Editor.editing() || !(await toOverview())) return;
+  if (PN.on) endPin();
+  PN.look = id;
+  PZ = zoomAround(it.pin);
+  stageIntoView();
+  drawPlan();
+  pinBar();
+  $("#pinbar [data-pinact]")?.focus({ preventScroll: true });
+}
+function pinBar() {
+  const bar = $("#pinbar"),
+    it = findAny(PN.on ? PN.ids[0] : PN.look),
+    name = PN.on && PN.ids.length > 1 ? plural(PN.ids.length, "load", "loads") : it ? itemName(it) : "";
+  let h;
+  if (PN.look) {
+    h = `<p><b>${esc(name)}</b> · ${esc(cleanNote(it?.floorNote))}</p><div class="btns"><button class="btn" type="button" data-pinact="open">Open it</button><button class="btn" type="button" data-pinact="whole">Whole plan</button></div>`;
+  } else {
+    const say = PN.why
+      ? `<p class="msg bad" role="alert">${esc(PN.why)}${PN.full ? "" : PN.offer ? ` Put it in Floor ${esc(PN.offer)} instead?` : " Choose a walkway, a stage zone or open floor."}</p>`
+      : "";
+    const ask = PN.saved
+      ? COARSE.matches
+        ? "Pin placed. Tap again to move it."
+        : "Pin placed. Drag it to adjust."
+      : PN.step === "area"
+        ? "Tap the rough area where it is: the plan zooms in."
+        : COARSE.matches
+          ? "Now tap the spot where it is."
+          : "Click the spot where it is.";
+    h =
+      `<p><b>Pin ${esc(name)}</b> · ${esc(cleanNote(it?.floorNote))}</p><p class="legend" aria-live="polite">${ask}</p>${say}<div class="btns">` +
+      (PN.offer
+        ? `<button class="btn go" type="button" data-pinact="floor">${PN.full === PN.offer ? "Put it there anyway" : `Put it in Floor ${esc(PN.offer)}`}</button>`
+        : "") +
+      (PN.saved ? `<button class="btn go" type="button" data-pinact="done">Done</button>` : "") +
+      `<button class="btn" type="button" data-pinact="cancel">Cancel</button>` +
+      `</div>`;
+  }
+  bar.innerHTML = h;
+  bar.hidden = false;
+}
+// A pin placed or moved at p, for every load being pinned that is still On the floor – other. The first placing is
+// one Undo step and one history line ("Pin placed" or "Pin moved"); later adjusting only moves it. Last seen: now.
+function savePin(p) {
+  const at = { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 },
+    now = Date.now(),
+    moves = [];
+  for (const id of PN.ids) {
+    const it = findAny(id);
+    if (!it || !onOther(it) || it.shippedAt) continue;
+    if (!PN.saved) {
+      moves.push({ id, from: snap(it) });
+      (it.hist = it.hist || []).push({
+        from: whereText(it),
+        to: whereText(it),
+        what: pinnedOf(it) ? "moved" : "placed",
+        by: ME(),
+        t: now,
+        how: "pin",
+      });
+      if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
+    }
+    it.pin = at;
+    it.seenAt = now;
+  }
+  if (!PN.saved && !moves.length) return endPin("It isn't on the floor – other any more: nothing to pin.");
+  if (moves.length) LOG.push((PN.log = { kind: "move", moves, t: now }));
+  PN.saved = true;
+  changed();
+}
+function pinAt(p) {
+  if (PN.step === "area") {
+    PZ = zoomAround(p);
+    PN.step = "spot";
+    drawPlan();
+    return pinBar();
+  }
+  const r = pinRefusal(ITEMS_L, p);
+  Object.assign(PN, { why: r ? r.why : "", offer: r && r.floor && floorOf(r.floor) ? r.floor : null, full: null });
+  if (!r) savePin(p);
+  if (PN.on) {
+    drawPlan();
+    pinBar();
+  }
+}
+// Cancel or Esc keeps the old pin (or none): a pin placed since this placing began is taken back, if that placing is
+// still the last change made on this phone; otherwise it stays, and Undo is left to the change made since.
+function cancelPin() {
+  if (!PN.saved) return endPin();
+  if (LOG.at(-1) === PN.log) {
+    undoLast();
+    return endPin("Cancelled: the pin is back as it was.");
+  }
+  endPin("The pin stays: something else changed since it was placed.");
+}
+// Remove pin, from the pop-up: one Undo step, "Pin removed" in its history. The note stays.
+function removePin(ids) {
+  const moves = [],
+    now = Date.now();
+  for (const id of ids) {
+    const it = findAny(id);
+    if (!pinnedOf(it)) continue;
+    moves.push({ id, from: snap(it) });
+    it.pin = null;
+    (it.hist = it.hist || []).push({
+      from: whereText(it),
+      to: whereText(it),
+      what: "removed",
+      by: ME(),
+      t: now,
+      how: "pin",
+    });
+    if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
+  }
+  if (moves.length) LOG.push({ kind: "move", moves, t: now });
+  changed();
+  return moves;
+}
+// Taps on the plan while placing go to the pin, not to racks or floor storage under it.
+$("#planwrap").addEventListener(
+  "click",
+  e => {
+    if (!PN.on || !e.target.closest("svg")) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (PN.drag) return; // the end of a drag (pointerup) already placed it
+    pinAt(planPt(e));
+  },
+  true,
+);
+// On a computer, the placed pin is dragged to adjust it.
+$("#planwrap").addEventListener("pointerdown", e => {
+  const g = PN.on && PN.saved && e.pointerType === "mouse" && e.target.closest(".pin.on");
+  if (!g) return;
+  e.preventDefault();
+  PN.drag = { g, x0: e.clientX, y0: e.clientY, moved: false };
+  g.setPointerCapture?.(e.pointerId);
+});
+$("#planwrap").addEventListener("pointermove", e => {
+  const d = PN.drag;
+  if (!d) return;
+  const dx = e.clientX - d.x0,
+    dy = e.clientY - d.y0;
+  if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+  d.g.style.transform = `translate(${dx * unitsPerPx(PZ || viewBox(ITEMS_L))}px,${dy * unitsPerPx(PZ || viewBox(ITEMS_L))}px)`;
+});
+$("#planwrap").addEventListener("pointerup", e => {
+  const d = PN.drag;
+  if (!d) return;
+  const p = planPt(e);
+  if (d.moved) pinAt(p);
+  else drawPlan();
+  // The click that follows this pointerup is the same press: let it pass once, then clear.
+  setTimeout(() => (PN.drag = null), 0);
+});
+$("#pinbar").addEventListener("click", e => {
+  const b = e.target.closest("[data-pinact]");
+  if (!b) return;
+  const a = b.dataset.pinact;
+  if (a === "whole") return endPin();
+  if (a === "open") {
+    const id = PN.look;
+    endPin();
+    return openFloor([id], "load");
+  }
+  if (a === "cancel") return cancelPin();
+  if (a === "done") return endPin(PN.ids.length > 1 ? "Pins placed." : "Pin placed.");
+  if (a === "floor") {
+    const code = PN.offer,
+      ids = PN.ids.slice(),
+      r = floorRoom(code, ids);
+    // As Put it here does (BA:4b): a floor storage that looks full warns first; Put it there anyway confirms only that
+    // warning (standard 24): another spot tapped since asks again.
+    if (looksFull(r) && PN.full !== code) {
+      PN.full = code;
+      PN.why = fullWords(code, r);
+      pinBar();
+      return $('#pinbar [data-pinact="floor"]')?.focus({ preventScroll: true });
+    }
+    const moved = putOnFloor(ids, code, "screen");
+    SC.carry = SC.carry.filter(id => !moved.some(m => m.id === id));
+    changed();
+    endPin(moved.length ? `Put in Floor ${code}.` : "");
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !(PN.on || PN.look)) return;
+  // Only when nothing else has the key: a sheet, a dialog or the search list closes first.
+  if (["#floorDlg", "#scan", "#count", "#pick", "#guide", "#res"].some(q => $(q) && !$(q).hidden)) return;
+  if (PN.on) cancelPin();
+  else endPin();
+});
+// The pins' 44 px tap targets are worked out from the plan's size on screen: drawn again when it changes (a phone
+// turned sideways).
+let pinResize = 0;
+addEventListener("resize", () => {
+  clearTimeout(pinResize);
+  pinResize = setTimeout(() => {
+    if (st.view === "ov" && !st.busy && !Editor.editing() && FLOOR_LOADS.some(pinnedOf)) drawPlan();
+  }, 150);
 });
 
 /* ============ dialogs ============ */
@@ -5699,7 +6114,29 @@ function renderCount() {
       })
       .join("") +
     `</ul>`;
+  // On the floor – other (FP:2): the pinned loads on a small plan beside the list, to walk to.
+  if (ctFloor(CT.face) === OTHER) h += pinMapSvg(CT.ids);
   el.innerHTML = h;
+}
+// A small floor plan with the walls, areas, floor storage, racks and shelves, and a numbered marker at each of these
+// loads' pins (numbered as on the list below it). "" when none of them is pinned.
+function pinMapSvg(ids) {
+  const its = ids.map(findAny).filter(pinnedOf);
+  if (!its.length) return "";
+  const vb = viewBox(ITEMS_L),
+    r = Math.max(vb.w, vb.h) / 60,
+    shape = o =>
+      `<rect class="${{ building: "p-floor", area: o.fill ? "p-lease" : "p-zone", floor: "p-store", rack: "p-rack", shelf: "p-shelf", stage: "p-stage" }[o.kind]}" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"/>`;
+  const shapes = ITEMS_L.filter(o => ["building", "area", "floor", "rack", "shelf", "stage"].includes(o.kind))
+    .map(shape)
+    .join("");
+  const marks = its
+    .map(
+      (it, n) =>
+        `<g><circle class="p-pin" cx="${it.pin.x}" cy="${it.pin.y}" r="${r.toFixed(2)}" style="stroke-width:${(r / 4).toFixed(2)}px"/>${T(it.pin.x, it.pin.y + r * 0.4, n + 1, "p-pinno", ` style="font-size:${(r * (n > 98 ? 0.75 : n > 8 ? 1 : 1.2)).toFixed(2)}px"`)}<title>${n + 1}: ${esc(itemName(it))} · ${esc(cleanNote(it.floorNote))}</title></g>`,
+    )
+    .join("");
+  return `<h4 class="hh">Pinned on the floor plan</h4><div class="ctpins"><svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="${plural(its.length, "pinned load", "pinned loads")} on the floor plan">${shapes}${marks}</svg></div><ol class="ctpinlist">${its.map(it => `<li>${esc(itemName(it))} · ${esc(cleanNote(it.floorNote))}</li>`).join("")}</ol>`;
 }
 function saveCount() {
   const S = ctStats(),
@@ -6165,7 +6602,8 @@ function trendData() {
     };
   [...ITEMS, ...FLOOR_LOADS, ...SHIPPED].forEach(it => {
     add(it.id, it.t);
-    (it.hist || []).forEach(h => h.how !== "details" && h.how !== "import" && add(it.id, h.t));
+    // Not moves: details changed, imported, Still here (FP:1) and pins (FP:2).
+    (it.hist || []).forEach(h => !["details", "import", "seen", "pin"].includes(h.how) && add(it.id, h.t));
     if (it.shippedAt) add(it.id, it.shippedAt);
   });
   return days;
@@ -6309,6 +6747,8 @@ async function excelExport() {
       level: lv ? lv.name : "",
       section: F && !(isShelf(F) && it.at + along(it) > RK(it.rack).len) ? secOf(it) : null,
       where: whereText(it),
+      // On the floor – other with a pin (FP:2): Yes; blank otherwise.
+      onMap: pinnedOf(it) ? "Yes" : "",
       attention: needsAttn(it) ? "Yes" : "",
       notes: it.note || "",
       by: it.by || "",

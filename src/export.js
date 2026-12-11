@@ -27,6 +27,8 @@ const ITEM_COLUMNS = [
   ["Last moved by", "by", 18],
   ["Last moved", "movedAt", 17, "datetime"],
   ["Added", "addedAt", 12, "date"],
+  // On the floor – other with a pin (FP:2): Yes.
+  ["On the map", "onMap", 11],
 ];
 const bold = v => ({ v, b: true });
 // "Rack 1", "Rack 1 and Rack 2", "Rack 1, Rack 2 and Rack 3": as the Space card says it.
