@@ -2234,6 +2234,14 @@ const openShelf = async (p, id) => {
   await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
   await P.waitForTimeout(400);
   ok("a box too deep for a shelf is refused there: Too deep for Shelf 1: 36 in, limit 27 in (24 in deep)", /Too deep for Shelf 1: 36 in, limit 27 in \(24 in deep\)\. Pick another rack or shelf\./.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
+  // Placed after all (only when the rule is broken): take it off and open the form again, so the checks below still run
+  // and fail cleanly (standard 14).
+  if (!(await P.isVisible("#pType"))) {
+    for (const i of (await list("items")).filter(i => i.job === "Shelf Box")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
+    await P.click("#addHere");
+    await P.locator("#pCust").pressSequentially("Test Builders");
+    await P.locator("#pJob").pressSequentially("Shelf Box");
+  }
   await P.selectOption("#pType", "box");
   for (const [id, v] of [["#pL", "20"], ["#pW", "20"], ["#pH", "12"]]) await P.fill(id, v);
   pt = await levelPoint(P, 40, 0);
@@ -2764,8 +2772,8 @@ await sectionClean("shelf space, fill, empty space and Find a spot (BA:6c)");
   await P.locator("#q").pressSequentially("Grow Box");
   await P.click('#res [data-item="tdGrow"]').catch(() => {});
   await P.waitForSelector('#side [data-act="details"]', { timeout: 5000 }).catch(() => {});
-  await P.click('#side [data-act="details"]');
-  await P.fill('#detForm [name="w"]', "36"); await P.click('#detForm button[type="submit"]');
+  await P.click('#side [data-act="details"]', { timeout: 5000 }).catch(() => {});
+  await P.fill('#detForm [name="w"]', "36", { timeout: 5000 }).catch(() => {}); await P.click('#detForm button[type="submit"]', { timeout: 5000 }).catch(() => {});
   ok("…a size typed in Edit details that makes an item too deep for its shelf is saved, and says to move it", !!(await until(async () => (await get("items/tdGrow"))?.w === 36)) && /Too deep for Shelf 3 \(36 in, limit 27 in\): move it\./.test(await txt(P, "#toast")), await txt(P, "#toast"));
   await P.click('#side [data-act="close"]').catch(() => {});
   await toOverview(P);
@@ -2777,7 +2785,7 @@ await sectionClean("shelf space, fill, empty space and Find a spot (BA:6c)");
   const said = (await until(async () => { const t = await txt(A, "#sstate"); return /too deep/.test(t) && t; })) || (await txt(A, "#sstate"));
   ok("…scanning it, then a shelf label (L-J1-01), is refused: too deep for Shelf 1, and why", /Deep Box is too deep for Shelf 1/.test(said) && /Deep Box is 36 in on its longer side; Shelf 1 is 24 in deep and takes up to 27 in\./.test(said) && !(await get("items/tdDeep")).rack, said);
   ok("…its card offers Find a spot, not another level of the same shelf", !(await A.locator('#sstate [data-sc="alt"]').count()) && (await A.locator('#sstate [data-sc="spot"]').count()) === 1, await txt(A, "#sstate"));
-  await A.click('#sstate [data-sc="spot"]');
+  await A.click('#sstate [data-sc="spot"]', { timeout: 3000 }).catch(() => {});
   await A.waitForSelector("#spot:not([hidden])", { timeout: 5000 }).catch(() => {});
   const fs = await A.$$eval("#spotList .spots li b", b => b.map(x => x.textContent)).catch(() => []);
   ok("…Find a spot opens for it, offering racks only, and says how deep it is (36 in front to back)", await A.isVisible("#spot") && fs.length > 0 && fs.every(t => /^Aisle /.test(t)) && /36 in front to back/.test(await txt(A, "#spotBody")), JSON.stringify(fs));
