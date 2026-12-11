@@ -1053,7 +1053,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     //   Split: 28,057 52% · 2,400 4% · 559 1% · 11,480 21% · 11,504 21%. Tenant: JK 4,646 9% · 24hrOffice 1,383 3% ·
     //   HumRo 5,451 10% · Total 21%. Not usable: Office space 5,720 11% · Truck pickup 5,354 10% · Forklift charging
     //   258 and Dock 4 loading 172 under 1% · Total 21%.
-    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack):not(.spfloor)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
+    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack):not(.spfloor):not(.spshelf)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
     const wantShares = ["Floor space 52%", "Racks 4%", "Shelves 1%", "Tenant space 21%", "Not usable 21%", "JK 9%", "24hrOffice 3%", "HumRo 10%", "Total 21%",
       "Office space 11%", "Truck pickup 10%", "Forklift charging under 1%", "Dock 4 loading under 1%", "Total 21%"];
     ok("the Space card's shares of the building are as worked out by hand", JSON.stringify(shares) === JSON.stringify(wantShares), JSON.stringify(shares));
@@ -1064,7 +1064,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
       const cells = r => [...r.children].slice(1).map(c => c.textContent);
       for (const t of document.querySelectorAll("#space .sptbl")) {
         const top = [...t.querySelectorAll("tbody tr:not(.splvl)")].filter(r => r.children.length > 2), foot = t.querySelector("tfoot tr");
-        const isRack = t.classList.contains("sprack"), cols = isRack ? [0, 1, 2] : [0];
+        const isRack = t.classList.contains("sprack") || t.classList.contains("spshelf"), cols = isRack ? [0, 1, 2] : [0];
         const sumOf = (rows, k) => rows.reduce((a, r) => a + n(cells(r)[k]), 0);
         if (foot) for (const k of cols) if (sumOf(top, k) !== n(cells(foot)[k])) bad.push(`${t.querySelector("th").textContent} column ${k + 1}: rows ${sumOf(top, k)}, total ${n(cells(foot)[k])}`);
         if (isRack) for (const r of t.querySelectorAll("tbody tr, tfoot tr")) { const c = cells(r); if (c.length === 4 && n(c[0]) - n(c[1]) !== n(c[2])) bad.push(`${r.children[0].textContent}: ${c.join(" ")}`); }
@@ -1088,7 +1088,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
       const sheetSplit = from("The building").slice(0, 5).map(r => `${r[0]} ${fmt(r[1])}`);
       const sheetRacks = from("Rack space").filter(r => r[1] === "All levels" || r[0] === "Total" || r[0] === "Rack 1")
         .map(r => [r[1] === "All levels" || r[0] === "Total" ? r[0] : r[1], ...r.slice(2, 5).map(fmt), pcText(r[5])].join(" | "));
-      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor):not(.spshelf)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
       const sheetOthers = [...from("Tenant space"), ...from("Not usable")].map(r => `${r[0]} ${fmt(r[1])}`);
       const card = { split: await split(P), racks: await rackRows(P), others: cardOthers }, sheet = { split: sheetSplit, racks: sheetRacks, others: sheetOthers };
       ok("Export to Excel downloads an .xlsx with an Items sheet and a Space sheet", /^warehouse-\d{4}-\d\d-\d\d\.xlsx$/.test(x.name) && x.names.join() === "Items,Space", `${x.name} ${x.names}`);
