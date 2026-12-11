@@ -2234,10 +2234,10 @@ const openShelf = async (p, id) => {
   await P.mouse.move(pt.x, pt.y); await P.mouse.click(pt.x, pt.y);
   await P.waitForTimeout(400);
   ok("a box too deep for a shelf is refused there: Too deep for Shelf 1: 36 in, limit 27 in (24 in deep)", /Too deep for Shelf 1: 36 in, limit 27 in \(24 in deep\)\. Pick another rack or shelf\./.test(await txt(P, "#msg")) && !(await list("items")).some(i => i.job === "Shelf Box"), await txt(P, "#msg"));
-  // Placed after all (only when the rule is broken): take it off and open the form again, so the checks below still run
-  // and fail cleanly (standard 14).
+  // Placed after all (only when the rule is broken): take it off (named apart, so the checks below find the right box)
+  // and open the form again, so they still run and fail cleanly (standard 14).
   if (!(await P.isVisible("#pType"))) {
-    for (const i of (await list("items")).filter(i => i.job === "Shelf Box")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
+    for (const i of (await list("items")).filter(i => i.job === "Shelf Box")) await put("items/" + i.id, toDoc({ ...i, job: "Shelf Box Too Deep", shippedAt: Date.now(), dock: 1 }));
     await P.click("#addHere");
     await P.locator("#pCust").pressSequentially("Test Builders");
     await P.locator("#pJob").pressSequentially("Shelf Box");
