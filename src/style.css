@@ -321,7 +321,7 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .spots small{display:block;color:var(--mist)}
 .spots li.flwarn{border:0;padding:0;display:block}
 .flstack{margin:14px 0 2px;min-height:44px;display:flex;align-items:center;gap:10px}
-.flbtns .btn{min-height:44px}
+.flbtns .btn,#floorBody .scard .btn{min-height:44px}
 .scard .chk{min-height:44px;display:flex;align-items:center;gap:10px}
 .toast .tundo{margin-left:12px;min-height:34px;padding:4px 14px}
 .fgrp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-right:10px}

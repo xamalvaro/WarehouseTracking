@@ -206,6 +206,9 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "other"), onFloor({ floor: "OTHER", floorNote: "by Dock 2", stacked: true }));
       await setDoc(doc(alice.db, "items", "otherLongest"), onFloor({ floor: "OTHER", floorNote: "x".repeat(40) }));
       await setDoc(doc(alice.db, "items", "leftOther"), item({ floor: null, floorNote: null }));
+      // Last seen and the pin (FP:1, ADR 0014): only on the floor – other; null once it has left.
+      await setDoc(doc(alice.db, "items", "seenOther"), onFloor({ floor: "OTHER", floorNote: "by Dock 2", seenAt: Date.now(), pin: { x: 120, y: -4.5 } }));
+      await setDoc(doc(alice.db, "items", "leftOtherSeen"), needsSpot({ floor: null, floorNote: null, seenAt: null, pin: null }));
       // On a shelf (BA:6): the shelf's id as its rack, the side it's reached from (f or b) as its side.
       await setDoc(doc(alice.db, "items", "shelfFront"), item({ rack: "S1", side: "f", level: "l1", at: 0 }));
       await setDoc(doc(alice.db, "items", "shelfBack"), item({ rack: "TS", side: "b", level: "l4", at: 360 }));
@@ -219,6 +222,12 @@ describe("warehouse map against the emulators", () => {
         "other with a note of spaces": onFloor({ floor: "OTHER", floorNote: "   " }),
         "a note on floor storage": onFloor({ floorNote: "by Dock 2" }), "a note on a rack": item({ floorNote: "by Dock 2" }),
         "other on a rack": item({ floor: "OTHER", floorNote: "by Dock 2" }), "a small other": onFloor({ floor: "other", floorNote: "by Dock 2" }),
+        "last seen on floor storage": onFloor({ seenAt: 5 }), "last seen on a rack": item({ seenAt: 5 }), "last seen as text": onFloor({ floor: "OTHER", floorNote: "by Dock 2", seenAt: "today" }),
+        "last seen once shipped": onFloor({ floor: "OTHER", floorNote: "by Dock 2", seenAt: 5, status: "shipped", shippedAt: 6, dock: 1 }),
+        "a pin on floor storage": onFloor({ pin: { x: 1, y: 2 } }), "a pin on a rack": item({ pin: { x: 1, y: 2 } }),
+        "a pin with no y": onFloor({ floor: "OTHER", floorNote: "by Dock 2", pin: { x: 1 } }), "a pin with more": onFloor({ floor: "OTHER", floorNote: "by Dock 2", pin: { x: 1, y: 2, z: 3 } }),
+        "a pin as text": onFloor({ floor: "OTHER", floorNote: "by Dock 2", pin: "1,2" }), "a pin far away": onFloor({ floor: "OTHER", floorNote: "by Dock 2", pin: { x: 1e9, y: 2 } }),
+        "a pin of text": onFloor({ floor: "OTHER", floorNote: "by Dock 2", pin: { x: "1", y: 2 } }),
         "stacked false": onFloor({ stacked: false }), "stacked as text": onFloor({ stacked: "yes" }),
         "a weight of 0": item({ weight: 0 }), "a weight over 10,000 lbs": item({ weight: 10001 }), "half a pound": item({ weight: 2.5 }),
         "a weight as text": item({ weight: "300" }), "an empty weight": item({ weight: null }),
@@ -234,7 +243,7 @@ describe("warehouse map against the emulators", () => {
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 17);
+      assert.equal((await list("items")).length, 19);
     });
     test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
       await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));
@@ -305,6 +314,38 @@ describe("warehouse map against the emulators", () => {
       // Once it has left, an older app may change it again (it drops the null note, which is harmless).
       await updateDoc(doc(ana.db, "items", "o"), { flag: true, floor: deleteField(), floorNote: deleteField() });
       assert.equal((await get("items/o")).rack, "R2");
+    });
+    test("a load on the floor – other keeps its last seen and pin; an app from before FP:1 can't change it", async () => {
+      const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(alice.db, "items", "s"), onFloor({ floor: "OTHER", floorNote: "by Dock 2", seenAt: 1000, pin: { x: 120, y: 40.5 }, hist }));
+      // A BA:4c app doesn't know seenAt or pin, so every change it saves deletes them: refused while either is set.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "s"), { flag: true, seenAt: deleteField(), pin: deleteField() }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "s"), { flag: true, seenAt: deleteField() }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "s"), { flag: true, pin: deleteField() }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "s"), { floor: "A", floorNote: null, seenAt: deleteField(), pin: deleteField() }), DENIED);
+      // The new app: Still here (a new last seen), the pin removed (null), moved to Floor A (both null).
+      await updateDoc(doc(ana.db, "items", "s"), { seenAt: 2000 });
+      await updateDoc(doc(ana.db, "items", "s"), { pin: null });
+      await assert.rejects(updateDoc(doc(ana.db, "items", "s"), { floor: "A", floorNote: null }), DENIED); // last seen must go with it
+      await updateDoc(doc(ana.db, "items", "s"), { floor: "A", floorNote: null, seenAt: null });
+      // Back to Other, then shipped from there: last seen null once shipped.
+      await updateDoc(doc(ana.db, "items", "s"), { floor: "OTHER", floorNote: "by Dock 2", seenAt: 3000, pin: { x: 1, y: 2 } });
+      await assert.rejects(updateDoc(doc(ana.db, "items", "s"), { status: "shipped", shippedAt: 4000, dock: 1 }), DENIED);
+      await updateDoc(doc(ana.db, "items", "s"), { status: "shipped", shippedAt: 4000, dock: 1, seenAt: null, pin: null });
+      // Once both are null, an older app may change it again (it drops the null fields, which is harmless).
+      await updateDoc(doc(ana.db, "items", "s"), { flag: true, seenAt: deleteField(), pin: deleteField() });
+      // A load from before FP:1 (neither field) is changed by an older app as before.
+      await setDoc(doc(alice.db, "items", "old"), onFloor({ floor: "OTHER", floorNote: "by Dock 2" }));
+      await updateDoc(doc(ana.db, "items", "old"), { flag: true });
+      // A last seen in the future (a phone clock days ahead) is refused; 5 minutes ahead is allowed.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "old"), { seenAt: Date.now() + 2 * 24 * HOUR }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "items", "ahead"), onFloor({ floor: "OTHER", floorNote: "by Dock 2", seenAt: Date.now() + HOUR })), DENIED);
+      await updateDoc(doc(ana.db, "items", "old"), { seenAt: Date.now() + 2 * 60000 });
+      await updateDoc(doc(ana.db, "items", "old"), { seenAt: 1000 }); // Undo: an older one back
+      // A stranger and a signed-out visitor still can't change either.
+      await assert.rejects(updateDoc(doc(bob.db, "items", "old"), { seenAt: 5 }), DENIED);
+      await assert.rejects(updateDoc(doc(nobody.db, "items", "old"), { pin: { x: 1, y: 2 } }), DENIED);
+      assert.equal((await get("items/old")).seenAt, 1000);
     });
     test("an item that needs a spot: only whoever linked it (within 2 hours) or an admin can delete it", async () => {
       await allow("ann@example.com"); const ann = await client("ann", "ann@example.com"); // a second coworker, not an admin

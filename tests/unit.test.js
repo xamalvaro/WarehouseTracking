@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -835,6 +835,42 @@ test("on the floor – other (BA:4c): its note is saved tidied, 1 to 40 characte
   assert.ok(!("floorNote" in toDoc({ ...d, floor: "A" })));
   assert.ok(onOther({ floor: "OTHER" }) && !onOther({ floor: "A" }) && onFloor({ floor: "OTHER" }));
 });
+test("Still here? (FP:1): due 48 hours after a load on the floor – other was last seen, or put there", () => {
+  const H = 3600000, M = 60000, T = 1_000_000_000_000;
+  const load = { floor: "OTHER", floorNote: "by Dock 2", t: T, status: "stored" };
+  assert.equal(SEEN_MS, 48 * H);
+  // From before FP:1 (no seenAt): the time it was put there counts.
+  assert.equal(stillHereDue(load, T + 47 * H + 59 * M), false);
+  assert.equal(stillHereDue(load, T + 48 * H + M), true);
+  // Confirmed since: from then.
+  const seen = { ...load, seenAt: T + 24 * H };
+  assert.equal(lastSeen(seen), T + 24 * H);
+  assert.equal(stillHereDue(seen, T + 24 * H + 47 * H + 59 * M), false);
+  assert.equal(stillHereDue(seen, T + 24 * H + 48 * H + M), true);
+  // Only on the floor – other, and not shipped.
+  for (const other of [{ ...load, floor: "A" }, { ...load, floor: null, rack: "R1" }, { ...load, shippedAt: T + H }])
+    assert.equal(stillHereDue(other, T + 30 * 24 * H), false, JSON.stringify(other));
+  // Its words: put down, or last seen once confirmed after it was put there.
+  assert.equal(stillHereWords(load, T + 3 * 24 * H + H), "Still here? Put down 3 days ago · by Dock 2");
+  assert.equal(stillHereWords({ ...load, seenAt: T }, T + 2 * 24 * H), "Still here? Put down 2 days ago · by Dock 2");
+  assert.equal(stillHereWords(seen, T + 24 * H + 3 * 24 * H), "Still here? Last seen 3 days ago · by Dock 2");
+});
+test("last seen and the pin (FP:1, ADR 0014): saved only on the floor – other, null once it has left, never deleted", () => {
+  const d = { code: "I-7F3K", job: "J", po: "", type: "pallet", l: 40, w: 48, h: 50, rack: null, flag: false, by: "Sam R.", t: 1, floor: "OTHER", floorNote: "by Dock 2" };
+  const o = toDoc({ ...d, seenAt: 5, pin: { x: 120.5, y: 40, extra: 1 } });
+  assert.deepEqual([o.seenAt, o.pin], [5, { x: 120.5, y: 40 }]);
+  // From before FP:1: no fields at all.
+  assert.ok(!("seenAt" in toDoc(d)) && !("pin" in toDoc(d)));
+  // A broken pin isn't saved as one.
+  assert.equal(toDoc({ ...d, pin: { x: "a", y: 1 } }).pin, null);
+  // Leaving (floor storage, a rack, Needs a spot) or shipped: null, never deleted.
+  for (const left of [{ floor: "A" }, { floor: null, rack: "R1", side: "w", level: "top", at: 0 }, { floor: null }, { shippedAt: 9, dock: 1 }]) {
+    const x = toDoc({ ...d, seenAt: 5, pin: { x: 1, y: 2 }, ...left });
+    assert.deepEqual([x.seenAt, x.pin], [null, null], JSON.stringify(left));
+  }
+  const before = toDoc({ ...d, seenAt: 5, pin: { x: 1, y: 2 } }), after = toDoc({ ...d, seenAt: 5, pin: { x: 1, y: 2 }, floor: "A" });
+  assert.deepEqual(diffFields(before, after).removed, []);
+});
 import { floorWords, PLAN_VERSION, KINDS } from "../src/layout.js";
 import { floorUse } from "../src/space.js";
 import { readFileSync } from "node:fs";
@@ -943,6 +979,9 @@ const OLDER_APP_GUARD = {
   stacked: { rule: "keepsFloor", test: "a load on the floor keeps its floor field; an older app's change to it is refused" },
   // A BA:4b app reads floor "OTHER" as no floor and drops floorNote: keepsFloorNote refuses its changes (BA:4c).
   floorNote: { rule: "keepsFloorNote", test: "a load on the floor – other keeps its note; an app from before BA:4c can't change it" },
+  // FP:1 (ADR 0014): last seen and the pin, both added at once so phones reload only once.
+  seenAt: { rule: "keepsSeenAt", test: "a load on the floor – other keeps its last seen and pin; an app from before FP:1 can't change it" },
+  pin: { rule: "keepsPin", test: "a load on the floor – other keeps its last seen and pin; an app from before FP:1 can't change it" },
 };
 test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());

@@ -19,7 +19,8 @@ export const ITEM_START = 5000, BLANK_START = 600000, FALLBACK_START = 400000;
 // ---- items in the database ----
 export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
 export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
-  "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked", "floorNote"];
+  "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked", "floorNote",
+  "seenAt", "pin"];
 export const HIST_MAX = 50;
 
 // On the floor (BA:4b, ADR 0011): `floor` is the letter of the floor storage the load is in ("A" for Floor A). When a load
@@ -36,6 +37,23 @@ export const onOther = it => onFloor(it) && it.floor === OTHER;
 // A floor note as typed: spaces tidied, at most NOTE_MAX characters; "" when there is nothing to keep.
 export const cleanNote = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, NOTE_MAX).trim() : "");
 
+// Still here? and the pin (FP:1, FP:2, ADR 0014): a load On the floor – other keeps `seenAt`, when it was last seen
+// (put there, or confirmed since), and may have a `pin`, { x, y } in floor plan units. Both only there and not shipped;
+// null once the load leaves, never deleted (keepsSeenAt, keepsPin in firestore.rules).
+export const goodPin = p => !!p && typeof p === "object" && Number.isFinite(p.x) && Number.isFinite(p.y);
+// A load is due for Still here? once 2 days (48 hours) have passed since it was last seen. Loads from before FP:1 have
+// no seenAt: the time they were put there (t) counts instead.
+export const SEEN_MS = 48 * 3600000;
+export const lastSeen = it => (typeof it.seenAt === "number" ? it.seenAt : typeof it.t === "number" ? it.t : 0);
+export const stillHereDue = (it, now = Date.now()) => onOther(it) && !it.shippedAt && now - lastSeen(it) >= SEEN_MS;
+// Its line under Needs attention: "Still here? Put down 3 days ago · by Dock 2" ("Last seen …" once confirmed since it
+// was put there: seenAt later than t).
+export function stillHereWords(it, now = Date.now()) {
+  const days = Math.floor((now - lastSeen(it)) / 86400000),
+    seen = typeof it.seenAt === "number" && typeof it.t === "number" && it.seenAt > it.t;
+  return `Still here? ${seen ? "Last seen" : "Put down"} ${days === 1 ? "1 day" : `${days} days`} ago · ${cleanNote(it.floorNote) || "no note"}`;
+}
+
 // Stored (on a rack or on the floor), Needs a spot (has a label, not on a rack or the floor yet) or Shipped.
 export const statusOf = it => it.shippedAt ? "shipped" : onFloor(it) ? "stored" : !it.rack ? "needsSpot" : "stored";
 
@@ -49,6 +67,12 @@ export function toDoc(it) {
   if (d.stacked !== true || !onFloor(d)) delete d.stacked;
   if (onOther(d) && cleanNote(d.floorNote)) d.floorNote = cleanNote(d.floorNote);
   else if (d.floorNote !== undefined) d.floorNote = null; // not on the floor – other (any more)
+  // Last seen and the pin (ADR 0014): only on the floor – other, not shipped; null once it has left, never deleted.
+  const here = onOther(d) && !d.shippedAt;
+  if (here && typeof d.seenAt === "number") d.seenAt = Math.round(d.seenAt);
+  else if (d.seenAt !== undefined) d.seenAt = null;
+  if (here && goodPin(d.pin)) d.pin = { x: d.pin.x, y: d.pin.y };
+  else if (d.pin !== undefined) d.pin = null;
   if (Array.isArray(d.hist)) d.hist = d.hist.slice(-HIST_MAX);
   d.status = statusOf(it);
   return d;

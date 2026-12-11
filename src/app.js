@@ -46,6 +46,8 @@ import {
   OTHER,
   NOTE_MAX,
   cleanNote,
+  stillHereDue,
+  stillHereWords,
 } from "./model.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
@@ -204,6 +206,8 @@ function problems(it) {
   // On the floor (BA:4b): only its floor storage can be wrong, taken off the floor plan meanwhile.
   if (onFloor(it)) {
     if (!onOther(it) && !floorOf(it.floor)) p.push(`Floor ${it.floor} is no longer on the floor plan`);
+    // Still here? (FP:1): on the floor – other and not seen for 2 days.
+    if (stillHereDue(it)) p.push(stillHereWords(it));
     return p;
   }
   if (!it.rack) return p; // needs a spot: no rack to be wrong about
@@ -3223,7 +3227,16 @@ const snap = it => ({
   ...(it.shippedAt
     ? { where: "shipped", shippedAt: it.shippedAt, dock: it.dock }
     : onFloor(it)
-      ? { where: "floor", floor: it.floor, floorNote: it.floorNote, stacked: !!it.stacked, by: it.by, t: it.t }
+      ? {
+          where: "floor",
+          floor: it.floor,
+          floorNote: it.floorNote,
+          seenAt: it.seenAt,
+          pin: it.pin,
+          stacked: !!it.stacked,
+          by: it.by,
+          t: it.t,
+        }
       : !it.rack
         ? { where: "needsSpot" }
         : { where: "rack", rack: it.rack, side: it.side, level: it.level, at: it.at, by: it.by, t: it.t }),
@@ -3260,8 +3273,17 @@ function restore(it, s) {
     delete it.at;
     Object.assign(it, { floor: s.floor, by: s.by, t: s.t });
     // On the floor – other (BA:4c) has a note of where; floor storage has none (null once there was one).
-    if (s.floor === OTHER) it.floorNote = s.floorNote;
-    else if (it.floorNote !== undefined) it.floorNote = null;
+    // Last seen (FP:1, ADR 0014): when it was put there (t), or as it was before (Undo). The pin (FP:2): as it was
+    // before, or none. Both null anywhere else, never deleted.
+    if (s.floor === OTHER) {
+      it.floorNote = s.floorNote;
+      it.seenAt = typeof s.seenAt === "number" ? s.seenAt : s.t;
+      if (s.pin != null || it.pin !== undefined) it.pin = s.pin ?? null;
+    } else {
+      if (it.floorNote !== undefined) it.floorNote = null;
+      if (it.seenAt !== undefined) it.seenAt = null;
+      if (it.pin !== undefined) it.pin = null;
+    }
     if (s.stacked) it.stacked = true;
     else delete it.stacked;
     FLOOR_LOADS.push(it);
@@ -3270,6 +3292,8 @@ function restore(it, s) {
   // Off the floor: floor becomes null, never deleted (ADR 0011: the database refuses an older app deleting it).
   if (it.floor !== undefined) it.floor = null;
   if (it.floorNote !== undefined) it.floorNote = null;
+  if (it.seenAt !== undefined) it.seenAt = null;
+  if (it.pin !== undefined) it.pin = null;
   delete it.stacked;
   if (s.where === "needsSpot") {
     it.rack = null;
@@ -3358,7 +3382,8 @@ function undoLast() {
     needsSpot = needsSpot.filter(i => i.id !== a.id);
     SC.carry = SC.carry.filter(x => x !== a.id);
   }
-  if (a.kind === "count") {
+  // A count's flags, or Not found's (FP:1): back as they were.
+  if (a.flags)
     a.flags
       .slice()
       .reverse()
@@ -3369,6 +3394,11 @@ function undoLast() {
           it.note = f.note;
         }
       });
+  if (a.kind === "count") {
+    (a.seen || []).forEach(x => {
+      const it = findAny(x.id);
+      if (it && onOther(it)) it.seenAt = x.seenAt === undefined ? null : x.seenAt;
+    });
     if (a.prev) COUNTS[a.key ?? a.face] = a.prev;
     else delete COUNTS[a.key ?? a.face];
     CT = a.ct;
@@ -3477,6 +3507,17 @@ function changed() {
   if (!$("#pick").hidden) renderPick();
   if (!$("#floorDlg").hidden) renderFloor();
 }
+// Still here? (FP:1) comes due as time passes, with no change from any phone to redraw the screen: once a minute the
+// loads due are worked out again, and the screen is redrawn only when they changed, as for another phone's change
+// (redrawRemote: an open form, a drag or a box being typed in is left alone, standard 23).
+let dueWas = null;
+setInterval(() => {
+  const due = FLOOR_LOADS.filter(i => stillHereDue(i))
+    .map(i => i.id)
+    .join();
+  if (dueWas !== null && due !== dueWas) redrawRemote();
+  dueWas = due;
+}, 60000);
 
 // ---- what a scan does ----
 let lastScan = "",
@@ -3718,14 +3759,51 @@ function setNote(ids, note) {
   ids.forEach(id => {
     const it = findAny(id);
     if (!it || !onOther(it) || it.floorNote === note) return;
-    const fw = whereText(it);
+    const fw = whereText(it),
+      now = Date.now();
     moves.push({ id, from: snap(it) });
-    Object.assign(it, { floorNote: note, by: ME(), t: Date.now() });
+    // Someone is looking at it: last seen now too (FP:1).
+    Object.assign(it, { floorNote: note, by: ME(), t: now, seenAt: now });
     addHist(it, fw, "screen");
   });
   if (moves.length) LOG.push({ kind: "move", moves, t: Date.now() });
   changed();
   return moves;
+}
+// Still here? (FP:1): someone found the load where its note says. Last seen becomes now, written in its history
+// ("Still here, by Dock 2"); it isn't a move, so who moved it last and when stay. Undo puts the old last seen back.
+function stillHere(ids) {
+  const moves = [];
+  ids.forEach(id => {
+    const it = findAny(id);
+    if (!it || !onOther(it) || it.shippedAt) return;
+    moves.push({ id, from: snap(it) });
+    it.seenAt = Date.now();
+    (it.hist = it.hist || []).push({
+      from: whereText(it),
+      to: whereText(it),
+      what: it.floorNote,
+      by: ME(),
+      t: it.seenAt,
+      how: "seen",
+    });
+    if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
+  });
+  if (moves.length) LOG.push({ kind: "move", moves, t: Date.now() });
+  changed();
+  return moves;
+}
+// Not found (FP:1): flagged as Needs attention, as a count does, saying where it was looked for and when.
+function notFound(id) {
+  const it = findAny(id);
+  if (!it || !onOther(it)) return "";
+  const day = new Date().toLocaleDateString([], { month: "short", day: "numeric" });
+  // Undo puts the flag and the note back as they were (the note may hold something else worth keeping).
+  LOG.push({ kind: "flag", moves: [], flags: [{ id, flag: it.flag, note: it.note }], t: Date.now() });
+  it.flag = true;
+  it.note = `Not found ${cleanNote(it.floorNote)} on ${day}`;
+  changed();
+  return it.note;
 }
 // Stacked on another load (or not): takes no floor of its own.
 function setStacked(ids, on) {
@@ -4595,7 +4673,9 @@ function histHtml(it) {
         ? `<li>Details changed<small>${esc(h.what || "")}${h.what ? " · " : ""}${esc(h.by)}, ${when(h.t)}</small></li>`
         : h.how === "import"
           ? `<li>Imported<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}</small></li>`
-          : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
+          : h.how === "seen"
+            ? `<li>Still here, ${esc(h.what || "")}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
+            : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
     )
     .join(
       "",
@@ -5133,11 +5213,12 @@ $("#spotbox").addEventListener("click", e => {
 // mode "load": one load's menu. mode "choose": Put on the floor, choosing a floor storage for ids (or On the floor –
 // other). mode "note": where on the floor – other, before putting ids there. mode "renote": Change note (BA:4c).
 // FD.warn: the letter whose "looks full" warning is showing. FD.done: just put on the floor here (Undo, Stacked).
-const FD = { ids: [], mode: "load", warn: null, done: null };
+// FD.moveIt: Move it was tapped on Still here? (FP:1): the question is put away for this opening of the pop-up.
+const FD = { ids: [], mode: "load", warn: null, done: null, moveIt: false };
 let floorOpener = null;
 function openFloor(ids, mode) {
   closeQuick();
-  Object.assign(FD, { ids: ids.slice(), mode, warn: null, done: null });
+  Object.assign(FD, { ids: ids.slice(), mode, warn: null, done: null, moveIt: false });
   if (!FD.ids.length) return;
   floorOpener = document.activeElement;
   $("#floorDlg").hidden = false;
@@ -5202,6 +5283,9 @@ function renderFloor() {
     h += FD.done
       ? `<div class="scard ok"><b class="big">✓ ${esc(FD.done)}</b><div class="btns"><button class="btn" type="button" data-fl="undo">Undo</button></div></div>`
       : "";
+    // Still here? (FP:1): not seen for 2 days. Move it puts the question away and goes to the usual move choices.
+    if (stillHereDue(it) && !FD.moveIt)
+      h += `<div class="scard bad stillq"><b class="big">Still here?</b><p>${esc(stillHereWords(it).replace(/^Still here\? /, ""))}. Is it still there?</p><div class="btns"><button class="btn go" type="button" data-fl="seen">Still here</button><button class="btn" type="button" data-fl="moveit">Move it</button>${it.flag && /^Not found /.test(it.note || "") ? "" : `<button class="btn" type="button" data-fl="notfound">Not found</button>`}</div></div>`;
     h +=
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
       `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button></div>` +
@@ -5270,6 +5354,24 @@ $("#floorDlg").addEventListener("click", e => {
   if (a === "choose") {
     Object.assign(FD, { mode: "choose", warn: null, done: null });
     return renderFloor();
+  }
+  // Still here? (FP:1)
+  if (a === "seen") {
+    const n = stillHere(FD.ids).length;
+    FD.done = n ? `Still here, ${cleanNote(it.floorNote)}` : null;
+    renderFloor();
+    return $('#floorBody [data-fl="undo"]')?.focus({ preventScroll: true });
+  }
+  if (a === "moveit") {
+    FD.moveIt = true;
+    renderFloor();
+    return $('#floorBody [data-fl="pickup"]')?.focus({ preventScroll: true });
+  }
+  if (a === "notfound") {
+    const why = notFound(it.id);
+    renderFloor();
+    if (why) toast(`Flagged: ${why}.`, { undo: true });
+    return $('#floorBody [data-fl="flag"]')?.focus({ preventScroll: true });
   }
   if (a === "other" || a === "renote") {
     Object.assign(FD, { mode: a === "other" ? "note" : "renote", warn: null, done: null, noteWas: it.floorNote });
@@ -5621,10 +5723,19 @@ function saveCount() {
       const it = findAny(id);
       flag(id, `Found ${placeOn(CT.face)} in the count on ${day}; the map said ${whereText(it)}`);
     });
+  // A count of On the floor – other (FP:1): every load found here was seen now (Still here? starts again).
+  const seen = [];
+  if (ctFloor(CT.face) === OTHER)
+    CT.seen.forEach(id => {
+      const it = findAny(id);
+      if (!it || !onOther(it) || it.shippedAt) return;
+      seen.push({ id, seenAt: it.seenAt });
+      it.seenAt = Date.now();
+    });
   const key = ctKey(CT.face),
     prev = COUNTS[key];
   COUNTS[key] = { t: Date.now(), found: S.seen, total: S.n, missing: S.miss, extra: S.extra };
-  LOG.push({ kind: "count", moves: [], flags, face: CT.face, key, prev, ct: CT, t: Date.now() });
+  LOG.push({ kind: "count", moves: [], flags, seen, face: CT.face, key, prev, ct: CT, t: Date.now() });
   const nm = ctName();
   CT = null;
   changed();
