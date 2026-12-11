@@ -965,6 +965,10 @@ function renderSpace() {
         S.shelves.some(r => r.guess)
           ? " Check this: a shelf's levels are a guess until an admin saves them (Edit shelf), so its space is too."
           : ""
+      }${
+        S.shelves.some(r => r.missing)
+          ? ` No depth yet for ${esc(listWords(S.shelves.filter(r => r.missing).map(r => r.name)))}: an admin enters it with Edit shelf (in Edit floor plan, select the shelf).`
+          : ""
       }</p>`;
   // Floor storage (BA:4b): a row per floor storage; its square feet need the building's size, used doesn't.
   // On the floor – other (BA:4c) last, used only: it has no size of its own.
@@ -2287,7 +2291,7 @@ function showRes() {
           const f = r.id + r.reach,
             free = r.levels.reduce((t, l) => t + gapsOn(f, l.id).reduce((u, [a, b]) => u + b - a, 0), 0),
             ft = Math.round(free / 12);
-          return `<li><button type="button" data-sv="${esc(r.id)}">${esc(r.name)} · ${free < GAPMIN ? "no empty space" : `${ft.toLocaleString("en-US")} ft free`}<small>Shelf ${r.letter} · ${plural(onFace(f).length, "item", "items")} · ${plural(r.levels.length, "level", "levels")}${r.levelsGuess ? " · levels: check this" : ""}</small></button></li>`;
+          return `<li><button type="button" data-sv="${esc(r.id)}">${esc(r.name)} · ${free < GAPMIN ? "no empty space" : `${ft.toLocaleString("en-US")} ft free`}<small>Shelf · ${r.letter} · ${plural(onFace(f).length, "item", "items")} · ${plural(r.levels.length, "level", "levels")}${r.levelsGuess ? " · levels: check this" : ""}</small></button></li>`;
         })
         .join("") +
       G.slice(0, SHOWN)
@@ -2413,7 +2417,7 @@ document.addEventListener("click", e => {
   // A shelf on the overview plan (BA:6): its shelf view opens, zooming in like walking into an aisle. From the Empty
   // space list (BA:6c), in any view: the list closes and the shelf view opens, as for a recently viewed shelf.
   const sv = t.closest("[data-sv]");
-  if (sv && sv.closest("#res")) {
+  if (sv && sv.closest("#res") && !st.busy) {
     $("#res").hidden = true;
     $("#q").blur();
     const S = SHELVES[sv.dataset.sv];
@@ -3133,6 +3137,8 @@ function redrawRemote() {
   if (!$("#count").hidden && !typing($("#countbox"))) renderCount();
   if (!$("#pick").hidden && !typing($("#pickbox"))) renderPick();
   if (!$("#floorDlg").hidden && !typing($("#floorbox"), "text")) renderFloor();
+  // Find a spot (BA:6c review): its spots worked out again, so a shelf turned around or deleted on another phone isn't offered.
+  if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();
 }
 
 // ---- reading codes ----
@@ -4994,7 +5000,7 @@ function renderSpotList() {
   SP.list = list;
   if (total) SP.warn = null;
   $("#spotList").innerHTML =
-    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. ${list.some(s => s.r.shelf) ? "Shelves first, then racks. " : ""}Best first: least wasted height, then closest to the docks.` : [...Object.values(RACKS), ...Object.values(SHELVES)].some(r => r.levels.some(l => !misfit(SP.d, l))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack or shelf level takes ${it ? "it" : "this"}: too tall or too heavy for every level.`}</p>
+    `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "section has", "sections have")} room for ${it ? "it" : "this"}. ${list.some(s => s.r.shelf) ? "Shelves first, then racks; best first: least wasted height, then a shelf's first unit or the rack end closest to the docks." : "Best first: least wasted height, then closest to the docks."}` : [...Object.values(RACKS), ...Object.values(SHELVES)].some(r => r.levels.some(l => !misfit(SP.d, l))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack or shelf level takes ${it ? "it" : "this"}: too tall or too heavy for every level.`}</p>
  <ul class="spots">${list.map((s, k) => `<li><span><b>${s.r.shelf ? `${esc(s.r.name)} · ${lvWords(s.lv)} · unit ${s.sec}` : `${faceName(s.F.id)} · ${esc(s.lv.name)} level · section ${s.sec}`}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
 }
 $("#spotOv").addEventListener("click", () => openSpot(SC.carry[0] || null));
@@ -5048,6 +5054,12 @@ $("#spotbox").addEventListener("click", e => {
   if (!b) return;
   const s = SP.list[+b.dataset.spot],
     id = SP.for;
+  // Its shelf turned around or taken off the floor plan on another phone since (standard 27): the list again, not a move.
+  if (!s || FC(s.F.id) !== s.F) {
+    renderSpotList();
+    toast("That spot changed on another phone. Choose again.");
+    return;
+  }
   closeSpot();
   if (b.dataset.do === "move") {
     const was = st.view === "av" ? st.face : null;

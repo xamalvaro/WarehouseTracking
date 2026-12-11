@@ -123,6 +123,8 @@ export function spaceSheet(S) {
     });
     if (S.shelfTotal) rows.push([bold("Total"), "", ...nums(S.shelfTotal, true)]);
     rows.push(["Shelf space is the shelf area on every level of a shelf: its length × depth × levels."]);
+    const noDepth = S.shelves.filter(r => r.missing).map(r => r.name);
+    if (noDepth.length) rows.push([`No depth yet for ${listWords(noDepth)}: left out of the totals.`]);
   }
   // Floor storage (BA:4b): as on the card. Square feet and free need the building's size; used doesn't.
   if (S.storage.length || S.other) {

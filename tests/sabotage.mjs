@@ -69,7 +69,24 @@ export const SABOTAGE = [
     file: "src/app.js",
     find: "    if (S && free)",
     put: "    if (false)",
-    fails: ["…free shelf space is shaded on Shelf 1 on the plan: each level's free runs, inside the shelf"],
+    fails: [
+      "…free shelf space is shaded on Shelf 1 on the plan: three whole levels, and level 1's free runs beside the box (from its left)",
+      "…on Shelf 4 (reached from the back, standing the other way) level 1's free run runs from its top to just short of the box at its bottom end",
+    ],
+  },
+  {
+    name: "Find a spot sorts shelf and rack spots together, not shelves first (BA:6c review)",
+    file: "src/racks.js",
+    find: "  for (const s of [...by(true), ...by(false)]) {",
+    put: "  for (const s of [...spots].sort((p, q) => p.score - q.score)) {",
+    fails: ["Find a spot offers a shelf first even when a rack level wastes less height (Shelf 2's 80 in level, a 50 in box)"],
+  },
+  {
+    name: "an open Find a spot keeps offering a shelf turned around or deleted on another phone (BA:6c review, standard 27)",
+    file: "src/app.js",
+    find: '  if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();',
+    put: "",
+    fails: ["…turned around on another phone: the open list follows it (reached from the back)", "…deleted on another phone: the open list stops offering it"],
   },
 ];
 
