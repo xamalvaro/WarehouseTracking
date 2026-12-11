@@ -17,10 +17,14 @@ const GOOD = `export const firebaseConfig = {
   appId: "1:1:web:1"
 };
 `;
-function check(settings, env = {}) {
+// A list of copies with the made-up project in it (ADR 0015); copies.json itself is checked below.
+const LIST = { copies: [{ id: "gk", project: "warehousepackagetracking", name: "GK Logistics", builtInPlan: true }, { id: "test", project: "demo-test", name: "Example Storage Co", builtInPlan: false }] };
+function check(settings, env = {}, list = LIST) {
   let path = join(dir, "none.js");
   if (settings != null) { path = join(dir, `s${Math.random().toString(36).slice(2)}.js`); writeFileSync(path, settings); }
-  const r = spawnSync(process.execPath, [SCRIPT, "--check-only", "--settings=" + path], { encoding: "utf8", env: { ...process.env, GCLOUD_PROJECT: "", ...env } });
+  const copies = join(dir, `c${Math.random().toString(36).slice(2)}.json`);
+  writeFileSync(copies, typeof list === "string" ? list : JSON.stringify(list));
+  const r = spawnSync(process.execPath, [SCRIPT, "--check-only", "--settings=" + path, "--copies=" + copies], { encoding: "utf8", env: { ...process.env, GCLOUD_PROJECT: "", ...env } });
   return { code: r.status, out: r.stdout + r.stderr };
 }
 
@@ -52,4 +56,40 @@ test("publish: good settings pass", () => {
 test("publish: `firebase deploy` builds the site with the check first", () => {
   const hosting = JSON.parse(readFileSync(new URL("../firebase.json", import.meta.url), "utf8")).hosting;
   assert.deepEqual(hosting.predeploy, ["node scripts/build-live.mjs"]);
+});
+
+// ---- copies (SU:2a, ADR 0015) ----
+import { copyProblems, copySecrets } from "../src/copy.js";
+const COPIES = JSON.parse(readFileSync(new URL("../copies.json", import.meta.url), "utf8")).copies;
+test("copies: copies.json is well-formed, keeps GK's copy, and only GK's has the built-in plan", () => {
+  assert.deepEqual(copyProblems(COPIES), []);
+  const gk = COPIES.find(c => c.id === "gk");
+  assert.equal(gk.project, "warehousepackagetracking"); assert.equal(gk.builtInPlan, true);
+});
+test("copies: a broken list is refused, saying why", () => {
+  const gk = { id: "gk", project: "warehousepackagetracking", name: "GK Logistics", builtInPlan: true };
+  const acme = { id: "acme", project: "acme-warehouse", name: "Acme Storage", builtInPlan: false };
+  assert.deepEqual(copyProblems([gk, acme]), []);
+  const said = (list, re) => assert.ok(copyProblems(list).some(m => re.test(m)), JSON.stringify(copyProblems(list)));
+  said([], /at least one copy/);
+  said([acme], /keep GK's copy/);
+  said([gk, { ...acme, id: "gk" }], /used twice/);
+  said([gk, { ...acme, project: gk.project }], /used twice/);
+  said([gk, { ...acme, builtInPlan: true }], /GK's copy only/);
+  said([gk, { ...acme, id: "Acme Co" }], /id must be/);
+  said([gk, { ...acme, project: "Acme" }], /Firebase project id/);
+  said([gk, { ...acme, name: "" }], /company's name/);
+  said([gk, { ...acme, plan: true }], /isn't read/);
+});
+test("copies: each copy's GitHub secrets are named after it; GK's keep their first names", () => {
+  assert.deepEqual(copySecrets("gk"), { webConfig: "FIREBASE_WEB_CONFIG", serviceAccount: "FIREBASE_SERVICE_ACCOUNT" });
+  assert.deepEqual(copySecrets("acme"), { webConfig: "FIREBASE_WEB_CONFIG_ACME", serviceAccount: "FIREBASE_SERVICE_ACCOUNT_ACME" });
+});
+test("publish: a Firebase project that isn't a copy in copies.json stops the deploy", () => {
+  const r = check(GOOD, {}, { copies: [LIST.copies[0]] });
+  assert.equal(r.code, 1); assert.match(r.out, /Not published: the Firebase project "demo-test" isn't a copy in copies\.json/);
+  const broken = check(GOOD, {}, "{ copies: ");
+  assert.equal(broken.code, 1); assert.match(broken.out, /Not published: copies\.json has a mistake in it/);
+  const twice = check(GOOD, {}, { copies: [...LIST.copies, { ...LIST.copies[1], id: "again" }] });
+  assert.equal(twice.code, 1); assert.match(twice.out, /used twice/);
 });

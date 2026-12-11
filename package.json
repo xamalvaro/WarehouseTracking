@@ -12,6 +12,8 @@
     "build:emu": "vite build --mode emu --outDir dist-emu",
     "test:e2e": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/e2e.mjs\"",
     "test:prove": "node tests/prove.mjs",
+    "build:copy": "WM_COPY_JSON='{\"id\":\"example\",\"project\":\"demo-warehouse\",\"name\":\"Example Storage Co\",\"builtInPlan\":false}' vite build --mode emu --outDir dist-copy",
+    "test:copy": "npm run build:copy && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/new-copy.mjs\"",
     "test:fps": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/fps.mjs\"",
     "format": "prettier --write src/app.js src/editor.js src/xlsx.js src/export.js src/labels.js .github/workflows",
     "format:check": "prettier --check src/app.js src/editor.js src/xlsx.js src/export.js src/labels.js .github/workflows"

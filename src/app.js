@@ -815,7 +815,7 @@ function renderOverview() {
     // Loads on the floor too (BA:4b): tap one for its pop-up. And items on a rack or shelf this app doesn't know (BA:6).
     bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn);
   $("#tiles").innerHTML =
-    `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round((used / cap) * 100)}%</b><span>rack space used</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
+    `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${cap ? Math.round((used / cap) * 100) + "%" : "None"}</b><span>${cap ? "rack space used" : "no racks yet"}</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
   $("#fill").innerHTML =
     Object.values(FACES)
       .map(f => {

@@ -1,7 +1,7 @@
 {
   "name": "Warehouse map",
   "short_name": "Warehouse",
-  "description": "GK Logistics warehouse map: racks, items and label scanning.",
+  "description": "Warehouse map: racks, items and label scanning.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

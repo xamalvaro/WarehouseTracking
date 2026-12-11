@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warehouse map</title>
-<meta name="description" content="GK Logistics warehouse map: racks, items and label scanning.">
+<meta name="description" content="%COPY_NAME% warehouse map: racks, items and label scanning.">
 <meta name="theme-color" content="#0e1320">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
@@ -19,7 +19,7 @@
 <body class="locked">
 <div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
  <div class="gatebox">
-  <b class="gatebrand">GK Logistics</b>
+  <b class="gatebrand">%COPY_NAME%</b>
   <h1 id="gateTitle">Loading the map…</h1>
   <p id="gateMsg">One moment.</p>
   <div class="btns"><button class="btn go" id="gateBtn" type="button" hidden>Sign in with Google</button><button class="btn" id="gateOut" type="button" hidden>Use a different account</button></div>
@@ -28,7 +28,7 @@
 <noscript><p style="padding:20px">The warehouse map needs JavaScript turned on.</p></noscript>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false" id="defs"></svg>
 <header class="top">
- <div class="brand"><b>Warehouse map</b><span>GK Logistics</span></div>
+ <div class="brand"><b>Warehouse map</b><span>%COPY_NAME%</span></div>
  <div class="srch" role="search">
   <input id="q" type="search" autocomplete="off" placeholder="Find a customer, job, PO or type" aria-label="Find a customer, job, PO or item type" aria-controls="res">
   <div class="res" id="res" hidden>
@@ -159,7 +159,7 @@
    </tbody></table></div></div>
    <div class="card"><h3>Rack levels (every rack starts like this)</h3><div class="tblwrap"><table><thead><tr><th>Level</th><th>Fits items up to</th></tr></thead><tbody>
     <tr><td>Top</td><td>75 in tall</td></tr><tr><td>Middle</td><td>60 in tall</td></tr><tr><td>Bottom</td><td>90 in tall</td></tr>
-   </tbody></table></div><p class="legend">Rack length starts at 1,200 in, about 30 pallets (40 in side along the rack) per level. Rack 1 is longer, 1,440 in. Change any of this with Edit rack.</p></div>
+   </tbody></table></div><p class="legend">A 1,200 in rack holds about 30 pallets (40 in side along the rack) per level. Change a rack's length and levels with Edit rack.</p></div>
   </div>
  </section>
 

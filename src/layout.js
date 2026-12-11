@@ -23,6 +23,7 @@
 // ftGuess: true marks a size worked out from the drawing when the plan was turned measured ("check this").
 
 import { DEFAULT_RACK_SETUP, buildRacks } from "./racks.js";
+import { COPY } from "./copy.js";
 
 export const KINDS = {
   rack: "Rack", shelf: "Shelf", stage: "Stage zone", area: "Area", floor: "Floor storage", dock: "Loading zone", label: "Floor text", building: "Warehouse walls"
@@ -49,7 +50,7 @@ const at = (x, y, l, w) => ({ x: r2(WX + x * U), y: r2(WY + y * U), w: r2(l * U)
 const sized = (x, y, l, w) => ({ ...at(x, y, l, w), lengthFt: l, widthFt: w });
 const zone = { fill: false, color: "#8a9499" };
 const DOCK_Y = r2(WY + 132.4 * U - 7); // the docks stand at the top edge of Truck pickup, as drawn before
-export const DEFAULT_LAYOUT = {
+export const GK_LAYOUT = {
   v: PLAN_VERSION,
   items: [
     { id: "WALL", kind: "building", name: "Warehouse walls", x: WX, y: WY, w: 950, h: r2(175 * U), lengthFt: 195, widthFt: 175, measured: true },
@@ -86,6 +87,13 @@ export const DEFAULT_LAYOUT = {
     { id: "SZ2", kind: "stage", name: "Stage zone 2", ...sized(110.4, 134.9, 22, 40) }
   ]
 };
+// A new copy's starting plan (ADR 0015): the walls only, a sketch with no size yet; set up on screen (SU:3).
+export const EMPTY_LAYOUT = {
+  v: PLAN_VERSION,
+  items: [{ id: "WALL", kind: "building", name: "Warehouse walls", x: WX, y: WY, w: 950, h: r2(175 * U) }]
+};
+// The plan this copy starts with, and falls back to when a saved one is unusable: GK's built-in plan on GK's copy only.
+export const DEFAULT_LAYOUT = COPY.builtInPlan ? GK_LAYOUT : EMPTY_LAYOUT;
 
 export const clone = o => JSON.parse(JSON.stringify(o));
 const num = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -257,7 +265,7 @@ export function turnMeasured(items, racks = {}) {
 // keep their place, stretched, with their drawn size as a "check this" start; one deleted since stays deleted. Dock 4
 // loading isn't real (BA:5a) and goes. Racks and shelves are then drawn at their length and depth. racks: rackSizes(...).
 export function useBuiltIn(items, racks = {}) {
-  const ref = new Map(DEFAULT_LAYOUT.items.map(i => [i.id, i])),
+  const ref = new Map(GK_LAYOUT.items.map(i => [i.id, i])),
     RW = ref.get("WALL"),
     kept = items.filter(i => i.id !== "LZ4").map(i => (i.kind === "building" ? { ...i, lengthFt: RW.lengthFt, widthFt: RW.widthFt } : i)),
     on = turnMeasured(kept, racks);

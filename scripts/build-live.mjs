@@ -5,11 +5,15 @@
 //   - src/firebase.js is missing (it's never committed: a fresh clone doesn't have it), or has a mistake in it
 //   - its apiKey is empty or isn't a Firebase key
 //   - it belongs to another Firebase project than the one this deploy goes to
-//   - the built site doesn't contain the key after all
-// Options (for tests): --settings=<file> checks another file; --check-only skips the build.
+//   - its project isn't a copy in copies.json (ADR 0015), or copies.json has a mistake in it
+//   - the built site doesn't contain the key, or the copy's company name, after all
+// The copy's line in copies.json (found by the Firebase project id) goes into the build: GK's built-in plan or none,
+// and the company's name (vite.config.js).
+// Options (for tests): --settings=<file> checks another file; --copies=<file> another list; --check-only skips the build.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { copyProblems } from "../src/copy.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const arg = name => (process.argv.find(a => a.startsWith(`--${name}=`)) || "").split("=").slice(1).join("=");
@@ -36,10 +40,26 @@ const target = process.env.GCLOUD_PROJECT;
 if (target && target !== cfg.projectId)
   stop(`src/firebase.js is for the project "${cfg.projectId}", but this deploy goes to "${target}". Use the settings of the project you're publishing to.`);
 
+// Which copy this is (ADR 0015).
+let copies;
+try {
+  copies = JSON.parse(readFileSync(arg("copies") || ROOT + "copies.json", "utf8")).copies;
+} catch (e) {
+  stop(`copies.json has a mistake in it: ${e.message}.`);
+}
+const bad = copyProblems(copies);
+if (bad.length) stop(bad.join(" "));
+const copy = copies.find(c => c.project === cfg.projectId);
+if (!copy)
+  stop(`the Firebase project "${cfg.projectId}" isn't a copy in copies.json. Add its line first (docs/new-customer.md).`);
+
 if (process.argv.includes("--check-only")) process.exit(0);
 
-execSync("npx vite build", { cwd: ROOT, stdio: "inherit" });
+execSync("npx vite build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, WM_COPY: copy.id } });
 const dist = ROOT + "dist/assets/";
 const built = readdirSync(dist).filter(f => f.endsWith(".js")).map(f => readFileSync(dist + f, "utf8")).join("\n");
 if (!built.includes(cfg.apiKey)) stop("the built site doesn't contain the apiKey from src/firebase.js. Run npx firebase deploy again; if it keeps happening, delete the dist folder first.");
-console.log(`\nBuilt for ${cfg.projectId}: the Firebase settings are in the site.\n`);
+const page = readFileSync(ROOT + "dist/index.html", "utf8");
+if (page.includes("%COPY_NAME%") || !page.includes(`<span>${copy.name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</span>`))
+  stop(`the built page doesn't show the company's name "${copy.name}" from copies.json. Delete the dist folder and run npx firebase deploy again.`);
+console.log(`\nBuilt for ${cfg.projectId} (copy "${copy.id}", ${copy.name}): the Firebase settings are in the site.\n`);

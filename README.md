@@ -21,7 +21,7 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 After a deploy, phones that already have the map show **"A new version is ready. Tap to update."** at the bottom. Tapping it reloads into the new version. Nobody is pulled out mid-scan.
 
 ## Publishing by itself
-Every push to `main` runs all the tests on GitHub; when **all four pass**, the last job (**Publish to the live site**) builds the site and publishes it together with the database rules. Pushes to other branches never publish. If any test fails, nothing is published. Publishing by hand (above) still works.
+Every push to `main` runs all the tests on GitHub; when **all four pass**, the last job (**Publish to …**, once per copy in `copies.json`) builds the site and publishes it together with the database rules, to **every customer's copy** side by side (ADR 0015; a new copy: `docs/new-customer.md`). GK's copy uses the two secrets below; every other copy has its own two, named after its id (`FIREBASE_WEB_CONFIG_ACME`). Pushes to other branches never publish. If any test fails, nothing is published. Publishing by hand (above) still works.
 
 It needs two secrets, set once on GitHub: the repository > **Settings > Secrets and variables > Actions > New repository secret**.
 
