@@ -72,13 +72,14 @@ export const MAX_LBS = 10000;
 export const goodWeight = v => Number.isInteger(v) && v >= 1 && v <= MAX_LBS;
 // How far an item may hang over the front of a rack side or shelf, in inches (Alvaro, 2026-12-11).
 export const OVERHANG = 3;
-// Why an item can't go on a level of a rack side or shelf `depth` in deep: "tall" (over its height limit), "heavy" (over
-// its weight limit), "deep" (its longer side, which goes into the rack or shelf, is over the depth + OVERHANG), or ""
-// when it fits. No weight entered, or no depth entered, is never refused by it (Alvaro, 2026-12-08 and 2026-12-11).
+// Why an item can't go on a level of a rack side or shelf `depth` in deep: "deep" (its longer side, which goes into the
+// rack or shelf, is over the depth + OVERHANG: said first, as no level of it will do), "tall" (over the level's height
+// limit), "heavy" (over its weight limit), or "" when it fits. No weight entered, or no depth entered, is never refused
+// by it (Alvaro, 2026-12-08 and 2026-12-11).
 export function misfit(it, lv, depth) {
+  if (tooDeep(it, depth)) return "deep";
   if (it.h > lv.clear) return "tall";
   if (goodWeight(it.weight) && goodWeight(lv.maxWeight) && it.weight > lv.maxWeight) return "heavy";
-  if (tooDeep(it, depth)) return "deep";
   return "";
 }
 // The most an item's longer side may be on a rack side or shelf `depth` in deep, and whether it is over that.

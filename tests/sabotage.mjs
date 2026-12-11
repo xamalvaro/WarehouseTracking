@@ -115,6 +115,20 @@ export const SABOTAGE = [
     fails: ["…an item already on a shelf it's too deep for is listed under Needs attention, saying why"],
   },
   {
+    name: "the other spot offered after a refusal ignores depth (too deep, review)",
+    file: "src/app.js",
+    find: "      .filter(l => !misfit(it, l, r.depth))\n      .sort(",
+    put: "      .filter(l => !misfit(it, l, null))\n      .sort(",
+    fails: ["…its card offers Find a spot, not another level of the same shelf"],
+  },
+  {
+    name: "Edit details doesn't say a new size makes the item too deep where it stands (too deep, review)",
+    file: "src/app.js",
+    find: "/^Too (tall|heavy|deep)/",
+    put: "/^Too (tall|heavy)/",
+    fails: ["…a size typed in Edit details that makes an item too deep for its shelf is saved, and says to move it"],
+  },
+  {
     name: "the aisle view's header buttons are 40.5 px on a phone",
     file: "src/style.css",
     find: "#fv .avtop .btn,#av .avtop .btn{min-height:44px}",

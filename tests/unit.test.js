@@ -93,8 +93,9 @@ test("too deep: an item's longer side may hang over a rack side or shelf by OVER
   assert.equal(misfit(it(54, 40), lv, 50), "deep");
   assert.equal(misfit(it(36, 20), lv), "");             // no depth entered
   assert.equal(misfit(it(36, 20), lv, null), "");
-  assert.equal(misfit(it(36, 20, 70), lv, 24), "tall"); // too tall is said first, then too heavy, then too deep
-  assert.equal(misfit(it(36, 20, 20, 900), lv, 24), "heavy");
+  assert.equal(misfit(it(36, 20, 70, 900), lv, 24), "deep"); // too deep is said first (no level of it will do)
+  assert.equal(misfit(it(20, 20, 70, 900), lv, 24), "tall");  // then too tall, then too heavy
+  assert.equal(misfit(it(20, 20, 20, 900), lv, 24), "heavy");
 });
 test("every misfit( in the app is given the rack's or shelf's depth (a forgotten one would let a too-deep item on)", () => {
   const src = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");

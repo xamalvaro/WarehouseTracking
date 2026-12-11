@@ -1021,10 +1021,11 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     const lv = await rackRows(ana.page);
     ok("tapping a rack shows its levels, top first, each with its shelf area", lv.slice(1, 4).map(r => r.split(" | ").slice(0, 2).join(" ")).join(",") === "Top 420,Middle 420,Bottom 420" && (await ana.page.getAttribute('#space [data-sprack="R1"]', "aria-expanded")) === "true", JSON.stringify(lv));
     ok("…and one line per level across the racks", /Top: \d+% used · Middle: \d+% used · Bottom: \d+% used/.test(await ana.page.textContent("#space .splv")));
-    // Placing an item on Rack 1 (scan the item, then a rack label) raises Rack 1's used.
+    // Placing an item on Rack 1 (scan the item, then a rack label) raises Rack 1's used. 40 × 44 in: 44 in front to
+    // back fits a 42 in rack side (up to 45 in; a 48 in side would be too deep).
     const usedOf = r => +r.split(" | ")[2].replace(/,/g, "");
     const before = usedOf(await row(ana.page, "Rack 1"));
-    await put("items/ba2", { code: codeFor(950), customer: "Test Builders", job: "Rack Space", po: "", type: "box", l: 40, w: 48, h: 20, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" });
+    await put("items/ba2", { code: codeFor(950), customer: "Test Builders", job: "Rack Space", po: "", type: "box", l: 40, w: 44, h: 20, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "needsSpot" });
     await until(async () => /Rack Space/.test(await sam.page.textContent("#nsList"))); // Sam's phone knows the item
     const spot = roomy((await list("items")).filter(i => i.rack === "R1"), [], "");
     await openScan(sam.page);
@@ -2730,6 +2731,7 @@ await sectionClean("shelf space, fill, empty space and Find a spot (BA:6c)");
     tdEdge: { job: "Edge Box", l: 27, w: 20, rack: null },
     tdLong: { job: "Long Crate", type: "crate", l: 60, w: 40, h: 30, rack: null },
     tdOver: { job: "Over Box", l: 36, w: 20, rack: "S2", side: "f", level: "l1", at: 0 },
+    tdGrow: { job: "Grow Box", l: 20, w: 20, rack: "S3", side: "f", level: "l1", at: 0 },
   };
   let n = 9860;
   const code = {};
@@ -2755,13 +2757,30 @@ await sectionClean("shelf space, fill, empty space and Find a spot (BA:6c)");
   const long = await spotsFor("tdLong", "Long Crate");
   ok("…a 60 in crate is too deep for every rack side (50 in takes up to 53 in) and shelf, and Find a spot says so", /No rack or shelf level takes it: too tall, too heavy or too deep for every level\./.test(long.text) && !long.spots.some(t => /^(Aisle|Shelf) /.test(t)), long.text.slice(0, 300));
   ok("…an item already on a shelf it's too deep for is listed under Needs attention, saying why", !!(await until(async () => /Over Box/.test(await txt(P, "#attn")) && /Too deep for Shelf 2 \(36 in, limit 27 in\)/.test(await txt(P, "#attn")))), await txt(P, "#attn"));
+  // Sam widens Grow Box (on Shelf 3) to 36 in in Edit details: saved, and he's told it no longer fits there.
+  await openList(P);
+  await P.locator("#q").pressSequentially("Grow Box");
+  await P.click('#res [data-item="tdGrow"]').catch(() => {});
+  await P.waitForSelector('#side [data-act="details"]', { timeout: 5000 }).catch(() => {});
+  await P.click('#side [data-act="details"]');
+  await P.fill('#detForm [name="w"]', "36"); await P.click('#detForm button[type="submit"]');
+  ok("…a size typed in Edit details that makes an item too deep for its shelf is saved, and says to move it", !!(await until(async () => (await get("items/tdGrow"))?.w === 36)) && /Too deep for Shelf 3 \(36 in, limit 27 in\): move it\./.test(await txt(P, "#toast")), await txt(P, "#toast"));
+  await P.click('#side [data-act="close"]').catch(() => {});
+  await toOverview(P);
+  await clearSearch(P);
   // Ana scans Deep Box, then Shelf 1's level 1 label: refused, saying why; no other spot on that shelf is offered.
   await openScan(A);
   await typeCode(A, code.tdDeep);
   await typeCode(A, "L-J1-01");
   const said = (await until(async () => { const t = await txt(A, "#sstate"); return /too deep/.test(t) && t; })) || (await txt(A, "#sstate"));
   ok("…scanning it, then a shelf label (L-J1-01), is refused: too deep for Shelf 1, and why", /Deep Box is too deep for Shelf 1/.test(said) && /Deep Box is 36 in on its longer side; Shelf 1 is 24 in deep and takes up to 27 in\./.test(said) && !(await get("items/tdDeep")).rack, said);
-  ok("…with no other spot on that shelf offered (every level is too shallow), only Choose on screen", !(await A.locator('#sstate [data-sc="alt"]').count()) && (await A.locator('#sstate [data-sc="screen"]').count()) === 1);
+  ok("…its card offers Find a spot, not another level of the same shelf", !(await A.locator('#sstate [data-sc="alt"]').count()) && (await A.locator('#sstate [data-sc="spot"]').count()) === 1, await txt(A, "#sstate"));
+  await A.click('#sstate [data-sc="spot"]');
+  await A.waitForSelector("#spot:not([hidden])", { timeout: 5000 }).catch(() => {});
+  const fs = await A.$$eval("#spotList .spots li b", b => b.map(x => x.textContent)).catch(() => []);
+  ok("…Find a spot opens for it, offering racks only, and says how deep it is (36 in front to back)", await A.isVisible("#spot") && fs.length > 0 && fs.every(t => /^Aisle /.test(t)) && /36 in front to back/.test(await txt(A, "#spotBody")), JSON.stringify(fs));
+  await A.click("#spotClose").catch(() => {});
+  await openScan(A);
   await A.click('#sstate [data-putdown="tdDeep"]').catch(() => {});
   await closeScan(A);
   // A phone's aisle view: its header buttons are 44 px tall, as the shelf and floor views' are.

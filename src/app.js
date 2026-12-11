@@ -2925,12 +2925,17 @@ function check() {
     },
     sz = sizeOf(it),
     t = TYPES[it.type];
-  // Level names (on any rack) tall enough for it, lowest first.
-  const fits = [...new Set(Object.values(RACKS).flatMap(r => r.levels.filter(l => it.h <= l.clear).map(l => l.name)))];
+  // Level names (on any rack) it fits (height and the rack's depth), lowest first; then the shelves it fits.
+  const fits = [
+    ...new Set(Object.values(RACKS).flatMap(r => r.levels.filter(l => !misfit(it, l, r.depth)).map(l => l.name))),
+    ...Object.values(SHELVES)
+      .filter(r => r.levels.some(l => !misfit(it, l, r.depth)))
+      .map(r => r.name),
+  ];
   const s = Math.min(2.2, 170 / Math.max(along(it), it.h));
   $("#ckSvg").outerHTML = objSvg(it, s, { alt: "Preview of the item" }).replace("<svg", '<svg id="ckSvg"');
   $("#ckOut").innerHTML =
-    `<p style="margin:0;font:600 18px Oxanium">${esc(typeName(it))}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length ? `Fits on: ${fits.join(", ")}.` : "Too tall for every level."}</p>${sz === "XL" && t.sized ? `<p class="legend">Oversize: bigger than Large (over 50 × 50 × 85).</p>` : ""}`;
+    `<p style="margin:0;font:600 18px Oxanium">${esc(typeName(it))}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length ? `Fits on: ${fits.join(", ")}.` : "Too tall or too deep for every level."}</p>${sz === "XL" && t.sized ? `<p class="legend">Oversize: bigger than Large (over 50 × 50 × 85).</p>` : ""}`;
 }
 ["ckType", "ckL", "ckW", "ckH"].forEach(id => $("#" + id).addEventListener("input", check));
 check();
@@ -3274,16 +3279,18 @@ function restore(it, s) {
     (faceOfItem(it) ? ITEMS : LOST).push(it);
   }
 }
-// Racks refuse what doesn't fit (BA:4a): an item too tall or too heavy for the level, or a full section.
+// Racks refuse what doesn't fit (BA:4a): an item too tall, too heavy or too deep for the level, or a full section.
+// The rack or shelf as it is now (a shelf is built again when another phone saves it), not as it was when L was made.
 function placeItems(ids, L, lvId) {
   const placed = [],
     left = [],
     misfits = [],
-    lv = L.r.levels.find(l => l.id === lvId);
+    r = RK(L.r.id) || L.r,
+    lv = r.levels.find(l => l.id === lvId) || L.r.levels.find(l => l.id === lvId);
   ids.forEach(id => {
     const it = findAny(id);
     if (!it) return;
-    if (misfit(it, lv, L.r.depth)) {
+    if (misfit(it, lv, r.depth)) {
       misfits.push(id);
       return;
     }
@@ -3867,7 +3874,7 @@ function renderScan() {
         h += `<div class="scard bad pop"><b class="big">${esc(head)}</b>
     <p>${esc(body)}</p><div class="btns">
     ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.L.r.shelf ? lvWords(pr.alt.L.lv) : pr.alt.L.lv.name)}, ${secWord(pr.L.r)} ${pr.alt.L.sec}</button>` : ""}
-    <button class="btn" type="button" data-sc="screen">Choose on screen</button></div></div>`;
+    ${why === "deep" && !many ? `<button class="btn go" type="button" data-sc="spot">Find a spot</button>` : `<button class="btn" type="button" data-sc="screen">Choose on screen</button>`}</div></div>`;
       }
     } else if (v.type === "bad")
       h += `<div class="scard bad pop"><b class="big">${esc(v.big)}</b><p>${esc(v.text)}</p></div>`;
@@ -4139,6 +4146,12 @@ $("#scanbox").addEventListener("click", e => {
     carryAdd(v.id);
     SC.view = null;
     renderScan();
+  }
+  // Too deep: no level of that rack or shelf will do, so Find a spot for another.
+  if (a === "spot" && pr && findAny(pr.ids[0])) {
+    const id = pr.ids[0];
+    closeScan();
+    openSpot(id);
   }
   if (a === "screen" && pr) {
     const it = findAny(pr.ids[0]);
@@ -4657,7 +4670,7 @@ function saveDetails(form) {
   st.mode = "item";
   changed();
   // Changing the size or weight doesn't move it: say so if it no longer fits where it stands.
-  const bad = problems(it).find(x => /^Too (tall|heavy)/.test(x));
+  const bad = problems(it).find(x => /^Too (tall|heavy|deep)/.test(x));
   toast(`Saved ${itemName(it)}: ${what} changed.${bad ? ` ${bad}: move it.` : ""}`);
 }
 // One move from the screen: saved, written in the item's history, and undoable.
@@ -4983,7 +4996,7 @@ function renderSpot() {
       `<label>${l} (in)<input name="${n}" type="number" min="1" max="200" value="${d[n]}" inputmode="numeric"></label>`;
   $("#spotBody").innerHTML =
     (it
-      ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
+      ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${Math.max(it.l, it.w)} in front to back, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
       : `<form class="form" id="spotForm" novalidate><label>Type<select name="type">${Object.entries(TYPES)
           .map(([k, t]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${t.name}</option>`)
           .join(
