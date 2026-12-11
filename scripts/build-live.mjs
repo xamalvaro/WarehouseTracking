@@ -13,7 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { copyProblems } from "../src/copy.js";
+import { copyProblems, escHtml } from "../src/copy.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const arg = name => (process.argv.find(a => a.startsWith(`--${name}=`)) || "").split("=").slice(1).join("=");
@@ -55,11 +55,13 @@ if (!copy)
 
 if (process.argv.includes("--check-only")) process.exit(0);
 
-execSync("npx vite build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, WM_COPY: copy.id } });
+const env = { ...process.env, WM_COPY: copy.id };
+delete env.WM_COPY_JSON; // a test's made-up copy never reaches a live build
+execSync("npx vite build", { cwd: ROOT, stdio: "inherit", env });
 const dist = ROOT + "dist/assets/";
 const built = readdirSync(dist).filter(f => f.endsWith(".js")).map(f => readFileSync(dist + f, "utf8")).join("\n");
 if (!built.includes(cfg.apiKey)) stop("the built site doesn't contain the apiKey from src/firebase.js. Run npx firebase deploy again; if it keeps happening, delete the dist folder first.");
 const page = readFileSync(ROOT + "dist/index.html", "utf8");
-if (page.includes("%COPY_NAME%") || !page.includes(`<span>${copy.name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</span>`))
+if (page.includes("%COPY_NAME%") || !page.includes(`<span>${escHtml(copy.name)}</span>`))
   stop(`the built page doesn't show the company's name "${copy.name}" from copies.json. Delete the dist folder and run npx firebase deploy again.`);
 console.log(`\nBuilt for ${cfg.projectId} (copy "${copy.id}", ${copy.name}): the Firebase settings are in the site.\n`);

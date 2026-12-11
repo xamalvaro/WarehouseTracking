@@ -59,7 +59,7 @@ test("publish: `firebase deploy` builds the site with the check first", () => {
 });
 
 // ---- copies (SU:2a, ADR 0015) ----
-import { copyProblems, copySecrets } from "../src/copy.js";
+import { copyProblems, copySecrets, escHtml } from "../src/copy.js";
 const COPIES = JSON.parse(readFileSync(new URL("../copies.json", import.meta.url), "utf8")).copies;
 test("copies: copies.json is well-formed, keeps GK's copy, and only GK's has the built-in plan", () => {
   assert.deepEqual(copyProblems(COPIES), []);
@@ -80,6 +80,9 @@ test("copies: a broken list is refused, saying why", () => {
   said([gk, { ...acme, project: "Acme" }], /Firebase project id/);
   said([gk, { ...acme, name: "" }], /company's name/);
   said([gk, { ...acme, plan: true }], /isn't read/);
+  said([gk, { ...acme, name: 'Acme "$(curl x)"' }], /company's name/); // never pasted into a shell or page as code
+  assert.deepEqual(copyProblems([gk, { ...acme, name: "O'Neil & Sons (West), Inc." }]), []);
+  assert.equal(escHtml("O'Neil & Sons <b>"), "O&#39;Neil &amp; Sons &lt;b&gt;");
 });
 test("copies: each copy's GitHub secrets are named after it; GK's keep their first names", () => {
   assert.deepEqual(copySecrets("gk"), { webConfig: "FIREBASE_WEB_CONFIG", serviceAccount: "FIREBASE_SERVICE_ACCOUNT" });

@@ -31,13 +31,17 @@ export function copyProblems(list) {
       out.push(`${at}: project must be the Firebase project id (Firebase console › Project settings › Project ID).`);
     else if (projects.has(c.project)) out.push(`${at}: project "${c.project}" is used twice.`);
     else projects.add(c.project);
-    if (typeof c.name !== "string" || !c.name.trim() || c.name.length > 60) out.push(`${at}: name must be the company's name, 1 to 60 characters.`);
+    if (typeof c.name !== "string" || !c.name.trim() || c.name.length > 60 || !/^[\p{L}\p{N} &.,'()-]+$/u.test(c.name))
+      out.push(`${at}: name must be the company's name, 1 to 60 letters, digits, spaces and & . , ' ( ) -.`);
     if (typeof c.builtInPlan !== "boolean") out.push(`${at}: builtInPlan must be true or false.`);
     else if (c.builtInPlan !== (c.id === "gk")) out.push(`${at}: builtInPlan is true for GK's copy only (GK's floor plan and racks).`);
   });
   if (!ids.has("gk")) out.push("copies.json must keep GK's copy (id gk).");
   return out;
 }
+
+// The company's name as written into a page (index.html, %COPY_NAME%): vite.config.js and scripts/build-live.mjs.
+export const escHtml = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // The GitHub secrets that publish a copy: GK's keep their first names, every other copy's end in its id.
 export const copySecrets = id => {

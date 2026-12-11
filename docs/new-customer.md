@@ -72,6 +72,11 @@ authorized" page.
 - **Publish to Acme Storage is red, saying which secrets to add**: step 3 or 4's secret is missing or misnamed.
 - **"isn't a copy in copies.json"**: the `project` in step 6 doesn't match the web app's `projectId`.
 - **"is for the project …, but copies.json says …"**: the secret from step 3 belongs to another project.
+- **A permission error naming an API or `datastore`** on the first publish: in Google Cloud console › APIs & Services,
+  enable the API it names, or add the role **Cloud Datastore Viewer** to `github-publish` (step 4), then re-run the job.
+  (These roles publish GK's copy; a brand new project hasn't been tried yet.)
+- **"Key creation is disabled"** in step 4: a Google account that belongs to a company may be blocked from making keys.
+  Use your own Google account for the customer's project.
 - One copy's publish failing never stops the others; fix it and push again (or re-run the job on GitHub).
 
 ## Every copy, from now on

@@ -150,13 +150,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The copy's words reach the shell only through env, never pasted into a command.
       - name: Check the copy's two secrets are set
         env:
           WEB_CONFIG: ${{ secrets[matrix.copy.webConfig] }}
           SERVICE_ACCOUNT: ${{ secrets[matrix.copy.serviceAccount] }}
+          COPY_NAME: ${{ matrix.copy.name }}
+          WEB_NAME: ${{ matrix.copy.webConfig }}
+          SA_NAME: ${{ matrix.copy.serviceAccount }}
         run: |
           if [ -z "$WEB_CONFIG" ] || [ -z "$SERVICE_ACCOUNT" ]; then
-            echo "::error::${{ matrix.copy.name }} not published: add the secrets ${{ matrix.copy.webConfig }} and ${{ matrix.copy.serviceAccount }} on GitHub (docs/new-customer.md)."
+            echo "::error::$COPY_NAME not published: add the secrets $WEB_NAME and $SA_NAME on GitHub (docs/new-customer.md)."
             exit 1
           fi
       - name: Write src/firebase.js from the secret
@@ -169,13 +173,17 @@ jobs:
         env:
           SERVICE_ACCOUNT: ${{ secrets[matrix.copy.serviceAccount] }}
           COPY_PROJECT: ${{ matrix.copy.project }}
+          COPY_NAME: ${{ matrix.copy.name }}
+          WEB_NAME: ${{ matrix.copy.webConfig }}
         run: |
           printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           PROJECT=$(node -e "import('./src/firebase.js').then(m => console.log(m.firebaseConfig.projectId))")
           if [ "$PROJECT" != "$COPY_PROJECT" ]; then
-            echo "::error::The secret ${{ matrix.copy.webConfig }} is for the project $PROJECT, but copies.json says ${{ matrix.copy.name }} is $COPY_PROJECT."
+            echo "::error::The secret $WEB_NAME is for the project $PROJECT, but copies.json says $COPY_NAME is $COPY_PROJECT."
             exit 1
           fi
           npx firebase deploy --only hosting,firestore:rules --project "$PROJECT" --non-interactive --message "GitHub ${GITHUB_SHA::7}"
-          rm -f "$RUNNER_TEMP/sa.json"
+      - name: Delete the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

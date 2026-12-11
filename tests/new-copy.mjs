@@ -6,7 +6,8 @@ import http from "node:http";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { createRequire } from "node:module";
-import { clearAll, clearAuth, allow, put, get, list } from "./seed.mjs";
+import { clearAll, clearAuth, allow, put, get } from "./seed.mjs";
+import { codeFor, toDoc } from "../src/model.js";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -34,7 +35,7 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v;
 const browser = await chromium.launch();
 async function person(email, name, ctxOpts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...ctxOpts });
-  await ctx.addInitScript(() => { window.print = () => dispatchEvent(new Event("afterprint")); });
+  await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; dispatchEvent(new Event("afterprint")); }; });
   const page = await ctx.newPage(), errors = [];
   page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url)) errors.push(m.text()); });
   page.on("pageerror", e => errors.push("page error: " + e.message));
@@ -69,6 +70,15 @@ try {
   await P.fill("#q", "pallet"); await P.waitForTimeout(250);
   ok("search finds nothing, without an error", /no|nothing/i.test(await P.textContent("#res")) || (await P.$$("#rlist li")).length === 0);
   await P.fill("#q", ""); await P.press("#q", "Escape");
+  // Find a spot and Count with nothing to put things on yet.
+  await P.click("#spotOv");
+  await P.waitForSelector("#spotForm", { timeout: 5000 });
+  ok("Find a spot with no racks or shelves says there's no level for it", /No rack or shelf level takes this/.test(await P.textContent("#spotList")), (await P.textContent("#spotList")).slice(0, 120));
+  await P.keyboard.press("Escape");
+  await P.click("#countOv");
+  await P.waitForTimeout(300);
+  await P.keyboard.press("Escape");
+  ok("…and Count opens, without an error", kim.errors.length === 0, kim.errors.slice(0, 3).join(" | "));
 
   // ---- Edit floor plan: GK's measured sizes aren't offered; a shelf can be added and saved ----
   await P.click("#editPlan").catch(() => {});
@@ -102,6 +112,13 @@ try {
   await P.selectOption("#labWhat", "shelf");
   const shelfOpt = await until(async () => (await P.textContent("#labShelf")).trim(), 5000); // drawn once the section is in view
   ok("…Shelf labels lists the new shelf with the first letter, A", shelfOpt === "Shelf 1 · A", String(shelfOpt));
+  await P.click("#labPrint");
+  ok("…and print", !!(await until(() => P.evaluate(() => window.__printed >= 1), 5000)));
+  // An item on the new shelf (made-up customer, standard 2): search finds it, and the export has it.
+  await put("items/copy1", toDoc({ code: codeFor(1), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S1", side: "f", level: "l1", at: 0, flag: false, by: "Kim A.", t: Date.now(), status: "stored" }));
+  await until(async () => { await P.fill("#q", "Harbor"); await P.waitForTimeout(250); return /Harbor Lofts/.test(await P.textContent("#res")); }, 8000);
+  ok("an item on the new shelf is found by search, on Shelf 1", /Harbor Lofts[\s\S]*Shelf 1/.test(await P.textContent("#res")), (await P.textContent("#res")).slice(0, 160));
+  await P.fill("#q", ""); await P.press("#q", "Escape");
   const [dl] = await Promise.all([P.waitForEvent("download", { timeout: 15000 }).catch(() => null), P.click("#xlsxBtn")]);
   ok("Export to Excel gives a file", !!dl && /\.xlsx$/.test(dl.suggestedFilename()));
 
