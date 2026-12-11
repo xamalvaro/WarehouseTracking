@@ -4,7 +4,7 @@
 // Exits 1 when any wasn't caught. Takes as long as one browser run.
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { SABOTAGE, sabotaged } from "./sabotage.mjs";
+import { SABOTAGE, sabotaged, proveReport } from "./sabotage.mjs";
 
 const root = new URL("..", import.meta.url),
   read = f => readFileSync(new URL(f, root), "utf8"),
@@ -31,18 +31,15 @@ try {
 } finally {
   restore();
 }
-const failed = new Set(
-  out
-    .split("\n")
-    .filter(l => l.startsWith("FAIL "))
-    .map(l => l.slice(5).split("  -> ")[0]),
-);
 const total = out.match(/(\d+) passed, (\d+) failed/);
 console.log(total ? `Browser test: ${total[0]}.` : "The browser test didn't finish:\n" + out.slice(-2000));
 let missed = 0;
-for (const s of SABOTAGE) {
-  const not = s.fails.filter(n => !failed.has(n));
-  if (not.length) missed++;
-  console.log(`${not.length ? "NOT CAUGHT" : "caught    "} ${s.name}${not.length ? `\n           still passing: ${not.join(" | ")}` : ""}`);
+for (const r of proveReport(out)) {
+  if (!r.caught) missed++;
+  console.log(
+    `${r.caught ? "caught    " : "NOT CAUGHT"} ${r.name}` +
+      (r.passing.length ? `\n           still passing: ${r.passing.join(" | ")}` : "") +
+      (r.neverRan.length ? `\n           never ran (the browser test stopped before it): ${r.neverRan.join(" | ")}` : ""),
+  );
 }
 process.exit(missed || !total ? 1 : 0);

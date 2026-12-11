@@ -109,6 +109,23 @@ export function spaceSheet(S) {
       .forEach(l => rows.push([l.name, pc(l.usedOf)]));
   }
   if (S.missing.length) rows.push([`No depth yet for ${listWords(S.missing)}: left out of the totals.`]);
+  // Shelf space (BA:6c): as rack space, a row per shelf (bold) then its levels top first; levels still a guess say so.
+  if (S.shelves && S.shelves.length) {
+    gap();
+    rows.push(["Shelf space", "Level", "Sq ft", "Used", "Free", "Used %"].map(bold));
+    S.shelves.forEach(r => {
+      if (r.missing) return rows.push([r.name, "", "Depth not entered"]);
+      rows.push([bold(r.name), bold(r.guess ? "All levels (levels: check this)" : "All levels"), ...nums(r, true)]);
+      r.levels
+        .slice()
+        .reverse()
+        .forEach(l => rows.push([r.name, l.name, ...nums(l)]));
+    });
+    if (S.shelfTotal) rows.push([bold("Total"), "", ...nums(S.shelfTotal, true)]);
+    rows.push(["Shelf space is the shelf area on every level of a shelf: its length × depth × levels."]);
+    const noDepth = S.shelves.filter(r => r.missing).map(r => r.name);
+    if (noDepth.length) rows.push([`No depth yet for ${listWords(noDepth)}: left out of the totals.`]);
+  }
   // Floor storage (BA:4b): as on the card. Square feet and free need the building's size; used doesn't.
   if (S.storage.length || S.other) {
     gap();

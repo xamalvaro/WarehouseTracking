@@ -47,6 +47,47 @@ export const SABOTAGE = [
     put: "  },",
     fails: ["…the label sheet stays on it and says it's gone"],
   },
+  {
+    name: "Find a spot leaves shelves out (BA:6c)",
+    file: "src/app.js",
+    find: "  for (const F of [...Object.values(SHELF_FACES), ...Object.values(FACES)]) {",
+    put: "  for (const F of Object.values(FACES)) {",
+    fails: ["Find a spot offers a small box a shelf first: Shelf 1, level 1, unit 1"],
+  },
+  {
+    name: "the Space card and Excel file leave shelf space out (BA:6c)",
+    file: "src/app.js",
+    find: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads(), shelfInputs()));",
+    put: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads()));",
+    fails: [
+      "BA:6c: the Space card has a Shelf space table after Rack space",
+      "the Excel Space sheet has the Shelf space table: Shelf 1 48, 6 used, 42 free, levels to check",
+    ],
+  },
+  {
+    name: "free shelf space isn't shaded on the plan (BA:6c)",
+    file: "src/app.js",
+    find: "    if (S && free)",
+    put: "    if (false)",
+    fails: [
+      "…free shelf space is shaded on Shelf 1 on the plan: three whole levels, and level 1's free runs beside the box (from its left)",
+      "…on Shelf 4 (reached from the back, standing the other way) level 1's free run runs from its top to just short of the box at its bottom end",
+    ],
+  },
+  {
+    name: "Find a spot sorts shelf and rack spots together, not shelves first (BA:6c review)",
+    file: "src/racks.js",
+    find: "  for (const s of [...by(true), ...by(false)]) {",
+    put: "  for (const s of [...spots].sort((p, q) => p.score - q.score)) {",
+    fails: ["Find a spot offers a shelf first even when a rack level wastes less height (Shelf 2's 80 in level, a 50 in box)"],
+  },
+  {
+    name: "an open Find a spot keeps offering a shelf turned around or deleted on another phone (BA:6c review, standard 27)",
+    file: "src/app.js",
+    find: '  if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();',
+    put: "",
+    fails: ["…turned around on another phone: the open list follows it (reached from the back)", "…deleted on another phone: the open list stops offering it"],
+  },
 ];
 
 // The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`
@@ -60,4 +101,18 @@ export function sabotaged(read) {
     out[s.file] = text.replace(s.find, s.put);
   }
   return out;
+}
+
+// What a browser run says about each sabotage (retro 2026-12-11, BA:6c): caught when every check it names failed;
+// otherwise each named check that didn't fail is "still passing" (printed "ok") or "never ran" (not printed at all: the
+// browser test stopped early, so the run proves nothing about it; before, these read as "still passing").
+// out: the browser test's output. Returns [{ name, caught, passing: [names], neverRan: [names] }].
+export function proveReport(out, sabotage = SABOTAGE) {
+  const lines = out.split("\n"),
+    failed = new Set(lines.filter(l => l.startsWith("FAIL ")).map(l => l.slice(5).split("  -> ")[0])),
+    passed = new Set(lines.filter(l => l.startsWith("ok   ")).map(l => l.slice(5)));
+  return sabotage.map(s => {
+    const not = s.fails.filter(n => !failed.has(n));
+    return { name: s.name, caught: !not.length, passing: not.filter(n => passed.has(n)), neverRan: not.filter(n => !passed.has(n)) };
+  });
 }

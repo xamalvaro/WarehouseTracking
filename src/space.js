@@ -30,7 +30,7 @@ export function rackSpace(racks) {
         used = (l.used.reduce((t, u) => t + Math.min(r.len, Math.max(0, u)), 0) * r.depth) / SQIN;
       return { id: l.id, name: l.name, total, used, free: total - used };
     });
-    const row = { id: r.id, name: r.name, depth: r.depth, levels, ...sums(levels) };
+    const row = { id: r.id, name: r.name, depth: r.depth, levels, ...sums(levels), ...(r.guess ? { guess: true } : {}) };
     out.racks.push(row);
     out.floor += (r.len * r.depth * (r.levels[0] ? r.levels[0].used.length : 0)) / SQIN;
     // Same name, whatever the capitals, is the same level; a level with no name isn't in the per-level lines.
@@ -81,15 +81,18 @@ export function floorUse(planItems, loads, plan = spaceOf(planItems)) {
 // space. null until the building's size and every rack's depth are entered, and, in a measured floor plan (BA:5a),
 // every shape's size; never below 0 (a drawing far off scale).
 // floorStorage: floorUse(...) for the items on the floor (loads).
-export function spaceReport(planItems, racks, loads = []) {
+// shelf (BA:6c): shelf space, rackSpace(...) of the shelves (one side each; `guess` while their levels are a guess). It
+// is apart from rack space: the building split's Shelves row is the shelves' floor, from the floor plan, as before.
+export function spaceReport(planItems, racks, loads = [], shelves = []) {
   const plan = spaceOf(planItems),
     rack = rackSpace(racks),
+    shelf = rackSpace(shelves),
     floorStorage = floorUse(planItems, loads, plan);
   const floor =
     plan && !rack.missing.length && !plan.missing.length
       ? Math.max(0, plan.building - plan.tenantTotal - plan.notUsableTotal - plan.shelvesTotal - rack.floor)
       : null;
-  return { plan, rack, floor, floorStorage };
+  return { plan, rack, floor, floorStorage, shelf };
 }
 
 // The Space card's numbers as shown (BA:2b): whole square feet, rounded so every table adds up, the same numbers on
@@ -109,7 +112,15 @@ export function spaceReport(planItems, racks, loads = []) {
 //   rows' rounded used, with its share of the building (null without the size). `other` (BA:4c): On the floor –
 //   other's rounded used and how many loads, null when none is there; its used is in floorUsed too.
 // - freeFloor (BA:5b): see below.
-export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage: [], other: { used: 0, loads: 0 }, used: 0 } }) {
+// - Shelf space (BA:6c): `shelves` and `shelfTotal`, rounded as the racks are; a shelf whose levels are still a guess
+//   has `guess: true`.
+export function shownSpace({
+  plan: sp,
+  rack: rk,
+  floor,
+  floorStorage = { storage: [], other: { used: 0, loads: 0 }, used: 0 },
+  shelf: sh = rackSpace([]),
+}) {
   const R = Math.round,
     of = n => (n === null ? null : sp.building > 0 ? n / sp.building : 0),
     usedOf = r => (r.total > 0 ? r.used / r.total : 0),
@@ -142,21 +153,33 @@ export function shownSpace({ plan: sp, rack: rk, floor, floorStorage = { storage
     }));
   }
   const level = l => {
-    const total = R(l.total),
-      used = R(l.used);
-    return { id: l.id, name: l.name, total, used, free: total - used, usedOf: usedOf(l) };
-  };
-  out.racks = rk.racks.map(r => {
-    if (r.total === null) return { id: r.id, name: r.name, missing: true };
-    const levels = r.levels.map(level),
-      total = levels.reduce((t, l) => t + l.total, 0),
-      used = levels.reduce((t, l) => t + l.used, 0);
-    return { id: r.id, name: r.name, missing: false, total, used, free: total - used, usedOf: usedOf(r), levels };
-  });
-  const shown = out.racks.filter(r => !r.missing),
-    total = shown.reduce((t, r) => t + r.total, 0),
-    used = shown.reduce((t, r) => t + r.used, 0);
-  out.rackTotal = shown.length ? { total, used, free: total - used, usedOf: usedOf(rk) } : null;
+      const total = R(l.total),
+        used = R(l.used);
+      return { id: l.id, name: l.name, total, used, free: total - used, usedOf: usedOf(l) };
+    },
+    // A row per rack (or shelf), adding up its levels' rounded numbers; the Total adds up the rows'.
+    rows = space => {
+      const list = space.racks.map(r => {
+          if (r.total === null) return { id: r.id, name: r.name, missing: true };
+          const levels = r.levels.map(level),
+            total = levels.reduce((t, l) => t + l.total, 0),
+            used = levels.reduce((t, l) => t + l.used, 0);
+          return {
+            id: r.id, name: r.name, missing: false, total, used, free: total - used, usedOf: usedOf(r), levels,
+            ...(r.guess ? { guess: true } : {}),
+          };
+        }),
+        shown = list.filter(r => !r.missing),
+        total = shown.reduce((t, r) => t + r.total, 0),
+        used = shown.reduce((t, r) => t + r.used, 0);
+      return { list, total: shown.length ? { total, used, free: total - used, usedOf: usedOf(space) } : null };
+    };
+  const rr = rows(rk),
+    ss = rows(sh);
+  out.racks = rr.list;
+  out.rackTotal = rr.total;
+  out.shelves = ss.list;
+  out.shelfTotal = ss.total;
   out.levels = rk.levels.map(l => ({ name: l.name, usedOf: usedOf(l) }));
   out.missing = rk.missing;
   out.storage = floorStorage.storage.map(f => {
