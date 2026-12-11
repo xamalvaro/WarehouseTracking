@@ -909,7 +909,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   // Totals add the rounded rows: not usable 5,720 + 5,354 + 258 + 172 = 11,504.
   {
     const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
-    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor):not(.spshelf)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
     ok("before the building's size is entered, the Space card says how to enter it, with no square feet anywhere", /select the warehouse walls/.test(await ana.page.textContent("#space")) && !(await texts(ana.page)).some(t => /sq ft/.test(t)));
     await P.click("#editPlan");
     // The walls are picked by their edge: the top wall between Rack 1 and Rack 2 (x 170, y 52 on the plan), nothing else there.
