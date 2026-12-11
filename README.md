@@ -7,7 +7,7 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 ## One-time setup
 1. In the Firebase console (project `warehousepackagetracking`): Authentication has the Google provider turned on, and Firestore is created.
 2. Copy `src/firebase.example.js` to `src/firebase.js` and paste in the web app settings from Project settings > Your apps. **`src/firebase.js` is never committed** (it is in `.gitignore`).
-3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map. To make someone an **admin** (can change rack sizes and the floor plan with **Edit floor plan**), add a field `admin` (boolean) set to `true` in their document. Changes take effect within seconds; nobody can change the list from the app.
+3. In Firestore, the `allowed` collection has one document per coworker, with their Google email address as the document ID. Only these people can open the map. To make someone an **admin** (can change rack sizes and the floor plan with **Edit floor plan**), add a field `admin` (boolean) set to `true` in their document. Changes take effect within seconds; nobody can change the list from the app. Only a **verified** email gets in (every Google account's is), so keep Google as the only sign-in method in Firebase › Authentication.
 4. `npm install`, then `npx firebase login` and `npx firebase use warehousepackagetracking`.
 
 **Not on the list:** anyone who signs in with an account that isn't on the allowed list (or is taken off it while using the map) is signed out and sent to `/not-authorized.html`. To put a contact name on that page, open `public/not-authorized.html`, find the `CONTACT:` note, and replace the `______` under it.
