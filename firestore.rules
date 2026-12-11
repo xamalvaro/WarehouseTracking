@@ -17,6 +17,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/allowed/$(request.auth.token.email)).data.get('admin', false) == true;
     }
     function onFloor(d) { return d.get('floor', null) is string; }
+    function other(d) { return d.get('floor', null) == 'OTHER' && d.status == 'stored'; }
     function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
     function num(v, lo, hi) { return v is number && v >= lo && v <= hi; }
     function opt(d, k) { return !(k in d); }
@@ -27,7 +28,8 @@ service cloud.firestore {
     // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
       return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
-                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked', 'floorNote'])
+                               'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked', 'floorNote',
+                               'seenAt', 'pin'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && (opt(d, 'unknown') || d.unknown is bool)
         && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
@@ -56,6 +58,12 @@ service cloud.firestore {
         && (d.get('floor', null) == 'OTHER'
               ? (str(d.get('floorNote', null), 1, 40) && d.floorNote.matches('(?s).*\\S.*'))
               : (opt(d, 'floorNote') || d.floorNote == null))
+        // Still here? and the pin (FP:1, ADR 0014): when a load On the floor – other was last seen (ms) and where it is
+        // pinned on the floor plan ({ x, y } in floor plan units). Only there and not shipped; null once it has left.
+        && (opt(d, 'seenAt') || d.seenAt == null || (d.seenAt is number && other(d)))
+        && (opt(d, 'pin') || d.pin == null
+              || (d.pin is map && d.pin.keys().hasOnly(['x', 'y']) && num(d.pin.get('x', null), -100000, 100000)
+                  && num(d.pin.get('y', null), -100000, 100000) && other(d)))
         // On a rack: side w or e (c from long ago); on a shelf (BA:6): the side it's reached from, f (front) or b (back).
         && (d.rack == null
               ? (d.status != 'stored' || onFloor(d))
@@ -93,15 +101,32 @@ service cloud.firestore {
     function keepsFloorNote(d, before) {
       return before.get('floorNote', null) == null || ('floorNote' in d);
     }
+    // When a load On the floor – other was last seen, and its pin (FP:1, ADR 0014), are kept the same way: null once it
+    // has left, never deleted. An app from before FP:1 drops both (fields it doesn't know) from every change it saves:
+    // refused while either is set, so it can't wipe them (the phone is told to reload).
+    function keepsSeenAt(d, before) {
+      return before.get('seenAt', null) == null || ('seenAt' in d);
+    }
+    // A new last seen can't be in the future (5 minutes allowed for a phone clock running fast, as for addedAt), so a
+    // phone with a wrong clock can't keep a load off Needs attention for days. Undo may put an older one back.
+    function seenNow(d, before) {
+      return d.get('seenAt', null) == null || d.seenAt == before.get('seenAt', null)
+        || d.seenAt <= request.time.toMillis() + 5 * 60 * 1000;
+    }
+    function keepsPin(d, before) {
+      return before.get('pin', null) == null || ('pin' in d);
+    }
     match /items/{id} {
       allow read: if allowed();
       allow create: if allowed() && validItem(request.resource.data)
         && request.resource.data.get('addedBy', '') == request.auth.token.email
         && request.resource.data.get('addedAt', null) is number
-        && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000;
+        && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000
+        && seenNow(request.resource.data, {});
       allow update: if allowed() && validItem(request.resource.data) && sameAdded(request.resource.data, resource.data)
         && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data)
-        && keepsFloorNote(request.resource.data, resource.data);
+        && keepsFloorNote(request.resource.data, resource.data) && keepsSeenAt(request.resource.data, resource.data)
+        && keepsPin(request.resource.data, resource.data) && seenNow(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot.
       allow delete: if allowed()
         && (resource.data.status == 'shipped' || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)));

@@ -6,6 +6,55 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "a load on the floor – other not seen for 2 days isn't listed under Needs attention (FP:1)",
+    file: "src/app.js",
+    find: "    if (stillHereDue(it)) p.push(stillHereWords(it));",
+    put: "",
+    fails: ["Still here?: a load on the floor – other put down 3 days ago is under Needs attention, on both phones"],
+  },
+  {
+    name: "Still here doesn't set last seen (FP:1)",
+    file: "src/app.js",
+    find: "    it.seenAt = Date.now();\n    (it.hist = it.hist || []).push({",
+    put: "    (it.hist = it.hist || []).push({",
+    fails: ["…Still here: last seen becomes now, written in its history; who moved it last and when stay"],
+  },
+  {
+    name: "putting a load on the floor – other doesn't set last seen (FP:1)",
+    file: "src/app.js",
+    find: '      it.seenAt = typeof s.seenAt === "number" ? s.seenAt : s.t;',
+    put: "",
+    fails: ["…putting a load on the floor – other sets its last seen to when it was put there"],
+  },
+  {
+    name: "Not found can't be undone (FP:1 review)",
+    file: "src/app.js",
+    find: "  LOG.push({ kind: \"flag\", moves: [], flags: [{ id, flag: it.flag, note: it.note }], t: Date.now() });",
+    put: "",
+    fails: ["…Undo of Not found puts the flag and note back as they were"],
+  },
+  {
+    name: "Move it leaves the Still here? question up (FP:1)",
+    file: "src/app.js",
+    find: "    FD.moveIt = true;",
+    put: "",
+    fails: ["…Move it: the question goes and the cursor is on Pick up to scan, with the usual move choices"],
+  },
+  {
+    name: "Change note doesn't set last seen (FP:1)",
+    file: "src/app.js",
+    find: "    Object.assign(it, { floorNote: note, by: ME(), t: now, seenAt: now });",
+    put: "    Object.assign(it, { floorNote: note, by: ME(), t: now });",
+    fails: ["…Change note sets last seen to now, and it isn't listed"],
+  },
+  {
+    name: "a count of On the floor – other doesn't set last seen (FP:1)",
+    file: "src/app.js",
+    find: "  if (ctFloor(CT.face) === OTHER)\n    CT.seen.forEach(id => {",
+    put: "  if (false)\n    CT.seen.forEach(id => {",
+    fails: ["…a count of On the floor – other that finds it sets last seen to now; the other phone stops listing it"],
+  },
+  {
     name: "Import goes ahead with an old check after the map changed on another phone (SU:1, standard 24)",
     file: "src/app.js",
     find: "  if (now.err || now.ready.length !== shown.ready.length || now.skipped.length !== shown.skipped.length) {",

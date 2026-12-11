@@ -2879,6 +2879,101 @@ await sectionClean("too deep for a rack or shelf");
   if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
 }
 await sectionClean("every list takes every kind of item");
+// ================= Still here? (FP:1) =================
+// A load On the floor – other not seen for 2 days is listed under Needs attention; its pop-up offers Still here, Move it
+// and Not found. Last seen is also set by putting it there, Change note and a count that finds it.
+{
+  const P = sam.page, A = ana.page;
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
+  const DAYS = n => Date.now() - n * 864e5;
+  const base = { customer: "Test Builders", po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "OTHER", flag: false, by: "Lee K.", note: "", addedAt: Date.now(), addedBy: "sam@example.com" };
+  const T3 = DAYS(3), T1h = Date.now() - 3600000;
+  await putMany([
+    // From before FP:1 (no last seen): put there 3 days ago.
+    ["items/sh1", toDoc({ ...base, code: codeFor(9870), job: "Still Old", floorNote: "by Dock 2", t: T3 })],
+    // Put there an hour ago: not due.
+    ["items/sh2", toDoc({ ...base, code: codeFor(9871), job: "Still Fresh", floorNote: "by Dock 2", t: T1h, seenAt: T1h })],
+    // Put there 4 days ago, last seen 3 days ago.
+    ["items/sh3", toDoc({ ...base, code: codeFor(9872), job: "Still Gone", floorNote: "by Dock 5", t: DAYS(4), seenAt: DAYS(3) })],
+    ["items/sh4", toDoc({ ...base, code: codeFor(9873), job: "Still Counted", floorNote: "behind Rack 5", t: T3, seenAt: T3 })],
+    ["items/sh5", toDoc({ ...base, code: codeFor(9874), job: "Still Noted", floorNote: "by Dock 3", t: T3, seenAt: T3 })],
+    ["items/sh6", toDoc({ ...base, code: codeFor(9875), job: "Still Put", floor: null, floorNote: undefined, status: "needsSpot", t: T3 })],
+  ]);
+  for (const p of [P, A]) {
+    if (await p.isVisible("#res")) await clearSearch(p);
+    if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back").catch(() => {}); await p.waitForSelector("#ov:not([hidden])", { timeout: 5000 }).catch(() => {}); }
+  }
+  const attn = p => txt(p, "#attn");
+  ok("Still here?: a load on the floor – other put down 3 days ago is under Needs attention, on both phones", !!(await until(async () => [await attn(P), await attn(A)].every(t => /Still Old\s*·[^]*?Still here\? Put down 3 days ago · by Dock 2/.test(t)))), await attn(A));
+  ok("…one confirmed since says Last seen", /Still here\? Last seen 3 days ago · by Dock 5/.test(await attn(P)), await attn(P));
+  ok("…one put there an hour ago isn't listed", !/Still Fresh/.test(await attn(P)), await attn(P));
+  // Ana (phone) taps it under Needs attention: the pop-up asks Still here?
+  await A.click('#attn [data-item="sh1"]').catch(() => {});
+  await A.waitForSelector("#floorDlg:not([hidden])", { timeout: 5000 }).catch(() => {});
+  const q = await txt(A, "#floorBody .stillq");
+  ok("…its pop-up asks Still here? with Still here, Move it and Not found", /Still here\?/.test(q) && /Put down 3 days ago · by Dock 2/.test(q) && (await A.locator('#floorBody .stillq [data-fl]').count()) === 3, q);
+  ok("…its buttons are 44 px on a phone", tall44(await tapSizes(A, "#floorBody .stillq button")), JSON.stringify(await tapSizes(A, "#floorBody .stillq button")));
+  await A.click('#floorBody [data-fl="seen"]').catch(() => {});
+  const seen = await until(async () => { const d = await get("items/sh1"); return d && typeof d.seenAt === "number" && Date.now() - d.seenAt < 120000 && d; });
+  ok("…Still here: last seen becomes now, written in its history; who moved it last and when stay", !!seen && seen.hist?.at(-1)?.how === "seen" && seen.hist.at(-1).what === "by Dock 2" && seen.hist.at(-1).by === "Ana T." && seen.by === "Lee K." && seen.t === T3, JSON.stringify(seen && { seenAt: seen.seenAt, by: seen.by, t: seen.t, h: seen.hist?.at(-1) }));
+  ok("…the pop-up says so and stops asking", /Still here, by Dock 2/.test(await txt(A, "#floorBody")) && !(await A.isVisible("#floorBody .stillq")), await txt(A, "#floorBody"));
+  ok("…and the other phone no longer lists it under Needs attention", !!(await until(async () => !/Still Old/.test(await attn(P)))), await attn(P));
+  await A.click('#floorBody [data-fl="undo"]').catch(() => {});
+  ok("…Undo puts the old last seen back, and it's listed again", !!(await until(async () => { const d = await get("items/sh1"); return d?.seenAt === T3 && d.hist?.at(-1)?.how !== "seen"; })) && !!(await until(async () => /Still Old/.test(await attn(P)))), JSON.stringify(await get("items/sh1")));
+  // Sam (desktop): Move it puts the question away and goes to the usual move choices.
+  await P.click('#attn [data-item="sh1"]').catch(() => {});
+  await P.waitForSelector("#floorDlg:not([hidden]) .stillq", { timeout: 5000 }).catch(() => {});
+  await P.click('#floorBody [data-fl="moveit"]').catch(() => {});
+  ok("…Move it: the question goes and the cursor is on Pick up to scan, with the usual move choices", !(await P.isVisible("#floorBody .stillq")) && (await P.evaluate(() => document.activeElement?.dataset?.fl)) === "pickup" && (await P.isVisible('#floorBody [data-fl="choose"]')) && (await P.isVisible('#floorBody [data-fl="renote"]')), await txt(P, "#floorBody"));
+  // Put in floor storage from there: it has left the floor – other, so its last seen is null and it isn't due.
+  await P.click('#floorBody [data-fl="choose"]').catch(() => {});
+  await P.click('#floorBody [data-flput="A"]').catch(() => {});
+  if (await P.isVisible("#floorBody [data-anyway]")) await P.click("#floorBody [data-anyway]");
+  ok("…moved to Floor A, its last seen becomes null (never deleted) and it isn't listed", !!(await until(async () => { const d = await get("items/sh1"); return d?.floor === "A" && "seenAt" in d && d.seenAt === null; })) && !!(await until(async () => !/Still Old/.test(await attn(A)))), JSON.stringify(await get("items/sh1")));
+  await P.click("#floorClose").catch(() => {});
+  // Not found: flagged with where and when, as a count does.
+  await P.click('#attn [data-item="sh3"]').catch(() => {});
+  await P.waitForSelector("#floorDlg:not([hidden]) .stillq", { timeout: 5000 }).catch(() => {});
+  await P.click('#floorBody [data-fl="notfound"]').catch(() => {});
+  const day = await P.evaluate(() => new Date().toLocaleDateString([], { month: "short", day: "numeric" }));
+  ok("…Not found flags it: \"Not found by Dock 5 on (today)\"", !!(await until(async () => { const d = await get("items/sh3"); return d?.flag === true && d.note === `Not found by Dock 5 on ${day}`; })), JSON.stringify(await get("items/sh3")));
+  ok("…and the pop-up no longer offers Not found", (await P.isVisible("#floorBody .stillq")) && !(await P.isVisible('#floorBody [data-fl="notfound"]')) && /Clear attention flag/.test(await txt(P, "#floorBody")), await txt(P, "#floorBody"));
+  await P.click("#floorClose").catch(() => {});
+  // Checked flagged first, so this can't pass when Not found was never pressed (seen in test:prove).
+  const flaggedFirst = (await get("items/sh3"))?.flag === true;
+  await P.click("#toast [data-undo]", { timeout: 3000 }).catch(() => {});
+  ok("…Undo of Not found puts the flag and note back as they were", flaggedFirst && !!(await until(async () => { const d = await get("items/sh3"); return d?.flag === false && d.note === ""; })), JSON.stringify(await get("items/sh3")));
+  // Change note: someone is looking at it, so last seen is now.
+  await P.click('#attn [data-item="sh5"]').catch(() => {});
+  await P.waitForSelector("#floorDlg:not([hidden]) .stillq", { timeout: 5000 }).catch(() => {});
+  await P.click('#floorBody [data-fl="moveit"]').catch(() => {});
+  await P.click('#floorBody [data-fl="renote"]').catch(() => {});
+  await P.locator('#floorBody [name="floorNote"]').fill("").catch(() => {});
+  await P.locator('#floorBody [name="floorNote"]').pressSequentially("by Dock 4").catch(() => {});
+  await P.press('#floorBody [name="floorNote"]', "Enter").catch(() => {});
+  ok("…Change note sets last seen to now, and it isn't listed", !!(await until(async () => { const d = await get("items/sh5"); return d?.floorNote === "by Dock 4" && Date.now() - d.seenAt < 120000; })) && !!(await until(async () => !/Still Noted/.test(await attn(A)))), JSON.stringify(await get("items/sh5")));
+  await P.click("#floorClose").catch(() => {});
+  // Put there by scanning: last seen is when it was put there.
+  await openScan(A);
+  await typeCode(A, codeFor(9875));
+  await typeCode(A, "F-OTHER");
+  await A.click('#sstate [data-notepick="by Dock 4"]').catch(() => {});
+  ok("…putting a load on the floor – other sets its last seen to when it was put there", !!(await until(async () => { const d = await get("items/sh6"); return d?.floor === "OTHER" && d.seenAt === d.t && Date.now() - d.t < 120000; })), JSON.stringify(await get("items/sh6")));
+  await closeScan(A);
+  // A count of On the floor – other that finds a load: last seen is now; one not checked stays due.
+  await A.click("#countOv").catch(() => {});
+  await until(async () => { await A.selectOption("#ctForm [name=f]", "F-OTHER"); await A.waitForTimeout(400); return (await A.inputValue("#ctForm [name=f]")) === "F-OTHER"; });
+  await A.click('#ctForm button[type="submit"]').catch(() => {});
+  await A.click('#countBody [data-ct="here"][data-id="sh4"]').catch(() => {});
+  await A.click('#countBody [data-ct="finish"]').catch(() => {});
+  await A.click('#countBody [data-ct="save"]').catch(() => {});
+  ok("…a count of On the floor – other that finds it sets last seen to now; the other phone stops listing it", !!(await until(async () => { const d = await get("items/sh4"); return Date.now() - d?.seenAt < 120000; })) && !!(await until(async () => !/Still Counted/.test(await attn(P)))), JSON.stringify(await get("items/sh4")));
+  ok("…one the count didn't check stays listed", /Still Gone/.test(await attn(P)), await attn(P));
+  await A.click('#count [data-close="count"]').catch(() => {});
+  // Tidy up: the loads leave (shipped).
+  for (const id of ["sh1", "sh2", "sh3", "sh4", "sh5", "sh6"]) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
+}
+await sectionClean("Still here? (FP:1)");
 // ================= import items from a CSV file (SU:1) =================
 {
   const P = sam.page, A = ana.page;

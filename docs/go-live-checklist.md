@@ -14,7 +14,7 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 - [ ] **Choose the contact name** on the "not authorized" page: `CONTACT:` in `public/not-authorized.html` (still `______`; README says how).
 
 ## 2. Every phone on the newest version
-- [ ] **Every phone and computer takes the new version** (the "new version is ready" prompt, or close and reopen the app) **before anything below**. Older apps break on an item on a shelf (BA:6a), have their changes refused on an item with a weight (BA:4a) or a floor plan save (format 3, BA:5a), and can't handle On the floor – other (BA:4c).
+- [ ] **Every phone and computer takes the new version** (the "new version is ready" prompt, or close and reopen the app) **before anything below**. Older apps break on an item on a shelf (BA:6a), have their changes refused on an item with a weight (BA:4a) or a floor plan save (format 3, BA:5a), and can't handle On the floor – other (BA:4c). **Since FP:1 (Still here?) every phone reloads before anyone uses it**: an older app's change to a load on the floor – other that has a last seen is refused (it says to reload).
 
 ## 3. The floor plan (an admin, in Edit floor plan)
 - [ ] **If the live site's saved floor plan is from before 2026-12-08**: add Floor A (Add › Floor storage, top right, JK's right edge to Forklift charging, a walkway before Racks 4 and 5), Forklift charging and Dock 4 loading (Add › Zone), and narrow JK.
