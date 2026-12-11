@@ -909,7 +909,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   // Totals add the rounded rows: not usable 5,720 + 5,354 + 258 + 172 = 11,504.
   {
     const texts = p => p.evaluate(() => [...document.querySelectorAll("#planwrap text")].map(t => t.textContent));
-    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor):not(.spshelf)")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+    const rows = p => p.evaluate(() => [...document.querySelectorAll("#space .sptenant, #space .spnotuse")].map(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
     ok("before the building's size is entered, the Space card says how to enter it, with no square feet anywhere", /select the warehouse walls/.test(await ana.page.textContent("#space")) && !(await texts(ana.page)).some(t => /sq ft/.test(t)));
     await P.click("#editPlan");
     // The walls are picked by their edge: the top wall between Rack 1 and Rack 2 (x 170, y 52 on the plan), nothing else there.
@@ -1053,7 +1053,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
     //   Split: 28,057 52% · 2,400 4% · 559 1% · 11,480 21% · 11,504 21%. Tenant: JK 4,646 9% · 24hrOffice 1,383 3% ·
     //   HumRo 5,451 10% · Total 21%. Not usable: Office space 5,720 11% · Truck pickup 5,354 10% · Forklift charging
     //   258 and Dock 4 loading 172 under 1% · Total 21%.
-    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.sprack):not(.spfloor):not(.spshelf)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
+    const shares = await ana.page.evaluate(() => [...document.querySelectorAll("#space .spsplit, #space .sptenant, #space .spnotuse")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => `${r.children[0].textContent} ${r.children[2]?.textContent}`)));
     const wantShares = ["Floor space 52%", "Racks 4%", "Shelves 1%", "Tenant space 21%", "Not usable 21%", "JK 9%", "24hrOffice 3%", "HumRo 10%", "Total 21%",
       "Office space 11%", "Truck pickup 10%", "Forklift charging under 1%", "Dock 4 loading under 1%", "Total 21%"];
     ok("the Space card's shares of the building are as worked out by hand", JSON.stringify(shares) === JSON.stringify(wantShares), JSON.stringify(shares));
@@ -1088,7 +1088,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
       const sheetSplit = from("The building").slice(0, 5).map(r => `${r[0]} ${fmt(r[1])}`);
       const sheetRacks = from("Rack space").filter(r => r[1] === "All levels" || r[0] === "Total" || r[0] === "Rack 1")
         .map(r => [r[1] === "All levels" || r[0] === "Total" ? r[0] : r[1], ...r.slice(2, 5).map(fmt), pcText(r[5])].join(" | "));
-      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptbl:not(.spsplit):not(.sprack):not(.spfloor):not(.spshelf)")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
+      const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptenant, #space .spnotuse")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
       const sheetOthers = [...from("Tenant space"), ...from("Not usable")].map(r => `${r[0]} ${fmt(r[1])}`);
       const card = { split: await split(P), racks: await rackRows(P), others: cardOthers }, sheet = { split: sheetSplit, racks: sheetRacks, others: sheetOthers };
       ok("Export to Excel downloads an .xlsx with an Items sheet and a Space sheet", /^warehouse-\d{4}-\d\d-\d\d\.xlsx$/.test(x.name) && x.names.join() === "Items,Space", `${x.name} ${x.names}`);

@@ -868,8 +868,8 @@ function renderSpace() {
     },
     head = (title, cols) =>
       `<thead><tr><th scope="col">${title}</th>${cols.map(c => `<th scope="col" class="num">${c}</th>`).join("")}</tr></thead>`,
-    table = (title, t) =>
-      `<table class="sptbl">${head(title, ["Sq ft", "Of building"])}<tbody>${
+    table = (title, t, cls) =>
+      `<table class="sptbl ${cls}">${head(title, ["Sq ft", "Of building"])}<tbody>${
         t.rows.length
           ? t.rows
               .map(
@@ -989,8 +989,8 @@ function renderSpace() {
       `<p class="legend">Used is the length × width of every load in it; a load stacked on another takes none.${S.storage.some(f => f.sqft !== null && f.free < 0) ? " Free below 0: the loads take more than its drawn size, so it's drawn too small or overfull." : ""}${S.building ? "" : " Its square feet show once the building's real length and width are entered."}</p>`;
   if (S.building)
     h +=
-      table("Tenant space", S.tenant) +
-      table("Not usable", S.notUsable) +
+      table("Tenant space", S.tenant, "sptenant") +
+      table("Not usable", S.notUsable, "spnotuse") +
       (S.measured
         ? `<p class="legend">From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth.</p>`
         : `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`);

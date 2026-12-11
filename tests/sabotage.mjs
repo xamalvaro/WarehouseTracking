@@ -102,3 +102,17 @@ export function sabotaged(read) {
   }
   return out;
 }
+
+// What a browser run says about each sabotage (retro 2026-12-11, BA:6c): caught when every check it names failed;
+// otherwise each named check that didn't fail is "still passing" (printed "ok") or "never ran" (not printed at all: the
+// browser test stopped early, so the run proves nothing about it; before, these read as "still passing").
+// out: the browser test's output. Returns [{ name, caught, passing: [names], neverRan: [names] }].
+export function proveReport(out, sabotage = SABOTAGE) {
+  const lines = out.split("\n"),
+    failed = new Set(lines.filter(l => l.startsWith("FAIL ")).map(l => l.slice(5).split("  -> ")[0])),
+    passed = new Set(lines.filter(l => l.startsWith("ok   ")).map(l => l.slice(5)));
+  return sabotage.map(s => {
+    const not = s.fails.filter(n => !failed.has(n));
+    return { name: s.name, caught: !not.length, passing: not.filter(n => passed.has(n)), neverRan: not.filter(n => !passed.has(n)) };
+  });
+}

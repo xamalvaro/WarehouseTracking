@@ -1511,3 +1511,18 @@ test("free shelf space on the plan (BA:6c): inches along, as seen by someone sta
   assert.deepEqual(shelfRun(tall, "f", 160, 20, 60), { x: 0, y: 10, w: 10, h: 20 });
   assert.deepEqual(shelfRun(tall, "b", 160, 20, 60), { x: 0, y: 50, w: 10, h: 20 });
 });
+
+// ---- retro 2026-12-11 (BA:6c) ----
+import { proveReport } from "./sabotage.mjs";
+test("test:prove: a named check the browser test never printed is 'never ran', not 'still passing'", () => {
+  const sab = [{ name: "x", fails: ["a", "b", "c"] }, { name: "y", fails: ["d"] }];
+  const out = ["ok   a", "FAIL b  -> why", "FAIL d  -> why", "page.evaluate: TypeError: boom"].join("\n");
+  assert.deepEqual(proveReport(out, sab), [
+    { name: "x", caught: false, passing: ["a"], neverRan: ["c"] },
+    { name: "y", caught: true, passing: [], neverRan: [] },
+  ]);
+});
+test("browser checks pick Space card tables by their own class, never 'every table but…' (a new table broke three)", () => {
+  const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8");
+  assert.ok(!/\.sptbl:not\(/.test(e2e), "tests/e2e.mjs picks Space card tables with .sptbl:not(…): name the tables it means (.sptenant, .spnotuse…)");
+});
