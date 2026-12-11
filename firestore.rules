@@ -132,9 +132,23 @@ service cloud.firestore {
         && (resource.data.status == 'shipped' || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)));
     }
 
-    // Your own allowed-list entry, so the map knows whether you're an admin. Nobody can change the list from the app.
+    // The allowed list (SU:5a, ADR 0007): one entry per person, its id their email in lower case, holding only
+    // { admin: true | false } (an entry from before SU:5a may be {}: a worker). Everyone may read their own entry, so
+    // the map knows whether they're an admin. Admins read the whole list and add, change and remove people in Data and
+    // account › People. Nobody changes or removes their own entry: another admin does it, so the last admin can never
+    // go. The admin flag is the only field an admin can change; anything else set in the Firebase console stays.
+    function goodEmail(e) {
+      return e.size() <= 254 && e == e.lower() && e.matches('[^@\\s/]+@[^@\\s/]+[.][^@\\s/]+');
+    }
+    function notMe(email) { return request.auth.token.email != email; }
     match /allowed/{email} {
-      allow get: if verified() && request.auth.token.email == email;
+      allow get: if (verified() && request.auth.token.email == email) || admin();
+      allow list: if admin();
+      allow create: if admin() && goodEmail(email)
+        && request.resource.data.keys().hasOnly(['admin']) && request.resource.data.get('admin', false) is bool;
+      allow update: if admin() && notMe(email)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admin']) && request.resource.data.admin is bool;
+      allow delete: if admin() && notMe(email);
     }
 
     // Rack length and levels, one entry per rack: { racks: { R1: { len, depth, levels: [...], maxWeight: { middle: 300 } } } }.
