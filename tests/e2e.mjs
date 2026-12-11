@@ -2322,12 +2322,12 @@ const openShelf = async (p, id) => {
   ok("an item on a shelf this phone doesn't know is listed under Needs attention", !!(await until(async () => /Lost Shelf Box/.test(await txt(P, "#attn")) && /no longer on the map/.test(await txt(P, "#attn")))), await txt(P, "#attn"));
   await P.click('#attn [data-item="lost1"]');
   ok("…tapping it offers Find a spot", !!(await until(() => P.isVisible("#spot"))));
-  // Moved to a rack from there: it's on the rack, and nothing else drops out of this phone's lists.
+  // Moved from there (a small box: a shelf first, BA:6c): it's put there, and nothing else drops out of this phone's lists.
   const nsBefore = await P.evaluate(() => document.querySelectorAll("#nsList [data-ns]").length);
   await P.click('#spot [data-do="move"]');
-  const moved = await until(async () => { const d = await get("items/lost1"); return d && d.rack && d.rack.startsWith("R") && d; });
+  const moved = await until(async () => { const d = await get("items/lost1"); return d && d.rack && d.rack !== "S77" && d; });
   await P.waitForTimeout(500);
-  ok("…Move here puts it on a rack, and no other item drops off the map", !!moved && !/Lost Shelf Box/.test(await txt(P, "#attn")) && (await P.evaluate(() => document.querySelectorAll("#nsList [data-ns]").length)) === nsBefore, JSON.stringify(moved));
+  ok("…Move here puts it on a shelf (shelves first), and no other item drops off the map", !!moved && /^(S\d|TS)/.test(moved.rack) && !/Lost Shelf Box/.test(await txt(P, "#attn")) && (await P.evaluate(() => document.querySelectorAll("#nsList [data-ns]").length)) === nsBefore, JSON.stringify(moved));
   if (await P.isVisible("#spot")) await P.click("#spotClose");
   await P.screenshot({ path: SHOTS + "shelf-plan-desktop.png" });
   // Tidy up: the boxes leave (shipped); plan and racks go back to before.
