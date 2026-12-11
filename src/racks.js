@@ -5,6 +5,8 @@
 // Aisle letters are printed inside every rack label (L-B2-03 = aisle B, level 2, section 3), so a letter
 // must never change while its labels are up. Rack ids (R1...) are stored on every item, so they never change either.
 
+import { COPY } from "./copy.js";
+
 const LEVELS = [
   { id: "bottom", name: "Bottom", clear: 90 },
   { id: "middle", name: "Middle", clear: 60 },
@@ -87,7 +89,7 @@ export function nextShelfLetter(setup, shelves = {}) {
 }
 
 // GK Logistics, as built. Lengths and heights are inches; levels go from the floor up.
-export const DEFAULT_RACK_SETUP = {
+export const GK_RACK_SETUP = {
   racks: [
     { id: "R1", len: 1440, levels: LEVELS, sides: { e: "A" } },
     { id: "R2", len: 1200, levels: LEVELS, sides: { w: "B", e: "C" } },
@@ -106,6 +108,10 @@ export const DEFAULT_RACK_SETUP = {
     { id: "S5", letter: "P", reach: "f", len: 73 },
   ].map(s => newShelf(s.letter, s.len, s.reach, s.id)),
 };
+// A new copy starts with no racks or shelves (ADR 0015).
+export const EMPTY_RACK_SETUP = { racks: [], shelves: [] };
+// This copy's racks: GK's on GK's copy only.
+export const DEFAULT_RACK_SETUP = COPY.builtInPlan ? GK_RACK_SETUP : EMPTY_RACK_SETUP;
 
 const SIDES = ["w", "e"]; // w = left (west) side of the rack on the floor plan, e = right (east) side
 // Two facing rack sides share a walkway when this far apart on the floor plan (GK: 80 to 115; lone sides 417).

@@ -4,6 +4,30 @@
 import { defineConfig } from "vite";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { copyProblems, escHtml } from "./src/copy.js";
+
+// Which copy this build is for (ADR 0015): WM_COPY names its id in copies.json (scripts/build-live.mjs sets it from the
+// Firebase project); none means GK's. WM_COPY_JSON gives a whole made-up copy, for tests only (npm run test:copy): read
+// only in the emulator build (--mode emu), and checked like a line of copies.json.
+function pickCopy(mode) {
+  const list = JSON.parse(readFileSync(new URL("./copies.json", import.meta.url), "utf8")).copies;
+  const bad = copyProblems(list);
+  if (bad.length) throw new Error(bad.join("\n"));
+  if (process.env.WM_COPY_JSON && mode === "emu") {
+    const t = JSON.parse(process.env.WM_COPY_JSON),
+      tBad = copyProblems([list.find(x => x.id === "gk"), t]);
+    if (tBad.length) throw new Error(tBad.join("\n"));
+    return t;
+  }
+  const id = process.env.WM_COPY || "gk",
+    c = list.find(x => x.id === id);
+  if (!c) throw new Error(`No copy "${id}" in copies.json.`);
+  return c;
+}
+// The company's name in index.html (%COPY_NAME%), so nothing of GK's is written into another copy's page.
+function copyName(COPY) {
+  return { name: "warehouse-copy-name", transformIndexHtml: html => html.replaceAll("%COPY_NAME%", escHtml(COPY.name)) };
+}
 
 function serviceWorker() {
   return {
@@ -24,4 +48,11 @@ function serviceWorker() {
 }
 
 // Firebase (sign-in and database) is one large file; it is loaded once and then kept by the service worker.
-export default defineConfig({ plugins: [serviceWorker()], build: { chunkSizeWarningLimit: 800 } });
+export default defineConfig(({ mode }) => {
+  const COPY = pickCopy(mode);
+  return {
+    plugins: [copyName(COPY), serviceWorker()],
+    define: { __COPY__: JSON.stringify(COPY) },
+    build: { chunkSizeWarningLimit: 800 }
+  };
+});

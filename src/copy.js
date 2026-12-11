@@ -1,0 +1,50 @@
+// Which copy of the app this is (ADR 0015: one copy per customer warehouse, each its own website and database, all from
+// this code). The build puts the copy's line from copies.json in as __COPY__ (vite.config.js); the Firebase project id
+// picks the line when publishing (scripts/build-live.mjs). Unit tests in Node and `npm run dev` get GK's copy.
+// No Firebase and no page here.
+/* global __COPY__ */
+export const GK_COPY = Object.freeze({ id: "gk", project: "warehousepackagetracking", name: "GK Logistics", builtInPlan: true });
+
+// The copy this build is for: { id, project, name, builtInPlan }.
+//   name         the company's name, shown at the top, in the browser tab, on the "not authorized" page and as the
+//                installed app's name (SU:2b lets an admin change it on screen).
+//   builtInPlan  true: GK's built-in floor plan and racks (GK's copy only). false: a new copy starts with the walls only,
+//                no racks or shelves, and is set up on screen.
+export const COPY = Object.freeze(typeof __COPY__ === "object" && __COPY__ ? { ...__COPY__ } : { ...GK_COPY });
+
+// The rules every line in copies.json keeps; refused lines say why. Used by vite.config.js, scripts/build-live.mjs and
+// the unit tests (so a mistake in copies.json stops the tests, not a publish halfway through the copies).
+export function copyProblems(list) {
+  const out = [];
+  if (!Array.isArray(list) || !list.length) return ["copies.json must list at least one copy (GK's)."];
+  const ids = new Set(), projects = new Set();
+  list.forEach((c, n) => {
+    const at = `copies.json, copy ${n + 1}`;
+    if (!c || typeof c !== "object") return out.push(`${at} isn't a { } line.`);
+    const extra = Object.keys(c).filter(k => !["id", "project", "name", "builtInPlan"].includes(k));
+    if (extra.length) out.push(`${at} has ${extra.join(", ")}, which isn't read (id, project, name, builtInPlan).`);
+    if (typeof c.id !== "string" || !/^[a-z][a-z0-9]{1,19}$/.test(c.id))
+      out.push(`${at}: id must be 2 to 20 small letters or digits, starting with a letter (it names the copy's GitHub secrets).`);
+    else if (ids.has(c.id)) out.push(`${at}: id "${c.id}" is used twice.`);
+    else ids.add(c.id);
+    if (typeof c.project !== "string" || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c.project))
+      out.push(`${at}: project must be the Firebase project id (Firebase console › Project settings › Project ID).`);
+    else if (projects.has(c.project)) out.push(`${at}: project "${c.project}" is used twice.`);
+    else projects.add(c.project);
+    if (typeof c.name !== "string" || !c.name.trim() || c.name.length > 60 || !/^[\p{L}\p{N} &.,'()-]+$/u.test(c.name))
+      out.push(`${at}: name must be the company's name, 1 to 60 letters, digits, spaces and & . , ' ( ) -.`);
+    if (typeof c.builtInPlan !== "boolean") out.push(`${at}: builtInPlan must be true or false.`);
+    else if (c.builtInPlan !== (c.id === "gk")) out.push(`${at}: builtInPlan is true for GK's copy only (GK's floor plan and racks).`);
+  });
+  if (!ids.has("gk")) out.push("copies.json must keep GK's copy (id gk).");
+  return out;
+}
+
+// The company's name as written into a page (index.html, %COPY_NAME%): vite.config.js and scripts/build-live.mjs.
+export const escHtml = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// The GitHub secrets that publish a copy: GK's keep their first names, every other copy's end in its id.
+export const copySecrets = id => {
+  const end = id === "gk" ? "" : "_" + id.toUpperCase();
+  return { webConfig: "FIREBASE_WEB_CONFIG" + end, serviceAccount: "FIREBASE_SERVICE_ACCOUNT" + end };
+};

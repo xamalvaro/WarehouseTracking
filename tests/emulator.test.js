@@ -501,6 +501,57 @@ describe("warehouse map against the emulators", () => {
     });
   });
 
+
+  describe("the company's name and logo (SU:2b)", () => {
+    const co = (o = {}) => ({ name: "Acme Storage", ...o });
+    const logo = n => "data:image/png;base64," + "A".repeat(n);
+    test("anyone signed in reads it (the not-authorized page shows the name); a signed-out visitor doesn't", async () => {
+      await put("meta/company", co());
+      for (const c of [alice, ana, bob]) assert.equal((await getDoc(doc(c.db, "meta", "company"))).data().name, "Acme Storage");
+      await assert.rejects(getDoc(doc(nobody.db, "meta", "company")), DENIED);
+    });
+    test("only an admin changes it: a non-admin, a stranger and a signed-out visitor can't; nobody deletes it", async () => {
+      await setDoc(doc(alice.db, "meta", "company"), co({ logo: logo(400) }));
+      for (const c of [ana, bob, nobody]) {
+        await assert.rejects(setDoc(doc(c.db, "meta", "company"), co({ name: "Not Us" })), DENIED);
+        await assert.rejects(setDoc(doc(c.db, "meta", "company"), { logo: deleteField() }, { merge: true }), DENIED);
+        await assert.rejects(deleteDoc(doc(c.db, "meta", "company")), DENIED);
+      }
+      await assert.rejects(deleteDoc(doc(alice.db, "meta", "company")), DENIED);
+      assert.equal((await get("meta/company")).name, "Acme Storage");
+    });
+    test("the app's own saves go through: the name alone, a logo, then the logo removed, each keeping the other", async () => {
+      alice.sync.saveCompany({ name: "Acme Storage" });
+      await wait(async () => (await get("meta/company"))?.name === "Acme Storage");
+      alice.sync.saveCompany({ logo: logo(1000) });
+      await wait(async () => (await get("meta/company"))?.logo?.length === 1022);
+      alice.sync.saveCompany({ logo: null });
+      await wait(async () => { const d = await get("meta/company"); return d && !("logo" in d) && d.name === "Acme Storage"; });
+      assert.ok(!("updatedBy" in (await get("meta/company"))), "who saved it isn't kept where strangers read it");
+    });
+    test("a name that's empty, only spaces or over 60 characters, and a logo too big or of the wrong kind, are refused", async () => {
+      await setDoc(doc(alice.db, "meta", "company"), co({ name: "x".repeat(60), logo: logo(137000 - 22) }));
+      const bad = [
+        { name: "" }, { name: "   " }, { name: "x".repeat(61) }, { name: 5 },
+        { logo: logo(137000 - 21) },
+        { logo: "data:image/svg+xml;base64,PHN2Zz4=" }, { logo: "data:text/html;base64,PGI+" }, { logo: "https://example.com/logo.png" },
+        { logo: "data:image/png;base64,<script>" }, { logo: 7 },
+        { other: 1 }, { updatedBy: "Alice T." }, { updatedAt: 1 },
+      ];
+      for (const b of bad) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), co(b)), DENIED, JSON.stringify(b).slice(0, 80));
+      assert.deepEqual(Object.keys(await get("meta/company")).sort(), ["logo", "name"]);
+    });
+    test("the company's theme (SU:2c): an admin's save of one of the themes goes through, keeping the name; anything else, or anyone else, is refused", async () => {
+      await put("meta/company", co());
+      alice.sync.saveCompany({ theme: "teal" });
+      await wait(async () => (await get("meta/company"))?.theme === "teal");
+      assert.equal((await get("meta/company")).name, "Acme Storage");
+      for (const c of [ana, bob, nobody]) await assert.rejects(setDoc(doc(c.db, "meta", "company"), { theme: "blue" }, { merge: true }), DENIED);
+      for (const t of ["red", "Blue", "", null, 3, ["blue"]]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { theme: t }, { merge: true }), DENIED, JSON.stringify(t));
+      assert.equal((await get("meta/company")).theme, "teal");
+    });
+  });
+
   describe("60-day cleanup", () => {
     test("cleanup deletes only items shipped more than 60 days ago, at most once a day", async () => {
       const now = Date.now();

@@ -6,6 +6,68 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "the company's theme overrides a phone's own pick (SU:2c)",
+    file: "src/app.js",
+    find: "  html.dataset.theme = shownTheme(MY_THEME, COMPANY.theme);",
+    put: "  html.dataset.theme = shownTheme(null, COMPANY.theme);",
+    fails: [
+      "themes: picking Purple on a phone shows it on that phone only, and saves nothing to the database",
+      "themes: the company's next theme (Teal) leaves that phone on Purple, its Company's theme button now reading Teal",
+    ],
+  },
+  {
+    name: "the theme pickers are made again on another phone's change, losing the cursor (SU:2c, standard 23)",
+    file: "src/app.js",
+    find: "function showTheme() {",
+    put: 'function showTheme() {\n  $("#myTheme").innerHTML = $("#myTheme").innerHTML;',
+    fails: ["…and the cursor stays on the button it was on"],
+  },
+  {
+    name: "a theme's day writing colour is too light to read (SU:2c)",
+    file: "src/style.css",
+    find: "[data-theme=teal][data-lights=day]{--accentT:#0b6e69}",
+    put: "[data-theme=teal][data-lights=day]{--accentT:#3ccfc6}",
+    fails: ["themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)"],
+  },
+  {
+    name: "the page opens without the theme kept on the phone (SU:2c)",
+    file: "index.html",
+    find: "var k=m||c;",
+    put: "var k=null;",
+    fails: [
+      "themes: a phone's own theme shows as the page opens, before the app has loaded",
+      "…and the page then opens in the company's last theme heard, Teal, before the app has loaded",
+    ],
+  },
+  {
+    name: "another admin's company name overwrites what this admin typed (SU:2b, standard 7)",
+    file: "src/app.js",
+    find: '  if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;',
+    put: "  box.value = c.name;",
+    fails: ["…but what this admin typed stays, while the top of the map follows the new name"],
+  },
+  {
+    name: "the logo is shown taller than 40 px (SU:2b)",
+    file: "src/style.css",
+    find: "max-height:40px;max-width:160px",
+    put: "max-height:90px;max-width:360px",
+    fails: ["…kept at most 480 × 120 and shown at the top at most 40 px tall"],
+  },
+  {
+    name: "saving the logo also sends a name (SU:2b, standard 7)",
+    file: "src/sync.js",
+    find: '  if ("name" in ch) out.name = ch.name;',
+    put: '  out.name = ch.name ?? "Acme Storage";',
+    fails: ["…keeping the name another admin saved (only the logo is sent)"],
+  },
+  {
+    name: "the not-authorized page isn't given the company's name (SU:2b)",
+    file: "src/main.js",
+    find: '    try { sessionStorage.setItem("wm-company", companyOf(co, COPY.name).name); } catch (x) { /* private mode */ }',
+    put: "",
+    fails: ["company: the not-authorized page shows the company's name, in the tab too"],
+  },
+  {
     name: "a pin left on a rack isn't listed under Needs attention (FP:2)",
     file: "src/app.js",
     find: "      if (w) p.push(w);",

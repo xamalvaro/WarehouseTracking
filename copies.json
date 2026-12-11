@@ -1,0 +1,3 @@
+{
+  "copies": [{ "id": "gk", "project": "warehousepackagetracking", "name": "GK Logistics", "builtInPlan": true }]
+}

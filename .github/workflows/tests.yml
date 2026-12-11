@@ -1,6 +1,7 @@
 # Runs every test on every push and pull request. A red mark on GitHub names the job that failed.
 # The tests need no secrets: they use the Firebase emulators (project "demo-warehouse"), never the live project.
-# A push to main that passes every test is then published to the live site (job "publish", needs two secrets; see README).
+# A push to main that passes every test is then published to every copy in copies.json (job "publish", two secrets per
+# copy; see README and docs/new-customer.md).
 name: Tests
 
 on:
@@ -73,6 +74,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: A new customer's copy (no built-in plan)
+        run: npm run test:copy
       - name: Keep the screenshots when it fails
         if: failure()
         uses: actions/upload-artifact@v4
@@ -103,15 +106,42 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:fps
 
-  publish:
-    name: Publish to the live site (main only, after every test passes)
+  copies:
+    name: List the copies to publish (copies.json)
     needs: [quick, rules, browser, speed]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        # One line per copy (ADR 0015), with the names of its two secrets (src/copy.js, copySecrets).
+        run: |
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            import { copyProblems, copySecrets } from './src/copy.js';
+            const list = JSON.parse(readFileSync('copies.json', 'utf8')).copies;
+            const bad = copyProblems(list);
+            if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+            const out = list.map(c => ({ id: c.id, name: c.name, project: c.project, ...copySecrets(c.id) }));
+            console.log('list=' + JSON.stringify(out));
+          " >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish to ${{ matrix.copy.name }} (main only, after every test passes)
+    needs: [copies]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    # One publish at a time; a newer push to main waits instead of cancelling one halfway.
+    # Every copy on copies.json, side by side; one copy failing doesn't stop the others (ADR 0015).
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: ${{ fromJson(needs.copies.outputs.list) }}
+    # One publish at a time per copy; a newer push to main waits instead of cancelling one halfway.
     concurrency:
-      group: publish-live
+      group: publish-${{ matrix.copy.id }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -120,26 +150,40 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Check the two secrets are set
+      # The copy's words reach the shell only through env, never pasted into a command.
+      - name: Check the copy's two secrets are set
         env:
-          WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
-          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WEB_CONFIG: ${{ secrets[matrix.copy.webConfig] }}
+          SERVICE_ACCOUNT: ${{ secrets[matrix.copy.serviceAccount] }}
+          COPY_NAME: ${{ matrix.copy.name }}
+          WEB_NAME: ${{ matrix.copy.webConfig }}
+          SA_NAME: ${{ matrix.copy.serviceAccount }}
         run: |
           if [ -z "$WEB_CONFIG" ] || [ -z "$SERVICE_ACCOUNT" ]; then
-            echo "::error::Not published: add the secrets FIREBASE_WEB_CONFIG and FIREBASE_SERVICE_ACCOUNT on GitHub (README, 'Publishing by itself')."
+            echo "::error::$COPY_NAME not published: add the secrets $WEB_NAME and $SA_NAME on GitHub (docs/new-customer.md)."
             exit 1
           fi
       - name: Write src/firebase.js from the secret
         env:
-          WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+          WEB_CONFIG: ${{ secrets[matrix.copy.webConfig] }}
         run: printf '%s\n' "$WEB_CONFIG" > src/firebase.js
-      # firebase deploy builds first and refuses a build without the Firebase settings (scripts/build-live.mjs).
+      # firebase deploy builds first and refuses a build without the Firebase settings, or for a project that isn't
+      # this copy's line in copies.json (scripts/build-live.mjs).
       - name: Build and publish the site and the database rules
         env:
-          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SERVICE_ACCOUNT: ${{ secrets[matrix.copy.serviceAccount] }}
+          COPY_PROJECT: ${{ matrix.copy.project }}
+          COPY_NAME: ${{ matrix.copy.name }}
+          WEB_NAME: ${{ matrix.copy.webConfig }}
         run: |
           printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           PROJECT=$(node -e "import('./src/firebase.js').then(m => console.log(m.firebaseConfig.projectId))")
+          if [ "$PROJECT" != "$COPY_PROJECT" ]; then
+            echo "::error::The secret $WEB_NAME is for the project $PROJECT, but copies.json says $COPY_NAME is $COPY_PROJECT."
+            exit 1
+          fi
           npx firebase deploy --only hosting,firestore:rules --project "$PROJECT" --non-interactive --message "GitHub ${GITHUB_SHA::7}"
-          rm -f "$RUNNER_TEMP/sa.json"
+      - name: Delete the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

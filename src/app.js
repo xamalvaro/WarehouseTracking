@@ -34,6 +34,18 @@ import {
 import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
+import { COPY } from "./copy.js";
+import {
+  companyOf,
+  nameProblem,
+  cleanName,
+  tabTitle,
+  THEMES,
+  START_THEME,
+  goodTheme,
+  themeName,
+  shownTheme,
+} from "./company.js";
 import {
   codeFor,
   B32,
@@ -493,7 +505,7 @@ function drawItem(it, x, yb, s, o = {}) {
   const lab = `${itemName(it)}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag ? ", needs attention" : ""}${probs.length ? ", problem: " + probs.join("; ") : ""}`;
   return `<g class="it${cls ? " " + cls : ""}" data-id="${it.id}" data-b="${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${h.toFixed(1)}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`;
 }
-const DEFS = `<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="storegrid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" style="fill:var(--floor)"/><rect x="2" y="2" width="12" height="12" rx="1" fill="none" style="stroke:var(--line)" stroke-width="1"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" stop-color="#ffb547" stop-opacity=".2"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient></defs>`;
+const DEFS = `<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="storegrid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" style="fill:var(--floor)"/><rect x="2" y="2" width="12" height="12" rx="1" fill="none" style="stroke:var(--line)" stroke-width="1"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".2"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></radialGradient></defs>`;
 
 $("#defs").innerHTML = DEFS;
 /* ============ drawing: floor plan ============ */
@@ -574,7 +586,7 @@ function planSvg() {
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
   s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
   // Free floor (BA:5b), with Empty space on: the floor inside the walls that no area, shelf or rack is drawn on, light
-  // amber. Stage zones and floor storage are drawn over it, so each gets its own (floor storage under its loads).
+  // the accent colour. Stage zones and floor storage are drawn over it, so each gets its own (floor storage under its loads).
   // Right in how much, roughly right in where (ADR 0012). The total and the On the floor – other line above the walls.
   const free = spaceOn() && !edit,
     freeRect = o => (free ? `<rect class="p-free" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"/>` : "");
@@ -788,15 +800,15 @@ function gaugeSvg(f) {
     .forEach((l, i) => {
       const p = fillOf(f, l.id),
         y = i * (bh + 3) + (36 - (n * bh + (n - 1) * 3)) / 2;
-      s += `<rect x="0" y="${y}" width="96" height="${bh}" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="${y}" width="${(96 * p).toFixed(1)}" height="${bh}" rx="2" fill="${p > 0.85 ? "var(--amber)" : "var(--steel)"}"/>`;
+      s += `<rect x="0" y="${y}" width="96" height="${bh}" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="${y}" width="${(96 * p).toFixed(1)}" height="${bh}" rx="2" fill="${p > 0.85 ? "var(--accent)" : "var(--steel)"}"/>`;
     });
   return s + `</svg>`;
 }
 
-// A floor storage's one-bar gauge on the fill card (BA:5): amber over 85%; empty while its size isn't known.
+// A floor storage's one-bar gauge on the fill card (BA:5): the accent colour over 85%; empty while its size isn't known.
 function floorGauge(p) {
   const w = p === null ? 0 : 96 * Math.min(1, p);
-  return `<svg class="gauge" viewBox="0 0 96 36" aria-hidden="true"><rect x="0" y="13" width="96" height="10" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="13" width="${w.toFixed(1)}" height="10" rx="2" fill="${p > 0.85 ? "var(--amber)" : "var(--steel)"}"/></svg>`;
+  return `<svg class="gauge" viewBox="0 0 96 36" aria-hidden="true"><rect x="0" y="13" width="96" height="10" rx="2" fill="var(--floor)" stroke="var(--line)"/><rect x="0" y="13" width="${w.toFixed(1)}" height="10" rx="2" fill="${p > 0.85 ? "var(--accent)" : "var(--steel)"}"/></svg>`;
 }
 
 /* ============ overview ============ */
@@ -815,7 +827,7 @@ function renderOverview() {
     // Loads on the floor too (BA:4b): tap one for its pop-up. And items on a rack or shelf this app doesn't know (BA:6).
     bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn);
   $("#tiles").innerHTML =
-    `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${Math.round((used / cap) * 100)}%</b><span>rack space used</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
+    `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${cap ? Math.round((used / cap) * 100) + "%" : "None"}</b><span>${cap ? "rack space used" : "no racks yet"}</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
   $("#fill").innerHTML =
     Object.values(FACES)
       .map(f => {
@@ -2894,12 +2906,12 @@ $("#planwrap").addEventListener("pointerover", e => {
   }),
 );
 
-/* ============ theme ============ */
+/* ============ Lights (night, day, auto: each phone's own; kept as "ns-theme" from before themes) ============ */
 const html = document.documentElement,
   SYS = matchMedia("(prefers-color-scheme: light)");
-function applyTheme() {
+function applyLights() {
   const p = html.dataset.pref;
-  html.dataset.theme = p === "auto" ? (SYS.matches ? "day" : "night") : p;
+  html.dataset.lights = p === "auto" ? (SYS.matches ? "day" : "night") : p;
   const lbl = { auto: "Lights: auto", day: "Lights on", night: "Night shift" }[p];
   $("#theme").textContent = lbl;
   $("#theme").setAttribute("aria-label", `${lbl}. Change lighting`);
@@ -2912,10 +2924,10 @@ $("#theme").addEventListener("click", () => {
       ? localStorage.removeItem("ns-theme")
       : localStorage.setItem("ns-theme", html.dataset.pref);
   } catch (e) {}
-  applyTheme();
+  applyLights();
 });
-SYS.addEventListener("change", applyTheme);
-applyTheme();
+SYS.addEventListener("change", applyLights);
+applyLights();
 
 /* ============ object sheet, size check, palette ============ */
 function objSvg(it, s, o = {}) {
@@ -3090,6 +3102,7 @@ export function fromServer(d) {
     $("#editRack").hidden = !ADMIN;
     $("#editPlan").hidden = !ADMIN;
     $("#importCard").hidden = !ADMIN;
+    $("#companyCard").hidden = !ADMIN;
     if (!ADMIN) Editor.adminLost();
     if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
@@ -3131,6 +3144,7 @@ export function fromServer(d) {
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
   }
   if (d.counts) COUNTS = d.counts;
+  if (d.company) showCompany(companyOf(d.company, COPY.name));
   if (d.layout) {
     SAVED = d.layout;
     $("#editPlan").disabled = false;
@@ -4360,7 +4374,7 @@ async function showSection(L, place) {
   syncWin();
   sc.querySelector("svg").insertAdjacentHTML(
     "beforeend",
-    `<rect class="secmark" x="${x0}" y="${g.lim[li]}" width="${w}" height="${g.base[li] - g.lim[li]}" fill="var(--amber)" fill-opacity=".18" stroke="var(--amber)" stroke-width="3" pointer-events="none"/>`,
+    `<rect class="secmark" x="${x0}" y="${g.lim[li]}" width="${w}" height="${g.base[li] - g.lim[li]}" fill="var(--accent)" fill-opacity=".18" stroke="var(--accent)" stroke-width="3" pointer-events="none"/>`,
   );
   setTimeout(() => sc.querySelectorAll(".secmark").forEach(e => e.parentNode.removeChild(e)), 4000);
   if (place) {
@@ -6943,6 +6957,173 @@ $("#importBox").addEventListener("click", async e => {
   $("#importBox [data-imp=print]").focus();
 });
 $("#signOut").addEventListener("click", () => Sync.signOutNow());
+
+// The company's name, logo and theme (SU:2b, SU:2c, src/company.js): at the top of the map, in the browser tab, in the
+// colours, and in Data and account › Company, where admins change them. Until an admin saves a name, the copy's
+// starting name (copies.json). The last company theme heard is kept on the phone ("ns-cotheme") so the page opens in
+// it (index.html); a theme picked in Theme on this phone ("ns-mytheme") goes before it.
+const store = {
+  get: k => {
+    try {
+      return localStorage.getItem(k);
+    } catch (e) {
+      return null; // private mode
+    }
+  },
+  set: (k, v) => {
+    try {
+      if (v == null) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
+    } catch (e) {
+      /* private mode: kept until the page closes */
+    }
+  },
+};
+let COMPANY = {
+    name: COPY.name,
+    logo: null,
+    theme: goodTheme(store.get("ns-cotheme")) ? store.get("ns-cotheme") : START_THEME,
+  },
+  MY_THEME = goodTheme(store.get("ns-mytheme")) ? store.get("ns-mytheme") : null;
+// The two pickers are made once; another phone's change only moves which one is pressed and the "Company's theme
+// (Blue)" words, so the button someone is on stays (standard 23).
+const swatch = id => `<span class="sw" data-theme="${id}" aria-hidden="true"></span>`;
+$("#myTheme").innerHTML =
+  `<button type="button" data-mytheme="">${swatch(COMPANY.theme)}<span>Company's theme (<span class="coth"></span>)</span></button>` +
+  THEMES.map(t => `<button type="button" data-mytheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`).join("");
+$("#coTheme").innerHTML = THEMES.map(
+  t => `<button type="button" data-cotheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`,
+).join("");
+function showTheme() {
+  html.dataset.theme = shownTheme(MY_THEME, COMPANY.theme);
+  $("#myTheme .coth").textContent = themeName(COMPANY.theme);
+  $("#myTheme [data-mytheme=''] .sw").dataset.theme = COMPANY.theme;
+  document
+    .querySelectorAll("#myTheme [data-mytheme]")
+    .forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mytheme === (MY_THEME || ""))));
+  document
+    .querySelectorAll("#coTheme [data-cotheme]")
+    .forEach(b => b.setAttribute("aria-pressed", String(b.dataset.cotheme === COMPANY.theme)));
+}
+function showCompany(c) {
+  const was = COMPANY;
+  COMPANY = c;
+  store.set("ns-cotheme", c.theme);
+  showTheme();
+  if (was.theme !== c.theme && $("#coThemeMsg").classList.contains("ok")) $("#coThemeMsg").textContent = "";
+  $(".brand .brandtx span").textContent = c.name;
+  document.title = tabTitle(c.name);
+  for (const img of [$("#brandLogo"), $("#coLogo")]) {
+    if (c.logo) {
+      if (img.getAttribute("src") !== c.logo) img.src = c.logo;
+    } else img.removeAttribute("src");
+    img.hidden = !c.logo;
+  }
+  $("#coNoLogo").hidden = !!c.logo;
+  // Another admin removed the logo while this one was on Remove logo: the cursor goes to Choose logo (standard 23).
+  if (!c.logo && document.activeElement === $("#coRemove")) $("#coChoose").focus();
+  $("#coRemove").hidden = !c.logo;
+  // The name box follows another admin's save only while this admin hasn't changed it (standards 7 and 23).
+  const box = $("#coName");
+  if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;
+  box.dataset.base = c.name;
+  if (was.name !== c.name && $("#coMsg").classList.contains("ok")) $("#coMsg").textContent = "";
+}
+showCompany(COMPANY);
+$("#coForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const box = $("#coName"),
+    msg = $("#coMsg"),
+    bad = nameProblem(box.value),
+    name = cleanName(box.value);
+  msg.className = "msg " + (bad ? "bad" : "ok");
+  if (bad) {
+    msg.textContent = bad;
+    box.focus();
+    return;
+  }
+  box.value = name;
+  if (!ADMIN) {
+    msg.className = "msg bad";
+    msg.textContent = "Only an admin can change the name.";
+    return;
+  }
+  if (name !== COMPANY.name) {
+    Sync.saveCompany({ name });
+    showCompany({ ...COMPANY, name });
+  }
+  msg.textContent = "Saved. The name at the top of the map has changed.";
+});
+// A "type the name" message goes once something is typed.
+$("#coName").addEventListener("input", () => {
+  if ($("#coMsg").classList.contains("bad")) $("#coMsg").textContent = "";
+});
+$("#coChoose").addEventListener("click", () => $("#coFile").click());
+$("#coFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0],
+    msg = $("#coLogoMsg");
+  e.target.value = ""; // the same picture can be chosen again
+  if (!f) return;
+  msg.className = "msg";
+  msg.textContent = "Making the picture smaller…";
+  $("#coChoose").disabled = true;
+  try {
+    const { shrinkLogo } = await import("./logo.js"),
+      logo = await shrinkLogo(f);
+    // Admin taken away while the picture was being shrunk: the database would refuse it.
+    if (!ADMIN) throw Object.assign(new Error("Only an admin can change the logo."), { forPerson: true });
+    Sync.saveCompany({ logo });
+    showCompany({ ...COMPANY, logo });
+    msg.className = "msg ok";
+    msg.textContent = "Saved. The logo is at the top of the map.";
+  } catch (err) {
+    const mine = err && err.forPerson;
+    if (!mine) console.error(err);
+    msg.className = "msg bad";
+    msg.textContent = mine ? err.message : "This picture couldn't be read. Try a PNG or JPG file.";
+  } finally {
+    $("#coChoose").disabled = false;
+  }
+});
+$("#myTheme").addEventListener("click", e => {
+  const b = e.target.closest("[data-mytheme]");
+  if (!b) return;
+  MY_THEME = b.dataset.mytheme || null;
+  store.set("ns-mytheme", MY_THEME);
+  showTheme();
+  $("#myThemeMsg").className = "msg ok";
+  $("#myThemeMsg").textContent = MY_THEME
+    ? `This phone shows ${themeName(MY_THEME)}.`
+    : `This phone follows the company's theme (${themeName(COMPANY.theme)}).`;
+});
+$("#coTheme").addEventListener("click", e => {
+  const b = e.target.closest("[data-cotheme]"),
+    msg = $("#coThemeMsg");
+  if (!b) return;
+  if (!ADMIN) {
+    msg.className = "msg bad";
+    msg.textContent = "Only an admin can change the company's theme.";
+    return;
+  }
+  const theme = b.dataset.cotheme;
+  if (theme !== COMPANY.theme) {
+    Sync.saveCompany({ theme });
+    showCompany({ ...COMPANY, theme });
+  }
+  msg.className = "msg ok";
+  msg.textContent = MY_THEME
+    ? `Saved. Phones on the company's theme show ${themeName(theme)}. This phone shows ${themeName(MY_THEME)} (Theme on this phone).`
+    : `Saved. Every phone on the company's theme shows ${themeName(theme)}.`;
+});
+$("#coRemove").addEventListener("click", () => {
+  const old = COMPANY.logo;
+  if (!old) return;
+  Sync.saveCompany({ logo: null });
+  showCompany({ ...COMPANY, logo: null });
+  $("#coLogoMsg").className = "msg ok";
+  $("#coChoose").focus();
+  $("#coLogoMsg").textContent = "Logo removed. Choose logo puts one back.";
+});
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));
 // Which of this phone's lists hold the item (tests only): exactly one, unless something is wrong.
 export const _lists = id =>

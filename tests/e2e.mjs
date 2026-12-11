@@ -11,6 +11,7 @@ import { codeFor, BLANK_START, toDoc } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
+import { THEMES } from "../src/company.js";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
 // of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
 const SKETCH = normalize(SKETCH_LAYOUT).items;
@@ -469,6 +470,69 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
 }
 
 await sectionClean("two people at once");
+// ================= themes (SU:2c) =================
+// A theme is the accent colour (THEMES in src/company.js), in both Lights. The admin sets the company's; anyone may pick
+// their own phone's in Data and account. Left on Teal for the company, so every later section's checks (44 px
+// included) run once in a theme that isn't the starting one; the SU:2b section puts the starting theme back.
+{
+  const P = sam.page, A = ana.page;
+  const step = f => f().catch(e => console.log("    theme step: " + String(e.message).split("\n")[0]));
+  const shown = p => p.evaluate(() => document.documentElement.dataset.theme || "").catch(() => "");
+  const pressed = (p, sel) => p.evaluate(sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.textContent.trim()), sel).catch(() => []);
+  // Text contrast (WCAG): every theme in both Lights, on its main pairs, read from the page's own colours.
+  const pairs = await P.evaluate(async ids => {
+    const lum = c => { const v = c.match(/[\d.]+/g).slice(0, 3).map(n => n / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const h = document.documentElement, was = { t: h.dataset.theme, l: h.dataset.lights };
+    // Real elements carry the pairs: a Save button (writing on the accent) and accent-coloured writing on a card, the page and the floor.
+    const probe = document.createElement("div");
+    probe.innerHTML = '<button class="btn go">Save</button><div class="card"><span class="linkbtn">a</span></div><span class="linkbtn" id="pgT">b</span>';
+    document.body.append(probe);
+    const out = [];
+    for (const lights of ["night", "day"]) for (const t of ids) {
+      h.dataset.lights = lights; h.dataset.theme = t;
+      const go = getComputedStyle(probe.querySelector(".btn.go")), cs = getComputedStyle(h), v = k => { const e = document.createElement("i"); e.style.color = cs.getPropertyValue(k); probe.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+      const T = getComputedStyle(probe.querySelector(".card .linkbtn")).color;
+      out.push({ t, lights, bg: go.backgroundColor, go: ratio(go.color, go.backgroundColor), card: ratio(T, getComputedStyle(probe.querySelector(".card")).backgroundColor), page: ratio(getComputedStyle(probe.querySelector("#pgT")).color, v("--bg")), floor: ratio(T, v("--floor")) });
+    }
+    probe.remove(); h.dataset.theme = was.t; h.dataset.lights = was.l;
+    return out;
+  }, THEMES.map(t => t.id)).catch(e => [{ err: e.message }]);
+  const low = pairs.filter(x => !(x.go >= 4.5 && x.card >= 4.5 && x.page >= 4.5 && x.floor >= 4.5));
+  ok("themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)", pairs.length === THEMES.length * 2 && !low.length && new Set(pairs.map(x => x.bg)).size === THEMES.length, JSON.stringify(low.length ? low : pairs).slice(0, 400));
+  ok("themes: the map opens in the starting theme, Amber, on both phones", (await shown(P)) === "amber" && (await shown(A)) === "amber", (await shown(P)) + " " + (await shown(A)));
+  await step(() => P.locator("#companyCard").scrollIntoViewIfNeeded());
+  ok("themes: an admin sees Company's theme, Amber pressed; someone who isn't an admin sees only Theme on this phone", (await P.isVisible("#coTheme")) && JSON.stringify(await pressed(P, "#coTheme button")) === '["Amber"]' && (await A.isHidden("#coTheme")) && (await A.isVisible("#myTheme")));
+  ok("themes: every theme button is at least 44 px tall, on a computer and a phone", tall44(await tapSizes(P, "#coTheme button, #myTheme button")) && tall44(await tapSizes(A, "#myTheme button")), JSON.stringify(await tapSizes(A, "#myTheme button")));
+  ok("themes: Theme on this phone starts on Company's theme (Amber)", JSON.stringify(await pressed(A, "#myTheme button")) === '["Company\'s theme (Amber)"]', JSON.stringify(await pressed(A, "#myTheme button")));
+  // The admin sets Blue: saved, and the other phone follows.
+  await step(() => P.click('#coTheme [data-cotheme="blue"]'));
+  ok("themes: an admin's Company's theme › Blue is saved, sending only the theme", !!(await until(async () => JSON.stringify(await get("meta/company")) === '{"theme":"blue"}')), JSON.stringify(await get("meta/company")));
+  ok("…this phone shows it at once and says so", (await shown(P)) === "blue" && /Every phone on the company's theme shows Blue/.test(await P.textContent("#coThemeMsg").catch(() => "")), await P.textContent("#coThemeMsg").catch(() => ""));
+  ok("…and the other phone follows within seconds, its Save buttons in the new colour", !!(await until(async () => (await shown(A)) === "blue")) && (await A.evaluate(() => { const b = document.createElement("button"); b.className = "btn go"; document.body.append(b); const c = getComputedStyle(b).backgroundColor; b.remove(); return c; })) === "rgb(106, 174, 255)");
+  ok("…where Theme on this phone now reads Company's theme (Blue)", !!(await until(async () => JSON.stringify(await pressed(A, "#myTheme button")) === '["Company\'s theme (Blue)"]')), JSON.stringify(await pressed(A, "#myTheme button")));
+  // A phone's own choice goes first, and isn't saved to the database.
+  await step(() => A.locator("#myThemeCard").scrollIntoViewIfNeeded());
+  await step(() => A.click('#myTheme [data-mytheme="purple"]'));
+  ok("themes: picking Purple on a phone shows it on that phone only, and saves nothing to the database", (await shown(A)) === "purple" && (await shown(P)) === "blue" && (await get("meta/company"))?.theme === "blue" && /This phone shows Purple/.test(await A.textContent("#myThemeMsg").catch(() => "")));
+  // Standard 23: another admin's change moves which button is pressed, never the one someone is on.
+  await step(() => A.focus('#myTheme [data-mytheme="purple"]'));
+  await step(() => P.click('#coTheme [data-cotheme="teal"]'));
+  ok("themes: the company's next theme (Teal) leaves that phone on Purple, its Company's theme button now reading Teal", !!(await until(async () => JSON.stringify(await pressed(A, "#myTheme button")) === '["Purple"]' && /Company's theme \(Teal\)/.test(await A.textContent("#myTheme")))) && (await shown(A)) === "purple");
+  ok("…and the cursor stays on the button it was on", await A.evaluate(() => document.activeElement?.dataset.mytheme === "purple").catch(() => false));
+  // Reopened, the page shows the phone's own theme before the app has loaded: index.html's first script (run again
+  // here on its own, the theme taken off first) reads it from the phone.
+  const opening = p => p.evaluate(() => { const h = document.documentElement, s = [...document.querySelectorAll("head script:not([src])")].find(x => /ns-mytheme/.test(x.textContent)); delete h.dataset.theme; if (s) new Function(s.textContent)(); return h.dataset.theme || ""; }).catch(() => "");
+  ok("themes: a phone's own theme shows as the page opens, before the app has loaded", (await opening(A)) === "purple", await shown(A));
+  await step(() => A.click('#myTheme [data-mytheme=""]'));
+  ok("themes: Company's theme puts the phone back on the company's (Teal)", (await shown(A)) === "teal" && /follows the company's theme \(Teal\)/.test(await A.textContent("#myThemeMsg").catch(() => "")));
+  ok("…and the page then opens in the company's last theme heard, Teal, before the app has loaded", (await opening(A)) === "teal", await shown(A));
+  await A.screenshot({ path: SHOTS + "theme-teal-phone.png" });
+  await P.screenshot({ path: SHOTS + "theme-teal-desktop.png" });
+  await step(() => P.evaluate(() => scrollTo(0, 0)));
+  await step(() => A.evaluate(() => scrollTo(0, 0)));
+}
+await sectionClean("themes (SU:2c)");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================
 {
   const P = sam.page, A = ana.page;
@@ -3214,6 +3278,99 @@ await sectionClean("Pin (FP:2)");
   for (const i of (await list("items")).filter(i => /^Import /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
 }
 await sectionClean("import items from a CSV file (SU:1)");
+// ================= company name and logo (SU:2b) =================
+{
+  const P = sam.page, A = ana.page;
+  // Standard 14: a step that can't be done (a button missing because the app is broken) fails its checks, never stops the run.
+  const step = f => f().catch(e => console.log("    company step: " + String(e.message).split("\n")[0]));
+  const top = p => p.evaluate(() => ({ name: document.querySelector(".brand .brandtx span")?.textContent || "", title: document.title, logo: (l => (l && !l.hidden && l.getAttribute("src")) || "")(document.querySelector("#brandLogo")) }));
+  const coMsg = () => P.textContent("#coMsg").catch(() => ""), logoMsg = () => P.textContent("#coLogoMsg").catch(() => "");
+  ok("company: someone who isn't an admin doesn't see Company", await A.isHidden("#companyCard"));
+  await step(() => P.locator("#companyCard").scrollIntoViewIfNeeded());
+  ok("company: an admin sees Company in Data and account, the name box holding the starting name", await P.isVisible("#coName") && (await P.inputValue("#coName").catch(() => "")) === "GK Logistics");
+  ok("company: until an admin saves one, the top of the map and the tab show the copy's starting name", ((t) => t.name === "GK Logistics" && t.title === "Warehouse map · GK Logistics" && !t.logo)(await top(A)), JSON.stringify(await top(A)));
+  ok("company: its buttons and the name box are at least 44 px tall", tall44(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName")), JSON.stringify(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName")));
+  // A name: saved, shown at the top and in the tab on both phones.
+  await step(() => P.fill("#coName", "  Acme   Storage "));
+  await step(() => P.click("#coSave"));
+  ok("company: Save name saves the name, tidied", !!(await until(async () => (await get("meta/company"))?.name === "Acme Storage")), JSON.stringify(await get("meta/company")));
+  ok("…says so, and the top of the map and the tab show it", /Saved/.test(await coMsg()) && ((t) => t.name === "Acme Storage" && t.title === "Warehouse map · Acme Storage")(await top(P)), JSON.stringify(await top(P)));
+  ok("…and on the other phone", !!(await until(async () => { const t = await top(A); return t.name === "Acme Storage" && t.title === "Warehouse map · Acme Storage"; })), JSON.stringify(await top(A)));
+  await step(() => P.fill("#coName", "   "));
+  await step(() => P.click("#coSave"));
+  ok("company: an empty name says so and saves nothing", /Type the company's name/.test(await coMsg()) && (await get("meta/company"))?.name === "Acme Storage", await coMsg());
+  await step(() => P.locator("#coName").pressSequentially("A"));
+  ok("…and the message goes once something is typed", (await coMsg()) === "", await coMsg());
+  // Standards 7 and 23: another admin's save follows into the box only while this admin hasn't changed it.
+  await step(() => P.fill("#coName", "Acme Storage"));
+  await put("meta/company", { name: "Bolt Freight" });
+  ok("company: another admin's new name shows in the box while it is unchanged here", !!(await until(async () => (await P.inputValue("#coName")) === "Bolt Freight")), await P.inputValue("#coName").catch(() => ""));
+  await step(() => P.fill("#coName", "Typed Here"));
+  await put("meta/company", { name: "Cedar Supply" });
+  ok("…but what this admin typed stays, while the top of the map follows the new name", !!(await until(async () => (await top(P)).name === "Cedar Supply")) && (await P.inputValue("#coName").catch(() => "")) === "Typed Here");
+  // A picture far over 100 KB (random dots don't pack small), made in the browser as a PNG file.
+  const big = Buffer.from(await P.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 1600; c.height = 900;
+    const g = c.getContext("2d"), d = g.createImageData(1600, 900);
+    for (let i = 0; i < d.data.length; i++) d.data[i] = (i % 4 === 3) ? 255 : (Math.random() * 256) | 0;
+    g.putImageData(d, 0, 0);
+    return c.toDataURL("image/png").split(",")[1];
+  }), "base64");
+  await step(() => P.setInputFiles("#coFile", { name: "logo.png", mimeType: "image/png", buffer: big }));
+  const saved = await until(async () => { const d = await get("meta/company"); return d?.logo && d; }, 15000);
+  ok(`company: Choose logo shrinks a ${Math.round(big.length / 1024)} KB picture on the phone to at most 100 KB and saves it`, !!saved && big.length > 1024 * 1024 && /^data:image\/(png|webp);base64,/.test(saved.logo) && saved.logo.length <= 137000, saved ? saved.logo.slice(0, 40) + " " + saved.logo.length : "none");
+  ok("…keeping the name another admin saved (only the logo is sent)", saved?.name === "Cedar Supply", saved?.name);
+  const dims = await P.evaluate(() => { const l = document.querySelector("#brandLogo"); return l ? { w: l.naturalWidth, h: l.naturalHeight, shown: l.getBoundingClientRect().height, vis: l.checkVisibility() } : {}; }).catch(() => ({}));
+  ok("…kept at most 480 × 120 and shown at the top at most 40 px tall", /Saved/.test(await logoMsg()) && dims.vis && dims.w <= 480 && dims.h <= 120 && dims.h >= 40 && dims.shown > 20 && dims.shown <= 40.5, JSON.stringify(dims) + " " + await logoMsg());
+  ok("…and the other phone shows it, at most 40 px tall, the top bar not wider than the phone", !!(await until(async () => (await top(A)).logo === saved?.logo)) && await A.evaluate(() => { const l = document.querySelector("#brandLogo"), b = l?.getBoundingClientRect() || { height: 0 }, t = document.querySelector(".top"); return b.height > 10 && b.height <= 40.5 && t.scrollWidth <= t.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }).catch(() => false));
+  await A.screenshot({ path: SHOTS + "company-phone.png" });
+  await P.screenshot({ path: SHOTS + "company-desktop.png" });
+  ok("company: Remove logo shows once there is one", await P.isVisible("#coRemove"));
+  // Files that aren't a picture, or are over 10 MB, say why and change nothing.
+  await step(() => P.setInputFiles("#coFile", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }));
+  ok("company: a file that isn't a picture says so and saves nothing", !!(await until(async () => /Choose a picture/.test(await logoMsg()))) && (await get("meta/company"))?.logo === saved?.logo, await logoMsg());
+  await step(() => P.setInputFiles("#coFile", { name: "huge.png", mimeType: "image/png", buffer: Buffer.alloc(10 * 1024 * 1024 + 1) }));
+  ok("company: a picture over 10 MB says so and saves nothing", !!(await until(async () => /over 10 MB/.test(await logoMsg()))) && (await get("meta/company"))?.logo === saved?.logo, await logoMsg());
+  await step(() => P.setInputFiles("#coFile", { name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not a picture at all") }));
+  ok("company: a broken picture says it couldn't be read and saves nothing", !!(await until(async () => /couldn't be read/.test(await logoMsg()))) && (await get("meta/company"))?.logo === saved?.logo, await logoMsg());
+  await step(() => P.click("#coRemove"));
+  ok("company: Remove logo removes it from the database, keeping the name", !!(await until(async () => { const d = await get("meta/company"); return d && !("logo" in d) && d.name === "Cedar Supply"; })));
+  ok("…and from the top of both phones", !!(await until(async () => !(await top(A)).logo)) && !(await top(P)).logo && await P.isHidden("#coRemove"));
+  // Someone not on the allowed list sees the company's name on the not-authorized page.
+  {
+    const out = await person(null, null, {}, { signIn: false });
+    await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger")).catch(() => {});
+    await out.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).catch(() => {});
+    const na = await out.page.evaluate(() => ({ co: document.getElementById("co")?.textContent || "", shown: !document.getElementById("co")?.hidden, title: document.title })).catch(() => ({}));
+    ok("company: the not-authorized page shows the company's name, in the tab too", na.shown && na.co === "Cedar Supply" && na.title === "Not authorized · Cedar Supply", JSON.stringify(na));
+    await out.ctx.close();
+  }
+  // Offline (standard 20: a phone that never chose a logo or saved a name before): both are kept on the phone and shown
+  // at once, then sent when the connection is back. The shrinking code comes from the copy saved when the app was installed.
+  {
+    await allow("dee@example.com", { admin: true });
+    const D = await person("dee@example.com", "Dee Admin", { ...devices["Pixel 7"] });
+    await D.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
+    await D.page.waitForSelector("#companyCard:not([hidden])", { timeout: 8000 }).catch(() => {});
+    D.page.__offline = true;
+    await D.ctx.setOffline(true);
+    await D.page.fill("#coName", "Offline Storage").catch(() => {});
+    await D.page.click("#coSave").catch(() => {});
+    await D.page.setInputFiles("#coFile", { name: "logo.png", mimeType: "image/png", buffer: big }).catch(() => {});
+    const shown = await until(async () => { const t = await top(D.page); return t.name === "Offline Storage" && t.logo && t; }, 15000);
+    ok("company offline: a name and a logo saved offline show at the top at once", !!shown && !(await get("meta/company"))?.logo, JSON.stringify(shown).slice(0, 120));
+    await D.ctx.setOffline(false);
+    D.page.__offline = false;
+    ok("…and reach the database once back online", !!(await until(async () => { const d = await get("meta/company"); return d?.name === "Offline Storage" && d.logo === shown?.logo; }, 20000)));
+    ok("company offline: no errors in the console", D.errors.filter(e => !OFFLINE_NOISE.test(e)).length === 0, D.errors.slice(0, 3).join(" | "));
+    await D.ctx.close();
+    await disallow("dee@example.com");
+  }
+  await put("meta/company", { name: "GK Logistics" });
+  await until(async () => (await top(A)).name === "GK Logistics");
+  await step(() => P.fill("#coName", "GK Logistics"));
+}
+await sectionClean("company name and logo (SU:2b)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));

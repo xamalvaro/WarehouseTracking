@@ -211,6 +211,23 @@ service cloud.firestore {
       allow create: if admin() && validPlan(request.resource.data) && request.resource.data.rev == 1;
       allow update: if admin() && validPlan(request.resource.data) && request.resource.data.rev == resource.data.get('rev', 0) + 1;
     }
+    // The company's name and logo (SU:2b, ADR 0015), shown at the top of the map. Anyone signed in may read it: the
+    // "not authorized" page shows the name, and those people aren't on the allowed list. Only admins change it, and it
+    // is never deleted. name: 1 to 60 characters, not only spaces (NAME_MAX in src/company.js). logo: a PNG, JPEG or
+    // WebP picture written out as text, at most 137,000 characters (100 KB; LOGO_MAX_CHARS in src/company.js); never
+    // an SVG or a link. Removing the logo leaves it out. Nothing else is kept there: strangers read it, so not who saved it.
+    // theme (SU:2c): one of THEMES in src/company.js (the unit test checks the two lists agree).
+    function validCompany(d) {
+      return d.keys().hasOnly(['name', 'logo', 'theme'])
+        && (opt(d, 'theme') || d.theme in ['amber', 'blue', 'teal', 'purple', 'indigo', 'pink', 'yellow'])
+        && (opt(d, 'name') || (str(d.name, 1, 60) && d.name.matches('(?s).*\\S.*')))
+        && (opt(d, 'logo') || (d.logo is string && d.logo.size() <= 137000
+              && d.logo.matches('data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*')));
+    }
+    match /meta/company {
+      allow read: if request.auth != null;
+      allow create, update: if admin() && validCompany(request.resource.data);
+    }
     match /{other=**} { allow read, write: if false; }
   }
 }

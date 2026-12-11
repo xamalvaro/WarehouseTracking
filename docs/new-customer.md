@@ -1,0 +1,86 @@
+# A new customer's copy (about 20 minutes)
+
+Each customer warehouse gets its own copy of the map: its own website and database (a Firebase project of its own),
+published from this repository with every merge into `main` (ADR 0015). Nothing of GK's is in a new copy: it starts
+with the walls only, and its first admin sets it up on screen. Do these steps in order. Use the customer's short
+name wherever it says **acme** below.
+
+## 1. Pick the copy's id and project name (1 minute)
+- **Id**: 2 to 20 small letters or digits, starting with a letter: `acme`. It names the copy's two GitHub secrets
+  (`..._ACME`) and never changes.
+- **Firebase project id**: `acme-warehouse` (6 to 30 small letters, digits and dashes). It is also the site's address:
+  `acme-warehouse.web.app`.
+
+## 2. Create the Firebase project (5 minutes)
+In the Firebase console (console.firebase.google.com), signed in with your own Google account:
+1. **Add project** › name it, check the **project id** is the one from step 1 (edit it under the name) › turn off Google
+   Analytics › Create. The free plan (Spark) is enough.
+2. **Build › Authentication › Get started › Google** › Enable › choose your email as the support email › Save.
+3. **Build › Firestore Database › Create database** › Standard edition › a location near the customer (it can't be
+   changed later) › **Start in production mode** › Create. (The real rules are published from this repository.)
+4. **Build › Hosting › Get started**: click through the steps without running anything (GitHub publishes for you).
+
+## 3. The web app's settings: secret 1 (3 minutes)
+1. **Project settings** (the cog) › **Your apps** › the **web** icon `</>` › nickname `Warehouse map` › leave Hosting
+   unticked › Register app.
+2. Copy the `firebaseConfig = { ... }` part it shows into a text file shaped like `src/firebase.example.js`:
+   ```
+   export const firebaseConfig = {
+     apiKey: "AIza...",
+     authDomain: "acme-warehouse.firebaseapp.com",
+     projectId: "acme-warehouse",
+     storageBucket: "acme-warehouse.firebasestorage.app",
+     messagingSenderId: "...",
+     appId: "..."
+   };
+   ```
+3. On GitHub: the repository › **Settings › Secrets and variables › Actions › New repository secret**. Name:
+   **`FIREBASE_WEB_CONFIG_ACME`** (the copy's id in capitals). Value: the whole text above.
+
+## 4. A key that lets GitHub publish: secret 2 (5 minutes)
+1. Google Cloud console (console.cloud.google.com), pick **acme-warehouse** at the top › **IAM & Admin › Service
+   accounts › Create service account**, name it `github-publish`.
+2. Give it these roles: **Firebase Hosting Admin**, **Firebase Rules Admin**, **API Keys Viewer**, **Service Usage
+   Consumer**.
+3. Open it › **Keys › Add key › Create new key › JSON**.
+4. New repository secret on GitHub: **`FIREBASE_SERVICE_ACCOUNT_ACME`**, the downloaded file's whole text. Then delete
+   the file from your computer.
+
+## 5. The first admin (2 minutes)
+Firebase console › **Firestore Database › Start collection** › Collection ID `allowed` › Document ID: the admin's
+Google email, exactly (for example `boss@acme.com`) › field `admin`, type **boolean**, value **true** › Save.
+Everyone else is added the same way (without `admin`) until people can be added on screen (SU:5).
+
+## 6. Add the copy to the list (2 minutes)
+Add one line to `copies.json` in this repository, after GK's:
+```
+{ "id": "acme", "project": "acme-warehouse", "name": "Acme Storage", "builtInPlan": false }
+```
+- `name` is the company's starting name, shown at the top of the map, in the browser tab and on the "not authorized"
+  page (at most 60 characters) until an admin saves one in Data and account › Company, where the logo and the company's theme are chosen too.
+- `builtInPlan` is **false** for every copy but GK's.
+
+Merge it into `main` (through a pull request: the tests check the list). Once every test passes, GitHub publishes
+to every copy on the list, this one too: the **Publish to Acme Storage** job turns green.
+
+## 7. Check it (2 minutes)
+Open `https://acme-warehouse.web.app` and sign in with the admin's Google account. The top says **Acme Storage**, and
+the floor plan shows only the walls: nothing of GK's. A Google account not on the allowed list lands on the "not
+authorized" page.
+
+## When something goes wrong
+- **Publish to Acme Storage is red, saying which secrets to add**: step 3 or 4's secret is missing or misnamed.
+- **"isn't a copy in copies.json"**: the `project` in step 6 doesn't match the web app's `projectId`.
+- **"is for the project …, but copies.json says …"**: the secret from step 3 belongs to another project.
+- **A permission error naming an API or `datastore`** on the first publish: in Google Cloud console › APIs & Services,
+  enable the API it names, or add the role **Cloud Datastore Viewer** to `github-publish` (step 4), then re-run the job.
+  (These roles publish GK's copy; a brand new project hasn't been tried yet.)
+- **"Key creation is disabled"** in step 4: a Google account that belongs to a company may be blocked from making keys.
+  Use your own Google account for the customer's project.
+- One copy's publish failing never stops the others; fix it and push again (or re-run the job on GitHub).
+
+## Every copy, from now on
+- Every merge into `main` publishes to **every copy** together, so a change that needs every phone updated first (the
+  go-live checklist's "every phone reloads") now concerns every customer.
+- A database change (new rules, a one-way data step) is published to every copy; a data step run by hand must be run
+  on each copy.

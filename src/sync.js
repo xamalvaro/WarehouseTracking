@@ -1,5 +1,5 @@
 // Keeps the map and the database in step.
-// - Listens to items, rack sizes, the floor plan, the pick list, counts and whether you're an admin, so every phone sees changes within a second or two.
+// - Listens to items, rack sizes, the floor plan, the pick list, counts, the company's name and logo and whether you're an admin, so every phone sees changes within a second or two.
 // - Sends only what changed (field by field), so two people working on different items never overwrite each other.
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 import {
@@ -143,6 +143,11 @@ export function listen(dataFn, statusFn) {
   unsubs.push(onSnapshot(doc(db, "meta", "layout"), s => {
     onData({ layout: planOf(s.exists() ? s.data() : {}) });
   }, () => {}));
+  // The company's name, logo and theme (SU:2b, SU:2c): the top of the map, the browser tab and the colours follow an admin's save.
+  unsubs.push(onSnapshot(doc(db, "meta", "company"), s => {
+    const d = s.exists() ? s.data() : {};
+    onData({ company: { name: typeof d.name === "string" ? d.name : null, logo: typeof d.logo === "string" ? d.logo : null, theme: typeof d.theme === "string" ? d.theme : null } });
+  }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "seq"), s => {
     const d = s.exists() ? s.data() : {};
     seq = { item: Number.isInteger(d.item) ? d.item : ITEM_START, blank: Number.isInteger(d.blank) ? d.blank : BLANK_START };
@@ -275,6 +280,18 @@ export async function saveLayout(items, baseRev) {
     if (e && e.code === "permission-denied") throw new Error("The floor plan couldn't be saved: the database refused it. Check you're still an admin, then try again.");
     throw new Error("The floor plan couldn't be saved. Check the connection and press Save again; your changes are still here.");
   }
+}
+
+// ---- the company's name, logo and theme (meta/company, SU:2b, SU:2c; admins only) ----
+// Sends only what changed: { name }, { logo } (logo null removes it) or { theme }, so an admin saving the name never
+// puts back an older logo or theme, or the other way round (standard 7). Kept on the phone and sent later when offline, like other changes.
+// Not who saved it: anyone signed in can read meta/company, strangers too.
+export function saveCompany(ch) {
+  const out = {};
+  if ("name" in ch) out.name = ch.name;
+  if ("logo" in ch) out.logo = ch.logo == null ? deleteField() : ch.logo;
+  if ("theme" in ch) out.theme = ch.theme;
+  send(setDoc(doc(db, "meta", "company"), out, { merge: true }));
 }
 
 // ---- label numbers ----

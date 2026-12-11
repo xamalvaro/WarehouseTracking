@@ -4,6 +4,7 @@ dist/
 *.log
 src/firebase.js
 dist-emu/
+dist-copy/
 test-results/
 dist-before/
 tests/.dbg/
