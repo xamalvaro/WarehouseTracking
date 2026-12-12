@@ -45,7 +45,7 @@ export const needsConfirming = user => !!user && user.emailVerified !== true;
 // the sign-in screen instead.
 export const hasGoogle = user => !!user && (user.providerData || []).some(p => p && p.providerId === "google.com");
 
-// What to say when Firebase refuses a sign-in, a new password or a reset. step: "signIn", "create", "reset", "confirm".
+// What to say when Firebase refuses a sign-in, a new password or a reset. step: "signIn", "google", "create", "reset", "confirm".
 export function authWords(code, step, online = true) {
   if (!online || code === "auth/network-request-failed") return "You're offline. Signing in needs a connection.";
   switch (code) {
@@ -62,15 +62,20 @@ export function authWords(code, step, online = true) {
       return "That isn't an email address. It looks like jo@example.com.";
     case "auth/weak-password":
     case "auth/password-does-not-meet-requirements":
-      return "Firebase didn't accept that password. Try a longer one.";
+      return "That password is too easy to guess. Try a longer one.";
     case "auth/too-many-requests":
       return "Too many tries from this phone. Wait a few minutes, then try again.";
     case "auth/user-disabled":
       return "This sign-in has been switched off. Ask your office.";
+    // Sign in with Google for an email that has a password and isn't a Google address: sign in with the password.
+    case "auth/account-exists-with-different-credential":
+      return "This email signs in with a password. Use it below, or Forgot password?";
+    case "auth/popup-blocked":
+      return "The Google window was blocked. Allow pop-ups for this site, then try again.";
     case "auth/operation-not-allowed":
       return "Signing in with an email and password isn't switched on for this map yet. Ask your office, or sign in with Google.";
     default:
       return step === "create" ? "Couldn't create the password. Try again." : step === "reset" ? "Couldn't send the link. Try again."
-        : step === "confirm" ? "Couldn't send the email. Try again in a minute." : "Couldn't sign in. Try again.";
+        : step === "confirm" ? "Couldn't send the email. Try again in a minute." : step === "google" ? "Couldn't sign in with Google. Try again." : "Couldn't sign in. Try again.";
   }
 }

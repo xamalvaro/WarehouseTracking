@@ -369,8 +369,8 @@ export const SABOTAGE = [
   {
     name: "Create a password doesn't save the name typed (SU:5b)",
     file: "src/main.js",
-    find: "      try { await updateProfile(cred.user, { displayName: cleanName(name.value) }); } catch (x) { /* kept below */ }",
-    put: "",
+    find: "      try { await updateProfile(cred.user, { displayName: typedName }); }",
+    put: "      try { }",
     fails: ["password: Create password makes the sign-in in lower case, with the name typed", "…with the name typed: Jo P. in the Data section"],
   },
   {
@@ -393,6 +393,20 @@ export const SABOTAGE = [
     find: '      catch (x) { if (!x || x.code !== "auth/user-not-found") return refuse(',
     put: '      catch (x) { if (true) return refuse(',
     fails: ["…an email with no password gets the same words and no link"],
+  },
+  {
+    name: "coming back to the tab after opening the link doesn't check again (SU:5b)",
+    file: "src/main.js",
+    find: '  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") enter.recheck(true); });',
+    put: "",
+    fails: ["password: a stranger who confirms the link and comes back to the tab lands on the not-authorized page"],
+  },
+  {
+    name: "Create a password sends no confirmation email (SU:5b)",
+    file: "src/main.js",
+    find: "    }).then(() => cred && sendConfirm(cred.user)",
+    put: "    }).then(() => cred && Promise.resolve()",
+    fails: ["…and the confirmation email was sent"],
   },
 ];
 

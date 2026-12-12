@@ -1904,6 +1904,9 @@ test("password sign-in (SU:5b): who must confirm their email, who has Google, an
   assert.match(SI.authWords("auth/email-already-in-use", "create"), /already has/);
   assert.match(SI.authWords("auth/too-many-requests", "reset"), /Too many tries/);
   assert.match(SI.authWords("auth/something-new", "create"), /Couldn't create/);
+  assert.match(SI.authWords("auth/account-exists-with-different-credential", "google"), /signs in with a password/);
+  assert.match(SI.authWords("auth/something-new", "google"), /with Google/);
   // No technical words on screen (standard 9).
-  for (const c of ["auth/invalid-credential", "auth/email-already-in-use", "auth/weak-password", "auth/x"]) assert.doesNotMatch(SI.authWords(c, "signIn"), /auth\/|firebase error|credential/i);
+  for (const c of ["auth/invalid-credential", "auth/email-already-in-use", "auth/weak-password", "auth/operation-not-allowed", "auth/account-exists-with-different-credential", "auth/x"])
+    for (const step of ["signIn", "google", "create", "reset", "confirm"]) assert.doesNotMatch(SI.authWords(c, step), /auth\/|firebase|credential/i);
 });

@@ -76,7 +76,7 @@ function boot(app) {
     catch (e) {
       if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) return signInWithRedirect(auth, p);
       if (e && e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request")
-        gate("Couldn't sign in", (e.message || "Try again.") + (navigator.onLine ? "" : " You're offline: signing in needs a connection the first time."), { signIn: true });
+        { gate("Couldn't sign in", "Sign in with the account your office added to the map.", { signIn: true }); say("gSignInMsg", authWords(e && e.code, "google", navigator.onLine)); }
     }
   });
   $("gateOut").addEventListener("click", () => signOut(auth));
@@ -126,6 +126,8 @@ function boot(app) {
       return;
     }
     try { await u.getIdToken(true); } catch (e) { if (!quiet) say("gVerifyMsg", authWords(e && e.code, "signIn", navigator.onLine)); return; }
+    // Pressing I've confirmed it while coming back to the tab checks twice: the map starts once.
+    if (started || auth.currentUser !== u) return;
     enter(u);
   };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") enter.recheck(true); });
@@ -137,13 +139,22 @@ function boot(app) {
     return check(user).finally(() => { if (entering === user) entering = null; });
   }
   async function check(user) {
+    if (started) return;
     if (needsConfirming(user)) {
+      const first = shownView !== "verify";
       gate("Confirm your email", "", { view: "verify" });
       const m = $("gateMsg");
       m.append("We sent a link to ", Object.assign(document.createElement("b"), { textContent: user.email || "your email" }),
         ". Open it on this phone or any other, then come back here. Check spam if it isn't there in a minute.");
+      // The cursor moves off the form that was just hidden (a screen reader then reads this screen). A page opened or
+      // reloaded after the link was opened asks Firebase once, quietly, so it doesn't wait for I've confirmed it.
+      if (first) { $("gConfirmed").focus(); enter.recheck(true); }
       return;
     }
+    // A name typed on Create a password that couldn't be saved then (connection lost): saved now, before the map starts.
+    let pending = ""; try { pending = sessionStorage.getItem("wm-name-" + user.uid) || ""; } catch (x) { /* private mode */ }
+    if (pending && !(user.displayName || "").trim()) { try { await updateProfile(user, { displayName: pending }); } catch (x) { /* "Moved by" uses the email's first part */ } }
+    if (pending) try { sessionStorage.removeItem("wm-name-" + user.uid); } catch (x) { /* ignore */ }
     gate("Checking access…", "Signed in as " + (user.email || "you") + ".");
     const okKey = "wm-ok-" + user.uid;
     let layout = null;
@@ -245,17 +256,19 @@ function passwordScreens(auth, recheck) {
     for (const [input, bad] of [[name, nameProblem(name.value)], [email, signInEmailProblem(email.value)], [pw, passwordProblem(pw.value)]])
       if (bad) return refuse("gCreateMsg", input, bad);
     say("gCreateMsg", "");
+    let cred = null;
     busy(f.querySelector('[type="submit"]'), "Creating…", async () => {
-      let cred;
       try { cred = await createUserWithEmailAndPassword(auth, cleanEmail(email.value), pw.value); }
       catch (x) { return refuse("gCreateMsg", x && x.code === "auth/email-already-in-use" ? email : pw, authWords(x && x.code, "create", navigator.onLine)); }
       pw.value = "";
       // Signed in now, not confirmed: Confirm your email shows (onAuthStateChanged). The name is saved on the sign-in
-      // before the link is sent, so it's there once the map opens.
-      try { await updateProfile(cred.user, { displayName: cleanName(name.value) }); } catch (x) { /* kept below */ }
-      try { await sendConfirm(cred.user); }
-      catch (x) { say("gVerifyMsg", authWords(x && x.code, "confirm", navigator.onLine) + " Then press Send it again."); }
-    });
+      // before the link is sent, so it's there once the map opens; if that fails, it's kept on this phone and saved
+      // when the map opens (check()).
+      const typedName = cleanName(name.value);
+      try { await updateProfile(cred.user, { displayName: typedName }); }
+      catch (x) { try { sessionStorage.setItem("wm-name-" + cred.user.uid, typedName); } catch (y) { /* private mode */ } }
+    }).then(() => cred && sendConfirm(cred.user)
+      .catch(x => say("gVerifyMsg", authWords(x && x.code, "confirm", navigator.onLine) + " Then press Send it again.")));
   });
 
   $("gForgot").addEventListener("submit", e => {

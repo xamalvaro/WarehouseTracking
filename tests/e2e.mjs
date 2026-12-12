@@ -3487,6 +3487,7 @@ await sectionClean("people (SU:5a)");
   // Create a password, refused until it's right: nothing is created.
   await step(() => O.click('[data-gate="create"]'));
   ok("password: First time? opens Create a password with the cursor in Your name", await shown(O, "gCreate") && /Create a password/.test(await words(O, "gateTitle")) && await O.evaluate(() => document.activeElement?.name === "name"));
+  { const ts = await tapSizes(O, "#gCreate button, #gCreate input"); ok("password: Create a password's buttons and boxes are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
   const create = async (name, email, pw) => { await O.fill("#gCreate [name=name]", name); await O.fill("#gCreate [name=email]", email); await O.fill("#gCreate [name=password]", pw); await O.click('#gCreate [type="submit"]'); };
   for (const [args, want, box, why] of [[["  ", "jo.park@example.com", PW], /Type your name/, "name", "no name"], [["Jo Park", "jo park", PW], /isn't an email/, "email", "something that isn't an email"], [["Jo Park", "jo.park@example.com", "short12"], /at least 8 characters/, "password", "a password of 7 characters"]]) {
     await step(() => create(...args));
@@ -3496,6 +3497,7 @@ await sectionClean("people (SU:5a)");
   await step(() => create("  Jo   Park ", "Jo.Park@Example.com", PW));
   ok("password: Create password makes the sign-in in lower case, with the name typed", !!(await until(async () => (await accounts()).some(a => a.email === "jo.park@example.com" && a.displayName === "Jo Park"))), JSON.stringify((await accounts()).map(a => [a.email, a.displayName])));
   ok("…then shows Confirm your email with the email, and the map stays covered", !!(await until(async () => await shown(O, "gVerify") && /We sent a link to jo\.park@example\.com/.test(await words(O, "gateMsg")))) && await locked(O), await words(O, "gateMsg"));
+  ok("…with the cursor on I've confirmed it", await O.evaluate(() => document.activeElement?.id === "gConfirmed"));
   ok("…and the confirmation email was sent", !!(await until(async () => (await mails("jo.park@example.com", "VERIFY_EMAIL")).length === 1)));
   await step(() => O.click("#gConfirmed"));
   ok("password: I've confirmed it before the link is opened says not yet, and the map stays covered", !!(await until(async () => /Not confirmed yet/.test(await words(O, "gVerifyMsg")))) && await locked(O), await words(O, "gVerifyMsg"));
@@ -3523,6 +3525,7 @@ await sectionClean("people (SU:5a)");
   // Forgot password?: the same words for anyone; only an account gets a link; the link sets a new password.
   await step(async () => { await O.fill("#gSignInForm [name=email]", "Jo.Park@example.com"); await O.click('[data-gate="forgot"]'); });
   ok("password: Forgot password? keeps the email typed", await shown(O, "gForgot") && (await O.inputValue("#gForgot [name=email]")) === "Jo.Park@example.com");
+  { const ts = await tapSizes(O, "#gForgot button, #gForgot input"); ok("password: Forgot password?'s buttons and box are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
   await step(() => O.click('#gForgot [type="submit"]'));
   ok("password: Send the link says it's on its way if that email can use the map, and sends a link", !!(await until(async () => /If jo\.park@example\.com can use the map, the link is on its way/.test(await words(O, "gForgotMsg")))) && !!(await until(async () => (await mails("jo.park@example.com", "PASSWORD_RESET")).length === 1)), await words(O, "gForgotMsg"));
   await step(async () => { await O.fill("#gForgot [name=email]", "nobody@example.com"); await O.click('#gForgot [type="submit"]'); });
@@ -3535,7 +3538,9 @@ await sectionClean("people (SU:5a)");
   ok("…the old password no longer works", !!(await until(async () => /don't match/.test(await words(O, "gSignInMsg")))) && await locked(O), await words(O, "gSignInMsg"));
   await step(() => signInWith(O, "jo.park@example.com", PW2));
   ok("…and the new one opens the map", await opened(O) && !(await locked(O)));
-  ok("password: no errors on the computer", !out.errors.filter(e => !/auth\/|identitytoolkit|status of 400/i.test(e)).length, out.errors.slice(0, 3).join(" | "));
+  // Expected: the auth emulator's 400 for the wrong password (twice) and for Forgot password? with no account.
+  const AUTH_400 = /status of 400 .* @ http:\/\/127\.0\.0\.1:9099\/identitytoolkit\.googleapis\.com\/v1\/accounts:(signInWithPassword|sendOobCode)\?/;
+  ok("password: no errors on the computer", !out.errors.filter(e => !AUTH_400.test(e)).length, out.errors.slice(0, 3).join(" | "));
   await out.ctx.close();
 
   // On a phone: the screens fit, and a stranger who creates a password lands on the not-authorized page.
@@ -3560,9 +3565,11 @@ await sectionClean("people (SU:5a)");
   await step(() => signInWith(F, "eve.s@example.com", "strangers-pw"));
   ok("…and signing in before confirming shows Confirm your email again", !!(await until(async () => await shown(F, "gVerify") && /eve\.s@example\.com/.test(await words(F, "gateMsg")))));
   const ev = (await mails("eve.s@example.com", "VERIFY_EMAIL")).pop();
-  await step(async () => { if (ev) await openLink(ev.oobCode); await F.click("#gConfirmed"); });
-  ok("password: a stranger who creates and confirms a password lands on the not-authorized page", !!(await F.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)));
-  ok("password: no errors on the phone", !ph.errors.filter(e => !/auth\/|identitytoolkit|status of 400|status of 403/i.test(e) && !OFFLINE_NOISE.test(e)).length, ph.errors.slice(0, 3).join(" | "));
+  // The link opened in the mail app, then back to the map's tab: it checks by itself, no button pressed.
+  await step(async () => { if (ev) await openLink(ev.oobCode); await F.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); });
+  ok("password: a stranger who confirms the link and comes back to the tab lands on the not-authorized page", !!ev && !!(await F.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)));
+  // Expected: offline noise, and the database refusing the stranger (403 or permission-denied) before they're sent away.
+  ok("password: no errors on the phone", !ph.errors.filter(e => !OFFLINE_NOISE.test(e) && !/status of 403 .* @ http:\/\/127\.0\.0\.1:8080\/|permission-denied|Missing or insufficient permissions/.test(e)).length, ph.errors.slice(0, 3).join(" | "));
   await ph.ctx.close();
   await disallow("jo.park@example.com");
 }
