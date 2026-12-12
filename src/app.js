@@ -883,7 +883,7 @@ function renderOverview() {
       .map(f => {
         const F = floorFill(f.code),
           pc = F.p === null ? "–" : `${Math.round(F.p * 100)}%`;
-        return `<button class="row" type="button" data-fv="${esc(f.code)}" aria-label="Open ${esc(floorTitle(f))}, ${F.p === null ? "size not known yet" : `${pc} full`}"><span class="chip storechip">F${esc(f.code)}</span><span class="nm">${esc(floorTitle(f))}<small>${F.words.replace(" used", "")}</small></span>${floorGauge(F.p)}<span class="pc">${pc}</span></button>`;
+        return `<button class="row" type="button" data-fv="${esc(f.code)}" aria-label="Open ${esc(floorTitle(f))}, ${F.p === null ? noSizeWords() : `${pc} full`}"><span class="chip storechip">F${esc(f.code)}</span><span class="nm">${esc(floorTitle(f))}<small>${F.words.replace(" used", "")}</small></span>${floorGauge(F.p)}<span class="pc">${pc}</span></button>`;
       })
       .join("");
   $("#recent").innerHTML = [...ITEMS, ...FLOOR_LOADS]
@@ -945,6 +945,8 @@ const spaceNow = () => ({
   ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads(), shelfInputs())),
   sketch: NO_SKETCH_SQFT && !isMeasured(ITEMS_L),
 });
+// A floor storage with no size: on a new copy's sketch it never has one (SU:3b).
+const noSizeWords = () => (spaceNow().sketch ? "size shows on a measured map" : "size not known yet");
 function renderSpace() {
   // The numbers are shownSpace's (src/space.js): rounded so every table adds up, and the same in the Excel file.
   const S = spaceNow();
@@ -2391,7 +2393,7 @@ function showRes() {
         .map(f => {
           const S = spaceNow(),
             row = S.storage.find(r => r.code === f.code);
-          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${row ? storageFreeWords(row, S.measured) : "size not known yet"}<small>Floor storage · ${plural(loadsOn(f.code).length, "load", "loads")}</small></button></li>`;
+          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${row && !S.sketch ? storageFreeWords(row, S.measured) : noSizeWords()}<small>Floor storage · ${plural(loadsOn(f.code).length, "load", "loads")}</small></button></li>`;
         })
         .join("") +
       // Then a row per shelf (BA:6c), by letter: its empty space on every level added up (tap: its shelf view).
@@ -5379,7 +5381,7 @@ function spotFloorHtml(it) {
   const { list, none } = spotFloors(SP.d, it),
     words = r =>
       r.free === null
-        ? "size not known yet"
+        ? noSizeWords()
         : looksFull(r)
           ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free`
           : `${r.free.toLocaleString("en-US")} sq ft free`;
@@ -5546,7 +5548,7 @@ function renderFloor() {
           const r = floorRoom(f.code, FD.ids),
             full = looksFull(r),
             n = loadsOn(f.code).length;
-          return `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(n, "load", "loads")} · ${r.free === null ? "size not known yet" : full ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free` : `${r.free.toLocaleString("en-US")} sq ft free`}</small></span><button class="btn go" type="button" data-flput="${f.code}">Put it here</button></li>${
+          return `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(n, "load", "loads")} · ${r.free === null ? noSizeWords() : full ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free` : `${r.free.toLocaleString("en-US")} sq ft free`}</small></span><button class="btn go" type="button" data-flput="${f.code}">Put it here</button></li>${
             FD.warn === f.code
               ? `<li class="flwarn"><div class="scard bad"><b class="big">${esc(fullWords(f.code, r))}</b><div class="btns"><button class="btn go" type="button" data-flput="${f.code}" data-anyway="1">Put it there anyway</button><button class="btn" type="button" data-fl="nowarn">Cancel</button></div></div></li>`
               : ""
@@ -7232,6 +7234,8 @@ function showCompany(c) {
   if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;
   box.dataset.base = c.name;
   if (was.name !== c.name && $("#coMsg").classList.contains("ok")) $("#coMsg").textContent = "";
+  // The setup screen (SU:3b) follows another admin's name and theme too, while its own box hasn't been changed.
+  if (started) setupFollows();
 }
 showCompany(COMPANY);
 $("#coForm").addEventListener("submit", e => {
@@ -7503,9 +7507,10 @@ function acctMenu(open) {
 // Settings opens over the setup screen, so the setup screen is under Settings too.
 function coverMap() {
   const s = !$("#settings").hidden,
-    u = !$("#setup").hidden;
+    u = !$("#setup").hidden,
+    underSetup = el => el.id !== "setup" && el.id !== "settings";
   for (const el of document.querySelectorAll(".wrap > *"))
-    el.inert = (s && el.id !== "settings") || (u && el.id !== "setup" && el.id !== "settings");
+    el.inert = (s && el.id !== "settings") || (u && underSetup(el));
 }
 // A pop-up showing (the sign-in screen is one too, kept in the page and hidden by its own style once signed in).
 const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some(d => d.getClientRects().length > 0);
@@ -7619,6 +7624,7 @@ const SU = {
   logo: null, // the logo chosen here, or null for the company's own
   noLogo: false, // Remove logo pressed: no logo
   theme: null, // the theme chosen here
+  name: "", // the company's name when the box was filled (or last followed): sent only if the box differs from it
 };
 const setupDue = () => ADMIN && !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();
 $("#suTheme").innerHTML = THEMES.map(
@@ -7637,12 +7643,17 @@ function suThemeShown() {
     .querySelectorAll("#suTheme [data-sutheme]")
     .forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sutheme === th)));
 }
+function setupFollows() {
+  const box = $("#suName");
+  if (SU.filled && box.value === SU.name) box.value = SU.name = COMPANY.name;
+  suThemeShown();
+}
 function showSetup() {
   const u = $("#setup");
   if (!u.hidden) return;
   if (!SU.filled) {
     SU.filled = true;
-    $("#suName").value = COMPANY.name;
+    $("#suName").value = SU.name = COMPANY.name;
     const W = (DEFAULT_LAYOUT.items || []).find(i => i.kind === "building") || {};
     $("#suLen").value = W.lengthFt ?? "";
     $("#suWid").value = W.widthFt ?? "";
@@ -7683,7 +7694,13 @@ function checkSetup() {
   if (due && !SU.aside) showSetup();
   else if (!due && !$("#setup").hidden && !SU.busy) {
     hideSetup();
-    if (SAVED && SAVED.items) toast("Another admin has set up the map.");
+    // A save that went through though the phone was told it failed arrives as this admin's own.
+    if (SAVED && SAVED.items)
+      toast(
+        SAVED.by && SAVED.by === Sync.me()
+          ? "The map is set up. Edit floor plan to change it."
+          : "Another admin has set up the map.",
+      );
   }
 }
 $("#setupOpen").addEventListener("click", () => {
@@ -7758,6 +7775,7 @@ $("#suForm").addEventListener("submit", async e => {
     if (r.conflict) {
       // Another admin saved a floor plan first: theirs shows (the listener brings it), nothing of this is saved.
       SU.busy = false;
+      SU.aside = true; // until their floor plan arrives (it closes this for good)
       hideSetup();
       toast("Another admin has set up the map. Their floor plan is showing.");
       return;
@@ -7765,6 +7783,8 @@ $("#suForm").addEventListener("submit", async e => {
     // The company: only what was changed here (standard 7).
     const name = cleanName($("#suName").value),
       ch = {};
+    // The box follows another admin's newer name while nothing is typed in it (setupFollows), so the name it started
+    // with isn't put back over theirs (standard 7).
     if (name !== COMPANY.name) ch.name = name;
     if (SU.theme && SU.theme !== COMPANY.theme) ch.theme = SU.theme;
     if (SU.logo && SU.logo !== COMPANY.logo) ch.logo = SU.logo;

@@ -68,8 +68,10 @@ to every copy on the list, this one too: the **Publish to Acme Storage** job tur
 ## 7. Check it (2 minutes)
 Open `https://acme-warehouse.web.app` and sign in with the admin's Google account (or First time? Create a password with
 the admin's email, then open the link in the email it sends). The top says **Acme Storage**, and
-the floor plan shows only the walls: nothing of GK's. A Google account not on the allowed list lands on the "not
-authorized" page.
+**Set up your warehouse** covers the map: the company's name, logo and theme, the building's real size (optional),
+a sample warehouse or an empty plan, and a sketch or measured floor plan. **Set up the map** saves it and opens Edit
+floor plan (nothing of GK's anywhere). Until then everyone else sees the walls only. A Google account not on the
+allowed list lands on the "not authorized" page.
 
 ## When something goes wrong
 - **Publish to Acme Storage is red, saying which secrets to add**: step 3 or 4's secret is missing or misnamed.

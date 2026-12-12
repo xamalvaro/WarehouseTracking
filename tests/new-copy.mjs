@@ -84,6 +84,7 @@ try {
   ok("SU:3b: …Measured with no building size is refused, saying why, and nothing is saved", /needs the building's real length and width/.test(await sTxt("#suMsg")) && !(await get("meta/layout")) && (await setupShown()), await sTxt("#suMsg"));
   // A worker meanwhile: the walls-only map (it is showing: its walls are drawn), no setup screen.
   const lou0 = await person("lou@example.com", "Lou Worker");
+  await lou0.page.waitForTimeout(2000); // the floor plan heard from the database (none saved yet)
   ok("SU:3b: a worker meanwhile sees the walls-only map, never the setup screen", (await lou0.page.evaluate(() => !!document.querySelector("#planwrap svg .p-floor") && !document.querySelector("#planwrap [data-rack], #planwrap [data-floor]"))) && !(await lou0.page.isVisible("#setup")) && !(await lou0.page.isVisible("#setupOpen")));
   ok("…no errors on the worker's computer", lou0.errors.length === 0, lou0.errors.slice(0, 3).join(" | "));
   await lou0.ctx.close();
@@ -92,6 +93,10 @@ try {
   const overIt = await P.isVisible("#settings");
   await sClick("#setBack");
   ok("SU:3b: Settings opens over the setup screen, and ‹ Map goes back to it, the map still covered", overIt && !(await P.isVisible("#settings")) && (await setupShown()) && (await P.evaluate(() => document.querySelector("#stage").inert === true)));
+  // Another admin renames the company while the setup screen is open: the box follows (nothing typed in it), and Set up
+  // the map doesn't put the old name back (standards 7 and 23).
+  await put("meta/company", { name: "Example Storage East" });
+  await until(async () => (await P.inputValue("#suName").catch(() => "")) === "Example Storage East", 5000);
   // An empty sketch with the building's size: saved as the floor plan's first save, then Edit floor plan opens.
   await sCheck('[name="suStart"][value="empty"]');
   await sCheck('[name="suPlan"][value="sketch"]');
@@ -102,7 +107,10 @@ try {
   ok("SU:3b: Set up the map (an empty sketch) saves the walls only with the size typed, and opens Edit floor plan", !!L1 && L1.items.length === 1 && L1.items[0].lengthFt === 200 && L1.items[0].widthFt === 150 && !L1.items[0].measured && !!(await until(() => P.isVisible("#edbar"), 5000)) && !(await setupShown()), JSON.stringify(L1 && L1.items));
   await sClick('#edbar [data-ed-act="cancel"]');
   await until(async () => !(await P.isVisible("#edbar")), 5000);
-  ok("SU:3b: …it doesn't come back once the map is set up", !(await setupShown()) && !(await P.isVisible("#setupOpen")));
+  ok("SU:3b: …it doesn't come back once the map is set up (the floor plan shows, with no way back to it)", (await P.isVisible("#planwrap svg")) && !(await setupShown()) && !(await P.isVisible("#setupOpen")));
+  ok("SU:3b: …another admin's newer company name isn't put back by Set up the map (standard 7)", (await get("meta/company"))?.name === "Example Storage East" && (await P.textContent(".brand span")) === "Example Storage East");
+  await put("meta/company", { name: NAME });
+  await until(async () => (await P.textContent(".brand span")) === NAME, 5000);
   ok("a new copy opens the map", await P.evaluate(() => !!(window.__app && window.__app.ready)));
   ok("…its company name at the top and in the sign-in box, nothing of GK's", (await P.textContent(".brand span")) === NAME && (await P.textContent(".gatebrand")) === NAME);
   ok("…the floor plan has the walls only: no racks, shelves, docks, areas or floor storage",
@@ -304,7 +312,13 @@ try {
   await edSave();
   ok("SU:3a: …saved: that rack is marked gone, so an older plan can't bring it back with F", !!(await until(async () => (await racksDoc())[r4]?.gone === true, 8000)), JSON.stringify((await racksDoc())[r4]));
 
-  // A new copy's sketch shows no square feet (SU:3b): only Rack space and Shelf space, then to measure the map.
+  // A new copy's sketch shows no square feet (SU:3b): only Rack space and Shelf space, then to measure the map. Floor A
+  // added first, so its square feet have somewhere to show.
+  await edOpen();
+  await tap('#edbar [data-ed-act="add"]'); await tap('#edbar [data-ed-add="floor"]');
+  await edSave();
+  await until(() => P.evaluate(() => /Floor A/.test(document.querySelector("#fill").textContent)), 8000);
+  ok("SU:3b: …and Floor A's row on the fill card has no square feet", await P.evaluate(() => /Floor A[\s\S]*0 loads/.test(document.querySelector("#fill").textContent) && !/sq ft/.test(document.querySelector("#fill").textContent)), await txt("#fill"));
   ok("SU:3b: a new copy's sketch Space card shows only Rack space and Shelf space, then says to measure the map", await P.evaluate(() => {
     const sp = document.querySelector("#space");
     return /Measure your map to see floor and building square feet\./.test(sp.innerText) && !!sp.querySelector(".sprack") && !!sp.querySelector(".spshelf") && !sp.querySelector(".spsplit, .sptenant, .spnotuse, .spfloor") && !/Building:/.test(sp.innerText);
