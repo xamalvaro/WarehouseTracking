@@ -43,5 +43,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 29. Every colour name the app uses (`var(--name)` in `src/` and `index.html`) is set in `src/style.css`, or has a fallback; `tests/unit.test.js` refuses one that isn't. (Added 2026-12-11, SU:2 retro: after `--amber` became `--accent`, the guide's arrows kept the old name and lost their colour, and the offline pill's error colour `--bad` had never existed. No browser check sees a missing colour.)
 
+30. A browser check never sits inside an `if` (or after an early `return`) that can skip it. When what it needs is missing (a phone that couldn't open the map, a button that isn't there), the check still prints and fails, with the reason. (Added 2026-12-12 after SU:5a: Jo's checks sat inside `if (J)`, and when another sabotage stopped Jo from being added, two checks never ran and `test:prove` couldn't count them as caught.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
