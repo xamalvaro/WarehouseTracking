@@ -47,7 +47,7 @@ const rackDoc = x => {
   return {
     ...(x.kind === "shelf" || x.shelf ? { kind: "shelf", letter: x.letter, reach: x.reach, ...(x.levelsGuess ? { levelsGuess: true } : {}) } : {}),
     // A rack added on screen (SU:3a): its letters, levelsGuess until its levels are saved, printed once its labels are.
-    ...(x.kind === "rack" || x.added ? { kind: "rack", sides: { ...x.sides }, ...(x.levelsGuess ? { levelsGuess: true } : {}), ...(x.printed ? { printed: true } : {}) } : {}),
+    ...(x.kind === "rack" || x.added ? { kind: "rack", sides: { ...x.sides }, ...(x.levelsGuess ? { levelsGuess: true } : {}), ...(x.gone ? { gone: true } : {}) } : {}),
     len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
     ...(Object.keys(mw).length ? { maxWeight: mw } : {})
   };
@@ -124,6 +124,11 @@ export function listen(dataFn, statusFn) {
       if (c && kindOk && id.length <= 40) { out[id] = c; knownRacks[id] = rackDoc(c); }
     }
     onData({ racks: copy(out) });
+  }, () => {}));
+  // Racks whose labels were printed (SU:3a): { R1: true }. Anyone on the list may add one (a worker prints labels too).
+  unsubs.push(onSnapshot(doc(db, "meta", "printed"), s => {
+    const r = s.exists() && s.data().racks || {};
+    onData({ printed: Object.fromEntries(Object.keys(r).filter(id => r[id] === true && id.length <= 40).map(id => [id, true])) });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
     if (s.metadata.hasPendingWrites && knownPl) return;
@@ -202,6 +207,11 @@ function sendItem(ref, p) {
     known.set(id, d); onData({ items: new Map([[id, copy(d)]]) });
   });
 }
+// Rack labels printed for a rack added on screen (SU:3a): saved on its own, never with the rack's sizes (a print isn't
+// an edit, so it can't put back a length or levels another admin changed), and only ever added.
+export function markPrinted(id) {
+  if (db) send(setDoc(doc(db, "meta", "printed"), { racks: { [id]: true } }, { merge: true }));
+}
 export function push({ items, racks, pl, counts }) {
   if (!db) return;
   for (const it of items) {
@@ -230,7 +240,8 @@ export function push({ items, racks, pl, counts }) {
       if (r.kind === "rack") {
         Object.assign(out, { kind: "rack", sides: r.sides });
         if (!!r.levelsGuess !== !!k.levelsGuess) out.levelsGuess = r.levelsGuess ? true : deleteField();
-        if (r.printed && !k.printed) out.printed = true;
+        // gone: deleted before its labels were printed, and its letters given to another rack since.
+        if (!!r.gone !== !!k.gone) out.gone = r.gone ? true : deleteField();
       }
       if (r.depth !== k.depth) out.depth = r.depth == null ? deleteField() : r.depth;
       const was = k.maxWeight || {}, nowW = r.maxWeight || {}, mw = {};

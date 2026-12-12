@@ -178,6 +178,9 @@ export function rackSizes(racks, setup = DEFAULT_RACK_SETUP) {
     const cur = racks && racks[r.id];
     out[r.id] = { len: cur ? cur.len : r.len, depth: cur ? (cur.depth ?? null) : (r.depth ?? null), sides: Object.values(r.sides || {}).filter(Boolean).length };
   }
+  // Racks added on screen (SU:3a) are drawn from their own length, depth and sides too.
+  for (const r of Object.values(racks || {}))
+    if (r && r.added) out[r.id] = { len: r.len, depth: r.depth ?? null, sides: Object.values(r.sides || {}).filter(Boolean).length };
   return out;
 }
 
@@ -342,10 +345,10 @@ export function newId(kind, L, taken = []) {
 // New floor storage gets the first letter no other floor storage has; null when all 26 are taken.
 // A new dock goes last in the plan, so the docks before it keep their numbers (Dock 1 is D-1 on the dock labels).
 export function makeItem(kind, L, at = { x: 500, y: 300 }, opts = {}) {
-  const id = newId(kind, L, opts.taken), count = L.items.filter(i => i.kind === kind).length + 1;
+  const id = newId(kind, L, opts.taken);
   const size = { rack: [46, 200], shelf: [68, 14], stage: [120, 28], area: [160, 110], floor: [160, 80], dock: [60, 7], label: [100, 20] }[kind] || [100, 20];
   const base = { id, kind, x: Math.round(at.x - size[0] / 2), y: Math.round(at.y - size[1] / 2), w: size[0], h: size[1] };
-  if (kind === "rack") return { ...base, name: "Rack " + count };
+  if (kind === "rack") return { ...base, name: "Rack " + nextNumber(L, "rack", "Rack") };
   if (kind === "shelf") return { ...base, name: "Shelf " + nextNumber(L, "shelf", "Shelf") };
   if (kind === "stage") return { ...base, name: "Stage zone " + nextNumber(L, "stage", "Stage zone") };
   if (kind === "area")

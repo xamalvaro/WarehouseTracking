@@ -155,12 +155,24 @@ service cloud.firestore {
     // Rack length and levels, one entry per rack: { racks: { R1: { len, depth, levels: [...], maxWeight: { middle: 300 } } } }.
     // Weight limits are a map beside the levels (BA:4a), so an older app saving the levels list leaves them. Admins only.
     // Shelves sit beside them (BA:6, ADR 0013): { S1: { kind: 'shelf', letter: 'J', reach: 'f', len, depth, levels } }.
-    // No entry is ever removed: a deleted shelf's letter must never be given again (its labels may still be up).
+    // No entry is ever removed: a deleted shelf's letter must never be given again (its labels may still be up). Racks
+    // added on screen sit beside them too (SU:3a: kind 'rack', sides, and gone once a deleted one's letters are given
+    // again), so up to 200 entries: racks tried and deleted during setup use one each.
     match /meta/racks {
       allow read: if allowed();
       allow create, update: if admin()
         && request.resource.data.keys().hasOnly(['racks', 'updatedBy', 'updatedAt'])
-        && request.resource.data.racks is map && request.resource.data.racks.size() <= 50
+        && request.resource.data.racks is map && request.resource.data.racks.size() <= 200
+        && (resource == null || request.resource.data.racks.keys().hasAll(resource.data.racks.keys()));
+    }
+    // Racks added on screen whose labels were printed (SU:3a): { racks: { R1: true } }. Anyone on the list may add one
+    // (workers print labels too); nobody takes one off, since its letters must never be given again once printed.
+    match /meta/printed {
+      allow read: if allowed();
+      allow create, update: if allowed()
+        && request.resource.data.keys().hasOnly(['racks'])
+        && request.resource.data.racks is map && request.resource.data.racks.size() <= 200
+        && request.resource.data.racks.values().hasOnly([true])
         && (resource == null || request.resource.data.racks.keys().hasAll(resource.data.racks.keys()));
     }
     // The shared pick list: item ids, and which of them are picked.

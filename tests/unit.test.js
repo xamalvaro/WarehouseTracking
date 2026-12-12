@@ -1015,6 +1015,7 @@ const CURSOR_BOXES = {
   '[name="edMeasured"]': null, // measured or sketch floor plan (BA:5a)
   "#edNew": null, // Add's size boxes in a measured plan (BA:5a)
   "#edLen": null, // a shape's real size (BA:5a)
+  "#edRack": null, // Add › Rack: length and levels (SU:3a)
   "#ppEmail": null, // People's email box (SU:5a; admins, on Settings)
 };
 test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
@@ -1548,12 +1549,15 @@ import { SABOTAGE, sabotaged } from "./sabotage.mjs";
 test("every sabotage's line is in its file exactly once, and every check it names exists in the browser test", () => {
   const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   assert.doesNotThrow(() => sabotaged(read));
-  const e2e = read("tests/e2e.mjs");
+  const suites = { e2e: read("tests/e2e.mjs"), copy: read("tests/new-copy.mjs") },
+    files = { e2e: "tests/e2e.mjs", copy: "tests/new-copy.mjs" };
   for (const s of SABOTAGE) {
     assert.ok(s.fails.length, s.name);
-    for (const n of s.fails) assert.ok(e2e.includes(`ok(${JSON.stringify(n)}`), `"${n}" (${s.name}) isn't a check in tests/e2e.mjs`);
+    const k = s.suite || "e2e";
+    assert.ok(suites[k], `"${s.name}": no suite "${k}"`);
+    for (const n of s.fails) assert.ok(suites[k].includes(`ok(${JSON.stringify(n)}`), `"${n}" (${s.name}) isn't a check in ${files[k]}`);
   }
-  assert.throws(() => sabotaged(() => ""), /is in src\/app.js 0 times, not once/);
+  assert.throws(() => sabotaged(() => ""), /is in src\/\S+ 0 times, not once/);
 });
 
 // ---- BA:6c: shelf space, Find a spot's order, free shelf space on the plan ----
@@ -1966,4 +1970,27 @@ test("added racks: read back from meta/racks with their letters and printed; bro
   assert.deepEqual(cleanRack({ ...r, sides: { w: "a", e: "B", x: "C" } }).sides, { e: "B" });
   assert.equal(cleanRack({ ...r, sides: {} }), null);
   assert.equal(cleanRack({ ...r, sides: "AB" }), null);
+});
+
+test("added racks: a deleted rack whose letters went to another (gone) is never built and holds nothing", () => {
+  const plan = [rackItem("R1", 100), rackItem("R3", 240)];
+  const saved = { R1: { ...newRack({ w: "A", e: "B" }, 1200, 3), gone: true }, R3: newRack({ w: "A", e: "B" }, 1200, 3) };
+  const b = buildRacks(EMPTY_RACK_SETUP, plan, saved);
+  assert.ok(!b.racks.R1 && b.racks.R3, "the rack that has the letters now is built, the gone one isn't (going back to an older plan)");
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, { R1: saved.R1 }, 1, new Set(["R1"])), ["A"]);
+  assert.equal(cleanRack(saved.R1).gone, true);
+});
+
+test("added racks on a measured plan: drawn from their own length, depth and sides (review of SU:3a)", () => {
+  const plan = [
+    { id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 1000, h: 500, lengthFt: 100, widthFt: 50, measured: true },
+    rackItem("R1", 100),
+  ];
+  const { racks } = buildRacks(EMPTY_RACK_SETUP, plan, { R1: { ...newRack({ w: "A", e: "B" }, 600, 3), depth: 42 } });
+  const sizes = rackSizes(racks, EMPTY_RACK_SETUP);
+  assert.deepEqual(sizes.R1, { len: 600, depth: 42, sides: 2 });
+  const r = measure(plan, sizes).find(i => i.id === "R1");
+  // 10 units a foot: 600 in = 50 ft = 500 units long; 2 × 42 in = 7 ft = 70 units wide.
+  assert.equal(r.h, 500);
+  assert.equal(r.w, 70);
 });

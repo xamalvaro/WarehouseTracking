@@ -94,7 +94,11 @@ const BEAM = 6;
 // Racks added on screen (SU:3a) come from meta/racks too (RACK_SET: entries with kind "rack"); they are built with
 // the plan, so RACKS, FACES and AISLE_LETTERS change when a rack is added or deleted (always the same objects).
 let SHELF_SET = {},
-  RACK_SET = {};
+  RACK_SET = {},
+  PRINTED = {}; // racks added on screen whose labels were printed (meta/printed), by id
+// Each added rack's entry carries printed from meta/printed (kept apart: workers print labels too).
+const withPrinted = set =>
+  Object.fromEntries(Object.entries(set).map(([id, r]) => [id, PRINTED[id] ? { ...r, printed: true } : r]));
 const SAVED_SET = () => ({ ...SHELF_SET, ...RACK_SET });
 const built = buildRacks(DEFAULT_RACK_SETUP, ITEMS_L);
 const { racks: RACKS, faces: FACES, letters: AISLE_LETTERS } = built;
@@ -1587,7 +1591,7 @@ function renderSide() {
   }
   const items = onFace(f),
     bad = items.filter(needsAttn);
-  el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${r.letter}` : `${faceName(f)} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.shelf && r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin saves them (Edit shelf).</p>` : ""}
+  el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${r.letter}` : `${faceName(f)} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin saves them (${r.shelf ? "Edit shelf" : "Edit rack"}).</p>` : ""}
  <table><thead><tr><th>Level</th><th>Fits up to</th><th>Weight limit</th><th>Full</th></tr></thead><tbody>${r.levels
    .slice()
    .reverse()
@@ -1779,8 +1783,11 @@ function shelfSub() {
   $("#avSub").textContent =
     `${cap1(shelfReachWords(r))} · ${plural(n, "item", "items")} · ${Math.round(Math.min(1, p) * 100)}% full`;
 }
-// The open shelf view's shelf was taken off the floor plan on another phone: straight back to the overview.
-function shelfGone() {
+// A rack or shelf taken off the floor plan, by its id: which it was (a rack added on screen, SU:3a, or a shelf).
+const goneWord = id => (RACK_SET[id] ? "rack" : "shelf");
+// The open shelf view's shelf (or an added rack's aisle, SU:3a) was taken off the floor plan on another phone:
+// straight back to the overview.
+function shelfGone(id) {
   st.view = "ov";
   st.face = null;
   st.mode = "info";
@@ -1791,7 +1798,7 @@ function shelfGone() {
   $("#av").hidden = true;
   $("#ov").hidden = false;
   renderOverview();
-  toast("That shelf was taken off the floor plan.");
+  toast(`That ${goneWord(id)} was taken off the floor plan.`);
 }
 // Where walking into a rack side aims: its walkway. Into a shelf (BA:6): the middle of the shelf.
 function aimOf(f) {
@@ -2106,7 +2113,7 @@ const rackFormHtml = (D, cancel) => {
     sh = D.shelf,
     side = v => shelfSideWords(v, BY[D.id]);
   return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : 100}" max="4000" value="${D.len}" inputmode="numeric"></label><label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
-  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">${sh && D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
 // An open Edit shelf form whose shelf was turned around on another phone (standard 27): unless its side was changed
@@ -2130,6 +2137,7 @@ const rackDraftOf = id => ({
   depth0: RK(id).depth ?? null,
   levels: RK(id).levels.map(l => ({ ...l, w0: l.maxWeight ?? null })),
   ...(RK(id).shelf ? { shelf: true, reach: RK(id).reach, reach0: RK(id).reach, guess: RK(id).levelsGuess } : {}),
+  ...(RK(id).added && RK(id).levelsGuess ? { guess: true } : {}), // a rack added on screen (SU:3a)
 });
 const LIMIT_ERR = `Weight limits must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 // Draws the form again (a level added or removed) and returns it.
@@ -2903,8 +2911,34 @@ Editor.setup({
   },
   toast,
   when,
-  // Every id a shelf ever had: a deleted shelf keeps its letter, so a new shelf never takes its id (BA:6).
-  shelfIds: () => Object.keys(shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)),
+  // Every id a shelf or added rack ever had: a deleted one keeps its entry, so a new one never takes its id (BA:6).
+  shelfIds: () => [...Object.keys(shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)), ...Object.keys(RACK_SET)],
+  // A rack added on screen (SU:3a): { added, letters, printed, items }; a built-in rack: { added: false }. A new rack
+  // not saved yet: { added, pending: true }. Racks can be added and deleted only on a copy with no built-in plan.
+  rack: id => {
+    const r = RACK_SET[id];
+    if (r && !r.gone)
+      return {
+        added: true,
+        letters: Object.values(r.sides),
+        printed: !!r.printed,
+        items: [...ITEMS, ...LOST].filter(i => i.rack === id).length,
+      };
+    return { added: !COPY.builtInPlan && !DEFAULT_RACK_SETUP.racks.some(x => x.id === id), pending: true };
+  },
+  // Racks added on screen with items on them (SU:3a): a save can't take one off the plan.
+  racksInUse: () =>
+    Object.keys(RACK_SET)
+      .filter(id => [...ITEMS, ...LOST].some(i => i.rack === id))
+      .map(id => ({ id, name: (LAYOUT.find(i => i.id === id) || {}).name || "A rack" })),
+  // Racks added on screen, on the plan as last saved, whose labels were printed (SU:3a).
+  racksPrinted: () =>
+    Object.entries(RACK_SET)
+      .map(([id, r]) => [r, LAYOUT.find(i => i.id === id && i.kind === "rack")])
+      .filter(([r, p]) => r.printed && !r.gone && p)
+      .map(([, p]) => ({ id: p.id, name: p.name })),
+  // The letters each new rack and shelf on the plan being edited gets when it is saved (SU:3a).
+  letters: (plan, pending) => pendingLetters(plan, pending),
   // A shelf's letter and how many items are on it (one holding items can't be deleted), or the letter a new one gets.
   shelf: id => {
     const e = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)[id];
@@ -3096,7 +3130,16 @@ const LOCAL_KEY = "wm-local-v1";
 function persist() {
   Sync.push({
     items: [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED],
-    racks: { ...RACKS, ...SHELVES },
+    // A rack added on screen and marked gone (SU:3a) isn't on the plan, but its entry is sent once with the flag.
+    racks: {
+      ...RACKS,
+      ...SHELVES,
+      ...Object.fromEntries(
+        Object.entries(RACK_SET)
+          .filter(([id, r]) => r.gone && !RACKS[id])
+          .map(([id, r]) => [id, { ...r, id }]),
+      ),
+    },
     pl: PL,
     counts: COUNTS,
   });
@@ -3162,7 +3205,7 @@ export function fromServer(d) {
   if (d.racks) {
     // The shelves' setup (BA:6) as saved now, whole (meta/racks is heard whole); shelves are built again from it below.
     SHELF_SET = Object.fromEntries(Object.entries(d.racks).filter(([, r]) => r.kind === "shelf"));
-    RACK_SET = addedRacks(d.racks);
+    RACK_SET = withPrinted(addedRacks(d.racks));
     Object.entries(d.racks).forEach(([id, r]) => {
       if (!r.kind && RACKS[id]) {
         RACKS[id].len = r.len;
@@ -3178,6 +3221,11 @@ export function fromServer(d) {
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
   }
   if (d.counts) COUNTS = d.counts;
+  if (d.printed) {
+    PRINTED = d.printed;
+    RACK_SET = withPrinted(RACK_SET);
+    racksResized();
+  }
   if (d.company) showCompany(companyOf(d.company, COPY.name));
   if ("people" in d) showPeople(d.people);
   if (d.layout) {
@@ -3193,10 +3241,11 @@ export function fromServer(d) {
 // even if it is deleted (its labels may be up).
 function rackPrinted(F) {
   const r = F && RACKS[F.rack];
-  if (!r || !r.added || r.printed) return;
+  if (!r || !r.added || PRINTED[r.id]) return;
+  PRINTED = { ...PRINTED, [r.id]: true };
   r.printed = true;
   if (RACK_SET[r.id]) RACK_SET[r.id] = { ...RACK_SET[r.id], printed: true };
-  persist();
+  Sync.markPrinted(r.id);
 }
 // A rack's length or depth changed: a measured floor plan draws it at its new size (the editor's draft too).
 function racksResized() {
@@ -3211,6 +3260,7 @@ function giveShelfLetters(plan) {
   for (const p of plan.filter(i => i.kind === "shelf" && !have[i.id])) {
     const letter = nextShelfLetter(DEFAULT_RACK_SETUP, SAVED_SET(), onPlan);
     if (!letter) return;
+    retireFreed([letter], onPlan); // a deleted rack's letter given to a new shelf (SU:3a)
     const S = newShelf(letter);
     if (p.lengthFt > 0 && p.widthFt > 0) {
       S.len = Math.min(4000, Math.max(24, Math.round(Math.max(p.lengthFt, p.widthFt) * 12)));
@@ -3224,16 +3274,61 @@ function giveShelfLetters(plan) {
 // { sides: "both" | "w" | "e", len, levels }), with the next free letters, left side first. Letters held by a rack
 // deleted in this same save are given back if its labels were never printed. A rack on the plan with no setup and
 // nothing asked (its setup never reached the database) gets both sides, 1,200 in and 3 levels.
+// A deleted rack whose letters were just given again (its labels never printed) holds them no more: marked gone, so
+// going back to an older floor plan can't bring back two racks, or a rack and a shelf, with the same letters.
+function retireFreed(letters, onPlan) {
+  for (const [id, r] of Object.entries(RACK_SET))
+    if (!onPlan.has(id) && !r.printed && !r.gone && Object.values(r.sides).some(c => letters.includes(c)))
+      RACK_SET[id] = { ...r, gone: true };
+}
 function giveRackLetters(plan, pending = {}) {
   const onPlan = new Set(plan.map(i => i.id)),
     builtIn = new Set(DEFAULT_RACK_SETUP.racks.map(r => r.id));
-  for (const p of plan.filter(i => i.kind === "rack" && !builtIn.has(i.id) && !RACK_SET[i.id])) {
-    const a = pending[p.id] || { sides: "both", len: 1200, levels: 3 },
+  for (const p of plan.filter(
+    i => i.kind === "rack" && !builtIn.has(i.id) && (!RACK_SET[i.id] || RACK_SET[i.id].gone),
+  )) {
+    const old = RACK_SET[p.id], // gone, and brought back by an older floor plan: its old sides, length and levels
+      a =
+        pending[p.id] ||
+        (old
+          ? {
+              sides: Object.keys(old.sides).length === 2 ? "both" : Object.keys(old.sides)[0],
+              len: old.len,
+              levels: old.levels.length,
+            }
+          : { sides: "both", len: 1200, levels: 3 }),
       want = a.sides === "both" ? ["w", "e"] : [a.sides],
       letters = nextLetters(DEFAULT_RACK_SETUP, SAVED_SET(), want.length, onPlan);
     if (!letters) return;
+    retireFreed(letters, onPlan);
     RACK_SET[p.id] = newRack(Object.fromEntries(want.map((side, i) => [side, letters[i]])), a.len, a.levels);
   }
+}
+// The letters a floor plan being edited would give when saved (SU:3a): new racks first, in plan order, then new
+// shelves, as giveRackLetters and giveShelfLetters do. { id: ["G", "H"] }; an id left out gets none (run out).
+function pendingLetters(plan, pending = {}) {
+  const onPlan = new Set(plan.map(i => i.id)),
+    builtIn = new Set(DEFAULT_RACK_SETUP.racks.map(r => r.id)),
+    have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET),
+    set = SAVED_SET(),
+    out = {};
+  for (const p of plan.filter(
+    i => i.kind === "rack" && !builtIn.has(i.id) && (!RACK_SET[i.id] || RACK_SET[i.id].gone),
+  )) {
+    const a = pending[p.id] || { sides: "both" },
+      want = a.sides === "both" ? ["w", "e"] : [a.sides],
+      letters = nextLetters(DEFAULT_RACK_SETUP, set, want.length, onPlan);
+    if (!letters) break;
+    set[p.id] = newRack(Object.fromEntries(want.map((side, i) => [side, letters[i]])), 1200, 1);
+    out[p.id] = letters;
+  }
+  for (const p of plan.filter(i => i.kind === "shelf" && !have[i.id])) {
+    const c = nextShelfLetter(DEFAULT_RACK_SETUP, set, onPlan);
+    if (!c) break;
+    set[p.id] = newShelf(c);
+    out[p.id] = [c];
+  }
+  return out;
 }
 // Draws the floor plan as last saved (a plan that has lost one of the racks is refused, and the one before stays).
 function showSaved() {
@@ -3264,7 +3359,7 @@ function redrawRemote() {
     if (SHELVES[id]) {
       st.face = id + SHELVES[id].reach;
       planNew = true;
-    } else shelfGone();
+    } else shelfGone(id);
   }
   countFollowsShelf();
   rackFormFollows();
@@ -4663,18 +4758,24 @@ const labShelfFace = () => (LB.shelf ? labShelves().find(f => f.rack === LB.shel
 let labSeen = false;
 function renderLabels() {
   if (!labSeen) return;
-  // Racks are added and deleted on screen (SU:3a): the aisle list is filled again when it changed, and an aisle
-  // that went away gives way to the first one.
+  // Racks are added and deleted on screen (SU:3a): the aisle list is filled again when it changed. An aisle chosen
+  // and then taken off the plan on another phone stays chosen, with no sheet, as a shelf does (switching to another
+  // aisle by itself would print, and mark printed, the wrong rack's labels).
+  if (!LB.face) LB.face = firstFace();
   const sel = $("#labFace"),
-    faceOpts = Object.values(FACES)
-      .map(f => `<option value="${f.id}">${faceName(f.id)} · ${esc(RK(f.rack).name)}</option>`)
-      .join("");
-  if (!FC(LB.face) || isShelf(LB.face)) LB.face = firstFace();
+    gone = LB.face && !FACES[LB.face],
+    faceOpts =
+      (gone
+        ? `<option value="" disabled>Choose an aisle: that one's rack is no longer on the floor plan</option>`
+        : "") +
+      Object.values(FACES)
+        .map(f => `<option value="${f.id}">${faceName(f.id)} · ${esc(RK(f.rack).name)}</option>`)
+        .join("");
   if (sel.dataset.opts !== faceOpts) {
     sel.innerHTML = faceOpts;
     sel.dataset.opts = faceOpts;
   }
-  if (LB.face) sel.value = LB.face;
+  sel.value = gone ? "" : LB.face || "";
   $("#labFaceL").hidden = !(LB.what === "rack" || LB.what === "items") || !!LB.one;
   // Shelves come and go (Edit floor plan, on any phone): the list is filled again only when it changed.
   const ss = $("#labShelf"),
@@ -6055,7 +6156,7 @@ function countFollowsShelf() {
   else {
     CT = null;
     if (SC.task === "count") SC.task = null;
-    toast("The shelf being counted was taken off the floor plan, so the count was stopped.");
+    toast(`The ${goneWord(id)} being counted was taken off the floor plan, so the count was stopped.`);
   }
   persist();
 }

@@ -30,6 +30,13 @@ await new Promise(ok => server.listen(PORT, ok));
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = "") => { if (cond) { pass++; console.log("ok   " + name); } else { fail++; console.log("FAIL " + name + (extra ? "  -> " + extra : "")); } };
+// Tap targets (standard 10), measured once animations have finished, as tests/e2e.mjs does.
+const tapSizes = (p, sel) => p.evaluate(async sel => {
+  const ends = document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}));
+  await Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, 2000))]);
+  return [...document.querySelectorAll(sel)].map(e => { const b = e.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), what: e.name || e.id || e.textContent.trim().slice(0, 24) }; });
+}, sel);
+const tall44 = s => s.length > 0 && s.every(x => x.h >= 43.5);
 const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 100)); } };
 
 const browser = await chromium.launch();
@@ -46,7 +53,9 @@ async function person(email, name, ctxOpts = {}) {
   return { ctx, page, errors };
 }
 // Words of GK's that must never show on another company's copy: its name, tenants, racks' aisle letters on screen.
-const GK_WORDS = /GK|JK\b|HumRo|24hrOffice|Rack [1-5]\b|Forklift charging|Truck pickup/;
+const GK_WORDS = /GK|JK\b|HumRo|24hrOffice|Rack [1-5]\b|Forklift charging|Truck pickup/,
+  // Once this copy has added racks of its own (SU:3a), "Rack 1" is its own: the rest still mustn't show.
+  GK_NAMES = /GK|JK\b|HumRo|24hrOffice|Forklift charging|Truck pickup/;
 const pageWords = p => p.evaluate(() => document.title + "\n" + document.body.innerText + "\n" + [...document.querySelectorAll("svg text, svg title")].map(t => t.textContent).join("\n"));
 
 try {
@@ -134,14 +143,160 @@ try {
   await P.waitForTimeout(300);
   await P.keyboard.press("Escape");
 
+  // ---- add and delete racks (SU:3a) ----
+  // The shelf above has the letter A, so the racks' letters start at B.
+  // A sabotaged step must fail its check, never stop the run (standard 14): every action here gives up quietly.
+  const quiet = f => (...a) => f(...a).catch(() => {}),
+    tap = quiet((sel, o) => P.click(sel, { timeout: 3000, ...o })),
+    tapCheck = quiet(sel => P.check(sel, { timeout: 3000 })),
+    tapFill = quiet((sel, v) => P.fill(sel, v, { timeout: 3000 })),
+    tapPress = quiet((sel, k) => P.press(sel, k, { timeout: 3000 })),
+    tapSelect = quiet((sel, v) => P.selectOption(sel, v, { timeout: 3000 })),
+    txt = sel => P.textContent(sel, { timeout: 2000 }).then(t => t || "", () => "");
+  const racksDoc = async () => (await get("meta/racks"))?.racks || {};
+  const edOpen = async () => { await P.evaluate(() => document.querySelector("#planwrap").scrollIntoView()); if (!(await P.isVisible("#edbar"))) await tap("#editPlan"); await until(() => P.isVisible("#edbar"), 5000); };
+  const edSave = async () => { await tap('#edbar [data-ed-act="save"]'); await until(async () => !(await P.isVisible("#edbar")), 8000); };
+  const pick = async id => { await P.focus(`#planwrap [data-ed="${id}"]`, { timeout: 3000 }).catch(() => {}); await P.waitForTimeout(250); };
+  const panel = () => txt("#edpanel");
+  const askRack = async () => { await tap('#edbar [data-ed-act="add"]'); await tap('#edbar [data-ed-add="rack"]'); };
+  const addRack = async (sides, len = "1200") => { await askRack(); await tapCheck(`[name="edRackSides"][value="${sides}"]`); await tapFill("#edRackLen", len); await tap('#edbar [data-ed-act="addrack"]'); };
+  const onPlan = id => P.evaluate(id => !!document.querySelector(`#planwrap [data-ed="${id}"]`), id);
+  await edOpen();
+  await tap('#edbar [data-ed-act="add"]');
+  ok("SU:3a: Add offers Rack first on a new copy", (await txt("#edbar [data-ed-add]")) === "Rack");
+  await tap('#edbar [data-ed-add="rack"]');
+  ok("SU:3a: Add › Rack asks the length, levels and aisles, with the cursor in Length", (await P.evaluate(() => document.activeElement.id)) === "edRackLen" && (await P.isVisible("#edRackLv")) && (await P.locator('[name="edRackSides"]').count()) === 3);
+  ok("SU:3a: …it says the letters it gets, left side first: B and C after the shelf's A", /\(here B and C\)/.test(await txt("#edRackNext")), await txt("#edRackNext"));
+  await tapCheck('[name="edRackSides"][value="e"]');
+  ok("SU:3a: …one side only: one letter, B", /letter \(here B\)/.test(await txt("#edRackNext")), await txt("#edRackNext"));
+  ok("SU:3a: …its boxes, choices and buttons are at least 44 px tall on a computer", tall44(await tapSizes(P, "#edAddSize input:not([type=radio]), #edAddSize .chk, #edAddSize .btn")), JSON.stringify(await tapSizes(P, "#edAddSize input:not([type=radio]), #edAddSize .chk, #edAddSize .btn")));
+  await tapCheck('[name="edRackSides"][value="both"]');
+  await tapFill("#edRackLen", "50");
+  await tap('#edbar [data-ed-act="addrack"]');
+  ok("SU:3a: …a length under 100 in is refused and nothing is added", /whole inches, 100 to 4,000/.test(await txt("#edbar")) && !(await onPlan("R1")));
+  await tapFill("#edRackLen", "1200");
+  await tap('#edbar [data-ed-act="addrack"]');
+  ok("SU:3a: …Add rack puts Rack 1 on the plan, selected, saying it gets aisles B and C when saved", (await onPlan("R1")) && /Rack 1/.test(await txt("#edpanel h3")) && /gets aisles B and C when the floor plan is saved/.test(await panel()), (await panel()).slice(0, 200));
+  await edSave();
+  const r1 = (await until(async () => (await racksDoc()).R1, 8000)) || {};
+  ok("SU:3a: Save gives Rack 1 aisles B and C in the database, 1,200 in, 3 levels marked check this", r1.kind === "rack" && r1.sides?.w === "B" && r1.sides?.e === "C" && r1.len === 1200 && r1.levels?.length === 3 && r1.levelsGuess === true, JSON.stringify(r1));
+  ok("SU:3a: …the fill card lists Aisle B and Aisle C on Rack 1", /Aisle B\s*Rack 1[\s\S]*Aisle C\s*Rack 1/.test(await txt("#fill")), (await txt("#fill")).slice(0, 160));
+  await edOpen();
+  await addRack("e");
+  await edSave();
+  ok("SU:3a: a rack with only a right side gets one letter, D", (await until(async () => (await racksDoc()).R2?.sides?.e === "D", 8000)) && !(await racksDoc()).R2.sides.w);
+
+  // An item on Rack 2: it can't be deleted.
+  await put("items/copy2", toDoc({ code: codeFor(2), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "R2", side: "e", level: "l1", at: 0, flag: false, by: "Kim A.", t: Date.now(), status: "stored" }));
+  await until(() => P.evaluate(() => /1 item/.test(document.querySelector("#fill").textContent)), 8000);
+  await edOpen();
+  await pick("R2");
+  ok("SU:3a: a saved rack's panel names its aisle and says its letters can still be given back", /Known as Rack 2 · aisle D\. Its rack labels haven't been printed/.test(await panel()), (await panel()).slice(0, 200));
+  await tap('#edpanel [data-ed-act="delete"]');
+  ok("SU:3a: …a rack with an item on it can't be deleted", /Move the 1 item off Rack 2 first/.test(await txt("#edbar")) && (await onPlan("R2")));
+  await tap('#edbar [data-ed-act="cancel"]');
+
+  // Rack 1's labels printed: from now on B and C are never given again.
+  await P.locator("#labels").scrollIntoViewIfNeeded();
+  await tapSelect("#labWhat", "rack");
+  await until(async () => (await P.$$eval("#labFace option", o => o.map(x => x.value))).includes("R1w"), 5000);
+  ok("SU:3a: Print labels › Rack labels lists the new racks' aisles", JSON.stringify(await P.$$eval("#labFace option", o => o.map(x => x.value))) === JSON.stringify(["R1w", "R1e", "R2e"]), JSON.stringify(await P.$$eval("#labFace option", o => o.map(x => x.value))));
+  await tapSelect("#labFace", "R1w");
+  await tap("#labPrint");
+  const printedDoc = async () => (await get("meta/printed"))?.racks || {};
+  ok("SU:3a: …printing Rack 1's labels marks it printed", !!(await until(async () => (await printedDoc()).R1 === true, 8000)) && !(await printedDoc()).R2);
+
+  // Rack 2 emptied and deleted (its labels never printed): D is given back. Undo brings it back first.
+  await put("items/copy2", toDoc({ code: codeFor(2), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S1", side: "f", level: "l1", at: 0, flag: false, by: "Kim A.", t: Date.now(), status: "stored" }));
+  await until(() => P.evaluate(() => !/Rack 2 · 1 item/.test(document.querySelector("#fill").textContent)), 8000);
+  await edOpen();
+  await pick("R2");
+  await tap('#edpanel [data-ed-act="delete"]');
+  ok("SU:3a: an empty rack never printed is deleted at once, saying aisle D is given back when saved", !(await onPlan("R2")) && /aisle D is given back for the next rack/.test(await txt("#edbar")));
+  await tap('#edbar [data-ed-act="undo"]');
+  ok("SU:3a: …Undo brings it back", await onPlan("R2"));
+  await pick("R2");
+  await tap('#edpanel [data-ed-act="delete"]');
+
+  // Rack 1 (printed) asks first; Keep it keeps it; an item put on it after the question makes Delete refuse.
+  await pick("R1");
+  await tap('#edpanel [data-ed-act="delete"]');
+  ok("SU:3a: a rack whose labels were printed asks before it's deleted, naming B and C", /Delete Rack 1\? Its labels were printed, so B and C are never given to another rack/.test(await txt("#edpanel .edask")) && (await onPlan("R1")));
+  await tap('#edpanel [data-ed-act="keeprack"]');
+  ok("SU:3a: …Keep it keeps it, the question gone", (await onPlan("R1")) && !(await P.$("#edpanel .edask")) && (await P.evaluate(() => document.activeElement.dataset.edAct)) === "delete");
+  await tap('#edpanel [data-ed-act="delete"]');
+  await put("items/copy3", toDoc({ code: codeFor(3), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "R1", side: "w", level: "l1", at: 0, flag: false, by: "Lou W.", t: Date.now(), status: "stored" }));
+  await until(() => P.evaluate(() => /Rack 1 · 1 item/.test(document.querySelector("#fill").textContent)), 8000);
+  await tap('#edpanel [data-ed-act="delrack"]');
+  ok("SU:3a: …an item put on it after the question: Delete Rack 1 refuses, nothing deleted (standard 24)", (await onPlan("R1")) && /Move the 1 item off Rack 1 first/.test(await txt("#edbar")));
+  await put("items/copy3", toDoc({ code: codeFor(3), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S1", side: "f", level: "l1", at: 30, flag: false, by: "Lou W.", t: Date.now(), status: "stored" }));
+  await until(() => P.evaluate(() => !/Rack 1 · 1 item/.test(document.querySelector("#fill").textContent)), 8000);
+  await pick("R1");
+  await tap('#edpanel [data-ed-act="delete"]');
+  await tap('#edpanel [data-ed-act="delrack"]');
+  ok("SU:3a: …asked again and Delete Rack 1 pressed: deleted, saying to take its labels down", !(await onPlan("R1")) && /Take its labels down/.test(await txt("#edbar")));
+
+  // A new rack now gets D (given back) and E, never B or C (printed).
+  await addRack("both");
+  ok("SU:3a: a new rack gets D (given back) and E, never B or C (printed)", /gets aisles D and E when the floor plan is saved/.test(await panel()), (await panel()).slice(0, 200));
+  await edSave();
+  const rs = await until(async () => { const r = await racksDoc(); return r.R3 && r.R2?.gone ? r : null; }, 8000) || await racksDoc();
+  ok("SU:3a: …saved: the new rack has D and E, the old Rack 2 is marked gone, Rack 1 keeps B and C", rs.R3?.sides?.w === "D" && rs.R3?.sides?.e === "E" && rs.R2?.gone === true && rs.R1?.sides?.w === "B" && (await printedDoc()).R1 === true, JSON.stringify(rs));
+  ok("SU:3a: …the fill card lists Aisle D and Aisle E, and no B or C", /Aisle D[\s\S]*Aisle E/.test(await txt("#fill")) && !/Aisle [BC]\b/.test(await txt("#fill")));
+  // One of deleted Rack 1's labels scanned: it says to take them down.
+  await tap((await P.isVisible("#scanFab")) ? "#scanFab" : "#scanTop");
+  await P.waitForSelector("#scan:not([hidden])", { timeout: 3000 }).catch(() => {});
+  await tapFill("#codeIn", "L-B1-01"); await tapPress("#codeIn", "Enter");
+  ok("SU:3a: …scanning a deleted rack's printed label says to take its labels down", !!(await until(async () => /Aisle B's rack isn't on the floor plan any more\. Take its labels down/.test(await txt("#scan")), 5000)), (await txt("#scan")).slice(0, 200));
+  await tap("#scanClose");
+
+  // A rack deleted before its labels were printed, its letter then given to a new shelf: the rack is marked gone too
+  // (review: going back to an older plan brought back a rack whose letter a shelf had).
+  await edOpen();
+  await addRack("e");
+  await edSave();
+  const r4 = await until(async () => Object.entries(await racksDoc()).find(([, r]) => r.sides?.e === "F" && !r.sides.w)?.[0], 8000);
+  await edOpen();
+  await pick(r4);
+  await tap('#edpanel [data-ed-act="delete"]');
+  await edSave();
+  await edOpen();
+  await tap('#edbar [data-ed-act="add"]'); await tap('#edbar [data-ed-add="shelf"]');
+  ok("SU:3a: a new shelf takes F, given back by a rack deleted before its labels were printed", /gets the letter F when the floor plan is saved/.test(await panel()), (await panel()).slice(0, 200));
+  await edSave();
+  ok("SU:3a: …saved: that rack is marked gone, so an older plan can't bring it back with F", !!(await until(async () => (await racksDoc())[r4]?.gone === true, 8000)), JSON.stringify((await racksDoc())[r4]));
+
   ok("no errors on the admin's computer", kim.errors.length === 0, kim.errors.slice(0, 3).join(" | "));
 
   // ---- a worker on a phone ----
   const lou = await person("lou@example.com", "Lou Worker", { ...devices["iPhone 13"] });
   ok("a worker's phone opens the new copy", await lou.page.evaluate(() => !!(window.__app && window.__app.ready)));
   const lw = await pageWords(lou.page);
-  ok("…nothing of GK's on the phone", !GK_WORDS.test(lw), (lw.match(GK_WORDS) || [""])[0]);
+  ok("…nothing of GK's on the phone", !GK_NAMES.test(lw), (lw.match(GK_NAMES) || [""])[0]);
   await lou.page.screenshot({ path: SHOTS + "new-copy-phone.png" });
+  ok("SU:3a: the worker's phone lists the added racks' aisles D and E", /Aisle D[\s\S]*Aisle E/.test(await lou.page.textContent("#fill")));
+  // A worker prints the new rack's labels: recorded (review: only admins could write it, so a worker's print was lost).
+  const L = lou.page;
+  await L.locator("#labels").scrollIntoViewIfNeeded().catch(() => {});
+  await L.selectOption("#labWhat", "rack", { timeout: 3000 }).catch(() => {});
+  await until(async () => (await L.$$eval("#labFace option", o => o.map(x => x.textContent))).some(t => /Aisle D/.test(t)), 5000);
+  const dFace = await L.$$eval("#labFace option", o => (o.find(x => /Aisle D/.test(x.textContent)) || {}).value);
+  await L.selectOption("#labFace", dFace || "", { timeout: 3000 }).catch(() => {});
+  await L.click("#labPrint", { timeout: 3000 }).catch(() => {});
+  const r3 = Object.entries(await racksDoc()).find(([, r]) => r.sides?.w === "D")?.[0];
+  ok("SU:3a: a worker printing a new rack's labels marks it printed", !!(await until(async () => (await printedDoc())[r3] === true, 8000)), JSON.stringify(await printedDoc()));
+  // An admin's phone: Add › Rack fits, 44 px tall.
+  const kimPhone = await person("kim@example.com", "Kim Admin", { ...devices["iPhone 13"] });
+  const Q = kimPhone.page;
+  await Q.evaluate(() => document.querySelector("#planwrap").scrollIntoView());
+  await Q.click("#editPlan"); await until(() => Q.isVisible("#edbar"), 5000);
+  await Q.click('#edbar [data-ed-act="add"]'); await Q.click('#edbar [data-ed-add="rack"]');
+  const qs = await tapSizes(Q, "#edAddSize input:not([type=radio]), #edAddSize .chk, #edAddSize .btn");
+  ok("SU:3a: Add › Rack on a phone: boxes, choices and buttons at least 44 px tall, nothing past the screen's edge", tall44(qs) && (await Q.evaluate(() => [...document.querySelectorAll("#edAddSize *")].every(e => e.getBoundingClientRect().right <= innerWidth + 1))), JSON.stringify(qs));
+  await Q.screenshot({ path: SHOTS + "add-rack-phone.png" });
+  await Q.click('#edbar [data-ed-act="cancel"]');
+  ok("no errors on the admin's phone", kimPhone.errors.length === 0, kimPhone.errors.slice(0, 3).join(" | "));
+  await kimPhone.ctx.close();
   ok("no errors on the worker's phone", lou.errors.length === 0, lou.errors.slice(0, 3).join(" | "));
   await kim.ctx.close(); await lou.ctx.close();
 } catch (e) {

@@ -775,6 +775,8 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   // A rack made wider than it is long isn't saved (racks can't be turned: their sides would swap).
   await P.click("#editPlan");
   await P.click('#planwrap [data-ed="R2"]');
+  // SU:3a: racks are added and deleted only on a copy with no built-in plan; GK's stay as they are.
+  ok("GK's copy: a selected rack has Edit rack but no Delete (SU:3a)", /Rack 2/.test(await P.textContent("#edpanel h3")) && (await P.isVisible("#edpanel .rackform")) && (await P.$('#edpanel [data-ed-act="delete"]')) === null);
   await drag(P, '#planwrap [data-corner="se"] .ed-hh', 320 * k, -230 * k);
   await edAct("save");
   ok("a rack wider than it is long can't be saved", /Rack 2 is wider than it is long/.test(await P.textContent("#edbar")) && (await saved()).rev === 5);

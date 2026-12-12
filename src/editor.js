@@ -43,6 +43,8 @@ import { COPY } from "./copy.js";
 
 // What the Add menu offers. An area is a tenant area (filled, coloured) or a zone (outlined).
 const ADD = [
+  // Racks are added (and deleted) on a copy with no built-in plan only (SU:3a); GK's five stay as they are.
+  ...(COPY.builtInPlan ? [] : [{ key: "rack", kind: "rack", name: "Rack" }]),
   { key: "shelf", kind: "shelf", name: "Shelf" },
   { key: "stage", kind: "stage", name: "Stage zone" },
   { key: "tenant", kind: "area", name: "Tenant area" },
@@ -165,11 +167,24 @@ export function setup(hooks) {
   H.bar.addEventListener("input", e => {
     if (e.target.id === "edNewLen") E.newSize[0] = e.target.value;
     if (e.target.id === "edNewWid") E.newSize[1] = e.target.value;
+    // Add › Rack (SU:3a): kept as typed; the aisles chosen change the letters it says it gets (the form isn't redrawn,
+    // so the cursor stays where it is).
+    if (E.rackAsk && e.target.id === "edRackLen") E.rackAsk.len = e.target.value;
+    if (E.rackAsk && e.target.id === "edRackLv") E.rackAsk.levels = e.target.value;
+    if (E.rackAsk && e.target.name === "edRackSides") {
+      E.rackAsk.sides = e.target.value;
+      const t = H.bar.querySelector("#edRackNext"),
+        b = H.bar.querySelector('[data-ed-act="addrack"]'),
+        r = rackNextWords();
+      if (t) t.innerHTML = r.words;
+      if (b) b.disabled = !r.ok;
+    }
   });
   H.bar.addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target.closest && e.target.closest("#edAddSize")) {
       e.preventDefault();
-      addSized();
+      if (E.sizing === "rack") addRack();
+      else addSized();
     }
   });
   addEventListener("beforeunload", e => {
@@ -205,6 +220,10 @@ export function start(saved) {
     lost: false,
     pinBase: null,
     pinMark: null,
+    newRacks: {}, // what Add › Rack asked for each new rack, by id (SU:3a): { sides: "both" | "w" | "e", len, levels }
+    rackAsk: null, // the Add › Rack form's values while it is open: { len, levels, sides }
+    delAsk: null, // a rack whose labels were printed, asked about before it is deleted: its id
+    delOk: new Set(), // racks whose labels were printed, deleted with Delete after the question (SU:3a)
   });
   E.baseJson = JSON.stringify(E.draft);
   H.card.classList.add("editing");
@@ -245,7 +264,7 @@ function end(items) {
   H.panel.innerHTML = "";
   H.panel.inert = false;
   E.shown = null;
-  H.end(items);
+  H.end(items, items ? E.newRacks : null);
   H.startBtn.focus({ preventScroll: true });
 }
 
@@ -368,7 +387,14 @@ function bar() {
   else if (E.bad.length) h += `<p class="msg bad" role="alert">${E.bad.map(esc).join(" ")}</p>`;
   else if (E.note) h += `<p class="msg ok" role="status">${esc(E.note)}</p>`;
   h += `<div class="btns"><button class="btn" type="button" data-ed-act="add" aria-expanded="${E.adding}" aria-controls="edAdd"${off}>Add</button><button class="btn" type="button" data-ed-act="undo"${E.undo.length && !E.saving ? "" : " disabled"}>Undo</button><button class="btn" type="button" data-ed-act="cancel"${cancelOff}>Cancel</button><button class="btn go" type="button" data-ed-act="save"${off}>${E.saving ? "Saving…" : "Save"}</button><button class="btn" type="button" data-ed-act="prev"${prev && !E.saving ? "" : " disabled"}>Go back to the version before the last save</button></div>`;
-  if (E.sizing && !E.saving) {
+  if (E.sizing === "rack" && !E.saving) {
+    // Add › Rack (SU:3a): its length, levels and which sides have an aisle; the letters come when the plan is saved.
+    const q = E.rackAsk,
+      r = (v, text) =>
+        `<label class="chk"><input type="radio" id="edRackSides-${v}" name="edRackSides" value="${v}"${q.sides === v ? " checked" : ""}>${text}</label>`,
+      next = rackNextWords();
+    h += `<div class="form edsize edrackadd" id="edAddSize" role="group" aria-label="Rack: its length, levels and aisles"><p class="legend"><b>Rack</b>: its length, levels and aisles. Levels' heights and the depth are set after, in Edit rack.</p><div class="g2"><label>Length (in)<input id="edRackLen" type="number" inputmode="numeric" min="100" max="4000" step="1" autocomplete="off" value="${esc(q.len)}"></label><label>Levels<input id="edRackLv" type="number" inputmode="numeric" min="1" max="6" step="1" autocomplete="off" value="${esc(q.levels)}"></label></div><fieldset class="edfill"><legend>Aisles</legend>${r("both", "Both sides: two aisles")}${r("w", "Left side only")}${r("e", "Right side only")}</fieldset><p class="legend" id="edRackNext" aria-live="polite">${next.words}</p><div class="btns"><button class="btn go" type="button" data-ed-act="addrack"${next.ok ? "" : " disabled"}>Add rack</button><button class="btn" type="button" data-ed-act="addback">Back</button></div></div>`;
+  } else if (E.sizing && !E.saving) {
     // A measured plan asks for the size first (BA:5a): "Tenant area: Length __ ft × Width __ ft".
     const a = ADD.find(x => x.key === E.sizing);
     h += `<div class="form edsize" id="edAddSize" role="group" aria-label="${esc(a.name)}: its real size"><p class="legend"><b>${esc(a.name)}</b>: its real size, in feet (38 ft 1 in is 38.08).</p><div class="g2"><label>Length (ft), left to right<input id="edNewLen" type="number" inputmode="decimal" min="${MIN_SIZE}" max="${MAX_FT}" step="any" autocomplete="off" value="${esc(E.newSize[0])}"></label><label>Width (ft), back to front<input id="edNewWid" type="number" inputmode="decimal" min="${MIN_SIZE}" max="${MAX_FT}" step="any" autocomplete="off" value="${esc(E.newSize[1])}"></label></div><div class="btns"><button class="btn go" type="button" data-ed-act="addsized">Add ${esc(a.name.toLowerCase())}</button><button class="btn" type="button" data-ed-act="addback">Back</button></div></div>`;
@@ -433,15 +459,26 @@ function panel(force) {
                 ? ` ${shelf.items === 1 ? "1 item is" : `${shelf.items} items are`} on it, so it can't be deleted until they're moved.`
                 : ""
             }</p>`
-          : `<p class="legend edcode">${shelf.next ? `It gets the letter <b>${esc(shelf.next)}</b> when the floor plan is saved; then items can go on it.` : "No letters are left for a new shelf."}</p>`;
+          : `<p class="legend edcode">${shelfNext(it) ? `It gets the letter <b>${esc(shelfNext(it))}</b> when the floor plan is saved; then items can go on it.` : "No letters are left for a new shelf."}</p>`;
       h += `</div><p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="btns"><button class="btn" type="button" data-ed-act="turn">Turn a quarter turn</button><button class="btn" type="button" data-ed-act="delete">Delete</button></div>${shelf && shelf.letter && !E.lost ? `<h3 class="edshelf">Edit shelf</h3><div class="edrack"></div>` : ""}`;
     } else if (it.kind === "rack" && E.lost)
       h += `<p class="legend">Only admins can change a rack's length and levels.</p>`;
-    else if (it.kind === "rack")
+    else if (it.kind === "rack" && H.rack(it.id).pending && H.rack(it.id).added) {
+      // A rack just added, not saved yet (SU:3a): what it gets on Save, and Delete. Edit rack comes once it's saved.
+      const q = E.newRacks[it.id] || { sides: "both", len: 1200, levels: 3 },
+        next = H.letters(E.draft, E.newRacks)[it.id];
+      h += `<p class="legend">Drag it to move it${measured() ? "" : ", or a corner to resize the drawing"}. ${q.len.toLocaleString("en-US")} in long, ${q.levels === 1 ? "1 level" : `${q.levels} levels`}.</p><p class="legend edcode">${
+        next
+          ? `It gets ${next.length === 2 ? `aisles <b>${next[0]}</b> and <b>${next[1]}</b>` : `aisle <b>${next[0]}</b>`} when the floor plan is saved; then items can go on it, and its levels' heights and depth are set in Edit rack.`
+          : "No aisle letters are left for it."
+      }</p>${rackDelete(it)}`;
+    } else if (it.kind === "rack") {
+      // A rack added on screen (SU:3a) also says its aisles and has Delete, between the words and Edit rack.
+      const known = H.rack(it.id).added ? rackKnown(it) : "";
       h += measured()
-        ? `<p class="legend">Drag it to move it. It's drawn at its real length and depth below (one side's depth × its sides); Save rack saves them straight away, on their own.${H.racks()[it.id] && !(H.racks()[it.id].depth > 0) ? " <b>No depth yet:</b> it's drawn at its old width until one is entered." : ""}</p><p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="edrack"></div>`
-        : `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p><div class="edrack"></div>`;
-    else if (it.kind === "dock")
+        ? `<p class="legend">Drag it to move it. It's drawn at its real length and depth below (one side's depth × its sides); Save rack saves them straight away, on their own.${H.racks()[it.id] && !(H.racks()[it.id].depth > 0) ? " <b>No depth yet:</b> it's drawn at its old width until one is entered." : ""}</p>${known}<p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="edrack"></div>`
+        : `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p>${known}<div class="edrack"></div>`;
+    } else if (it.kind === "dock")
       h += `<p class="legend">Docks can be moved and resized, not renamed or deleted: dock labels (D-1) and shipped items carry the number.</p>`;
     else {
       // The building's real size: square feet everywhere come from it (BA:1). Empty until someone measures it.
@@ -462,6 +499,25 @@ function panel(force) {
   const host = H.panel.querySelector(".edrack");
   if (host && keep && keep.querySelector(".rackform")) host.replaceWith(keep);
   else if (it && (it.kind === "rack" || it.kind === "shelf") && !E.lost && host) H.rackForm(host, it.id);
+}
+// A new shelf's letter once saved: after the new racks', and a rack deleted meanwhile may give one back (SU:3a).
+const shelfNext = it => (H.letters(E.draft, E.newRacks)[it.id] || [])[0] || null;
+// A saved rack added on screen (SU:3a): its aisles, whether its letters can still be given back, and Delete.
+function rackKnown(it) {
+  const r = H.rack(it.id),
+    aisles = r.letters.length === 2 ? `aisles ${r.letters[0]} and ${r.letters[1]}` : `aisle ${r.letters[0]}`;
+  return `<p class="legend edcode">Known as <b>${esc(it.name)} · ${aisles}</b>${
+    r.printed
+      ? ": the letters never change now that its labels are printed."
+      : ". Its rack labels haven't been printed, so its letters can still be given back."
+  }${r.items ? ` ${r.items === 1 ? "1 item is" : `${r.items} items are`} on it, so it can't be deleted until they're moved.` : ""}</p>${rackDelete(it)}`;
+}
+// Delete for a rack added on screen; once its labels are printed it asks first (its letters are never given again).
+function rackDelete(it) {
+  const r = H.rack(it.id);
+  if (E.delAsk === it.id && r.printed)
+    return `<div class="warnbox edask" role="alert"><p>Delete ${esc(it.name)}? Its labels were printed, so ${r.letters.join(" and ")} ${r.letters.length === 2 ? "are" : "is"} never given to another rack: take its labels down.</p><div class="btns"><button class="btn go" type="button" data-ed-act="delrack">Delete ${esc(it.name)}</button><button class="btn" type="button" data-ed-act="keeprack">Keep it</button></div></div>`;
+  return `<div class="btns"><button class="btn" type="button" data-ed-act="delete">Delete</button></div>`;
 }
 // Typing a name or picking a colour: the plan shows it as you go; Undo takes back the whole field at once.
 function panelInput(e) {
@@ -556,12 +612,63 @@ function panelChange(e) {
   }
 }
 
+// Add › Rack (SU:3a): the letters a new rack with the aisles chosen would get when the plan is saved, in words.
+const NEW = "+new",
+  MIN_DRAW = 12;
+function rackNextWords() {
+  const sides = E.rackAsk.sides,
+    n = sides === "both" ? 2 : 1,
+    next = H.letters([...E.draft, { id: NEW, kind: "rack" }], { ...E.newRacks, [NEW]: { sides } })[NEW];
+  return next
+    ? {
+        ok: true,
+        words: `It gets the next free aisle ${n === 2 ? "letters, left side first" : "letter"} (here <b>${next.join("</b> and <b>")}</b>), when the floor plan is saved.`,
+      }
+    : { ok: false, words: `No aisle letters are left for ${n === 2 ? "two more aisles" : "another aisle"}.` };
+}
+// Add › Rack's form checked, then the rack goes in the middle: drawn as long as it is (at the walls' scale, or GK's
+// when they have no size) and 50 in deep a side; a measured plan draws it at its length and depth once saved.
+export const RACK_LEN_MIN = 100,
+  RACK_LEN_MAX = 4000;
+function addRack() {
+  if (E.sizing !== "rack" || E.saving) return;
+  const q = E.rackAsk,
+    num = v => (String(v).trim() === "" ? NaN : Number(v)),
+    len = num(q.len),
+    lv = num(q.levels);
+  const bad = [];
+  if (!Number.isInteger(len) || len < RACK_LEN_MIN || len > RACK_LEN_MAX)
+    bad.push(`Type the rack's length in whole inches, ${RACK_LEN_MIN} to ${RACK_LEN_MAX.toLocaleString("en-US")}.`);
+  if (!Number.isInteger(lv) || lv < 1 || lv > 6) bad.push("A rack has 1 to 6 levels.");
+  if (!rackNextWords().ok) bad.push("No aisle letters are left.");
+  if (bad.length) {
+    E.bad = bad;
+    bar();
+    H.bar
+      .querySelector(Number.isInteger(len) && len >= RACK_LEN_MIN && len <= RACK_LEN_MAX ? "#edRackLv" : "#edRackLen")
+      ?.focus({ preventScroll: true });
+    return;
+  }
+  add("rack", null, { sides: q.sides, len, levels: lv });
+}
+
 // Add: a new one in the middle of the warehouse, selected, so it can be dragged (or nudged) where it goes.
 // In a measured plan an area, floor storage, shelf or stage zone asks for its size first (addSized), then comes here.
-function add(key, size) {
+function add(key, size, rack) {
   const a = ADD.find(x => x.key === key),
     W = E.draft.find(i => i.kind === "building");
   if (!a || (FULL[a.key] && FULL[a.key]())) return;
+  if (a.kind === "rack" && !rack) {
+    // Add › Rack asks first (SU:3a).
+    E.adding = false;
+    E.sizing = "rack";
+    E.rackAsk = E.rackAsk || { len: "1200", levels: "3", sides: "both" };
+    E.bad = [];
+    E.note = "";
+    bar();
+    H.bar.querySelector("#edRackLen").focus({ preventScroll: true });
+    return;
+  }
   if (!size && measured() && SIZED.has(a.kind)) {
     E.adding = false;
     E.sizing = key;
@@ -575,9 +682,19 @@ function add(key, size) {
   const mid = { x: W.x + W.w / 2, y: W.y + W.h / 2 };
   let it = makeItem(a.kind, { items: E.draft }, mid, {
     ...a.opts,
-    ...(a.kind === "shelf" ? { taken: H.shelfIds() } : {}),
+    ...(a.kind === "shelf" || a.kind === "rack" ? { taken: H.shelfIds() } : {}),
   });
   if (!it) return;
+  if (rack) {
+    // Drawn at its length on the walls' scale (feet per unit), 50 in deep a side, centred where it would have gone.
+    const perFt = W.lengthFt > 0 ? W.w / W.lengthFt : 950 / 195,
+      w = Math.max(MIN_DRAW, Math.round(((rack.sides === "both" ? 100 : 50) / 12) * perFt)),
+      // On a sketch a rack longer than the walls are drawn is drawn as long as they are (its real length stays).
+      h = Math.max(MIN_DRAW, Math.round(Math.min((rack.len / 12) * perFt, measured() ? Infinity : W.h)));
+    it = { ...it, w, h, x: Math.round(mid.x - w / 2), y: Math.round(mid.y - h / 2) };
+    E.newRacks = { ...E.newRacks, [it.id]: { ...rack } };
+    E.rackAsk = null;
+  }
   if (size && measured()) {
     // Drawn at its real size, centred where it would have gone.
     it = fit([W, { ...it, ...size }])[1];
@@ -643,6 +760,7 @@ const replace = (id, it) => {
   E.draft = E.draft.map(x => (x.id === id ? it : x));
 };
 function select(id) {
+  if (id !== E.delAsk) E.delAsk = null;
   E.sel = id;
   E.focus = id;
   render();
@@ -763,6 +881,41 @@ function key(e) {
   }
 }
 
+function deleteRack(it, sure) {
+  const r = H.rack(it.id);
+  if (!r.added) return;
+  if (r.items) {
+    E.delAsk = null;
+    E.bad = [`Move the ${r.items === 1 ? "1 item" : `${r.items} items`} off ${it.name} first.`];
+    bar();
+    return panel(true);
+  }
+  // The question names only what it asked about: pressed for another rack, or asked before its labels were printed
+  // and printed since, it asks (again) instead (standard 24).
+  if (r.printed && !(sure && E.delAsk === it.id)) {
+    E.delAsk = it.id;
+    E.bad = [];
+    panel(true);
+    H.panel.querySelector('[data-ed-act="delrack"]')?.focus({ preventScroll: true });
+    return;
+  }
+  E.delAsk = null;
+  if (r.printed) E.delOk.add(it.id);
+  const letters = r.letters || H.letters(E.draft, E.newRacks)[it.id] || [];
+  change(() => {
+    E.draft = E.draft.filter(i => i.id !== it.id);
+    E.sel = E.focus = null;
+  });
+  E.note = r.pending
+    ? `${label(it)} deleted. Undo brings it back.`
+    : r.printed
+      ? `${label(it)} deleted. Take its labels down. Undo brings it back.`
+      : `${label(it)} deleted. When you save, ${letters.length === 2 ? `aisles ${letters[0]} and ${letters[1]} are` : `aisle ${letters[0]} is`} given back for the next rack. Undo brings it back.`;
+  bar();
+  panel();
+  H.panel.querySelector("h3").focus({ preventScroll: true });
+}
+
 /* ---- Undo, Cancel, Save, whose version to keep, the version before the last save ---- */
 function barClick(e) {
   const ad = e.target.closest("[data-ed-add]");
@@ -772,6 +925,16 @@ function barClick(e) {
   const a = b.dataset.edAct,
     it = E.sel && find(E.sel);
   if (a === "addsized") return addSized();
+  if (a === "addrack") return addRack();
+  // Delete a rack added on screen (SU:3a): never with items on it; after its labels are printed, asked once first.
+  if ((a === "delete" || a === "delrack") && it && it.kind === "rack" && !E.saving)
+    return deleteRack(it, a === "delrack");
+  if (a === "keeprack") {
+    E.delAsk = null;
+    panel(true);
+    H.panel.querySelector('[data-ed-act="delete"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (a === "addback") {
     E.sizing = null;
     E.adding = true;
@@ -876,6 +1039,17 @@ async function save(rev) {
   for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
     if (!letters.has(c) && H.loadsOn(c))
       E.bad.push(`Floor ${c} has loads on it, so it can't be taken off the floor plan. Move them first.`);
+  // No rack with items on it may go either (SU:3a: Go back to the version before the last save, or Keep mine).
+  for (const r of H.racksInUse ? H.racksInUse() : [])
+    if (!E.draft.some(i => i.id === r.id && i.kind === "rack"))
+      E.bad.push(`${r.name} has items on it, so it can't be taken off the floor plan. Move them first.`);
+  // Nor a rack whose labels were printed, unless it was deleted with Delete, which asks first (Go back to the version
+  // before the last save, or Keep mine, could drop one without a word).
+  for (const r of H.racksPrinted ? H.racksPrinted() : [])
+    if (!E.draft.some(i => i.id === r.id && i.kind === "rack") && !E.delOk.has(r.id) && !E.bad.length)
+      E.bad.push(
+        `${r.name}'s labels were printed, so it is taken off the floor plan only with Delete, which asks first. Undo, or keep the other version.`,
+      );
   if (E.bad.length) return bar();
   // Nothing changed: there's nothing to send (and nobody else's save to choose against).
   if (!dirty() && !E.conflict) {

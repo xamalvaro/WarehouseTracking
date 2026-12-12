@@ -52,7 +52,9 @@ export function sectionAt(r, x) {
 export function labelLetters(setup, saved = {}) {
   const all = [
     ...setup.racks.flatMap(r => Object.values(r.sides || {})),
-    ...Object.values(addedRacks(saved)).flatMap(r => Object.values(r.sides || {})),
+    ...Object.values(addedRacks(saved))
+      .filter(r => !r.gone)
+      .flatMap(r => Object.values(r.sides || {})),
     ...Object.values(shelfSetup(setup, saved)).map(s => s.letter),
   ];
   return [...new Set(all.filter(c => typeof c === "string" && /^[A-Z]$/.test(c)))].sort();
@@ -89,7 +91,7 @@ function heldLetters(setup, saved, onPlan) {
     ...(setup.shelves || []).map(s => s.letter),
     ...Object.values(saved || {}).filter(s => s && s.kind === "shelf").map(s => s.letter),
     ...Object.entries(addedRacks(saved))
-      .filter(([id, r]) => !onPlan || onPlan.has(id) || r.printed)
+      .filter(([id, r]) => !r.gone && (!onPlan || onPlan.has(id) || r.printed))
       .flatMap(([, r]) => Object.values(r.sides || {})),
   ]);
 }
@@ -109,7 +111,8 @@ export function nextShelfLetter(setup, saved = {}, onPlan) {
 // A copy with no built-in plan adds its racks in Edit floor plan (Add › Rack). Each one's setup is an entry in
 // meta/racks with kind "rack", its aisle letters (sides: { w: "A", e: "B" }, left side first, given when the floor
 // plan is saved), length, levels (each 60 in, check this until saved in Edit rack) and, once any of its rack labels
-// is printed, printed: true. Entries are never removed (the rules refuse it), like shelves'.
+// is printed, printed: true. Entries are never removed (the rules refuse it), like shelves'. A rack deleted before
+// its labels were printed whose letters were then given to another rack is marked gone: true, and holds nothing.
 export const RACK_GUESS_CLEAR = 60;
 export const rackGuessLevels = n =>
   Array.from({ length: n }, (_, i) => ({ id: "l" + (i + 1), name: "Level " + (i + 1), clear: RACK_GUESS_CLEAR }));
@@ -176,7 +179,7 @@ export function buildRacks(setup, planItems, shelves = {}) {
   for (const [id, r] of Object.entries(addedRacks(shelves))) {
     const p = plan[id],
       own = SIDES.map(side => r.sides && r.sides[side]).filter(Boolean);
-    if (!p || p.kind !== "rack" || racks[id] || !own.length || !Array.isArray(r.levels) || !r.levels.length) continue;
+    if (!p || p.kind !== "rack" || r.gone || racks[id] || !own.length || !Array.isArray(r.levels) || !r.levels.length) continue;
     if (own.some((c, i) => !/^[A-Z]$/.test(c) || letters.includes(c) || shelfLetters.has(c) || own.indexOf(c) !== i)) continue;
     racks[id] = {
       id,

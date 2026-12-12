@@ -139,7 +139,7 @@ export function cleanRack(r) {
     const sides = r.sides && typeof r.sides === "object" ? r.sides : {},
       own = Object.fromEntries(["w", "e"].filter(k => typeof sides[k] === "string" && /^[A-Z]$/.test(sides[k])).map(k => [k, sides[k]]));
     if (!Object.keys(own).length) return null;
-    return { kind: "rack", sides: own, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}), ...(r.printed === true ? { printed: true } : {}) };
+    return { kind: "rack", sides: own, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}), ...(r.printed === true ? { printed: true } : {}), ...(r.gone === true ? { gone: true } : {}) };
   }
   return out;
 }

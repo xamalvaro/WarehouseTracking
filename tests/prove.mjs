@@ -28,21 +28,25 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.exit(130);
   });
 let out = "";
+// GK's browser test for lines without a suite; a new copy's (test:copy) for lines with suite "copy" (SU:3a).
+const runs = [...new Set(LIST.map(s => (s.suite === "copy" ? "test:copy" : "test:e2e")))];
 try {
   for (const [f, t] of Object.entries(broken)) writeFileSync(new URL(f, root), t);
-  console.log(`Broken on purpose in ${LIST.length} ways${only ? ` (those with "${only}")` : ""}; running the browser test…`);
-  out = await new Promise(res => {
-    let buf = "";
-    const p = spawn("npm", ["run", "test:e2e"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
-    p.stdout.on("data", d => (buf += d));
-    p.stderr.on("data", d => (buf += d));
-    p.on("close", () => res(buf));
-  });
+  console.log(`Broken on purpose in ${LIST.length} ways${only ? ` (those with "${only}")` : ""}; running ${runs.join(" and ")}…`);
+  for (const run of runs)
+    out += await new Promise(res => {
+      let buf = "";
+      const p = spawn("npm", ["run", run], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+      p.stdout.on("data", d => (buf += d));
+      p.stderr.on("data", d => (buf += d));
+      p.on("close", () => res(buf));
+    });
 } finally {
   restore();
 }
-const total = out.match(/(\d+) passed, (\d+) failed/);
-console.log(total ? `Browser test: ${total[0]}.` : "The browser test didn't finish:\n" + out.slice(-2000));
+const totals = [...out.matchAll(/(\d+) passed, (\d+) failed/g)].map(m => m[0]),
+  total = totals.length === runs.length; // each run finished
+console.log(total ? `Browser test: ${totals.join("; ")}.` : "The browser test didn't finish:\n" + out.slice(-2000));
 let missed = 0;
 for (const r of proveReport(out, LIST)) {
   if (!r.caught) missed++;

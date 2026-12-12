@@ -3,8 +3,69 @@
 // says which were caught (tests/prove.mjs). Each `find` must be in its file exactly once: tests/unit.test.js checks
 // that, so a reformatted line (Prettier) is caught at once instead of silently not breaking anything. Each name in
 // `fails` is a browser check's name, exactly as tests/e2e.mjs prints it; the unit test checks they exist.
-// A new check that guards a fix gets a line here when it is added.
+// A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
+// tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // SU:3a: racks are added and deleted on a new copy only, so these are checked by tests/new-copy.mjs (suite "copy").
+  {
+    name: "A deleted rack's printed letters are given again (SU:3a)",
+    suite: "copy",
+    file: "src/racks.js",
+    find: ".filter(([id, r]) => !r.gone && (!onPlan || onPlan.has(id) || r.printed))",
+    put: ".filter(([id, r]) => !r.gone && (!onPlan || onPlan.has(id)))",
+    fails: ["SU:3a: a new rack gets D (given back) and E, never B or C (printed)"],
+  },
+  {
+    name: "A rack with items on it can be deleted (SU:3a)",
+    suite: "copy",
+    file: "src/editor.js",
+    find: "  if (r.items) {",
+    put: "  if (false) {",
+    fails: [
+      "SU:3a: …a rack with an item on it can't be deleted",
+      "SU:3a: …an item put on it after the question: Delete Rack 1 refuses, nothing deleted (standard 24)",
+    ],
+  },
+  {
+    name: "A rack whose labels were printed is deleted without asking (SU:3a)",
+    suite: "copy",
+    file: "src/editor.js",
+    find: "  if (r.printed && !(sure && E.delAsk === it.id)) {",
+    put: "  if (false) {",
+    fails: ["SU:3a: a rack whose labels were printed asks before it's deleted, naming B and C"],
+  },
+  {
+    name: "Printing rack labels doesn't mark the rack printed (SU:3a)",
+    suite: "copy",
+    file: "src/app.js",
+    find: '  if (LB.what === "rack" && !LB.one) rackPrinted(FC(LB.face));',
+    put: "",
+    fails: ["SU:3a: …printing Rack 1's labels marks it printed"],
+  },
+  {
+    name: "A deleted rack whose letters were given again isn't marked gone (SU:3a)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "      RACK_SET[id] = { ...r, gone: true };",
+    put: "      void id;",
+    fails: ["SU:3a: …saved: the new rack has D and E, the old Rack 2 is marked gone, Rack 1 keeps B and C"],
+  },
+  {
+    name: "A new shelf takes a deleted rack's letter without marking the rack gone (SU:3a review)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "    retireFreed([letter], onPlan); // a deleted rack's letter given to a new shelf (SU:3a)",
+    put: "",
+    fails: ["SU:3a: …saved: that rack is marked gone, so an older plan can't bring it back with F"],
+  },
+  {
+    name: "A deleted rack's printed label reads as no aisle (SU:3a)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "Object.values(RACK_SET).some(r => r.printed && Object.values(r.sides).includes(p.letter))",
+    put: "false",
+    fails: ["SU:3a: …scanning a deleted rack's printed label says to take its labels down"],
+  },
   // ST:1, shown failing by hand instead (2026-12-12): Esc with the search list open closing Settings too can't be a
   // line here, because "Esc doesn't leave Settings" below breaks the same handler in the same run. Without the
   // header scrolled back sideways, Chromium still shows it (the line is kept for other browsers), so it isn't a line either.
