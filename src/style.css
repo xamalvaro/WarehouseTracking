@@ -502,6 +502,18 @@ body.locked{overflow:hidden}
 .gatebrand{font:700 14px Oxanium,sans-serif;color:var(--accentT);letter-spacing:.02em}
 .gatebox h1{font:600 22px Oxanium,sans-serif;margin:6px 0 8px;color:var(--ink)}
 .gatebox p{margin:0 0 14px;color:var(--mist)}
+.gatebox .btns{margin:0}
+.gatebox .btn{min-height:44px}
+.gateform{margin:0}
+.gateform input{min-height:44px;font-size:16px}
+.gateform .msg{margin:0}
+.gateform .msg:empty{display:none}
+.gateor{display:flex;align-items:center;gap:12px;margin:16px 0 10px!important;font-size:14px}
+.gateor::before,.gateor::after{content:"";flex:1;border-top:1px solid var(--line)}
+.gatelinks{display:flex;flex-direction:column;align-items:flex-start;margin:6px 0 0!important}
+.gatelinks .linkbtn{min-height:44px;font-size:15px;text-align:left}
+#gVerify .msg{margin:10px 0 0}
+#gVerify .msg:empty{display:none}
 .netpill{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 13px "IBM Plex Sans",sans-serif;white-space:nowrap;cursor:pointer;min-height:36px}
 .netpill.off{border-color:var(--accent);color:var(--accentT)}
 .netpill.err{border-color:var(--brick);color:var(--brickT)}

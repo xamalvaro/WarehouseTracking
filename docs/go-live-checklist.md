@@ -9,8 +9,10 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 - [x] **Reset the counts and pick list.** Done 2026-12-08. Delete `meta/counts` and `meta/picklist` if they hold test data.
 
 ## 1. People and sign-in (Firebase console)
-- [ ] **Only Google sign-in is turned on.** Firebase console › Authentication › Sign-in method: Google enabled, every other provider (Email/Password, Anonymous, …) **off**. Since 2026-12-11 the rules also refuse any sign-in whose email isn't verified (an Email/Password account made with a listed person's address), but Google-only keeps it simple.
-- [ ] **Check the allowed list.** Only real people in `allowed` (document ID = their Google email, all lower case), and `admin: true` only on those who should edit the floor plan, racks, shelves and (since SU:5a) the allowed list itself. An entry with capital letters in its ID never matches anyone: remove it and add the person again in Data and account › People.
+- [ ] **Google and Email/Password sign-in are turned on, nothing else** (SU:5b). Firebase console › Authentication › Sign-in method: **Google** enabled, **Email/Password** enabled (the first switch only; leave "Email link (passwordless sign-in)" off), every other provider (Anonymous, …) **off**. Until Email/Password is on, Create a password and Sign in with a password say "isn't switched on for this map yet". Under Authentication › Settings › User actions, leave **Email enumeration protection** on. The rules refuse any sign-in whose email isn't confirmed, so a password made with someone else's address gets nothing.
+- [ ] **Tell each new person** (when adding them in People): create your password right away, and open a "confirm your email" message only if you just created one yourself. If Create a password says the email already has a password and you never made one, use Forgot password? (see the known gap in ADR 0001).
+- [ ] **Optional: the emails' sender name.** Authentication › Templates: the confirm-your-email and reset-password emails come from `noreply@<project>.firebaseapp.com`; set the sender name to the company's name so people trust it (and tell them to check spam the first time).
+- [ ] **Check the allowed list.** Only real people in `allowed` (document ID = the email they sign in with, Google or password, all lower case), and `admin: true` only on those who should edit the floor plan, racks, shelves and (since SU:5a) the allowed list itself. An entry with capital letters in its ID never matches anyone: remove it and add the person again in Data and account › People.
 - [ ] **Choose the contact name** on the "not authorized" page: `CONTACT:` in `public/not-authorized.html` (still `______`; README says how).
 
 ## 2. Every phone on the newest version
@@ -32,6 +34,7 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 ## 5. First checks on the live site (on a phone)
 - [ ] Sign in, add one item, scan its label, then a rack label: it shows on a second phone.
 - [ ] A Google account **not** on the allowed list lands on the "not authorized" page.
+- [ ] **Password sign-in** (SU:5b): on a phone, First time? Create a password with an email on the list, open the link in the email, press I've confirmed it: the map opens with that name. Then Forgot password? on the sign-in screen sends a link that works.
 - [ ] Export to Excel and open the file in **real Microsoft Excel** (only LibreOffice and openpyxl were tried).
 
 ## Housekeeping (any time)

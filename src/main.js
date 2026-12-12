@@ -3,7 +3,8 @@ import "./style.css";
 import { initializeApp, getApps } from "firebase/app";
 import {
   getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut,
-  connectAuthEmulator, signInWithCredential
+  connectAuthEmulator, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  sendEmailVerification, sendPasswordResetEmail, updateProfile
 } from "firebase/auth";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
@@ -13,6 +14,8 @@ import * as Sync from "./sync.js";
 import { useSaved } from "./floorplan.js";
 import { COPY } from "./copy.js";
 import { companyOf } from "./company.js";
+import { cleanEmail } from "./people.js";
+import { signInEmailProblem, passwordProblem, cleanName, nameProblem, needsConfirming, hasGoogle, authWords } from "./signin.js";
 
 // Test builds (npm run build:emu) talk to the Firebase emulators on this computer, never to the live project.
 const EMU = import.meta.env.VITE_EMULATORS === "1";
@@ -27,11 +30,21 @@ function firebaseApp() {
   return null;
 }
 
+// The screen over the map until it opens. opts.view: "signin" (Google, email and password), "create" (Create a password),
+// "forgot" (Forgot password?) or "verify" (Confirm your email), SU:5b; opts.signOut: Use a different account.
+const VIEWS = { signin: "gSignIn", create: "gCreate", forgot: "gForgot", verify: "gVerify" };
+let shownView = "";
 function gate(title, msg, opts = {}) {
   $("gate").hidden = false; document.body.classList.add("locked");
   $("gateTitle").textContent = title; $("gateMsg").textContent = msg;
-  $("gateBtn").hidden = !opts.signIn; $("gateOut").hidden = !opts.signOut;
+  const view = opts.view || (opts.signIn ? "signin" : "");
+  for (const [k, id] of Object.entries(VIEWS)) $(id).hidden = k !== view;
+  if (view !== shownView) for (const id of ["gSignInMsg", "gCreateMsg", "gForgotMsg", "gVerifyMsg"]) say(id, "");
+  shownView = view;
+  $("gateOut").hidden = !opts.signOut;
 }
+// A line under a sign-in form: bad (red) or not.
+function say(id, text, bad = true) { const m = $(id); m.textContent = text; m.classList.toggle("bad", bad); m.classList.toggle("ok", !bad && !!text); }
 function openUp() { $("gate").hidden = true; document.body.classList.remove("locked"); }
 
 const cfg = settings && settings.firebaseConfig;
@@ -63,7 +76,7 @@ function boot(app) {
     catch (e) {
       if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) return signInWithRedirect(auth, p);
       if (e && e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request")
-        gate("Couldn't sign in", (e.message || "Try again.") + (navigator.onLine ? "" : " You're offline: signing in needs a connection the first time."), { signIn: true });
+        { gate("Couldn't sign in", "Sign in with the account your office added to the map.", { signIn: true }); say("gSignInMsg", authWords(e && e.code, "google", navigator.onLine)); }
     }
   });
   $("gateOut").addEventListener("click", () => signOut(auth));
@@ -84,10 +97,11 @@ function boot(app) {
   }
   // The account menu in the header: Switch account opens Google's account chooser straight from the tap
   // (a popup must come from a tap); if it's blocked, sign out so the sign-in screen offers the chooser.
+  // A password account (SU:5b) goes back to the sign-in screen, where Google or another password can be chosen.
   document.addEventListener("click", async e => {
     const b = e.target.closest && e.target.closest("[data-acct]");
     if (!b) return;
-    if (b.dataset.acct === "out") { await signOut(auth); return; }
+    if (b.dataset.acct === "out" || !hasGoogle(auth.currentUser)) { await signOut(auth); return; }
     const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
     try { await signInWithPopup(auth, p); }
     catch (x) { if (!x || (x.code !== "auth/popup-closed-by-user" && x.code !== "auth/cancelled-popup-request")) await signOut(auth); }
@@ -95,7 +109,52 @@ function boot(app) {
   onAuthStateChanged(auth, async user => {
     // Signed out, or switched to another account: start again with the new one.
     if (started) { if (!user || user.uid !== startedUid) location.reload(); return; }
-    if (!user) return gate("Warehouse map", "Sign in with the Google account your office added to the map.", { signIn: true });
+    if (!user) return gate("Warehouse map", "Sign in with the account your office added to the map.", { signIn: true });
+    enter(user);
+  });
+  // Confirm your email (SU:5b): the database refuses an account whose email isn't confirmed, so it waits here. Pressing
+  // I've confirmed it (or coming back to this tab) asks Firebase again and, once it's confirmed, gets a sign-in that
+  // says so (the old one still says not confirmed) before checking the allowed list.
+  enter.recheck = async (quiet) => {
+    const u = auth.currentUser;
+    if (!u || started || shownView !== "verify") return;
+    try { await u.reload(); }
+    catch (e) { if (!quiet) say("gVerifyMsg", authWords(e && e.code, "signIn", navigator.onLine)); return; }
+    if (auth.currentUser !== u || started) return;
+    if (!u.emailVerified) {
+      if (!quiet) say("gVerifyMsg", "Not confirmed yet. Open the link in the email, then press I've confirmed it.");
+      return;
+    }
+    try { await u.getIdToken(true); } catch (e) { if (!quiet) say("gVerifyMsg", authWords(e && e.code, "signIn", navigator.onLine)); return; }
+    // Pressing I've confirmed it while coming back to the tab checks twice: the map starts once.
+    if (started || auth.currentUser !== u) return;
+    enter(u);
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") enter.recheck(true); });
+  passwordScreens(auth, () => enter.recheck(false));
+  let entering = null;
+  function enter(user) {
+    if (entering === user) return;
+    entering = user;
+    return check(user).finally(() => { if (entering === user) entering = null; });
+  }
+  async function check(user) {
+    if (started) return;
+    if (needsConfirming(user)) {
+      const first = shownView !== "verify";
+      gate("Confirm your email", "", { view: "verify" });
+      const m = $("gateMsg");
+      m.append("We sent a link to ", Object.assign(document.createElement("b"), { textContent: user.email || "your email" }),
+        ". Open it on this phone or any other, then come back here. Check spam if it isn't there in a minute.");
+      // The cursor moves off the form that was just hidden (a screen reader then reads this screen). A page opened or
+      // reloaded after the link was opened asks Firebase once, quietly, so it doesn't wait for I've confirmed it.
+      if (first) { $("gConfirmed").focus(); enter.recheck(true); }
+      return;
+    }
+    // A name typed on Create a password that couldn't be saved then (connection lost): saved now, before the map starts.
+    let pending = ""; try { pending = sessionStorage.getItem("wm-name-" + user.uid) || ""; } catch (x) { /* private mode */ }
+    if (pending && !(user.displayName || "").trim()) { try { await updateProfile(user, { displayName: pending }); } catch (x) { /* "Moved by" uses the email's first part */ } }
+    if (pending) try { sessionStorage.removeItem("wm-name-" + user.uid); } catch (x) { /* ignore */ }
     gate("Checking access…", "Signed in as " + (user.email || "you") + ".");
     const okKey = "wm-ok-" + user.uid;
     let layout = null;
@@ -134,7 +193,106 @@ function boot(app) {
     }
     if (settings && settings.firebaseConfig && settings.firebaseConfig.measurementId && !EMU)
       import("firebase/analytics").then(({ isSupported, getAnalytics }) => isSupported().then(ok => ok && getAnalytics(app))).catch(() => {});
+  }
+}
+
+// ---- email and password (SU:5b): Sign in, Create a password, Forgot password?, Confirm your email ----
+// Admins never set or see a password: each person creates their own with the email an admin added.
+function passwordScreens(auth, recheck) {
+  // The link in an email comes back to the map. Firebase refuses a site address it doesn't know (a new custom domain),
+  // so then the link goes to Firebase's own "confirmed" page instead.
+  const back = () => ({ url: location.origin + "/" });
+  const withBack = async send => {
+    try { await send(back()); }
+    catch (e) { if (e && /continue-uri|unauthorized-domain/.test(e.code || "")) await send(undefined); else throw e; }
+  };
+  const sendConfirm = u => withBack(s => sendEmailVerification(u, s));
+  // The email typed in one view follows to the next (Create a password, Forgot password?, Back).
+  let typed = "";
+  const show = view => {
+    const from = shownView;
+    const em = from && VIEWS[from] && $(VIEWS[from]).querySelector('input[name="email"]');
+    if (em) typed = em.value;
+    if (view === "signin") gate("Warehouse map", "Sign in with the account your office added to the map.", { view });
+    else if (view === "create") gate("Create a password", "Use the email your office added to the map. Your name shows on the moves you make.", { view });
+    else if (view === "forgot") gate("Forgot password?", "We'll email you a link to choose a new one.", { view });
+    const to = $(VIEWS[view]).querySelector('input[name="email"]');
+    if (to && typed && !to.value) to.value = typed;
+    // The cursor goes to the first empty box, or back to the link that opened the view.
+    if (view === "signin") { const l = $("gSignIn").querySelector(`[data-gate="${from}"]`); if (l) l.focus(); }
+    else { const first = [...$(VIEWS[view]).querySelectorAll("input")].find(i => !i.value) || $(VIEWS[view]).querySelector("input"); if (first) first.focus(); }
+  };
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-gate]");
+    if (!b) return;
+    if (b.dataset.gate === "out") signOut(auth).catch(() => {});
+    else show(b.dataset.gate);
   });
+  // One press at a time: the button says what's happening and can't be pressed twice.
+  const busy = async (btn, words, fn) => {
+    if (btn.disabled) return;
+    const was = btn.textContent;
+    btn.disabled = true; btn.textContent = words;
+    try { await fn(); } finally { btn.disabled = false; btn.textContent = was; }
+  };
+  const refuse = (msgId, input, text) => { say(msgId, text); if (input) input.focus(); };
+
+  $("gSignInForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const f = e.currentTarget, email = f.elements.email, pw = f.elements.password;
+    const bad = signInEmailProblem(email.value);
+    if (bad) return refuse("gSignInMsg", email, bad);
+    if (!pw.value) return refuse("gSignInMsg", pw, "Type your password.");
+    say("gSignInMsg", "");
+    busy(f.querySelector('[type="submit"]'), "Signing in…", async () => {
+      try { await signInWithEmailAndPassword(auth, cleanEmail(email.value), pw.value); pw.value = ""; }
+      catch (x) { refuse("gSignInMsg", pw, authWords(x && x.code, "signIn", navigator.onLine)); }
+    });
+  });
+
+  $("gCreate").addEventListener("submit", e => {
+    e.preventDefault();
+    const f = e.currentTarget, name = f.elements.name, email = f.elements.email, pw = f.elements.password;
+    for (const [input, bad] of [[name, nameProblem(name.value)], [email, signInEmailProblem(email.value)], [pw, passwordProblem(pw.value)]])
+      if (bad) return refuse("gCreateMsg", input, bad);
+    say("gCreateMsg", "");
+    let cred = null;
+    busy(f.querySelector('[type="submit"]'), "Creating…", async () => {
+      try { cred = await createUserWithEmailAndPassword(auth, cleanEmail(email.value), pw.value); }
+      catch (x) { return refuse("gCreateMsg", x && x.code === "auth/email-already-in-use" ? email : pw, authWords(x && x.code, "create", navigator.onLine)); }
+      pw.value = "";
+      // Signed in now, not confirmed: Confirm your email shows (onAuthStateChanged). The name is saved on the sign-in
+      // before the link is sent, so it's there once the map opens; if that fails, it's kept on this phone and saved
+      // when the map opens (check()).
+      const typedName = cleanName(name.value);
+      try { await updateProfile(cred.user, { displayName: typedName }); }
+      catch (x) { try { sessionStorage.setItem("wm-name-" + cred.user.uid, typedName); } catch (y) { /* private mode */ } }
+    }).then(() => cred && sendConfirm(cred.user)
+      .catch(x => say("gVerifyMsg", authWords(x && x.code, "confirm", navigator.onLine) + " Then press Send it again.")));
+  });
+
+  $("gForgot").addEventListener("submit", e => {
+    e.preventDefault();
+    const f = e.currentTarget, email = f.elements.email;
+    const bad = signInEmailProblem(email.value);
+    if (bad) return refuse("gForgotMsg", email, bad);
+    say("gForgotMsg", "");
+    const to = cleanEmail(email.value);
+    busy(f.querySelector('[type="submit"]'), "Sending…", async () => {
+      try { await withBack(s => sendPasswordResetEmail(auth, to, s)); }
+      catch (x) { if (!x || x.code !== "auth/user-not-found") return refuse("gForgotMsg", email, authWords(x && x.code, "reset", navigator.onLine)); }
+      // The same words whether or not the email has a password, so nobody learns who can use the map.
+      say("gForgotMsg", `If ${to} can use the map, the link is on its way.`, false);
+    });
+  });
+
+  $("gConfirmed").addEventListener("click", e => busy(e.currentTarget, "Checking…", recheck));
+  $("gResend").addEventListener("click", e => busy(e.currentTarget, "Sending…", async () => {
+    const u = auth.currentUser;
+    if (!u) return;
+    try { await sendConfirm(u); say("gVerifyMsg", `Sent again to ${u.email}.`, false); }
+    catch (x) { say("gVerifyMsg", authWords(x && x.code, "confirm", navigator.onLine)); }
+  }));
 }
 
 // ---- connection pill: offline, back online, changes waiting, still connecting, or a save that failed ----

@@ -1870,3 +1870,43 @@ test("people (SU:5a): you first, then admins, then workers, each A to Z", () => 
   assert.equal(roleWords(l[2], "me@x.com"), "Admin · You");
   assert.equal(roleWords(l[0], "me@x.com"), "Worker");
 });
+
+// SU:5b: the sign-in screen's checks and words (src/signin.js); src/main.js does the signing in.
+import * as SI from "../src/signin.js";
+test("password sign-in (SU:5b): emails, passwords of at least 8 characters, and a name", () => {
+  assert.equal(SI.signInEmailProblem(" Jo.Park@Example.com "), "");
+  assert.match(SI.signInEmailProblem("  "), /Type your email/);
+  assert.match(SI.signInEmailProblem("jo park"), /isn't an email/);
+  assert.equal(SI.PASSWORD_MIN, 8);
+  assert.match(SI.passwordProblem(""), /Type a password/);
+  assert.match(SI.passwordProblem("1234567"), /at least 8/);
+  assert.equal(SI.passwordProblem("12345678"), "");
+  assert.equal(SI.passwordProblem("       x"), "", "spaces count: kept exactly as typed");
+  assert.match(SI.passwordProblem("x".repeat(4097)), /too long/);
+  assert.equal(SI.cleanName("  Jo   Park "), "Jo Park");
+  assert.match(SI.nameProblem(" "), /Type your name/);
+  assert.equal(SI.nameProblem("x".repeat(SI.NAME_MAX)), "");
+  assert.match(SI.nameProblem("x".repeat(SI.NAME_MAX + 1)), /at most 60/);
+  // A name the rules take as who moved an item ("by", 1 to 60 characters, firestore.rules) once shortened to "Jo P.".
+  assert.ok(/str\(d\.by, 1, 60\)/.test(readFileSync(new URL("../firestore.rules", import.meta.url), "utf8")));
+});
+test("password sign-in (SU:5b): who must confirm their email, who has Google, and what each refusal says", () => {
+  assert.equal(SI.needsConfirming({ emailVerified: false }), true);
+  assert.equal(SI.needsConfirming({ emailVerified: true }), false);
+  assert.equal(SI.needsConfirming(null), false);
+  assert.equal(SI.hasGoogle({ providerData: [{ providerId: "password" }] }), false);
+  assert.equal(SI.hasGoogle({ providerData: [{ providerId: "password" }, { providerId: "google.com" }] }), true);
+  // Wrong password and no account read the same, so nobody learns who has one.
+  for (const c of ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-login-credentials"]) assert.match(SI.authWords(c, "signIn"), /don't match/);
+  assert.match(SI.authWords("auth/network-request-failed", "signIn"), /offline/);
+  assert.match(SI.authWords("anything", "signIn", false), /offline/);
+  assert.match(SI.authWords("auth/operation-not-allowed", "signIn"), /isn't switched on/);
+  assert.match(SI.authWords("auth/email-already-in-use", "create"), /already has/);
+  assert.match(SI.authWords("auth/too-many-requests", "reset"), /Too many tries/);
+  assert.match(SI.authWords("auth/something-new", "create"), /Couldn't create/);
+  assert.match(SI.authWords("auth/account-exists-with-different-credential", "google"), /signs in with a password/);
+  assert.match(SI.authWords("auth/something-new", "google"), /with Google/);
+  // No technical words on screen (standard 9).
+  for (const c of ["auth/invalid-credential", "auth/email-already-in-use", "auth/weak-password", "auth/operation-not-allowed", "auth/account-exists-with-different-credential", "auth/x"])
+    for (const step of ["signIn", "google", "create", "reset", "confirm"]) assert.doesNotMatch(SI.authWords(c, step), /auth\/|firebase|credential/i);
+});

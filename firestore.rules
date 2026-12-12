@@ -1,7 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only Google accounts listed in the "allowed" collection (document ID = email address) can use the map.
+    // Only accounts (Google, or email and password since SU:5b) listed in the "allowed" collection (document ID = email
+    // address) can use the map.
     // The email must be proven (verified: every Google account's is), so an account made some other way with a listed
     // person's address never gets in as them (go-live readiness, 2026-12-11).
     function verified() {
