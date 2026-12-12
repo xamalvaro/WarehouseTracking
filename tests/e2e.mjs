@@ -2288,6 +2288,10 @@ const toOverview = async p => {
 const openShelf = async (p, id) => {
   await toOverview(p);
   await until(() => p.evaluate(id => !!document.querySelector(`#planwrap [data-sv="${id}"]`), id));
+  // A floor plan just saved (put) may still arrive and redraw the plan: wait until the shelf stays where it is for
+  // half a second, or the tap lands on whatever is drawn there next (CI, PR 39: it opened Aisle A instead).
+  const at = () => p.evaluate(id => { const r = document.querySelector(`#planwrap [data-sv="${id}"] .p-shelf`)?.getBoundingClientRect(); return r ? [r.left + scrollX, r.top + scrollY, r.width, r.height].map(Math.round).join() : ""; }, id);
+  await until(async () => { const a = await at(); await p.waitForTimeout(500); return a && a === (await at()); }, 8000);
   const g = await p.evaluate(id => { const el = document.querySelector(`#planwrap [data-sv="${id}"] .p-shelf`); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y); return [x, y, e && !e.closest(`[data-sv="${id}"]`) ? e.outerHTML.slice(0, 100) : ""]; }, id);
   if (g[2]) console.log("   (the shelf is covered where it's tapped: " + g[2] + ")");
   await p.mouse.click(g[0], g[1]);
