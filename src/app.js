@@ -23,6 +23,9 @@ import {
   shelfSetup,
   newShelf,
   nextShelfLetter,
+  nextLetters,
+  newRack,
+  addedRacks,
   shelfSideWords,
   sectionCount,
   sectionSpan,
@@ -88,7 +91,11 @@ const BEAM = 6;
 // shelves' setup as last heard (SHELF_SET: meta/racks over the built-in ones) and the shelves on the floor plan.
 // RK(id) and FC(face) find a rack or a shelf, and a rack side or a shelf's side, so the aisle view serves both (the
 // shelf view). FACES and RACKS alone are the racks: aisles, walkways, labels and counts.
-let SHELF_SET = {};
+// Racks added on screen (SU:3a) come from meta/racks too (RACK_SET: entries with kind "rack"); they are built with
+// the plan, so RACKS, FACES and AISLE_LETTERS change when a rack is added or deleted (always the same objects).
+let SHELF_SET = {},
+  RACK_SET = {};
+const SAVED_SET = () => ({ ...SHELF_SET, ...RACK_SET });
 const built = buildRacks(DEFAULT_RACK_SETUP, ITEMS_L);
 const { racks: RACKS, faces: FACES, letters: AISLE_LETTERS } = built;
 let WALKS = built.walks,
@@ -105,9 +112,15 @@ const sizesNow = () => ({ ...rackSizes(RACKS), ...shelfSizes(shelfSetup(DEFAULT_
 // measured floor plan every shape is drawn at its real size, racks and shelves at their length and depth (BA:5a).
 function usePlan(items) {
   items = measure(items, sizesNow());
-  const b = buildRacks(DEFAULT_RACK_SETUP, items, SHELF_SET);
+  const b = buildRacks(DEFAULT_RACK_SETUP, items, SAVED_SET());
   ITEMS_L = items.map(o => ({ ...o }));
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
+  // Racks added on screen (SU:3a) come and go with the plan; built-in ones stay (their sizes from meta/racks).
+  for (const id of Object.keys(RACKS)) if (RACKS[id].added && !b.racks[id]) delete RACKS[id];
+  for (const r of Object.values(b.racks)) if (r.added) RACKS[r.id] = r;
+  for (const f of Object.keys(FACES)) if (!b.faces[f]) delete FACES[f];
+  for (const f of Object.values(b.faces)) if (!FACES[f.id]) FACES[f.id] = f;
+  AISLE_LETTERS.splice(0, AISLE_LETTERS.length, ...b.letters);
   WALKS = b.walks;
   for (const f of Object.values(b.faces)) FC(f.id).walk = f.walk;
   for (const r of Object.values(b.racks)) RK(r.id).name = r.name;
@@ -115,10 +128,11 @@ function usePlan(items) {
   SHELF_FACES = b.shelfFaces;
   sortItems();
 }
-const FIRST_FACE = Object.keys(FACES)[0];
+// The first rack side (none yet on a new copy until a rack is added, SU:3a).
+const firstFace = () => Object.keys(FACES)[0];
 // The letters a rack or shelf label can start with (L-B2-03, L-J2-01): the aisles', and every shelf's ever given, a
 // deleted shelf's too (BA:6b). Worked out each time: a shelf added on another phone is read at once.
-const LOC_LETTERS = () => labelLetters(DEFAULT_RACK_SETUP, SHELF_SET);
+const LOC_LETTERS = () => labelLetters(DEFAULT_RACK_SETUP, SAVED_SET());
 const walkOf = f => WALKS.find(w => w.id === FC(f).walk);
 // A rack side by its aisle ("Aisle B"); a shelf by its name ("Shelf 1", BA:6).
 const faceName = f =>
@@ -2237,6 +2251,18 @@ function saveRack(form) {
     r.levelsGuess = false;
     SHELF_SET[r.id] = { kind: "shelf", letter: r.letter, reach: r.reach, len: r.len, depth: r.depth, levels: r.levels };
   }
+  // A rack added on screen (SU:3a): the same, so it is built again from what was saved here.
+  if (r.added) {
+    r.levelsGuess = false;
+    RACK_SET[r.id] = {
+      kind: "rack",
+      sides: { ...r.sides },
+      len: r.len,
+      depth: r.depth,
+      levels: r.levels,
+      ...(r.printed ? { printed: true } : {}),
+    };
+  }
   st.dirty = true;
   persist();
   racksResized(); // a measured floor plan draws it at its new length and depth
@@ -2860,12 +2886,13 @@ Editor.setup({
     return n;
   },
   // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
-  end: items => {
+  end: (items, newRacks) => {
     const ok = items ? useSaved({ items }) : showSaved();
     if (ok && items) {
+      giveRackLetters(LAYOUT, newRacks); // first: a deleted rack's letters may go to a new one (SU:3a)
       giveShelfLetters(LAYOUT);
       usePlan(LAYOUT);
-      persist(); // a new shelf's setup, with its letter
+      persist(); // a new rack's or shelf's setup, with its letters
     }
     if (!ok) usePlan(beforeEdit);
     DV++;
@@ -2883,7 +2910,7 @@ Editor.setup({
     const e = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)[id];
     return e
       ? { letter: e.letter, items: [...ITEMS, ...LOST].filter(i => i.rack === id).length }
-      : { next: nextShelfLetter(DEFAULT_RACK_SETUP, SHELF_SET) };
+      : { next: nextShelfLetter(DEFAULT_RACK_SETUP, SAVED_SET()) };
   },
   // How many loads are in a floor storage, by letter: one with loads on it can't be deleted (BA:4b).
   loadsOn: code => loadsOn(code).length,
@@ -3135,8 +3162,9 @@ export function fromServer(d) {
   if (d.racks) {
     // The shelves' setup (BA:6) as saved now, whole (meta/racks is heard whole); shelves are built again from it below.
     SHELF_SET = Object.fromEntries(Object.entries(d.racks).filter(([, r]) => r.kind === "shelf"));
+    RACK_SET = addedRacks(d.racks);
     Object.entries(d.racks).forEach(([id, r]) => {
-      if (r.kind !== "shelf" && RACKS[id]) {
+      if (!r.kind && RACKS[id]) {
         RACKS[id].len = r.len;
         RACKS[id].depth = r.depth ?? null;
         RACKS[id].levels = r.levels;
@@ -3161,6 +3189,15 @@ export function fromServer(d) {
   }
   if (started) redrawRemote();
 }
+// Rack labels printed for a rack added on screen (SU:3a): from now on its letters are never given to another rack,
+// even if it is deleted (its labels may be up).
+function rackPrinted(F) {
+  const r = F && RACKS[F.rack];
+  if (!r || !r.added || r.printed) return;
+  r.printed = true;
+  if (RACK_SET[r.id]) RACK_SET[r.id] = { ...RACK_SET[r.id], printed: true };
+  persist();
+}
 // A rack's length or depth changed: a measured floor plan draws it at its new size (the editor's draft too).
 function racksResized() {
   if (Editor.editing()) Editor.refit();
@@ -3169,9 +3206,10 @@ function racksResized() {
 // A floor plan saved with a new shelf on it (BA:6): the shelf gets its setup, with the next free letter (never one a
 // rack side or any shelf ever had), 73 in long (in a measured plan, the size typed for it), the levels a guess.
 function giveShelfLetters(plan) {
-  const have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET);
+  const have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET),
+    onPlan = new Set(plan.map(i => i.id));
   for (const p of plan.filter(i => i.kind === "shelf" && !have[i.id])) {
-    const letter = nextShelfLetter(DEFAULT_RACK_SETUP, SHELF_SET);
+    const letter = nextShelfLetter(DEFAULT_RACK_SETUP, SAVED_SET(), onPlan);
     if (!letter) return;
     const S = newShelf(letter);
     if (p.lengthFt > 0 && p.widthFt > 0) {
@@ -3180,6 +3218,21 @@ function giveShelfLetters(plan) {
       if (goodDepth(d)) S.depth = d;
     }
     SHELF_SET[p.id] = S;
+  }
+}
+// A floor plan saved with a new rack on it (SU:3a): the rack gets its setup from what Add › Rack asked (pending: by id,
+// { sides: "both" | "w" | "e", len, levels }), with the next free letters, left side first. Letters held by a rack
+// deleted in this same save are given back if its labels were never printed. A rack on the plan with no setup and
+// nothing asked (its setup never reached the database) gets both sides, 1,200 in and 3 levels.
+function giveRackLetters(plan, pending = {}) {
+  const onPlan = new Set(plan.map(i => i.id)),
+    builtIn = new Set(DEFAULT_RACK_SETUP.racks.map(r => r.id));
+  for (const p of plan.filter(i => i.kind === "rack" && !builtIn.has(i.id) && !RACK_SET[i.id])) {
+    const a = pending[p.id] || { sides: "both", len: 1200, levels: 3 },
+      want = a.sides === "both" ? ["w", "e"] : [a.sides],
+      letters = nextLetters(DEFAULT_RACK_SETUP, SAVED_SET(), want.length, onPlan);
+    if (!letters) return;
+    RACK_SET[p.id] = newRack(Object.fromEntries(want.map((side, i) => [side, letters[i]])), a.len, a.levels);
   }
 }
 // Draws the floor plan as last saved (a plan that has lost one of the racks is refused, and the one before stays).
@@ -3256,7 +3309,9 @@ function locInfo(p) {
           shelf: true,
           err: `The shelf with the letter ${p.letter} isn't on the floor plan any more. Take its labels down.`,
         }
-      : { err: `There is no aisle ${p.letter}.` };
+      : Object.values(RACK_SET).some(r => r.printed && Object.values(r.sides).includes(p.letter))
+        ? { err: `Aisle ${p.letter}'s rack isn't on the floor plan any more. Take its labels down.` }
+        : { err: `There is no aisle ${p.letter}.` };
   const r = RK(F.rack),
     shelf = !!r.shelf,
     lv = r.levels[p.lvl - 1],
@@ -4452,7 +4507,7 @@ const AVERY = {
 let BLANK_AT = null;
 const LB = {
   what: "rack",
-  face: FACES.R2w ? "R2w" : FIRST_FACE, // GK's labels start at aisle B
+  face: FACES.R2w ? "R2w" : firstFace(), // GK's labels start at aisle B
   shelf: null, // the shelf's id (S1) for Shelf labels (BA:6b): its side may change, its id doesn't
   count: 10,
   tpl: "5163",
@@ -4496,8 +4551,9 @@ function labelList() {
     return it ? [itemLab(it)] : [];
   }
   if (LB.what === "rack") {
-    const F = FC(LB.face),
-      r = RK(F.rack),
+    const F = FC(LB.face);
+    if (!F) return []; // no racks yet (a new copy, SU:3a)
+    const r = RK(F.rack),
       n = secCount(r),
       out = [];
     for (let s = 1; s <= n; s++)
@@ -4607,13 +4663,18 @@ const labShelfFace = () => (LB.shelf ? labShelves().find(f => f.rack === LB.shel
 let labSeen = false;
 function renderLabels() {
   if (!labSeen) return;
-  const sel = $("#labFace");
-  if (!sel.options.length) {
-    sel.innerHTML = Object.values(FACES)
-      .map(f => `<option value="${f.id}">${faceName(f.id)} · ${RK(f.rack).name}</option>`)
+  // Racks are added and deleted on screen (SU:3a): the aisle list is filled again when it changed, and an aisle
+  // that went away gives way to the first one.
+  const sel = $("#labFace"),
+    faceOpts = Object.values(FACES)
+      .map(f => `<option value="${f.id}">${faceName(f.id)} · ${esc(RK(f.rack).name)}</option>`)
       .join("");
-    sel.value = LB.face;
+  if (!FC(LB.face) || isShelf(LB.face)) LB.face = firstFace();
+  if (sel.dataset.opts !== faceOpts) {
+    sel.innerHTML = faceOpts;
+    sel.dataset.opts = faceOpts;
   }
+  if (LB.face) sel.value = LB.face;
   $("#labFaceL").hidden = !(LB.what === "rack" || LB.what === "items") || !!LB.one;
   // Shelves come and go (Edit floor plan, on any phone): the list is filled again only when it changed.
   const ss = $("#labShelf"),
@@ -4705,6 +4766,7 @@ $("#labPrint").addEventListener("click", async () => {
   const pg = pages();
   if (!pg.length) return;
   printNow(pg.map(p => pageHtml(p, T, false)).join(""));
+  if (LB.what === "rack" && !LB.one) rackPrinted(FC(LB.face));
   if (blank) {
     BLANK_AT = null;
     renderLabels();
@@ -6058,7 +6120,7 @@ function renderCount() {
   const el = $("#countBody");
   countFollowsShelf();
   if (!CT) {
-    const cur = st.view === "av" ? st.face : st.view === "fv" ? `F-${st.floor}` : FIRST_FACE;
+    const cur = st.view === "av" ? st.face : st.view === "fv" ? `F-${st.floor}` : firstFace();
     el.innerHTML = `<p style="margin-top:0">Walk one aisle side, shelf or floor storage and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
   <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Where<select name="f">${countPlaces()
     .map(p => `<option value="${p.k}"${p.k === cur ? " selected" : ""}>${esc(p.name)}</option>`)

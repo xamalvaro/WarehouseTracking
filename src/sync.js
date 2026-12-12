@@ -46,6 +46,8 @@ const rackDoc = x => {
   const mw = Object.fromEntries(x.levels.filter(l => l.maxWeight != null).map(l => [l.id, l.maxWeight]));
   return {
     ...(x.kind === "shelf" || x.shelf ? { kind: "shelf", letter: x.letter, reach: x.reach, ...(x.levelsGuess ? { levelsGuess: true } : {}) } : {}),
+    // A rack added on screen (SU:3a): its letters, levelsGuess until its levels are saved, printed once its labels are.
+    ...(x.kind === "rack" || x.added ? { kind: "rack", sides: { ...x.sides }, ...(x.levelsGuess ? { levelsGuess: true } : {}), ...(x.printed ? { printed: true } : {}) } : {}),
     len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
     ...(Object.keys(mw).length ? { maxWeight: mw } : {})
   };
@@ -117,7 +119,9 @@ export function listen(dataFn, statusFn) {
     // A rack's entry only for a rack this app knows; any other id only as a shelf (added in Edit floor plan, BA:6).
     for (const [id, r] of Object.entries(raw)) {
       const c = cleanRack(r);
-      if (c && (c.kind === "shelf") === (baseRacks[id] ? baseRacks[id].kind === "shelf" : true) && id.length <= 40) { out[id] = c; knownRacks[id] = rackDoc(c); }
+      // A built-in rack's entry is its sizes only; any other id is a shelf or a rack added on screen (SU:3a).
+      const kindOk = baseRacks[id] ? (c && c.kind) === baseRacks[id].kind : c && (c.kind === "shelf" || c.kind === "rack");
+      if (c && kindOk && id.length <= 40) { out[id] = c; knownRacks[id] = rackDoc(c); }
     }
     onData({ racks: copy(out) });
   }, () => {}));
@@ -220,6 +224,13 @@ export function push({ items, racks, pl, counts }) {
       if (r.kind === "shelf") {
         Object.assign(out, { kind: "shelf", letter: r.letter, reach: r.reach });
         if (!!r.levelsGuess !== !!k.levelsGuess) out.levelsGuess = r.levelsGuess ? true : deleteField();
+      }
+      // A rack added on screen (SU:3a): kind and letters every time (they never change once given); printed is only
+      // ever added, never taken off (its labels may be up).
+      if (r.kind === "rack") {
+        Object.assign(out, { kind: "rack", sides: r.sides });
+        if (!!r.levelsGuess !== !!k.levelsGuess) out.levelsGuess = r.levelsGuess ? true : deleteField();
+        if (r.printed && !k.printed) out.printed = true;
       }
       if (r.depth !== k.depth) out.depth = r.depth == null ? deleteField() : r.depth;
       const was = k.maxWeight || {}, nowW = r.maxWeight || {}, mw = {};

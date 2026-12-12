@@ -133,7 +133,15 @@ export function cleanRack(r) {
   for (const l of levels) if (goodWeight(mw[l.id])) l.maxWeight = mw[l.id];
   // Rack depth (BA:2): kept when it's whole inches in range; missing or broken means "not entered yet".
   const out = goodDepth(r.depth) ? { len: Math.round(r.len), depth: r.depth, levels } : { len: Math.round(r.len), levels };
-  return shelf ? { kind: "shelf", letter: r.letter, reach: r.reach, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}) } : out;
+  if (shelf) return { kind: "shelf", letter: r.letter, reach: r.reach, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}) };
+  // A rack added on screen (SU:3a): its aisle letters, one per side it has, and whether its labels were printed.
+  if (r.kind === "rack") {
+    const sides = r.sides && typeof r.sides === "object" ? r.sides : {},
+      own = Object.fromEntries(["w", "e"].filter(k => typeof sides[k] === "string" && /^[A-Z]$/.test(sides[k])).map(k => [k, sides[k]]));
+    if (!Object.keys(own).length) return null;
+    return { kind: "rack", sides: own, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}), ...(r.printed === true ? { printed: true } : {}) };
+  }
+  return out;
 }
 
 // Milliseconds from a number or a date text (shipped times were once saved as text), or 0.

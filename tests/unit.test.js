@@ -1910,3 +1910,60 @@ test("password sign-in (SU:5b): who must confirm their email, who has Google, an
   for (const c of ["auth/invalid-credential", "auth/email-already-in-use", "auth/weak-password", "auth/operation-not-allowed", "auth/account-exists-with-different-credential", "auth/x"])
     for (const step of ["signIn", "google", "create", "reset", "confirm"]) assert.doesNotMatch(SI.authWords(c, step), /auth\/|firebase|credential/i);
 });
+
+// ---------- Racks added and deleted on screen (SU:3a) ----------
+import { newRack, nextLetters, addedRacks, EMPTY_RACK_SETUP, GK_RACK_SETUP } from "../src/racks.js";
+
+const rackItem = (id, x) => ({ id, kind: "rack", name: "Rack " + id.slice(1), x, y: 60, w: 40, h: 400 });
+test("added racks: built from meta/racks like the built-in ones, letters left side first; never throws", () => {
+  const plan = [rackItem("R1", 100), rackItem("R2", 240)];
+  const saved = { R1: newRack({ e: "A" }, 1200, 3), R2: newRack({ w: "B", e: "C" }, 960, 4) };
+  const b = buildRacks(EMPTY_RACK_SETUP, plan, saved);
+  assert.deepEqual(Object.keys(b.racks), ["R1", "R2"]);
+  assert.deepEqual(b.letters, ["A", "B", "C"]);
+  assert.equal(b.racks.R2.len, 960);
+  assert.deepEqual(b.racks.R2.levels.map(l => [l.name, l.clear]), [["Level 1", 60], ["Level 2", 60], ["Level 3", 60], ["Level 4", 60]]);
+  assert.equal(b.racks.R2.levelsGuess, true);
+  assert.deepEqual(b.walks.map(w => w.id), ["AB", "C"], "walkways worked out from where they stand, as for GK's");
+  // Not on the plan (deleted): not built. A clash (two admins at once) or a broken entry: left out, never a throw.
+  assert.ok(!buildRacks(EMPTY_RACK_SETUP, [plan[0]], saved).racks.R2);
+  const clash = buildRacks(EMPTY_RACK_SETUP, plan, { ...saved, R2: newRack({ w: "A" }, 960, 3) });
+  assert.ok(clash.racks.R1 && !clash.racks.R2);
+  assert.ok(!buildRacks(EMPTY_RACK_SETUP, plan, { ...saved, R2: { ...saved.R2, sides: {} } }).racks.R2);
+  assert.ok(!buildRacks(EMPTY_RACK_SETUP, plan, { ...saved, R2: { ...saved.R2, sides: { w: "b" } } }).racks.R2);
+  // GK's built-in racks: an entry without kind "rack" is only their sizes, never a new rack.
+  assert.deepEqual(Object.keys(addedRacks({ R1: { len: 900, levels: [] }, S1: newShelf("J"), R7: newRack({ w: "Q" }, 960, 3) })), ["R7"]);
+});
+
+test("added racks: the next letters skip I, L, O, every shelf's, and racks on the plan or with printed labels", () => {
+  const none = new Set();
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, {}, 2, none), ["A", "B"]);
+  const saved = { R1: newRack({ e: "A" }, 1200, 3), S1: newShelf("B"), R2: newRack({ w: "C", e: "D" }, 1200, 3) };
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, saved, 2, new Set(["R1", "R2", "S1"])), ["E", "F"]);
+  // Rack 2 deleted before its labels were printed: C and D are given back. Printed: never given again.
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, saved, 2, new Set(["R1"])), ["C", "D"]);
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, { ...saved, R2: { ...saved.R2, printed: true } }, 2, new Set(["R1"])), ["E", "F"]);
+  // A deleted shelf keeps its letter (ADR 0013) whether on the plan or not.
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, { S1: newShelf("A") }, 1, none), ["B"]);
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, {}, 3, none).concat(nextLetters({ racks: [], shelves: [] }, Object.fromEntries("ABCDEFGHJK".split("").map(x => [x, newShelf(x)])), 3, none)).filter(c => "ILO".includes(c)), []);
+  // A new shelf doesn't take a rack's letters either.
+  assert.equal(nextShelfLetter(EMPTY_RACK_SETUP, saved, new Set(["R1", "R2", "S1"])), "E");
+  // Not enough left: null.
+  const full = Object.fromEntries("ABCDEFGHJKMNPQRSTUVWXY".split("").map((c, i) => ["S" + i, newShelf(c)]));
+  assert.equal(nextLetters(EMPTY_RACK_SETUP, full, 2, none), null);
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, full, 1, none), ["Z"]);
+  // GK's built-in racks and shelves keep their letters.
+  assert.deepEqual(nextLetters(GK_RACK_SETUP, {}, 1, none), ["Q"]); // after GK's racks A to H and shelves J to P
+  // A label of a deleted rack whose labels were printed is still read (it says to take them down).
+  assert.ok(labelLetters(EMPTY_RACK_SETUP, { R2: { ...saved.R2, printed: true } }).includes("C"));
+});
+
+test("added racks: read back from meta/racks with their letters and printed; broken sides refused", () => {
+  const r = { ...newRack({ w: "A", e: "B" }, 1200, 3), printed: true, depth: 42 };
+  assert.deepEqual(cleanRack(r), r);
+  const { printed, levelsGuess, ...plain } = r;
+  assert.deepEqual(cleanRack(plain), plain, "nothing added that wasn't saved (standard 25)");
+  assert.deepEqual(cleanRack({ ...r, sides: { w: "a", e: "B", x: "C" } }).sides, { e: "B" });
+  assert.equal(cleanRack({ ...r, sides: {} }), null);
+  assert.equal(cleanRack({ ...r, sides: "AB" }), null);
+});
