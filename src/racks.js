@@ -47,11 +47,15 @@ export function sectionAt(r, x) {
   return n;
 }
 // The letters a rack or shelf label can start with: every rack side's, and every shelf's ever given, a deleted
-// shelf's too (its labels may still be up: scanning one says it is gone, rather than "not a label").
-export function labelLetters(setup, shelves = {}) {
+// shelf's too (its labels may still be up: scanning one says it is gone, rather than "not a label"). Racks added on
+// screen (SU:3a) too, a deleted one's as well.
+export function labelLetters(setup, saved = {}) {
   const all = [
     ...setup.racks.flatMap(r => Object.values(r.sides || {})),
-    ...Object.values(shelfSetup(setup, shelves)).map(s => s.letter),
+    ...Object.values(addedRacks(saved))
+      .filter(r => !r.gone)
+      .flatMap(r => Object.values(r.sides || {})),
+    ...Object.values(shelfSetup(setup, saved)).map(s => s.letter),
   ];
   return [...new Set(all.filter(c => typeof c === "string" && /^[A-Z]$/.test(c)))].sort();
 }
@@ -74,19 +78,53 @@ export function newShelf(letter, len = SHELF_LEN, reach = "f", id) {
 // The words for a shelf's side: front or back, or left or right on a shelf drawn taller than wide.
 export const shelfSideWords = (side, planItem) =>
   planItem && planItem.h > planItem.w ? (side === "b" ? "right" : "left") : side === "b" ? "back" : "front";
-// The letters a shelf can get: A to Z without I and O (read as 1 and 0) and L (a label would read L-L2-01). The spec's
-// J, K, M, N, P for GK's five shelves already skips L.
-const SHELF_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ".split("");
-// The next letter for a new shelf: the first one no rack side and no shelf ever had (a deleted shelf's entry stays,
-// so its letter is never given again: its labels may still be up). null when they have run out.
-export function nextShelfLetter(setup, shelves = {}) {
-  const taken = new Set([
+// The letters a rack side or shelf can get: A to Z without I and O (read as 1 and 0) and L (a label would read
+// L-L2-01). The spec's J, K, M, N, P for GK's five shelves already skips L.
+const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ".split("");
+// The letters already held: every built-in rack side's, every shelf's ever given (a deleted shelf's entry stays, so
+// its letter is never given again: its labels may still be up), and each rack added on screen (SU:3a) that is on
+// the floor plan or whose rack labels were printed. A rack deleted before its labels were printed gives its letters
+// back. onPlan: the ids on the floor plan; left out, every added rack holds its letters.
+function heldLetters(setup, saved, onPlan) {
+  return new Set([
     ...setup.racks.flatMap(r => Object.values(r.sides || {})),
     ...(setup.shelves || []).map(s => s.letter),
-    ...Object.values(shelves).map(s => s && s.letter),
+    ...Object.values(saved || {}).filter(s => s && s.kind === "shelf").map(s => s.letter),
+    ...Object.entries(addedRacks(saved))
+      .filter(([id, r]) => !r.gone && (!onPlan || onPlan.has(id) || r.printed))
+      .flatMap(([, r]) => Object.values(r.sides || {})),
   ]);
-  return SHELF_LETTERS.find(c => !taken.has(c)) || null;
 }
+// The next n free letters, in order, or null when fewer than n are left.
+export function nextLetters(setup, saved = {}, n = 1, onPlan) {
+  const held = heldLetters(setup, saved, onPlan),
+    out = LETTERS.filter(c => !held.has(c)).slice(0, n);
+  return out.length === n ? out : null;
+}
+// The next letter for a new shelf, or null when they have run out.
+export function nextShelfLetter(setup, saved = {}, onPlan) {
+  const c = nextLetters(setup, saved, 1, onPlan);
+  return c ? c[0] : null;
+}
+
+// ---- racks added on screen (SU:3a) ----
+// A copy with no built-in plan adds its racks in Edit floor plan (Add › Rack). Each one's setup is an entry in
+// meta/racks with kind "rack", its aisle letters (sides: { w: "A", e: "B" }, left side first, given when the floor
+// plan is saved), length, levels (each 60 in, check this until saved in Edit rack) and, once any of its rack labels
+// is printed, printed: true. Entries are never removed (the rules refuse it), like shelves'. A rack deleted before
+// its labels were printed whose letters were then given to another rack is marked gone: true, and holds nothing.
+// A rack's length, in whole inches (Add › Rack, the sample warehouse).
+export const RACK_LEN_MIN = 100,
+  RACK_LEN_MAX = 4000;
+export const RACK_GUESS_CLEAR = 60;
+export const rackGuessLevels = n =>
+  Array.from({ length: n }, (_, i) => ({ id: "l" + (i + 1), name: "Level " + (i + 1), clear: RACK_GUESS_CLEAR }));
+export function newRack(sides, len, levels, id) {
+  return { ...(id ? { id } : {}), kind: "rack", sides: { ...sides }, len, levels: rackGuessLevels(levels), levelsGuess: true };
+}
+// The racks added on screen, by id, from meta/racks (an entry without kind "rack" is a built-in rack's sizes).
+export const addedRacks = (saved = {}) =>
+  Object.fromEntries(Object.entries(saved || {}).filter(([, r]) => r && r.kind === "rack"));
 
 // GK Logistics, as built. Lengths and heights are inches; levels go from the floor up.
 export const GK_RACK_SETUP = {
@@ -135,9 +173,31 @@ export function buildRacks(setup, planItems, shelves = {}) {
     racks[r.id] = { id: r.id, name: plan[r.id].name, len: r.len, levels: r.levels.map(l => ({ ...l })) };
     for (const side of SIDES) if (r.sides[side]) faces[r.id + side] = { id: r.id + side, rack: r.id, side, letter: r.sides[side] };
   }
-  const letters = Object.values(faces).map(f => f.letter);
+  let letters = Object.values(faces).map(f => f.letter);
   const bad = letters.find((c, i) => !/^[A-Z]$/.test(c) || letters.indexOf(c) !== i);
   if (bad !== undefined) throw new Error(`Aisle letters must be single capital letters, each used once ("${bad}").`);
+  // Racks added on screen (SU:3a): only those on the plan, with good letters no rack side or shelf has. One that
+  // clashes (two admins adding at the same moment) or is broken is left out, never a throw.
+  const shelfLetters = new Set(Object.values(shelfSetup(setup, shelves)).map(s => s.letter));
+  for (const [id, r] of Object.entries(addedRacks(shelves))) {
+    const p = plan[id],
+      own = SIDES.map(side => r.sides && r.sides[side]).filter(Boolean);
+    if (!p || p.kind !== "rack" || r.gone || racks[id] || !own.length || !Array.isArray(r.levels) || !r.levels.length) continue;
+    if (own.some((c, i) => !/^[A-Z]$/.test(c) || letters.includes(c) || shelfLetters.has(c) || own.indexOf(c) !== i)) continue;
+    racks[id] = {
+      id,
+      name: p.name,
+      len: r.len,
+      ...(r.depth != null ? { depth: r.depth } : {}),
+      levels: r.levels.map(l => ({ ...l })),
+      added: true,
+      sides: { ...r.sides },
+      levelsGuess: !!r.levelsGuess,
+      printed: !!r.printed,
+    };
+    for (const side of SIDES) if (r.sides[side]) faces[id + side] = { id: id + side, rack: id, side, letter: r.sides[side] };
+    letters = letters.concat(own);
+  }
 
   const walks = walkways(faces, plan).map(ids => {
     const id = ids.map(f => faces[f].letter).join("");

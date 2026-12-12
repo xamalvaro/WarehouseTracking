@@ -3,8 +3,147 @@
 // says which were caught (tests/prove.mjs). Each `find` must be in its file exactly once: tests/unit.test.js checks
 // that, so a reformatted line (Prettier) is caught at once instead of silently not breaking anything. Each name in
 // `fails` is a browser check's name, exactly as tests/e2e.mjs prints it; the unit test checks they exist.
-// A new check that guards a fix gets a line here when it is added.
+// A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
+// tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // SU:3a: racks are added and deleted on a new copy only, so these are checked by tests/new-copy.mjs (suite "copy").
+  {
+    name: "The setup screen is never shown (SU:3b)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "  if (due && !SU.aside) showSetup();",
+    put: "  if (false) showSetup();",
+    fails: ["SU:3b: an admin's first visit shows Set up your warehouse over the map, the company's name filled in"],
+  },
+  {
+    name: "A worker gets the setup screen too (SU:3b)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "const setupDue = () => ADMIN && !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();",
+    put: "const setupDue = () => !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();",
+    fails: ["SU:3b: a worker meanwhile sees the walls-only map, never the setup screen"],
+  },
+  {
+    name: "The map under the setup screen can still take the cursor (SU:3b)",
+    suite: "copy",
+    file: "src/app.js",
+    find: '    underSetup = el => el.id !== "setup" && el.id !== "settings";',
+    put: "    underSetup = () => false;",
+    fails: [
+      "SU:3b: …the map underneath can't take the cursor",
+      "SU:3b: Settings opens over the setup screen, and ‹ Map goes back to it, the map still covered",
+    ],
+  },
+  {
+    name: "The sample's racks get letters as if both-sided (SU:3b)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "    giveRackLetters(LAYOUT, racks);",
+    put: "    giveRackLetters(LAYOUT, {});",
+    fails: ["SU:3b: …the sample's racks get aisles A to F, left to right, their levels marked check this"],
+  },
+  {
+    name: "A new copy's sketch shows square feet (SU:3b)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "  counted = items => (NO_SKETCH_SQFT ? countedPlan(items) : items);",
+    put: "  counted = items => items;",
+    fails: [
+      "SU:3b: a new copy's sketch Space card shows only Rack space and Shelf space, then says to measure the map",
+      "SU:3b: …and Floor A's row on the fill card has no square feet",
+    ],
+  },
+  {
+    name: "Measured on a sketch doesn't ask first (SU:3b)",
+    suite: "copy",
+    file: "src/editor.js",
+    find: "      if (!NEW_COPY) return toMeasured(); // GK's copy: straight away, as before",
+    put: "      return toMeasured();",
+    fails: ["SU:3b: choosing Measured on a sketch asks first, changing nothing"],
+  },
+  {
+    name: "Typing the size while Measured is asked keeps the question (SU:3b)",
+    suite: "copy",
+    file: "src/editor.js",
+    find: '    H.panel.querySelector(".edmask")?.remove();',
+    put: "",
+    fails: ["SU:3b: …typing the building's size while it asks takes the question away (standard 24)"],
+  },
+  {
+    name: "Sketch is still offered once a measured plan is saved (SU:3b)",
+    suite: "copy",
+    file: "src/editor.js",
+    find: "      if (savedMeasured()) h +=",
+    put: "      if (false) h +=",
+    fails: ["SU:3b: once a measured plan is saved, Sketch isn't offered"],
+  },
+  {
+    name: "The setup screen's name box doesn't follow another admin's newer name (SU:3b)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "  if (SU.filled && box.value === SU.name) box.value = SU.name = COMPANY.name;",
+    put: "",
+    fails: ["SU:3b: …another admin's newer company name isn't put back by Set up the map (standard 7)"],
+  },
+  {
+    name: "A deleted rack's printed letters are given again (SU:3a)",
+    suite: "copy",
+    file: "src/racks.js",
+    find: ".filter(([id, r]) => !r.gone && (!onPlan || onPlan.has(id) || r.printed))",
+    put: ".filter(([id, r]) => !r.gone && (!onPlan || onPlan.has(id)))",
+    fails: ["SU:3a: a new rack gets D (given back) and E, never B or C (printed)"],
+  },
+  {
+    name: "A rack with items on it can be deleted (SU:3a)",
+    suite: "copy",
+    file: "src/editor.js",
+    find: "  if (r.items) {",
+    put: "  if (false) {",
+    fails: [
+      "SU:3a: …a rack with an item on it can't be deleted",
+      "SU:3a: …an item put on it after the question: Delete Rack 1 refuses, nothing deleted (standard 24)",
+    ],
+  },
+  {
+    name: "A rack whose labels were printed is deleted without asking (SU:3a)",
+    suite: "copy",
+    file: "src/editor.js",
+    find: "  if (r.printed && !(sure && E.delAsk === it.id)) {",
+    put: "  if (false) {",
+    fails: ["SU:3a: a rack whose labels were printed asks before it's deleted, naming B and C"],
+  },
+  {
+    name: "Printing rack labels doesn't mark the rack printed (SU:3a)",
+    suite: "copy",
+    file: "src/app.js",
+    find: '  if (LB.what === "rack" && !LB.one) rackPrinted(FC(LB.face));',
+    put: "",
+    fails: ["SU:3a: …printing Rack 1's labels marks it printed"],
+  },
+  {
+    name: "A deleted rack whose letters were given again isn't marked gone (SU:3a)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "      RACK_SET[id] = { ...r, gone: true };",
+    put: "      void id;",
+    fails: ["SU:3a: …saved: the new rack has D and E, the old Rack 2 is marked gone, Rack 1 keeps B and C"],
+  },
+  {
+    name: "A new shelf takes a deleted rack's letter without marking the rack gone (SU:3a review)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "    retireFreed([letter], onPlan); // a deleted rack's letter given to a new shelf (SU:3a)",
+    put: "",
+    fails: ["SU:3a: …saved: that rack is marked gone, so an older plan can't bring it back with F"],
+  },
+  {
+    name: "A deleted rack's printed label reads as no aisle (SU:3a)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "Object.values(RACK_SET).some(r => r.printed && Object.values(r.sides).includes(p.letter))",
+    put: "false",
+    fails: ["SU:3a: …scanning a deleted rack's printed label says to take its labels down"],
+  },
   // ST:1, shown failing by hand instead (2026-12-12): Esc with the search list open closing Settings too can't be a
   // line here, because "Esc doesn't leave Settings" below breaks the same handler in the same run. Without the
   // header scrolled back sideways, Chromium still shows it (the line is kept for other browsers), so it isn't a line either.
@@ -39,8 +178,8 @@ export const SABOTAGE = [
   {
     name: "the map under Settings can still take the cursor (ST:1)",
     file: "src/app.js",
-    find: "    for (const el of setMap()) el.inert = true;",
-    put: "",
+    find: '    el.inert = (s && el.id !== "settings") || (u && underSetup(el));',
+    put: "    el.inert = u && underSetup(el);",
     fails: ["settings: while it's open the map underneath can't take the cursor"],
   },
   {
@@ -353,8 +492,8 @@ export const SABOTAGE = [
   {
     name: "the label sheet isn't redrawn when the editor closes on a plan without its shelf (standard 27)",
     file: "src/app.js",
-    find: "    countFollowsShelf();\n    renderLabels();\n  },",
-    put: "  },",
+    find: "    countFollowsShelf();\n    renderLabels();\n    checkSetup();",
+    put: "    checkSetup();",
     fails: ["…the label sheet stays on it and says it's gone"],
   },
   {
@@ -367,8 +506,8 @@ export const SABOTAGE = [
   {
     name: "the Space card and Excel file leave shelf space out (BA:6c)",
     file: "src/app.js",
-    find: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads(), shelfInputs()));",
-    put: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads()));",
+    find: "  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads(), shelfInputs())),",
+    put: "  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads())),",
     fails: [
       "BA:6c: the Space card has a Shelf space table after Rack space",
       "the Excel Space sheet has the Shelf space table: Shelf 1 48, 4 used, 44 free, levels to check",

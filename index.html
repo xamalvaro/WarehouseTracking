@@ -76,6 +76,53 @@
 <div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
 
 <div class="wrap">
+ <!-- Set up your warehouse (SU:3b): an admin's first visit to a copy with no saved floor plan; it covers the map like
+      Settings (which opens over it). Set up the map saves the company and the floor plan, then opens Edit floor plan. -->
+ <section class="setpage" id="setup" aria-labelledby="suTitle" hidden>
+  <div class="setin">
+   <div class="sutop"><h2 id="suTitle" tabindex="-1">Set up your warehouse</h2><p id="suWho"></p></div>
+   <p class="legend sulead">A few things before the map is ready. Everything here can be changed later, in Settings and Edit floor plan.</p>
+   <form id="suForm" novalidate>
+    <div class="setgrid">
+     <div class="setcol">
+      <div class="card datacard">
+       <h3>1. Company</h3>
+       <div class="form"><label>Company name<input id="suName" maxlength="60" autocomplete="organization"></label></div>
+       <div class="cologo" id="suLogoBox" hidden><img id="suLogo" alt="Your logo"></div>
+       <div class="btns"><button class="btn" id="suChoose" type="button">Choose logo</button><button class="btn" id="suNoLogo" type="button" hidden>Remove logo</button></div>
+       <input type="file" id="suFile" accept="image/*" hidden>
+       <p class="legend" id="suLogoMsg" aria-live="polite">Shown at the top of the map. Any picture; it's made small on this phone.</p>
+       <p class="legend"><b>Theme</b>: the colour of buttons and marks for everyone.</p>
+       <div class="thpick" id="suTheme" role="group" aria-label="Theme for everyone"></div>
+      </div>
+      <div class="card datacard">
+       <h3>2. Your building</h3>
+       <div class="form">
+        <label>Real length (ft), along the back wall<input id="suLen" type="number" inputmode="decimal" min="1" max="5000" step="any" autocomplete="off"></label>
+        <label>Real width (ft), back wall to the front<input id="suWid" type="number" inputmode="decimal" min="1" max="5000" step="any" autocomplete="off"></label>
+       </div>
+       <p class="legend">Measured inside the walls. Leave them empty if you don't know yet: the map works without them.</p>
+      </div>
+     </div>
+     <div class="setcol">
+      <fieldset class="card datacard suchoice">
+       <legend><h3>3. Start with</h3></legend>
+       <label class="chk"><input type="radio" name="suStart" value="sample" checked><span><b>A sample warehouse</b>: Rack 1 to 4, Dock 1 and 2, Floor A and an Office zone, to move, change or delete.</span></label>
+       <label class="chk"><input type="radio" name="suStart" value="empty"><span><b>An empty plan</b>: only the walls. You add racks, shelves and docks in Edit floor plan.</span></label>
+      </fieldset>
+      <fieldset class="card datacard suchoice">
+       <legend><h3>4. Floor plan</h3></legend>
+       <label class="chk"><input type="radio" name="suPlan" value="sketch" checked><span><b>Sketch</b>: drag shapes to look right. Shows rack and shelf space, not the building's square feet.</span></label>
+       <label class="chk"><input type="radio" name="suPlan" value="measured"><span><b>Measured</b>: type every shape's real size in feet. Square feet everywhere are exact. Needs the building's real length and width.</span></label>
+       <p class="legend">A sketch can be made measured later; not the other way.</p>
+      </fieldset>
+      <div class="btns"><button class="btn go" id="suGo" type="submit">Set up the map</button></div>
+      <p class="msg" id="suMsg" aria-live="polite"></p>
+     </div>
+    </div>
+   </form>
+  </div>
+ </section>
  <!-- Settings (ST:1): opened from the account menu; it covers the map, which stays as it was underneath. -->
  <section class="setpage" id="settings" aria-labelledby="setTitle" hidden>
   <div class="setin">
@@ -166,7 +213,7 @@
   <div class="view ov" id="ov">
    <div class="ovl">
     <div class="card plancard">
-     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
+     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
      <div class="edbar" id="edbar" role="region" aria-label="Edit floor plan" hidden></div>
      <div class="edbar pinbar" id="pinbar" role="region" aria-label="Pin on the floor plan" hidden></div>
      <div id="planwrap"></div>

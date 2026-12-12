@@ -3,7 +3,17 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
-import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, shelfSizes, feetPerUnit } from "./layout.js";
+import {
+  DEFAULT_LAYOUT,
+  viewBox,
+  spaceOf,
+  floorWords,
+  measure,
+  rackSizes,
+  shelfSizes,
+  feetPerUnit,
+  isMeasured,
+} from "./layout.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import {
@@ -12,6 +22,8 @@ import {
   floorUse,
   freeFloorWords,
   storageFreeWords,
+  countedPlan,
+  MEASURE_WORDS,
   MIN_DEPTH,
   MAX_DEPTH,
   goodDepth,
@@ -23,6 +35,9 @@ import {
   shelfSetup,
   newShelf,
   nextShelfLetter,
+  nextLetters,
+  newRack,
+  addedRacks,
   shelfSideWords,
   sectionCount,
   sectionSpan,
@@ -35,6 +50,7 @@ import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { COPY } from "./copy.js";
+import { setupPlan, setupSizes } from "./setup.js";
 import { cleanEmail, emailProblem, peopleInOrder, roleWords } from "./people.js";
 import {
   companyOf,
@@ -88,7 +104,15 @@ const BEAM = 6;
 // shelves' setup as last heard (SHELF_SET: meta/racks over the built-in ones) and the shelves on the floor plan.
 // RK(id) and FC(face) find a rack or a shelf, and a rack side or a shelf's side, so the aisle view serves both (the
 // shelf view). FACES and RACKS alone are the racks: aisles, walkways, labels and counts.
-let SHELF_SET = {};
+// Racks added on screen (SU:3a) come from meta/racks too (RACK_SET: entries with kind "rack"); they are built with
+// the plan, so RACKS, FACES and AISLE_LETTERS change when a rack is added or deleted (always the same objects).
+let SHELF_SET = {},
+  RACK_SET = {},
+  PRINTED = {}; // racks added on screen whose labels were printed (meta/printed), by id
+// Each added rack's entry carries printed from meta/printed (kept apart: workers print labels too).
+const withPrinted = set =>
+  Object.fromEntries(Object.entries(set).map(([id, r]) => [id, PRINTED[id] ? { ...r, printed: true } : r]));
+const SAVED_SET = () => ({ ...SHELF_SET, ...RACK_SET });
 const built = buildRacks(DEFAULT_RACK_SETUP, ITEMS_L);
 const { racks: RACKS, faces: FACES, letters: AISLE_LETTERS } = built;
 let WALKS = built.walks,
@@ -105,9 +129,15 @@ const sizesNow = () => ({ ...rackSizes(RACKS), ...shelfSizes(shelfSetup(DEFAULT_
 // measured floor plan every shape is drawn at its real size, racks and shelves at their length and depth (BA:5a).
 function usePlan(items) {
   items = measure(items, sizesNow());
-  const b = buildRacks(DEFAULT_RACK_SETUP, items, SHELF_SET);
+  const b = buildRacks(DEFAULT_RACK_SETUP, items, SAVED_SET());
   ITEMS_L = items.map(o => ({ ...o }));
   BY = Object.fromEntries(ITEMS_L.map(o => [o.id, o]));
+  // Racks added on screen (SU:3a) come and go with the plan; built-in ones stay (their sizes from meta/racks).
+  for (const id of Object.keys(RACKS)) if (RACKS[id].added && !b.racks[id]) delete RACKS[id];
+  for (const r of Object.values(b.racks)) if (r.added) RACKS[r.id] = r;
+  for (const f of Object.keys(FACES)) if (!b.faces[f]) delete FACES[f];
+  for (const f of Object.values(b.faces)) if (!FACES[f.id]) FACES[f.id] = f;
+  AISLE_LETTERS.splice(0, AISLE_LETTERS.length, ...b.letters);
   WALKS = b.walks;
   for (const f of Object.values(b.faces)) FC(f.id).walk = f.walk;
   for (const r of Object.values(b.racks)) RK(r.id).name = r.name;
@@ -115,10 +145,11 @@ function usePlan(items) {
   SHELF_FACES = b.shelfFaces;
   sortItems();
 }
-const FIRST_FACE = Object.keys(FACES)[0];
+// The first rack side (none yet on a new copy until a rack is added, SU:3a).
+const firstFace = () => Object.keys(FACES)[0];
 // The letters a rack or shelf label can start with (L-B2-03, L-J2-01): the aisles', and every shelf's ever given, a
 // deleted shelf's too (BA:6b). Worked out each time: a shelf added on another phone is read at once.
-const LOC_LETTERS = () => labelLetters(DEFAULT_RACK_SETUP, SHELF_SET);
+const LOC_LETTERS = () => labelLetters(DEFAULT_RACK_SETUP, SAVED_SET());
 const walkOf = f => WALKS.find(w => w.id === FC(f).walk);
 // A rack side by its aisle ("Aisle B"); a shelf by its name ("Shelf 1", BA:6).
 const faceName = f =>
@@ -630,8 +661,8 @@ function planSvg() {
     }
   });
   // A tenant area shows its square feet once the building's real size is entered (BA:1); in a sketch floor plan they
-  // are worked out from the drawing, so "about" (BA:5a).
-  const space = spaceOf(ITEMS_L),
+  // are worked out from the drawing, so "about" (BA:5a), on GK's copy only: a new copy's sketch shows none (SU:3b).
+  const space = spaceOf(counted(ITEMS_L)),
     sqftOn = n => (space.measured ? "" : "about ") + sqft(n);
   K("area").forEach(a => {
     const x = a.x + a.lx * a.w,
@@ -852,7 +883,7 @@ function renderOverview() {
       .map(f => {
         const F = floorFill(f.code),
           pc = F.p === null ? "–" : `${Math.round(F.p * 100)}%`;
-        return `<button class="row" type="button" data-fv="${esc(f.code)}" aria-label="Open ${esc(floorTitle(f))}, ${F.p === null ? "size not known yet" : `${pc} full`}"><span class="chip storechip">F${esc(f.code)}</span><span class="nm">${esc(floorTitle(f))}<small>${F.words.replace(" used", "")}</small></span>${floorGauge(F.p)}<span class="pc">${pc}</span></button>`;
+        return `<button class="row" type="button" data-fv="${esc(f.code)}" aria-label="Open ${esc(floorTitle(f))}, ${F.p === null ? noSizeWords() : `${pc} full`}"><span class="chip storechip">F${esc(f.code)}</span><span class="nm">${esc(floorTitle(f))}<small>${F.words.replace(" used", "")}</small></span>${floorGauge(F.p)}<span class="pc">${pc}</span></button>`;
       })
       .join("");
   $("#recent").innerHTML = [...ITEMS, ...FLOOR_LOADS]
@@ -905,7 +936,17 @@ const shelfInputs = () =>
       })),
     }));
 // Everything on the Space card, as shown (rounded so every table adds up; the same in the Excel file and free floor).
-const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads(), shelfInputs()));
+// A new copy's sketch floor plan (SU:3b): no square feet of the building, tenant areas or floor space (countedPlan),
+// and sketch: true. GK's copy keeps its sketch's "about" square feet (its built-in plan is measured; the live site's
+// saved plan may still be a sketch until "Use GK's measured sizes" is saved).
+const NO_SKETCH_SQFT = !COPY.builtInPlan,
+  counted = items => (NO_SKETCH_SQFT ? countedPlan(items) : items);
+const spaceNow = () => ({
+  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads(), shelfInputs())),
+  sketch: NO_SKETCH_SQFT && !isMeasured(ITEMS_L),
+});
+// A floor storage with no size: on a new copy's sketch it never has one (SU:3b).
+const noSizeWords = () => (spaceNow().sketch ? "size shows on a measured map" : "size not known yet");
 function renderSpace() {
   // The numbers are shownSpace's (src/space.js): rounded so every table adds up, and the same in the Excel file.
   const S = spaceNow();
@@ -929,12 +970,14 @@ function renderSpace() {
           : `<tr><td colspan="3" class="legend">None on the floor plan.</td></tr>`
       }</tbody>${t.rows.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(t.total)}</td><td class="num">${pc(t.of)}</td></tr></tfoot>` : ""}</table>`;
   let h = "";
-  if (!S.building)
+  // A sketch floor plan (SU:3b): only Rack space and Shelf space, then the words to measure it (at the end).
+  if (!S.building && !S.sketch)
     h += `<p class="legend">Square feet of the building show here once its real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.</p>`;
-  else
+  else if (S.building)
     h +=
       `<p class="spsize">Building: ${ft(S.building.lengthFt)} × ${ft(S.building.widthFt)} ft · <b>${num(S.building.sqft)} sq ft</b></p>` +
-      // Measured floor plan (BA:5a): what has no size yet, and sizes still to check; a sketch says it's about right.
+      // Measured floor plan (BA:5a): what has no size yet, and sizes still to check; a sketch says it's about right
+      // (GK's copy: a new copy's sketch shows none of this, SU:3b).
       (S.measured
         ? (S.notMeasured.length
             ? `<p class="spmissing warnbox">Not measured yet: ${esc(listWords(S.notMeasured))}. Floor space shows once everything has its size: an admin types it in Edit floor plan.</p>`
@@ -1021,7 +1064,7 @@ function renderSpace() {
       }</p>`;
   // Floor storage (BA:4b): a row per floor storage; its square feet need the building's size, used doesn't.
   // On the floor – other (BA:4c) last, used only: it has no size of its own.
-  if (S.storage.length || S.other)
+  if ((S.storage.length || S.other) && !S.sketch)
     h +=
       `<table class="sptbl spfloor">${head("Floor storage", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${S.storage
         .map(
@@ -1043,6 +1086,7 @@ function renderSpace() {
       (S.measured
         ? `<p class="legend">From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth.</p>`
         : `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`);
+  if (S.sketch) h += `<p class="legend spsketch">${MEASURE_WORDS}</p>`;
   $("#space").innerHTML = h;
   // Each table with the notes under it, kept together when the card lays its tables side by side (desktop).
   const sp = $("#space");
@@ -1573,7 +1617,7 @@ function renderSide() {
   }
   const items = onFace(f),
     bad = items.filter(needsAttn);
-  el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${r.letter}` : `${faceName(f)} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.shelf && r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin saves them (Edit shelf).</p>` : ""}
+  el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${r.letter}` : `${faceName(f)} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin saves them (${r.shelf ? "Edit shelf" : "Edit rack"}).</p>` : ""}
  <table><thead><tr><th>Level</th><th>Fits up to</th><th>Weight limit</th><th>Full</th></tr></thead><tbody>${r.levels
    .slice()
    .reverse()
@@ -1765,8 +1809,11 @@ function shelfSub() {
   $("#avSub").textContent =
     `${cap1(shelfReachWords(r))} · ${plural(n, "item", "items")} · ${Math.round(Math.min(1, p) * 100)}% full`;
 }
-// The open shelf view's shelf was taken off the floor plan on another phone: straight back to the overview.
-function shelfGone() {
+// A rack or shelf taken off the floor plan, by its id: which it was (a rack added on screen, SU:3a, or a shelf).
+const goneWord = id => (RACK_SET[id] ? "rack" : "shelf");
+// The open shelf view's shelf (or an added rack's aisle, SU:3a) was taken off the floor plan on another phone:
+// straight back to the overview.
+function shelfGone(id) {
   st.view = "ov";
   st.face = null;
   st.mode = "info";
@@ -1777,7 +1824,7 @@ function shelfGone() {
   $("#av").hidden = true;
   $("#ov").hidden = false;
   renderOverview();
-  toast("That shelf was taken off the floor plan.");
+  toast(`That ${goneWord(id)} was taken off the floor plan.`);
 }
 // Where walking into a rack side aims: its walkway. Into a shelf (BA:6): the middle of the shelf.
 function aimOf(f) {
@@ -1839,7 +1886,7 @@ function floorPoint(code) {
 }
 // "3 loads · 120 of 400 sq ft used", as the Space card rounds them; "size not known yet" before the building's size.
 function floorFill(code) {
-  const row = floorUse(ITEMS_L, floorLoads()).storage.find(r => r.code === code),
+  const row = floorUse(counted(ITEMS_L), floorLoads()).storage.find(r => r.code === code),
     n = loadsOn(code).length,
     known = row && row.sqft !== null,
     used = row ? Math.round(row.used) : 0,
@@ -1849,8 +1896,9 @@ function floorFill(code) {
     used,
     total,
     p: known && total > 0 ? used / total : known ? (used > 0 ? 1 : 0) : null,
-    // A sketch floor plan's square feet are worked out from the drawing: "about" (BA:5a).
-    words: `${plural(n, "load", "loads")} · ${known ? `${used.toLocaleString("en-US")} of ${spaceOf(ITEMS_L)?.measured ? "" : "about "}${total.toLocaleString("en-US")} sq ft used` : "size not known yet"}`,
+    // A sketch floor plan's square feet are worked out from the drawing: "about" (BA:5a); a new copy's sketch shows
+    // none (SU:3b): only how many loads.
+    words: `${plural(n, "load", "loads")}${known ? ` · ${used.toLocaleString("en-US")} of ${spaceOf(ITEMS_L)?.measured ? "" : "about "}${total.toLocaleString("en-US")} sq ft used` : spaceNow().sketch ? "" : " · size not known yet"}`,
   };
 }
 async function openFloorView(code) {
@@ -2092,7 +2140,7 @@ const rackFormHtml = (D, cancel) => {
     sh = D.shelf,
     side = v => shelfSideWords(v, BY[D.id]);
   return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : 100}" max="4000" value="${D.len}" inputmode="numeric"></label><label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
-  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">${sh && D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  <div style="display:grid;gap:6px"><span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
 // An open Edit shelf form whose shelf was turned around on another phone (standard 27): unless its side was changed
@@ -2116,6 +2164,7 @@ const rackDraftOf = id => ({
   depth0: RK(id).depth ?? null,
   levels: RK(id).levels.map(l => ({ ...l, w0: l.maxWeight ?? null })),
   ...(RK(id).shelf ? { shelf: true, reach: RK(id).reach, reach0: RK(id).reach, guess: RK(id).levelsGuess } : {}),
+  ...(RK(id).added && RK(id).levelsGuess ? { guess: true } : {}), // a rack added on screen (SU:3a)
 });
 const LIMIT_ERR = `Weight limits must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 // Draws the form again (a level added or removed) and returns it.
@@ -2237,6 +2286,18 @@ function saveRack(form) {
     r.levelsGuess = false;
     SHELF_SET[r.id] = { kind: "shelf", letter: r.letter, reach: r.reach, len: r.len, depth: r.depth, levels: r.levels };
   }
+  // A rack added on screen (SU:3a): the same, so it is built again from what was saved here.
+  if (r.added) {
+    r.levelsGuess = false;
+    RACK_SET[r.id] = {
+      kind: "rack",
+      sides: { ...r.sides },
+      len: r.len,
+      depth: r.depth,
+      levels: r.levels,
+      ...(r.printed ? { printed: true } : {}),
+    };
+  }
   st.dirty = true;
   persist();
   racksResized(); // a measured floor plan draws it at its new length and depth
@@ -2332,7 +2393,7 @@ function showRes() {
         .map(f => {
           const S = spaceNow(),
             row = S.storage.find(r => r.code === f.code);
-          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${row ? storageFreeWords(row, S.measured) : "size not known yet"}<small>Floor storage · ${plural(loadsOn(f.code).length, "load", "loads")}</small></button></li>`;
+          return `<li><button type="button" data-fv="${esc(f.code)}">${esc(floorTitle(f))} · ${row && !S.sketch ? storageFreeWords(row, S.measured) : noSizeWords()}<small>Floor storage · ${plural(loadsOn(f.code).length, "load", "loads")}</small></button></li>`;
         })
         .join("") +
       // Then a row per shelf (BA:6c), by letter: its empty space on every level added up (tap: its shelf view).
@@ -2860,12 +2921,13 @@ Editor.setup({
     return n;
   },
   // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
-  end: items => {
+  end: (items, newRacks) => {
     const ok = items ? useSaved({ items }) : showSaved();
     if (ok && items) {
+      giveRackLetters(LAYOUT, newRacks); // first: a deleted rack's letters may go to a new one (SU:3a)
       giveShelfLetters(LAYOUT);
       usePlan(LAYOUT);
-      persist(); // a new shelf's setup, with its letter
+      persist(); // a new rack's or shelf's setup, with its letters
     }
     if (!ok) usePlan(beforeEdit);
     DV++;
@@ -2873,17 +2935,45 @@ Editor.setup({
     // Shelves may have come or gone with the plan shown now (standard 27): the label sheet and a count follow.
     countFollowsShelf();
     renderLabels();
+    checkSetup(); // set aside, then Edit floor plan cancelled: "Set up your warehouse" is offered again (SU:3b)
   },
   toast,
   when,
-  // Every id a shelf ever had: a deleted shelf keeps its letter, so a new shelf never takes its id (BA:6).
-  shelfIds: () => Object.keys(shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)),
+  // Every id a shelf or added rack ever had: a deleted one keeps its entry, so a new one never takes its id (BA:6).
+  shelfIds: () => [...Object.keys(shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)), ...Object.keys(RACK_SET)],
+  // A rack added on screen (SU:3a): { added, letters, printed, items }; a built-in rack: { added: false }. A new rack
+  // not saved yet: { added, pending: true }. Racks can be added and deleted only on a copy with no built-in plan.
+  rack: id => {
+    const r = RACK_SET[id];
+    if (r && !r.gone)
+      return {
+        added: true,
+        letters: Object.values(r.sides),
+        printed: !!r.printed,
+        items: [...ITEMS, ...LOST].filter(i => i.rack === id).length,
+      };
+    // built-in only: GK's racks are never added or deleted on screen.
+    return { added: !COPY.builtInPlan && !DEFAULT_RACK_SETUP.racks.some(x => x.id === id), pending: true };
+  },
+  // Racks added on screen with items on them (SU:3a): a save can't take one off the plan.
+  racksInUse: () =>
+    Object.keys(RACK_SET)
+      .filter(id => [...ITEMS, ...LOST].some(i => i.rack === id))
+      .map(id => ({ id, name: (LAYOUT.find(i => i.id === id) || {}).name || "A rack" })),
+  // Racks added on screen, on the plan as last saved, whose labels were printed (SU:3a).
+  racksPrinted: () =>
+    Object.entries(RACK_SET)
+      .map(([id, r]) => [r, LAYOUT.find(i => i.id === id && i.kind === "rack")])
+      .filter(([r, p]) => r.printed && !r.gone && p)
+      .map(([, p]) => ({ id: p.id, name: p.name })),
+  // The letters each new rack and shelf on the plan being edited gets when it is saved (SU:3a).
+  letters: (plan, pending) => pendingLetters(plan, pending),
   // A shelf's letter and how many items are on it (one holding items can't be deleted), or the letter a new one gets.
   shelf: id => {
     const e = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET)[id];
     return e
       ? { letter: e.letter, items: [...ITEMS, ...LOST].filter(i => i.rack === id).length }
-      : { next: nextShelfLetter(DEFAULT_RACK_SETUP, SHELF_SET) };
+      : { next: nextShelfLetter(DEFAULT_RACK_SETUP, SAVED_SET()) };
   },
   // How many loads are in a floor storage, by letter: one with loads on it can't be deleted (BA:4b).
   loadsOn: code => loadsOn(code).length,
@@ -2896,6 +2986,7 @@ $("#editPlan").addEventListener("click", () => {
   // Placing a pin or looking at one (FP:2) ends: the editor has the whole plan, and its own taps.
   if (PN.on || PN.look || PZ) endPin();
   Editor.start(SAVED);
+  checkSetup();
 });
 $("#planwrap").addEventListener("pointerover", e => {
   const f = e.target.closest(".face");
@@ -3069,7 +3160,16 @@ const LOCAL_KEY = "wm-local-v1";
 function persist() {
   Sync.push({
     items: [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED],
-    racks: { ...RACKS, ...SHELVES },
+    // A rack added on screen and marked gone (SU:3a) isn't on the plan, but its entry is sent once with the flag.
+    racks: {
+      ...RACKS,
+      ...SHELVES,
+      ...Object.fromEntries(
+        Object.entries(RACK_SET)
+          .filter(([id, r]) => r.gone && !RACKS[id])
+          .map(([id, r]) => [id, { ...r, id }]),
+      ),
+    },
     pl: PL,
     counts: COUNTS,
   });
@@ -3135,8 +3235,9 @@ export function fromServer(d) {
   if (d.racks) {
     // The shelves' setup (BA:6) as saved now, whole (meta/racks is heard whole); shelves are built again from it below.
     SHELF_SET = Object.fromEntries(Object.entries(d.racks).filter(([, r]) => r.kind === "shelf"));
+    RACK_SET = withPrinted(addedRacks(d.racks));
     Object.entries(d.racks).forEach(([id, r]) => {
-      if (r.kind !== "shelf" && RACKS[id]) {
+      if (!r.kind && RACKS[id]) {
         RACKS[id].len = r.len;
         RACKS[id].depth = r.depth ?? null;
         RACKS[id].levels = r.levels;
@@ -3150,6 +3251,11 @@ export function fromServer(d) {
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
   }
   if (d.counts) COUNTS = d.counts;
+  if (d.printed) {
+    PRINTED = d.printed;
+    RACK_SET = withPrinted(RACK_SET);
+    racksResized();
+  }
   if (d.company) showCompany(companyOf(d.company, COPY.name));
   if ("people" in d) showPeople(d.people);
   if (d.layout) {
@@ -3160,6 +3266,17 @@ export function fromServer(d) {
     else showSaved();
   }
   if (started) redrawRemote();
+  checkSetup();
+}
+// Rack labels printed for a rack added on screen (SU:3a): from now on its letters are never given to another rack,
+// even if it is deleted (its labels may be up).
+function rackPrinted(F) {
+  const r = F && RACKS[F.rack];
+  if (!r || !r.added || PRINTED[r.id]) return;
+  PRINTED = { ...PRINTED, [r.id]: true };
+  r.printed = true;
+  if (RACK_SET[r.id]) RACK_SET[r.id] = { ...RACK_SET[r.id], printed: true };
+  Sync.markPrinted(r.id);
 }
 // A rack's length or depth changed: a measured floor plan draws it at its new size (the editor's draft too).
 function racksResized() {
@@ -3169,10 +3286,12 @@ function racksResized() {
 // A floor plan saved with a new shelf on it (BA:6): the shelf gets its setup, with the next free letter (never one a
 // rack side or any shelf ever had), 73 in long (in a measured plan, the size typed for it), the levels a guess.
 function giveShelfLetters(plan) {
-  const have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET);
+  const have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET),
+    onPlan = new Set(plan.map(i => i.id));
   for (const p of plan.filter(i => i.kind === "shelf" && !have[i.id])) {
-    const letter = nextShelfLetter(DEFAULT_RACK_SETUP, SHELF_SET);
+    const letter = nextShelfLetter(DEFAULT_RACK_SETUP, SAVED_SET(), onPlan);
     if (!letter) return;
+    retireFreed([letter], onPlan); // a deleted rack's letter given to a new shelf (SU:3a)
     const S = newShelf(letter);
     if (p.lengthFt > 0 && p.widthFt > 0) {
       S.len = Math.min(4000, Math.max(24, Math.round(Math.max(p.lengthFt, p.widthFt) * 12)));
@@ -3181,6 +3300,68 @@ function giveShelfLetters(plan) {
     }
     SHELF_SET[p.id] = S;
   }
+}
+// A floor plan saved with a new rack on it (SU:3a): the rack gets its setup from what Add › Rack asked (pending: by id,
+// { sides: "both" | "w" | "e", len, levels }), with the next free letters, left side first. Letters held by a rack
+// deleted in this same save are given back if its labels were never printed. A rack on the plan with no setup and
+// nothing asked (its setup never reached the database) gets both sides, 1,200 in and 3 levels.
+// A deleted rack whose letters were just given again (its labels never printed) holds them no more: marked gone, so
+// going back to an older floor plan can't bring back two racks, or a rack and a shelf, with the same letters.
+function retireFreed(letters, onPlan) {
+  for (const [id, r] of Object.entries(RACK_SET))
+    if (!onPlan.has(id) && !r.printed && !r.gone && Object.values(r.sides).some(c => letters.includes(c)))
+      RACK_SET[id] = { ...r, gone: true };
+}
+function giveRackLetters(plan, pending = {}) {
+  const onPlan = new Set(plan.map(i => i.id)),
+    // built-in only: they have their letters in the code.
+    builtIn = new Set(DEFAULT_RACK_SETUP.racks.map(r => r.id));
+  for (const p of plan.filter(
+    i => i.kind === "rack" && !builtIn.has(i.id) && (!RACK_SET[i.id] || RACK_SET[i.id].gone),
+  )) {
+    const old = RACK_SET[p.id], // gone, and brought back by an older floor plan: its old sides, length and levels
+      a =
+        pending[p.id] ||
+        (old
+          ? {
+              sides: Object.keys(old.sides).length === 2 ? "both" : Object.keys(old.sides)[0],
+              len: old.len,
+              levels: old.levels.length,
+            }
+          : { sides: "both", len: 1200, levels: 3 }),
+      want = a.sides === "both" ? ["w", "e"] : [a.sides],
+      letters = nextLetters(DEFAULT_RACK_SETUP, SAVED_SET(), want.length, onPlan);
+    if (!letters) return;
+    retireFreed(letters, onPlan);
+    RACK_SET[p.id] = newRack(Object.fromEntries(want.map((side, i) => [side, letters[i]])), a.len, a.levels);
+  }
+}
+// The letters a floor plan being edited would give when saved (SU:3a): new racks first, in plan order, then new
+// shelves, as giveRackLetters and giveShelfLetters do. { id: ["G", "H"] }; an id left out gets none (run out).
+function pendingLetters(plan, pending = {}) {
+  const onPlan = new Set(plan.map(i => i.id)),
+    // built-in only: they have their letters in the code.
+    builtIn = new Set(DEFAULT_RACK_SETUP.racks.map(r => r.id)),
+    have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET),
+    set = SAVED_SET(),
+    out = {};
+  for (const p of plan.filter(
+    i => i.kind === "rack" && !builtIn.has(i.id) && (!RACK_SET[i.id] || RACK_SET[i.id].gone),
+  )) {
+    const a = pending[p.id] || { sides: "both" },
+      want = a.sides === "both" ? ["w", "e"] : [a.sides],
+      letters = nextLetters(DEFAULT_RACK_SETUP, set, want.length, onPlan);
+    if (!letters) break;
+    set[p.id] = newRack(Object.fromEntries(want.map((side, i) => [side, letters[i]])), 1200, 1);
+    out[p.id] = letters;
+  }
+  for (const p of plan.filter(i => i.kind === "shelf" && !have[i.id])) {
+    const c = nextShelfLetter(DEFAULT_RACK_SETUP, set, onPlan);
+    if (!c) break;
+    set[p.id] = newShelf(c);
+    out[p.id] = [c];
+  }
+  return out;
 }
 // Draws the floor plan as last saved (a plan that has lost one of the racks is refused, and the one before stays).
 function showSaved() {
@@ -3211,7 +3392,7 @@ function redrawRemote() {
     if (SHELVES[id]) {
       st.face = id + SHELVES[id].reach;
       planNew = true;
-    } else shelfGone();
+    } else shelfGone(id);
   }
   countFollowsShelf();
   rackFormFollows();
@@ -3256,7 +3437,9 @@ function locInfo(p) {
           shelf: true,
           err: `The shelf with the letter ${p.letter} isn't on the floor plan any more. Take its labels down.`,
         }
-      : { err: `There is no aisle ${p.letter}.` };
+      : Object.values(RACK_SET).some(r => r.printed && Object.values(r.sides).includes(p.letter))
+        ? { err: `Aisle ${p.letter}'s rack isn't on the floor plan any more. Take its labels down.` }
+        : { err: `There is no aisle ${p.letter}.` };
   const r = RK(F.rack),
     shelf = !!r.shelf,
     lv = r.levels[p.lvl - 1],
@@ -3795,7 +3978,8 @@ function noteFrom(form, picked) {
 // Room in a floor storage for these items: free sq ft without them (null until the building's size is entered) and
 // what they need (length × width). Items already on it don't count twice.
 function floorRoom(code, ids) {
-  const row = floorUse(ITEMS_L, floorLoads(ids)).storage.find(f => f.code === code),
+  // On a sketch floor plan no floor storage has a size (SU:3b), so nothing looks full.
+  const row = floorUse(counted(ITEMS_L), floorLoads(ids)).storage.find(f => f.code === code),
     need = ids
       .map(findAny)
       .filter(Boolean)
@@ -4452,7 +4636,7 @@ const AVERY = {
 let BLANK_AT = null;
 const LB = {
   what: "rack",
-  face: FACES.R2w ? "R2w" : FIRST_FACE, // GK's labels start at aisle B
+  face: FACES.R2w ? "R2w" : firstFace(), // GK's labels start at aisle B
   shelf: null, // the shelf's id (S1) for Shelf labels (BA:6b): its side may change, its id doesn't
   count: 10,
   tpl: "5163",
@@ -4496,8 +4680,9 @@ function labelList() {
     return it ? [itemLab(it)] : [];
   }
   if (LB.what === "rack") {
-    const F = FC(LB.face),
-      r = RK(F.rack),
+    const F = FC(LB.face);
+    if (!F) return []; // no racks yet (a new copy, SU:3a)
+    const r = RK(F.rack),
       n = secCount(r),
       out = [];
     for (let s = 1; s <= n; s++)
@@ -4607,13 +4792,24 @@ const labShelfFace = () => (LB.shelf ? labShelves().find(f => f.rack === LB.shel
 let labSeen = false;
 function renderLabels() {
   if (!labSeen) return;
-  const sel = $("#labFace");
-  if (!sel.options.length) {
-    sel.innerHTML = Object.values(FACES)
-      .map(f => `<option value="${f.id}">${faceName(f.id)} · ${RK(f.rack).name}</option>`)
-      .join("");
-    sel.value = LB.face;
+  // Racks are added and deleted on screen (SU:3a): the aisle list is filled again when it changed. An aisle chosen
+  // and then taken off the plan on another phone stays chosen, with no sheet, as a shelf does (switching to another
+  // aisle by itself would print, and mark printed, the wrong rack's labels).
+  if (!LB.face) LB.face = firstFace();
+  const sel = $("#labFace"),
+    gone = LB.face && !FACES[LB.face],
+    faceOpts =
+      (gone
+        ? `<option value="" disabled>Choose an aisle: that one's rack is no longer on the floor plan</option>`
+        : "") +
+      Object.values(FACES)
+        .map(f => `<option value="${f.id}">${faceName(f.id)} · ${esc(RK(f.rack).name)}</option>`)
+        .join("");
+  if (sel.dataset.opts !== faceOpts) {
+    sel.innerHTML = faceOpts;
+    sel.dataset.opts = faceOpts;
   }
+  sel.value = gone ? "" : LB.face || "";
   $("#labFaceL").hidden = !(LB.what === "rack" || LB.what === "items") || !!LB.one;
   // Shelves come and go (Edit floor plan, on any phone): the list is filled again only when it changed.
   const ss = $("#labShelf"),
@@ -4705,6 +4901,7 @@ $("#labPrint").addEventListener("click", async () => {
   const pg = pages();
   if (!pg.length) return;
   printNow(pg.map(p => pageHtml(p, T, false)).join(""));
+  if (LB.what === "rack" && !LB.one) rackPrinted(FC(LB.face));
   if (blank) {
     BLANK_AT = null;
     renderLabels();
@@ -5184,11 +5381,11 @@ function spotFloorHtml(it) {
   const { list, none } = spotFloors(SP.d, it),
     words = r =>
       r.free === null
-        ? "size not known yet"
+        ? noSizeWords()
         : looksFull(r)
           ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free`
           : `${r.free.toLocaleString("en-US")} sq ft free`;
-  return `<h4 class="hh" id="spotFloorHead">On the floor</h4><p class="rcount" style="margin:6px 0 8px">${none ? `No floor storage has room for ${it ? "it" : "this"}.` : !list.length ? "There's no floor storage on the floor plan." : list.every(x => x.r.free === null) ? "Floor storage: how much is free shows once the building's real length and width are entered." : `Floor storage with room for ${it ? "it" : "this"}, most free first.`}</p><ul class="spots">${list
+  return `<h4 class="hh" id="spotFloorHead">On the floor</h4><p class="rcount" style="margin:6px 0 8px">${none ? `No floor storage has room for ${it ? "it" : "this"}.` : !list.length ? "There's no floor storage on the floor plan." : list.every(x => x.r.free === null) ? (!spaceNow().sketch ? "Floor storage: how much is free shows once the building's real length and width are entered." : "Floor storage: how much is free shows on a measured floor plan.") : `Floor storage with room for ${it ? "it" : "this"}, most free first.`}</p><ul class="spots">${list
     .map(
       ({ f, r }) =>
         `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(loadsOn(f.code).length, "load", "loads")} · ${words(r)}</small></span>${it ? `<button class="btn go" type="button" data-spotfloor="${f.code}">Put it here</button>` : ""}</li>${
@@ -5351,7 +5548,7 @@ function renderFloor() {
           const r = floorRoom(f.code, FD.ids),
             full = looksFull(r),
             n = loadsOn(f.code).length;
-          return `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(n, "load", "loads")} · ${r.free === null ? "size not known yet" : full ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free` : `${r.free.toLocaleString("en-US")} sq ft free`}</small></span><button class="btn go" type="button" data-flput="${f.code}">Put it here</button></li>${
+          return `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(n, "load", "loads")} · ${r.free === null ? noSizeWords() : full ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free` : `${r.free.toLocaleString("en-US")} sq ft free`}</small></span><button class="btn go" type="button" data-flput="${f.code}">Put it here</button></li>${
             FD.warn === f.code
               ? `<li class="flwarn"><div class="scard bad"><b class="big">${esc(fullWords(f.code, r))}</b><div class="btns"><button class="btn go" type="button" data-flput="${f.code}" data-anyway="1">Put it there anyway</button><button class="btn" type="button" data-fl="nowarn">Cancel</button></div></div></li>`
               : ""
@@ -5993,7 +6190,7 @@ function countFollowsShelf() {
   else {
     CT = null;
     if (SC.task === "count") SC.task = null;
-    toast("The shelf being counted was taken off the floor plan, so the count was stopped.");
+    toast(`The ${goneWord(id)} being counted was taken off the floor plan, so the count was stopped.`);
   }
   persist();
 }
@@ -6058,7 +6255,7 @@ function renderCount() {
   const el = $("#countBody");
   countFollowsShelf();
   if (!CT) {
-    const cur = st.view === "av" ? st.face : st.view === "fv" ? `F-${st.floor}` : FIRST_FACE;
+    const cur = st.view === "av" ? st.face : st.view === "fv" ? `F-${st.floor}` : firstFace();
     el.innerHTML = `<p style="margin-top:0">Walk one aisle side, shelf or floor storage and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
   <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Where<select name="f">${countPlaces()
     .map(p => `<option value="${p.k}"${p.k === cur ? " selected" : ""}>${esc(p.name)}</option>`)
@@ -7037,6 +7234,8 @@ function showCompany(c) {
   if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;
   box.dataset.base = c.name;
   if (was.name !== c.name && $("#coMsg").classList.contains("ok")) $("#coMsg").textContent = "";
+  // The setup screen (SU:3b) follows another admin's name and theme too, while its own box hasn't been changed.
+  if (started) setupFollows();
 }
 showCompany(COMPANY);
 $("#coForm").addEventListener("submit", e => {
@@ -7304,7 +7503,15 @@ function acctMenu(open) {
 // too), so ‹ Map, Esc or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
 // While it's open the map can't take the cursor (inert). Anything that shows something on the map (a search result,
 // a scanned rack label, a pin, Print labels for an import) calls leaveSettings() first.
-const setMap = () => [...document.querySelectorAll(".wrap > :not(#settings)")];
+// While Settings or the setup screen (SU:3b) covers the map, everything under it can't take the cursor (inert).
+// Settings opens over the setup screen, so the setup screen is under Settings too.
+function coverMap() {
+  const s = !$("#settings").hidden,
+    u = !$("#setup").hidden,
+    underSetup = el => el.id !== "setup" && el.id !== "settings";
+  for (const el of document.querySelectorAll(".wrap > *"))
+    el.inert = (s && el.id !== "settings") || (u && underSetup(el));
+}
 // A pop-up showing (the sign-in screen is one too, kept in the page and hidden by its own style once signed in).
 const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some(d => d.getClientRects().length > 0);
 // Where the page was scrolled when Settings opened: put back on leaving (a phone may scroll the page to the top when
@@ -7314,7 +7521,9 @@ function placeSettings() {
   const top = $(".top");
   // Sideways on a phone the header isn't fixed to the top and scrolls away with the page: bring it back first.
   if (getComputedStyle(top).position !== "sticky" && scrollY > 0) scrollTo(0, 0);
-  $("#settings").style.top = Math.max(0, Math.round(top.getBoundingClientRect().bottom)) + "px";
+  const y = Math.max(0, Math.round(top.getBoundingClientRect().bottom)) + "px";
+  $("#settings").style.top = y;
+  $("#setup").style.top = y;
 }
 function showSettings(push) {
   const s = $("#settings");
@@ -7330,7 +7539,7 @@ function showSettings(push) {
     placeSettings();
     s.scrollTop = 0;
     document.documentElement.classList.add("insettings");
-    for (const el of setMap()) el.inert = true;
+    coverMap();
   }
   $("#setTitle").focus({ preventScroll: true });
 }
@@ -7339,10 +7548,12 @@ function showSettings(push) {
 // over (so the next Back doesn't land on the same map), with the page left where it is now.
 function leaveSettings(how) {
   const s = $("#settings");
+  // Something is being shown on the map: the setup screen steps aside too (SU:3b). ‹ Map, Esc and Back go back to it.
+  if (how !== "button" && how !== "popstate") setupAside();
   if (s.hidden) return;
   s.hidden = true;
   document.documentElement.classList.remove("insettings");
-  for (const el of setMap()) el.inert = false;
+  coverMap();
   if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
   setScroll = null;
   if (history.state?.settings && how !== "popstate")
@@ -7373,8 +7584,9 @@ $("#settings").addEventListener(
   },
   true,
 );
-addEventListener("resize", () => !$("#settings").hidden && placeSettings());
-new ResizeObserver(() => !$("#settings").hidden && placeSettings()).observe($(".top"));
+const covered = () => !$("#settings").hidden || !$("#setup").hidden;
+addEventListener("resize", () => covered() && placeSettings());
+new ResizeObserver(() => covered() && placeSettings()).observe($(".top"));
 // Esc leaves Settings, unless something on top of it takes Esc first (a pop-up, the search list, a menu). Checked
 // before their own Esc handlers run, so the one that closes a pop-up doesn't also close Settings.
 document.addEventListener(
@@ -7399,6 +7611,219 @@ document.addEventListener("keydown", e => {
     $("#acct").focus();
   }
 });
+// ---- Set up your warehouse (SU:3b) ----
+// An admin's first visit to a copy with no built-in plan and no saved floor plan (meta/layout never saved): one page
+// covering the map like Settings (Settings opens over it). Workers see the walls-only map meanwhile. Set up the map
+// saves the floor plan (its first save, rev 1; the sample's racks get their letters as Add › Rack's do), then the
+// company, and opens Edit floor plan on it. Showing something on the map (leaveSettings) sets it aside: "Set up your
+// warehouse" in the floor plan's tools brings it back. Another admin setting up the map first closes it.
+const SU = {
+  aside: false, // set aside for now (something was shown on the map)
+  busy: false, // Set up the map is saving
+  filled: false, // the boxes were filled in when it was first shown (never again: what's typed stays)
+  logo: null, // the logo chosen here, or null for the company's own
+  noLogo: false, // Remove logo pressed: no logo
+  theme: null, // the theme chosen here
+  name: "", // the company's name when the box was filled (or last followed): sent only if the box differs from it
+};
+const setupDue = () => ADMIN && !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();
+$("#suTheme").innerHTML = THEMES.map(
+  t => `<button type="button" data-sutheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`,
+).join("");
+function suLogoShown() {
+  const logo = SU.noLogo ? null : SU.logo || COMPANY.logo;
+  if (logo) $("#suLogo").src = logo;
+  else $("#suLogo").removeAttribute("src");
+  $("#suLogoBox").hidden = !logo;
+  $("#suNoLogo").hidden = !logo;
+}
+function suThemeShown() {
+  const th = SU.theme || COMPANY.theme;
+  document
+    .querySelectorAll("#suTheme [data-sutheme]")
+    .forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sutheme === th)));
+}
+function setupFollows() {
+  const box = $("#suName");
+  if (SU.filled && box.value === SU.name) box.value = SU.name = COMPANY.name;
+  suThemeShown();
+}
+function showSetup() {
+  const u = $("#setup");
+  if (!u.hidden) return;
+  if (!SU.filled) {
+    SU.filled = true;
+    $("#suName").value = SU.name = COMPANY.name;
+    const W = (DEFAULT_LAYOUT.items || []).find(i => i.kind === "building") || {};
+    $("#suLen").value = W.lengthFt ?? "";
+    $("#suWid").value = W.widthFt ?? "";
+  }
+  $("#suWho").textContent =
+    $("#acctName").textContent + ($("#acctMail").textContent ? ` · ${$("#acctMail").textContent}` : "");
+  suLogoShown();
+  suThemeShown();
+  u.hidden = false;
+  placeSettings();
+  u.scrollTop = 0;
+  html.classList.add("insetup");
+  coverMap();
+  $("#setupOpen").hidden = true;
+  if ($("#settings").hidden) $("#suTitle").focus({ preventScroll: true });
+}
+function hideSetup() {
+  const u = $("#setup");
+  if (u.hidden) return;
+  const had = u.contains(document.activeElement);
+  u.hidden = true;
+  html.classList.remove("insetup");
+  coverMap();
+  if (had) $("#acct").focus({ preventScroll: true });
+}
+// Something is shown on the map (a search result, a scanned label…): the setup screen gets out of the way.
+function setupAside() {
+  if ($("#setup").hidden) return;
+  SU.aside = true;
+  hideSetup();
+  checkSetup();
+}
+// Shows or closes the setup screen as things are now (an admin, no saved plan, not editing).
+function checkSetup() {
+  if (!started) return;
+  const due = setupDue();
+  $("#setupOpen").hidden = !due || !$("#setup").hidden || !SU.aside;
+  if (due && !SU.aside) showSetup();
+  else if (!due && !$("#setup").hidden && !SU.busy) {
+    hideSetup();
+    // A save that went through though the phone was told it failed arrives as this admin's own.
+    if (SAVED && SAVED.items)
+      toast(
+        SAVED.by && SAVED.by === Sync.me()
+          ? "The map is set up. Edit floor plan to change it."
+          : "Another admin has set up the map.",
+      );
+  }
+}
+$("#setupOpen").addEventListener("click", () => {
+  SU.aside = false;
+  checkSetup();
+});
+$("#suTheme").addEventListener("click", e => {
+  const b = e.target.closest("[data-sutheme]");
+  if (!b) return;
+  SU.theme = b.dataset.sutheme;
+  suThemeShown();
+});
+$("#suChoose").addEventListener("click", () => $("#suFile").click());
+$("#suNoLogo").addEventListener("click", () => {
+  SU.logo = null;
+  SU.noLogo = true;
+  suLogoShown();
+  $("#suLogoMsg").textContent = "No logo. Choose logo puts one in.";
+  $("#suChoose").focus();
+});
+$("#suFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0],
+    msg = $("#suLogoMsg");
+  e.target.value = ""; // the same picture can be chosen again
+  if (!f) return;
+  msg.textContent = "Making the picture smaller…";
+  $("#suChoose").disabled = true;
+  try {
+    const { shrinkLogo } = await import("./logo.js");
+    SU.logo = await shrinkLogo(f);
+    SU.noLogo = false;
+    suLogoShown();
+    msg.textContent = "Saved with the rest when you press Set up the map.";
+  } catch (err) {
+    console.error(err);
+    msg.textContent = "This picture couldn't be read. Try a PNG or JPG file.";
+  } finally {
+    $("#suChoose").disabled = false;
+  }
+});
+// What's wrong, said under the button, with the cursor in the box to fix.
+function setupProblem(text, box) {
+  $("#suMsg").className = "msg bad";
+  $("#suMsg").textContent = text;
+  if (box) box.focus();
+}
+$("#suForm").addEventListener("input", () => {
+  if ($("#suMsg").classList.contains("bad")) $("#suMsg").textContent = "";
+});
+$("#suForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (SU.busy) return;
+  const measured = $('[name="suPlan"]:checked').value === "measured",
+    sample = $('[name="suStart"]:checked').value === "sample",
+    bad = nameProblem($("#suName").value);
+  if (bad) return setupProblem(bad, $("#suName"));
+  const sz = setupSizes($("#suLen").value, $("#suWid").value, measured);
+  if (sz.problem)
+    return setupProblem(sz.problem, $("#suLen").value.trim() && !$("#suWid").value.trim() ? $("#suWid") : $("#suLen"));
+  if (!ADMIN) return setupProblem("Only an admin can set up the map.");
+  if (!setupDue()) return checkSetup();
+  SU.busy = true;
+  const go = $("#suGo");
+  go.disabled = true;
+  go.textContent = "Setting up…";
+  $("#suMsg").className = "msg";
+  $("#suMsg").textContent = "";
+  try {
+    const walls = DEFAULT_LAYOUT.items.find(i => i.kind === "building"),
+      { items, racks } = setupPlan(walls, { ...sz, sample, measured }, Object.keys(RACK_SET)),
+      r = await Sync.saveLayout(items, 0);
+    if (r.conflict) {
+      // Another admin saved a floor plan first: theirs shows (the listener brings it), nothing of this is saved.
+      SU.busy = false;
+      SU.aside = true; // until their floor plan arrives (it closes this for good)
+      hideSetup();
+      toast("Another admin has set up the map. Their floor plan is showing.");
+      return;
+    }
+    // The company: only what was changed here (standard 7).
+    const name = cleanName($("#suName").value),
+      ch = {};
+    // The box follows another admin's newer name while nothing is typed in it (setupFollows), so the name it started
+    // with isn't put back over theirs (standard 7).
+    if (name !== COMPANY.name) ch.name = name;
+    if (SU.theme && SU.theme !== COMPANY.theme) ch.theme = SU.theme;
+    if (SU.logo && SU.logo !== COMPANY.logo) ch.logo = SU.logo;
+    if (SU.noLogo && COMPANY.logo) ch.logo = null;
+    if (Object.keys(ch).length) {
+      Sync.saveCompany(ch);
+      showCompany({ ...COMPANY, ...ch });
+    }
+    // As a save in Edit floor plan ends: the plan shown, the new racks' letters given and their setup saved.
+    SAVED = { items, rev: r.rev, by: Sync.me(), at: Date.now(), prev: null };
+    $("#editPlan").disabled = false;
+    useSaved({ items });
+    giveRackLetters(LAYOUT, racks);
+    usePlan(LAYOUT);
+    persist();
+    DV++;
+    hideSetup();
+    renderOverview();
+    renderLabels();
+    beforeEdit = ITEMS_L;
+    Editor.start(SAVED);
+    toast(
+      sample
+        ? "Map set up with the sample warehouse. Change it, then Save."
+        : "Map set up. Add racks, shelves and docks, then Save.",
+    );
+  } catch (err) {
+    if (!(err && /offline/.test(err.message))) console.error(err);
+    setupProblem(
+      navigator.onLine === false
+        ? "You're offline. Connect to the internet to set up the map; what you chose here stays."
+        : "The map couldn't be set up. Check the connection and press Set up the map again.",
+    );
+  } finally {
+    SU.busy = false;
+    go.disabled = false;
+    go.textContent = "Set up the map";
+  }
+});
 export function start() {
   loadLocal();
   renderInHand();
@@ -7414,6 +7839,7 @@ export function start() {
   ).observe($("#labels"));
   renderOverview();
   started = true;
+  checkSetup();
   fromLink();
   // Reloaded on Settings: open it again (its history step was lost with the reload).
   if (location.hash === "#settings") {

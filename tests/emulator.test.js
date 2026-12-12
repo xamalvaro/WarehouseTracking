@@ -165,6 +165,25 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(setDoc(doc(alice.db, "meta", "racks"), { racks: { R2: { len: 900 }, S1: shelf } }), DENIED);
       await assert.rejects(updateDoc(doc(alice.db, "meta", "racks"), { "racks.S9": deleteField() }), DENIED);
     });
+    test("racks added on screen (SU:3a): an entry beside the others; printed is kept apart, any listed person adds it, nobody takes it off", async () => {
+      const rack = { kind: "rack", sides: { w: "A", e: "B" }, len: 1200, levels: [{ id: "l1", name: "Level 1", clear: 60 }], levelsGuess: true };
+      await assert.rejects(setDoc(doc(ana.db, "meta", "racks"), { racks: { R1: rack } }), DENIED);
+      await setDoc(doc(alice.db, "meta", "racks"), { racks: { R1: rack } });
+      // A worker prints Rack 1's labels: recorded. A stranger and a signed-out visitor can't; nothing but true; never taken off.
+      await setDoc(doc(ana.db, "meta", "printed"), { racks: { R1: true } }, { merge: true });
+      assert.deepEqual((await getDoc(doc(alice.db, "meta", "printed"))).data().racks, { R1: true });
+      await assert.rejects(setDoc(doc(bob.db, "meta", "printed"), { racks: { R2: true } }, { merge: true }), DENIED);
+      await assert.rejects(setDoc(doc(nobody.db, "meta", "printed"), { racks: { R2: true } }, { merge: true }), DENIED);
+      await assert.rejects(getDoc(doc(bob.db, "meta", "printed")), DENIED);
+      await assert.rejects(setDoc(doc(ana.db, "meta", "printed"), { racks: { R2: false } }, { merge: true }), DENIED);
+      await assert.rejects(setDoc(doc(ana.db, "meta", "printed"), { racks: { R2: true }, by: "Ana" }, { merge: true }), DENIED);
+      await assert.rejects(updateDoc(doc(alice.db, "meta", "printed"), { "racks.R1": deleteField() }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "meta", "printed"), { racks: { R2: true } }), DENIED); // saved whole without R1
+      // Racks tried and deleted during setup each keep an entry: up to 200 fit.
+      const many = Object.fromEntries(Array.from({ length: 199 }, (_, i) => ["X" + i, { len: 900 }]));
+      await setDoc(doc(alice.db, "meta", "racks"), { racks: { R1: rack, ...many } });
+      await assert.rejects(setDoc(doc(alice.db, "meta", "racks"), { racks: { R1: rack, ...many, X999: { len: 900 } } }), DENIED);
+    });
     test("a floor plan save must come from the latest version (its revision goes up by one)", async () => {
       await setDoc(doc(alice.db, "meta", "layout"), plan());
       await assert.rejects(setDoc(doc(alice.db, "meta", "layout"), plan()), DENIED); // rev 1 again: made from an old copy

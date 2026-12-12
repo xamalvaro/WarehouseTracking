@@ -4,6 +4,7 @@ import { DEFAULT_LAYOUT, normalize } from "./layout.js";
 import { DEFAULT_RACK_SETUP } from "./racks.js";
 
 export let LAYOUT = normalize(DEFAULT_LAYOUT).items;
+// built-in only: a saved plan must keep every built-in rack (racks added on screen can be deleted, SU:3a).
 export const RACK_IDS = DEFAULT_RACK_SETUP.racks.map(r => r.id);
 
 export function useSaved(raw) {

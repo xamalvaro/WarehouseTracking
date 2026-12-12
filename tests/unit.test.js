@@ -1015,6 +1015,7 @@ const CURSOR_BOXES = {
   '[name="edMeasured"]': null, // measured or sketch floor plan (BA:5a)
   "#edNew": null, // Add's size boxes in a measured plan (BA:5a)
   "#edLen": null, // a shape's real size (BA:5a)
+  "#edRack": null, // Add › Rack: length and levels (SU:3a)
   "#ppEmail": null, // People's email box (SU:5a; admins, on Settings)
 };
 test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
@@ -1260,6 +1261,31 @@ test("excel: a measured plan's Space sheet says what isn't measured yet and what
   assert.match(v[v.length - 1][0], /From the real sizes typed/);
   const sk = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(sketch(), [])))])).sheets[0]);
   assert.ok(sk.some(r => /^Sketch floor plan: square feet are about right/.test(r[0])));
+});
+// SU:3b: a sketch floor plan shows no square feet of the building, tenant areas or floor space, only rack and shelf space.
+import { countedPlan, MEASURE_WORDS } from "../src/space.js";
+test("sketch floor plan (SU:3b): no building, tenant or floor square feet anywhere; rack space stays", () => {
+  // BA:1's sketch has its real size typed (200 × 100 ft), two tenant areas, zones and a shelf; Floor A is added.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    plan = [...sketch(), f],
+    racks = sketchRacks(null).slice(0, 2),
+    counted = countedPlan(plan);
+  assert.equal(spaceOf(counted), null, "nothing counts the building's square feet");
+  assert.equal(counted.find(i => i.kind === "building").lengthFt, undefined);
+  assert.equal(plan.find(i => i.kind === "building").lengthFt, 200, "the plan itself keeps the size typed");
+  assert.equal(floorUse(counted, [{ floor: "A", l: 48, w: 40 }]).storage[0].sqft, null, "floor storage has no size, so nothing looks full");
+  const S = { ...shownSpace(spaceReport(counted, racks, [], [])), sketch: true };
+  assert.equal(S.building, null);
+  assert.equal(S.rackTotal.total, 116, "rack space is still there");
+  assert.equal(freeFloorWords(S).total, "Free floor: measure your map to see it");
+  const v = values(readXlsx(toXlsx([spaceSheet(S)])).sheets[0]);
+  assert.deepEqual(v[0], [MEASURE_WORDS]);
+  assert.ok(!v.some(r => /^(Building|The building|Tenant space|Not usable|Floor storage)$/.test(r[0])), JSON.stringify(v));
+  assert.ok(v.some(r => r[0] === "Rack space"));
+  assert.match(v[v.length - 1][0], /^Rack space is the shelf area on every level/);
+  // A measured plan comes back as it is.
+  const m = [{ ...mplan()[0], measured: true }, ...mplan().slice(1)];
+  assert.equal(countedPlan(m), m);
 });
 test("measured plan: a rack's real size never makes it unsaveable; floor storage with no size isn't shown as 0 and overfull", () => {
   // Two sides 120 in deep (240 in across) on a 200 in rack: drawn wider than long, and it can't be dragged, so Save can't refuse it.
@@ -1548,12 +1574,15 @@ import { SABOTAGE, sabotaged } from "./sabotage.mjs";
 test("every sabotage's line is in its file exactly once, and every check it names exists in the browser test", () => {
   const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   assert.doesNotThrow(() => sabotaged(read));
-  const e2e = read("tests/e2e.mjs");
+  const suites = { e2e: read("tests/e2e.mjs"), copy: read("tests/new-copy.mjs") },
+    files = { e2e: "tests/e2e.mjs", copy: "tests/new-copy.mjs" };
   for (const s of SABOTAGE) {
     assert.ok(s.fails.length, s.name);
-    for (const n of s.fails) assert.ok(e2e.includes(`ok(${JSON.stringify(n)}`), `"${n}" (${s.name}) isn't a check in tests/e2e.mjs`);
+    const k = s.suite || "e2e";
+    assert.ok(suites[k], `"${s.name}": no suite "${k}"`);
+    for (const n of s.fails) assert.ok(suites[k].includes(`ok(${JSON.stringify(n)}`), `"${n}" (${s.name}) isn't a check in ${files[k]}`);
   }
-  assert.throws(() => sabotaged(() => ""), /is in src\/app.js 0 times, not once/);
+  assert.throws(() => sabotaged(() => ""), /is in src\/\S+ 0 times, not once/);
 });
 
 // ---- BA:6c: shelf space, Find a spot's order, free shelf space on the plan ----
@@ -1909,4 +1938,159 @@ test("password sign-in (SU:5b): who must confirm their email, who has Google, an
   // No technical words on screen (standard 9).
   for (const c of ["auth/invalid-credential", "auth/email-already-in-use", "auth/weak-password", "auth/operation-not-allowed", "auth/account-exists-with-different-credential", "auth/x"])
     for (const step of ["signIn", "google", "create", "reset", "confirm"]) assert.doesNotMatch(SI.authWords(c, step), /auth\/|firebase|credential/i);
+});
+
+// ---------- Racks added and deleted on screen (SU:3a) ----------
+import { newRack, nextLetters, addedRacks, EMPTY_RACK_SETUP, GK_RACK_SETUP } from "../src/racks.js";
+
+const rackItem = (id, x) => ({ id, kind: "rack", name: "Rack " + id.slice(1), x, y: 60, w: 40, h: 400 });
+test("added racks: built from meta/racks like the built-in ones, letters left side first; never throws", () => {
+  const plan = [rackItem("R1", 100), rackItem("R2", 240)];
+  const saved = { R1: newRack({ e: "A" }, 1200, 3), R2: newRack({ w: "B", e: "C" }, 960, 4) };
+  const b = buildRacks(EMPTY_RACK_SETUP, plan, saved);
+  assert.deepEqual(Object.keys(b.racks), ["R1", "R2"]);
+  assert.deepEqual(b.letters, ["A", "B", "C"]);
+  assert.equal(b.racks.R2.len, 960);
+  assert.deepEqual(b.racks.R2.levels.map(l => [l.name, l.clear]), [["Level 1", 60], ["Level 2", 60], ["Level 3", 60], ["Level 4", 60]]);
+  assert.equal(b.racks.R2.levelsGuess, true);
+  assert.deepEqual(b.walks.map(w => w.id), ["AB", "C"], "walkways worked out from where they stand, as for GK's");
+  // Not on the plan (deleted): not built. A clash (two admins at once) or a broken entry: left out, never a throw.
+  assert.ok(!buildRacks(EMPTY_RACK_SETUP, [plan[0]], saved).racks.R2);
+  const clash = buildRacks(EMPTY_RACK_SETUP, plan, { ...saved, R2: newRack({ w: "A" }, 960, 3) });
+  assert.ok(clash.racks.R1 && !clash.racks.R2);
+  assert.ok(!buildRacks(EMPTY_RACK_SETUP, plan, { ...saved, R2: { ...saved.R2, sides: {} } }).racks.R2);
+  assert.ok(!buildRacks(EMPTY_RACK_SETUP, plan, { ...saved, R2: { ...saved.R2, sides: { w: "b" } } }).racks.R2);
+  // GK's built-in racks: an entry without kind "rack" is only their sizes, never a new rack.
+  assert.deepEqual(Object.keys(addedRacks({ R1: { len: 900, levels: [] }, S1: newShelf("J"), R7: newRack({ w: "Q" }, 960, 3) })), ["R7"]);
+});
+
+test("added racks: the next letters skip I, L, O, every shelf's, and racks on the plan or with printed labels", () => {
+  const none = new Set();
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, {}, 2, none), ["A", "B"]);
+  const saved = { R1: newRack({ e: "A" }, 1200, 3), S1: newShelf("B"), R2: newRack({ w: "C", e: "D" }, 1200, 3) };
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, saved, 2, new Set(["R1", "R2", "S1"])), ["E", "F"]);
+  // Rack 2 deleted before its labels were printed: C and D are given back. Printed: never given again.
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, saved, 2, new Set(["R1"])), ["C", "D"]);
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, { ...saved, R2: { ...saved.R2, printed: true } }, 2, new Set(["R1"])), ["E", "F"]);
+  // A deleted shelf keeps its letter (ADR 0013) whether on the plan or not.
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, { S1: newShelf("A") }, 1, none), ["B"]);
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, {}, 3, none).concat(nextLetters({ racks: [], shelves: [] }, Object.fromEntries("ABCDEFGHJK".split("").map(x => [x, newShelf(x)])), 3, none)).filter(c => "ILO".includes(c)), []);
+  // A new shelf doesn't take a rack's letters either.
+  assert.equal(nextShelfLetter(EMPTY_RACK_SETUP, saved, new Set(["R1", "R2", "S1"])), "E");
+  // Not enough left: null.
+  const full = Object.fromEntries("ABCDEFGHJKMNPQRSTUVWXY".split("").map((c, i) => ["S" + i, newShelf(c)]));
+  assert.equal(nextLetters(EMPTY_RACK_SETUP, full, 2, none), null);
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, full, 1, none), ["Z"]);
+  // GK's built-in racks and shelves keep their letters.
+  assert.deepEqual(nextLetters(GK_RACK_SETUP, {}, 1, none), ["Q"]); // after GK's racks A to H and shelves J to P
+  // A label of a deleted rack whose labels were printed is still read (it says to take them down).
+  assert.ok(labelLetters(EMPTY_RACK_SETUP, { R2: { ...saved.R2, printed: true } }).includes("C"));
+});
+
+test("added racks: read back from meta/racks with their letters and printed; broken sides refused", () => {
+  const r = { ...newRack({ w: "A", e: "B" }, 1200, 3), printed: true, depth: 42 };
+  assert.deepEqual(cleanRack(r), r);
+  const { printed, levelsGuess, ...plain } = r;
+  assert.deepEqual(cleanRack(plain), plain, "nothing added that wasn't saved (standard 25)");
+  assert.deepEqual(cleanRack({ ...r, sides: { w: "a", e: "B", x: "C" } }).sides, { e: "B" });
+  assert.equal(cleanRack({ ...r, sides: {} }), null);
+  assert.equal(cleanRack({ ...r, sides: "AB" }), null);
+});
+
+test("added racks: a deleted rack whose letters went to another (gone) is never built and holds nothing", () => {
+  const plan = [rackItem("R1", 100), rackItem("R3", 240)];
+  const saved = { R1: { ...newRack({ w: "A", e: "B" }, 1200, 3), gone: true }, R3: newRack({ w: "A", e: "B" }, 1200, 3) };
+  const b = buildRacks(EMPTY_RACK_SETUP, plan, saved);
+  assert.ok(!b.racks.R1 && b.racks.R3, "the rack that has the letters now is built, the gone one isn't (going back to an older plan)");
+  assert.deepEqual(nextLetters(EMPTY_RACK_SETUP, { R1: saved.R1 }, 1, new Set(["R1"])), ["A"]);
+  assert.equal(cleanRack(saved.R1).gone, true);
+});
+
+test("added racks on a measured plan: drawn from their own length, depth and sides (review of SU:3a)", () => {
+  const plan = [
+    { id: "WALL", kind: "building", name: "Warehouse walls", x: 0, y: 0, w: 1000, h: 500, lengthFt: 100, widthFt: 50, measured: true },
+    rackItem("R1", 100),
+  ];
+  const { racks } = buildRacks(EMPTY_RACK_SETUP, plan, { R1: { ...newRack({ w: "A", e: "B" }, 600, 3), depth: 42 } });
+  const sizes = rackSizes(racks, EMPTY_RACK_SETUP);
+  assert.deepEqual(sizes.R1, { len: 600, depth: 42, sides: 2 });
+  const r = measure(plan, sizes).find(i => i.id === "R1");
+  // 10 units a foot: 600 in = 50 ft = 500 units long; 2 × 42 in = 7 ft = 70 units wide.
+  assert.equal(r.h, 500);
+  assert.equal(r.w, 70);
+});
+
+// ---- Retro 2026-12-12 (SU:3a): racks come from the built tables ----
+// Racks are added on screen on a new copy, so code that lists racks from the built-in setup (DEFAULT_RACK_SETUP.racks)
+// misses them (SU:3a's review: rackSizes did, and a measured plan drew added racks at their first size for good).
+// Outside src/racks.js, reading a setup's racks list needs a "built-in only:" comment on the line or the one above it.
+test("the built-in rack list is read outside src/racks.js only where marked built-in only", () => {
+  const files = readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js") && f !== "racks.js");
+  let seen = 0;
+  for (const f of files) {
+    const lines = readFileSync(new URL("../src/" + f, import.meta.url), "utf8").split("\n");
+    lines.forEach((l, i) => {
+      if (!/\b(?:DEFAULT_RACK_SETUP|GK_RACK_SETUP|EMPTY_RACK_SETUP|setup)\.racks\b/.test(l)) return;
+      seen++;
+      assert.ok(/built-in only/.test(l) || /built-in only/.test(lines[i - 1] || ""), `src/${f}:${i + 1} reads the built-in racks without "built-in only:": ${l.trim()}`);
+    });
+  }
+  assert.ok(seen >= 5, "found the places that read it");
+});
+
+// ---- Set up your warehouse (SU:3b): the sample warehouse and the sizes typed ----
+import { setupPlan, setupSizes, SAMPLE_LEVELS } from "../src/setup.js";
+import { EMPTY_LAYOUT } from "../src/layout.js";
+const NO_RACKS = { racks: [] };
+const WALLS = EMPTY_LAYOUT.items.find(i => i.kind === "building");
+test("setup (SU:3b): the sizes typed: both, neither (not for a measured plan), or say what's wrong", () => {
+  assert.deepEqual(setupSizes(" 200 ", "150.5", true), { lengthFt: 200, widthFt: 150.5 });
+  assert.deepEqual(setupSizes("", "", false), { lengthFt: null, widthFt: null });
+  assert.match(setupSizes("", "", true).problem, /measured floor plan needs the building's real length and width/);
+  assert.match(setupSizes("200", "", false).problem, /both/);
+  for (const bad of ["0", "-5", "5001", "abc"]) assert.match(setupSizes(bad, "100", false).problem, /between 1 and 5,000/, bad);
+});
+test("setup (SU:3b): an empty plan is the walls only, with the size typed, a sketch unless measured", () => {
+  const e = setupPlan(WALLS, {});
+  assert.deepEqual(e.items, [WALLS]);
+  assert.deepEqual(e.racks, {});
+  const s = setupPlan(WALLS, { lengthFt: 200, widthFt: 150 }).items[0];
+  assert.deepEqual([s.lengthFt, s.widthFt, s.measured, s.h], [200, 150, undefined, WALLS.h], "a sketch keeps the walls as drawn");
+  const m = setupPlan(WALLS, { lengthFt: 200, widthFt: 150, measured: true }).items[0];
+  assert.deepEqual([m.measured, m.h], [true, 712.5], "measured: the walls take the building's shape (950 × 150 / 200)");
+});
+test("setup (SU:3b): the sample warehouse: Rack 1 to 4 (aisles A to F once lettered), Dock 1 and 2, Floor A, an Office zone; nothing of GK's", () => {
+  for (const o of [{}, { lengthFt: 200, widthFt: 150 }, { lengthFt: 120, widthFt: 300, measured: true }]) {
+    const { items, racks } = setupPlan(WALLS, { ...o, sample: true }),
+      W = items[0],
+      tag = JSON.stringify(o);
+    assert.deepEqual(items.map(i => `${i.kind} ${i.name}`), ["building Warehouse walls", "rack Rack 1", "rack Rack 2", "rack Rack 3", "rack Rack 4", "floor Floor storage", "area Office", "dock Loading zone", "dock Loading zone"], tag);
+    assert.equal(items.find(i => i.kind === "floor").code, "A");
+    assert.equal(items.find(i => i.kind === "area").fill, false, "Office is a zone");
+    assert.ok(!items.some(i => /GK|JK|HumRo|Truck|Forklift/.test(i.name)), tag);
+    // One side, both, both, one side: lettered left side first, that's A; B, C; D, E; F (giveRackLetters, SU:3a).
+    assert.deepEqual(Object.values(racks).map(r => r.sides), ["e", "both", "both", "w"], tag);
+    assert.ok(Object.values(racks).every(r => r.levels === SAMPLE_LEVELS && Number.isInteger(r.len) && r.len >= 100 && r.len <= 4000), tag);
+    // Everything inside the walls, nothing drawn over anything else, and the plan saves.
+    for (const i of items.slice(1)) assert.ok(i.x >= W.x && i.y >= W.y && i.x + i.w <= W.x + W.w + 0.01 && i.y + i.h <= W.y + W.h + 0.01, `${tag} ${i.id} inside`);
+    const box = items.slice(1);
+    for (const a of box) for (const b of box) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${tag} ${a.id} and ${b.id} apart`);
+    assert.deepEqual(planProblems(items, NO_RACKS), [], tag);
+    // Rack 1 against the left wall, Rack 4 against the right one.
+    assert.ok(items[1].x - W.x < 0.02 * W.w && W.x + W.w - (items[4].x + items[4].w) < 0.02 * W.w, tag);
+  }
+});
+test("setup (SU:3b): measured: every shape is check this, each rack's length is its drawn length; a sketch's at the walls' scale", () => {
+  const { items, racks } = setupPlan(WALLS, { lengthFt: 200, widthFt: 150, sample: true, measured: true }),
+    fpu = feetPerUnit(items);
+  assert.ok(items.filter(i => SIZED.has(i.kind)).every(i => i.ftGuess === true && i.lengthFt > 0 && i.widthFt > 0));
+  for (const r of items.filter(i => i.kind === "rack")) assert.ok(Math.abs(racks[r.id].len / 12 - r.h * fpu) < 0.1, r.id);
+  // Rack 1 is 60% of the walls' 150 ft less the 3% it starts in from the back wall: 0.6 × 150 = 90 ft, 1,080 in.
+  assert.equal(racks.R1.len, 1080);
+  const s = setupPlan(WALLS, { lengthFt: 200, widthFt: 150, sample: true });
+  // A sketch with a size: drawn length at 950 units for 200 ft (Rack 1 is 0.6 of 852.56 units: 107.7 ft).
+  assert.equal(s.racks.R1.len, Math.round(0.6 * WALLS.h * (200 / 950) * 12));
+  assert.ok(!s.items.some(i => i.ftGuess || i.measured));
+  // A rack id a deleted rack still holds is never taken.
+  assert.deepEqual(Object.keys(setupPlan(WALLS, { sample: true }, ["R1", "R3"]).racks), ["R2", "R4", "R5", "R6"]);
 });

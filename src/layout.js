@@ -174,10 +174,14 @@ export const sizeLocked = (it, items) => isMeasured(items) && (SIZED.has(it.kind
 // The rack sizes a measured plan draws racks at: { R1: { len (in), depth (in, or null), sides (1 or 2) } }.
 export function rackSizes(racks, setup = DEFAULT_RACK_SETUP) {
   const out = {};
+  // built-in only: their sides are in the code; racks added on screen follow, from their own entries (SU:3a).
   for (const r of setup.racks) {
     const cur = racks && racks[r.id];
     out[r.id] = { len: cur ? cur.len : r.len, depth: cur ? (cur.depth ?? null) : (r.depth ?? null), sides: Object.values(r.sides || {}).filter(Boolean).length };
   }
+  // Racks added on screen (SU:3a) are drawn from their own length, depth and sides too.
+  for (const r of Object.values(racks || {}))
+    if (r && r.added) out[r.id] = { len: r.len, depth: r.depth ?? null, sides: Object.values(r.sides || {}).filter(Boolean).length };
   return out;
 }
 
@@ -342,10 +346,10 @@ export function newId(kind, L, taken = []) {
 // New floor storage gets the first letter no other floor storage has; null when all 26 are taken.
 // A new dock goes last in the plan, so the docks before it keep their numbers (Dock 1 is D-1 on the dock labels).
 export function makeItem(kind, L, at = { x: 500, y: 300 }, opts = {}) {
-  const id = newId(kind, L, opts.taken), count = L.items.filter(i => i.kind === kind).length + 1;
+  const id = newId(kind, L, opts.taken);
   const size = { rack: [46, 200], shelf: [68, 14], stage: [120, 28], area: [160, 110], floor: [160, 80], dock: [60, 7], label: [100, 20] }[kind] || [100, 20];
   const base = { id, kind, x: Math.round(at.x - size[0] / 2), y: Math.round(at.y - size[1] / 2), w: size[0], h: size[1] };
-  if (kind === "rack") return { ...base, name: "Rack " + count };
+  if (kind === "rack") return { ...base, name: "Rack " + nextNumber(L, "rack", "Rack") };
   if (kind === "shelf") return { ...base, name: "Shelf " + nextNumber(L, "shelf", "Shelf") };
   if (kind === "stage") return { ...base, name: "Stage zone " + nextNumber(L, "stage", "Stage zone") };
   if (kind === "area")
@@ -450,6 +454,7 @@ export function resizeItem(it, corner, dx, dy) {
 // the number), so a plan with fewer, like the version before a dock was added, can't be saved.
 export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
   const out = [];
+  // built-in only: they can never leave the plan (racks added on screen can, SU:3a).
   for (const r of setup.racks)
     if (!items.some(i => i.id === r.id && i.kind === "rack")) out.push(`Rack ${r.id} is missing from the floor plan.`);
   // In a measured plan a rack's drawn size is its real length and depth (it can't be dragged), so this can't apply.
