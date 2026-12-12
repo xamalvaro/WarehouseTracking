@@ -1,14 +1,22 @@
 // npm run test:prove: shows the browser checks in tests/sabotage.mjs catch what they guard (coding standard 14).
 // Breaks the app in every listed way at once, runs the whole browser test (npm run test:e2e), puts the source back
 // (always, even when stopped with Ctrl+C), then says for each sabotage whether every check named for it failed.
-// Exits 1 when any wasn't caught. Takes as long as one browser run.
+// Exits 1 when any wasn't caught. Takes as long as one browser run, longer the more lines are broken at once.
+// npm run test:prove -- --only=ST:1 breaks only the lines whose name has that text (a ticket's tag), to prove a
+// ticket's new checks in one ordinary run; the full run stays for before a merge (retro 2026-12-12, ST:1).
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { SABOTAGE, sabotaged, proveReport } from "./sabotage.mjs";
 
+const only = (process.argv.find(a => a.startsWith("--only=")) || "").slice(7),
+  LIST = only ? SABOTAGE.filter(s => s.name.includes(only)) : SABOTAGE;
+if (!LIST.length) {
+  console.log(`No sabotage line has "${only}" in its name.`);
+  process.exit(1);
+}
 const root = new URL("..", import.meta.url),
   read = f => readFileSync(new URL(f, root), "utf8"),
-  broken = sabotaged(read),
+  broken = sabotaged(read, LIST),
   original = Object.fromEntries(Object.keys(broken).map(f => [f, read(f)]));
 const restore = () => {
   for (const [f, t] of Object.entries(original)) writeFileSync(new URL(f, root), t);
@@ -22,7 +30,7 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
 let out = "";
 try {
   for (const [f, t] of Object.entries(broken)) writeFileSync(new URL(f, root), t);
-  console.log(`Broken on purpose in ${SABOTAGE.length} ways; running the browser test…`);
+  console.log(`Broken on purpose in ${LIST.length} ways${only ? ` (those with "${only}")` : ""}; running the browser test…`);
   out = await new Promise(res => {
     let buf = "";
     const p = spawn("npm", ["run", "test:e2e"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
@@ -36,7 +44,7 @@ try {
 const total = out.match(/(\d+) passed, (\d+) failed/);
 console.log(total ? `Browser test: ${total[0]}.` : "The browser test didn't finish:\n" + out.slice(-2000));
 let missed = 0;
-for (const r of proveReport(out)) {
+for (const r of proveReport(out, LIST)) {
   if (!r.caught) missed++;
   console.log(
     `${r.caught ? "caught    " : "NOT CAUGHT"} ${r.name}` +

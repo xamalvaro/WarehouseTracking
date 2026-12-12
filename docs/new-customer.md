@@ -51,7 +51,7 @@ In the Firebase console (console.firebase.google.com), signed in with your own G
 ## 5. The first admin (2 minutes)
 Firebase console › **Firestore Database › Start collection** › Collection ID `allowed` › Document ID: the admin's
 Google email, exactly (for example `boss@acme.com`) › field `admin`, type **boolean**, value **true** › Save.
-The email must be all lower case. Everyone else is added on screen by that admin: Data and account › **People**.
+The email must be all lower case. Everyone else is added on screen by that admin: tap your account at the top right › **Settings** › **People**.
 
 ## 6. Add the copy to the list (2 minutes)
 Add one line to `copies.json` in this repository, after GK's:
@@ -59,7 +59,7 @@ Add one line to `copies.json` in this repository, after GK's:
 { "id": "acme", "project": "acme-warehouse", "name": "Acme Storage", "builtInPlan": false }
 ```
 - `name` is the company's starting name, shown at the top of the map, in the browser tab and on the "not authorized"
-  page (at most 60 characters) until an admin saves one in Data and account › Company, where the logo and the company's theme are chosen too.
+  page (at most 60 characters) until an admin saves one in Settings › Company, where the logo and the company's theme are chosen too.
 - `builtInPlan` is **false** for every copy but GK's.
 
 Merge it into `main` (through a pull request: the tests check the list). Once every test passes, GitHub publishes

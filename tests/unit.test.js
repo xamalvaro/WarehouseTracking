@@ -1015,7 +1015,7 @@ const CURSOR_BOXES = {
   '[name="edMeasured"]': null, // measured or sketch floor plan (BA:5a)
   "#edNew": null, // Add's size boxes in a measured plan (BA:5a)
   "#edLen": null, // a shape's real size (BA:5a)
-  "#ppEmail": null, // People's email box (SU:5a; admins, in Data and account)
+  "#ppEmail": null, // People's email box (SU:5a; admins, on Settings)
 };
 test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
   // The editor gives boxes the cursor too (BA:5a): both files are read.

@@ -48,7 +48,7 @@ export const THEMES = [
 export const START_THEME = "amber";
 export const goodTheme = v => THEMES.some(t => t.id === v);
 export const themeName = id => (THEMES.find(t => t.id === id) || THEMES[0]).name;
-// The theme a phone shows: its own choice (Data and account › Theme on this phone), or else the company's.
+// The theme a phone shows: its own choice (Settings › Theme on this phone), or else the company's.
 export const shownTheme = (mine, company) => (goodTheme(mine) ? mine : goodTheme(company) ? company : START_THEME);
 
 // The company as the app uses it, from meta/company as read (or nothing saved yet): { name, logo, theme }. A name,

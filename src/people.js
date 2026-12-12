@@ -1,4 +1,4 @@
-// The allowed list on screen (SU:5a): Data and account › People, for admins. No page, no Firebase: checking a typed
+// The allowed list on screen (SU:5a): Settings › People, for admins. No page, no Firebase: checking a typed
 // email and putting the list in order. The database rules (firestore.rules, /allowed) check the same email shape.
 export const EMAIL_MAX = 254;
 // The shape the rules accept: something@something.something, no spaces or slashes. Lower case is made here.

@@ -119,8 +119,11 @@ try {
   await until(async () => { await P.fill("#q", "Harbor"); await P.waitForTimeout(250); return /Harbor Lofts/.test(await P.textContent("#res")); }, 8000);
   ok("an item on the new shelf is found by search, on Shelf 1", /Harbor Lofts[\s\S]*Shelf 1/.test(await P.textContent("#res")), (await P.textContent("#res")).slice(0, 160));
   await P.fill("#q", ""); await P.press("#q", "Escape");
+  // Export is on Settings (ST:1), opened from the account menu.
+  await P.click("#acct"); await P.click("#acctSettings");
   const [dl] = await Promise.all([P.waitForEvent("download", { timeout: 15000 }).catch(() => null), P.click("#xlsxBtn")]);
-  ok("Export to Excel gives a file", !!dl && /\.xlsx$/.test(dl.suggestedFilename()));
+  ok("Export to Excel (on Settings) gives a file", !!dl && /\.xlsx$/.test(dl.suggestedFilename()));
+  await P.click("#setBack");
 
   // Count and the pick list open with nothing to count or pick.
   await P.click("#countOv");

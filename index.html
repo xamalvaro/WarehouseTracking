@@ -73,9 +73,94 @@
  <button class="btn" id="theme" type="button" aria-label="Lights: follow device">Lights: auto</button>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
-<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
+<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
 
 <div class="wrap">
+ <!-- Settings (ST:1): opened from the account menu; it covers the map, which stays as it was underneath. -->
+ <section class="setpage" id="settings" aria-labelledby="setTitle" hidden>
+  <div class="setin">
+   <div class="avtop"><button class="btn" id="setBack" type="button">‹ Map</button><div class="ttl"><h2 id="setTitle" tabindex="-1">Settings</h2><p id="who"></p></div></div>
+   <h3 class="setgroup">For you</h3>
+   <div class="setgrid">
+    <div class="setcol">
+     <div class="card datacard" id="accountCard">
+      <h3>Your account</h3>
+      <p id="whoCard"></p>
+      <p class="legend" id="syncNote"></p>
+      <div class="btns">
+       <button class="btn" type="button" data-acct="switch">Switch account</button>
+       <button class="btn" type="button" data-acct="out">Sign out</button>
+      </div>
+     </div>
+     <div class="card datacard" id="exportCard">
+      <h3>Export</h3>
+      <div class="btns"><button class="btn" id="xlsxBtn" type="button">Export to Excel</button></div>
+      <p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
+     </div>
+    </div>
+    <div class="setcol">
+     <div class="card datacard" id="myThemeCard">
+      <h3>Theme on this phone</h3>
+      <p class="legend">The colour of buttons and marks on this phone. Lights at the top still switches between night and day.</p>
+      <div class="thpick" id="myTheme" role="group" aria-label="Theme on this phone"></div>
+      <p class="msg" id="myThemeMsg" aria-live="polite"></p>
+     </div>
+    </div>
+   </div>
+   <div id="adminSet" hidden>
+    <h3 class="setgroup">For admins</h3>
+    <div class="setgrid">
+     <div class="setcol">
+      <div class="card datacard" id="companyCard" hidden>
+       <h3>Company</h3>
+       <p class="legend">Your company's name and logo, shown at the top of the map, in the browser tab and on the page for anyone who isn't on the list.</p>
+       <form class="form coform" id="coForm" novalidate>
+        <label>Company name<input id="coName" maxlength="60" autocomplete="organization"></label>
+        <div class="btns"><button class="btn go" id="coSave" type="submit">Save name</button></div>
+        <p class="msg" id="coMsg" aria-live="polite"></p>
+       </form>
+       <div class="cologo"><img id="coLogo" alt="Your logo" hidden><span class="legend" id="coNoLogo">No logo yet.</span></div>
+       <div class="btns">
+        <button class="btn" id="coChoose" type="button">Choose logo</button>
+        <button class="btn" id="coRemove" type="button" hidden>Remove logo</button>
+       </div>
+       <input type="file" id="coFile" accept="image/*" hidden>
+       <p class="msg" id="coLogoMsg" aria-live="polite"></p>
+       <h4 class="coh">Company's theme</h4>
+       <p class="legend">The colour every phone shows, unless someone picks another in Theme on this phone.</p>
+       <div class="thpick" id="coTheme" role="group" aria-label="Company's theme"></div>
+       <p class="msg" id="coThemeMsg" aria-live="polite"></p>
+      </div>
+      <div class="card datacard" id="importCard" hidden>
+       <h3>Import items</h3>
+       <p class="legend">Add many items at once from a CSV file, one item per row. In Excel: File › Save As › CSV. Each item gets a new label and is listed under Needs a spot until it is put away.</p>
+       <div class="btns">
+        <button class="btn go" id="importChoose" type="button">Choose a CSV file</button>
+        <button class="btn" id="importTpl" type="button">Download the template</button>
+       </div>
+       <input type="file" id="importFile" accept=".csv,text/csv" hidden>
+       <div id="importBox" aria-live="polite"></div>
+      </div>
+     </div>
+     <div class="setcol">
+      <div class="card datacard" id="peopleCard" hidden>
+       <h3>People</h3>
+       <p class="legend">Who can open the map. Each person signs in with Google, or with an email and password, using the email added here. Admins can also change the floor plan, racks, the company and this list.</p>
+       <form class="form" id="ppForm" novalidate>
+        <label>Email<input id="ppEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+        <label class="chk"><input type="checkbox" id="ppAdmin"> Admin</label>
+        <div class="btns"><button class="btn go" id="ppAdd" type="submit">Add person</button></div>
+        <p class="msg" id="ppMsg" aria-live="polite"></p>
+       </form>
+       <h4 class="coh" id="ppHead" tabindex="-1">On the list</h4>
+       <div class="pplist" id="ppList"></div>
+       <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
+      </div>
+     </div>
+    </div>
+   </div>
+  </div>
+ </section>
  <div class="fbar" id="fbar" hidden></div>
  <div class="stage" id="stage">
   <div class="view ov" id="ov">
@@ -192,67 +277,6 @@
   </div>
  </section>
 
- <section class="sec" id="data">
-  <h2>Data and account</h2>
-  <div class="card datacard">
-   <p id="who"></p>
-   <p class="legend" id="syncNote"></p>
-   <div class="btns">
-    <button class="btn" id="xlsxBtn" type="button">Export to Excel</button>
-    <button class="btn" id="signOut" type="button">Sign out</button>
-   </div>
-   <p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
-  </div>
-  <div class="card datacard" id="myThemeCard">
-   <h3>Theme on this phone</h3>
-   <p class="legend">The colour of buttons and marks on this phone. Lights at the top still switches between night and day.</p>
-   <div class="thpick" id="myTheme" role="group" aria-label="Theme on this phone"></div>
-   <p class="msg" id="myThemeMsg" aria-live="polite"></p>
-  </div>
-  <div class="card datacard" id="peopleCard" hidden>
-   <h3>People</h3>
-   <p class="legend">Who can open the map. Each person signs in with Google, or with an email and password, using the email added here. Admins can also change the floor plan, racks, the company and this list.</p>
-   <form class="form" id="ppForm" novalidate>
-    <label>Email<input id="ppEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
-    <label class="chk"><input type="checkbox" id="ppAdmin"> Admin</label>
-    <div class="btns"><button class="btn go" id="ppAdd" type="submit">Add person</button></div>
-    <p class="msg" id="ppMsg" aria-live="polite"></p>
-   </form>
-   <h4 class="coh" id="ppHead" tabindex="-1">On the list</h4>
-   <div class="pplist" id="ppList"></div>
-   <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
-  </div>
-  <div class="card datacard" id="companyCard" hidden>
-   <h3>Company</h3>
-   <p class="legend">Your company's name and logo, shown at the top of the map, in the browser tab and on the page for anyone who isn't on the list.</p>
-   <form class="form coform" id="coForm" novalidate>
-    <label>Company name<input id="coName" maxlength="60" autocomplete="organization"></label>
-    <div class="btns"><button class="btn go" id="coSave" type="submit">Save name</button></div>
-    <p class="msg" id="coMsg" aria-live="polite"></p>
-   </form>
-   <div class="cologo"><img id="coLogo" alt="Your logo" hidden><span class="legend" id="coNoLogo">No logo yet.</span></div>
-   <div class="btns">
-    <button class="btn" id="coChoose" type="button">Choose logo</button>
-    <button class="btn" id="coRemove" type="button" hidden>Remove logo</button>
-   </div>
-   <input type="file" id="coFile" accept="image/*" hidden>
-   <p class="msg" id="coLogoMsg" aria-live="polite"></p>
-   <h4 class="coh">Company's theme</h4>
-   <p class="legend">The colour every phone shows, unless someone picks another in Theme on this phone.</p>
-   <div class="thpick" id="coTheme" role="group" aria-label="Company's theme"></div>
-   <p class="msg" id="coThemeMsg" aria-live="polite"></p>
-  </div>
-  <div class="card datacard" id="importCard" hidden>
-   <h3>Import items</h3>
-   <p class="legend">Add many items at once from a CSV file, one item per row. In Excel: File › Save As › CSV. Each item gets a new label and is listed under Needs a spot until it is put away.</p>
-   <div class="btns">
-    <button class="btn go" id="importChoose" type="button">Choose a CSV file</button>
-    <button class="btn" id="importTpl" type="button">Download the template</button>
-   </div>
-   <input type="file" id="importFile" accept=".csv,text/csv" hidden>
-   <div id="importBox" aria-live="polite"></div>
-  </div>
- </section>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="qmenu" id="qmenu" role="menu" hidden></div>
