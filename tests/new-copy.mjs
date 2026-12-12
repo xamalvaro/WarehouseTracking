@@ -111,6 +111,25 @@ try {
   ok("SU:3b: …another admin's newer company name isn't put back by Set up the map (standard 7)", (await get("meta/company"))?.name === "Example Storage East" && (await P.textContent(".brand span")) === "Example Storage East");
   await put("meta/company", { name: NAME });
   await until(async () => (await P.textContent(".brand span")) === NAME, 5000);
+  // The setup checklist (SU:4) on this empty sketch: 9 steps (no Measure every shape), Draw your racks and shelves next.
+  await until(() => P.isVisible("#sck"), 5000);
+  const sk = await P.evaluate(() => [...document.querySelectorAll("#sck li")].map(l => l.textContent));
+  ok("SU:4: on an empty sketch the setup checklist has 9 steps (Add people already ticked: Lou is on the list), no Measure every shape, and Draw your racks and shelves is next", /1 of 9 done/.test(await sTxt("#sck .sckh")) && sk.length === 9 && !sk.some(t => /Measure every shape/.test(t)) && /^Draw your racks and shelves/.test(await sTxt("#sck li.next")), JSON.stringify(sk));
+  // Show me on a step waiting for racks (depth) shows the step it waits on: Add.
+  await sClick('#sck [data-sck-show="depth"]');
+  await until(() => P.isVisible(".coach"), 5000);
+  const waitRing = await P.evaluate(() => { const r = document.querySelector(".coach"), el = document.querySelector('#edbar [data-ed-act="add"]'); if (!r || !el) return false; const a = r.getBoundingClientRect(), b = el.getBoundingClientRect(); return a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1; });
+  ok("SU:4: …Show me on a step that waits for racks (depth) points at Add instead", (await P.isVisible("#edbar")) && waitRing);
+  await P.keyboard.press("Escape");
+  await sClick('#edbar [data-ed-act="cancel"]');
+  await until(async () => !(await P.isVisible("#edbar")), 5000);
+  await sClick('#sck [data-sck-show="draw"]');
+  await until(() => P.isVisible(".coach"), 5000);
+  const drawRing = await P.evaluate(() => { const r = document.querySelector(".coach"), el = document.querySelector('#edbar [data-ed-act="add"]'); if (!r || !el) return false; const a = r.getBoundingClientRect(), b = el.getBoundingClientRect(); return a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1; });
+  ok("SU:4: Show me (draw) opens Edit floor plan and rings Add", (await P.isVisible("#edbar")) && drawRing);
+  await P.keyboard.press("Escape");
+  await sClick('#edbar [data-ed-act="cancel"]');
+  await until(async () => !(await P.isVisible("#edbar")), 5000);
   ok("a new copy opens the map", await P.evaluate(() => !!(window.__app && window.__app.ready)));
   ok("…its company name at the top and in the sign-in box, nothing of GK's", (await P.textContent(".brand span")) === NAME && (await P.textContent(".gatebrand")) === NAME);
   ok("…the floor plan has the walls only: no racks, shelves, docks, areas or floor storage",
@@ -482,7 +501,7 @@ try {
   // Show me (people): Settings opens, the email box ringed; a person added there ticks the step.
   await dClick('#sck [data-sck-show="people"]');
   await until(() => D.isVisible(".coach"), 5000);
-  ok("SU:4: Show me (Add people) opens Settings and rings the Email box", (await D.isVisible("#settings")) && (await ringOn("#ppEmail")));
+  ok("SU:4: Show me (people) opens Settings and rings the Email box", (await D.isVisible("#settings")) && (await ringOn("#ppEmail")));
   await dClick(".coachtip [data-coach]");
   ok("SU:4: …Got it ends it, the cursor in the Email box", (await coachGone()) && (await D.evaluate(() => document.activeElement && document.activeElement.id === "ppEmail")));
   await D.fill("#ppEmail", "lou@example.com").catch(() => {});
@@ -500,7 +519,7 @@ try {
   // Show me (labels): Print labels opens on Rack 1's aisle; printing marks it; floor storage and docks the same.
   await dClick('#sck [data-sck-show="places"]');
   await until(() => D.isVisible(".coach"), 5000);
-  ok("SU:4: Show me (place labels) opens Print labels on Rack 1's rack labels and rings Print", (await D.inputValue("#labWhat").catch(() => "")) === "rack" && (await ringOn("#labPrint")) && /Rack 1/.test(await dTxt(".coachtip")));
+  ok("SU:4: Show me (places) opens Print labels on Rack 1's rack labels and rings Print", (await D.inputValue("#labWhat").catch(() => "")) === "rack" && (await ringOn("#labPrint")) && /Rack 1/.test(await dTxt(".coachtip")));
   await dClick("#labPrint");
   await D.selectOption("#labWhat", "floor").catch(() => {}); await dClick("#labPrint");
   await D.selectOption("#labWhat", "dock").catch(() => {}); await dClick("#labPrint");
@@ -535,7 +554,7 @@ try {
   await D.evaluate(() => localStorage.setItem("wm-import-" + window.__app.uid(), JSON.stringify(["su4-11", "su4-12"]))).catch(() => {});
   await dClick('#sck [data-sck-show="itemlabels"]');
   await until(() => D.isVisible(".coach"), 5000);
-  ok("SU:4: Show me (items' labels) opens Labels for the last import and rings Print", (await D.inputValue("#labWhat").catch(() => "")) === "import" && (await ringOn("#labPrint")));
+  ok("SU:4: Show me (itemlabels) opens Labels for the last import and rings Print", (await D.inputValue("#labWhat").catch(() => "")) === "import" && (await ringOn("#labPrint")));
   await dClick("#labPrint");
   const pr2 = await until(async () => { const p = await get("meta/printed"); return p && p.importAt === imp ? p : null; }, 5000);
   await until(async () => (await rowOf("Print the items' labels")).done === true, 5000);
@@ -543,7 +562,7 @@ try {
   // Show me (away) rings the first item in Needs a spot.
   await dClick('#sck [data-sck-show="away"]');
   await until(() => D.isVisible(".coach"), 5000);
-  ok("SU:4: Show me (put them away) rings an item in Needs a spot", await ringOn("#nsList button"));
+  ok("SU:4: Show me (away) rings an item in Needs a spot", await ringOn("#nsList button"));
   await D.keyboard.press("Escape");
   // Everything else done (another admin's phone): levels and sizes checked, items stored, one moved by a scan.
   const lay = await get("meta/layout");

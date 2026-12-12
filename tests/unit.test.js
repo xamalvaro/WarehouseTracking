@@ -2150,3 +2150,19 @@ test("setup checklist (SU:4): every step done is finished; names are cut to thre
   assert.equal(all.finished, true); assert.equal(all.next, null); assert.equal(all.done, 10);
   assert.equal(someNames(["a", "b", "c"]), "a, b, c"); assert.equal(someNames(["a", "b", "c", "d", "e"]), "a, b, c and 2 more");
 });
+
+// SU:4 retro: every setup checklist step has a Show me in src/app.js and a browser check "SU:4: Show me (<id>)" in
+// tests/new-copy.mjs (the review found five steps' Show me with no check; standard 12).
+test("setup checklist (SU:4): every step has a Show me and a browser check for it", async () => {
+  const { STEPS } = await import("../src/checklist.js");
+  const fs = await import("node:fs");
+  const app = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8"),
+    copy = fs.readFileSync(new URL("./new-copy.mjs", import.meta.url), "utf8"),
+    start = app.indexOf("async function showMe(id) {"),
+    body = app.slice(start, app.indexOf("\n}\n", start));
+  assert.ok(start > 0, "showMe not found in src/app.js");
+  for (const { id } of STEPS) {
+    assert.ok(body.includes(`"${id}"`), `Step "${id}" has no Show me in showMe (src/app.js)`);
+    assert.ok(copy.includes(`ok("SU:4: Show me (${id})`), `Step "${id}" has no browser check named "SU:4: Show me (${id}) …" in tests/new-copy.mjs`);
+  }
+});

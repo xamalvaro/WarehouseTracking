@@ -95,6 +95,14 @@ export const SABOTAGE = [
     fails: ["SU:4: Show me (scan) rings How to scan; opening the guide ends the ring"],
   },
   {
+    name: "Show me on a waiting step points at nothing (SU:4 retro)",
+    suite: "copy",
+    file: "src/app.js",
+    find: '    id = "draw";',
+    put: "    id = id;",
+    fails: ["SU:4: …Show me on a step that waits for racks (depth) points at Add instead"],
+  },
+  {
     name: "A phone shows the whole list (SU:4)",
     suite: "copy",
     file: "src/app.js",

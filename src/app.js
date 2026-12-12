@@ -8164,6 +8164,16 @@ async function openEditorAt(id) {
 }
 async function showMe(id) {
   const f = sckFacts();
+  // A step that waits on an earlier one ("Once a rack is drawn") shows that one.
+  if (
+    (id === "depth" && !f.racks.length) ||
+    ((id === "levels" || id === "places") &&
+      !f.racks.length &&
+      !f.shelves.length &&
+      !(id === "places" && (f.floors.length || f.docks)))
+  )
+    id = "draw";
+  if ((id === "itemlabels" || id === "away") && !f.items.count) id = "items";
   if (id === "draw") {
     if (await openEditorAt())
       coach(
