@@ -470,7 +470,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 /* Space card (desktop): in the wide left column, its tables side by side, each kept whole. */
 #space{columns:320px 3;column-gap:28px}#space>*{break-inside:avoid}#space>.spsize{column-span:all}
 /* One column (phones, narrow windows): the cards in the order they always had; the Space card after Fill. */
-@media (max-width:1060px){.ov{grid-template-columns:1fr}.ovl,.ovr{display:contents}.plancard{order:1}.edpanel{order:2}.tiles{order:3}.fillcard{order:4}.spacecard{order:5}.trends{order:6}.two{order:7}.avgrid{grid-template-columns:1fr}#space{columns:auto}}
+@media (max-width:1060px){.ov{grid-template-columns:1fr}.ovl,.ovr{display:contents}.sck{order:0}.plancard{order:1}.edpanel{order:2}.tiles{order:3}.fillcard{order:4}.spacecard{order:5}.trends{order:6}.two{order:7}.avgrid{grid-template-columns:1fr}#space{columns:auto}}
 @media (max-width:700px){
  .top{flex-wrap:wrap;padding:10px 14px;gap:8px}
  .srch{order:3;flex-basis:100%;max-width:none}
@@ -608,3 +608,25 @@ html.insetup{overflow:hidden}
 .ppask{border-color:var(--brickT)}
 .ppask .ppnm{flex-basis:100%}
 .btn.bad{border-color:var(--brickT);color:var(--brickT)}
+
+/* Setup checklist (SU:4): admins on a new copy; at the top of the right column, above the floor plan on narrow screens. */
+.sck{border-color:var(--accent)}
+.sckh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sckh h3{margin:0;flex:1}
+.sckbar{height:8px;border-radius:99px;background:var(--floor);margin:8px 0 4px;overflow:hidden}
+.sckbar i{display:block;height:100%;background:var(--accent)}
+.sck ol{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.sck li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.sck .tk{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--steel);display:grid;place-items:center;font-size:14px;font-weight:700}
+.sck li.done .tk{background:var(--good);border-color:var(--good);color:#06140c}
+.sck li.done .nm{color:var(--mist)}
+.sck .nm{flex:1;min-width:0}
+.sck .nm small{display:block;color:var(--mist);font-size:13px}
+.sck li.next{background:color-mix(in srgb,var(--accent) 10%,transparent);margin:0 -16px;padding:8px 16px}
+.sck .btn{min-height:44px}
+.sckfoot{display:flex;gap:8px;margin-top:10px}.sckfoot .btn{flex:1;justify-content:center}
+/* Show me: a ring around the box or button to use, the rest dimmed; taps still reach the page. */
+.coach{position:fixed;z-index:60;outline:3px solid var(--accent);outline-offset:4px;border-radius:8px;box-shadow:0 0 0 9999px rgba(8,12,20,.5);pointer-events:none}
+.coachtip{position:fixed;z-index:61;max-width:min(320px,calc(100vw - 16px));background:var(--panel);color:var(--ink);border:2px solid var(--accent);border-radius:12px;padding:12px 14px;box-shadow:var(--lift)}
+.coachtip p{margin:0 0 8px}
+.coachtip .btn{min-height:44px}

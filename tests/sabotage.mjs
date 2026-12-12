@@ -6,6 +6,70 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // SU:4: the setup checklist, on a new copy (suite "copy"), and never on GK's.
+  {
+    name: "A worker gets the setup checklist too (SU:4)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "  return started && ADMIN && !COPY.builtInPlan && !!SAVED && !!SAVED.items && !Editor.editing();",
+    put: "  return started && !COPY.builtInPlan && !!SAVED && !!SAVED.items && !Editor.editing();",
+    fails: ["SU:4: a worker's overview shows no setup checklist"],
+  },
+  {
+    name: "GK's copy gets the setup checklist card in Settings (SU:4)",
+    file: "src/app.js",
+    find: '    $("#sckCard").hidden = !ADMIN || COPY.builtInPlan;',
+    put: '    $("#sckCard").hidden = !ADMIN;',
+    fails: ["GK's copy: an admin's overview has no setup checklist, and Settings no Setup checklist card (SU:4)"],
+  },
+  {
+    name: "The depth step ticks with a rack still without a depth (SU:4)",
+    suite: "copy",
+    file: "src/checklist.js",
+    find: '  step("depth", racks.length > 0 && !noDepth.length,',
+    put: '  step("depth", racks.length > 0,',
+    fails: ["SU:4: …the sample's racks tick Draw your racks and shelves; the depth step is next and names what's left"],
+  },
+  {
+    name: "Printing labels isn't noted for the checklist (SU:4)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "  checklistPrinted();\n",
+    put: "\n",
+    fails: ["SU:4: …printing rack, floor storage and dock labels notes each for everyone (meta/printed)"],
+  },
+  {
+    name: "Hide for now isn't kept (SU:4)",
+    suite: "copy",
+    file: "src/app.js",
+    find: '  if ((sckFlag("done") || sckFlag("hide")) && !SCK.forced) {',
+    put: '  if (sckFlag("done") && !SCK.forced) {',
+    fails: ["SU:4: Hide for now hides it"],
+  },
+  {
+    name: "Shown from Settings, it never goes away when done (SU:4)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "  if (!c.finished) SCK.forced = false;",
+    put: "",
+    fails: ["SU:4: once every step ticks itself, the checklist goes away, saying so"],
+  },
+  {
+    name: "Esc doesn't end Show me (SU:4)",
+    suite: "copy",
+    file: "src/app.js",
+    find: '    if (CO.ring && e.key === "Escape") {',
+    put: "    if (false) {",
+    fails: ["SU:4: …Esc ends Show me (the ring and its note go), and leaves the editor open"],
+  },
+  {
+    name: "A phone shows the whole list (SU:4)",
+    suite: "copy",
+    file: "src/app.js",
+    find: "  const short = NARROW.matches && !SCK.all,",
+    put: "  const short = false,",
+    fails: ["SU:4: on a phone: only the next step shows, above the floor plan"],
+  },
   // SU:3a: racks are added and deleted on a new copy only, so these are checked by tests/new-copy.mjs (suite "copy").
   {
     name: "The setup screen is never shown (SU:3b)",

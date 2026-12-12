@@ -178,6 +178,11 @@
        <div class="thpick" id="coTheme" role="group" aria-label="Company's theme"></div>
        <p class="msg" id="coThemeMsg" aria-live="polite"></p>
       </div>
+      <div class="card datacard" id="sckCard" hidden>
+       <h3>Setup checklist</h3>
+       <p class="legend">The steps to get a new warehouse going, on the overview. Each ticks itself once it's done.</p>
+       <div class="btns"><button class="btn" id="sckShow" type="button">Show it on the overview</button></div>
+      </div>
       <div class="card datacard" id="importCard" hidden>
        <h3>Import items</h3>
        <p class="legend">Add many items at once from a CSV file, one item per row. In Excel: File › Save As › CSV. Each item gets a new label and is listed under Needs a spot until it is put away.</p>
@@ -227,6 +232,7 @@
     <div class="card spacecard" id="spaceCard"><h3>Space</h3><div id="space"></div></div>
    </div>
    <div class="ovr" id="ovside">
+    <div class="card sck" id="sck" role="region" aria-labelledby="sckTitle" hidden></div>
     <div class="card edpanel" id="edpanel" role="region" aria-label="Selected on the floor plan" hidden></div>
     <div class="tiles" id="tiles"></div>
     <div class="card fillcard"><h3>Fill by aisle, shelf and floor storage</h3><div class="rows" id="fill"></div><p class="legend">Each aisle's gauge shows the top, middle and bottom level, in that order; a shelf's, its levels, top first. A floor storage's shows how much of its floor its loads take (stacked loads take none). Amber means more than 85% full.</p></div>

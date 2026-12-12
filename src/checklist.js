@@ -61,7 +61,7 @@ export function checklist(f) {
   step("levels", both.length > 0 && !guess.length, !both.length ? "Once a rack or shelf is drawn" : guess.length ? `Check this: ${someNames(guess.map(r => r.name))}` : "Every level is checked");
 
   const others = f.others;
-  step("people", others > 0, others == null ? "Settings › People (the list shows once this phone is online)" : others ? `${plural(others, "person", "people")} added` : "Settings › People");
+  step("people", others > 0, others == null ? "Settings › People" : others ? `${plural(others, "person", "people")} added` : "Settings › People");
 
   step("items", it.count > 0, it.count ? `${plural(it.count, "item", "items")} on the map` : "Settings › Import items, or Add item in an aisle");
 

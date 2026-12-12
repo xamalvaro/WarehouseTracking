@@ -73,6 +73,10 @@ a sample warehouse or an empty plan, and a sketch or measured floor plan. **Set 
 floor plan (nothing of GK's anywhere). Until then everyone else sees the walls only. A Google account not on the
 allowed list lands on the "not authorized" page.
 
+Once the map is saved, the admin's overview shows the **Setup checklist**: the next steps (depths, sizes, levels,
+people, items, labels, putting items away, a first scan), each ticked by itself once done, with **Show me** to point at
+where to do it. Tell the customer's admin it's there; Settings › Setup checklist brings it back if it's hidden.
+
 ## When something goes wrong
 - **Publish to Acme Storage is red, saying which secrets to add**: step 3 or 4's secret is missing or misnamed.
 - **"isn't a copy in copies.json"**: the `project` in step 6 doesn't match the web app's `projectId`.

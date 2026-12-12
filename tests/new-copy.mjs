@@ -414,6 +414,141 @@ try {
   await R.screenshot({ path: SHOTS + "setup-sample-phone.png" });
   ok("no errors on the phone that set up the sample warehouse", kp.errors.length === 0, kp.errors.slice(0, 3).join(" | "));
   await kp.ctx.close();
+
+  // ---- the setup checklist (SU:4): the sample warehouse just set up (measured, on the phone above), on a computer ----
+  // Every step gives up quietly, so a sabotaged one fails its check instead of stopping the run (standard 14).
+  const kd = await person("kim@example.com", "Kim Admin"), D = kd.page,
+    dSoft = f => (...a) => f(...a).catch(() => {}),
+    dClick = dSoft((sel, o) => D.click(sel, { timeout: 3000, ...o })),
+    dTxt = sel => D.textContent(sel, { timeout: 2000 }).then(t => t || "", () => ""),
+    rows = () => D.evaluate(() => [...document.querySelectorAll("#sck li")].map(l => ({ done: l.classList.contains("done"), next: l.classList.contains("next"), text: l.querySelector(".nm").textContent, show: !!l.querySelector("[data-sck-show]") }))),
+    rowOf = async title => (await rows()).find(r => r.text.startsWith(title)) || {},
+    ringOn = sel => D.evaluate(sel => { const r = document.querySelector(".coach"), el = document.querySelector(sel); if (!r || !el) return false; const a = r.getBoundingClientRect(), b = el.getBoundingClientRect(); return a.width > 0 && a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1; }, sel),
+    coachGone = () => D.evaluate(() => !document.querySelector(".coach") && !document.querySelector(".coachtip"));
+  await until(() => D.isVisible("#sck"), 8000);
+  const r0 = await rows();
+  ok("SU:4: an admin's overview shows the setup checklist at the top of the right-hand column on a computer, 1 of 10 done", (await D.isVisible("#sck")) && (await D.evaluate(() => document.querySelector("#ovside").firstElementChild.id === "sck")) && r0.length === 10 && /1 of 10 done/.test(await dTxt("#sck .sckh")), JSON.stringify(r0));
+  ok("SU:4: …the sample's racks tick Draw your racks and shelves; the depth step is next and names what's left", (await rowOf("Draw your racks")).done === true && /4 racks/.test((await rowOf("Draw your racks")).text) && (await rowOf("Type each rack's depth")).next === true && /Not entered yet: Rack 1, Rack 2, Rack 3 and 1 more/.test((await rowOf("Type each rack's depth")).text), JSON.stringify(r0.slice(0, 2)));
+  ok("SU:4: …measured: Measure every shape names the shapes still to check", /Check this: .*Floor A/.test((await rowOf("Measure every shape")).text), (await rowOf("Measure every shape")).text);
+  const sckSizes = await tapSizes(D, "#sck .btn");
+  ok("SU:4: …its buttons are at least 44 px tall on a computer", tall44(sckSizes), JSON.stringify(sckSizes.filter(x => x.h < 43.5)));
+  // Show me (depth): Edit floor plan opens, Rack 1 selected, its depth box ringed with the cursor in it.
+  await dClick('#sck [data-sck-show="depth"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  ok("SU:4: Show me (depth) opens Edit floor plan on Rack 1 and rings its depth box, with the cursor in it", (await D.isVisible("#edbar")) && /Rack 1/.test(await dTxt("#edpanel h3")) && (await ringOn('#edpanel .rackform input[name="depth"]')) && (await D.evaluate(() => document.activeElement && document.activeElement.name === "depth")) && /Rack 1/.test(await dTxt(".coachtip")));
+  ok("SU:4: …the checklist steps aside while the floor plan is being edited", !(await D.isVisible("#sck")));
+  await D.keyboard.press("Escape");
+  ok("SU:4: …Esc ends Show me (the ring and its note go), and leaves the editor open", (await coachGone()) && (await D.isVisible("#edbar")));
+  // Rack 1's depth typed and saved through the form: the step names Rack 2 next.
+  await D.fill('#edpanel .rackform input[name="depth"]', "50").catch(() => {});
+  await dClick('#edpanel .rackform button[type="submit"]');
+  await until(async () => ((await get("meta/racks"))?.racks?.R1?.depth) === 50, 5000);
+  await dClick('#edbar [data-ed-act="cancel"]');
+  await until(() => D.isVisible("#sck"), 5000);
+  ok("SU:4: …a depth saved ticks nothing yet but the step names what's left: Rack 2, Rack 3, Rack 4", /Not entered yet: Rack 2, Rack 3, Rack 4/.test((await rowOf("Type each rack's depth")).text), (await rowOf("Type each rack's depth")).text);
+  // Every depth typed (another admin's phone, say): the step ticks by itself.
+  const rk = (await get("meta/racks")).racks;
+  await put("meta/racks", { racks: Object.fromEntries(Object.entries(rk).map(([id, r]) => [id, { ...r, depth: 50 }])) });
+  await until(async () => (await rowOf("Type each rack's depth")).done === true, 5000);
+  ok("SU:4: …once every rack has its depth, the step ticks itself (no click), and Show me goes from it", (await rowOf("Type each rack's depth")).done === true && !(await rowOf("Type each rack's depth")).show);
+  // Show me (people): Settings opens, the email box ringed; a person added there ticks the step.
+  await dClick('#sck [data-sck-show="people"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  ok("SU:4: Show me (Add people) opens Settings and rings the Email box", (await D.isVisible("#settings")) && (await ringOn("#ppEmail")));
+  await dClick(".coachtip [data-coach]");
+  ok("SU:4: …Got it ends it, the cursor in the Email box", (await coachGone()) && (await D.evaluate(() => document.activeElement && document.activeElement.id === "ppEmail")));
+  await D.fill("#ppEmail", "lou@example.com").catch(() => {});
+  await dClick("#ppAdd");
+  await until(async () => !!(await get("allowed/lou@example.com")), 5000);
+  await dClick("#setBack");
+  await until(async () => (await rowOf("Add people")).done === true, 5000);
+  ok("SU:4: …a person added in Settings ticks Add people", (await rowOf("Add people")).done === true && /1 person added/.test((await rowOf("Add people")).text), (await rowOf("Add people")).text);
+  // A worker never sees it (their overview is showing first: standard 30).
+  const lw4 = await person("lou@example.com", "Lou Worker");
+  await lw4.page.waitForTimeout(1500);
+  ok("SU:4: a worker's overview shows no setup checklist", (await lw4.page.isVisible("#planwrap svg")) && !(await lw4.page.isVisible("#sck")));
+  ok("…no errors on the worker's computer", lw4.errors.length === 0, lw4.errors.slice(0, 3).join(" | "));
+  await lw4.ctx.close();
+  // Show me (labels): Print labels opens on Rack 1's aisle; printing marks it; floor storage and docks the same.
+  await dClick('#sck [data-sck-show="places"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  ok("SU:4: Show me (place labels) opens Print labels on Rack 1's rack labels and rings Print", (await D.inputValue("#labWhat").catch(() => "")) === "rack" && (await ringOn("#labPrint")) && /Rack 1/.test(await dTxt(".coachtip")));
+  await dClick("#labPrint");
+  await D.selectOption("#labWhat", "floor").catch(() => {}); await dClick("#labPrint");
+  await D.selectOption("#labWhat", "dock").catch(() => {}); await dClick("#labPrint");
+  const pr = await until(async () => { const p = await get("meta/printed"); return p && p.docks === 2 && p.floors?.A ? p : null; }, 5000) || {};
+  ok("SU:4: …printing rack, floor storage and dock labels notes each for everyone (meta/printed)", pr.racks?.R1 === true && pr.floors?.A === true && pr.docks === 2, JSON.stringify(pr));
+  ok("SU:4: …the step then names only what's left: Rack 2's, 3's and 4's labels", /Not printed yet: Rack 2, Rack 3, Rack 4$/.test((await rowOf("Print labels for racks")).text), (await rowOf("Print labels for racks")).text);
+  await put("meta/printed", { ...pr, racks: { R1: true, R2: true, R3: true, R4: true } });
+  await until(async () => (await rowOf("Print labels for racks")).done === true, 5000);
+  ok("SU:4: …every place's labels printed ticks it", (await rowOf("Print labels for racks")).done === true);
+  // Hide for now: on this phone, kept after a reload; Settings › Show it on the overview brings it back.
+  await dClick('#sck [data-sck="hide"]');
+  ok("SU:4: Hide for now hides it", !(await D.isVisible("#sck")) && (await D.isVisible("#planwrap svg")));
+  await D.reload(); await D.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {}); await D.waitForTimeout(1500);
+  ok("SU:4: …it stays hidden after a reload (kept on this phone)", (await D.isVisible("#planwrap svg")) && !(await D.isVisible("#sck")));
+  await dClick("#acct"); await dClick("#acctSettings");
+  ok("SU:4: …Settings has Setup checklist for an admin on a new copy", (await D.isVisible("#settings")) && (await D.isVisible("#sckShow")));
+  await dClick("#sckShow");
+  await until(() => D.isVisible("#sck"), 5000);
+  ok("SU:4: …Show it on the overview brings it back, Settings closed, the cursor on its title", (await D.isVisible("#sck")) && !(await D.isVisible("#settings")) && (await D.evaluate(() => document.activeElement && document.activeElement.id === "sckTitle")));
+  // Items: imported ones (two in Needs a spot), their labels printed from Labels for the last import.
+  const imp = Date.now() - 60000;
+  for (const n of [11, 12])
+    await put(`items/su4-${n}`, toDoc({ code: codeFor(n), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: null, side: null, level: null, at: 0, flag: false, by: "Kim A.", t: imp, hist: [{ how: "import", from: "", to: "Needs a spot", by: "Kim A.", t: imp }] }));
+  await until(async () => /2 items need a spot/.test((await rowOf("Put the items away")).text), 5000);
+  ok("SU:4: items imported tick Add or import items; their labels and putting them away are still to do", (await rowOf("Add or import items")).done === true && (await rowOf("Print the items' labels")).done === false && /2 items need a spot/.test((await rowOf("Put the items away")).text), JSON.stringify(await rows()));
+  // The import was this phone's (Print labels › Labels for the last import lists it).
+  await D.evaluate(() => localStorage.setItem("wm-import-" + window.__app.uid(), JSON.stringify(["su4-11", "su4-12"]))).catch(() => {});
+  await dClick('#sck [data-sck-show="itemlabels"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  ok("SU:4: Show me (items' labels) opens Labels for the last import and rings Print", (await D.inputValue("#labWhat").catch(() => "")) === "import" && (await ringOn("#labPrint")));
+  await dClick("#labPrint");
+  const pr2 = await until(async () => { const p = await get("meta/printed"); return p && p.importAt === imp ? p : null; }, 5000);
+  await until(async () => (await rowOf("Print the items' labels")).done === true, 5000);
+  ok("SU:4: …printing them notes the import (meta/printed) and ticks the step", !!pr2 && (await rowOf("Print the items' labels")).done === true, JSON.stringify(await get("meta/printed")));
+  // Show me (away) rings the first item in Needs a spot.
+  await dClick('#sck [data-sck-show="away"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  ok("SU:4: Show me (put them away) rings an item in Needs a spot", await ringOn("#nsList button"));
+  await D.keyboard.press("Escape");
+  // Everything else done (another admin's phone): levels and sizes checked, items stored, one moved by a scan.
+  const lay = await get("meta/layout");
+  await put("meta/layout", { ...lay, items: lay.items.map(i => { const { ftGuess, ...rest } = i; return rest; }), rev: lay.rev + 1 });
+  const rk2 = (await get("meta/racks")).racks;
+  await put("meta/racks", { racks: Object.fromEntries(Object.entries(rk2).map(([id, r]) => { const { levelsGuess, ...rest } = r; return [id, rest]; })) });
+  for (const n of [11, 12])
+    await put(`items/su4-${n}`, toDoc({ code: codeFor(n), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "R2", side: "w", level: "l1", at: n === 11 ? 0 : 40, flag: false, by: "Kim A.", t: Date.now(), hist: [{ how: "import", from: "", to: "Needs a spot", by: "Kim A.", t: imp }, ...(n === 11 ? [{ how: "scan", from: "Needs a spot", to: "Aisle B", by: "Kim A.", t: Date.now() }] : [])] }));
+  await until(async () => !(await D.isVisible("#sck")), 8000);
+  ok("SU:4: once every step ticks itself, the checklist goes away, saying so", !(await D.isVisible("#sck")) && /Setup checklist done/.test(await dTxt("#toast")), await dTxt("#toast"));
+  await D.reload(); await D.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {}); await D.waitForTimeout(1500);
+  ok("SU:4: …and doesn't come back on its own after a reload", (await D.isVisible("#planwrap svg")) && !(await D.isVisible("#sck")));
+  await dClick("#acct"); await dClick("#acctSettings"); await dClick("#sckShow");
+  await until(() => D.isVisible("#sck"), 5000);
+  ok("SU:4: …Settings shows it again, every step ticked (10 of 10), no Show me left", /10 of 10 done/.test(await dTxt("#sck .sckh")) && (await rows()).every(r => r.done && !r.show));
+  ok("no errors on the computer that went through the setup checklist", kd.errors.length === 0, kd.errors.slice(0, 3).join(" | "));
+  await kd.ctx.close();
+  // ---- on a phone: only the next step, above the floor plan; All 10 steps opens the list ----
+  await put("meta/printed", { racks: { R1: true } }); // labels to print again: not every step done
+  let Q4;
+  const q4rows = () => Q4.evaluate(() => [...document.querySelectorAll("#sck li")].map(l => l.textContent));
+  const kph = await person("kim@example.com", "Kim Admin", { ...devices["iPhone 13"] });
+  Q4 = kph.page;
+  await Q4.evaluate(() => localStorage.clear()).catch(() => {}); await Q4.reload(); await Q4.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {});
+  await until(() => Q4.isVisible("#sck"), 8000);
+  await until(async () => /^Next: Print labels/.test((await q4rows())[0] || ""), 5000); // the list of people heard first
+  ok("SU:4: on a phone: only the next step shows, above the floor plan", (await q4rows()).length === 1 && /^Next: Print labels for racks/.test((await q4rows())[0]) && (await Q4.evaluate(() => document.querySelector("#sck").getBoundingClientRect().bottom <= document.querySelector(".plancard").getBoundingClientRect().top)), JSON.stringify(await q4rows()));
+  const q4s = await tapSizes(Q4, "#sck .btn");
+  ok("SU:4: …its buttons are at least 44 px tall, nothing past the screen's edge", tall44(q4s) && (await Q4.evaluate(() => [...document.querySelectorAll("#sck *")].every(e => e.getBoundingClientRect().right <= innerWidth + 1))), JSON.stringify(q4s.filter(x => x.h < 43.5)));
+  await Q4.click('#sck [data-sck="all"]', { timeout: 3000 }).catch(() => {});
+  ok("SU:4: …All 10 steps opens the whole list in place, the cursor staying on that button", (await q4rows()).length === 10 && (await Q4.evaluate(() => document.activeElement && document.activeElement.dataset.sck === "all")));
+  await Q4.click('#sck [data-sck-show="places"]', { timeout: 3000 }).catch(() => {});
+  await until(() => Q4.isVisible(".coach"), 5000);
+  const tipIn = await Q4.evaluate(() => { const t = document.querySelector(".coachtip").getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight; }).catch(() => false);
+  ok("SU:4: …Show me on a phone rings Print, its note on screen", (await Q4.isVisible(".coach")) && tipIn);
+  await Q4.screenshot({ path: SHOTS + "su4-showme-phone.png" });
+  ok("no errors on the phone with the setup checklist", kph.errors.length === 0, kph.errors.slice(0, 3).join(" | "));
+  await kph.ctx.close();
 } catch (e) {
   fail++; console.log("FAIL the test stopped: " + (e && e.stack || e));
 } finally {
