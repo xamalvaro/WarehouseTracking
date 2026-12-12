@@ -5,6 +5,100 @@
 // `fails` is a browser check's name, exactly as tests/e2e.mjs prints it; the unit test checks they exist.
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
+  // ST:1, shown failing by hand instead (2026-12-12): Esc with the search list open closing Settings too can't be a
+  // line here, because "Esc doesn't leave Settings" below breaks the same handler in the same run. Without the
+  // header scrolled back sideways, Chromium still shows it (the line is kept for other browsers), so it isn't a line either.
+  {
+    name: "Settings stays over an aisle already open when a search result is in it (ST:1)",
+    file: "src/app.js",
+    find: '  rvAdd("i", id);\n  leaveSettings();',
+    put: '  rvAdd("i", id);',
+    fails: ["settings: a search result in the aisle already open underneath shows it too"],
+  },
+  {
+    name: "Settings stays over the plan when a pinned load is shown (ST:1)",
+    file: "src/app.js",
+    find: "async function toOverview() {\n  leaveSettings();",
+    put: "async function toOverview() {",
+    fails: ["settings: a pinned load found by search while on Settings shows its pin on the plan"],
+  },
+  {
+    name: "Settings stays over the floor view (ST:1)",
+    file: "src/app.js",
+    find: "  if (!floorOf(code)) return;\n  leaveSettings();",
+    put: "  if (!floorOf(code)) return;",
+    fails: ["settings: a floor storage opened while on Settings shows its floor view"],
+  },
+  {
+    name: "Esc doesn't leave Settings (ST:1)",
+    file: "src/app.js",
+    find: '    leaveSettings("button");\n  },\n  true,',
+    put: "  },\n  true,",
+    fails: ["settings: Esc leaves it, the cursor on the account button"],
+  },
+  {
+    name: "the map under Settings can still take the cursor (ST:1)",
+    file: "src/app.js",
+    find: "    for (const el of setMap()) el.inert = true;",
+    put: "",
+    fails: ["settings: while it's open the map underneath can't take the cursor"],
+  },
+  {
+    name: "leaving Settings for a search result leaves its history step behind (ST:1)",
+    file: "src/app.js",
+    find: '      history.scrollRestoration = "manual"; // the page stays where it is now; popstate puts "auto" back\n      history.back();',
+    put: '      if (how === "button") history.back();',
+    fails: ["…and its step in the browser's history is gone back over (Back won't land on the same map again)"],
+  },
+  {
+    name: "Sign out on Settings comes back on Settings (ST:1)",
+    file: "src/app.js",
+    find: '    if (e.target.closest("[data-acct]"))',
+    put: "    if (false)",
+    fails: ["settings: Sign out on Your account goes back to the sign-in screen, not on Settings"],
+  },
+  {
+    name: "reloaded on Settings, the map shows (ST:1)",
+    file: "src/app.js",
+    find: '  if (location.hash === "#settings") {',
+    put: "  if (false) {",
+    fails: ["settings: reloaded on Settings, it opens again"],
+  },
+  {
+    name: "Settings stays over the map when a search result opens an aisle (ST:1)",
+    file: "src/app.js",
+    find: '  if (!opt.found) rvAdd("f", f);\n  leaveSettings();',
+    put: '  if (!opt.found) rvAdd("f", f);',
+    fails: ["settings: a search result opened while on Settings shows it on the map"],
+  },
+  {
+    name: "the For admins heading shows to everyone (ST:1)",
+    file: "src/app.js",
+    find: '    $("#adminSet").hidden = !ADMIN;',
+    put: '    $("#adminSet").hidden = false;',
+    fails: ["settings: someone who isn't an admin sees only For you, in one column on a phone"],
+  },
+  {
+    name: "the phone's Back doesn't leave Settings (ST:1)",
+    file: "src/app.js",
+    find: '  else leaveSettings("popstate");',
+    put: "",
+    fails: ["settings: the browser's Back goes back to the map"],
+  },
+  {
+    name: "Settings' buttons back to the 38 px of other cards (ST:1)",
+    file: "src/style.css",
+    find: ".setin .btn{min-height:44px}",
+    put: "",
+    fails: ["settings: ‹ Map and the Your account and Export buttons are at least 44 px tall", "settings: on a phone its buttons are at least 44 px tall"],
+  },
+  {
+    name: "Print their labels leaves Settings over the labels (ST:1)",
+    file: "src/app.js",
+    find: '    renderLabels();\n    leaveSettings();',
+    put: '    renderLabels();',
+    fails: ["import: Print their labels opens Labels for the last import (Settings steps aside), with a label for each imported item"],
+  },
   {
     name: "your own row in People gets Make worker and Remove (SU:5a)",
     file: "src/app.js",
@@ -371,7 +465,7 @@ export const SABOTAGE = [
     file: "src/main.js",
     find: "      try { await updateProfile(cred.user, { displayName: typedName }); }",
     put: "      try { }",
-    fails: ["password: Create password makes the sign-in in lower case, with the name typed", "…with the name typed: Jo P. in the Data section"],
+    fails: ["password: Create password makes the sign-in in lower case, with the name typed", "…with the name typed: Jo P. on Settings"],
   },
   {
     name: "I've confirmed it checks the allowed list with the old sign-in, which says not confirmed (SU:5b)",

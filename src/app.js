@@ -1654,6 +1654,7 @@ async function openFace(f, opt = {}) {
     return;
   }
   if (!opt.found) rvAdd("f", f);
+  leaveSettings();
   // From the floor view (BA:5), e.g. a search result on a rack: back to the overview at once, then walk in from there.
   if (st.view === "fv") leaveFloorView();
   const from = st.view,
@@ -1859,6 +1860,7 @@ async function openFloorView(code) {
     return;
   }
   if (!floorOf(code)) return;
+  leaveSettings();
   st.floor = code;
   const fv = $("#fv"),
     ov = $("#ov");
@@ -2424,6 +2426,7 @@ function applyFilters() {
 }
 function goToItem(id) {
   rvAdd("i", id);
+  leaveSettings();
   $("#res").hidden = true;
   $("#q").blur();
   const it = ITEMS.find(i => i.id === id);
@@ -3105,6 +3108,7 @@ export function fromServer(d) {
     $("#importCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
+    $("#adminSet").hidden = !ADMIN;
     if (!ADMIN) Editor.adminLost();
     if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
@@ -4365,6 +4369,7 @@ $("#scanbox").addEventListener("submit", e => {
 });
 // Open the rack view at a section; optionally start "Add item here" for an item that needs a spot.
 async function showSection(L, place) {
+  leaveSettings();
   if (st.view === "av" && st.face === L.F.id) {
   } else await openFace(L.F.id);
   const F = L.F,
@@ -4635,7 +4640,7 @@ function renderLabels() {
         ? "That shelf isn't on the floor plan any more. Choose another shelf."
         : "No shelves on the floor plan."
       : LB.what === "import" && !list.length
-        ? "No items imported on this phone yet, or they have all shipped. Import items in Data and account."
+        ? "No items imported on this phone yet, or they have all shipped. Import items in Settings."
         : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
   $("#pgNo").textContent = pg.length ? `Sheet ${LB.page + 1} of ${pg.length}` : "";
   $("#pgPrev").disabled = LB.page <= 0;
@@ -5640,6 +5645,7 @@ function planPt(e) {
 }
 // Out of an aisle or floor view to the overview plan, where pins are placed and shown.
 async function toOverview() {
+  leaveSettings();
   if (st.view === "fv") leaveFloorView();
   else if (st.view === "av") await backToOverview();
   return st.view === "ov";
@@ -6901,6 +6907,7 @@ $("#importBox").addEventListener("click", async e => {
     LB.page = 0;
     $("#labWhat").value = "import";
     renderLabels();
+    leaveSettings();
     $("#labels").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth", block: "start" });
     return;
   }
@@ -6959,10 +6966,9 @@ $("#importBox").addEventListener("click", async e => {
   renderImport();
   $("#importBox [data-imp=print]").focus();
 });
-$("#signOut").addEventListener("click", () => Sync.signOutNow());
 
 // The company's name, logo and theme (SU:2b, SU:2c, src/company.js): at the top of the map, in the browser tab, in the
-// colours, and in Data and account › Company, where admins change them. Until an admin saves a name, the copy's
+// colours, and in Settings › Company, where admins change them. Until an admin saves a name, the copy's
 // starting name (copies.json). The last company theme heard is kept on the phone ("ns-cotheme") so the page opens in
 // it (index.html); a theme picked in Theme on this phone ("ns-mytheme") goes before it.
 const store = {
@@ -7127,7 +7133,7 @@ $("#coRemove").addEventListener("click", () => {
   $("#coChoose").focus();
   $("#coLogoMsg").textContent = "Logo removed. Choose logo puts one back.";
 });
-// ---- Data and account › People (SU:5a): admins add, change and remove who can open the map ----
+// ---- Settings › People (SU:5a): admins add, change and remove who can open the map ----
 // The list is heard from the database (src/sync.js) while this person is an admin. Another admin's change redraws the
 // list but leaves this person's work alone: the email box, the Admin tick, a Remove still being asked, and the cursor
 // on the same button (standard 23).
@@ -7266,9 +7272,10 @@ export const _lists = id =>
   Object.entries({ ITEMS, LOST, FLOOR_LOADS, needsSpot, SHIPPED })
     .filter(([, l]) => l.some(i => i.id === id))
     .map(([k]) => k);
-// Who is signed in: in the Data and account section, and on the account button in the header.
+// Who is signed in: on Settings, and on the account button in the header.
 export function account(name, email) {
-  $("#who").textContent = `Signed in as ${name}${email ? ` (${email})` : ""}.`;
+  $("#who").textContent = `Signed in as ${name}${email ? ` (${email})` : ""}`;
+  $("#whoCard").textContent = `${name}${email ? ` (${email})` : ""}`;
   const parts = name.replace(/\./g, "").split(/\s+/).filter(Boolean),
     ini = ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase(),
     b = $("#acct");
@@ -7292,6 +7299,93 @@ function acctMenu(open) {
   b.setAttribute("aria-expanded", String(open));
   if (open) m.querySelector("button").focus();
 }
+// ---- Settings (ST:1) ----
+// Opened from the account menu. It covers the map below the header; the map stays as it was underneath (an open aisle
+// too), so ‹ Map, Esc or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
+// While it's open the map can't take the cursor (inert). Anything that shows something on the map (a search result,
+// a scanned rack label, a pin, Print labels for an import) calls leaveSettings() first.
+const setMap = () => [...document.querySelectorAll(".wrap > :not(#settings)")];
+// A pop-up showing (the sign-in screen is one too, kept in the page and hidden by its own style once signed in).
+const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some(d => d.getClientRects().length > 0);
+// Where the page was scrolled when Settings opened: put back on leaving (a phone may scroll the page to the top when
+// it stops scrolling underneath, and sideways the header has to be brought back into view).
+let setScroll = null;
+function placeSettings() {
+  const top = $(".top");
+  // Sideways on a phone the header isn't fixed to the top and scrolls away with the page: bring it back first.
+  if (getComputedStyle(top).position !== "sticky" && scrollY > 0) scrollTo(0, 0);
+  $("#settings").style.top = Math.max(0, Math.round(top.getBoundingClientRect().bottom)) + "px";
+}
+function showSettings(push) {
+  const s = $("#settings");
+  acctMenu(false);
+  if (s.hidden) {
+    // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
+    if (push)
+      try {
+        history.pushState({ settings: true }, "", "#settings");
+      } catch (e) {}
+    setScroll = scrollY;
+    s.hidden = false;
+    placeSettings();
+    s.scrollTop = 0;
+    document.documentElement.classList.add("insettings");
+    for (const el of setMap()) el.inert = true;
+  }
+  $("#setTitle").focus({ preventScroll: true });
+}
+// how: "button" (‹ Map or Esc) or "popstate" (the phone's Back): the cursor goes to the account button. Otherwise
+// something else is showing the map and Settings just gets out of the way. Either way its history step is gone back
+// over (so the next Back doesn't land on the same map), with the page left where it is now.
+function leaveSettings(how) {
+  const s = $("#settings");
+  if (s.hidden) return;
+  s.hidden = true;
+  document.documentElement.classList.remove("insettings");
+  for (const el of setMap()) el.inert = false;
+  if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
+  setScroll = null;
+  if (history.state?.settings && how !== "popstate")
+    try {
+      history.scrollRestoration = "manual"; // the page stays where it is now; popstate puts "auto" back
+      history.back();
+    } catch (e) {}
+  if ((how === "button" || how === "popstate") && !modalOpen()) $("#acct").focus({ preventScroll: true });
+}
+$("#acctSettings").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true);
+});
+$("#setBack").addEventListener("click", () => leaveSettings("button"));
+addEventListener("popstate", () => {
+  history.scrollRestoration = "auto";
+  if (history.state?.settings) showSettings(false);
+  else leaveSettings("popstate");
+});
+// Sign out or Switch account on Settings reloads the page: the next person starts on the map, not on Settings.
+$("#settings").addEventListener(
+  "click",
+  e => {
+    if (e.target.closest("[data-acct]"))
+      try {
+        history.replaceState(null, "", location.pathname);
+      } catch (x) {}
+  },
+  true,
+);
+addEventListener("resize", () => !$("#settings").hidden && placeSettings());
+new ResizeObserver(() => !$("#settings").hidden && placeSettings()).observe($(".top"));
+// Esc leaves Settings, unless something on top of it takes Esc first (a pop-up, the search list, a menu). Checked
+// before their own Esc handlers run, so the one that closes a pop-up doesn't also close Settings.
+document.addEventListener(
+  "keydown",
+  e => {
+    if (e.key !== "Escape" || $("#settings").hidden || modalOpen()) return;
+    if (!$("#res").hidden || !$("#acctMenu").hidden || !$("#qmenu").hidden) return;
+    leaveSettings("button");
+  },
+  true,
+);
 $("#acct").addEventListener("click", e => {
   e.stopPropagation();
   acctMenu($("#acctMenu").hidden);
@@ -7321,4 +7415,11 @@ export function start() {
   renderOverview();
   started = true;
   fromLink();
+  // Reloaded on Settings: open it again (its history step was lost with the reload).
+  if (location.hash === "#settings") {
+    try {
+      history.replaceState(null, "", location.pathname);
+    } catch (e) {}
+    showSettings(true);
+  }
 }

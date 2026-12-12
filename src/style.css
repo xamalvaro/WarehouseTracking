@@ -520,6 +520,18 @@ body.locked{overflow:hidden}
 .netpill.on{border-color:var(--good);color:var(--goodT)}
 .form .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .datacard p{margin:0 0 8px}
+/* Settings (ST:1): covers the map below the header (top set from the header's height), and scrolls on its own. */
+.setpage{position:fixed;left:0;right:0;bottom:0;top:64px;z-index:19;overflow-y:auto;overscroll-behavior:contain;background:var(--bg)}
+.setpage[hidden]{display:none}
+html.insettings{overflow:hidden}
+.setin{max-width:1100px;margin:0 auto;padding:18px 20px 96px}
+.setin .btn{min-height:44px}
+#setTitle:focus{outline:none}
+.setgroup{margin:26px 0 10px;font-size:16px;color:var(--mist);font-weight:600}
+.setin>.setgroup:first-of-type{margin-top:6px}
+.setgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.setcol{display:grid;gap:16px;align-content:start;min-width:0}
+@media (max-width:760px){.setgrid{grid-template-columns:minmax(0,1fr)}.setin{padding:14px 12px 96px}}
 .coform{margin:0 0 12px}.coform .btns{margin:0}
 .cologo{margin:0 0 8px;min-height:44px;display:flex;align-items:center}
 .cologo img{display:block;max-height:80px;max-width:min(320px,100%);padding:4px;border-radius:8px;background:#fff;border:1px solid var(--line)}
