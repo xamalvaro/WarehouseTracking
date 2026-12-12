@@ -72,10 +72,7 @@ describe("warehouse map against the emulators", () => {
         await assert.rejects(getDocs(collection(c.db, "boxes")), DENIED);
       });
     }
-    test("nobody can edit the allowed list from the app, and unknown collections are closed", async () => {
-      await assert.rejects(setDoc(doc(bob.db, "allowed", "bob@example.com"), {}), DENIED);
-      await assert.rejects(setDoc(doc(alice.db, "allowed", "friend@example.com"), {}), DENIED);
-      await assert.rejects(getDocs(collection(alice.db, "allowed")), DENIED);
+    test("unknown collections are closed", async () => {
       await assert.rejects(setDoc(doc(alice.db, "photos", "x"), { a: 1 }), DENIED);
       await assert.rejects(setDoc(doc(alice.db, "other", "x"), { a: 1 }), DENIED);
     });
@@ -99,6 +96,11 @@ describe("warehouse map against the emulators", () => {
         for (const m of ["racks", "picklist", "counts", "seq", "layout", "cleanup"]) await assert.rejects(getDoc(doc(db, "meta", m)), DENIED);
         await assert.rejects(setDoc(doc(db, "meta", "racks"), { racks: {} }), DENIED);
         await assert.rejects(setDoc(doc(db, "meta", "layout"), plan()), DENIED);
+        // Nor the allowed list (SU:5a): an unverified admin can't read it or add, change or remove anyone.
+        await assert.rejects(getDocs(collection(db, "allowed")), DENIED);
+        await assert.rejects(setDoc(doc(db, "allowed", "friend@example.com"), { admin: true }), DENIED);
+        await assert.rejects(updateDoc(doc(db, "allowed", "ana@example.com"), { admin: true }), DENIED);
+        await assert.rejects(deleteDoc(doc(db, "allowed", "ana@example.com")), DENIED);
       } finally {
         await terminate(db);
         await deleteApp(app);
@@ -171,6 +173,66 @@ describe("warehouse map against the emulators", () => {
       const p = await wait(() => got.find(x => x.rev === 1));
       assert.equal(p.items[0].w, 900); assert.equal(p.by, "Alice T."); assert.equal(p.prev, null);
       l.stop();
+    });
+    // The allowed list on screen (SU:5a, standard 8): only admins read it and add, change or remove people, and nobody
+    // changes or removes their own entry, so the last admin can never go.
+    describe("the allowed list (SU:5a)", () => {
+      const keys = async () => (await list("allowed")).map(d => d.id).sort().join();
+      test("an admin reads the whole list, adds a worker and an admin, changes and removes them", async () => {
+        const all = await getDocs(collection(alice.db, "allowed"));
+        assert.deepEqual(all.docs.map(d => d.id).sort(), ["alice@example.com", "ana@example.com"]);
+        assert.equal((await getDoc(doc(alice.db, "allowed", "ana@example.com"))).exists(), true);
+        await setDoc(doc(alice.db, "allowed", "jo.park@acme.com"), { admin: false });
+        await setDoc(doc(alice.db, "allowed", "kim@example.com"), { admin: true });
+        assert.deepEqual(await get("allowed/kim@example.com"), { admin: true });
+        await updateDoc(doc(alice.db, "allowed", "kim@example.com"), { admin: false });
+        await updateDoc(doc(alice.db, "allowed", "ana@example.com"), { admin: true });
+        assert.deepEqual(await get("allowed/ana@example.com"), { admin: true });
+        await deleteDoc(doc(alice.db, "allowed", "jo.park@acme.com"));
+        assert.equal(await keys(), "alice@example.com,ana@example.com,kim@example.com");
+      });
+      test("only the admin flag changes: anything else set in the console stays, and nothing else can be added", async () => {
+        await allow("lee@example.com", { admin: false, note: "set in the console" });
+        await updateDoc(doc(alice.db, "allowed", "lee@example.com"), { admin: true });
+        assert.deepEqual(await get("allowed/lee@example.com"), { admin: true, note: "set in the console" });
+        await assert.rejects(updateDoc(doc(alice.db, "allowed", "lee@example.com"), { note: "x" }), DENIED);
+        await assert.rejects(updateDoc(doc(alice.db, "allowed", "lee@example.com"), { admin: "yes" }), DENIED);
+        await assert.rejects(setDoc(doc(alice.db, "allowed", "new@example.com"), { admin: true, name: "New" }), DENIED);
+        await assert.rejects(setDoc(doc(alice.db, "allowed", "new@example.com"), { admin: "yes" }), DENIED);
+        // An email in lower case only, and shaped like one.
+        for (const bad of ["Jo.Park@acme.com", "jo park@acme.com", "nobody", "a@b", "@acme.com", "x".repeat(250) + "@a.co"])
+          await assert.rejects(setDoc(doc(alice.db, "allowed", bad), { admin: false }), DENIED, bad);
+        assert.equal(await keys(), "alice@example.com,ana@example.com,lee@example.com");
+      });
+      test("nobody changes or removes their own entry, so the last admin can't go", async () => {
+        await assert.rejects(updateDoc(doc(alice.db, "allowed", "alice@example.com"), { admin: false }), DENIED);
+        await assert.rejects(setDoc(doc(alice.db, "allowed", "alice@example.com"), { admin: false }), DENIED);
+        await assert.rejects(deleteDoc(doc(alice.db, "allowed", "alice@example.com")), DENIED);
+        assert.deepEqual(await get("allowed/alice@example.com"), { admin: true });
+        // With a second admin, each can take the other's admin away, but never their own.
+        await updateDoc(doc(alice.db, "allowed", "ana@example.com"), { admin: true });
+        await updateDoc(doc(ana.db, "allowed", "alice@example.com"), { admin: false });
+        await assert.rejects(updateDoc(doc(ana.db, "allowed", "ana@example.com"), { admin: false }), DENIED);
+        await assert.rejects(deleteDoc(doc(ana.db, "allowed", "ana@example.com")), DENIED);
+        // Alice is a worker now: she can't touch the list at all.
+        await assert.rejects(deleteDoc(doc(alice.db, "allowed", "ana@example.com")), DENIED);
+        assert.deepEqual(await get("allowed/ana@example.com"), { admin: true });
+      });
+      for (const [who, c] of [["a worker", () => ana], ["a signed-in stranger", () => bob], ["a signed-out visitor", () => nobody]]) {
+        test(`${who} can't read the list or add, change or remove anyone`, async () => {
+          const db = c().db;
+          await assert.rejects(getDocs(collection(db, "allowed")), DENIED);
+          await assert.rejects(getDoc(doc(db, "allowed", "alice@example.com")), DENIED);
+          await assert.rejects(setDoc(doc(db, "allowed", "bob@example.com"), { admin: true }), DENIED);
+          await assert.rejects(setDoc(doc(db, "allowed", "friend@example.com"), {}), DENIED);
+          await assert.rejects(updateDoc(doc(db, "allowed", "alice@example.com"), { admin: false }), DENIED);
+          await assert.rejects(updateDoc(doc(db, "allowed", "ana@example.com"), { admin: true }), DENIED);
+          await assert.rejects(deleteDoc(doc(db, "allowed", "alice@example.com")), DENIED);
+          await assert.rejects(deleteDoc(doc(db, "allowed", "ana@example.com")), DENIED);
+          assert.equal(await keys(), "alice@example.com,ana@example.com");
+          assert.deepEqual(await get("allowed/alice@example.com"), { admin: true });
+        });
+      }
     });
     test("you can see your own allowed-list entry (to know if you're an admin), nobody else's", async () => {
       assert.equal((await getDoc(doc(alice.db, "allowed", "alice@example.com"))).data().admin, true);

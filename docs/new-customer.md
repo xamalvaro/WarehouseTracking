@@ -49,7 +49,7 @@ In the Firebase console (console.firebase.google.com), signed in with your own G
 ## 5. The first admin (2 minutes)
 Firebase console › **Firestore Database › Start collection** › Collection ID `allowed` › Document ID: the admin's
 Google email, exactly (for example `boss@acme.com`) › field `admin`, type **boolean**, value **true** › Save.
-Everyone else is added the same way (without `admin`) until people can be added on screen (SU:5).
+The email must be all lower case. Everyone else is added on screen by that admin: Data and account › **People**.
 
 ## 6. Add the copy to the list (2 minutes)
 Add one line to `copies.json` in this repository, after GK's:

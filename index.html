@@ -180,6 +180,19 @@
    <div class="thpick" id="myTheme" role="group" aria-label="Theme on this phone"></div>
    <p class="msg" id="myThemeMsg" aria-live="polite"></p>
   </div>
+  <div class="card datacard" id="peopleCard" hidden>
+   <h3>People</h3>
+   <p class="legend">Who can open the map. Each person signs in with Google, or with an email and password, using the email added here. Admins can also change the floor plan, racks, the company and this list.</p>
+   <form class="form" id="ppForm" novalidate>
+    <label>Email<input id="ppEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+    <label class="chk"><input type="checkbox" id="ppAdmin"> Admin</label>
+    <div class="btns"><button class="btn go" id="ppAdd" type="submit">Add person</button></div>
+    <p class="msg" id="ppMsg" aria-live="polite"></p>
+   </form>
+   <h4 class="coh" id="ppHead" tabindex="-1">On the list</h4>
+   <div class="pplist" id="ppList"></div>
+   <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
+  </div>
   <div class="card datacard" id="companyCard" hidden>
    <h3>Company</h3>
    <p class="legend">Your company's name and logo, shown at the top of the map, in the browser tab and on the page for anyone who isn't on the list.</p>

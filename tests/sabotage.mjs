@@ -6,6 +6,34 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "your own row in People gets Make worker and Remove (SU:5a)",
+    file: "src/app.js",
+    find: ': x.email === me ? "me" :',
+    put: ': false ? "me" :',
+    fails: ["people: an admin sees the list, themselves first with no buttons, then each worker with Make admin and Remove", "…as an admin, with People showing them first with no buttons"],
+  },
+  {
+    name: "another admin's change to the list drops a Remove being asked (SU:5a, standard 23)",
+    file: "src/app.js",
+    find: '  if (!list.some(x => x.email === ppAsk)) ppAsk = "";',
+    put: '  ppAsk = "";',
+    fails: ["people: another admin's change shows within seconds, the question and the typed email staying"],
+  },
+  {
+    name: "a removed person's phone waits for the next change before it is refused (SU:5a)",
+    file: "src/sync.js",
+    find: "    if (!s.exists() && !s.metadata.fromCache) { stopPeople(); onStatus({ refused: true }); return; }",
+    put: "",
+    fails: ["…and their phone is sent to the not-authorized page within seconds"],
+  },
+  {
+    name: "an email is added as typed, capitals and all (SU:5a)",
+    file: "src/people.js",
+    find: '.trim().toLowerCase();',
+    put: ".trim();",
+    fails: ["people: Add person saves the email in lower case, with Admin as ticked"],
+  },
+  {
     name: "the company's theme overrides a phone's own pick (SU:2c)",
     file: "src/app.js",
     find: "  html.dataset.theme = shownTheme(MY_THEME, COMPANY.theme);",

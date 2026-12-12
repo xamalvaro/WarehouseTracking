@@ -135,10 +135,29 @@ export function listen(dataFn, statusFn) {
     knownCounts = JSON.parse(JSON.stringify(f));
     onData({ counts: JSON.parse(JSON.stringify(f)) });
   }, () => {}));
-  // Your own allowed-list entry: { admin: true } lets you change rack sizes and the floor plan.
+  // Your own allowed-list entry: { admin: true } lets you change rack sizes, the floor plan and the allowed list.
+  // While you're an admin, the whole list is heard too (Data and account › People, SU:5a); it stops when that ends,
+  // since the database would refuse it.
+  let people = null;
+  const stopPeople = () => { if (people) { people(); people = null; } };
+  unsubs.push(stopPeople);
   if (user && user.email) unsubs.push(onSnapshot(doc(db, "allowed", user.email), s => {
-    onData({ admin: s.exists() && s.data().admin === true });
-  }, () => onData({ admin: false })));
+    // Taken off the list (an admin's Remove, SU:5a): the database says so at once, so the phone needn't wait for the
+    // next change to an item to be refused. Only the database's own answer counts, never this phone's copy.
+    if (!s.exists() && !s.metadata.fromCache) { stopPeople(); onStatus({ refused: true }); return; }
+    const admin = s.exists() && s.data().admin === true;
+    onData({ admin });
+    if (!admin) { stopPeople(); onData({ people: null }); return; }
+    if (people) return;
+    // Until the database itself has answered once, this phone's copy may hold only some entries (your own, at least):
+    // the list is "unknown" then, and Add waits, so nobody is added over an entry this phone hasn't seen.
+    let heard = false;
+    people = onSnapshot(collection(db, "allowed"), { includeMetadataChanges: true }, ps => {
+      if (!ps.metadata.fromCache) heard = true;
+      const list = ps.docs.map(d => ({ email: d.id, admin: d.data().admin === true }));
+      onData({ people: { list, unknown: !heard } });
+    }, () => { people = null; onData({ people: null }); });
+  }, () => { stopPeople(); onData({ admin: false, people: null }); }));
   // The floor plan: every phone redraws within seconds of an admin saving it.
   unsubs.push(onSnapshot(doc(db, "meta", "layout"), s => {
     onData({ layout: planOf(s.exists() ? s.data() : {}) });
@@ -293,6 +312,12 @@ export function saveCompany(ch) {
   if ("theme" in ch) out.theme = ch.theme;
   send(setDoc(doc(db, "meta", "company"), out, { merge: true }));
 }
+
+// The allowed list (SU:5a, admins only; the rules refuse anyone else and anyone's change to their own entry).
+// Adding someone already on it only sets their admin flag; the screen says so before it gets here.
+export const addPerson = (email, admin) => send(setDoc(doc(db, "allowed", email), { admin: !!admin }, { merge: true }));
+export const setAdmin = (email, admin) => send(updateDoc(doc(db, "allowed", email), { admin: !!admin }));
+export const removePerson = email => send(deleteDoc(doc(db, "allowed", email)));
 
 // ---- label numbers ----
 // Each phone keeps a few item-label numbers reserved, so it can label new arrivals offline.

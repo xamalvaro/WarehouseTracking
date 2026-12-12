@@ -562,3 +562,12 @@ body.locked{overflow:hidden}
 .thpick button[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
 .thpick .sw{width:18px;height:18px;border-radius:50%;flex:none;border:1px solid var(--line);background:var(--accent)}
 .coh{font-size:14px;margin:14px 0 4px}
+/* Data and account › People (SU:5a) */
+.pplist{display:grid;gap:6px;margin:6px 0 10px}
+.pprow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.pprow .btn,#peopleCard .chk,#ppAdd,#ppEmail{min-height:44px}
+.ppnm{flex:1 1 200px;min-width:0;overflow-wrap:anywhere;display:grid;gap:2px;color:var(--ink)}
+.ppnm small{color:var(--mist);font-size:12px}
+.ppask{border-color:var(--brickT)}
+.ppask .ppnm{flex-basis:100%}
+.btn.bad{border-color:var(--brickT);color:var(--brickT)}
