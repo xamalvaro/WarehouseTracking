@@ -5,6 +5,9 @@
 // `fails` is a browser check's name, exactly as tests/e2e.mjs prints it; the unit test checks they exist.
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
+  // ST:1, shown failing by hand instead (2026-12-12): Esc with the search list open closing Settings too can't be a
+  // line here, because "Esc doesn't leave Settings" below breaks the same handler in the same run. Without the
+  // header scrolled back sideways, Chromium still shows it (the line is kept for other browsers), so it isn't a line either.
   {
     name: "Settings stays over an aisle already open when a search result is in it (ST:1)",
     file: "src/app.js",
@@ -27,25 +30,11 @@ export const SABOTAGE = [
     fails: ["settings: a floor storage opened while on Settings shows its floor view"],
   },
   {
-    name: "sideways, the header isn't brought back before Settings is placed (ST:1)",
-    file: "src/app.js",
-    find: '  if (getComputedStyle(top).position !== "sticky" && scrollY > 0) scrollTo(0, 0);',
-    put: "",
-    fails: ["settings: turned sideways while open, the header comes back into view with Settings right under it and ‹ Map on screen"],
-  },
-  {
     name: "Esc doesn't leave Settings (ST:1)",
     file: "src/app.js",
     find: '    leaveSettings("button");\n  },\n  true,',
     put: "  },\n  true,",
     fails: ["settings: Esc leaves it, the cursor on the account button"],
-  },
-  {
-    name: "Esc closes the search list and Settings together (ST:1)",
-    file: "src/app.js",
-    find: '    if (!$("#res").hidden || !$("#acctMenu").hidden || !$("#qmenu").hidden) return;',
-    put: "",
-    fails: ["settings: Esc with the search list open closes only the list"],
   },
   {
     name: "the map under Settings can still take the cursor (ST:1)",

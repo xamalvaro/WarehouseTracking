@@ -3823,8 +3823,9 @@ await sectionClean("layout on desktop, phone and sideways");
   await step(() => toSettings(P));
   await step(() => P.fill("#q", ""));
   await step(() => P.focus("#q")); // the search list opens (recently viewed)
-  await step(async () => { await P.waitForSelector("#res:not([hidden])", { timeout: 3000 }); await P.press("#q", "Escape"); });
-  ok("settings: Esc with the search list open closes only the list", (await P.isHidden("#res")) && (await cover(P)).shown);
+  const listOpen = await P.waitForSelector("#res:not([hidden])", { timeout: 3000 }).then(() => true).catch(() => false);
+  await step(() => P.press("#q", "Escape"));
+  ok("settings: Esc with the search list open closes only the list", listOpen && (await P.isHidden("#res")) && (await cover(P)).shown, `list open: ${listOpen}`);
   await step(() => P.focus("#setTitle"));
   await step(() => P.keyboard.press("Escape"));
   const c4 = await cover(P);
@@ -3846,14 +3847,18 @@ await sectionClean("layout on desktop, phone and sideways");
     await step(() => clearSearch(P));
     const d = await get("items/stpin"); if (d) await put("items/stpin", toDoc({ ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }));
   }
-  // The phone's Back leaves it too; reloading on Settings opens it again.
+  // The phone's Back leaves it (in the same page: no reload, which would show the map anyway); reloading on Settings
+  // opens it again.
   await step(() => toSettings(P));
   ok("settings: opening it adds #settings to the address", (await cover(P)).hash === "#settings");
+  await step(() => P.evaluate(() => { window.__samePage = true; }));
+  await step(() => P.goBack());
+  ok("settings: the browser's Back goes back to the map", !!(await until(async () => !(await cover(P)).shown && (await P.isVisible("#stage")))) && (await P.evaluate(() => window.__samePage === true).catch(() => false)), JSON.stringify(await cover(P)));
+  await step(() => toSettings(P));
   await step(() => P.reload());
   await step(() => P.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }));
   ok("settings: reloaded on Settings, it opens again", !!(await until(async () => (await cover(P)).shown)), JSON.stringify(await cover(P)));
-  await step(() => P.goBack());
-  ok("settings: the browser's Back goes back to the map", !!(await until(async () => !(await cover(P)).shown && (await P.isVisible("#stage")))), JSON.stringify(await cover(P)));
+  await step(() => toMap(P));
   // Someone who isn't an admin, on a phone: only For you, in one column.
   await step(() => toSettings(A));
   const c3 = await cover(A);
