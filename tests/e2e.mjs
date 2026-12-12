@@ -3239,7 +3239,7 @@ await sectionClean("Pin (FP:2)");
   const goText = () => P.textContent("#importBox [data-imp=go]", { timeout: 1500 }).catch(() => "");
   const step = f => f().catch(e => console.log("    import step: " + String(e.message).split("\n")[0]));
   await step(() => toSettings(A)); // on Settings, so "doesn't see" means the card is hidden, not Settings
-  ok("import: someone who isn't an admin doesn't see Import items", await A.isHidden("#importCard"));
+  ok("import: someone who isn't an admin doesn't see Import items", (await A.isVisible("#settings")) && (await A.isHidden("#importCard")));
   await step(() => toSettings(P));
   ok("import: an admin sees Import items on Settings", await P.isVisible("#importChoose"));
   {
@@ -3304,7 +3304,7 @@ await sectionClean("import items from a CSV file (SU:1)");
   const top = p => p.evaluate(() => ({ name: document.querySelector(".brand .brandtx span")?.textContent || "", title: document.title, logo: (l => (l && !l.hidden && l.getAttribute("src")) || "")(document.querySelector("#brandLogo")) }));
   const coMsg = () => P.textContent("#coMsg").catch(() => ""), logoMsg = () => P.textContent("#coLogoMsg").catch(() => "");
   await step(() => toSettings(A)); // on Settings, so "doesn't see" means the card is hidden, not Settings
-  ok("company: someone who isn't an admin doesn't see Company", await A.isHidden("#companyCard"));
+  ok("company: someone who isn't an admin doesn't see Company", (await A.isVisible("#settings")) && (await A.isHidden("#companyCard")));
   await step(() => toSettings(P));
   ok("company: an admin sees Company on Settings, the name box holding the starting name", await P.isVisible("#coName") && (await P.inputValue("#coName").catch(() => "")) === "GK Logistics");
   ok("company: until an admin saves one, the top of the map and the tab show the copy's starting name", ((t) => t.name === "GK Logistics" && t.title === "Warehouse map · GK Logistics" && !t.logo)(await top(A)), JSON.stringify(await top(A)));
@@ -3402,7 +3402,7 @@ await sectionClean("company name and logo (SU:2b)");
   const msg = () => P.textContent("#ppMsg").catch(() => "");
   const add = async (email, admin = false) => { await P.fill("#ppEmail", email); await P.setChecked("#ppAdmin", admin); await P.click("#ppAdd"); };
   await step(() => toSettings(A)); // on Settings, so "doesn't see" means the card is hidden, not Settings
-  ok("people: someone who isn't an admin doesn't see People", await A.isHidden("#peopleCard"));
+  ok("people: someone who isn't an admin doesn't see People", (await A.isVisible("#settings")) && (await A.isHidden("#peopleCard")));
   await step(() => toSettings(P));
   const first = await until(async () => { const r = await rows(P); return r.length === 2 && r; });
   ok("people: an admin sees the list, themselves first with no buttons, then each worker with Make admin and Remove",
@@ -3535,7 +3535,7 @@ await sectionClean("people (SU:5a)");
   ok("password: the link in the email confirms it", !!link && await openLink(link.oobCode));
   await step(() => O.click("#gConfirmed"));
   ok("…and I've confirmed it opens the map", await opened(O) && !(await locked(O)), await words(O, "gVerifyMsg"));
-  ok("…with the name typed: Jo P. in the Data section", !!(await until(async () => /Jo P\. \(jo\.park@example\.com\)/.test(await words(O, "who")))), await words(O, "who"));
+  ok("…with the name typed: Jo P. on Settings", !!(await until(async () => /Jo P\. \(jo\.park@example\.com\)/.test(await words(O, "who")))), await words(O, "who"));
 
   // Switch account goes back to the sign-in screen (no Google chooser for a password account).
   await step(async () => { await settled(O); await O.click("#acct"); await O.click('#acctMenu [data-acct="switch"]'); });
@@ -3748,11 +3748,18 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   const bad2 = await p.evaluate(() => { const W = document.documentElement.clientWidth, n = document.querySelector("#net").getBoundingClientRect(); return document.documentElement.scrollWidth > W + 1 || n.right > W + 1 || n.left < 0; });
   ok(`${name}: the offline pill fits`, await p.isVisible("#net") && !bad2);
   await p.screenshot({ path: SHOTS + `overview-${name}.png` });
-  await toSettings(p);
+  await p.evaluate(() => scrollTo(0, 600));
+  await p.click("#acct"); // sideways the header scrolls with the page, so this brings the page to the top first
+  const y0 = await p.evaluate(() => scrollY);
+  await p.click("#acctSettings");
+  await p.waitForSelector("#settings:not([hidden])", { timeout: 5000 }).catch(() => {});
+  const placed = await p.evaluate(() => { const s = document.getElementById("settings").getBoundingClientRect(), h = document.querySelector("header.top").getBoundingClientRect(), b = document.getElementById("setBack").getBoundingClientRect(); return { gap: Math.round(s.top - h.bottom), headerTop: Math.round(h.top), back: Math.round(b.top), bottom: Math.round(innerHeight - s.bottom) }; }).catch(e => ({ err: e.message }));
+  ok(`${name}: opened with the map scrolled down, Settings sits right under the header, which shows, with ‹ Map on screen`, placed.gap === 0 && placed.headerTop === 0 && placed.back >= 0 && placed.bottom === 0, JSON.stringify(placed));
   const offS = await p.evaluate(() => { const W = document.documentElement.clientWidth, out = []; for (const el of document.querySelectorAll("#settings button, #settings p, #settings input, #settings h3")) { const b = el.getBoundingClientRect(); if (b.width && (b.left < -1 || b.right > W + 1)) out.push(el.id || el.textContent.trim().slice(0, 20)); } return out; }).catch(e => [e.message]);
   ok(`${name}: nothing on Settings goes off screen (offline too)`, offS.length === 0, offS.join("; "));
   await p.screenshot({ path: SHOTS + `settings-${name}.png` });
   await toMap(p);
+  ok(`${name}: ‹ Map puts the map back where it was scrolled`, Math.abs((await p.evaluate(() => scrollY)) - y0) <= 2, `${y0} → ${await p.evaluate(() => scrollY)}`);
   await v.ctx.setOffline(false); v.page.__offline = false;
   await p.evaluate(() => document.querySelector('#planwrap .face[data-face="R2w"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await p.waitForSelector("#av:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(300);
@@ -3802,7 +3809,43 @@ await sectionClean("layout on desktop, phone and sideways");
   await step(() => P.click("#setBack"));
   const c2 = await cover(P);
   ok("settings: ‹ Map shows the map where it was (the aisle still open), the cursor on the account button", !c2.shown && (await P.isVisible("#av")) && c2.focus === "acct" && c2.hash === "", JSON.stringify(c2));
+  // The same aisle again: it's already open underneath, and Settings still gets out of the way.
+  const at = () => P.evaluate(() => navigation.currentEntry.index).catch(() => -1), i0 = await at();
+  await step(() => toSettings(P));
+  ok("settings: while it's open the map underneath can't take the cursor", await P.evaluate(() => document.getElementById("stage").inert && !document.getElementById("settings").inert));
+  await step(() => search(P, first.job.replace("Job ", "")));
+  await step(() => P.click(`#rlist [data-item="${firstId}"]`));
+  ok("settings: a search result in the aisle already open underneath shows it too", !!(await until(async () => (await P.isHidden("#settings")) && (await P.isVisible("#av")))) && (await P.evaluate(() => !document.getElementById("stage").inert)), JSON.stringify(await cover(P)));
+  await step(() => clearSearch(P));
+  ok("…and its step in the browser's history is gone back over (Back won't land on the same map again)", !!(await until(async () => (await at()) === i0)) && (await P.isVisible("#av")), `${i0} → ${await at()}`);
   await step(async () => { await P.click("#back"); await P.waitForSelector("#ov:not([hidden])"); });
+  // Esc leaves it; with the search list open, Esc closes only the list.
+  await step(() => toSettings(P));
+  await step(() => P.fill("#q", ""));
+  await step(() => P.focus("#q")); // the search list opens (recently viewed)
+  await step(async () => { await P.waitForSelector("#res:not([hidden])", { timeout: 3000 }); await P.press("#q", "Escape"); });
+  ok("settings: Esc with the search list open closes only the list", (await P.isHidden("#res")) && (await cover(P)).shown);
+  await step(() => P.focus("#setTitle"));
+  await step(() => P.keyboard.press("Escape"));
+  const c4 = await cover(P);
+  ok("settings: Esc leaves it, the cursor on the account button", !c4.shown && c4.focus === "acct" && c4.hash === "", JSON.stringify(c4));
+  // A floor storage opened while on Settings (here, its row in Fill, as a search list would) shows its floor view.
+  await step(() => toSettings(P));
+  await step(() => P.evaluate(() => document.querySelector('#fill [data-fv]').dispatchEvent(new MouseEvent("click", { bubbles: true }))));
+  ok("settings: a floor storage opened while on Settings shows its floor view", !!(await until(async () => (await P.isHidden("#settings")) && (await P.isVisible("#fv")))), JSON.stringify(await cover(P)));
+  await step(async () => { await P.click("#fvBack"); await P.waitForSelector("#ov:not([hidden])"); });
+  // A pinned load found by search while on Settings: the plan zooms to its pin, in view.
+  {
+    const PLAN = normalize(DEFAULT_LAYOUT).items, D1 = PLAN.find(i => i.id === "D1");
+    await put("items/stpin", toDoc({ customer: "Test Builders", po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "OTHER", flag: false, by: "Lee K.", note: "", addedAt: Date.now(), addedBy: "sam@example.com", t: Date.now(), seenAt: Date.now(), code: codeFor(9890), job: "Settings Pin", floorNote: "by Dock 1", pin: { x: D1.x + D1.w / 2, y: D1.y - 15 } }));
+    await until(() => P.evaluate(() => !!window.__app?.peek?.("stpin")));
+    await step(() => toSettings(P));
+    await step(() => search(P, "Settings Pin"));
+    await step(() => P.click('#res [data-item="stpin"]'));
+    ok("settings: a pinned load found by search while on Settings shows its pin on the plan", !!(await until(async () => (await P.isHidden("#settings")) && (await P.locator('#planwrap .pin.on[data-pin="stpin"]').count()) === 1)), JSON.stringify(await cover(P)));
+    await step(() => clearSearch(P));
+    const d = await get("items/stpin"); if (d) await put("items/stpin", toDoc({ ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }));
+  }
   // The phone's Back leaves it too; reloading on Settings opens it again.
   await step(() => toSettings(P));
   ok("settings: opening it adds #settings to the address", (await cover(P)).hash === "#settings");
@@ -3817,9 +3860,19 @@ await sectionClean("layout on desktop, phone and sideways");
   ok("settings: someone who isn't an admin sees only For you, in one column on a phone", c3.shown && c3.cols === 1 && (await A.isVisible("#accountCard")) && (await A.isVisible("#myThemeCard")) && (await A.isHidden("#adminSet")) && (await A.isHidden("#companyCard")) && (await A.isHidden("#importCard")) && (await A.isHidden("#peopleCard")), JSON.stringify(c3));
   { const ts = await tapSizes(A, "#setBack, #accountCard .btn, #exportCard .btn, #myTheme button"); ok("settings: on a phone its buttons are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
   await A.screenshot({ path: SHOTS + "settings-worker-phone.png" });
+  // Opened upright with the map scrolled down, then turned sideways (where the header scrolls with the page):
+  // the header comes back into view and Settings sits under it, ‹ Map on screen.
+  await step(() => toMap(A));
+  await step(() => A.evaluate(() => scrollTo(0, 600)));
+  await step(() => toSettings(A));
+  await step(() => A.setViewportSize({ width: 844, height: 390 }));
+  await A.waitForTimeout(400);
+  const turned = await A.evaluate(() => { const s = document.getElementById("settings").getBoundingClientRect(), h = document.querySelector("header.top").getBoundingClientRect(), b = document.getElementById("setBack").getBoundingClientRect(); return { sticky: getComputedStyle(document.querySelector("header.top")).position, gap: Math.round(s.top - h.bottom), headerTop: Math.round(h.top), back: Math.round(b.top) }; }).catch(e => ({ err: e.message }));
+  ok("settings: turned sideways while open, the header comes back into view with Settings right under it and ‹ Map on screen", turned.sticky === "static" && turned.gap === 0 && turned.headerTop === 0 && turned.back >= 0, JSON.stringify(turned));
+  await step(() => A.setViewportSize({ width: 390, height: 664 }));
   // Sign out from Your account.
   await step(() => A.click('#accountCard [data-acct="out"]'));
-  ok("settings: Sign out on Your account goes back to the sign-in screen", !!(await until(async () => (await A.isVisible("#gateBtn")) && /Sign in/.test(await A.textContent("#gateBtn")), 10000)));
+  ok("settings: Sign out on Your account goes back to the sign-in screen, not on Settings", !!(await until(async () => (await A.isVisible("#gateBtn")) && /Sign in/.test(await A.textContent("#gateBtn")), 10000)) && (await A.evaluate(() => location.hash)) === "");
   ok("settings: no errors in the console on either phone", D.errors.length === 0 && W.errors.length === 0, [...D.errors, ...W.errors].slice(0, 3).join(" | "));
   const bad = await P.evaluate(() => (window.__badSvg || []).splice(0)).catch(() => []);
   ok("settings: no SVG size negative or not a number", !bad.length, bad.slice(0, 3).join(" | "));

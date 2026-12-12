@@ -2426,6 +2426,7 @@ function applyFilters() {
 }
 function goToItem(id) {
   rvAdd("i", id);
+  leaveSettings();
   $("#res").hidden = true;
   $("#q").blur();
   const it = ITEMS.find(i => i.id === id);
@@ -4368,6 +4369,7 @@ $("#scanbox").addEventListener("submit", e => {
 });
 // Open the rack view at a section; optionally start "Add item here" for an item that needs a spot.
 async function showSection(L, place) {
+  leaveSettings();
   if (st.view === "av" && st.face === L.F.id) {
   } else await openFace(L.F.id);
   const F = L.F,
@@ -5643,6 +5645,7 @@ function planPt(e) {
 }
 // Out of an aisle or floor view to the overview plan, where pins are placed and shown.
 async function toOverview() {
+  leaveSettings();
   if (st.view === "fv") leaveFloorView();
   else if (st.view === "av") await backToOverview();
   return st.view === "ov";
@@ -7298,46 +7301,91 @@ function acctMenu(open) {
 }
 // ---- Settings (ST:1) ----
 // Opened from the account menu. It covers the map below the header; the map stays as it was underneath (an open aisle
-// too), so ‹ Map or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
+// too), so ‹ Map, Esc or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
+// While it's open the map can't take the cursor (inert). Anything that shows something on the map (a search result,
+// a scanned rack label, a pin, Print labels for an import) calls leaveSettings() first.
+const setMap = () => [...document.querySelectorAll(".wrap > :not(#settings)")];
+// A pop-up showing (the sign-in screen is one too, kept in the page and hidden by its own style once signed in).
+const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some(d => d.getClientRects().length > 0);
+// Where the page was scrolled when Settings opened: put back on leaving (a phone may scroll the page to the top when
+// it stops scrolling underneath, and sideways the header has to be brought back into view).
+let setScroll = null;
 function placeSettings() {
-  $("#settings").style.top = $(".top").getBoundingClientRect().bottom + "px";
+  const top = $(".top");
+  // Sideways on a phone the header isn't fixed to the top and scrolls away with the page: bring it back first.
+  if (getComputedStyle(top).position !== "sticky" && scrollY > 0) scrollTo(0, 0);
+  $("#settings").style.top = Math.max(0, Math.round(top.getBoundingClientRect().bottom)) + "px";
 }
 function showSettings(push) {
   const s = $("#settings");
   acctMenu(false);
   if (s.hidden) {
-    placeSettings();
-    s.hidden = false;
-    s.scrollTop = 0;
-    document.documentElement.classList.add("insettings");
+    // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
     if (push)
       try {
         history.pushState({ settings: true }, "", "#settings");
       } catch (e) {}
+    setScroll = scrollY;
+    s.hidden = false;
+    placeSettings();
+    s.scrollTop = 0;
+    document.documentElement.classList.add("insettings");
+    for (const el of setMap()) el.inert = true;
   }
   $("#setTitle").focus({ preventScroll: true });
 }
-// back: ‹ Map or the phone's Back (the cursor goes to the account button). Otherwise something else showed the map
-// (a scanned rack label, a search result, Print labels for an import) and Settings just gets out of the way.
+// how: "button" (‹ Map or Esc) or "popstate" (the phone's Back): the cursor goes to the account button. Otherwise
+// something else is showing the map and Settings just gets out of the way. Either way its history step is gone back
+// over (so the next Back doesn't land on the same map), with the page left where it is now.
 function leaveSettings(how) {
   const s = $("#settings");
   if (s.hidden) return;
   s.hidden = true;
   document.documentElement.classList.remove("insettings");
-  if (history.state?.settings)
+  for (const el of setMap()) el.inert = false;
+  if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
+  setScroll = null;
+  if (history.state?.settings && how !== "popstate")
     try {
-      if (how === "button") history.back();
-      else if (how !== "popstate") history.replaceState(null, "", location.pathname);
+      history.scrollRestoration = "manual"; // the page stays where it is now; popstate puts "auto" back
+      history.back();
     } catch (e) {}
-  if (how === "button" || how === "popstate") $("#acct").focus({ preventScroll: true });
+  if ((how === "button" || how === "popstate") && !modalOpen()) $("#acct").focus({ preventScroll: true });
 }
 $("#acctSettings").addEventListener("click", e => {
   e.stopPropagation();
   showSettings(true);
 });
 $("#setBack").addEventListener("click", () => leaveSettings("button"));
-addEventListener("popstate", () => (history.state?.settings ? showSettings(false) : leaveSettings("popstate")));
+addEventListener("popstate", () => {
+  history.scrollRestoration = "auto";
+  if (history.state?.settings) showSettings(false);
+  else leaveSettings("popstate");
+});
+// Sign out or Switch account on Settings reloads the page: the next person starts on the map, not on Settings.
+$("#settings").addEventListener(
+  "click",
+  e => {
+    if (e.target.closest("[data-acct]"))
+      try {
+        history.replaceState(null, "", location.pathname);
+      } catch (x) {}
+  },
+  true,
+);
 addEventListener("resize", () => !$("#settings").hidden && placeSettings());
+new ResizeObserver(() => !$("#settings").hidden && placeSettings()).observe($(".top"));
+// Esc leaves Settings, unless something on top of it takes Esc first (a pop-up, the search list, a menu). Checked
+// before their own Esc handlers run, so the one that closes a pop-up doesn't also close Settings.
+document.addEventListener(
+  "keydown",
+  e => {
+    if (e.key !== "Escape" || $("#settings").hidden || modalOpen()) return;
+    if (!$("#res").hidden || !$("#acctMenu").hidden || !$("#qmenu").hidden) return;
+    leaveSettings("button");
+  },
+  true,
+);
 $("#acct").addEventListener("click", e => {
   e.stopPropagation();
   acctMenu($("#acctMenu").hidden);
