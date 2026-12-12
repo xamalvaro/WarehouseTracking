@@ -6,7 +6,6 @@ import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
   getDoc, getDocFromCache, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
 } from "firebase/firestore";
-import { signOut } from "firebase/auth";
 import { PLAN_VERSION } from "./layout.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
@@ -37,7 +36,6 @@ export function me() {
   return n.length > 1 ? `${n[0]} ${n[n.length - 1][0]}.` : n[0];
 }
 export const newId = () => doc(collection(db, "items")).id;
-export async function signOutNow() { await signOut(auth); location.reload(); }
 // The rack sizes the app starts with, so the first save doesn't send every rack.
 export function setBaseRacks(r) { baseRacks = pickRacks(r); }
 // A rack as it's saved: the depth and the weight limits are left out when none are entered, so it compares equal to
@@ -136,7 +134,7 @@ export function listen(dataFn, statusFn) {
     onData({ counts: JSON.parse(JSON.stringify(f)) });
   }, () => {}));
   // Your own allowed-list entry: { admin: true } lets you change rack sizes, the floor plan and the allowed list.
-  // While you're an admin, the whole list is heard too (Data and account › People, SU:5a); it stops when that ends,
+  // While you're an admin, the whole list is heard too (Settings › People, SU:5a); it stops when that ends,
   // since the database would refuse it.
   let people = null;
   const stopPeople = () => { if (people) { people(); people = null; } };

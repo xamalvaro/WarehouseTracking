@@ -6,6 +6,41 @@
 // A new check that guards a fix gets a line here when it is added.
 export const SABOTAGE = [
   {
+    name: "Settings stays over the map when a search result opens an aisle (ST:1)",
+    file: "src/app.js",
+    find: '  if (!opt.found) rvAdd("f", f);\n  leaveSettings();',
+    put: '  if (!opt.found) rvAdd("f", f);',
+    fails: ["settings: a search result opened while on Settings shows it on the map"],
+  },
+  {
+    name: "the For admins heading shows to everyone (ST:1)",
+    file: "src/app.js",
+    find: '    $("#adminSet").hidden = !ADMIN;',
+    put: '    $("#adminSet").hidden = false;',
+    fails: ["settings: someone who isn't an admin sees only For you, in one column on a phone"],
+  },
+  {
+    name: "the phone's Back doesn't leave Settings (ST:1)",
+    file: "src/app.js",
+    find: 'addEventListener("popstate", () => (history.state?.settings ? showSettings(false) : leaveSettings("popstate")));',
+    put: "",
+    fails: ["settings: the browser's Back goes back to the map"],
+  },
+  {
+    name: "Settings' buttons back to the 38 px of other cards (ST:1)",
+    file: "src/style.css",
+    find: ".setin .btn{min-height:44px}",
+    put: "",
+    fails: ["settings: ‹ Map and the Your account and Export buttons are at least 44 px tall", "settings: on a phone its buttons are at least 44 px tall"],
+  },
+  {
+    name: "Print their labels leaves Settings over the labels (ST:1)",
+    file: "src/app.js",
+    find: '    renderLabels();\n    leaveSettings();',
+    put: '    renderLabels();',
+    fails: ["import: Print their labels opens Labels for the last import (Settings steps aside), with a label for each imported item"],
+  },
+  {
     name: "your own row in People gets Make worker and Remove (SU:5a)",
     file: "src/app.js",
     find: ': x.email === me ? "me" :',

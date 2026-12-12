@@ -1654,6 +1654,7 @@ async function openFace(f, opt = {}) {
     return;
   }
   if (!opt.found) rvAdd("f", f);
+  leaveSettings();
   // From the floor view (BA:5), e.g. a search result on a rack: back to the overview at once, then walk in from there.
   if (st.view === "fv") leaveFloorView();
   const from = st.view,
@@ -1859,6 +1860,7 @@ async function openFloorView(code) {
     return;
   }
   if (!floorOf(code)) return;
+  leaveSettings();
   st.floor = code;
   const fv = $("#fv"),
     ov = $("#ov");
@@ -3105,6 +3107,7 @@ export function fromServer(d) {
     $("#importCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
+    $("#adminSet").hidden = !ADMIN;
     if (!ADMIN) Editor.adminLost();
     if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
@@ -4635,7 +4638,7 @@ function renderLabels() {
         ? "That shelf isn't on the floor plan any more. Choose another shelf."
         : "No shelves on the floor plan."
       : LB.what === "import" && !list.length
-        ? "No items imported on this phone yet, or they have all shipped. Import items in Data and account."
+        ? "No items imported on this phone yet, or they have all shipped. Import items in Settings."
         : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
   $("#pgNo").textContent = pg.length ? `Sheet ${LB.page + 1} of ${pg.length}` : "";
   $("#pgPrev").disabled = LB.page <= 0;
@@ -6901,6 +6904,7 @@ $("#importBox").addEventListener("click", async e => {
     LB.page = 0;
     $("#labWhat").value = "import";
     renderLabels();
+    leaveSettings();
     $("#labels").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth", block: "start" });
     return;
   }
@@ -6959,10 +6963,9 @@ $("#importBox").addEventListener("click", async e => {
   renderImport();
   $("#importBox [data-imp=print]").focus();
 });
-$("#signOut").addEventListener("click", () => Sync.signOutNow());
 
 // The company's name, logo and theme (SU:2b, SU:2c, src/company.js): at the top of the map, in the browser tab, in the
-// colours, and in Data and account › Company, where admins change them. Until an admin saves a name, the copy's
+// colours, and in Settings › Company, where admins change them. Until an admin saves a name, the copy's
 // starting name (copies.json). The last company theme heard is kept on the phone ("ns-cotheme") so the page opens in
 // it (index.html); a theme picked in Theme on this phone ("ns-mytheme") goes before it.
 const store = {
@@ -7127,7 +7130,7 @@ $("#coRemove").addEventListener("click", () => {
   $("#coChoose").focus();
   $("#coLogoMsg").textContent = "Logo removed. Choose logo puts one back.";
 });
-// ---- Data and account › People (SU:5a): admins add, change and remove who can open the map ----
+// ---- Settings › People (SU:5a): admins add, change and remove who can open the map ----
 // The list is heard from the database (src/sync.js) while this person is an admin. Another admin's change redraws the
 // list but leaves this person's work alone: the email box, the Admin tick, a Remove still being asked, and the cursor
 // on the same button (standard 23).
@@ -7266,9 +7269,10 @@ export const _lists = id =>
   Object.entries({ ITEMS, LOST, FLOOR_LOADS, needsSpot, SHIPPED })
     .filter(([, l]) => l.some(i => i.id === id))
     .map(([k]) => k);
-// Who is signed in: in the Data and account section, and on the account button in the header.
+// Who is signed in: on Settings, and on the account button in the header.
 export function account(name, email) {
-  $("#who").textContent = `Signed in as ${name}${email ? ` (${email})` : ""}.`;
+  $("#who").textContent = `Signed in as ${name}${email ? ` (${email})` : ""}`;
+  $("#whoCard").textContent = `${name}${email ? ` (${email})` : ""}`;
   const parts = name.replace(/\./g, "").split(/\s+/).filter(Boolean),
     ini = ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase(),
     b = $("#acct");
@@ -7292,6 +7296,48 @@ function acctMenu(open) {
   b.setAttribute("aria-expanded", String(open));
   if (open) m.querySelector("button").focus();
 }
+// ---- Settings (ST:1) ----
+// Opened from the account menu. It covers the map below the header; the map stays as it was underneath (an open aisle
+// too), so ‹ Map or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
+function placeSettings() {
+  $("#settings").style.top = $(".top").getBoundingClientRect().bottom + "px";
+}
+function showSettings(push) {
+  const s = $("#settings");
+  acctMenu(false);
+  if (s.hidden) {
+    placeSettings();
+    s.hidden = false;
+    s.scrollTop = 0;
+    document.documentElement.classList.add("insettings");
+    if (push)
+      try {
+        history.pushState({ settings: true }, "", "#settings");
+      } catch (e) {}
+  }
+  $("#setTitle").focus({ preventScroll: true });
+}
+// back: ‹ Map or the phone's Back (the cursor goes to the account button). Otherwise something else showed the map
+// (a scanned rack label, a search result, Print labels for an import) and Settings just gets out of the way.
+function leaveSettings(how) {
+  const s = $("#settings");
+  if (s.hidden) return;
+  s.hidden = true;
+  document.documentElement.classList.remove("insettings");
+  if (history.state?.settings)
+    try {
+      if (how === "button") history.back();
+      else if (how !== "popstate") history.replaceState(null, "", location.pathname);
+    } catch (e) {}
+  if (how === "button" || how === "popstate") $("#acct").focus({ preventScroll: true });
+}
+$("#acctSettings").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true);
+});
+$("#setBack").addEventListener("click", () => leaveSettings("button"));
+addEventListener("popstate", () => (history.state?.settings ? showSettings(false) : leaveSettings("popstate")));
+addEventListener("resize", () => !$("#settings").hidden && placeSettings());
 $("#acct").addEventListener("click", e => {
   e.stopPropagation();
   acctMenu($("#acctMenu").hidden);
@@ -7321,4 +7367,11 @@ export function start() {
   renderOverview();
   started = true;
   fromLink();
+  // Reloaded on Settings: open it again (its history step was lost with the reload).
+  if (location.hash === "#settings") {
+    try {
+      history.replaceState(null, "", location.pathname);
+    } catch (e) {}
+    showSettings(true);
+  }
 }
