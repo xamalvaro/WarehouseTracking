@@ -114,8 +114,13 @@ let SHELF_SET = {},
 // The setup checklist (SU:4): labels printed for it (meta/printed), whether the whole list is open on a narrow screen,
 // and whether Settings asked for it after every step was done.
 const NARROW = matchMedia("(max-width:1060px)"),
-  CO = { el: null, ring: null, tip: null, t: 0 }; // Show me
-const SCK = { prints: { shelves: {}, floors: {}, docks: 0, importAt: 0 }, all: false, forced: false, was: null };
+  CO = { el: null, ring: null, tip: null, t: 0, n: 0 }; // Show me
+const SCK = {
+  prints: { faces: {}, shelves: {}, floors: {}, docks: 0, importAt: 0 },
+  all: false,
+  forced: false,
+  was: null,
+};
 // Each added rack's entry carries printed from meta/printed (kept apart: workers print labels too).
 const withPrinted = set =>
   Object.fromEntries(Object.entries(set).map(([id, r]) => [id, PRINTED[id] ? { ...r, printed: true } : r]));
@@ -7604,7 +7609,8 @@ new ResizeObserver(() => covered() && placeSettings()).observe($(".top"));
 document.addEventListener(
   "keydown",
   e => {
-    if (e.key !== "Escape" || $("#settings").hidden || modalOpen()) return;
+    // Show me (SU:4) takes Esc first: it ends the ring, Settings stays.
+    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || CO.ring) return;
     if (!$("#res").hidden || !$("#acctMenu").hidden || !$("#qmenu").hidden) return;
     leaveSettings("button");
   },
@@ -7888,7 +7894,7 @@ function importTime(it) {
   return h && h.how === "import" ? h.t || 0 : 0;
 }
 function shapeName(i) {
-  return i.kind === "floor" ? `Floor ${i.code}` : i.name || "The warehouse walls";
+  return i.kind === "floor" ? `Floor ${i.code}` : i.name || "A shape";
 }
 function sckFacts() {
   const onMap = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot],
@@ -7903,7 +7909,8 @@ function sckFacts() {
         name: r.name,
         depth: r.depth,
         levelsGuess: !!r.levelsGuess,
-        printed: !!PRINTED[r.id],
+        // Every side's rack labels printed (a rack with two aisles has two sheets).
+        printed: Object.values(FACES).every(f => f.rack !== r.id || !!SCK.prints.faces[f.id]),
       })),
     shelves: Object.values(SHELVES)
       .sort(byName)
@@ -7922,7 +7929,7 @@ function sckFacts() {
     others: !PEOPLE || PEOPLE.unknown ? null : PEOPLE.list.filter(p => p.email !== me).length,
     items: {
       count: onMap.length,
-      stored: ITEMS.length + LOST.length + FLOOR_LOADS.length,
+      stored: ITEMS.length + FLOOR_LOADS.length, // not LOST: on a rack or shelf this app doesn't know
       needsSpot: needsSpot.length,
       scanned: [...onMap, ...SHIPPED].some(i => (i.hist || []).some(h => h.how === "scan")),
       importAt: Math.max(0, ...onMap.map(importTime)),
@@ -7940,27 +7947,32 @@ function renderChecklist() {
     box.hidden = true;
     return;
   }
+  // Hidden on this phone (Hide for now, or every step done): nothing to work out.
+  if ((sckFlag("done") || sckFlag("hide")) && !SCK.forced) {
+    box.hidden = true;
+    SCK.was = null;
+    return;
+  }
   const c = checklist(sckFacts());
   // Shown again from Settings: it stays while every step is ticked; once one isn't, it goes away as usual when done.
   if (!c.finished) SCK.forced = false;
   // Every step ticked while it was showing here: it goes away for good on this phone (Settings brings it back).
-  if (c.finished && !SCK.forced && !sckFlag("done")) {
+  if (c.finished && !SCK.forced) {
     sckSet("done", true);
     if (SCK.was === false && !box.hidden)
       toast("Setup checklist done: every step is ticked. Settings › Setup checklist shows it again.");
-  }
-  SCK.was = c.finished;
-  if ((sckFlag("done") || sckFlag("hide")) && !SCK.forced) {
+    SCK.was = null;
     box.hidden = true;
     return;
   }
+  SCK.was = c.finished;
   const short = NARROW.matches && !SCK.all,
     pct = Math.round((c.done / c.total) * 100),
     row = (st, label) =>
       `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small></span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
     hideBtn = `<button class="btn" type="button" data-sck="hide">Hide for now</button>`,
     html =
-      `<div class="sckh"><h3 id="sckTitle">Setup checklist</h3><span class="legend">${c.done} of ${c.total} done</span>${short || NARROW.matches ? "" : hideBtn}</div>` +
+      `<div class="sckh"><h3 id="sckTitle" tabindex="-1">Setup checklist</h3><span class="legend">${c.done} of ${c.total} done</span>${short || NARROW.matches ? "" : hideBtn}</div>` +
       `<div class="sckbar" role="progressbar" aria-label="Setup checklist" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><i style="width:${pct}%"></i></div>` +
       (short
         ? `<ol>${c.next ? row(c.next, `Next: ${esc(c.next.title)}`) : `<li class="done"><span class="tk" aria-hidden="true">✓</span><span class="nm">Every step is done</span></li>`}</ol><div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="false">All ${c.total} steps</button>${hideBtn}</div>`
@@ -8002,13 +8014,13 @@ $("#sck").addEventListener("click", e => {
 });
 $("#sckShow").addEventListener("click", () => {
   sckSet("hide", false);
+  sckSet("done", false);
   SCK.forced = true;
   leaveSettings();
   renderChecklist();
   const box = $("#sck");
   if (box.hidden) return;
   box.scrollIntoView({ block: "nearest", behavior: RM.matches ? "auto" : "smooth" });
-  box.querySelector("h3").setAttribute("tabindex", "-1");
   box.querySelector("h3").focus({ preventScroll: true });
 });
 // Labels printed (Print labels): on a new copy, noted for the checklist, for everyone (meta/printed). Racks are noted
@@ -8016,14 +8028,20 @@ $("#sckShow").addEventListener("click", () => {
 function checklistPrinted() {
   if (COPY.builtInPlan || LB.one) return;
   const P = SCK.prints;
-  if (LB.what === "shelf") {
+  if (LB.what === "rack") {
+    const F = FC(LB.face);
+    if (F && FACES[F.id] && !P.faces[F.id]) {
+      P.faces = { ...P.faces, [F.id]: true };
+      Sync.markPrints({ faces: { [F.id]: true } });
+    }
+  } else if (LB.what === "shelf") {
     const F = labShelfFace();
     if (F && !P.shelves[F.rack]) {
       P.shelves = { ...P.shelves, [F.rack]: true };
       Sync.markPrints({ shelves: { [F.rack]: true } });
     }
   } else if (LB.what === "floor") {
-    const add = floorStorages().filter(f => !P.floors[f.code] && /^[A-Z]{1,2}$/.test(f.code));
+    const add = floorStorages().filter(f => !P.floors[f.code] && f.code && f.code.length <= 40);
     if (add.length) {
       P.floors = { ...P.floors, ...Object.fromEntries(add.map(f => [f.code, true])) };
       Sync.markPrints({ floors: Object.fromEntries(add.map(f => [f.code, true])) });
@@ -8059,7 +8077,8 @@ function coachPlace() {
   const el = CO.el;
   if (!el) return;
   const b = el.getBoundingClientRect();
-  if (!el.isConnected || !b.width || !b.height || el.closest("[hidden]")) return coachEnd();
+  // Gone, hidden, or a pop-up opened over it (How to scan's guide): it ends.
+  if (!el.isConnected || !b.width || !b.height || el.closest("[hidden]") || modalOpen()) return coachEnd();
   Object.assign(CO.ring.style, {
     left: b.left + "px",
     top: b.top + "px",
@@ -8073,14 +8092,17 @@ function coachPlace() {
 }
 async function coach(sel, html, wrap) {
   coachEnd();
+  const n = ++CO.n;
   // The screen may still be drawing (the editor's panel, Settings): wait for the box, briefly.
   let el = null;
   for (let k = 0; k < 40 && !el; k++) {
     el = [...document.querySelectorAll(sel)].find(x => x.getClientRects().length && !x.closest("[hidden]")) || null;
     if (!el) await new Promise(r => setTimeout(r, 50));
   }
-  if (!el) return;
-  const target = el;
+  if (n !== CO.n) return; // Show me pressed again meanwhile: that one shows
+  if (!el) return toast("That can't be shown right now. Try again in a moment.");
+  coachEnd();
+  const target = el.matches("input,button,select") ? el : el.querySelector("input,button,select") || el;
   el = (wrap && el.closest(wrap)) || el;
   el.scrollIntoView({ block: "center", behavior: "auto" });
   CO.el = el;
@@ -8105,8 +8127,9 @@ document.addEventListener("click", e => {
   }
 });
 document.addEventListener(
-  "pointerdown",
+  "click",
   e => {
+    // A tap (not a scroll) anywhere but the ringed box or its note ends it.
     if (CO.ring && !(CO.tip && CO.tip.contains(e.target)) && !(CO.el && CO.el.contains(e.target))) coachEnd();
   },
   true,
@@ -8128,9 +8151,12 @@ async function openEditorAt(id) {
     $("#planwrap").scrollIntoView({ block: "start" });
     $("#editPlan").click();
   }
-  if (!Editor.editing()) return false;
+  if (!Editor.editing()) {
+    toast("Edit floor plan can't open right now. Try again in a moment.");
+    return false;
+  }
   if (id) {
-    const s = $(`#planwrap [data-ed="${id}"]`);
+    const s = $(`#planwrap [data-ed="${CSS.escape(id)}"]`);
     if (s) s.focus({ preventScroll: true });
     await new Promise(r => setTimeout(r, 60));
   }
@@ -8185,8 +8211,11 @@ async function showMe(id) {
       sh = f.shelves.find(x => !x.printed);
     LB.one = null;
     LB.page = 0;
-    if (id === "itemlabels") LB.what = "import";
-    else if (r) {
+    if (id === "itemlabels") {
+      if (!lastImport().length)
+        return toast("The labels for the last import are printed from the phone that imported them.");
+      LB.what = "import";
+    } else if (r) {
       LB.what = "rack";
       LB.face = Object.values(FACES).find(x => x.rack === r.id).id;
     } else if (sh) {

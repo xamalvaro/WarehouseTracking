@@ -187,11 +187,12 @@ describe("warehouse map against the emulators", () => {
     test("labels printed for the setup checklist (SU:4): a worker adds shelves, floor storage, docks and the last import; nothing taken off or made smaller", async () => {
       // Made by anyone on the list, from Print labels (standard 32): a worker, here.
       await setDoc(doc(ana.db, "meta", "printed"), { racks: { R1: true } }, { merge: true });
+      await setDoc(doc(ana.db, "meta", "printed"), { faces: { R1e: true } }, { merge: true });
       await setDoc(doc(ana.db, "meta", "printed"), { shelves: { S1: true } }, { merge: true });
       await setDoc(doc(ana.db, "meta", "printed"), { floors: { A: true } }, { merge: true });
       await setDoc(doc(ana.db, "meta", "printed"), { docks: 2 }, { merge: true });
       await setDoc(doc(ana.db, "meta", "printed"), { importAt: 1797000000000 }, { merge: true });
-      assert.deepEqual((await getDoc(doc(alice.db, "meta", "printed"))).data(), { racks: { R1: true }, shelves: { S1: true }, floors: { A: true }, docks: 2, importAt: 1797000000000 });
+      assert.deepEqual((await getDoc(doc(alice.db, "meta", "printed"))).data(), { racks: { R1: true }, faces: { R1e: true }, shelves: { S1: true }, floors: { A: true }, docks: 2, importAt: 1797000000000 });
       // A stranger and a signed-out visitor can't.
       await assert.rejects(setDoc(doc(bob.db, "meta", "printed"), { floors: { B: true } }, { merge: true }), DENIED);
       await assert.rejects(setDoc(doc(nobody.db, "meta", "printed"), { docks: 3 }, { merge: true }), DENIED);
@@ -204,9 +205,10 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(ana.db, "meta", "printed"), { docks: 3, importAt: 1797000000001 }, { merge: true });
       // Never taken off: a key removed, or the document saved whole without one.
       await assert.rejects(updateDoc(doc(alice.db, "meta", "printed"), { "shelves.S1": deleteField() }), DENIED);
+      await assert.rejects(updateDoc(doc(alice.db, "meta", "printed"), { faces: deleteField() }), DENIED);
       await assert.rejects(updateDoc(doc(alice.db, "meta", "printed"), { docks: deleteField() }), DENIED);
       await assert.rejects(updateDoc(doc(alice.db, "meta", "printed"), { floors: deleteField() }), DENIED);
-      await assert.rejects(setDoc(doc(alice.db, "meta", "printed"), { racks: { R1: true }, shelves: { S1: true }, floors: { A: true }, docks: 3 }), DENIED); // without importAt
+      await assert.rejects(setDoc(doc(alice.db, "meta", "printed"), { racks: { R1: true }, faces: { R1e: true }, shelves: { S1: true }, floors: { A: true }, docks: 3 }), DENIED); // without importAt
       await assert.rejects(setDoc(doc(ana.db, "meta", "printed"), { shelves: { S2: true }, by: "Ana" }, { merge: true }), DENIED);
     });
     test("a floor plan save must come from the latest version (its revision goes up by one)", async () => {

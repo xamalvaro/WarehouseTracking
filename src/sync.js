@@ -133,7 +133,7 @@ export function listen(dataFn, statusFn) {
     // The rest (SU:4), for the setup checklist: shelves, floor storage, docks and the last import's item labels.
     onData({
       printed: only(d.racks),
-      prints: { shelves: only(d.shelves), floors: only(d.floors), docks: num(d.docks), importAt: num(d.importAt) },
+      prints: { faces: only(d.faces), shelves: only(d.shelves), floors: only(d.floors), docks: num(d.docks), importAt: num(d.importAt) },
     });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
@@ -218,7 +218,8 @@ function sendItem(ref, p) {
 export function markPrinted(id) {
   if (db) send(setDoc(doc(db, "meta", "printed"), { racks: { [id]: true } }, { merge: true }));
 }
-// Labels printed on a new copy, for the setup checklist (SU:4; anyone on the list, workers too): { shelves: { S1: true } },
+// Labels printed on a new copy, for the setup checklist (SU:4; anyone on the list, workers too): { faces: { R1e: true } },
+// { shelves: { S1: true } },
 // { floors: { A: true } }, { docks: 2 } or { importAt: time }. Only ever added; a number only ever made bigger (the
 // caller sends one bigger than it has heard of).
 export function markPrints(what) {

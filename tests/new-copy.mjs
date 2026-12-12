@@ -445,6 +445,34 @@ try {
   await until(async () => ((await get("meta/racks"))?.racks?.R1?.depth) === 50, 5000);
   await dClick('#edbar [data-ed-act="cancel"]');
   await until(() => D.isVisible("#sck"), 5000);
+  // Show me for the other steps: each opens its screen and rings its box.
+  await dClick('#sck [data-sck-show="levels"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  // Rack 1's levels were saved with its depth (Save rack saves the form): Rack 2 is the first still to check.
+  ok("SU:4: Show me (levels) rings the first rack still to check (Rack 2), the cursor in its first level's name", /Rack 2/.test(await dTxt("#edpanel h3")) && (await ringOn("#edpanel .rackform .lvbox")) && (await D.evaluate(() => document.activeElement && document.activeElement.name === "n0")), `${await dTxt("#edpanel h3")} ${await D.evaluate(() => document.activeElement && (document.activeElement.name || document.activeElement.id))}`);
+  await D.keyboard.press("Escape");
+  await dClick('#edbar [data-ed-act="cancel"]');
+  await until(() => D.isVisible("#sck"), 5000);
+  await dClick('#sck [data-sck-show="measure"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  ok("SU:4: Show me (measure) selects the first shape to check and rings its length and width", (await D.isVisible("#edbar")) && (await ringOn("#edLen")) && (await ringOn("#edWid")));
+  await D.keyboard.press("Escape");
+  await dClick('#edbar [data-ed-act="cancel"]');
+  await until(() => D.isVisible("#sck"), 5000);
+  await dClick('#sck [data-sck-show="items"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  ok("SU:4: Show me (items) opens Settings and rings Choose a CSV file", (await D.isVisible("#settings")) && (await ringOn("#importChoose")));
+  await D.keyboard.press("Escape");
+  ok("SU:4: …Esc ends Show me and leaves Settings open", (await coachGone()) && (await D.isVisible("#settings")));
+  await dClick("#setBack");
+  await until(() => D.isVisible("#sck"), 5000);
+  await dClick('#sck [data-sck-show="scan"]');
+  await until(() => D.isVisible(".coach"), 5000);
+  const scanRing = await ringOn('#ov [data-guide="move"]');
+  await dClick('#ov [data-guide="move"]');
+  await D.waitForTimeout(500);
+  ok("SU:4: Show me (scan) rings How to scan; opening the guide ends the ring", scanRing && (await coachGone()));
+  await D.keyboard.press("Escape");
   ok("SU:4: …a depth saved ticks nothing yet but the step names what's left: Rack 2, Rack 3, Rack 4", /Not entered yet: Rack 2, Rack 3, Rack 4/.test((await rowOf("Type each rack's depth")).text), (await rowOf("Type each rack's depth")).text);
   // Every depth typed (another admin's phone, say): the step ticks by itself.
   const rk = (await get("meta/racks")).racks;
@@ -477,9 +505,14 @@ try {
   await D.selectOption("#labWhat", "floor").catch(() => {}); await dClick("#labPrint");
   await D.selectOption("#labWhat", "dock").catch(() => {}); await dClick("#labPrint");
   const pr = await until(async () => { const p = await get("meta/printed"); return p && p.docks === 2 && p.floors?.A ? p : null; }, 5000) || {};
-  ok("SU:4: …printing rack, floor storage and dock labels notes each for everyone (meta/printed)", pr.racks?.R1 === true && pr.floors?.A === true && pr.docks === 2, JSON.stringify(pr));
+  ok("SU:4: …printing rack, floor storage and dock labels notes each for everyone (meta/printed)", pr.faces?.R1e === true && pr.floors?.A === true && pr.docks === 2, JSON.stringify(pr));
   ok("SU:4: …the step then names only what's left: Rack 2's, 3's and 4's labels", /Not printed yet: Rack 2, Rack 3, Rack 4$/.test((await rowOf("Print labels for racks")).text), (await rowOf("Print labels for racks")).text);
-  await put("meta/printed", { ...pr, racks: { R1: true, R2: true, R3: true, R4: true } });
+  // Rack 2 has two aisles: one sheet printed leaves it to print.
+  await put("meta/printed", { ...pr, faces: { R1e: true, R2w: true, R3w: true, R3e: true, R4w: true } });
+  await until(async () => /Not printed yet: Rack 2$/.test((await rowOf("Print labels for racks")).text), 5000);
+  ok("SU:4: …a rack with two aisles is printed once both are", /Not printed yet: Rack 2$/.test((await rowOf("Print labels for racks")).text), (await rowOf("Print labels for racks")).text);
+  const ALL_FACES = { R1e: true, R2w: true, R2e: true, R3w: true, R3e: true, R4w: true };
+  await put("meta/printed", { ...pr, faces: ALL_FACES });
   await until(async () => (await rowOf("Print labels for racks")).done === true, 5000);
   ok("SU:4: …every place's labels printed ticks it", (await rowOf("Print labels for racks")).done === true);
   // Hide for now: on this phone, kept after a reload; Settings › Show it on the overview brings it back.
@@ -526,6 +559,14 @@ try {
   await dClick("#acct"); await dClick("#acctSettings"); await dClick("#sckShow");
   await until(() => D.isVisible("#sck"), 5000);
   ok("SU:4: …Settings shows it again, every step ticked (10 of 10), no Show me left", /10 of 10 done/.test(await dTxt("#sck .sckh")) && (await rows()).every(r => r.done && !r.show));
+  // Done, then a step un-ticked (a new rack side to print, say): Settings still shows it, 9 of 10.
+  await dClick('#sck [data-sck="hide"]');
+  await D.reload(); await D.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {}); await D.waitForTimeout(1500);
+  await put("meta/printed", { ...(await get("meta/printed")), faces: { R1e: true } });
+  await D.waitForTimeout(800);
+  await dClick("#acct"); await dClick("#acctSettings"); await dClick("#sckShow");
+  await until(() => D.isVisible("#sck"), 5000);
+  ok("SU:4: …with a step no longer ticked, Settings still brings it back (9 of 10)", (await D.isVisible("#sck")) && /9 of 10 done/.test(await dTxt("#sck .sckh")), await dTxt("#sck .sckh"));
   ok("no errors on the computer that went through the setup checklist", kd.errors.length === 0, kd.errors.slice(0, 3).join(" | "));
   await kd.ctx.close();
   // ---- on a phone: only the next step, above the floor plan; All 10 steps opens the list ----
