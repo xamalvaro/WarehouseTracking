@@ -174,6 +174,7 @@ export const sizeLocked = (it, items) => isMeasured(items) && (SIZED.has(it.kind
 // The rack sizes a measured plan draws racks at: { R1: { len (in), depth (in, or null), sides (1 or 2) } }.
 export function rackSizes(racks, setup = DEFAULT_RACK_SETUP) {
   const out = {};
+  // built-in only: their sides are in the code; racks added on screen follow, from their own entries (SU:3a).
   for (const r of setup.racks) {
     const cur = racks && racks[r.id];
     out[r.id] = { len: cur ? cur.len : r.len, depth: cur ? (cur.depth ?? null) : (r.depth ?? null), sides: Object.values(r.sides || {}).filter(Boolean).length };
@@ -453,6 +454,7 @@ export function resizeItem(it, corner, dx, dy) {
 // the number), so a plan with fewer, like the version before a dock was added, can't be saved.
 export function planProblems(items, setup = DEFAULT_RACK_SETUP, minDocks = 0) {
   const out = [];
+  // built-in only: they can never leave the plan (racks added on screen can, SU:3a).
   for (const r of setup.racks)
     if (!items.some(i => i.id === r.id && i.kind === "rack")) out.push(`Rack ${r.id} is missing from the floor plan.`);
   // In a measured plan a rack's drawn size is its real length and depth (it can't be dragged), so this can't apply.

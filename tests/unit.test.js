@@ -1994,3 +1994,21 @@ test("added racks on a measured plan: drawn from their own length, depth and sid
   assert.equal(r.h, 500);
   assert.equal(r.w, 70);
 });
+
+// ---- Retro 2026-12-12 (SU:3a): racks come from the built tables ----
+// Racks are added on screen on a new copy, so code that lists racks from the built-in setup (DEFAULT_RACK_SETUP.racks)
+// misses them (SU:3a's review: rackSizes did, and a measured plan drew added racks at their first size for good).
+// Outside src/racks.js, reading a setup's racks list needs a "built-in only:" comment on the line or the one above it.
+test("the built-in rack list is read outside src/racks.js only where marked built-in only", () => {
+  const files = readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js") && f !== "racks.js");
+  let seen = 0;
+  for (const f of files) {
+    const lines = readFileSync(new URL("../src/" + f, import.meta.url), "utf8").split("\n");
+    lines.forEach((l, i) => {
+      if (!/\b(?:DEFAULT_RACK_SETUP|GK_RACK_SETUP|EMPTY_RACK_SETUP|setup)\.racks\b/.test(l)) return;
+      seen++;
+      assert.ok(/built-in only/.test(l) || /built-in only/.test(lines[i - 1] || ""), `src/${f}:${i + 1} reads the built-in racks without "built-in only:": ${l.trim()}`);
+    });
+  }
+  assert.ok(seen >= 5, "found the places that read it");
+});

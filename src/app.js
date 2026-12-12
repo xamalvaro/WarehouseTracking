@@ -2924,6 +2924,7 @@ Editor.setup({
         printed: !!r.printed,
         items: [...ITEMS, ...LOST].filter(i => i.rack === id).length,
       };
+    // built-in only: GK's racks are never added or deleted on screen.
     return { added: !COPY.builtInPlan && !DEFAULT_RACK_SETUP.racks.some(x => x.id === id), pending: true };
   },
   // Racks added on screen with items on them (SU:3a): a save can't take one off the plan.
@@ -3283,6 +3284,7 @@ function retireFreed(letters, onPlan) {
 }
 function giveRackLetters(plan, pending = {}) {
   const onPlan = new Set(plan.map(i => i.id)),
+    // built-in only: they have their letters in the code.
     builtIn = new Set(DEFAULT_RACK_SETUP.racks.map(r => r.id));
   for (const p of plan.filter(
     i => i.kind === "rack" && !builtIn.has(i.id) && (!RACK_SET[i.id] || RACK_SET[i.id].gone),
@@ -3308,6 +3310,7 @@ function giveRackLetters(plan, pending = {}) {
 // shelves, as giveRackLetters and giveShelfLetters do. { id: ["G", "H"] }; an id left out gets none (run out).
 function pendingLetters(plan, pending = {}) {
   const onPlan = new Set(plan.map(i => i.id)),
+    // built-in only: they have their letters in the code.
     builtIn = new Set(DEFAULT_RACK_SETUP.racks.map(r => r.id)),
     have = shelfSetup(DEFAULT_RACK_SETUP, SHELF_SET),
     set = SAVED_SET(),

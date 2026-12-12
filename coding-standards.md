@@ -47,5 +47,9 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 31. A screen that covers the map (like Settings) leaves through one function, and every path that shows something on the map (an aisle, a floor view, a pin, a search result, the labels) calls it first. (Added 2026-12-12 after ST:1: five separate paths left Settings over the map until each called `leaveSettings()`.)
 
+32. Every new kind of database write says in a comment who makes it (anyone on the list, or admins), and `tests/emulator.test.js` makes it as the least-allowed person who should be able to, from the screen that makes it: a worker, if a worker can reach that screen. Standard 8 checks who can't; this checks who must be able to. (Added 2026-12-12 after SU:3a's review: printing rack labels wrote an admin-only document, so a worker's print was refused and lost, and no browser check saw it because the admin did the printing.)
+
+33. Code outside `src/racks.js` lists racks from the built tables (`RACKS`, `buildRacks`), never from the built-in setup (`DEFAULT_RACK_SETUP.racks`), which misses racks added on screen; a place that means the built-in ones only says `built-in only:` in a comment on that line or the one above, and `tests/unit.test.js` refuses one that doesn't. (Added 2026-12-12 after SU:3a's review: `rackSizes` knew only GK's racks, so a measured plan drew an added rack at its first size for good.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
