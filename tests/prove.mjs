@@ -13,10 +13,12 @@ const root = new URL("..", import.meta.url),
 const restore = () => {
   for (const [f, t] of Object.entries(original)) writeFileSync(new URL(f, root), t);
 };
-process.on("SIGINT", () => {
-  restore();
-  process.exit(130);
-});
+// Ctrl+C, or a stop from outside (a time limit): put the source back first (SU:5b: a stopped run left it broken).
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.on(sig, () => {
+    restore();
+    process.exit(130);
+  });
 let out = "";
 try {
   for (const [f, t] of Object.entries(broken)) writeFileSync(new URL(f, root), t);

@@ -3471,6 +3471,9 @@ await sectionClean("people (SU:5a)");
   const words = (p, id) => p.textContent("#" + id).catch(() => "");
   const locked = p => p.evaluate(() => document.body.classList.contains("locked") && !document.getElementById("gate").hidden).catch(() => false);
   const opened = p => p.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).then(() => true).catch(() => false);
+  // Signing out while the map is still reserving its label numbers gets that request refused (a 403, harmless; it
+  // happens with Google too). Before signing out, wait until this phone holds its numbers.
+  const settled = p => until(() => p.evaluate(() => Object.keys(localStorage).some(k => k.startsWith("wm-codes-") && JSON.parse(localStorage.getItem(k) || "[]").length > 0)), 10000);
   const signInWith = async (p, email, pw) => { await p.fill("#gSignInForm [name=email]", email); await p.fill("#gSignInForm [name=password]", pw); await p.click('#gSignInForm [type="submit"]'); };
   await allow("jo.park@example.com");
   const PW = "warehouse-jo-1", PW2 = "new-pass-for-jo";
@@ -3512,14 +3515,14 @@ await sectionClean("people (SU:5a)");
   ok("…with the name typed: Jo P. in the Data section", !!(await until(async () => /Jo P\. \(jo\.park@example\.com\)/.test(await words(O, "who")))), await words(O, "who"));
 
   // Switch account goes back to the sign-in screen (no Google chooser for a password account).
-  await step(async () => { await O.click("#acct"); await O.click('#acctMenu [data-acct="switch"]'); });
+  await step(async () => { await settled(O); await O.click("#acct"); await O.click('#acctMenu [data-acct="switch"]'); });
   ok("password: Switch account goes back to the sign-in screen", !!(await until(async () => await shown(O, "gSignInForm") && await locked(O), 10000)));
   // A wrong password: refused, says so. Then the right one, typed with capitals.
   await step(() => signInWith(O, "jo.park@example.com", "not-the-password"));
   ok("password: a wrong password says the email and password don't match, and the map stays covered", !!(await until(async () => /don't match/.test(await words(O, "gSignInMsg")))) && await locked(O), await words(O, "gSignInMsg"));
   await step(() => signInWith(O, "JO.PARK@Example.com", PW));
   ok("password: the right password, the email typed with capitals, opens the map", await opened(O) && !(await locked(O)), await words(O, "gSignInMsg"));
-  await step(async () => { await O.click("#acct"); await O.click('#acctMenu [data-acct="out"]'); });
+  await step(async () => { await settled(O); await O.click("#acct"); await O.click('#acctMenu [data-acct="out"]'); });
   await step(() => O.waitForSelector("#gSignInForm [name=email]", { timeout: 10000 }));
 
   // Forgot password?: the same words for anyone; only an account gets a link; the link sets a new password.
