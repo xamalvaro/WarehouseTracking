@@ -43,5 +43,9 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 29. Every colour name the app uses (`var(--name)` in `src/` and `index.html`) is set in `src/style.css`, or has a fallback; `tests/unit.test.js` refuses one that isn't. (Added 2026-12-11, SU:2 retro: after `--amber` became `--accent`, the guide's arrows kept the old name and lost their colour, and the offline pill's error colour `--bad` had never existed. No browser check sees a missing colour.)
 
+30. A browser check that something is hidden or not shown ("someone who isn't an admin doesn't see People") first checks that the page or card holding it is showing: otherwise it passes when the whole page is hidden. (Added 2026-12-12 after ST:1: three such checks passed whether Settings was open or not once the cards moved onto it.)
+
+31. A screen that covers the map (like Settings) leaves through one function, and every path that shows something on the map (an aisle, a floor view, a pin, a search result, the labels) calls it first. (Added 2026-12-12 after ST:1: five separate paths left Settings over the map until each called `leaveSettings()`.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.

@@ -506,9 +506,9 @@ export const SABOTAGE = [
 
 // The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`
 // isn't in its file exactly once.
-export function sabotaged(read) {
+export function sabotaged(read, list = SABOTAGE) {
   const out = {};
-  for (const s of SABOTAGE) {
+  for (const s of list) {
     const text = out[s.file] ?? read(s.file),
       n = text.split(s.find).length - 1;
     if (n !== 1) throw new Error(`Sabotage "${s.name}": its line is in ${s.file} ${n} times, not once.`);
