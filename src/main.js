@@ -187,7 +187,7 @@ function boot(app) {
     App.account(Sync.me(), user.email || "");
     App.start();
     openUp();
-    if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists };
+    if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists, uid: () => Sync.uid() };
     if (navigator.onLine) {
       Sync.cleanup().catch(() => {});
     }

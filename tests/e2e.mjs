@@ -698,6 +698,8 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   await put("meta/layout", { v: 3, items: SKETCH, rev: 0, updatedBy: "Test", updatedAt: Date.now() });
   for (const p of [P, ana.page]) await until(async () => (await shelfXs(p)).includes(153));
   ok("an admin sees Edit floor plan", await P.isVisible("#editPlan") && await P.isEnabled("#editPlan"));
+  // SU:4: the setup checklist is for new copies only; GK's overview (showing, standard 30) has none, nor Settings' card.
+  ok("GK's copy: an admin's overview has no setup checklist, and Settings no Setup checklist card (SU:4)", (await P.isVisible("#planwrap svg")) && (await P.isHidden("#sck")) && (await P.evaluate(() => document.querySelector("#sckCard").hidden && !document.querySelector("#adminSet").hidden)));
   ok("someone who isn't an admin doesn't see Edit floor plan", await ana.page.isHidden("#editPlan"));
   await P.click("#editPlan");
   ok("Edit floor plan opens the editor, and racks stop opening aisles", await P.isVisible("#edbar") && (await P.locator("#planwrap .face").count()) === 0 && (await P.locator("#planwrap [data-ed]").count()) === SKETCH.length);

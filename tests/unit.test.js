@@ -2094,3 +2094,75 @@ test("setup (SU:3b): measured: every shape is check this, each rack's length is 
   // A rack id a deleted rack still holds is never taken.
   assert.deepEqual(Object.keys(setupPlan(WALLS, { sample: true }, ["R1", "R3"]).racks), ["R2", "R4", "R5", "R6"]);
 });
+
+// ---------- Setup checklist (SU:4, src/checklist.js) ----------
+import { checklist, someNames } from "../src/checklist.js";
+const SU4_EMPTY = { racks: [], shelves: [], measured: false, unmeasured: [], floors: [], docks: 0, docksPrinted: 0, others: 0, items: {} };
+const su4 = f => Object.fromEntries(checklist({ ...SU4_EMPTY, ...f }).steps.map(s => [s.id, s]));
+
+test("setup checklist (SU:4): a new copy's empty plan ticks nothing; Measure every shape only on a measured plan", () => {
+  const c = checklist(SU4_EMPTY);
+  assert.equal(c.done, 0); assert.equal(c.total, 9); assert.equal(c.next.id, "draw"); assert.equal(c.finished, false);
+  assert.ok(!c.steps.some(s => s.id === "measure"));
+  assert.equal(checklist({ ...SU4_EMPTY, measured: true }).total, 10);
+});
+
+test("setup checklist (SU:4): each step ticks from the data and says what's left", () => {
+  const R = (id, o = {}) => ({ id, name: `Rack ${id.slice(1)}`, depth: 50, levelsGuess: false, printed: true, ...o });
+  // The sample warehouse just set up: four racks, no depths, levels a guess, nothing printed.
+  let s = su4({ racks: [1, 2, 3, 4].map(n => R("R" + n, { depth: undefined, levelsGuess: true, printed: false })), measured: true, unmeasured: ["Floor A", "Office"], floors: [{ code: "A", printed: false }], docks: 2 });
+  assert.equal(s.draw.done, true); assert.equal(s.draw.words, "4 racks");
+  assert.equal(s.depth.done, false); assert.equal(s.depth.words, "Not entered yet: Rack 1, Rack 2, Rack 3 and 1 more");
+  assert.equal(s.measure.done, false); assert.equal(s.measure.words, "Check this: Floor A, Office");
+  assert.equal(s.levels.done, false);
+  assert.equal(s.places.done, false); assert.equal(s.places.words, "Not printed yet: Rack 1, Rack 2, Rack 3 and 4 more");
+  // A rack with its depth typed as 0 or missing still needs one; every depth typed ticks it.
+  assert.equal(su4({ racks: [R("R1"), R("R2", { depth: 0 })] }).depth.done, false);
+  assert.equal(su4({ racks: [R("R1")] }).depth.done, true);
+  // Depth, levels and labels can't tick before anything is drawn.
+  const e = su4({});
+  assert.equal(e.depth.done, false); assert.equal(e.levels.done, false); assert.equal(e.places.done, false);
+  // A shelf alone is drawn; its levels count; its labels count.
+  s = su4({ shelves: [{ id: "S1", name: "Shelf 1", levelsGuess: true, printed: false }] });
+  assert.equal(s.draw.done, true); assert.equal(s.draw.words, "1 shelf"); assert.equal(s.levels.words, "Check this: Shelf 1"); assert.equal(s.places.words, "Not printed yet: Shelf 1");
+  // Docks are printed in order: 1 of 2 printed leaves Dock 2.
+  s = su4({ racks: [R("R1")], docks: 2, docksPrinted: 1, floors: [{ code: "A", printed: true }] });
+  assert.equal(s.places.done, false); assert.equal(s.places.words, "Not printed yet: Dock 2");
+  assert.equal(su4({ racks: [R("R1")], docks: 2, docksPrinted: 2 }).places.done, true);
+  // People: someone besides this admin; unknown until the list shows.
+  assert.equal(su4({ others: 2 }).people.done, true); assert.equal(su4({ others: 2 }).people.words, "2 people added");
+  assert.equal(su4({ others: null }).people.done, false); assert.equal(su4({ others: null }).people.words, "Settings › People");
+  // Items, their labels, putting them away, a first scan.
+  assert.equal(su4({ items: { count: 3 } }).items.done, true);
+  assert.equal(su4({ items: { count: 3, importAt: 50 } }).itemlabels.done, false);
+  assert.equal(su4({ items: { count: 3, importAt: 50, importPrintedAt: 40 } }).itemlabels.done, false); // an older import's
+  assert.equal(su4({ items: { count: 3, importAt: 50, importPrintedAt: 50 } }).itemlabels.done, true);
+  assert.equal(su4({ items: { count: 3, importAt: 0 } }).itemlabels.done, true); // added by hand or linked: labelled already
+  assert.equal(su4({ items: {} }).itemlabels.done, false);
+  assert.equal(su4({ items: { count: 3, stored: 2, needsSpot: 1 } }).away.done, false);
+  assert.equal(su4({ items: { count: 3, stored: 2, needsSpot: 1 } }).away.words, "1 item needs a spot");
+  assert.equal(su4({ items: { count: 3, stored: 3, needsSpot: 0 } }).away.done, true);
+  assert.equal(su4({ items: { scanned: true } }).scan.done, true);
+});
+
+test("setup checklist (SU:4): every step done is finished; names are cut to three", () => {
+  const all = checklist({ racks: [{ id: "R1", name: "Rack 1", depth: 50, printed: true }], shelves: [], measured: true, unmeasured: [], floors: [], docks: 1, docksPrinted: 1, others: 1, items: { count: 1, stored: 1, needsSpot: 0, scanned: true, importAt: 0 } });
+  assert.equal(all.finished, true); assert.equal(all.next, null); assert.equal(all.done, 10);
+  assert.equal(someNames(["a", "b", "c"]), "a, b, c"); assert.equal(someNames(["a", "b", "c", "d", "e"]), "a, b, c and 2 more");
+});
+
+// SU:4 retro: every setup checklist step has a Show me in src/app.js and a browser check "SU:4: Show me (<id>)" in
+// tests/new-copy.mjs (the review found five steps' Show me with no check; standard 12).
+test("setup checklist (SU:4): every step has a Show me and a browser check for it", async () => {
+  const { STEPS } = await import("../src/checklist.js");
+  const fs = await import("node:fs");
+  const app = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8"),
+    copy = fs.readFileSync(new URL("./new-copy.mjs", import.meta.url), "utf8"),
+    start = app.indexOf("async function showMe(id) {"),
+    body = app.slice(start, app.indexOf("\n}\n", start));
+  assert.ok(start > 0, "showMe not found in src/app.js");
+  for (const { id } of STEPS) {
+    assert.ok(body.includes(`"${id}"`), `Step "${id}" has no Show me in showMe (src/app.js)`);
+    assert.ok(copy.includes(`ok("SU:4: Show me (${id})`), `Step "${id}" has no browser check named "SU:4: Show me (${id}) …" in tests/new-copy.mjs`);
+  }
+});

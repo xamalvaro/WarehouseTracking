@@ -127,8 +127,14 @@ export function listen(dataFn, statusFn) {
   }, () => {}));
   // Racks whose labels were printed (SU:3a): { R1: true }. Anyone on the list may add one (a worker prints labels too).
   unsubs.push(onSnapshot(doc(db, "meta", "printed"), s => {
-    const r = s.exists() && s.data().racks || {};
-    onData({ printed: Object.fromEntries(Object.keys(r).filter(id => r[id] === true && id.length <= 40).map(id => [id, true])) });
+    const d = s.exists() ? s.data() : {},
+      only = m => Object.fromEntries(Object.keys(m && typeof m === "object" ? m : {}).filter(id => m[id] === true && id.length <= 40).map(id => [id, true])),
+      num = v => (Number.isInteger(v) && v >= 0 ? v : 0);
+    // The rest (SU:4), for the setup checklist: shelves, floor storage, docks and the last import's item labels.
+    onData({
+      printed: only(d.racks),
+      prints: { faces: only(d.faces), shelves: only(d.shelves), floors: only(d.floors), docks: num(d.docks), importAt: num(d.importAt) },
+    });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
     if (s.metadata.hasPendingWrites && knownPl) return;
@@ -211,6 +217,13 @@ function sendItem(ref, p) {
 // an edit, so it can't put back a length or levels another admin changed), and only ever added.
 export function markPrinted(id) {
   if (db) send(setDoc(doc(db, "meta", "printed"), { racks: { [id]: true } }, { merge: true }));
+}
+// Labels printed on a new copy, for the setup checklist (SU:4; anyone on the list, workers too): { faces: { R1e: true } },
+// { shelves: { S1: true } },
+// { floors: { A: true } }, { docks: 2 } or { importAt: time }. Only ever added; a number only ever made bigger (the
+// caller sends one bigger than it has heard of).
+export function markPrints(what) {
+  if (db) send(setDoc(doc(db, "meta", "printed"), what, { merge: true }));
 }
 export function push({ items, racks, pl, counts }) {
   if (!db) return;
