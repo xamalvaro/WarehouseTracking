@@ -22,7 +22,36 @@
   <b class="gatebrand">%COPY_NAME%</b>
   <h1 id="gateTitle">Loading the map…</h1>
   <p id="gateMsg">One moment.</p>
-  <div class="btns"><button class="btn go" id="gateBtn" type="button" hidden>Sign in with Google</button><button class="btn" id="gateOut" type="button" hidden>Use a different account</button></div>
+  <!-- Sign in (SU:5b): Google first, then email and password. Each view is shown by gate() in src/main.js. -->
+  <div class="gview" id="gSignIn" hidden>
+   <div class="btns"><button class="btn go" id="gateBtn" type="button">Sign in with Google</button></div>
+   <p class="gateor" aria-hidden="true"><span>or with email</span></p>
+   <form class="form gateform" id="gSignInForm" novalidate>
+    <label>Email<input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="4096"></label>
+    <div class="btns"><button class="btn go" type="submit">Sign in</button></div>
+    <p class="msg bad" id="gSignInMsg" role="status" aria-live="polite"></p>
+   </form>
+   <p class="gatelinks"><button class="linkbtn" type="button" data-gate="forgot">Forgot password?</button><button class="linkbtn" type="button" data-gate="create">First time? Create a password</button></p>
+  </div>
+  <form class="form gateform gview" id="gCreate" novalidate hidden>
+   <label>Your name<input name="name" type="text" autocomplete="name" autocapitalize="words" maxlength="60"></label>
+   <label>Email<input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+   <label>Password (at least 8 characters)<input name="password" type="password" autocomplete="new-password" maxlength="4096"></label>
+   <div class="btns"><button class="btn go" type="submit">Create password</button><button class="btn" type="button" data-gate="signin">Back</button></div>
+   <p class="msg bad" id="gCreateMsg" role="status" aria-live="polite"></p>
+  </form>
+  <form class="form gateform gview" id="gForgot" novalidate hidden>
+   <label>Email<input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+   <div class="btns"><button class="btn go" type="submit">Send the link</button><button class="btn" type="button" data-gate="signin">Back</button></div>
+   <p class="msg" id="gForgotMsg" role="status" aria-live="polite"></p>
+  </form>
+  <div class="gview" id="gVerify" hidden>
+   <div class="btns"><button class="btn go" id="gConfirmed" type="button">I've confirmed it</button><button class="btn" id="gResend" type="button">Send it again</button></div>
+   <p class="msg" id="gVerifyMsg" role="status" aria-live="polite"></p>
+   <p class="gatelinks"><button class="linkbtn" type="button" data-gate="out">Use a different account</button></p>
+  </div>
+  <div class="btns"><button class="btn" id="gateOut" type="button" hidden>Use a different account</button></div>
  </div>
 </div>
 <noscript><p style="padding:20px">The warehouse map needs JavaScript turned on.</p></noscript>

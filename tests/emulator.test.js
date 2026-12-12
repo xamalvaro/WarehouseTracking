@@ -4,7 +4,7 @@
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
-import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword } from "firebase/auth";
+import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, terminate
 } from "firebase/firestore";
@@ -101,6 +101,38 @@ describe("warehouse map against the emulators", () => {
         await assert.rejects(setDoc(doc(db, "allowed", "friend@example.com"), { admin: true }), DENIED);
         await assert.rejects(updateDoc(doc(db, "allowed", "ana@example.com"), { admin: true }), DENIED);
         await assert.rejects(deleteDoc(doc(db, "allowed", "ana@example.com")), DENIED);
+      } finally {
+        await terminate(db);
+        await deleteApp(app);
+      }
+    });
+    // SU:5b: a password account gets in once its email is confirmed (the link Firebase sends), like a Google one. An
+    // email typed with capitals comes back from Firebase in lower case, so it matches the allowed list's lower-case id.
+    test("a password account gets in once its email is confirmed, its email in lower case though typed with capitals", async () => {
+      await allow("dana.park@example.com");
+      await put("items/a", item());
+      const app = initializeApp({ projectId: PROJECT, apiKey: "fake-key", authDomain: "localhost" }, "dana" + n++);
+      const auth = getAuth(app);
+      connectAuthEmulator(auth, "http://" + AU, { disableWarnings: true });
+      const db = getFirestore(app);
+      connectFirestoreEmulator(db, fsHost, Number(fsPort));
+      try {
+        const u = (await createUserWithEmailAndPassword(auth, "Dana.Park@Example.com", "dana-pass-1")).user;
+        assert.equal(u.email, "dana.park@example.com");
+        await assert.rejects(getDocs(collection(db, "items")), DENIED);
+        await sendEmailVerification(u);
+        const box = (await (await fetch(`http://${AU}/emulator/v1/projects/${PROJECT}/oobCodes`)).json()).oobCodes;
+        const code = box.filter(o => o.email === "dana.park@example.com" && o.requestType === "VERIFY_EMAIL").pop().oobCode;
+        assert.ok((await fetch(`http://${AU}/identitytoolkit.googleapis.com/v1/accounts:update?key=fake-key`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ oobCode: code }) })).ok);
+        await u.reload();
+        const claims = (await u.getIdTokenResult(true)).claims;
+        assert.equal(claims.email, "dana.park@example.com");
+        assert.equal(claims.email_verified, true);
+        assert.equal((await getDocs(collection(db, "items"))).size, 1);
+        await setDoc(doc(db, "items", "b"), item({ addedBy: "dana.park@example.com" }));
+        // A worker still: the allowed list stays out of reach.
+        await assert.rejects(getDocs(collection(db, "allowed")), DENIED);
+        await assert.rejects(setDoc(doc(db, "allowed", "friend@example.com"), { admin: false }), DENIED);
       } finally {
         await terminate(db);
         await deleteApp(app);

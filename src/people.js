@@ -2,7 +2,7 @@
 // email and putting the list in order. The database rules (firestore.rules, /allowed) check the same email shape.
 export const EMAIL_MAX = 254;
 // The shape the rules accept: something@something.something, no spaces or slashes. Lower case is made here.
-const SHAPE = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/;
+export const EMAIL_SHAPE = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/;
 
 // An email as it's saved: spaces around it dropped, lower case (Firebase gives sign-in emails in lower case).
 export const cleanEmail = s => String(s == null ? "" : s).trim().toLowerCase();
@@ -12,7 +12,7 @@ export function emailProblem(s) {
   const e = cleanEmail(s);
   if (!e) return "Type the person's email.";
   if (e.length > EMAIL_MAX) return "That email is too long.";
-  if (!SHAPE.test(e)) return "That isn't an email address. It looks like jo@example.com.";
+  if (!EMAIL_SHAPE.test(e)) return "That isn't an email address. It looks like jo@example.com.";
   return "";
 }
 

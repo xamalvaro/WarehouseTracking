@@ -359,6 +359,41 @@ export const SABOTAGE = [
     put: "    change(() => {});",
     fails: ["Use GK's measured sizes makes the plan measured: JK reads 5,005 sq ft, not about", "…and the other phone shows JK at 5,005 sq ft"],
   },
+  {
+    name: "an account whose email isn't confirmed skips Confirm your email (SU:5b)",
+    file: "src/main.js",
+    find: "    if (needsConfirming(user)) {",
+    put: "    if (false) {",
+    fails: ["…then shows Confirm your email with the email, and the map stays covered"],
+  },
+  {
+    name: "Create a password doesn't save the name typed (SU:5b)",
+    file: "src/main.js",
+    find: "      try { await updateProfile(cred.user, { displayName: cleanName(name.value) }); } catch (x) { /* kept below */ }",
+    put: "",
+    fails: ["password: Create password makes the sign-in in lower case, with the name typed", "…with the name typed: Jo P. in the Data section"],
+  },
+  {
+    name: "I've confirmed it checks the allowed list with the old sign-in, which says not confirmed (SU:5b)",
+    file: "src/main.js",
+    find: "    try { await u.getIdToken(true); }",
+    put: "    try { }",
+    fails: ["…and I've confirmed it opens the map"],
+  },
+  {
+    name: "Switch account opens Google's chooser for a password account (SU:5b)",
+    file: "src/main.js",
+    find: ' || !hasGoogle(auth.currentUser)) { await signOut(auth); return; }',
+    put: ') { await signOut(auth); return; }',
+    fails: ["password: Switch account goes back to the sign-in screen"],
+  },
+  {
+    name: "Forgot password? tells an email with no password that it has none (SU:5b)",
+    file: "src/main.js",
+    find: '      catch (x) { if (!x || x.code !== "auth/user-not-found") return refuse(',
+    put: '      catch (x) { if (true) return refuse(',
+    fails: ["…an email with no password gets the same words and no link"],
+  },
 ];
 
 // The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`

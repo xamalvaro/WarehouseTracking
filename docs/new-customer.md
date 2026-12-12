@@ -15,7 +15,9 @@ name wherever it says **acme** below.
 In the Firebase console (console.firebase.google.com), signed in with your own Google account:
 1. **Add project** › name it, check the **project id** is the one from step 1 (edit it under the name) › turn off Google
    Analytics › Create. The free plan (Spark) is enough.
-2. **Build › Authentication › Get started › Google** › Enable › choose your email as the support email › Save.
+2. **Build › Authentication › Get started › Google** › Enable › choose your email as the support email › Save. Then
+   **Add new provider › Email/Password** › turn on the first switch only (not "Email link") › Save, so people without
+   a Google account can create a password (SU:5b). Optional: **Templates** › set the sender name to the company's name.
 3. **Build › Firestore Database › Create database** › Standard edition › a location near the customer (it can't be
    changed later) › **Start in production mode** › Create. (The real rules are published from this repository.)
 4. **Build › Hosting › Get started**: click through the steps without running anything (GitHub publishes for you).
@@ -64,7 +66,8 @@ Merge it into `main` (through a pull request: the tests check the list). Once ev
 to every copy on the list, this one too: the **Publish to Acme Storage** job turns green.
 
 ## 7. Check it (2 minutes)
-Open `https://acme-warehouse.web.app` and sign in with the admin's Google account. The top says **Acme Storage**, and
+Open `https://acme-warehouse.web.app` and sign in with the admin's Google account (or First time? Create a password with
+the admin's email, then open the link in the email it sends). The top says **Acme Storage**, and
 the floor plan shows only the walls: nothing of GK's. A Google account not on the allowed list lands on the "not
 authorized" page.
 
