@@ -1,7 +1,7 @@
 // Space in square feet (BA:2): rack space (the shelf area on every level of the racks) and floor space.
 // No Firebase and no page here, so it is unit-tested (tests/unit.test.js). The floor plan's part (tenant space,
 // not usable, shelves) is spaceOf in src/layout.js.
-import { spaceOf } from "./layout.js";
+import { spaceOf, isMeasured } from "./layout.js";
 
 // Rack depth: how deep one side of a rack is, front to back, in whole inches. A rack with an aisle on both sides
 // is two rows back to back, each this deep.
@@ -211,12 +211,26 @@ export function shownSpace({
   return out;
 }
 
+// A sketch floor plan shows no square feet of the building, tenant areas or floor space (SU:3b): its shapes are only
+// dragged to look right, so numbers from them mislead. The plan everything square feet come from: on a sketch, the walls
+// without their real size, so every one of those numbers is "not known" (spaceOf gives null, floor storage no size,
+// and nothing looks full); rack and shelf space come from their own lengths and depths, and stay. A measured floor plan
+// comes back as it is.
+export const countedPlan = items =>
+  isMeasured(items)
+    ? items
+    : items.map(i => (i.kind === "building" && ("lengthFt" in i || "widthFt" in i) ? (({ lengthFt, widthFt, ...w }) => w)(i) : i));
+// The words a sketch floor plan shows where square feet would be (SU:3b).
+export const MEASURE_WORDS = "Measure your map to see floor and building square feet.";
+
 // Free floor's words (BA:5b), from shownSpace(...): `total`, "about" on a sketch plan, or why it isn't known; `other`,
 // when loads are on the floor – other without a pin (FP:2) and the total is known: that they are taken off though not on
 // the map ("" if not). A pinned load is taken off at its pin on the map.
 export function freeFloorWords(S) {
   const F = S.freeFloor,
     n = v => v.toLocaleString("en-US");
+  // A sketch floor plan (SU:3b; S.sketch is set by whoever made S from a sketch): no square feet.
+  if (S.sketch) return { total: "Free floor: measure your map to see it", other: "" };
   return {
     total:
       F.sqft !== null

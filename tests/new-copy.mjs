@@ -65,6 +65,44 @@ try {
   // ---- an admin on a computer opens the new copy for the first time ----
   const kim = await person("kim@example.com", "Kim Admin");
   const P = kim.page;
+
+  // ---- Set up your warehouse (SU:3b): the admin's first visit; a worker meanwhile ----
+  // Every step gives up quietly, so a sabotaged one fails its check instead of stopping the run (standard 14).
+  const softly = f => (...a) => f(...a).catch(() => {}),
+    sClick = softly((sel, o) => P.click(sel, { timeout: 3000, ...o })),
+    sFill = softly((sel, v) => P.fill(sel, v, { timeout: 3000 })),
+    sCheck = softly(sel => P.check(sel, { timeout: 3000 })),
+    sTxt = sel => P.textContent(sel, { timeout: 2000 }).then(t => t || "", () => ""),
+    setupShown = () => P.isVisible("#setup");
+  ok("SU:3b: an admin's first visit shows Set up your warehouse over the map, the company's name filled in", !!(await until(setupShown, 8000)) && (await P.inputValue("#suName").catch(() => "")) === NAME && (await P.evaluate(() => document.activeElement.id)) === "suTitle");
+  ok("SU:3b: …the map underneath can't take the cursor", await P.evaluate(() => !document.querySelector("#setup").hidden && document.querySelector("#stage").inert === true));
+  const suSizes = await tapSizes(P, "#setup input:not([type=radio]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
+  ok("SU:3b: …its boxes, choices and buttons are at least 44 px tall on a computer", tall44(suSizes), JSON.stringify(suSizes.filter(x => x.h < 43.5)));
+  await P.screenshot({ path: SHOTS + "setup-desktop.png" });
+  await sCheck('[name="suPlan"][value="measured"]');
+  await sClick("#suGo");
+  ok("SU:3b: …Measured with no building size is refused, saying why, and nothing is saved", /needs the building's real length and width/.test(await sTxt("#suMsg")) && !(await get("meta/layout")) && (await setupShown()), await sTxt("#suMsg"));
+  // A worker meanwhile: the walls-only map (it is showing: its walls are drawn), no setup screen.
+  const lou0 = await person("lou@example.com", "Lou Worker");
+  ok("SU:3b: a worker meanwhile sees the walls-only map, never the setup screen", (await lou0.page.evaluate(() => !!document.querySelector("#planwrap svg .p-floor") && !document.querySelector("#planwrap [data-rack], #planwrap [data-floor]"))) && !(await lou0.page.isVisible("#setup")) && !(await lou0.page.isVisible("#setupOpen")));
+  ok("…no errors on the worker's computer", lou0.errors.length === 0, lou0.errors.slice(0, 3).join(" | "));
+  await lou0.ctx.close();
+  // Settings opens over it (People can be added before setting up); ‹ Map goes back to it.
+  await sClick("#acct"); await sClick("#acctSettings");
+  const overIt = await P.isVisible("#settings");
+  await sClick("#setBack");
+  ok("SU:3b: Settings opens over the setup screen, and ‹ Map goes back to it, the map still covered", overIt && !(await P.isVisible("#settings")) && (await setupShown()) && (await P.evaluate(() => document.querySelector("#stage").inert === true)));
+  // An empty sketch with the building's size: saved as the floor plan's first save, then Edit floor plan opens.
+  await sCheck('[name="suStart"][value="empty"]');
+  await sCheck('[name="suPlan"][value="sketch"]');
+  await sFill("#suLen", "200");
+  await sFill("#suWid", "150");
+  await sClick("#suGo");
+  const L1 = await until(async () => { const l = await get("meta/layout"); return l && l.rev === 1 ? l : null; }, 8000);
+  ok("SU:3b: Set up the map (an empty sketch) saves the walls only with the size typed, and opens Edit floor plan", !!L1 && L1.items.length === 1 && L1.items[0].lengthFt === 200 && L1.items[0].widthFt === 150 && !L1.items[0].measured && !!(await until(() => P.isVisible("#edbar"), 5000)) && !(await setupShown()), JSON.stringify(L1 && L1.items));
+  await sClick('#edbar [data-ed-act="cancel"]');
+  await until(async () => !(await P.isVisible("#edbar")), 5000);
+  ok("SU:3b: …it doesn't come back once the map is set up", !(await setupShown()) && !(await P.isVisible("#setupOpen")));
   ok("a new copy opens the map", await P.evaluate(() => !!(window.__app && window.__app.ready)));
   ok("…its company name at the top and in the sign-in box, nothing of GK's", (await P.textContent(".brand span")) === NAME && (await P.textContent(".gatebrand")) === NAME);
   ok("…the floor plan has the walls only: no racks, shelves, docks, areas or floor storage",
@@ -266,6 +304,35 @@ try {
   await edSave();
   ok("SU:3a: …saved: that rack is marked gone, so an older plan can't bring it back with F", !!(await until(async () => (await racksDoc())[r4]?.gone === true, 8000)), JSON.stringify((await racksDoc())[r4]));
 
+  // A new copy's sketch shows no square feet (SU:3b): only Rack space and Shelf space, then to measure the map.
+  ok("SU:3b: a new copy's sketch Space card shows only Rack space and Shelf space, then says to measure the map", await P.evaluate(() => {
+    const sp = document.querySelector("#space");
+    return /Measure your map to see floor and building square feet\./.test(sp.innerText) && !!sp.querySelector(".sprack") && !!sp.querySelector(".spshelf") && !sp.querySelector(".spsplit, .sptenant, .spnotuse, .spfloor") && !/Building:/.test(sp.innerText);
+  }), (await txt("#space")).slice(0, 200));
+
+  // ---- Sketch to measured (SU:3b): asked first; once a measured plan is saved, Sketch isn't offered ----
+  const walls = async () => { const w = await P.evaluate(() => { const m = document.querySelector("#planwrap svg").getScreenCTM(); return [m.a * 500 + m.e, m.d * 52 + m.f]; }); await P.mouse.click(w[0], w[1]); await P.waitForTimeout(300); };
+  await edOpen();
+  await walls();
+  await tapCheck('[name="edMeasured"][value="1"]');
+  ok("SU:3b: choosing Measured on a sketch asks first, changing nothing", /This redraws your map from the sizes you type\. Each shape is marked check this until its size is typed\. Continue\?/.test(await txt("#edpanel .edmask")) && (await P.isChecked('[name="edMeasured"][value="0"]').catch(() => false)), await txt("#edpanel"));
+  await tap('#edpanel [data-ed-act="keepsketch"]');
+  ok("SU:3b: …Keep the sketch: the question goes, still a sketch", !(await P.$("#edpanel .edmask")) && (await P.isChecked('[name="edMeasured"][value="0"]').catch(() => false)));
+  await tapCheck('[name="edMeasured"][value="1"]');
+  await P.locator("#edLenFt").pressSequentially("0", { timeout: 3000 }).catch(() => {});
+  ok("SU:3b: …typing the building's size while it asks takes the question away (standard 24)", !!(await P.$("#edLenFt")) && !(await P.$("#edpanel .edmask")) && ["0200", "2000"].includes(await P.inputValue("#edLenFt").catch(() => "")), JSON.stringify([await P.inputValue("#edLenFt").catch(() => "?"), await txt("#edpanel .edmask")]));
+  await tapFill("#edLenFt", "");
+  await P.locator("#edLenFt").pressSequentially("200", { timeout: 3000 }).catch(() => {});
+  await tapCheck('[name="edMeasured"][value="1"]');
+  await tap('#edpanel [data-ed-act="measure"]');
+  ok("SU:3b: …asked again, Continue makes it measured", (await P.isChecked('[name="edMeasured"][value="1"]').catch(() => false)) && !(await P.$("#edpanel .edmask")));
+  await edSave();
+  ok("SU:3b: …saved: the Space card shows the building's square feet", !!(await until(async () => /Building: 200 × 150 ft/.test(await txt("#space")), 8000)), (await txt("#space")).slice(0, 200));
+  await edOpen();
+  await walls();
+  ok("SU:3b: once a measured plan is saved, Sketch isn't offered", /Measured floor plan: every shape has its real size in feet/.test(await panel()) && (await P.locator('[name="edMeasured"]').count()) === 0, (await panel()).slice(0, 300));
+  await tap('#edbar [data-ed-act="cancel"]');
+
   ok("no errors on the admin's computer", kim.errors.length === 0, kim.errors.slice(0, 3).join(" | "));
 
   // ---- a worker on a phone ----
@@ -299,6 +366,40 @@ try {
   await kimPhone.ctx.close();
   ok("no errors on the worker's phone", lou.errors.length === 0, lou.errors.slice(0, 3).join(" | "));
   await kim.ctx.close(); await lou.ctx.close();
+
+  // ---- another new copy: the sample warehouse, measured, set up on a phone (SU:3b) ----
+  await clearAll(); await clearAuth();
+  await allow("kim@example.com", { admin: true });
+  const kp = await person("kim@example.com", "Kim Admin", { ...devices["iPhone 13"] });
+  const R = kp.page,
+    rSoft = f => (...a) => f(...a).catch(() => {}),
+    rClick = rSoft((sel, o) => R.click(sel, { timeout: 3000, ...o })),
+    rFill = rSoft((sel, v) => R.fill(sel, v, { timeout: 3000 }));
+  await until(() => R.isVisible("#setup"), 8000);
+  const rs2 = await tapSizes(R, "#setup input:not([type=radio]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
+  ok("SU:3b: on a phone: the setup screen shows, at least 44 px tall to tap, nothing past the screen's edge", (await R.isVisible("#setup")) && tall44(rs2) && (await R.evaluate(() => [...document.querySelectorAll("#setup *")].every(e => e.getBoundingClientRect().right <= innerWidth + 1))), JSON.stringify(rs2.filter(x => x.h < 43.5)));
+  await R.screenshot({ path: SHOTS + "setup-phone.png" });
+  await rFill("#suName", "Example Storage West");
+  await rClick('#suTheme [data-sutheme="blue"]');
+  // A 1 × 1 px picture as the logo.
+  await R.setInputFiles("#suFile", { name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") }).catch(() => {});
+  await until(() => R.isVisible("#suLogo"), 5000);
+  await rFill("#suLen", "200");
+  await rFill("#suWid", "150");
+  await R.check('[name="suPlan"][value="measured"]', { timeout: 3000 }).catch(() => {});
+  ok("SU:3b: …a sample warehouse is the starting choice", await R.isChecked('[name="suStart"][value="sample"]').catch(() => false));
+  await rClick("#suGo");
+  const L2 = await until(async () => { const l = await get("meta/layout"); return l && l.rev === 1 ? l : null; }, 8000);
+  const L2items = (L2 && L2.items) || [], kindsOf = k => L2items.filter(i => i.kind === k);
+  ok("SU:3b: the sample warehouse, measured: Rack 1 to 4, Dock 1 and 2, Floor A and an Office zone, shapes marked check this", kindsOf("rack").map(i => i.name).join() === "Rack 1,Rack 2,Rack 3,Rack 4" && kindsOf("dock").length === 2 && kindsOf("floor").map(f => f.code).join() === "A" && kindsOf("area").map(a => a.name).join() === "Office" && L2items[0].measured === true && [...kindsOf("floor"), ...kindsOf("area")].every(i => i.ftGuess === true), JSON.stringify(L2items.map(i => [i.id, i.name, i.ftGuess])));
+  ok("SU:3b: …Edit floor plan opens on it", !!(await until(() => R.isVisible("#edbar"), 5000)) && !(await R.isVisible("#setup")));
+  const sr = await until(async () => { const r = (await get("meta/racks"))?.racks || {}; return ["R1", "R2", "R3", "R4"].every(id => r[id]) ? r : null; }, 8000) || {};
+  ok("SU:3b: …the sample's racks get aisles A to F, left to right, their levels marked check this", ["R1", "R2", "R3", "R4"].map(id => sr[id] ? `${sr[id].sides.w || "-"}${sr[id].sides.e || "-"}` : "").join() === "-A,BC,DE,F-" && ["R1", "R2", "R3", "R4"].every(id => sr[id].levelsGuess === true && sr[id].len >= 100), JSON.stringify(sr));
+  const co = await until(async () => { const c = await get("meta/company"); return c && c.logo ? c : null; }, 8000) || {};
+  ok("SU:3b: …the company's name, theme and logo are saved", co.name === "Example Storage West" && co.theme === "blue" && /^data:image\//.test(co.logo || ""), JSON.stringify({ ...co, logo: (co.logo || "").slice(0, 30) }));
+  await R.screenshot({ path: SHOTS + "setup-sample-phone.png" });
+  ok("no errors on the phone that set up the sample warehouse", kp.errors.length === 0, kp.errors.slice(0, 3).join(" | "));
+  await kp.ctx.close();
 } catch (e) {
   fail++; console.log("FAIL the test stopped: " + (e && e.stack || e));
 } finally {

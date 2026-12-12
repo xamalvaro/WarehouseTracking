@@ -3,7 +3,17 @@
 // what's in your hand, Undo and an unfinished count stay on this device.
 import qrcode from "qrcode-generator";
 import { LAYOUT, useSaved } from "./floorplan.js";
-import { DEFAULT_LAYOUT, viewBox, spaceOf, floorWords, measure, rackSizes, shelfSizes, feetPerUnit } from "./layout.js";
+import {
+  DEFAULT_LAYOUT,
+  viewBox,
+  spaceOf,
+  floorWords,
+  measure,
+  rackSizes,
+  shelfSizes,
+  feetPerUnit,
+  isMeasured,
+} from "./layout.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import {
@@ -12,6 +22,8 @@ import {
   floorUse,
   freeFloorWords,
   storageFreeWords,
+  countedPlan,
+  MEASURE_WORDS,
   MIN_DEPTH,
   MAX_DEPTH,
   goodDepth,
@@ -38,6 +50,7 @@ import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { COPY } from "./copy.js";
+import { setupPlan, setupSizes } from "./setup.js";
 import { cleanEmail, emailProblem, peopleInOrder, roleWords } from "./people.js";
 import {
   companyOf,
@@ -648,8 +661,8 @@ function planSvg() {
     }
   });
   // A tenant area shows its square feet once the building's real size is entered (BA:1); in a sketch floor plan they
-  // are worked out from the drawing, so "about" (BA:5a).
-  const space = spaceOf(ITEMS_L),
+  // are worked out from the drawing, so "about" (BA:5a), on GK's copy only: a new copy's sketch shows none (SU:3b).
+  const space = spaceOf(counted(ITEMS_L)),
     sqftOn = n => (space.measured ? "" : "about ") + sqft(n);
   K("area").forEach(a => {
     const x = a.x + a.lx * a.w,
@@ -923,7 +936,15 @@ const shelfInputs = () =>
       })),
     }));
 // Everything on the Space card, as shown (rounded so every table adds up; the same in the Excel file and free floor).
-const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads(), shelfInputs()));
+// A new copy's sketch floor plan (SU:3b): no square feet of the building, tenant areas or floor space (countedPlan),
+// and sketch: true. GK's copy keeps its sketch's "about" square feet (its built-in plan is measured; the live site's
+// saved plan may still be a sketch until "Use GK's measured sizes" is saved).
+const NO_SKETCH_SQFT = !COPY.builtInPlan,
+  counted = items => (NO_SKETCH_SQFT ? countedPlan(items) : items);
+const spaceNow = () => ({
+  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads(), shelfInputs())),
+  sketch: NO_SKETCH_SQFT && !isMeasured(ITEMS_L),
+});
 function renderSpace() {
   // The numbers are shownSpace's (src/space.js): rounded so every table adds up, and the same in the Excel file.
   const S = spaceNow();
@@ -947,12 +968,14 @@ function renderSpace() {
           : `<tr><td colspan="3" class="legend">None on the floor plan.</td></tr>`
       }</tbody>${t.rows.length ? `<tfoot><tr><th scope="row">Total</th><td class="num">${num(t.total)}</td><td class="num">${pc(t.of)}</td></tr></tfoot>` : ""}</table>`;
   let h = "";
-  if (!S.building)
+  // A sketch floor plan (SU:3b): only Rack space and Shelf space, then the words to measure it (at the end).
+  if (!S.building && !S.sketch)
     h += `<p class="legend">Square feet of the building show here once its real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.</p>`;
-  else
+  else if (S.building)
     h +=
       `<p class="spsize">Building: ${ft(S.building.lengthFt)} × ${ft(S.building.widthFt)} ft · <b>${num(S.building.sqft)} sq ft</b></p>` +
-      // Measured floor plan (BA:5a): what has no size yet, and sizes still to check; a sketch says it's about right.
+      // Measured floor plan (BA:5a): what has no size yet, and sizes still to check; a sketch says it's about right
+      // (GK's copy: a new copy's sketch shows none of this, SU:3b).
       (S.measured
         ? (S.notMeasured.length
             ? `<p class="spmissing warnbox">Not measured yet: ${esc(listWords(S.notMeasured))}. Floor space shows once everything has its size: an admin types it in Edit floor plan.</p>`
@@ -1039,7 +1062,7 @@ function renderSpace() {
       }</p>`;
   // Floor storage (BA:4b): a row per floor storage; its square feet need the building's size, used doesn't.
   // On the floor – other (BA:4c) last, used only: it has no size of its own.
-  if (S.storage.length || S.other)
+  if ((S.storage.length || S.other) && !S.sketch)
     h +=
       `<table class="sptbl spfloor">${head("Floor storage", ["Sq ft", "Used", "Free", "Used %"])}<tbody>${S.storage
         .map(
@@ -1061,6 +1084,7 @@ function renderSpace() {
       (S.measured
         ? `<p class="legend">From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth.</p>`
         : `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`);
+  if (S.sketch) h += `<p class="legend spsketch">${MEASURE_WORDS}</p>`;
   $("#space").innerHTML = h;
   // Each table with the notes under it, kept together when the card lays its tables side by side (desktop).
   const sp = $("#space");
@@ -1860,7 +1884,7 @@ function floorPoint(code) {
 }
 // "3 loads · 120 of 400 sq ft used", as the Space card rounds them; "size not known yet" before the building's size.
 function floorFill(code) {
-  const row = floorUse(ITEMS_L, floorLoads()).storage.find(r => r.code === code),
+  const row = floorUse(counted(ITEMS_L), floorLoads()).storage.find(r => r.code === code),
     n = loadsOn(code).length,
     known = row && row.sqft !== null,
     used = row ? Math.round(row.used) : 0,
@@ -1870,8 +1894,9 @@ function floorFill(code) {
     used,
     total,
     p: known && total > 0 ? used / total : known ? (used > 0 ? 1 : 0) : null,
-    // A sketch floor plan's square feet are worked out from the drawing: "about" (BA:5a).
-    words: `${plural(n, "load", "loads")} · ${known ? `${used.toLocaleString("en-US")} of ${spaceOf(ITEMS_L)?.measured ? "" : "about "}${total.toLocaleString("en-US")} sq ft used` : "size not known yet"}`,
+    // A sketch floor plan's square feet are worked out from the drawing: "about" (BA:5a); a new copy's sketch shows
+    // none (SU:3b): only how many loads.
+    words: `${plural(n, "load", "loads")}${known ? ` · ${used.toLocaleString("en-US")} of ${spaceOf(ITEMS_L)?.measured ? "" : "about "}${total.toLocaleString("en-US")} sq ft used` : spaceNow().sketch ? "" : " · size not known yet"}`,
   };
 }
 async function openFloorView(code) {
@@ -2908,6 +2933,7 @@ Editor.setup({
     // Shelves may have come or gone with the plan shown now (standard 27): the label sheet and a count follow.
     countFollowsShelf();
     renderLabels();
+    checkSetup(); // set aside, then Edit floor plan cancelled: "Set up your warehouse" is offered again (SU:3b)
   },
   toast,
   when,
@@ -2958,6 +2984,7 @@ $("#editPlan").addEventListener("click", () => {
   // Placing a pin or looking at one (FP:2) ends: the editor has the whole plan, and its own taps.
   if (PN.on || PN.look || PZ) endPin();
   Editor.start(SAVED);
+  checkSetup();
 });
 $("#planwrap").addEventListener("pointerover", e => {
   const f = e.target.closest(".face");
@@ -3237,6 +3264,7 @@ export function fromServer(d) {
     else showSaved();
   }
   if (started) redrawRemote();
+  checkSetup();
 }
 // Rack labels printed for a rack added on screen (SU:3a): from now on its letters are never given to another rack,
 // even if it is deleted (its labels may be up).
@@ -3948,7 +3976,8 @@ function noteFrom(form, picked) {
 // Room in a floor storage for these items: free sq ft without them (null until the building's size is entered) and
 // what they need (length × width). Items already on it don't count twice.
 function floorRoom(code, ids) {
-  const row = floorUse(ITEMS_L, floorLoads(ids)).storage.find(f => f.code === code),
+  // On a sketch floor plan no floor storage has a size (SU:3b), so nothing looks full.
+  const row = floorUse(counted(ITEMS_L), floorLoads(ids)).storage.find(f => f.code === code),
     need = ids
       .map(findAny)
       .filter(Boolean)
@@ -5354,7 +5383,7 @@ function spotFloorHtml(it) {
         : looksFull(r)
           ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free`
           : `${r.free.toLocaleString("en-US")} sq ft free`;
-  return `<h4 class="hh" id="spotFloorHead">On the floor</h4><p class="rcount" style="margin:6px 0 8px">${none ? `No floor storage has room for ${it ? "it" : "this"}.` : !list.length ? "There's no floor storage on the floor plan." : list.every(x => x.r.free === null) ? "Floor storage: how much is free shows once the building's real length and width are entered." : `Floor storage with room for ${it ? "it" : "this"}, most free first.`}</p><ul class="spots">${list
+  return `<h4 class="hh" id="spotFloorHead">On the floor</h4><p class="rcount" style="margin:6px 0 8px">${none ? `No floor storage has room for ${it ? "it" : "this"}.` : !list.length ? "There's no floor storage on the floor plan." : list.every(x => x.r.free === null) ? (!spaceNow().sketch ? "Floor storage: how much is free shows once the building's real length and width are entered." : "Floor storage: how much is free shows on a measured floor plan.") : `Floor storage with room for ${it ? "it" : "this"}, most free first.`}</p><ul class="spots">${list
     .map(
       ({ f, r }) =>
         `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(loadsOn(f.code).length, "load", "loads")} · ${words(r)}</small></span>${it ? `<button class="btn go" type="button" data-spotfloor="${f.code}">Put it here</button>` : ""}</li>${
@@ -7470,7 +7499,14 @@ function acctMenu(open) {
 // too), so ‹ Map, Esc or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
 // While it's open the map can't take the cursor (inert). Anything that shows something on the map (a search result,
 // a scanned rack label, a pin, Print labels for an import) calls leaveSettings() first.
-const setMap = () => [...document.querySelectorAll(".wrap > :not(#settings)")];
+// While Settings or the setup screen (SU:3b) covers the map, everything under it can't take the cursor (inert).
+// Settings opens over the setup screen, so the setup screen is under Settings too.
+function coverMap() {
+  const s = !$("#settings").hidden,
+    u = !$("#setup").hidden;
+  for (const el of document.querySelectorAll(".wrap > *"))
+    el.inert = (s && el.id !== "settings") || (u && el.id !== "setup" && el.id !== "settings");
+}
 // A pop-up showing (the sign-in screen is one too, kept in the page and hidden by its own style once signed in).
 const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some(d => d.getClientRects().length > 0);
 // Where the page was scrolled when Settings opened: put back on leaving (a phone may scroll the page to the top when
@@ -7480,7 +7516,9 @@ function placeSettings() {
   const top = $(".top");
   // Sideways on a phone the header isn't fixed to the top and scrolls away with the page: bring it back first.
   if (getComputedStyle(top).position !== "sticky" && scrollY > 0) scrollTo(0, 0);
-  $("#settings").style.top = Math.max(0, Math.round(top.getBoundingClientRect().bottom)) + "px";
+  const y = Math.max(0, Math.round(top.getBoundingClientRect().bottom)) + "px";
+  $("#settings").style.top = y;
+  $("#setup").style.top = y;
 }
 function showSettings(push) {
   const s = $("#settings");
@@ -7496,7 +7534,7 @@ function showSettings(push) {
     placeSettings();
     s.scrollTop = 0;
     document.documentElement.classList.add("insettings");
-    for (const el of setMap()) el.inert = true;
+    coverMap();
   }
   $("#setTitle").focus({ preventScroll: true });
 }
@@ -7505,10 +7543,12 @@ function showSettings(push) {
 // over (so the next Back doesn't land on the same map), with the page left where it is now.
 function leaveSettings(how) {
   const s = $("#settings");
+  // Something is being shown on the map: the setup screen steps aside too (SU:3b). ‹ Map, Esc and Back go back to it.
+  if (how !== "button" && how !== "popstate") setupAside();
   if (s.hidden) return;
   s.hidden = true;
   document.documentElement.classList.remove("insettings");
-  for (const el of setMap()) el.inert = false;
+  coverMap();
   if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
   setScroll = null;
   if (history.state?.settings && how !== "popstate")
@@ -7539,8 +7579,9 @@ $("#settings").addEventListener(
   },
   true,
 );
-addEventListener("resize", () => !$("#settings").hidden && placeSettings());
-new ResizeObserver(() => !$("#settings").hidden && placeSettings()).observe($(".top"));
+const covered = () => !$("#settings").hidden || !$("#setup").hidden;
+addEventListener("resize", () => covered() && placeSettings());
+new ResizeObserver(() => covered() && placeSettings()).observe($(".top"));
 // Esc leaves Settings, unless something on top of it takes Esc first (a pop-up, the search list, a menu). Checked
 // before their own Esc handlers run, so the one that closes a pop-up doesn't also close Settings.
 document.addEventListener(
@@ -7565,6 +7606,204 @@ document.addEventListener("keydown", e => {
     $("#acct").focus();
   }
 });
+// ---- Set up your warehouse (SU:3b) ----
+// An admin's first visit to a copy with no built-in plan and no saved floor plan (meta/layout never saved): one page
+// covering the map like Settings (Settings opens over it). Workers see the walls-only map meanwhile. Set up the map
+// saves the floor plan (its first save, rev 1; the sample's racks get their letters as Add › Rack's do), then the
+// company, and opens Edit floor plan on it. Showing something on the map (leaveSettings) sets it aside: "Set up your
+// warehouse" in the floor plan's tools brings it back. Another admin setting up the map first closes it.
+const SU = {
+  aside: false, // set aside for now (something was shown on the map)
+  busy: false, // Set up the map is saving
+  filled: false, // the boxes were filled in when it was first shown (never again: what's typed stays)
+  logo: null, // the logo chosen here, or null for the company's own
+  noLogo: false, // Remove logo pressed: no logo
+  theme: null, // the theme chosen here
+};
+const setupDue = () => ADMIN && !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();
+$("#suTheme").innerHTML = THEMES.map(
+  t => `<button type="button" data-sutheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`,
+).join("");
+function suLogoShown() {
+  const logo = SU.noLogo ? null : SU.logo || COMPANY.logo;
+  if (logo) $("#suLogo").src = logo;
+  else $("#suLogo").removeAttribute("src");
+  $("#suLogoBox").hidden = !logo;
+  $("#suNoLogo").hidden = !logo;
+}
+function suThemeShown() {
+  const th = SU.theme || COMPANY.theme;
+  document
+    .querySelectorAll("#suTheme [data-sutheme]")
+    .forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sutheme === th)));
+}
+function showSetup() {
+  const u = $("#setup");
+  if (!u.hidden) return;
+  if (!SU.filled) {
+    SU.filled = true;
+    $("#suName").value = COMPANY.name;
+    const W = (DEFAULT_LAYOUT.items || []).find(i => i.kind === "building") || {};
+    $("#suLen").value = W.lengthFt ?? "";
+    $("#suWid").value = W.widthFt ?? "";
+  }
+  $("#suWho").textContent =
+    $("#acctName").textContent + ($("#acctMail").textContent ? ` · ${$("#acctMail").textContent}` : "");
+  suLogoShown();
+  suThemeShown();
+  u.hidden = false;
+  placeSettings();
+  u.scrollTop = 0;
+  html.classList.add("insetup");
+  coverMap();
+  $("#setupOpen").hidden = true;
+  if ($("#settings").hidden) $("#suTitle").focus({ preventScroll: true });
+}
+function hideSetup() {
+  const u = $("#setup");
+  if (u.hidden) return;
+  const had = u.contains(document.activeElement);
+  u.hidden = true;
+  html.classList.remove("insetup");
+  coverMap();
+  if (had) $("#acct").focus({ preventScroll: true });
+}
+// Something is shown on the map (a search result, a scanned label…): the setup screen gets out of the way.
+function setupAside() {
+  if ($("#setup").hidden) return;
+  SU.aside = true;
+  hideSetup();
+  checkSetup();
+}
+// Shows or closes the setup screen as things are now (an admin, no saved plan, not editing).
+function checkSetup() {
+  if (!started) return;
+  const due = setupDue();
+  $("#setupOpen").hidden = !due || !$("#setup").hidden || !SU.aside;
+  if (due && !SU.aside) showSetup();
+  else if (!due && !$("#setup").hidden && !SU.busy) {
+    hideSetup();
+    if (SAVED && SAVED.items) toast("Another admin has set up the map.");
+  }
+}
+$("#setupOpen").addEventListener("click", () => {
+  SU.aside = false;
+  checkSetup();
+});
+$("#suTheme").addEventListener("click", e => {
+  const b = e.target.closest("[data-sutheme]");
+  if (!b) return;
+  SU.theme = b.dataset.sutheme;
+  suThemeShown();
+});
+$("#suChoose").addEventListener("click", () => $("#suFile").click());
+$("#suNoLogo").addEventListener("click", () => {
+  SU.logo = null;
+  SU.noLogo = true;
+  suLogoShown();
+  $("#suLogoMsg").textContent = "No logo. Choose logo puts one in.";
+  $("#suChoose").focus();
+});
+$("#suFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0],
+    msg = $("#suLogoMsg");
+  e.target.value = ""; // the same picture can be chosen again
+  if (!f) return;
+  msg.textContent = "Making the picture smaller…";
+  $("#suChoose").disabled = true;
+  try {
+    const { shrinkLogo } = await import("./logo.js");
+    SU.logo = await shrinkLogo(f);
+    SU.noLogo = false;
+    suLogoShown();
+    msg.textContent = "Saved with the rest when you press Set up the map.";
+  } catch (err) {
+    console.error(err);
+    msg.textContent = "This picture couldn't be read. Try a PNG or JPG file.";
+  } finally {
+    $("#suChoose").disabled = false;
+  }
+});
+// What's wrong, said under the button, with the cursor in the box to fix.
+function setupProblem(text, box) {
+  $("#suMsg").className = "msg bad";
+  $("#suMsg").textContent = text;
+  if (box) box.focus();
+}
+$("#suForm").addEventListener("input", () => {
+  if ($("#suMsg").classList.contains("bad")) $("#suMsg").textContent = "";
+});
+$("#suForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (SU.busy) return;
+  const measured = $('[name="suPlan"]:checked').value === "measured",
+    sample = $('[name="suStart"]:checked').value === "sample",
+    bad = nameProblem($("#suName").value);
+  if (bad) return setupProblem(bad, $("#suName"));
+  const sz = setupSizes($("#suLen").value, $("#suWid").value, measured);
+  if (sz.problem)
+    return setupProblem(sz.problem, $("#suLen").value.trim() && !$("#suWid").value.trim() ? $("#suWid") : $("#suLen"));
+  if (!ADMIN) return setupProblem("Only an admin can set up the map.");
+  if (!setupDue()) return checkSetup();
+  SU.busy = true;
+  const go = $("#suGo");
+  go.disabled = true;
+  go.textContent = "Setting up…";
+  $("#suMsg").className = "msg";
+  $("#suMsg").textContent = "";
+  try {
+    const walls = DEFAULT_LAYOUT.items.find(i => i.kind === "building"),
+      { items, racks } = setupPlan(walls, { ...sz, sample, measured }, Object.keys(RACK_SET)),
+      r = await Sync.saveLayout(items, 0);
+    if (r.conflict) {
+      // Another admin saved a floor plan first: theirs shows (the listener brings it), nothing of this is saved.
+      SU.busy = false;
+      hideSetup();
+      toast("Another admin has set up the map. Their floor plan is showing.");
+      return;
+    }
+    // The company: only what was changed here (standard 7).
+    const name = cleanName($("#suName").value),
+      ch = {};
+    if (name !== COMPANY.name) ch.name = name;
+    if (SU.theme && SU.theme !== COMPANY.theme) ch.theme = SU.theme;
+    if (SU.logo && SU.logo !== COMPANY.logo) ch.logo = SU.logo;
+    if (SU.noLogo && COMPANY.logo) ch.logo = null;
+    if (Object.keys(ch).length) {
+      Sync.saveCompany(ch);
+      showCompany({ ...COMPANY, ...ch });
+    }
+    // As a save in Edit floor plan ends: the plan shown, the new racks' letters given and their setup saved.
+    SAVED = { items, rev: r.rev, by: Sync.me(), at: Date.now(), prev: null };
+    $("#editPlan").disabled = false;
+    useSaved({ items });
+    giveRackLetters(LAYOUT, racks);
+    usePlan(LAYOUT);
+    persist();
+    DV++;
+    hideSetup();
+    renderOverview();
+    renderLabels();
+    beforeEdit = ITEMS_L;
+    Editor.start(SAVED);
+    toast(
+      sample
+        ? "Map set up with the sample warehouse. Change it, then Save."
+        : "Map set up. Add racks, shelves and docks, then Save.",
+    );
+  } catch (err) {
+    if (!(err && /offline/.test(err.message))) console.error(err);
+    setupProblem(
+      navigator.onLine === false
+        ? "You're offline. Connect to the internet to set up the map; what you chose here stays."
+        : "The map couldn't be set up. Check the connection and press Set up the map again.",
+    );
+  } finally {
+    SU.busy = false;
+    go.disabled = false;
+    go.textContent = "Set up the map";
+  }
+});
 export function start() {
   loadLocal();
   renderInHand();
@@ -7580,6 +7819,7 @@ export function start() {
   ).observe($("#labels"));
   renderOverview();
   started = true;
+  checkSetup();
   fromLink();
   // Reloaded on Settings: open it again (its history step was lost with the reload).
   if (location.hash === "#settings") {

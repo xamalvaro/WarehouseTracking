@@ -2,6 +2,7 @@
 // (src/app.js), and kept by the service worker like every built file, so it works offline.
 // No page and no Firebase here, so it is unit-tested (tests/unit.test.js opens the file and checks it cell by cell).
 import { toXlsx } from "./xlsx.js";
+import { MEASURE_WORDS } from "./space.js";
 
 // One column per item field: heading, the field in the row app.js hands over, width, and how it's written.
 // Text stays text exactly as typed (a PO of "00123" keeps its zeros); sizes and the section are numbers; the two
@@ -56,7 +57,9 @@ export function spaceSheet(S) {
     sq = v => ({ v, f: "int" }),
     pc = v => ({ v, f: "pct" }),
     gap = () => rows.push([]);
-  if (!S.building)
+  // A sketch floor plan (SU:3b): no square feet of the building, tenant areas or floor space, as on the card.
+  if (S.sketch) rows.push([MEASURE_WORDS]);
+  else if (!S.building)
     rows.push([
       "Square feet of the building show here once its real length and width are entered. An admin enters them in Edit floor plan: select the warehouse walls.",
     ]);
@@ -129,7 +132,7 @@ export function spaceSheet(S) {
     if (noDepth.length) rows.push([`No depth yet for ${listWords(noDepth)}: left out of the totals.`]);
   }
   // Floor storage (BA:4b): as on the card. Square feet and free need the building's size; used doesn't.
-  if (S.storage.length || S.other) {
+  if ((S.storage.length || S.other) && !S.sketch) {
     gap();
     rows.push(["Floor storage", "Name", "Sq ft", "Used", "Free", "Used %"].map(bold));
     S.storage.forEach(f =>
@@ -159,9 +162,11 @@ export function spaceSheet(S) {
   gap();
   rows.push([
     (S.measured
-      ? "From the real sizes typed in Edit floor plan: every area and shelf counts its whole size."
-      : "Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once.") +
-      " Rack space is the shelf area on every level; used is the length items take along a level times the rack's depth.",
+      ? "From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. "
+      : S.sketch
+        ? ""
+        : "Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. ") +
+      "Rack space is the shelf area on every level; used is the length items take along a level times the rack's depth.",
   ]);
   return { name: "Space", widths: [24, 14, 14, 12, 12, 10], rows };
 }

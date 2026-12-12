@@ -524,6 +524,19 @@ body.locked{overflow:hidden}
 .setpage{position:fixed;left:0;right:0;bottom:0;top:64px;z-index:19;overflow-y:auto;overscroll-behavior:contain;background:var(--bg)}
 .setpage[hidden]{display:none}
 html.insettings{overflow:hidden}
+/* Set up your warehouse (SU:3b): a page like Settings, under it when both are open. */
+html.insetup{overflow:hidden}
+.sutop h2{margin:0;font-size:24px}
+.sutop p{margin:2px 0 0;color:var(--mist)}
+.sulead{max-width:70ch;margin:8px 0 16px}
+#setup .suchoice{margin:0;min-width:0}
+#setup .suchoice legend{float:left;width:100%;padding:0}
+#setup .suchoice legend h3{margin:0 0 6px}
+#setup .suchoice .chk{display:flex;align-items:flex-start;min-height:44px;margin:6px 0;font-size:15px;clear:both}
+#setup .suchoice .chk input{margin-top:2px;flex:none}
+#setup .suchoice .legend{clear:both}
+#suGo{min-height:48px;padding:0 22px;font-size:16px}
+#setup .form input{min-height:44px}
 .setin{max-width:1100px;margin:0 auto;padding:18px 20px 96px}
 .setin .btn{min-height:44px}
 #setTitle:focus{outline:none}

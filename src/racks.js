@@ -113,6 +113,9 @@ export function nextShelfLetter(setup, saved = {}, onPlan) {
 // plan is saved), length, levels (each 60 in, check this until saved in Edit rack) and, once any of its rack labels
 // is printed, printed: true. Entries are never removed (the rules refuse it), like shelves'. A rack deleted before
 // its labels were printed whose letters were then given to another rack is marked gone: true, and holds nothing.
+// A rack's length, in whole inches (Add › Rack, the sample warehouse).
+export const RACK_LEN_MIN = 100,
+  RACK_LEN_MAX = 4000;
 export const RACK_GUESS_CLEAR = 60;
 export const rackGuessLevels = n =>
   Array.from({ length: n }, (_, i) => ({ id: "l" + (i + 1), name: "Level " + (i + 1), clear: RACK_GUESS_CLEAR }));

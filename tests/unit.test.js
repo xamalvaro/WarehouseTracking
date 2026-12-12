@@ -1262,6 +1262,31 @@ test("excel: a measured plan's Space sheet says what isn't measured yet and what
   const sk = values(readXlsx(toXlsx([spaceSheet(shownSpace(spaceReport(sketch(), [])))])).sheets[0]);
   assert.ok(sk.some(r => /^Sketch floor plan: square feet are about right/.test(r[0])));
 });
+// SU:3b: a sketch floor plan shows no square feet of the building, tenant areas or floor space, only rack and shelf space.
+import { countedPlan, MEASURE_WORDS } from "../src/space.js";
+test("sketch floor plan (SU:3b): no building, tenant or floor square feet anywhere; rack space stays", () => {
+  // BA:1's sketch has its real size typed (200 × 100 ft), two tenant areas, zones and a shelf; Floor A is added.
+  const f = { id: "F1", kind: "floor", name: "Floor storage", code: "A", x: 30, y: 40, w: 30, h: 15 },
+    plan = [...sketch(), f],
+    racks = sketchRacks(null).slice(0, 2),
+    counted = countedPlan(plan);
+  assert.equal(spaceOf(counted), null, "nothing counts the building's square feet");
+  assert.equal(counted.find(i => i.kind === "building").lengthFt, undefined);
+  assert.equal(plan.find(i => i.kind === "building").lengthFt, 200, "the plan itself keeps the size typed");
+  assert.equal(floorUse(counted, [{ floor: "A", l: 48, w: 40 }]).storage[0].sqft, null, "floor storage has no size, so nothing looks full");
+  const S = { ...shownSpace(spaceReport(counted, racks, [], [])), sketch: true };
+  assert.equal(S.building, null);
+  assert.equal(S.rackTotal.total, 116, "rack space is still there");
+  assert.equal(freeFloorWords(S).total, "Free floor: measure your map to see it");
+  const v = values(readXlsx(toXlsx([spaceSheet(S)])).sheets[0]);
+  assert.deepEqual(v[0], [MEASURE_WORDS]);
+  assert.ok(!v.some(r => /^(Building|The building|Tenant space|Not usable|Floor storage)$/.test(r[0])), JSON.stringify(v));
+  assert.ok(v.some(r => r[0] === "Rack space"));
+  assert.match(v[v.length - 1][0], /^Rack space is the shelf area on every level/);
+  // A measured plan comes back as it is.
+  const m = [{ ...mplan()[0], measured: true }, ...mplan().slice(1)];
+  assert.equal(countedPlan(m), m);
+});
 test("measured plan: a rack's real size never makes it unsaveable; floor storage with no size isn't shown as 0 and overfull", () => {
   // Two sides 120 in deep (240 in across) on a 200 in rack: drawn wider than long, and it can't be dragged, so Save can't refuse it.
   const on = measure([{ ...mplan()[0], measured: true, h: 50 }, mplan()[3]], { R1: { len: 200, depth: 120, sides: 2 } });
@@ -2011,4 +2036,61 @@ test("the built-in rack list is read outside src/racks.js only where marked buil
     });
   }
   assert.ok(seen >= 5, "found the places that read it");
+});
+
+// ---- Set up your warehouse (SU:3b): the sample warehouse and the sizes typed ----
+import { setupPlan, setupSizes, SAMPLE_LEVELS } from "../src/setup.js";
+import { EMPTY_LAYOUT } from "../src/layout.js";
+const NO_RACKS = { racks: [] };
+const WALLS = EMPTY_LAYOUT.items.find(i => i.kind === "building");
+test("setup (SU:3b): the sizes typed: both, neither (not for a measured plan), or say what's wrong", () => {
+  assert.deepEqual(setupSizes(" 200 ", "150.5", true), { lengthFt: 200, widthFt: 150.5 });
+  assert.deepEqual(setupSizes("", "", false), { lengthFt: null, widthFt: null });
+  assert.match(setupSizes("", "", true).problem, /measured floor plan needs the building's real length and width/);
+  assert.match(setupSizes("200", "", false).problem, /both/);
+  for (const bad of ["0", "-5", "5001", "abc"]) assert.match(setupSizes(bad, "100", false).problem, /between 1 and 5,000/, bad);
+});
+test("setup (SU:3b): an empty plan is the walls only, with the size typed, a sketch unless measured", () => {
+  const e = setupPlan(WALLS, {});
+  assert.deepEqual(e.items, [WALLS]);
+  assert.deepEqual(e.racks, {});
+  const s = setupPlan(WALLS, { lengthFt: 200, widthFt: 150 }).items[0];
+  assert.deepEqual([s.lengthFt, s.widthFt, s.measured, s.h], [200, 150, undefined, WALLS.h], "a sketch keeps the walls as drawn");
+  const m = setupPlan(WALLS, { lengthFt: 200, widthFt: 150, measured: true }).items[0];
+  assert.deepEqual([m.measured, m.h], [true, 712.5], "measured: the walls take the building's shape (950 × 150 / 200)");
+});
+test("setup (SU:3b): the sample warehouse: Rack 1 to 4 (aisles A to F once lettered), Dock 1 and 2, Floor A, an Office zone; nothing of GK's", () => {
+  for (const o of [{}, { lengthFt: 200, widthFt: 150 }, { lengthFt: 120, widthFt: 300, measured: true }]) {
+    const { items, racks } = setupPlan(WALLS, { ...o, sample: true }),
+      W = items[0],
+      tag = JSON.stringify(o);
+    assert.deepEqual(items.map(i => `${i.kind} ${i.name}`), ["building Warehouse walls", "rack Rack 1", "rack Rack 2", "rack Rack 3", "rack Rack 4", "floor Floor storage", "area Office", "dock Loading zone", "dock Loading zone"], tag);
+    assert.equal(items.find(i => i.kind === "floor").code, "A");
+    assert.equal(items.find(i => i.kind === "area").fill, false, "Office is a zone");
+    assert.ok(!items.some(i => /GK|JK|HumRo|Truck|Forklift/.test(i.name)), tag);
+    // One side, both, both, one side: lettered left side first, that's A; B, C; D, E; F (giveRackLetters, SU:3a).
+    assert.deepEqual(Object.values(racks).map(r => r.sides), ["e", "both", "both", "w"], tag);
+    assert.ok(Object.values(racks).every(r => r.levels === SAMPLE_LEVELS && Number.isInteger(r.len) && r.len >= 100 && r.len <= 4000), tag);
+    // Everything inside the walls, nothing drawn over anything else, and the plan saves.
+    for (const i of items.slice(1)) assert.ok(i.x >= W.x && i.y >= W.y && i.x + i.w <= W.x + W.w + 0.01 && i.y + i.h <= W.y + W.h + 0.01, `${tag} ${i.id} inside`);
+    const box = items.slice(1);
+    for (const a of box) for (const b of box) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${tag} ${a.id} and ${b.id} apart`);
+    assert.deepEqual(planProblems(items, NO_RACKS), [], tag);
+    // Rack 1 against the left wall, Rack 4 against the right one.
+    assert.ok(items[1].x - W.x < 0.02 * W.w && W.x + W.w - (items[4].x + items[4].w) < 0.02 * W.w, tag);
+  }
+});
+test("setup (SU:3b): measured: every shape is check this, each rack's length is its drawn length; a sketch's at the walls' scale", () => {
+  const { items, racks } = setupPlan(WALLS, { lengthFt: 200, widthFt: 150, sample: true, measured: true }),
+    fpu = feetPerUnit(items);
+  assert.ok(items.filter(i => SIZED.has(i.kind)).every(i => i.ftGuess === true && i.lengthFt > 0 && i.widthFt > 0));
+  for (const r of items.filter(i => i.kind === "rack")) assert.ok(Math.abs(racks[r.id].len / 12 - r.h * fpu) < 0.1, r.id);
+  // Rack 1 is 60% of the walls' 150 ft less the 3% it starts in from the back wall: 0.6 × 150 = 90 ft, 1,080 in.
+  assert.equal(racks.R1.len, 1080);
+  const s = setupPlan(WALLS, { lengthFt: 200, widthFt: 150, sample: true });
+  // A sketch with a size: drawn length at 950 units for 200 ft (Rack 1 is 0.6 of 852.56 units: 107.7 ft).
+  assert.equal(s.racks.R1.len, Math.round(0.6 * WALLS.h * (200 / 950) * 12));
+  assert.ok(!s.items.some(i => i.ftGuess || i.measured));
+  // A rack id a deleted rack still holds is never taken.
+  assert.deepEqual(Object.keys(setupPlan(WALLS, { sample: true }, ["R1", "R3"]).racks), ["R2", "R4", "R5", "R6"]);
 });

@@ -100,8 +100,8 @@ export const SABOTAGE = [
   {
     name: "the map under Settings can still take the cursor (ST:1)",
     file: "src/app.js",
-    find: "    for (const el of setMap()) el.inert = true;",
-    put: "",
+    find: '    el.inert = (s && el.id !== "settings") || (u && el.id !== "setup" && el.id !== "settings");',
+    put: '    el.inert = u && el.id !== "setup" && el.id !== "settings";',
     fails: ["settings: while it's open the map underneath can't take the cursor"],
   },
   {
@@ -414,8 +414,8 @@ export const SABOTAGE = [
   {
     name: "the label sheet isn't redrawn when the editor closes on a plan without its shelf (standard 27)",
     file: "src/app.js",
-    find: "    countFollowsShelf();\n    renderLabels();\n  },",
-    put: "  },",
+    find: "    countFollowsShelf();\n    renderLabels();\n    checkSetup();",
+    put: "    checkSetup();",
     fails: ["…the label sheet stays on it and says it's gone"],
   },
   {
@@ -428,8 +428,8 @@ export const SABOTAGE = [
   {
     name: "the Space card and Excel file leave shelf space out (BA:6c)",
     file: "src/app.js",
-    find: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads(), shelfInputs()));",
-    put: "const spaceNow = () => shownSpace(spaceReport(ITEMS_L, rackInputs(), floorLoads()));",
+    find: "  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads(), shelfInputs())),",
+    put: "  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads())),",
     fails: [
       "BA:6c: the Space card has a Shelf space table after Rack space",
       "the Excel Space sheet has the Shelf space table: Shelf 1 48, 4 used, 44 free, levels to check",

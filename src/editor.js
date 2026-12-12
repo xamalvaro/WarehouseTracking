@@ -40,6 +40,7 @@ import {
   useBuiltIn,
 } from "./layout.js";
 import { COPY } from "./copy.js";
+import { RACK_LEN_MIN, RACK_LEN_MAX } from "./racks.js";
 
 // What the Add menu offers. An area is a tenant area (filled, coloured) or a zone (outlined).
 const ADD = [
@@ -126,6 +127,10 @@ const FULL = {
   floor: () => E.draft.filter(i => i.kind === "floor").length >= MAX_FLOOR && "Floor A to Z are all used",
 };
 // How many docks a saved plan has (never saved: the built-in plan's).
+// SU:3b, on a new copy (GK's copy is unchanged): a sketch shows no square feet; Measured floor plan asks first; once the
+// floor plan as last saved is measured, Sketch is no longer offered.
+const NEW_COPY = !COPY.builtInPlan;
+const savedMeasured = () => NEW_COPY && isMeasured((E.base && E.base.items) || DEFAULT_LAYOUT.items);
 const savedDocks = p => ((p && p.items) || DEFAULT_LAYOUT.items).filter(i => i && i.kind === "dock").length;
 
 export const editing = () => E.on;
@@ -224,6 +229,7 @@ export function start(saved) {
     rackAsk: null, // the Add › Rack form's values while it is open: { len, levels, sides }
     delAsk: null, // a rack whose labels were printed, asked about before it is deleted: its id
     delOk: new Set(), // racks whose labels were printed, deleted with Delete after the question (SU:3a)
+    measureAsk: false, // Measured floor plan chosen on a sketch: asked first, on the walls' panel (SU:3b)
   });
   E.baseJson = JSON.stringify(E.draft);
   H.card.classList.add("editing");
@@ -487,9 +493,17 @@ function panel(force) {
       const on = !!it.measured,
         r = (v, c, text) =>
           `<label class="chk"><input type="radio" name="edMeasured" value="${v}"${c ? " checked" : ""}>${text}</label>`;
-      h += `<p class="legend">${on ? "Drag an edge of the walls to move them. Their shape comes from the building's real size." : "Drag an edge of the walls to move them, or a corner to resize them."}</p><div class="form">${ft("edLenFt", "lengthFt", "Real length (ft), along the back wall")}${ft("edWidFt", "widthFt", "Real width (ft), back wall to the front")}</div><p class="legend">Measured inside the walls. Square feet on the floor plan and in the Space card are worked out from it.</p>`;
-      // Measured or sketch (BA:5a, ADR 0012).
-      h += `<fieldset class="edfill edmeasured"><legend>Floor plan</legend>${r(1, on, "Measured floor plan: every shape has its real size in feet; square feet are exact")}${r(0, !on, "Sketch floor plan: shapes dragged to look right; square feet are about right")}</fieldset>`;
+      h += `<p class="legend">${on ? "Drag an edge of the walls to move them. Their shape comes from the building's real size." : "Drag an edge of the walls to move them, or a corner to resize them."}</p><div class="form">${ft("edLenFt", "lengthFt", "Real length (ft), along the back wall")}${ft("edWidFt", "widthFt", "Real width (ft), back wall to the front")}</div><p class="legend">Measured inside the walls. ${on || !NEW_COPY ? "Square feet on the floor plan and in the Space card are worked out from it." : "A measured floor plan is drawn from it, with square feet everywhere."}</p>`;
+      // Measured or sketch (BA:5a, ADR 0012). A sketch shows no square feet of the building or floor (SU:3b). Once a
+      // measured plan is saved, Sketch isn't offered: the sizes typed would be thrown away.
+      const MEASURED_WORDS = "Measured floor plan: every shape has its real size in feet; square feet are exact";
+      if (savedMeasured()) h += `<p class="legend edmeasured"><b>${MEASURED_WORDS}.</b></p>`;
+      else
+        h += `<fieldset class="edfill edmeasured"><legend>Floor plan</legend>${r(1, on, MEASURED_WORDS)}${r(0, !on, NEW_COPY ? "Sketch floor plan: shapes dragged to look right; no square feet of the building or floor" : "Sketch floor plan: shapes dragged to look right; square feet are about right")}</fieldset>${
+          E.measureAsk && !on
+            ? `<div class="warnbox edask edmask" role="alert"><p>This redraws your map from the sizes you type. Each shape is marked check this until its size is typed. Continue?</p><div class="btns"><button class="btn go" type="button" data-ed-act="measure">Continue</button><button class="btn" type="button" data-ed-act="keepsketch">Keep the sketch</button></div></div>`
+            : ""
+        }`;
       // GK's measurements (BA:5a's table) in one step, for a plan saved before they were built in. GK's copy only.
       if (COPY.builtInPlan)
         h += `<p class="legend">GK's measured sizes: walls 195 × 175 ft, and every area, floor storage, shelf and stage zone at its real size and place from the measurements. Names and colours stay.</p><div class="btns"><button class="btn" type="button" data-ed-act="builtin">Use GK's measured sizes</button></div>`;
@@ -531,6 +545,13 @@ function panelInput(e) {
       edWid: "widthFt",
     }[e.target.id];
   if (!E.on || E.saving || !it || !f) return;
+  // The walls' size typed while Measured is being asked: the question goes (it would draw from another size).
+  if (E.measureAsk && (f === "lengthFt" || f === "widthFt")) {
+    E.measureAsk = false;
+    H.panel.querySelector(".edmask")?.remove();
+    const sk = H.panel.querySelector('[name="edMeasured"][value="0"]');
+    if (sk) sk.checked = true;
+  }
   if (E.typing !== it.id + " " + f) {
     snapshot();
     E.typing = it.id + " " + f;
@@ -585,23 +606,27 @@ function panelChange(e) {
   if (e.target.name === "edMeasured") {
     const on = e.target.value === "1";
     if (on) {
-      // Needs the building's real size first; the walls take its shape and everything stretches with them once.
-      const next = turnMeasured(E.draft, H.racks());
-      if (!next) {
+      // Needs the building's real size first; then asked once (SU:3b), and Continue turns it measured (toMeasured).
+      if (!turnMeasured(E.draft, H.racks())) {
         E.bad = ["Type the building's real length and width first: a measured floor plan is drawn from them."];
         bar();
         e.target.checked = false;
         H.panel.querySelector('[name="edMeasured"][value="0"]').checked = true;
         return;
       }
-      change(() => (E.draft = next));
-      rescaled(JSON.parse(E.undo[E.undo.length - 1]));
-      E.note = "Floor plan stretched to the building's real shape. Undo takes it back.";
-      H.toast("Floor plan stretched to the building's real shape");
-    } else change(() => replace(it.id, (({ measured, ...w }) => w)(it)));
+      E.measureAsk = true;
+      E.bad = [];
+      if (!NEW_COPY) return toMeasured(); // GK's copy: straight away, as before
+      bar();
+      panel(true);
+      H.panel.querySelector('[data-ed-act="measure"]').focus({ preventScroll: true });
+      return;
+    }
+    E.measureAsk = false;
+    change(() => replace(it.id, (({ measured, ...w }) => w)(it)));
     bar();
     panel();
-    H.panel.querySelector(`[name="edMeasured"][value="${on ? 1 : 0}"]`).focus();
+    H.panel.querySelector('[name="edMeasured"][value="0"]').focus();
     return;
   }
   if (e.target.name === "edFill") {
@@ -610,6 +635,29 @@ function panelChange(e) {
     panel();
     H.panel.querySelector(`[name="edFill"][value="${fill ? 1 : 0}"]`).focus();
   }
+}
+
+// Continue, after the question (SU:3b): the walls take the building's shape and everything stretches with them once;
+// every shape gets its drawn size in feet, marked check this. The size it is drawn from is the one typed now (typing
+// in the size boxes takes the question away, standard 24).
+function toMeasured() {
+  const it = E.sel && find(E.sel);
+  if (!E.measureAsk || !it || it.kind !== "building" || E.saving) return;
+  E.measureAsk = false;
+  const next = turnMeasured(E.draft, H.racks());
+  if (!next) {
+    E.bad = ["Type the building's real length and width first: a measured floor plan is drawn from them."];
+    bar();
+    panel(true);
+    return;
+  }
+  change(() => (E.draft = next));
+  rescaled(JSON.parse(E.undo[E.undo.length - 1]));
+  E.note = "Floor plan stretched to the building's real shape. Undo takes it back.";
+  H.toast("Floor plan stretched to the building's real shape");
+  bar();
+  panel();
+  H.panel.querySelector('[name="edMeasured"][value="1"]')?.focus({ preventScroll: true });
 }
 
 // Add › Rack (SU:3a): the letters a new rack with the aisles chosen would get when the plan is saved, in words.
@@ -628,8 +676,6 @@ function rackNextWords() {
 }
 // Add › Rack's form checked, then the rack goes in the middle: drawn as long as it is (at the walls' scale, or GK's
 // when they have no size) and 50 in deep a side; a measured plan draws it at its length and depth once saved.
-export const RACK_LEN_MIN = 100,
-  RACK_LEN_MAX = 4000;
 function addRack() {
   if (E.sizing !== "rack" || E.saving) return;
   const q = E.rackAsk,
@@ -761,6 +807,7 @@ const replace = (id, it) => {
 };
 function select(id) {
   if (id !== E.delAsk) E.delAsk = null;
+  if (id !== E.sel) E.measureAsk = false;
   E.sel = id;
   E.focus = id;
   render();
@@ -773,6 +820,7 @@ function undo() {
   if (E.pinBase && E.undo.length < E.pinMark) E.pinBase = E.pinMark = null;
   if (E.sel && !find(E.sel)) E.sel = E.focus = null;
   E.sizing = null; // Add's size form: the plan it was asked for may no longer be measured
+  E.measureAsk = false;
   E.bad = [];
   E.note = "";
   render();
@@ -929,6 +977,13 @@ function barClick(e) {
   // Delete a rack added on screen (SU:3a): never with items on it; after its labels are printed, asked once first.
   if ((a === "delete" || a === "delrack") && it && it.kind === "rack" && !E.saving)
     return deleteRack(it, a === "delrack");
+  if (a === "measure") return toMeasured();
+  if (a === "keepsketch") {
+    E.measureAsk = false;
+    panel(true);
+    H.panel.querySelector('[name="edMeasured"][value="0"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (a === "keeprack") {
     E.delAsk = null;
     panel(true);
