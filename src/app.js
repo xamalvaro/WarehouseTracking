@@ -3473,12 +3473,13 @@ const locName = L => `${faceName(L.F.id)}, ${lvWords(L.lv)}, ${secWord(L.r)} ${L
 
 // ---- finding room and moving ----
 // First free spot in [a,b) on one level of one rack side, keeping 2 in between items.
-function freeAt(f, lvId, a, b, wd, skip = []) {
+// more: items not on the map yet, taking room too (an import placing its rows one after another, IW).
+function freeAt(f, lvId, a, b, wd, skip = [], more = []) {
   const F = FC(f);
   let x = a;
-  const its = ITEMS.filter(
-    i => i.rack === F.rack && i.side === F.side && i.level === lvId && !skip.includes(i.id),
-  ).sort((p, q) => p.at - q.at);
+  const its = (more.length ? [...ITEMS, ...more] : ITEMS)
+    .filter(i => i.rack === F.rack && i.side === F.side && i.level === lvId && !skip.includes(i.id))
+    .sort((p, q) => p.at - q.at);
   for (const i of its) {
     const e = i.at + along(i);
     if (e + 2 <= x) continue;
@@ -4959,7 +4960,7 @@ function histHtml(it) {
       h.how === "details"
         ? `<li>Details changed<small>${esc(h.what || "")}${h.what ? " · " : ""}${esc(h.by)}, ${when(h.t)}</small></li>`
         : h.how === "import"
-          ? `<li>Imported<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}</small></li>`
+          ? `<li>Imported${h.to && h.to !== "Needs a spot" ? ` to ${esc(h.to)}` : ""}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}</small></li>`
           : h.how === "seen"
             ? `<li>Still here, ${esc(h.what || "")}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
             : h.how === "pin"
@@ -7020,7 +7021,8 @@ async function excelExport() {
 $("#xlsxBtn").addEventListener("click", excelExport);
 
 // Import items (SU:1, admins): a CSV file checked row by row (src/importcsv.js, loaded only now), then every good row
-// added to Needs a spot with a new item label number claimed from the database. Nothing is saved before Import.
+// added with a new item label number claimed from the database: where its Where cell says (IW), or to Needs a spot.
+// Nothing is saved before Import.
 // The ids of this phone's last import are kept on the phone, for Print labels › Labels for the last import.
 const importKey = () => "wm-import-" + Sync.uid();
 function lastImport() {
@@ -7033,7 +7035,94 @@ function lastImport() {
     .filter(it => it && !it.shippedAt)
     .sort((a, b) => (a.code < b.code ? -1 : 1));
 }
-const IM = { name: "", text: "", res: null, err: "", busy: false, done: 0, note: "" };
+const IM = {
+  name: "",
+  text: "",
+  res: null,
+  err: "",
+  busy: false,
+  done: 0,
+  placed: 0,
+  hasWhere: false,
+  note: "",
+  shown: "",
+};
+// Import's Where column (IW): where each row goes on the map as it is now, in the file's order, each taking its room
+// before the next (side by side from the start of the section). { put: { F, r, lv, at } | { floor, note } } or
+// { why } (it goes to Needs a spot, saying why). readWhere (src/importcsv.js) reads the cell without the map.
+function planWhere(rows, readWhere) {
+  const more = [];
+  return rows.map(({ item, where }) => {
+    const w = readWhere(where);
+    if (!w) return { why: "no Where." };
+    if (w.kind === "needs") return { why: "the file says Needs a spot." };
+    if (w.kind === "bad") return { why: `"${where.slice(0, 40)}" isn't a label or a Where from the export.` };
+    if (w.kind === "past") return { why: `"${where.slice(0, 60)}" is past the end, not a place on it.` };
+    if (w.kind === "gone") return { why: "the export says its rack or shelf is no longer on the map." };
+    if (w.kind === "floor")
+      return floorOf(w.letter) ? { put: { floor: w.letter } } : { why: `there's no Floor ${w.letter} on the map.` };
+    if (w.kind === "other") {
+      const note = cleanNote(w.note);
+      return note
+        ? { put: { floor: OTHER, note } }
+        : { why: `${OTHER_NAME} needs a note of where (${OTHER_NAME}: by Dock 2).` };
+    }
+    let L;
+    if (w.kind === "shelf") {
+      const F = Object.values(SHELF_FACES).find(f => tidyName(RK(f.rack).name) === w.name);
+      if (!F) return { why: `there's no ${where.split(",")[0].trim().slice(0, 40)} on the map.` };
+      const r = RK(F.rack),
+        lv = r.levels.find(l => l.name.toLowerCase() === w.level);
+      if (!lv) return { why: `${r.name} has no ${w.level}.` };
+      L = { F, r, lv, a: 0, b: r.len };
+    } else {
+      let p = w;
+      if (w.kind === "aisle") {
+        const F = faceByLetter(w.letter),
+          lvs = F ? RK(F.rack).levels : [],
+          k = lvs.findIndex(l => [l.name.toLowerCase(), lvWords(l).toLowerCase()].includes(w.level));
+        if (F && k < 0)
+          return { why: `${faceName(F.id)} has no ${/^level \d/.test(w.level) ? w.level : `${w.level} level`}.` };
+        p = { letter: w.letter, lvl: k + 1, sec: w.sec };
+      }
+      L = locInfo(p);
+      // The scan screen's words, without its advice about labels: "there's no Aisle Q on the map."
+      if (L.err)
+        return {
+          why: L.err
+            .replace(/^There is no aisle (\w)\.$/, "there's no Aisle $1 on the map.")
+            .replace(/ (Take its labels down|Print new labels for .*)\.$/, "")
+            .replace(/^./, c => c.toLowerCase()),
+        };
+    }
+    const place = L.sec ? locName(L) : `${faceName(L.F.id)}, ${lvWords(L.lv)}`,
+      misfitWhy = misfitWords(item, L.lv, L.r);
+    if (misfitWhy) return { why: misfitWhy.charAt(0).toLowerCase() + misfitWhy.slice(1) };
+    // Longer than the whole section (only when no depth is entered, or Too deep would have said so first).
+    if (along(item) > L.b - L.a)
+      return { why: `too long for ${place}: ${along(item)} in along it, ${L.b - L.a} in there.` };
+    const at = freeAt(L.F.id, L.lv.id, L.a, L.b, along(item), [], more);
+    if (at == null) return { why: `${place} is full.` };
+    more.push({ rack: L.F.rack, side: L.F.side, level: L.lv.id, at, l: item.l, w: item.w });
+    return { put: { F: L.F, r: L.r, lv: L.lv, at } };
+  });
+}
+// A shelf's name as readWhere gives it: lower case, dashes as hyphens, single spaces.
+const tidyName = n =>
+  String(n)
+    .toLowerCase()
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+// Where each row goes, in short, so Import can tell the plan shown from the plan now (standard 24), not just how many.
+const planKey = plan =>
+  plan
+    .map(x =>
+      !x.put ? "-" : x.put.F ? `${x.put.F.id}|${x.put.lv.id}|${x.put.at}` : `${x.put.floor}|${x.put.note || ""}`,
+    )
+    .join(",");
+// The rows Import would add, in the file's order: the ready ones, and the skipped ones too when Import them anyway.
+const importRows = (r, anyway) => [...r.ready, ...(anyway ? r.skipped : [])].sort((a, b) => a.line - b.line);
 const onMapNow = () => [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot];
 function renderImport() {
   const box = $("#importBox"),
@@ -7044,13 +7133,29 @@ function renderImport() {
         .map(x => `<li>Row ${x.line}: ${esc(words(x))}</li>`)
         .join("")}${rows.length > 50 ? `<li>and ${plural(rows.length - 50, "more row", "more rows")}</li>` : ""}</ul>`;
   if (IM.busy) box.innerHTML = `<p>Importing ${esc(IM.name)}…</p>`;
-  else if (IM.done)
-    box.innerHTML = `<p class="msg ok">Imported ${plural(IM.done, "item", "items")}. They are listed under Needs a spot until they are put away. Print their labels and stick one on each.</p><div class="btns"><button class="btn go" type="button" data-imp="print">Print their labels</button></div>`;
-  else if (IM.err) box.innerHTML = `<p class="msg bad">${esc(IM.err)}</p>`;
+  else if (IM.done) {
+    const left = IM.done - IM.placed,
+      said =
+        IM.placed === IM.done
+          ? `Imported ${plural(IM.done, "item", "items")}, ${IM.done === 1 ? "where" : "each where"} the file said.`
+          : IM.placed
+            ? `Imported ${plural(IM.done, "item", "items")}: ${IM.placed} ${IM.placed === 1 ? "is" : "are"} where the file said, and ${left} ${left === 1 ? "is" : "are"} listed under Needs a spot until ${left === 1 ? "it is" : "they are"} put away.`
+            : `Imported ${plural(IM.done, "item", "items")}. ${IM.done === 1 ? "It is" : "They are"} listed under Needs a spot until ${IM.done === 1 ? "it is" : "they are"} put away.`;
+    box.innerHTML = `<p class="msg ok">${said} Print their labels and stick one on each.</p><div class="btns"><button class="btn go" type="button" data-imp="print">Print their labels</button></div>`;
+  } else if (IM.err) box.innerHTML = `<p class="msg bad">${esc(IM.err)}</p>`;
   else if (r) {
     const anyway = !!$("#impAnyway")?.checked,
-      n = r.ready.length + (anyway ? r.skipped.length : 0);
-    box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${
+      n = r.ready.length + (anyway ? r.skipped.length : 0),
+      rows = importRows(r, anyway),
+      plan = r.hasWhere && IM.readWhere ? planWhere(rows, IM.readWhere) : [],
+      put = plan.filter(x => x.put).length,
+      off = rows.map((x, k) => ({ line: x.line, why: plan[k]?.why })).filter(x => x.why);
+    IM.shown = r.hasWhere ? planKey(plan) : "";
+    const whereHtml =
+      r.hasWhere && n
+        ? `<p><b>${put === n ? (n === 1 ? "It goes" : `All ${n} go`) : put ? `${put} ${put === 1 ? "goes" : "go"}` : "None go"} where the file says.</b>${off.length ? ` ${off.length} ${off.length === 1 ? "goes" : "go"} to Needs a spot:` : ""}</p>${off.length ? rowList(off, x => x.why) : ""}`
+        : "";
+    box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${whereHtml}${
       r.refused.length
         ? `<div class="warnbox">${plural(r.refused.length, "row can't", "rows can't")} be imported. Fix ${r.refused.length === 1 ? "it" : "them"} in the file and import it again${r.ready.length ? ", or import the rest now" : ""}.</div>${rowList(r.refused, x => x.why)}`
         : ""
@@ -7070,7 +7175,8 @@ $("#importFile").addEventListener("change", async e => {
   if (!f) return;
   Object.assign(IM, { name: f.name, text: "", res: null, err: "", done: 0, note: "" });
   try {
-    const { readItems, decodeCsv, MAX_BYTES } = await import("./importcsv.js");
+    const { readItems, decodeCsv, readWhere, MAX_BYTES } = await import("./importcsv.js");
+    IM.readWhere = readWhere;
     if (f.size > MAX_BYTES) IM.err = "This file is over 2 MB. Split it into smaller files.";
     else if (!/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type))
       IM.err = "Choose a CSV file. In Excel: File › Save As, then choose CSV.";
@@ -7132,18 +7238,25 @@ $("#importBox").addEventListener("click", async e => {
   }
   // Checked again against the map as it is now (standard 24): items added on another phone since the check may change
   // what is skipped, and Import goes ahead only with what it said.
-  const { readItems } = await import("./importcsv.js"),
+  const { readItems, readWhere } = await import("./importcsv.js"),
     anyway = !!$("#impAnyway")?.checked,
     shown = IM.res,
-    now = readItems(IM.text, onMapNow());
-  if (now.err || now.ready.length !== shown.ready.length || now.skipped.length !== shown.skipped.length) {
+    now = readItems(IM.text, onMapNow()),
+    rows = now.err ? [] : importRows(now, anyway),
+    // Where each goes, worked out again on the map as it is now (another phone may have filled a section).
+    plan = !now.err && now.hasWhere ? planWhere(rows, readWhere) : [];
+  if (
+    now.err ||
+    now.ready.length !== shown.ready.length ||
+    now.skipped.length !== shown.skipped.length ||
+    (now.hasWhere ? planKey(plan) : "") !== IM.shown
+  ) {
     IM.res = now.err ? null : now;
     IM.err = now.err || "";
     IM.note = "The map changed since the file was checked. Here is the new check.";
     renderImport();
     return;
   }
-  const rows = [...now.ready, ...(anyway ? now.skipped : [])].sort((a, b) => a.line - b.line);
   IM.busy = true;
   renderImport();
   let codes;
@@ -7158,23 +7271,37 @@ $("#importBox").addEventListener("click", async e => {
   }
   const t = Date.now(),
     from = IM.name.slice(0, 60),
-    made = rows.map(({ item }, k) => ({
-      id: Sync.newId(),
-      addedAt: t,
-      addedBy: Sync.email(),
-      code: codes[k],
-      ...item,
-      rack: null,
-      flag: false,
-      by: ME(),
-      t,
-      hist: [{ how: "import", from, to: "Needs a spot", by: ME(), t }],
-    }));
-  needsSpot.push(...made);
+    made = rows.map(({ item }, k) => {
+      const it = {
+          id: Sync.newId(),
+          addedAt: t,
+          addedBy: Sync.email(),
+          code: codes[k],
+          ...item,
+          rack: null,
+          flag: false,
+          by: ME(),
+          t,
+        },
+        p = plan[k]?.put;
+      // Where the file says (IW), or Needs a spot.
+      if (p && p.F) Object.assign(it, { rack: p.F.rack, side: p.F.side, level: p.lv.id, at: p.at });
+      else if (p) Object.assign(it, { floor: p.floor }, p.floor === OTHER ? { floorNote: p.note, seenAt: t } : {});
+      (p ? (p.F ? ITEMS : FLOOR_LOADS) : needsSpot).push(it);
+      it.hist = [{ how: "import", from, to: whereText(it), by: ME(), t }];
+      return it;
+    });
   try {
     localStorage.setItem(importKey(), JSON.stringify(made.map(i => i.id)));
   } catch (e) {}
-  Object.assign(IM, { busy: false, res: null, text: "", note: "", done: made.length });
+  Object.assign(IM, {
+    busy: false,
+    res: null,
+    text: "",
+    note: "",
+    done: made.length,
+    placed: plan.filter(x => x.put).length,
+  });
   changed();
   renderImport();
   $("#importBox [data-imp=print]").focus();

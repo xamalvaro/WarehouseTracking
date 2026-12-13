@@ -2,8 +2,11 @@
 // (src/app.js). No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
 //
 // A row is either ready (every value good), refused (with why, never fixed silently) or skipped (it may already be on
-// the map: same customer, job, PO and item # as an item not shipped). Imported items go to Needs a spot; the screen
-// gives each one a label number.
+// the map: same customer, job, PO and item # as an item not shipped). Imported items go where their Where cell says
+// (readWhere; found on the map by src/app.js), or to Needs a spot; the screen gives each one a label number.
+
+import { readTyped } from "./labels.js";
+const ALL_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
 export const MAX_ROWS = 1000;
 export const MAX_BYTES = 2 * 1024 * 1024;
@@ -33,6 +36,8 @@ const COLUMNS = [
   ["h", "Height (in)", ["height", "heightin", "h"]],
   ["weight", "Weight (lbs)", ["weight", "weightlbs", "weightlb", "lbs", "wt"]],
   ["note", "Notes", ["notes", "note", "comments"]],
+  // Where it is (the import's Where column): a label's code or the Excel export's Where; read by readWhere below.
+  ["where", "Where", ["where", "location"]],
 ];
 const REQUIRED = ["customer", "job", "type", "l", "w", "h"];
 const NAME = Object.fromEntries(COLUMNS.map(([k, head]) => [k, head.replace(/ \(.*\)$/, "")]));
@@ -138,6 +143,8 @@ function readRow(cells, at) {
     else item[k] = t;
   }
   if (!item.itemNo) delete item.itemNo;
+  // Where is never refused: one the app can't read or use sends the item to Needs a spot, saying why (src/app.js).
+  const where = v("where").replace(/\s+/g, " ").slice(0, 120);
   const ty = v("type");
   if (!ty) why.push("Type is missing");
   else if (!typeOf(ty)) why.push(`Type "${ty.slice(0, 30)}" isn't ${TYPE_LIST}`);
@@ -155,12 +162,13 @@ function readRow(cells, at) {
     if (!(n >= 1 && n <= LBS_MAX)) why.push(`Weight must be 1 to ${LBS_MAX.toLocaleString("en-US")} lbs, or empty`);
     else item.weight = n;
   }
-  return why.length ? { why } : { item };
+  return why.length ? { why } : { item, where };
 }
 
 // The whole file, checked. `onMap`: the items already in the warehouse (not shipped), for skipping.
 // Returns { err } when the file can't be read at all, otherwise
-// { ready: [{ line, item }], refused: [{ line, why }], skipped: [{ line, item }], ignored: ["Label", ...] }.
+// { ready: [{ line, item, where }], refused: [{ line, why }], skipped: [{ line, item, where }], ignored: ["Label", ...],
+//   hasWhere }. where: the row's Where cell as typed ("" when empty or when the file has no Where column).
 export function readItems(text, onMap = []) {
   if (String(text || "").length > MAX_BYTES) return { err: "This file is over 2 MB. Split it into smaller files." };
   const rows = parseCsv(text).filter(r => r.cells.some(c => c.trim()));
@@ -189,19 +197,62 @@ export function readItems(text, onMap = []) {
     if (x.why) refused.push({ line: r.line, why: x.why.join("; ") });
     else if (have.get(sameKey(x.item))) {
       have.set(sameKey(x.item), have.get(sameKey(x.item)) - 1);
-      skipped.push({ line: r.line, item: x.item });
-    } else ready.push({ line: r.line, item: x.item });
+      skipped.push({ line: r.line, item: x.item, where: x.where });
+    } else ready.push({ line: r.line, item: x.item, where: x.where });
   }
-  return { ready, refused, skipped, ignored };
+  return { ready, refused, skipped, ignored, hasWhere: at.where !== undefined };
 }
 const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
-// The template to download: the headings and two made-up rows (coding standard 2: never real customers).
+// A Where cell (the import's Where column), read without the map: what it names, for src/app.js to find on the map.
+// It takes what's on the labels (B2-3, L-B2-03, J2-1, F-A, F-OTHER), typed as on the scan screen (readTyped), and
+// the Excel export's Where (whereText in src/app.js): "Aisle B, Top level, section 3", "Aisle B, level 2, section 3",
+// "Shelf 1, level 2", "Floor A" (", stacked" after it: not read, the load lands on the floor), "On the floor – other:
+// by Dock 2", "Needs a spot". Any letter is read as a label's (Q2-3), so the screen can say there's no aisle Q.
+// Returns null (empty: no Where) or one of
+//   { kind: "needs" }                                   the export's "Needs a spot"
+//   { kind: "loc", letter, lvl, sec }                   a rack or shelf label
+//   { kind: "aisle", letter, level, sec }               the export's rack Where; level as written ("top", "level 2")
+//   { kind: "shelf", name, level }                      the export's shelf Where ("shelf 1", "level 2"), lower case
+//   { kind: "floor", letter }                           floor storage (F-A, Floor A)
+//   { kind: "other", note }                             on the floor – other, with its note ("" with none)
+//   { kind: "past" }                                    the export's "past the end of the rack" (or shelf)
+//   { kind: "gone" }                                    the export's "No longer on the map" (a deleted rack or shelf)
+//   { kind: "bad" }                                     none of these
+export function readWhere(raw) {
+  const t = String(raw || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t) return null;
+  const low = t.toLowerCase().replace(/[\u2013\u2014]/g, "-");
+  if (low === "needs a spot") return { kind: "needs" };
+  if (/, past the end of the (rack|shelf)$/.test(low)) return { kind: "past" };
+  if (/^(no longer on the map|a shelf no longer on the map)/.test(low)) return { kind: "gone" };
+  let m = low.match(/^on the floor ?- ?other(?: ?: ?(.*))?$/);
+  if (m) {
+    const note = (m[1] || "").trim();
+    return { kind: "other", note: note === "no note" ? "" : t.slice(t.length - note.length) };
+  }
+  m = low.match(/^floor ([a-z])(?:, stacked)?$/);
+  if (m) return { kind: "floor", letter: m[1].toUpperCase() };
+  m = low.match(/^aisle ([a-z]) ?, ?(?:the )?(.+?) ?, ?section (\d{1,3})$/);
+  if (m) return { kind: "aisle", letter: m[1].toUpperCase(), level: m[2].replace(/ level$/, ""), sec: +m[3] };
+  m = low.match(/^(.+?) ?, ?(level \d{1,2})$/);
+  if (m && !/^aisle /.test(m[1])) return { kind: "shelf", name: m[1], level: m[2] };
+  const p = readTyped(low, ALL_LETTERS);
+  if (p && p.kind === "loc") return { kind: "loc", letter: p.letter, lvl: p.lvl, sec: p.sec };
+  if (p && p.kind === "floor") return p.letter === "OTHER" ? { kind: "other", note: "" } : { kind: "floor", letter: p.letter };
+  return { kind: "bad" };
+}
+
+// The template to download: the headings and two made-up rows (coding standard 2: never real customers). Their Where
+// is empty (IW retro): a template imported as downloaded never puts a made-up item on a real rack; the legend gives
+// examples instead.
 export function templateCsv() {
   const rows = [
     COLUMNS.map(c => c[1]),
-    ["Test Builders", "Ridgeview Elementary", "PO-1001", "12", "Pallet", "40", "48", "50", "650", "Fragile top"],
-    ["Test Builders", "Ridgeview Elementary", "", "", "Box", "24", "18", "12", "", ""],
+    ["Test Builders", "Ridgeview Elementary", "PO-1001", "12", "Pallet", "40", "48", "50", "650", "Fragile top", ""],
+    ["Test Builders", "Ridgeview Elementary", "", "", "Box", "24", "18", "12", "", "", ""],
   ];
   const q = v => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return "﻿" + rows.map(r => r.map(q).join(",")).join("\r\n") + "\r\n";

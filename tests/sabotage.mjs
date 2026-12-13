@@ -540,9 +540,24 @@ export const SABOTAGE = [
   {
     name: "Import goes ahead with an old check after the map changed on another phone (SU:1, standard 24)",
     file: "src/app.js",
-    find: "  if (now.err || now.ready.length !== shown.ready.length || now.skipped.length !== shown.skipped.length) {",
-    put: "  if (now.err) {",
+    find: "    now.ready.length !== shown.ready.length ||\n    now.skipped.length !== shown.skipped.length ||\n",
+    put: "",
     fails: ["import: when the map changed since the check, Import shows the new check and saves nothing"],
+  },
+  // The import's Where column (IW).
+  {
+    name: "Import goes ahead with an old Where check after a section filled on another phone (IW, standard 24)",
+    file: "src/app.js",
+    find: '    (now.hasWhere ? planKey(plan) : "") !== IM.shown\n',
+    put: "    false\n",
+    fails: ["IW: when a section filled up since the check, Import shows the new check and saves nothing"],
+  },
+  {
+    name: "Rows of one import placed on top of each other (IW)",
+    file: "src/app.js",
+    find: "    more.push({ rack: L.F.rack, side: L.F.side, level: L.lv.id, at, l: item.l, w: item.w });\n",
+    put: "\n",
+    fails: ["IW: Import puts the label's row in that section from its start, and the export's row beside it"],
   },
   {
     name: "Import items shown to someone who isn't an admin (SU:1)",

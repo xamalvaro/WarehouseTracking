@@ -3304,6 +3304,54 @@ await sectionClean("Pin (FP:2)");
   for (const i of (await list("items")).filter(i => /^Import /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
 }
 await sectionClean("import items from a CSV file (SU:1)");
+// ================= the import's Where column (IW) =================
+{
+  const P = sam.page, A = ana.page;
+  const T0 = Date.now();
+  const csv = rows => ({ name: "where.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\r\n") + "\r\n") });
+  const box = () => P.textContent("#importBox");
+  // Standard 14: a step that can't be done fails its checks, never stops the run.
+  const step = f => f().catch(e => console.log("    where step: " + String(e.message).split("\n")[0]));
+  // Two empty sections on Aisle H's Top level (Rack 5's west side), whatever earlier sections left there.
+  const onH = (await list("items")).filter(i => i.rack === "R5" && i.side === "w" && i.level === "top" && i.status === "stored");
+  const free = [1, 2, 3, 4, 5, 6, 7, 8].filter(k => !onH.some(i => i.at < k * 96 && i.at + Math.min(i.l, i.w) > (k - 1) * 96));
+  const [k, k2] = free;
+  const FILE = csv([
+    "Customer,Job,Type,Length,Width,Height,Where",
+    `Test Builders,Where Label,Box,40,30,30,H3-${k}`,
+    `Test Builders,Where Export,Box,40,30,30,"Aisle H, Top level, section ${k}"`,
+    "Test Builders,Where Floor,Pallet,40,48,40,F-A",
+    'Test Builders,Where Other,Pallet,40,48,40,"On the floor – other: by Dock 2"',
+    "Test Builders,Where Shelf,Box,20,20,30,J2-1",
+    "Test Builders,Where Nowhere,Box,20,20,20,Q2-3",
+    "Test Builders,Where Words,Box,20,20,20,back corner",
+    "Test Builders,Where Empty,Box,20,20,20,",
+    `Test Builders,Where Full,Box,40,40,30,H3-${k}`,
+    `Test Builders,Where Taken,Box,40,30,30,L-H3-0${k2}`,
+  ]);
+  await step(() => toSettings(P));
+  await P.setInputFiles("#importFile", FILE);
+  const chk = await until(async () => /10 items ready to import/.test(await box()) && box());
+  ok("IW: the check says how many go where the file says, and why each other one goes to Needs a spot", !!chk && /5 go where the file says\. 5 go to Needs a spot/.test(chk) && /Row 6: too tall for level 2: 30 in, limit 18 in/.test(chk) && /Row 7: there's no Aisle Q on the map/.test(chk) && /Row 8: "back corner" isn't a label or a Where from the export/.test(chk) && /Row 9: no Where/.test(chk) && new RegExp(`Row 10: Aisle H, Top level, section ${k} is full`).test(chk) && !/Columns not read/.test(chk), chk || (await box()));
+  // Standard 24: another phone fills a section after the check: Import checks again and says so, saving nothing.
+  const before = (await list("items")).length;
+  await put("items/iwBlock", toDoc({ customer: "Test Builders", job: "Where Blocker", po: "", type: "pallet", l: 96, w: 96, h: 40, rack: "R5", side: "w", level: "top", at: (k2 - 1) * 96, flag: false, by: "Lee K.", t: T0, note: "", code: codeFor(9860), addedAt: T0, addedBy: "sam@example.com" }));
+  await until(() => P.evaluate(() => !!window.__app?.peek?.("iwBlock")));
+  await step(() => P.click("#importBox [data-imp=go]"));
+  const again = await until(async () => /The map changed since the file was checked/.test(await box()) && box());
+  ok("IW: when a section filled up since the check, Import shows the new check and saves nothing", !!again && /4 go where the file says\. 6 go to Needs a spot/.test(again) && new RegExp(`Row 11: Aisle H, Top level, section ${k2} is full`).test(again) && (await list("items")).length === before + 1, again || (await box()));
+  await step(() => P.click("#importBox [data-imp=go]"));
+  const made = await until(async () => { const l = (await list("items")).filter(i => /^Where /.test(i.job) && i.job !== "Where Blocker"); return l.length === 10 && l; });
+  const by = j => (made || []).find(i => i.job === j) || {};
+  ok("IW: Import puts the label's row in that section from its start, and the export's row beside it", by("Where Label").status === "stored" && by("Where Label").rack === "R5" && by("Where Label").side === "w" && by("Where Label").level === "top" && by("Where Label").at === (k - 1) * 96 && by("Where Export").at === (k - 1) * 96 + 32, JSON.stringify([by("Where Label"), by("Where Export")]));
+  ok("…floor storage and on the floor – other with its note", by("Where Floor").floor === "A" && by("Where Floor").status === "stored" && by("Where Other").floor === "OTHER" && by("Where Other").floorNote === "by Dock 2" && typeof by("Where Other").seenAt === "number", JSON.stringify([by("Where Floor"), by("Where Other")]));
+  ok("…and the rest under Needs a spot", ["Where Shelf", "Where Nowhere", "Where Words", "Where Empty", "Where Full", "Where Taken"].every(j => by(j).status === "needsSpot" && by(j).rack === null), JSON.stringify((made || []).map(i => [i.job, i.status])));
+  ok("…its history says where it was imported to", by("Where Label").hist?.[0]?.how === "import" && by("Where Label").hist[0].to === `Aisle H, Top level, section ${k}` && by("Where Empty").hist?.[0]?.to === "Needs a spot", JSON.stringify(by("Where Label").hist));
+  ok("IW: it says how many are where the file said and how many need a spot", /Imported 10 items: 4 are where the file said, and 6 are listed under Needs a spot/.test(await box()), await box());
+  ok("IW: the other phone sees the imported item on the rack", !!(await until(() => A.evaluate(id => { const it = window.__app?.peek?.(id); return !!it && it.rack === "R5"; }, by("Where Label").id || ""))));
+  for (const i of (await list("items")).filter(i => /^Where /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
+}
+await sectionClean("the import's Where column (IW)");
 // ================= company name and logo (SU:2b) =================
 {
   const P = sam.page, A = ana.page;
