@@ -1716,7 +1716,7 @@ test("import (SU:1): rows like items already on the map are skipped, one for one
 
 test("import (SU:1): the template reads back as two good rows of made-up names", () => {
   const r = readItems(templateCsv());
-  assert.deepEqual(r.ready.map(x => x.where), ["B2-1", ""], "the template shows a Where (IW)");
+  assert.ok(r.hasWhere && r.ready.every(x => x.where === ""), "the template has a Where column, empty: imported as downloaded, nothing lands on a real rack (IW)");
   assert.equal(r.ready.length, 2);
   assert.deepEqual(r.refused, []);
   assert.deepEqual(r.ignored, []);

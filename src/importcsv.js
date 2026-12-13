@@ -245,11 +245,13 @@ export function readWhere(raw) {
   return { kind: "bad" };
 }
 
-// The template to download: the headings and two made-up rows (coding standard 2: never real customers).
+// The template to download: the headings and two made-up rows (coding standard 2: never real customers). Their Where
+// is empty (IW retro): a template imported as downloaded never puts a made-up item on a real rack; the legend gives
+// examples instead.
 export function templateCsv() {
   const rows = [
     COLUMNS.map(c => c[1]),
-    ["Test Builders", "Ridgeview Elementary", "PO-1001", "12", "Pallet", "40", "48", "50", "650", "Fragile top", "B2-1"],
+    ["Test Builders", "Ridgeview Elementary", "PO-1001", "12", "Pallet", "40", "48", "50", "650", "Fragile top", ""],
     ["Test Builders", "Ridgeview Elementary", "", "", "Box", "24", "18", "12", "", "", ""],
   ];
   const q = v => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
