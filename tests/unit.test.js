@@ -1659,7 +1659,7 @@ test("browser checks pick Space card tables by their own class, never 'every tab
 });
 
 // ---------- Import items (SU:1, src/importcsv.js) ----------
-import { parseCsv, readItems, templateCsv, sameKey, decodeCsv, MAX_ROWS } from "../src/importcsv.js";
+import { parseCsv, readItems, templateCsv, sameKey, decodeCsv, readWhere, MAX_ROWS } from "../src/importcsv.js";
 
 test("import (SU:1): reads a CSV as Excel writes it: quotes, doubled quotes, line breaks in quotes, CRLF, BOM, ; or tabs", () => {
   const rows = parseCsv('﻿a,b,c\r\n"x, y","say ""hi""","two\r\nlines"\r\n1,2,3');
@@ -1716,10 +1716,43 @@ test("import (SU:1): rows like items already on the map are skipped, one for one
 
 test("import (SU:1): the template reads back as two good rows of made-up names", () => {
   const r = readItems(templateCsv());
+  assert.deepEqual(r.ready.map(x => x.where), ["B2-1", ""], "the template shows a Where (IW)");
   assert.equal(r.ready.length, 2);
   assert.deepEqual(r.refused, []);
   assert.deepEqual(r.ignored, []);
   assert.ok(r.ready.every(x => x.item.customer === "Test Builders"));
+});
+
+test("import Where (IW): the Where column is read as typed, never on the item, and never refuses a row", () => {
+  const r = readItems(HEAD.replace("Notes", "Notes,Location") + "T,J,,,Box,1,1,1,,, b2-3 \nT,J,,,Box,1,1,1,,,back corner\nT,J,,,Box,1,1,1,,,\n");
+  assert.deepEqual(r.ready.map(x => x.where), ["b2-3", "back corner", ""]);
+  assert.ok(r.hasWhere && r.ready.every(x => !("where" in x.item)), "Where stays beside the item, so it's never saved on it");
+  assert.equal(readItems(HEAD + "T,J,,,Box,1,1,1,,\n").hasWhere, false, "a file with no Where column imports as before");
+  // The Excel export's own file: its Where is read now; Aisle, Level and Section still aren't.
+  const x = readItems("Customer,Job,Type,Length (in),Width (in),Height (in),Aisle,Level,Section,Where\nT,J,Box,1,1,1,B,Top,3,\"Aisle B, Top level, section 3\"\n");
+  assert.equal(x.ready[0].where, "Aisle B, Top level, section 3");
+  assert.deepEqual(x.ignored, ["Aisle", "Level", "Section"]);
+});
+
+test("import Where (IW): readWhere reads label codes and the export's Where, case and spaces ignored", () => {
+  assert.equal(readWhere("  "), null, "empty: no Where");
+  assert.deepEqual(readWhere("B2-3"), { kind: "loc", letter: "B", lvl: 2, sec: 3 }, "typed as on a label");
+  assert.deepEqual(readWhere("l-b2-03"), { kind: "loc", letter: "B", lvl: 2, sec: 3 }, "the code in a rack label's QR code");
+  assert.deepEqual(readWhere("J2-1"), { kind: "loc", letter: "J", lvl: 2, sec: 1 }, "a shelf label");
+  assert.deepEqual(readWhere("F-A"), { kind: "floor", letter: "A" });
+  assert.deepEqual(readWhere("Floor c, stacked"), { kind: "floor", letter: "C" }, "stacked isn't read: it lands on the floor");
+  assert.deepEqual(readWhere("F-OTHER"), { kind: "other", note: "" }, "the label has no note of where");
+  assert.deepEqual(readWhere("On the floor – other: By Dock 2"), { kind: "other", note: "By Dock 2" }, "the note keeps its capitals");
+  assert.deepEqual(readWhere("on the floor - other: no note"), { kind: "other", note: "" }, "the export's 'no note' is none");
+  assert.deepEqual(readWhere("Aisle B, Top level, section 3"), { kind: "aisle", letter: "B", level: "top", sec: 3 });
+  assert.deepEqual(readWhere("aisle b,level 2,section 12"), { kind: "aisle", letter: "B", level: "level 2", sec: 12 }, "an added rack's levels");
+  assert.deepEqual(readWhere("Shelf 1, level 2"), { kind: "shelf", name: "shelf 1", level: "level 2" });
+  assert.deepEqual(readWhere("Aisle B, Top level, past the end of the rack"), { kind: "past" });
+  assert.deepEqual(readWhere("Needs a spot"), { kind: "needs" });
+  assert.deepEqual(readWhere("No longer on the map"), { kind: "gone" }, "the export's Where for an item on a deleted rack or shelf");
+  assert.deepEqual(readWhere("B2\u20133"), { kind: "loc", letter: "B", lvl: 2, sec: 3 }, "an en dash (Excel's autocorrect) is a hyphen");
+  for (const bad of ["back corner", "I-7KQ2", "D-1", "B2-3x", "Aisle B"]) assert.deepEqual(readWhere(bad), { kind: "bad" }, bad);
+  assert.deepEqual(readWhere("Q2-3"), { kind: "loc", letter: "Q", lvl: 2, sec: 3 }, "any letter, so the screen can say there's no aisle Q");
 });
 
 test("import (SU:1): a file saved by Excel as plain CSV on Windows (Windows-1252) keeps its accents; UTF-8 stays UTF-8", () => {
