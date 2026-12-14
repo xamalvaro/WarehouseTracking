@@ -22,6 +22,8 @@ export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "no
   "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked", "floorNote",
   "seenAt", "pin"];
 export const HIST_MAX = 50;
+// Not in FIELDS on purpose: `ch`, the database's time of an item's last change (catch-up sync, ADR 0016). Only
+// src/sync.js sets it (serverTimestamp) and takes it off what it reads, so the map never compares or sends it back.
 
 // On the floor (BA:4b, ADR 0011): `floor` is the letter of the floor storage the load is in ("A" for Floor A). When a load
 // leaves the floor for a rack or Needs a spot, floor becomes null (never deleted): an older app deletes fields it

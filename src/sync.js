@@ -2,16 +2,17 @@
 // - Listens to items, rack sizes, the floor plan, the pick list, counts, the company's name and logo and whether you're an admin, so every phone sees changes within a second or two.
 // - Sends only what changed (field by field), so two people working on different items never overwrite each other.
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
+// - Catch-up sync: a visit reads only the items changed since this phone last heard, the rest from its copy (ADR 0016).
 import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocFromCache, getDocs, arrayUnion, arrayRemove, waitForPendingWrites
+  getDoc, getDocFromCache, getDocs, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
 
-let db = null, auth = null, user = null;
+let db = null, auth = null, user = null, keeps = false;
 const known = new Map();          // item id -> the record as last read from or sent to the database
 // item id -> how many of this phone's writes to it are still on their way. While any are, the database's answers
 // to it are skipped: one can be older than a change this phone has made since, and would undo it on screen and in
@@ -25,7 +26,9 @@ const status = { cache: [true, true, true], pending: [0, 0], error: "" };
 let confirming = null;
 
 // ---- set up (main.js) ----
-export function init(d, a, u) { db = d; auth = a; user = u; }
+// keepsCopy: this phone keeps its copy of the database between visits (Firestore's persistent cache), so catch-up sync
+// can trust it. Without one (private browsing, an old browser) every visit reads everything, as before.
+export function init(d, a, u, { keepsCopy = false } = {}) { db = d; auth = a; user = u; keeps = keepsCopy; }
 export const uid = () => (user ? user.uid : "");
 // The signed-in email: saved as addedBy on items this person links or adds.
 export const email = () => (user && user.email) || "";
@@ -78,6 +81,23 @@ function failed(e) {
 }
 const send = p => { p.catch(failed); };
 
+// ---- catch-up sync (ADR 0016) ----
+// Every item saved carries ch, the database's time of its last change (set by the database, so a change sent late
+// from an offline phone still counts as new). A phone keeps, in its browser storage, the newest ch it has heard and
+// when it last read everything; the next visit reads only items with a newer ch. Read everything at least weekly
+// (deleted notes are kept 30 days), and each visit re-reads the last few minutes before the newest ch it heard.
+export const FULL_EVERY = 7 * 864e5, CATCH_UP_OVERLAP = 10 * 60000, DELETED_KEEP_DAYS = 30;
+const markKey = () => "wm-sync-" + (db && db.app && db.app.options.projectId || "") + "-" + uid();
+function loadMark() {
+  try {
+    const m = JSON.parse(localStorage.getItem(markKey()) || "null");
+    return m && Number.isFinite(m.w) && Number.isFinite(m.full) ? m : null;
+  } catch (e) { return null; }
+}
+function saveMark(w, full) { try { localStorage.setItem(markKey(), JSON.stringify({ w, full })); } catch (e) { /* private mode: reads everything next time */ } }
+// An item as the map knows it: without ch, which only the database sets and the map never compares or sends back.
+const itemData = s => { const { ch, ...d } = s.data(); return d; };
+
 // ---- listening ----
 // Resolves once the first item list is in (from the server, or from this phone's copy when offline).
 export function listen(dataFn, statusFn) {
@@ -85,9 +105,18 @@ export function listen(dataFn, statusFn) {
   const items = collection(db, "items"), inQ = [new Set(), new Set()];
   // Items in the warehouse, plus anything shipped in the last 8 days (for Trends and Undo).
   const qs = [query(items, where("status", "in", ["stored", "needsSpot"])), query(items, where("shippedAt", ">=", Date.now() - 8 * 864e5))];
-  let first = 0, ready;
+  // Catch-up sync (ADR 0016): a phone that read everything within the last week reads both lists from its own copy,
+  // and asks the database only for the items changed since it last heard (and the notes of items deleted since).
+  // Otherwise both lists are read from the database, as before, which also sets where the next visit catches up from.
+  // A phone clock set back can't stretch the week: a full read in the future, or a catch-up point older than the
+  // deleted notes are kept, reads everything.
+  const now = Date.now(), mark = loadMark(),
+    catchUp = keeps && !!mark && mark.w > 0 && mark.full <= now && now - mark.full < FULL_EVERY && now - mark.w < (DELETED_KEEP_DAYS - 5) * 864e5;
+  let first = 0, ready, itemUnsubs = [];
   const firstIn = new Promise(r => { ready = r; });
-  const unsubs = qs.map((q, i) => onSnapshot(q, { includeMetadataChanges: true }, snap => {
+  const listenLists = full => qs.map((q, i) => onSnapshot(q, full ? { includeMetadataChanges: true } : { includeMetadataChanges: true, source: "cache" }, snap => {
+    // This phone's copy holds no items at all although it read them before (the browser cleared it): read everything.
+    if (!full && i === 0 && !(first & 1) && snap.empty && !lost) { lost = true; restart(); return; }
     const changed = new Map();
     snap.docChanges({ includeMetadataChanges: true }).forEach(ch => {
       const id = ch.doc.id;
@@ -95,13 +124,17 @@ export function listen(dataFn, statusFn) {
       inQ[i].add(id);
       // Our own change that hasn't reached the server yet: the map already shows it.
       if ((ch.doc.metadata.hasPendingWrites || inFlight.has(id)) && known.has(id)) return;
-      const d = ch.doc.data();
+      const d = itemData(ch.doc);
       if (same(known.get(id), d) && ch.type !== "added") return;
       known.set(id, d); changed.set(id, copy(d));
     });
-    status.cache[i] = snap.metadata.fromCache;
+    // Read from this phone's copy, the lists are never "live": the catch-up listener says whether the database is heard.
+    if (full) {
+      status.cache[i] = snap.metadata.fromCache;
+      if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) status.error = "";
+      heard(snap, i);
+    }
     status.pending[i] = snap.docs.filter(d => d.metadata.hasPendingWrites).length;
-    if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) status.error = "";
     if (changed.size) onData({ items: changed });
     report();
     if (!(first & (1 << i))) { first |= 1 << i; if (first === 3) ready(); }
@@ -110,6 +143,66 @@ export function listen(dataFn, statusFn) {
     if (e.code === "permission-denied") { ready(); onStatus({ refused: true }); return; }
     status.error = "Lost the live connection: " + e.message; report(); ready();
   }));
+  // Catch-up: the items changed since this phone last heard (a few minutes' overlap, see CATCH_UP_OVERLAP). What the
+  // database sends goes into this phone's copy, and the lists above hear it from there, as they hear this phone's own
+  // changes. It stays on while the map is open, so other phones' changes arrive within a second or two, as before.
+  const listenChanges = () => {
+    const from = Timestamp.fromMillis(Math.max(0, mark.w - CATCH_UP_OVERLAP));
+    return [
+      onSnapshot(query(items, where("ch", ">=", from)), { includeMetadataChanges: true }, snap => {
+        status.cache[0] = status.cache[1] = snap.metadata.fromCache;
+        if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) status.error = "";
+        heard(snap, 2);
+        report();
+      }, e => {
+        if (e.code === "permission-denied") { ready(); onStatus({ refused: true }); return; }
+        status.error = "Lost the live connection: " + e.message; report();
+      }),
+      // Items deleted since (a Needs a spot item's Undo or Delete): the deleted item is still in this phone's copy, so
+      // it's read once from the database, which takes it out of the copy and off the map.
+      // The catch-up point moves on only once every deleted note heard from the database has been dealt with, so a
+      // visit cut short (offline, page closed) hears them again next time.
+      onSnapshot(query(collection(db, "deleted"), where("at", ">=", from)), snap => {
+        const adds = snap.docChanges().filter(ch => ch.type === "added").map(ch => ch.doc.id);
+        if (adds.length) {
+          dropping++;
+          Promise.all(adds.map(dropDeleted)).then(ok => {
+            dropping--;
+            if (ok.includes(false)) dropFailed = true;
+            else if (!snap.metadata.fromCache) heardDeleted = true;
+            keepMark();
+          });
+        } else if (!snap.metadata.fromCache) { heardDeleted = true; keepMark(); }
+      }, () => {}),
+    ];
+  };
+  // The newest change heard from the database (its ch, set by the database's own clock), kept on this phone: the next
+  // visit catches up from there. Only once both lists (or the catch-up listener) have heard the database itself.
+  let lost = false, seen = 0, heardAll = 0, dropping = 0, dropFailed = false, heardDeleted = false;
+  function heard(snap, k) {
+    if (snap.metadata.fromCache) return;
+    for (const d of snap.docs) {
+      if (d.metadata.hasPendingWrites) continue;
+      const t = d.get("ch");
+      if (t && typeof t.toMillis === "function") seen = Math.max(seen, t.toMillis());
+    }
+    heardAll |= k === 2 ? 3 : 1 << k;
+    keepMark();
+  }
+  function keepMark() {
+    if (heardAll !== 3) return;
+    if (catchUpNow && (!heardDeleted || dropping || dropFailed)) return;
+    saveMark(seen, catchUpNow ? mark.full : fullAt);
+  }
+  let catchUpNow = catchUp, fullAt = Date.now();
+  if (catchUp) seen = mark.w;
+  function restart() {
+    itemUnsubs.forEach(u => u()); catchUpNow = false; seen = 0; heardAll = 0; fullAt = Date.now();
+    itemUnsubs = listenLists(true);
+  }
+  itemUnsubs = listenLists(!catchUp);
+  if (catchUp) itemUnsubs.push(...listenChanges());
+  const unsubs = [() => itemUnsubs.forEach(u => u())];
 
   unsubs.push(onSnapshot(doc(db, "meta", "racks"), { includeMetadataChanges: true }, s => {
     status.cache[2] = s.metadata.fromCache; report();
@@ -190,11 +283,23 @@ export function listen(dataFn, statusFn) {
 }
 
 // An item left both lists: deleted (an undone link, an admin's delete, the 60-day cleanup) or shipped more than 8 days ago.
+// Asked once at a time per item (catch-up's deleted note and the lists can both ask).
+const asking = new Set();
+// true when the database answered (deleted or not), false when it couldn't be asked.
 async function gone(id) {
+  if (asking.has(id)) return true;
+  asking.add(id);
   let s = null;
-  try { s = await getDoc(doc(db, "items", id)); } catch (e) { return; }
-  if (s.exists()) return;
+  try { s = await getDoc(doc(db, "items", id)); } catch (e) { return false; } finally { asking.delete(id); }
+  if (s.exists()) return true;
   known.delete(id); onData({ items: new Map([[id, null]]) });
+  return true;
+}
+// A deleted note heard on catch-up: only an item still in this phone's copy is read again (free when it isn't).
+// true once the item is off this phone (or never was on it); false when the database couldn't be asked.
+async function dropDeleted(id) {
+  try { if (!(await getDocFromCache(doc(db, "items", id))).exists()) return true; } catch (e) { /* not in the copy */ return true; }
+  return gone(id);
 }
 
 // ---- sending ----
@@ -208,7 +313,7 @@ function sendItem(ref, p) {
     let s = null;
     try { s = await getDocFromCache(ref); } catch (e) { return; }
     if (inFlight.has(id) || !known.has(id)) return;
-    const d = s.exists() ? s.data() : null;
+    const d = s.exists() ? itemData(s) : null;
     if (!d || same(known.get(id), d)) return;
     known.set(id, d); onData({ items: new Map([[id, copy(d)]]) });
   });
@@ -232,8 +337,9 @@ export function push({ items, racks, pl, counts }) {
     if (!df.changed) continue;
     known.set(it.id, copy(d));
     const ref = doc(db, "items", it.id);
-    if (!k) sendItem(ref, setDoc(ref, d));
-    else { const u = { ...df.set }; df.removed.forEach(f => { u[f] = deleteField(); }); sendItem(ref, updateDoc(ref, u)); }
+    // ch: when the database got this change (catch-up sync, ADR 0016); the rules refuse an item change without it.
+    if (!k) sendItem(ref, setDoc(ref, { ...d, ch: serverTimestamp() }));
+    else { const u = { ...df.set, ch: serverTimestamp() }; df.removed.forEach(f => { u[f] = deleteField(); }); sendItem(ref, updateDoc(ref, u)); }
   }
 
   if (racks && knownRacks) {
@@ -295,9 +401,14 @@ export function push({ items, racks, pl, counts }) {
 // just because they dropped out of a phone's list. If the database refuses (linked over 2 hours ago, by someone else),
 // the promise fails so the screen can say why, and Firestore hands the item back to the listener, which puts it back
 // on the map (checked in tests/emulator.test.js).
+// A deleted note (deleted/<id>, its time) goes with it, so phones catching up take it off their map too (ADR 0016).
+// Written by anyone on the list (a worker's Undo of a link) or an admin (Delete on the Needs a spot card).
 export function deleteItem(id) {
   known.delete(id);
-  return deleteDoc(doc(db, "items", id));
+  const b = writeBatch(db);
+  b.delete(doc(db, "items", id));
+  b.set(doc(db, "deleted", id), { at: serverTimestamp() });
+  return b.commit();
 }
 
 // ---- the floor plan (meta/layout): saved whole, with a revision number (ADR 0008) ----
@@ -413,5 +524,8 @@ export async function cleanup(days = RETENTION_DAYS) {
   const old = pickExpiredItems((await getDocs(query(collection(db, "items"), where("shippedAt", "<", cut)))).docs.map(d => ({ id: d.id, ...d.data() })), Date.now(), days);
   let n = 0;
   for (const it of old) { try { await deleteDoc(doc(db, "items", it.id)); known.delete(it.id); n++; } catch (e) { /* next run */ } }
+  // Deleted notes older than any phone still catches up from (ADR 0016). Anyone on the list (the cleanup runs on any phone).
+  const notes = await getDocs(query(collection(db, "deleted"), where("at", "<", Timestamp.fromMillis(Date.now() - DELETED_KEEP_DAYS * 864e5))));
+  for (const d of notes.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   return n;
 }

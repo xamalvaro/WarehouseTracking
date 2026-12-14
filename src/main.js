@@ -7,7 +7,7 @@ import {
   sendEmailVerification, sendPasswordResetEmail, updateProfile
 } from "firebase/auth";
 import {
-  initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
+  initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, CACHE_SIZE_UNLIMITED,
   doc, getDoc
 } from "firebase/firestore";
 import * as Sync from "./sync.js";
@@ -61,9 +61,13 @@ else {
 
 function boot(app) {
   const auth = getAuth(app);
-  let db;
-  // Keeps a copy of the map on this phone, so it opens and works without signal.
-  try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+  let db, keepsCopy = false;
+  // Keeps a copy of the map on this phone, so it opens and works without signal. Never trimmed by size: catch-up sync
+  // (ADR 0016) reads the warehouse from it and asks the database only for what changed.
+  try {
+    db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager(), cacheSizeBytes: CACHE_SIZE_UNLIMITED }) });
+    keepsCopy = true;
+  }
   catch (e) { db = getFirestore(app); }
   if (EMU) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
@@ -176,7 +180,7 @@ function boot(app) {
     startedUid = user.uid;
     useSaved(layout);
     gate("Loading the map…", "Getting the latest from the warehouse.");
-    Sync.init(db, auth, user);
+    Sync.init(db, auth, user, { keepsCopy });
     const App = await import("./app.js");
     // A refusal only counts while this same account is still signed in (signing out also cuts reading off).
     const L = Sync.listen(App.fromServer, s => {
