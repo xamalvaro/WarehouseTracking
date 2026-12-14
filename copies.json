@@ -1,3 +1,6 @@
 {
-  "copies": [{ "id": "gk", "project": "warehousepackagetracking", "name": "GK Logistics", "builtInPlan": true }]
+  "copies": [
+    { "id": "gk", "project": "warehousepackagetracking", "name": "GK Logistics", "builtInPlan": true },
+    { "id": "test", "project": "test-2faf8", "name": "Test Storage", "builtInPlan": false }
+  ]
 }
