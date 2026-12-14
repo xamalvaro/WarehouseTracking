@@ -3,13 +3,14 @@
 import http from "node:http";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, putMany, warehouse } from "./seed.mjs";
 import { THEMES } from "../src/company.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
-const DIST = new URL("../dist-emu/", import.meta.url).pathname, PORT = 4331, BASE = `http://localhost:${PORT}/`;
-const OUT = process.env.SHOTS || new URL("../test-results/themes/", import.meta.url).pathname;
+const DIST = fileURLToPath(new URL("../dist-emu/", import.meta.url)), PORT = 4331, BASE = `http://localhost:${PORT}/`;
+const OUT = process.env.SHOTS || fileURLToPath(new URL("../test-results/themes/", import.meta.url));
 mkdirSync(OUT, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const server = http.createServer((q, r) => {
