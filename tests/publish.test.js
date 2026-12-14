@@ -97,3 +97,12 @@ test("publish: a Firebase project that isn't a copy in copies.json stops the dep
   const twice = check(GOOD, {}, { copies: [...LIST.copies, { ...LIST.copies[1], id: "again" }] });
   assert.equal(twice.code, 1); assert.match(twice.out, /used twice/);
 });
+test("publish: a copy's web config secret keeps only the settings, even pasted as Firebase console's whole snippet", async () => {
+  const { webConfig } = await import("../scripts/web-config.mjs");
+  const want = { apiKey: "AIzaFakeKeyForTests0123456789abcdefghi", authDomain: "demo-test.firebaseapp.com", projectId: "demo-test", appId: "1:1:web:1" };
+  const whole = `import { initializeApp } from "firebase/app";\nimport { getAnalytics } from "firebase/analytics";\n// Your web app's Firebase configuration\nconst firebaseConfig = {\n  apiKey: "${want.apiKey}",\n  authDomain: "demo-test.firebaseapp.com",\n  projectId: "demo-test",\n  appId: "1:1:web:1"\n};\nconst app = initializeApp(firebaseConfig);\nconst analytics = getAnalytics(app);\n`;
+  assert.deepEqual(webConfig(whole), want);
+  assert.deepEqual(webConfig(GOOD), want);
+  assert.deepEqual(webConfig(JSON.stringify(want)), want);
+  assert.equal(webConfig(""), null); assert.equal(webConfig('const firebaseConfig = { projectId: "demo-test" };'), null);
+});

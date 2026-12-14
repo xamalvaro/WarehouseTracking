@@ -163,10 +163,12 @@ jobs:
             echo "::error::$COPY_NAME not published: add the secrets $WEB_NAME and $SA_NAME on GitHub (docs/new-customer.md)."
             exit 1
           fi
+      # Keeps only the settings, so a secret holding Firebase console's whole snippet works too (scripts/web-config.mjs).
       - name: Write src/firebase.js from the secret
         env:
           WEB_CONFIG: ${{ secrets[matrix.copy.webConfig] }}
-        run: printf '%s\n' "$WEB_CONFIG" > src/firebase.js
+          WEB_NAME: ${{ matrix.copy.webConfig }}
+        run: node scripts/web-config.mjs
       # firebase deploy builds first and refuses a build without the Firebase settings, or for a project that isn't
       # this copy's line in copies.json (scripts/build-live.mjs).
       - name: Build and publish the site and the database rules
