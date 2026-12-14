@@ -108,7 +108,10 @@ export function listen(dataFn, statusFn) {
   // Catch-up sync (ADR 0016): a phone that read everything within the last week reads both lists from its own copy,
   // and asks the database only for the items changed since it last heard (and the notes of items deleted since).
   // Otherwise both lists are read from the database, as before, which also sets where the next visit catches up from.
-  const mark = loadMark(), catchUp = keeps && !!mark && mark.w > 0 && Date.now() - mark.full < FULL_EVERY;
+  // A phone clock set back can't stretch the week: a full read in the future, or a catch-up point older than the
+  // deleted notes are kept, reads everything.
+  const now = Date.now(), mark = loadMark(),
+    catchUp = keeps && !!mark && mark.w > 0 && mark.full <= now && now - mark.full < FULL_EVERY && now - mark.w < (DELETED_KEEP_DAYS - 5) * 864e5;
   let first = 0, ready, itemUnsubs = [];
   const firstIn = new Promise(r => { ready = r; });
   const listenLists = full => qs.map((q, i) => onSnapshot(q, full ? { includeMetadataChanges: true } : { includeMetadataChanges: true, source: "cache" }, snap => {
@@ -157,14 +160,25 @@ export function listen(dataFn, statusFn) {
       }),
       // Items deleted since (a Needs a spot item's Undo or Delete): the deleted item is still in this phone's copy, so
       // it's read once from the database, which takes it out of the copy and off the map.
+      // The catch-up point moves on only once every deleted note heard from the database has been dealt with, so a
+      // visit cut short (offline, page closed) hears them again next time.
       onSnapshot(query(collection(db, "deleted"), where("at", ">=", from)), snap => {
-        snap.docChanges().forEach(ch => { if (ch.type === "added") dropDeleted(ch.doc.id); });
+        const adds = snap.docChanges().filter(ch => ch.type === "added").map(ch => ch.doc.id);
+        if (adds.length) {
+          dropping++;
+          Promise.all(adds.map(dropDeleted)).then(ok => {
+            dropping--;
+            if (ok.includes(false)) dropFailed = true;
+            else if (!snap.metadata.fromCache) heardDeleted = true;
+            keepMark();
+          });
+        } else if (!snap.metadata.fromCache) { heardDeleted = true; keepMark(); }
       }, () => {}),
     ];
   };
   // The newest change heard from the database (its ch, set by the database's own clock), kept on this phone: the next
   // visit catches up from there. Only once both lists (or the catch-up listener) have heard the database itself.
-  let lost = false, seen = 0, heardAll = 0;
+  let lost = false, seen = 0, heardAll = 0, dropping = 0, dropFailed = false, heardDeleted = false;
   function heard(snap, k) {
     if (snap.metadata.fromCache) return;
     for (const d of snap.docs) {
@@ -173,7 +187,12 @@ export function listen(dataFn, statusFn) {
       if (t && typeof t.toMillis === "function") seen = Math.max(seen, t.toMillis());
     }
     heardAll |= k === 2 ? 3 : 1 << k;
-    if (heardAll === 3) saveMark(seen, catchUpNow ? mark.full : fullAt);
+    keepMark();
+  }
+  function keepMark() {
+    if (heardAll !== 3) return;
+    if (catchUpNow && (!heardDeleted || dropping || dropFailed)) return;
+    saveMark(seen, catchUpNow ? mark.full : fullAt);
   }
   let catchUpNow = catchUp, fullAt = Date.now();
   if (catchUp) seen = mark.w;
@@ -266,18 +285,21 @@ export function listen(dataFn, statusFn) {
 // An item left both lists: deleted (an undone link, an admin's delete, the 60-day cleanup) or shipped more than 8 days ago.
 // Asked once at a time per item (catch-up's deleted note and the lists can both ask).
 const asking = new Set();
+// true when the database answered (deleted or not), false when it couldn't be asked.
 async function gone(id) {
-  if (asking.has(id)) return;
+  if (asking.has(id)) return true;
   asking.add(id);
   let s = null;
-  try { s = await getDoc(doc(db, "items", id)); } catch (e) { return; } finally { asking.delete(id); }
-  if (s.exists()) return;
+  try { s = await getDoc(doc(db, "items", id)); } catch (e) { return false; } finally { asking.delete(id); }
+  if (s.exists()) return true;
   known.delete(id); onData({ items: new Map([[id, null]]) });
+  return true;
 }
 // A deleted note heard on catch-up: only an item still in this phone's copy is read again (free when it isn't).
+// true once the item is off this phone (or never was on it); false when the database couldn't be asked.
 async function dropDeleted(id) {
-  try { if (!(await getDocFromCache(doc(db, "items", id))).exists()) return; } catch (e) { return; }
-  gone(id);
+  try { if (!(await getDocFromCache(doc(db, "items", id))).exists()) return true; } catch (e) { /* not in the copy */ return true; }
+  return gone(id);
 }
 
 // ---- sending ----
@@ -380,6 +402,7 @@ export function push({ items, racks, pl, counts }) {
 // the promise fails so the screen can say why, and Firestore hands the item back to the listener, which puts it back
 // on the map (checked in tests/emulator.test.js).
 // A deleted note (deleted/<id>, its time) goes with it, so phones catching up take it off their map too (ADR 0016).
+// Written by anyone on the list (a worker's Undo of a link) or an admin (Delete on the Needs a spot card).
 export function deleteItem(id) {
   known.delete(id);
   const b = writeBatch(db);
@@ -501,7 +524,7 @@ export async function cleanup(days = RETENTION_DAYS) {
   const old = pickExpiredItems((await getDocs(query(collection(db, "items"), where("shippedAt", "<", cut)))).docs.map(d => ({ id: d.id, ...d.data() })), Date.now(), days);
   let n = 0;
   for (const it of old) { try { await deleteDoc(doc(db, "items", it.id)); known.delete(it.id); n++; } catch (e) { /* next run */ } }
-  // Deleted notes older than any phone still catches up from (ADR 0016).
+  // Deleted notes older than any phone still catches up from (ADR 0016). Anyone on the list (the cleanup runs on any phone).
   const notes = await getDocs(query(collection(db, "deleted"), where("at", "<", Timestamp.fromMillis(Date.now() - DELETED_KEEP_DAYS * 864e5))));
   for (const d of notes.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   return n;

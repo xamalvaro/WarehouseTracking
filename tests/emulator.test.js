@@ -533,12 +533,18 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(rawDelete(doc(ana.db, "items", "mine")), DENIED);                                      // no deleted note
       await assert.rejects(rawSet(doc(ana.db, "deleted", "a"), { at: serverTimestamp() }), DENIED);               // the item is still there
       await assert.rejects(rawSet(doc(ana.db, "deleted", "never"), { at: serverTimestamp() }), DENIED);           // no such item
-      for (const c of [bob, nobody]) await assert.rejects(getDocs(collection(c.db, "deleted")), DENIED);
-      await deleteDoc(doc(ana.db, "items", "mine"));
+      await put("items/recent", item({ status: "shipped", shippedAt: now - 10 * DAY }));
+      await assert.rejects(rawDelete(doc(alice.db, "items", "recent")), DENIED);                                  // shipped under 59 days ago
+      await put("deleted/old", { at: new Date(now - 31 * DAY) });
+      for (const c of [bob, nobody]) {
+        await assert.rejects(getDocs(collection(c.db, "deleted")), DENIED);
+        await assert.rejects(rawDelete(doc(c.db, "deleted", "old")), DENIED);
+        await assert.rejects(deleteDoc(doc(c.db, "items", "mine")), DENIED);                                      // with its note
+      }
+      await deleteDoc(doc(ana.db, "items", "mine"));                                                              // a worker's Undo
       assert.ok(await get("deleted/mine"));
       await assert.rejects(rawDelete(doc(alice.db, "deleted", "mine")), DENIED);                                  // kept 30 days
-      await put("deleted/old", { at: new Date(now - 31 * DAY) });
-      await alice.sync.cleanup();
+      await ana.sync.cleanup();                                                                                   // on a worker's phone
       assert.deepEqual((await list("deleted")).map(d => d.id), ["mine"]);
     });
     test("a second visit reads only what changed since, from the phone's copy, and hears deletes", async () => {

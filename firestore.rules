@@ -134,16 +134,20 @@ service cloud.firestore {
         && keepsPin(request.resource.data, resource.data) && seenNow(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot,
       // and only with its deleted note (below), so phones catching up take it off their map too.
+      // A shipped item only once it shipped 59 days ago or more (the 60-day cleanup, a day for a phone clock running
+      // fast): phones catching up keep shipped items for 8 days and would never hear an earlier delete.
       allow delete: if allowed()
-        && (resource.data.status == 'shipped'
+        && ((resource.data.status == 'shipped' && resource.data.shippedAt < request.time.toMillis() - 59 * 86400000)
             || (resource.data.status == 'needsSpot' && mayDeleteNeedsSpot(resource.data)
                 && existsAfter(/databases/$(database)/documents/deleted/$(id))));
     }
     // Deleted notes (catch-up sync, ADR 0016): { at: the database's time }, written with the item's delete in one batch,
-    // only for an item that existed and is gone after it. Never changed; the cleanup removes them after 30 days.
+    // only for an item that existed and is gone after it, by anyone on the list (a worker's Undo of a link, an admin's
+    // Delete). Written again if an item with the same id is deleted again. The cleanup, on anyone's phone, removes them
+    // after 30 days.
     match /deleted/{id} {
       allow read: if allowed();
-      allow create: if allowed() && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time
+      allow create, update: if allowed() && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time
         && exists(/databases/$(database)/documents/items/$(id)) && !existsAfter(/databases/$(database)/documents/items/$(id));
       allow delete: if allowed() && resource.data.at < request.time - duration.value(30, 'd');
     }
