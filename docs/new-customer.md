@@ -37,7 +37,8 @@ In the Firebase console (console.firebase.google.com), signed in with your own G
    };
    ```
 3. On GitHub: the repository › **Settings › Secrets and variables › Actions › New repository secret**. Name:
-   **`FIREBASE_WEB_CONFIG_ACME`** (the copy's id in capitals). Value: the whole text above.
+   **`FIREBASE_WEB_CONFIG_ACME`** (the copy's id in capitals). Value: the whole text above. (Pasting the console's whole snippet, with
+   `initializeApp` and `getAnalytics`, works too: the publish job keeps only the settings.)
 
 ## 4. A key that lets GitHub publish: secret 2 (5 minutes)
 1. Google Cloud console (console.cloud.google.com), pick **acme-warehouse** at the top › **IAM & Admin › Service
