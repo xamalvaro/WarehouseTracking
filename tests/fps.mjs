@@ -6,13 +6,14 @@ import { createRequire } from "node:module";
 import http from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { join, extname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { clearAll, clearAuth, allow, putMany, warehouse } from "./seed.mjs";
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
 // With no address given, serves the emulator build (dist-emu) itself.
 let BASE = process.argv.find(a => a.startsWith("http")), server = null;
 if (!BASE) {
-  const DIST = new URL("../dist-emu/", import.meta.url).pathname, TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+  const DIST = fileURLToPath(new URL("../dist-emu/", import.meta.url)), TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
   server = http.createServer((q, r) => {
     let f = join(DIST, decodeURIComponent(new URL(q.url, "http://x").pathname)); if (f.endsWith("/")) f += "index.html";
     if (!f.startsWith(DIST) || !existsSync(f)) { r.writeHead(404); return r.end(); }

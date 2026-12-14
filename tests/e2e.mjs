@@ -5,6 +5,7 @@
 import http from "node:http";
 import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
@@ -20,8 +21,8 @@ import { readXlsx, values } from "./xlsx-read.mjs";
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is missing: run npm install, then npx playwright install chromium"); process.exit(2); }
 const { chromium, devices } = pw;
-const DIST = new URL("../dist-emu/", import.meta.url).pathname, PORT = 4330, BASE = `http://localhost:${PORT}/`;
-const SHOTS = process.env.SHOTS || new URL("../test-results/", import.meta.url).pathname;
+const DIST = fileURLToPath(new URL("../dist-emu/", import.meta.url)), PORT = 4330, BASE = `http://localhost:${PORT}/`;
+const SHOTS = process.env.SHOTS || fileURLToPath(new URL("../test-results/", import.meta.url));
 mkdirSync(SHOTS, { recursive: true });
 // Settings (ST:1): opened through the account menu, left with ‹ Map. Each section that opens it is left on the map
 // again by sectionClean.

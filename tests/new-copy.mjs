@@ -5,14 +5,15 @@
 import http from "node:http";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, put, get } from "./seed.mjs";
 import { codeFor, toDoc } from "../src/model.js";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
-const DIST = new URL("../dist-copy/", import.meta.url).pathname, PORT = 4331, BASE = `http://localhost:${PORT}/`;
-const SHOTS = process.env.SHOTS || new URL("../test-results/", import.meta.url).pathname;
+const DIST = fileURLToPath(new URL("../dist-copy/", import.meta.url)), PORT = 4331, BASE = `http://localhost:${PORT}/`;
+const SHOTS = process.env.SHOTS || fileURLToPath(new URL("../test-results/", import.meta.url));
 mkdirSync(SHOTS, { recursive: true });
 // The made-up company this copy is built for (package.json, test:copy). Never a real customer's name (standard 2).
 const NAME = "Example Storage Co";

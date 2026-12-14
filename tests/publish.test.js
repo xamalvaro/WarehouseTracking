@@ -6,8 +6,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const SCRIPT = new URL("../scripts/build-live.mjs", import.meta.url).pathname;
+const SCRIPT = fileURLToPath(new URL("../scripts/build-live.mjs", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "wm-settings-"));
 // Made-up settings in the shape Firebase console gives (not a real key).
 const GOOD = `export const firebaseConfig = {
