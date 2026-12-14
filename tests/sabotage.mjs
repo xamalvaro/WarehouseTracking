@@ -8,9 +8,9 @@
 export const SABOTAGE = [
   // VS (visual sweep, 2026-12-14): the phone header (B) and account menu, and a 360 px phone's dialogs, editor and update prompt.
   {
-    name: "Header B's round buttons go back to words, and the account button wraps (VS)",
+    name: "Header B's logo and title don't give way, and the account button wraps (VS)",
     file: "src/style.css",
-    find: " #textSize,#theme,#acct{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}\n",
+    find: " .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}\n",
     put: "\n",
     fails: ["phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
   },

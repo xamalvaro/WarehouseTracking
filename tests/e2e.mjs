@@ -3798,11 +3798,11 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   const menu = await fitsMenu();
   ok(`${name}: the account menu shows the full email and fits`, menu.open && menu.mail === "sam@example.com" && menu.fits && menu.expanded === "true", JSON.stringify(menu));
   if (name === "phone") {
-    // A wide company logo (GK's) on a 360 px phone: Aa, Lights and the account button stay on the logo's row (header B;
+    // A wide company logo (GK's) on a 412 px phone: Aa, Lights and the account button stay on the logo's row (header B;
     // the account button used to wrap to a second row, where its menu went off the left), and the menu fits.
     await p.keyboard.press("Escape");
     const was = p.viewportSize();
-    await p.setViewportSize({ width: 360, height: 780 });
+    await p.setViewportSize({ width: 412, height: 915 }); // Pixel 7, as GK's phones: at 360 px the worded buttons happen to fit
     // The logo saved as an admin would (the app shows it from the database), then put back as it was.
     const co = await get("meta/company");
     const logo = await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#c00"; x.fillRect(0, 0, 480, 160); return c.toDataURL("image/png"); });
