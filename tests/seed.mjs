@@ -14,6 +14,7 @@ export const clearAuth = () => fetch(`http://${process.env.FIREBASE_AUTH_EMULATO
 // Firestore REST values.
 function val(v) {
   if (v === null || v === undefined) return { nullValue: null };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
   if (typeof v === "boolean") return { booleanValue: v };
   if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   if (typeof v === "string") return { stringValue: v };
@@ -55,6 +56,7 @@ function unval(v) {
   if ("integerValue" in v) return Number(v.integerValue);
   if ("doubleValue" in v) return v.doubleValue;
   if ("stringValue" in v) return v.stringValue;
+  if ("timestampValue" in v) return new Date(v.timestampValue);
   if ("arrayValue" in v) return (v.arrayValue.values || []).map(unval);
   if ("mapValue" in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, unval(x)]));
   return undefined;

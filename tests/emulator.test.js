@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
 import {
-  getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, terminate
+  getFirestore, initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc as rawSet, updateDoc as rawUpdate, deleteDoc as rawDelete,
+  deleteField, terminate, serverTimestamp, writeBatch
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
@@ -15,6 +16,17 @@ const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const AU = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
 const [fsHost, fsPort] = FS.split(":");
 const DENIED = /permission|PERMISSION_DENIED/i;
+// Writes to an item as the app makes them (catch-up sync, ADR 0016): every change stamped with ch, and a delete with its
+// deleted note. The rules' own checks of both use rawSet, rawUpdate and rawDelete.
+const isItem = ref => ref.path.startsWith("items/");
+const setDoc = (ref, d, o) => rawSet(ref, isItem(ref) ? { ...d, ch: serverTimestamp() } : d, ...(o ? [o] : []));
+const updateDoc = (ref, d) => rawUpdate(ref, isItem(ref) ? { ...d, ch: serverTimestamp() } : d);
+const deleteDoc = ref => {
+  if (!isItem(ref)) return rawDelete(ref);
+  const b = writeBatch(ref.firestore);
+  b.delete(ref); b.set(doc(ref.firestore, "deleted", ref.id), { at: serverTimestamp() });
+  return b.commit();
+};
 const DAY = 86400000;
 // Each phone keeps reserved label numbers in its browser storage; Node has none, so give it a simple one.
 const store = new Map();
@@ -22,16 +34,17 @@ globalThis.localStorage = { getItem: k => store.has(k) ? store.get(k) : null, se
 let n = 0;
 
 // A signed-in (or signed-out) browser session, like one person on one phone. Each gets its own copy of sync.js.
-async function client(name, email) {
+// keep: the phone keeps its copy of the database between visits, as a browser does (catch-up sync, ADR 0016).
+async function client(name, email, { keep = false } = {}) {
   const app = initializeApp({ projectId: PROJECT, apiKey: "fake-key", authDomain: "localhost" }, name + n++);
   const auth = getAuth(app);
   connectAuthEmulator(auth, "http://" + AU, { disableWarnings: true });
-  const db = getFirestore(app);
+  const db = keep ? initializeFirestore(app, { localCache: memoryLocalCache({ garbageCollector: memoryLruGarbageCollector() }) }) : getFirestore(app);
   connectFirestoreEmulator(db, fsHost, Number(fsPort));
   let user = null;
   if (email) user = (await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: name, email, email_verified: true, name: name[0].toUpperCase() + name.slice(1) + " Tester" })))).user;
   const sync = await import("../src/sync.js?" + name + n++);
-  sync.init(db, auth, user);
+  sync.init(db, auth, user, { keepsCopy: keep });
   return { app, db, sync, user };
 }
 const item = (o = {}) => ({ code: "I-7F3K", job: "Job 4100", po: "PO-1", note: "", type: "pallet", l: 40, w: 48, h: 50, rack: "R2", side: "w", level: "top", at: 10,
@@ -507,6 +520,49 @@ describe("warehouse map against the emulators", () => {
       await deleteDoc(doc(ana.db, "items", "x"));                                // shipped: anyone (the 60-day cleanup)
       assert.deepEqual((await list("items")).map(i => i.id), ["s"]);
       await terminate(ann.db); await deleteApp(ann.app);
+    });
+  });
+
+  describe("catch-up sync (ADR 0016)", () => {
+    test("every item change carries the database's time, and a delete its deleted note", async () => {
+      const now = Date.now();
+      await put("items/a", item()); await put("items/mine", needsSpot({ addedBy: "ana@example.com", addedAt: now }));
+      await assert.rejects(rawSet(doc(ana.db, "items", "b"), item({ addedBy: "ana@example.com" })), DENIED);        // an older app: no ch
+      await assert.rejects(rawUpdate(doc(ana.db, "items", "a"), { flag: true }), DENIED);
+      await assert.rejects(rawUpdate(doc(ana.db, "items", "a"), { flag: true, ch: new Date() }), DENIED);          // the phone's own clock
+      await assert.rejects(rawDelete(doc(ana.db, "items", "mine")), DENIED);                                      // no deleted note
+      await assert.rejects(rawSet(doc(ana.db, "deleted", "a"), { at: serverTimestamp() }), DENIED);               // the item is still there
+      await assert.rejects(rawSet(doc(ana.db, "deleted", "never"), { at: serverTimestamp() }), DENIED);           // no such item
+      for (const c of [bob, nobody]) await assert.rejects(getDocs(collection(c.db, "deleted")), DENIED);
+      await deleteDoc(doc(ana.db, "items", "mine"));
+      assert.ok(await get("deleted/mine"));
+      await assert.rejects(rawDelete(doc(alice.db, "deleted", "mine")), DENIED);                                  // kept 30 days
+      await put("deleted/old", { at: new Date(now - 31 * DAY) });
+      await alice.sync.cleanup();
+      assert.deepEqual((await list("deleted")).map(d => d.id), ["mine"]);
+    });
+    test("a second visit reads only what changed since, from the phone's copy, and hears deletes", async () => {
+      const kay = await client("kay", "ana@example.com", { keep: true });
+      await put("items/q", item({ job: "Job 1" })); // saved before catch-up sync: no ch
+      const a = { id: "a", ...item({ addedBy: "ana@example.com" }) };
+      ana.sync.push({ items: [a, { id: "n", ...needsSpot({ addedBy: "ana@example.com" }) }] });
+      await wait(async () => (await get("items/a")) && (await get("items/n")));
+      const seen = new Map(), on = d => d.items && d.items.forEach((v, k) => seen.set(k, v));
+      let l = kay.sync.listen(on, () => {}); await l.firstIn;           // first visit: reads everything
+      await wait(() => seen.get("a") && seen.get("n") && seen.get("q") && localStorage.getItem("wm-sync-" + PROJECT + "-" + kay.user.uid));
+      assert.ok(!("ch" in seen.get("a")));
+      l.stop();
+      // Away: Ana moves a and deletes n; q is changed by something that doesn't stamp ch, so only a full read finds it.
+      ana.sync.push({ items: [{ ...a, level: "middle" }] });
+      await ana.sync.deleteItem("n");
+      await put("items/q", item({ job: "Job 2" }));
+      seen.clear();
+      l = kay.sync.listen(on, () => {}); await l.firstIn;
+      await wait(() => seen.get("a")?.level === "middle" && seen.get("n") === null);
+      assert.equal(seen.get("q")?.job, "Job 1", "q came from the phone's copy, not the database");
+      ana.sync.push({ items: [{ ...a, level: "middle", flag: true }] }); // live, while open
+      await wait(() => seen.get("a")?.flag === true);
+      l.stop(); await terminate(kay.db); await deleteApp(kay.app);
     });
   });
 
