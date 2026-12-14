@@ -190,23 +190,23 @@ service cloud.firestore {
     // on the list may add (workers print labels too); nobody takes one off or makes a number smaller. (Someone on the
     // list could tick a step early by writing one by hand: accepted, it is only the checklist.)
     function printedMap(d, old, k) {
-      return (opt(d, k) && (old == null || opt(old, k))) || (!opt(d, k) && d[k] is map && d[k].size() <= 200 && d[k].values().hasOnly([true])
-        && (old == null || opt(old, k) || d[k].keys().hasAll(old[k].keys())));
+      return (opt(d, k) && opt(old, k)) || (!opt(d, k) && d[k] is map && d[k].size() <= 200 && d[k].values().hasOnly([true])
+        && (opt(old, k) || d[k].keys().hasAll(old[k].keys())));
     }
     function printedNum(d, old, k, top) {
-      return (opt(d, k) && (old == null || opt(old, k))) || (!opt(d, k) && d[k] is int && d[k] >= 0 && d[k] <= top
-        && (old == null || opt(old, k) || d[k] >= old[k]));
+      return (opt(d, k) && opt(old, k)) || (!opt(d, k) && d[k] is int && d[k] >= 0 && d[k] <= top
+        && (opt(old, k) || d[k] >= old[k]));
     }
     match /meta/printed {
       allow read: if allowed();
       allow create, update: if allowed()
         && request.resource.data.keys().hasOnly(['racks', 'faces', 'shelves', 'floors', 'docks', 'importAt'])
-        && printedMap(request.resource.data, resource == null ? null : resource.data, 'racks')
-        && printedMap(request.resource.data, resource == null ? null : resource.data, 'faces')
-        && printedMap(request.resource.data, resource == null ? null : resource.data, 'shelves')
-        && printedMap(request.resource.data, resource == null ? null : resource.data, 'floors')
-        && printedNum(request.resource.data, resource == null ? null : resource.data, 'docks', 9)
-        && printedNum(request.resource.data, resource == null ? null : resource.data, 'importAt', 9007199254740991);
+        && printedMap(request.resource.data, resource == null ? {} : resource.data, 'racks')
+        && printedMap(request.resource.data, resource == null ? {} : resource.data, 'faces')
+        && printedMap(request.resource.data, resource == null ? {} : resource.data, 'shelves')
+        && printedMap(request.resource.data, resource == null ? {} : resource.data, 'floors')
+        && printedNum(request.resource.data, resource == null ? {} : resource.data, 'docks', 9)
+        && printedNum(request.resource.data, resource == null ? {} : resource.data, 'importAt', 9007199254740991);
     }
     // The shared pick list: item ids, and which of them are picked.
     match /meta/picklist {
