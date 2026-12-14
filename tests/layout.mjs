@@ -9,14 +9,15 @@ import http from "node:http";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { clearAll, clearAuth, allow, put, putMany, warehouse } from "./seed.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
-const DIST = new URL("../dist-emu/", import.meta.url).pathname,
+const DIST = fileURLToPath(new URL("../dist-emu/", import.meta.url)),
   PORT = 4332,
   BASE = `http://localhost:${PORT}/`;
-const SHOTS = new URL("../test-results/layout/", import.meta.url).pathname;
+const SHOTS = fileURLToPath(new URL("../test-results/layout/", import.meta.url));
 mkdirSync(SHOTS, { recursive: true });
 const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) || "").slice(k.length + 3);
 const ONLY = arg("only").split(",").filter(Boolean);
