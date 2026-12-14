@@ -73,6 +73,7 @@ import {
   deepLimit,
   goodWeight,
   MAX_LBS,
+  MAX_SIZE,
   onFloor,
   onOther,
   OTHER,
@@ -214,6 +215,7 @@ function weightIn(input) {
   if (!t) return null;
   return goodWeight(+t) ? +t : NaN;
 }
+const SIZE_ERR = `Sizes must be between 1 and ${MAX_SIZE.toLocaleString()} in (${MAX_SIZE / 12} ft).`;
 const WEIGHT_ERR = `Weight must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 const weightBox = (name, v, id) =>
   `<label>Weight (lbs, optional)<input ${id ? `id="${id}"` : `name="${name}"`} type="number" min="1" max="${MAX_LBS}" step="1" value="${v ?? ""}" inputmode="numeric" placeholder="Not entered"></label>`;
@@ -1602,7 +1604,7 @@ function renderSide() {
       .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v.name}</option>`)
       .join(
         "",
-      )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="200" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="200" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="200" value="${it.h}" inputmode="numeric"></label></div>${weightBox("weight", it.weight)}<label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
+      )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="${MAX_SIZE}" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="${MAX_SIZE}" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="${MAX_SIZE}" value="${it.h}" inputmode="numeric"></label></div>${weightBox("weight", it.weight)}<label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
     return;
   }
   if (st.mode === "place" && st.moving) {
@@ -1620,7 +1622,7 @@ function renderSide() {
       .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
       .join(
         "",
-      )}</select></label><div class="g3"><label>Length<input id="pL" type="number" min="1" max="200" value="${d.l}" inputmode="numeric"></label><label>Width<input id="pW" type="number" min="1" max="200" value="${d.w}" inputmode="numeric"></label><label>Height<input id="pH" type="number" min="1" max="200" value="${d.h}" inputmode="numeric"></label></div>${weightBox("", d.weight, "pWt")}<p class="legend" id="pSize" style="margin:0"></p><p style="margin:0">Now click a level and a spot on the rack. Press Esc to stop.</p><div class="btns"><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
+      )}</select></label><div class="g3"><label>Length<input id="pL" type="number" min="1" max="${MAX_SIZE}" value="${d.l}" inputmode="numeric"></label><label>Width<input id="pW" type="number" min="1" max="${MAX_SIZE}" value="${d.w}" inputmode="numeric"></label><label>Height<input id="pH" type="number" min="1" max="${MAX_SIZE}" value="${d.h}" inputmode="numeric"></label></div>${weightBox("", d.weight, "pWt")}<p class="legend" id="pSize" style="margin:0"></p><p style="margin:0">Now click a level and a spot on the rack. Press Esc to stop.</p><div class="btns"><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
     updDraftSize();
     return;
   }
@@ -4258,7 +4260,7 @@ function renderScan() {
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
      .join("")}</select></label></div>
-   <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="200" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="200" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="200" value="48" inputmode="numeric"></label></div>
+   <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="${MAX_SIZE}" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label></div>
    ${weightBox("weight", null)}
    <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button></div></form></div>`;
     }
@@ -4533,8 +4535,8 @@ $("#scanbox").addEventListener("submit", e => {
     return;
   }
   const d = { type: f.type.value, l: Math.round(+f.l.value), w: Math.round(+f.w.value), h: Math.round(+f.h.value) };
-  if ([d.l, d.w, d.h].some(x => !(x >= 1 && x <= 200))) {
-    msg.textContent = "Sizes must be between 1 and 200 in.";
+  if ([d.l, d.w, d.h].some(x => !(x >= 1 && x <= MAX_SIZE))) {
+    msg.textContent = SIZE_ERR;
     return;
   }
   const wt = weightIn(f.weight);
@@ -5006,8 +5008,8 @@ function saveDetails(form) {
     h: Math.round(+form.h.value),
     note: form.note.value.trim().slice(0, 300),
   };
-  if ([d.l, d.w, d.h].some(x => !(x >= 1 && x <= 200))) {
-    msg.textContent = "Sizes must be between 1 and 200 in.";
+  if ([d.l, d.w, d.h].some(x => !(x >= 1 && x <= MAX_SIZE))) {
+    msg.textContent = SIZE_ERR;
     return;
   }
   const wt = weightIn(form.weight);
@@ -5369,7 +5371,7 @@ function renderSpot() {
   const it = SP.for && findAny(SP.for),
     d = SP.d,
     num = (n, l) =>
-      `<label>${l} (in)<input name="${n}" type="number" min="1" max="200" value="${d[n]}" inputmode="numeric"></label>`;
+      `<label>${l} (in)<input name="${n}" type="number" min="1" max="${MAX_SIZE}" value="${d[n]}" inputmode="numeric"></label>`;
   $("#spotBody").innerHTML =
     (it
       ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${Math.max(it.l, it.w)} in front to back, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
@@ -5432,7 +5434,7 @@ $("#spotbox").addEventListener("submit", e => e.preventDefault());
 $("#spotbox").addEventListener("input", e => {
   const f = e.target.form;
   if (!f || f.id !== "spotForm") return;
-  const v = n => Math.max(1, Math.min(200, Math.round(+f[n].value) || 1));
+  const v = n => Math.max(1, Math.min(MAX_SIZE, Math.round(+f[n].value) || 1));
   const wt = weightIn(f.weight);
   SP.d = { type: f.type.value, l: v("l"), w: v("w"), h: v("h"), ...(goodWeight(wt) ? { weight: wt } : {}) };
   renderSpotList();
@@ -7149,7 +7151,9 @@ function renderImport() {
       rows = importRows(r, anyway),
       plan = r.hasWhere && IM.readWhere ? planWhere(rows, IM.readWhere) : [],
       put = plan.filter(x => x.put).length,
-      off = rows.map((x, k) => ({ line: x.line, why: plan[k]?.why })).filter(x => x.why);
+      off = rows.map((x, k) => ({ line: x.line, why: plan[k]?.why })).filter(x => x.why),
+      // Rows read leniently (II): imported, each saying what was read differently from the file.
+      eased = rows.filter(x => x.warn?.length);
     IM.shown = r.hasWhere ? planKey(plan) : "";
     const whereHtml =
       r.hasWhere && n
@@ -7158,6 +7162,10 @@ function renderImport() {
     box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${whereHtml}${
       r.refused.length
         ? `<div class="warnbox">${plural(r.refused.length, "row can't", "rows can't")} be imported. Fix ${r.refused.length === 1 ? "it" : "them"} in the file and import it again${r.ready.length ? ", or import the rest now" : ""}.</div>${rowList(r.refused, x => x.why)}`
+        : ""
+    }${
+      eased.length
+        ? `<p>${plural(eased.length, "row is", "rows are")} imported with a change. Check ${eased.length === 1 ? "it" : "them"}, or fix the file and import it again:</p>${rowList(eased, x => x.warn.join("; ").replace(/^./, c => c.toUpperCase()) + ".")}`
         : ""
     }${
       r.skipped.length

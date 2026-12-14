@@ -603,11 +603,18 @@ export const SABOTAGE = [
     fails: ["import: someone who isn't an admin doesn't see Import items"],
   },
   {
+    name: "a row read with a change (an unknown type made Stock items) isn't listed in the check (II)",
+    file: "src/app.js",
+    find: "      eased = rows.filter(x => x.warn?.length);",
+    put: "      eased = [];",
+    fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
+  },
+  {
     name: "a row like an item already on the map is imported again (SU:1)",
     file: "src/importcsv.js",
     find: "    else if (have.get(sameKey(x.item))) {",
     put: "    else if (false) {",
-    fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, skipped rows, columns not read"],
+    fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
   },
   {
     name: "a count doesn't follow its shelf turned around or deleted on another phone (BA:6b review)",

@@ -3238,9 +3238,10 @@ await sectionClean("Pin (FP:2)");
   const csv = rows => ({ name: "items.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\r\n") + "\r\n") });
   const FILE = csv([
     "Customer,Job,PO,Item #,Type,Length (in),Width (in),Height (in),Weight (lbs),Notes,Label",
-    'Test Builders,Import Alpha,PO-1,1,Pallet,40,48,50,"1,200",Top heavy,X',
-    "Test Builders,,PO-2,,Box,20,20,20,,,",
-    "Test Builders,Import Beta,,,Crate,36,44,30,,,",
+    // Alpha is read leniently but needs no word (II): letters in its item #, its length in feet and inches.
+    'Test Builders,Import Alpha,PO-1,AB-1,Pallet,"3\' 4""",48,50,"1,200",Top heavy,X',
+    "Test Builders,Import Gamma,PO-2,,Box,,20,20,,,",
+    "Test Builders,Import Beta,,,Drum,36,44,30,,,",
     "Test Builders,Import Duplicate,PO-7,,Box,20,20,10,,,",
   ]);
   const box = () => P.textContent("#importBox");
@@ -3261,7 +3262,7 @@ await sectionClean("Pin (FP:2)");
   const before = (await list("items")).length;
   await P.setInputFiles("#importFile", FILE);
   const chk = await until(async () => /2 items ready to import/.test(await box()) && box());
-  ok("import: the file is checked first: ready rows, rows that can't be imported with their row and why, skipped rows, columns not read", !!chk && /1 row can't be imported/.test(chk) && /Row 3: Job is missing/.test(chk) && /1 row has the same customer, job, PO and item #/.test(chk) && /Row 5: Test Builders · Import Duplicate · PO PO-7/.test(chk) && /Columns not read: Label/.test(chk), chk || await box());
+  ok("import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read", !!chk && /1 row can't be imported/.test(chk) && /Row 3: Length is missing/.test(chk) && /1 row is imported with a change/.test(chk) && /Row 4: Type "Drum" isn't one the map has: imported as Stock items/.test(chk) && /1 row has the same customer, job, PO and item #/.test(chk) && /Row 5: Test Builders · Import Duplicate · PO PO-7/.test(chk) && /Columns not read: Label/.test(chk), chk || await box());
   ok("…nothing is saved before Import", (await list("items")).length === before);
   ok("…its button says how many", (await goText()) === "Import 2 items");
   await step(() => P.check("#impAnyway"));
@@ -3282,7 +3283,7 @@ await sectionClean("Pin (FP:2)");
   const made = await until(async () => { const l = (await list("items")).filter(i => i.job === "Import Alpha"); return l.length === 1 && l; });
   const alpha = made && made[0];
   ok("import: Import saves the item, needing a spot, with a new label number claimed from the database", !!alpha && alpha.status === "needsSpot" && alpha.rack === null && /^I-/.test(alpha.code) && alpha.code !== codeFor(9850) && (await get("meta/seq"))?.item > (seqBefore || 0), JSON.stringify([alpha, seqBefore, await get("meta/seq")]));
-  ok("…with every value from its row, and who imported it and from which file", !!alpha && alpha.customer === "Test Builders" && alpha.po === "PO-1" && alpha.itemNo === "1" && alpha.type === "pallet" && alpha.l === 40 && alpha.w === 48 && alpha.h === 50 && alpha.weight === 1200 && alpha.note === "Top heavy" && alpha.addedBy === "sam@example.com" && alpha.hist?.[0]?.how === "import" && alpha.hist[0].from === "items.csv", JSON.stringify(alpha));
+  ok("…with every value from its row, and who imported it and from which file", !!alpha && alpha.customer === "Test Builders" && alpha.po === "PO-1" && alpha.itemNo === "AB-1" && alpha.type === "pallet" && alpha.l === 40 && alpha.w === 48 && alpha.h === 50 && alpha.weight === 1200 && alpha.note === "Top heavy" && alpha.addedBy === "sam@example.com" && alpha.hist?.[0]?.how === "import" && alpha.hist[0].from === "items.csv", JSON.stringify(alpha));
   ok("…skipped rows aren't added", (await list("items")).filter(i => /Import (Beta|Duplicate)/.test(i.job)).length === 2);
   ok("import: it says how many were imported, and the other phone lists it under Needs a spot", /Imported 1 item/.test(await box()) && !!(await until(async () => /Import Alpha/.test(await A.textContent("#nsList")) && /imported/.test(await A.textContent("#nsList")))), await A.textContent("#nsList"));
   await step(() => P.click("#importBox [data-imp=print]"));

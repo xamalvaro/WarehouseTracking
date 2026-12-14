@@ -95,6 +95,9 @@ export function diffFields(before, after) {
 // ---- weight (BA:4a) ----
 // An item's weight and a level's weight limit: whole pounds, 1 to MAX_LBS. Both optional.
 export const MAX_LBS = 10000;
+// An item's length, width and height: whole inches, 1 to MAX_SIZE (100 ft: long stock like pipe or steel; II,
+// Alvaro 2026-12-14; was 200 in). firestore.rules (validItem) holds the same number.
+export const MAX_SIZE = 1200;
 export const goodWeight = v => Number.isInteger(v) && v >= 1 && v <= MAX_LBS;
 // How far an item may hang over the front of a rack side or shelf, in inches (Alvaro, 2026-12-11).
 export const OVERHANG = 3;

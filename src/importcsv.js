@@ -1,17 +1,20 @@
 // Import items (SU:1): reading a CSV file of items and checking each row. Loaded only when an admin chooses a file
 // (src/app.js). No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
 //
-// A row is either ready (every value good), refused (with why, never fixed silently) or skipped (it may already be on
-// the map: same customer, job, PO and item # as an item not shipped). Imported items go where their Where cell says
+// A row is either ready, refused (with why) or skipped (it may already be on the map: same customer, job, PO and item #
+// as an item not shipped). Real stock sheets are messy (II, Alvaro 2026-12-14), so a ready row may have been read
+// leniently, and then says so in its `warn` list (never changed silently): no customer or job makes it an unknown item,
+// a type the app doesn't have becomes Stock items with the word kept in its notes, a weight that can't be read is left
+// out, notes too long are cut. Only what the map can't do without refuses a row: its size, and text over what the
+// database takes (firestore.rules). Imported items go where their Where cell says
 // (readWhere; found on the map by src/app.js), or to Needs a spot; the screen gives each one a label number.
 
 import { readTyped } from "./labels.js";
+import { MAX_LBS, MAX_SIZE } from "./model.js";
 const ALL_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
 export const MAX_ROWS = 1000;
 export const MAX_BYTES = 2 * 1024 * 1024;
-const SIZE_MAX = 200,
-  LBS_MAX = 10000;
 
 // The item types, as written on screen (TYPES in src/app.js), and other ways a sheet may write them.
 const TYPE_WORDS = {
@@ -24,22 +27,30 @@ const TYPE_WORDS = {
 export const TYPE_LIST = "Pallet, Crate, Box, Un-palletized or Stock items";
 
 // Each column the import reads: the item field, its heading in the template, and the headings it answers to
-// (lower case, letters, digits and # only). The Excel export's headings ("Length (in)") are read too.
+// (lower case, letters, digits and # only), best first: when two columns could be one field, the better heading wins
+// ("Item #" before "Item"). The Excel export's headings ("Length (in)") are read too. A size or weight heading may
+// name its unit ("Length (ft)", "Weight (kg)"): its bare numbers are read in it (UNIT_OF).
+const sized = (...names) => names.flatMap(n => ["", "in", "inch", "inches", "ft", "feet", "cm", "mm", "m"].map(u => n + u));
 const COLUMNS = [
-  ["customer", "Customer", ["customer", "customername", "client"]],
-  ["job", "Job", ["job", "jobsite", "jobname"]],
-  ["po", "PO", ["po", "po#", "ponumber", "purchaseorder"]],
-  ["itemNo", "Item #", ["item#", "itemno", "itemnumber"]],
-  ["type", "Type", ["type", "itemtype"]],
-  ["l", "Length (in)", ["length", "lengthin", "l", "len"]],
-  ["w", "Width (in)", ["width", "widthin", "w"]],
-  ["h", "Height (in)", ["height", "heightin", "h"]],
-  ["weight", "Weight (lbs)", ["weight", "weightlbs", "weightlb", "lbs", "wt"]],
-  ["note", "Notes", ["notes", "note", "comments"]],
+  ["customer", "Customer", ["customer", "customername", "client", "clientname", "company", "account"]],
+  ["job", "Job", ["job", "jobsite", "jobname", "job#", "jobno", "project", "projectname", "site"]],
+  ["po", "PO", ["po", "po#", "pono", "ponumber", "purchaseorder", "order#", "orderno", "ordernumber"]],
+  ["itemNo", "Item #", ["item#", "itemno", "itemnumber", "itemid", "itemcode", "part#", "partno", "partnumber", "sku",
+    "product#", "productno", "productcode", "stock#", "stockno", "tag#", "item", "part"]],
+  ["type", "Type", ["type", "itemtype", "packaging", "package"]],
+  ["l", "Length (in)", sized("length", "len", "l")],
+  ["w", "Width (in)", sized("width", "wid", "w")],
+  ["h", "Height (in)", sized("height", "ht", "hgt", "h")],
+  // All three sizes in one cell ("40 x 48 x 50"), read where a Length, Width or Height cell is empty or missing.
+  ["dims", "Dimensions", ["dimensions", "dims", "dimension", "lxwxh", "lwh", ...sized("dimensions", "dims", "lxwxh")]],
+  ["weight", "Weight (lbs)", ["weight", "weightlbs", "weightlb", "lbs", "wt", "weightkg", "weightkgs", "kg", "kgs", "grossweight"]],
+  // A plain "Item" or "Part" column, when an Item # column was found too, is most likely what the item is: its notes.
+  ["note", "Notes", ["notes", "note", "comments", "comment", "description", "desc", "remarks", "item", "part"]],
   // Where it is (the import's Where column): a label's code or the Excel export's Where; read by readWhere below.
   ["where", "Where", ["where", "location"]],
 ];
-const REQUIRED = ["customer", "job", "type", "l", "w", "h"];
+// A size or weight heading's unit, from its end ("lengthft" → ft); none: inches, or pounds.
+const UNIT_OF = h => (h.match(/(inches|inch|in|feet|ft|cm|mm|kgs|kg|m)$/) || [])[1] || "";
 const NAME = Object.fromEntries(COLUMNS.map(([k, head]) => [k, head.replace(/ \(.*\)$/, "")]));
 const headKey = h =>
   String(h)
@@ -102,14 +113,44 @@ export function parseCsv(text) {
   return rows;
 }
 
-// A number as a sheet may write it: "48", "48.5", "48 in", '48"', "1,200 lbs". NaN when it isn't one.
-function numberIn(v) {
-  let t = v
-    .trim()
+// An amount as a sheet may write it: "48", "48.5", "48 1/2", '48"', "48 in", "4 ft", "4'", "3' 6\"", "3ft 6in", "3'-6",
+// "120 cm", "1,200 lbs", "550 kg". Sizes come back in inches, weights in pounds; NaN when it isn't one. `unit`: the
+// unit of a bare number (from the column's heading); a bare number after feet is inches (3' 6).
+const SIZE_UNITS = { in: 1, inch: 1, inches: 1, '"': 1, "''": 1, ft: 12, foot: 12, feet: 12, "'": 12, cm: 1 / 2.54, mm: 1 / 25.4, m: 100 / 2.54 },
+  LBS_UNITS = { lb: 1, lbs: 1, pound: 1, pounds: 1, kg: 2.20462, kgs: 2.20462, kilo: 2.20462, kilos: 2.20462, kilogram: 2.20462, kilograms: 2.20462 };
+const PART = /^(\d+(?:\.\d+)?(?:\s+\d+\/\d+)?|\d+\/\d+|\.\d+)\s*(''|"|'|[a-z]+)?\.?\s*(?:-\s*)?/;
+function amount(v, units, unit) {
+  let s = String(v)
     .toLowerCase()
-    .replace(/\s*(inches|inch|in|"|lbs|lb|pounds)\.?$/, "");
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, "");
-  return /^\d+(\.\d+)?$/.test(t) ? +t : NaN;
+    .replace(/[\u2033\u201c\u201d]/g, '"')
+    .replace(/[\u2032\u2018\u2019]/g, "'")
+    .replace(/(?<!\d)\d{1,3}(?:,\d{3})+(?!\d)/g, m => m.replace(/,/g, ""))
+    .trim();
+  let total = 0,
+    last = 0;
+  if (!s) return NaN;
+  while (s) {
+    const m = s.match(PART);
+    if (!m) return NaN;
+    const [whole, frac] = m[1].split(/\s+/),
+      n = (x => (x.includes("/") ? +x.split("/")[0] / +x.split("/")[1] : +x))(whole) + (frac ? +frac.split("/")[0] / +frac.split("/")[1] : 0),
+      f = m[2] ? units[m[2]] : last === 12 && units === SIZE_UNITS ? 1 : last ? NaN : units[unit] || 1;
+    if (!f || !isFinite(n)) return NaN;
+    total += n * f;
+    last = f;
+    s = s.slice(m[0].length);
+  }
+  return total;
+}
+// The three sizes in one cell, "40 x 48 x 50", "40x48x50 in", "10' x 4' x 3'", "40 by 48 by 50": [l, w, h], or null.
+// A unit written only at the end is the unit of all three.
+function dimsIn(v, unit) {
+  const p = String(v).trim().split(/\s*(?:[x\u00d7*]|\bby\b)\s*/i);
+  if (p.length !== 3) return null;
+  const end = (p[2].match(/(?:''|"|'|[a-z]+)\.?$/i) || [""])[0].replace(/\.$/, "").toLowerCase(),
+    u = SIZE_UNITS[end] ? (end === '"' || end === "''" ? "in" : end === "'" ? "ft" : end) : unit;
+  const n = p.map(x => amount(x, SIZE_UNITS, u));
+  return n.every(x => x > 0) ? n : null;
 }
 const typeOf = v => {
   const t = v.toLowerCase().replace(/[^a-z]/g, "");
@@ -125,66 +166,98 @@ const tidy = v =>
     .toLowerCase();
 export const sameKey = it => [it.customer, it.job, tidy(it.po) === "none" ? "" : it.po, it.itemNo].map(tidy).join("\u0001");
 
-// One row's values: { item } when every value is good, or { why: ["Job is missing", ...] }.
-function readRow(cells, at) {
+// One row's values: { item, where, warn: [...] } when it can be imported (warn: what was read leniently), or
+// { why: ["Length is missing", ...] }. `unit`: each size or weight column's unit, from its heading.
+function readRow(cells, at, unit) {
   const v = k => (at[k] === undefined ? "" : String(cells[at[k]] ?? "").trim()),
     why = [],
+    warn = [],
     item = {};
   for (const [k, max] of [
     ["customer", 80],
     ["job", 80],
     ["po", 40],
     ["itemNo", 40],
-    ["note", 300],
   ]) {
     const t = v(k).replace(/\s+/g, " ");
-    if (!t && (k === "customer" || k === "job")) why.push(`${NAME[k]} is missing`);
-    else if (t.length > max) why.push(`${NAME[k]} is over ${max} characters`);
+    if (t.length > max) why.push(`${NAME[k]} is over ${max} characters`);
     else item[k] = t;
   }
   if (!item.itemNo) delete item.itemNo;
+  // No customer or job: an unknown item, filled in later (as Add item's "Unknown item: fill in later").
+  const lacking = ["customer", "job"].filter(k => item[k] === "");
+  if (lacking.length) {
+    item.unknown = true;
+    warn.push(`no ${lacking.map(k => NAME[k].toLowerCase()).join(" or ")}: imported as an unknown item, to fill in later`);
+  }
+  if (!item.customer) delete item.customer;
+  let note = v("note").replace(/\s+/g, " ");
   // Where is never refused: one the app can't read or use sends the item to Needs a spot, saying why (src/app.js).
   const where = v("where").replace(/\s+/g, " ").slice(0, 120);
   const ty = v("type");
-  if (!ty) why.push("Type is missing");
-  else if (!typeOf(ty)) why.push(`Type "${ty.slice(0, 30)}" isn't ${TYPE_LIST}`);
-  else item.type = typeOf(ty);
-  for (const k of ["l", "w", "h"]) {
-    const t = v(k),
-      n = Math.round(numberIn(t));
-    if (!t) why.push(`${NAME[k]} is missing`);
-    else if (!(n >= 1 && n <= SIZE_MAX)) why.push(`${NAME[k]} must be 1 to ${SIZE_MAX} in`);
-    else item[k] = n;
+  if (ty && typeOf(ty)) item.type = typeOf(ty);
+  else {
+    item.type = "stock";
+    if (ty) {
+      const word = ty.replace(/\s+/g, " ").slice(0, 40);
+      note = note ? `${note} (type in file: ${word})` : `Type in file: ${word}`;
+      warn.push(`type "${word}" isn't one the map has: imported as Stock items, "${word}" kept in its notes`);
+    } else warn.push("no type: imported as Stock items");
   }
+  const dims = v("dims") ? dimsIn(v("dims"), unit.dims) : null;
+  ["l", "w", "h"].forEach((k, i) => {
+    const t = v(k),
+      x = t ? amount(t, SIZE_UNITS, unit[k]) : dims ? dims[i] : NaN,
+      n = x > 0 && x < 1 ? 1 : Math.round(x);
+    if (!t && !dims) why.push(`${NAME[k]} is missing${v("dims") ? ` (Dimensions "${v("dims").slice(0, 30)}" isn't Length x Width x Height)` : ""}`);
+    else if (isNaN(x)) why.push(`${NAME[k]} "${(t || v("dims")).slice(0, 30)}" isn't a size`);
+    else if (!(n >= 1 && n <= MAX_SIZE)) why.push(`${NAME[k]} must be more than 0 and at most ${MAX_SIZE.toLocaleString("en-US")} in (${MAX_SIZE / 12} ft)`);
+    else {
+      if (x < 1) warn.push(`${NAME[k].toLowerCase()} under 1 in: imported as 1 in`);
+      item[k] = n;
+    }
+  });
   const wt = v("weight");
   if (wt) {
-    const n = Math.round(numberIn(wt));
-    if (!(n >= 1 && n <= LBS_MAX)) why.push(`Weight must be 1 to ${LBS_MAX.toLocaleString("en-US")} lbs, or empty`);
-    else item.weight = n;
+    const n = Math.round(amount(wt, LBS_UNITS, unit.weight === "kg" || unit.weight === "kgs" ? "kg" : "lb"));
+    if (n >= 1 && n <= MAX_LBS) item.weight = n;
+    else warn.push(`weight "${wt.slice(0, 20)}" isn't 1 to ${MAX_LBS.toLocaleString("en-US")} lbs: left out`);
   }
-  return why.length ? { why } : { item, where };
+  if (note.length > 300) {
+    warn.push("notes over 300 characters: cut to 300");
+    note = note.slice(0, 300);
+  }
+  item.note = note;
+  return why.length ? { why } : { item, where, warn };
 }
 
 // The whole file, checked. `onMap`: the items already in the warehouse (not shipped), for skipping.
 // Returns { err } when the file can't be read at all, otherwise
-// { ready: [{ line, item, where }], refused: [{ line, why }], skipped: [{ line, item, where }], ignored: ["Label", ...],
-//   hasWhere }. where: the row's Where cell as typed ("" when empty or when the file has no Where column).
+// { ready: [{ line, item, where, warn }], refused: [{ line, why }], skipped: [{ line, item, where, warn }],
+//   ignored: ["Label", ...], hasWhere }. warn: what was read leniently in that row ([] when nothing). where: the row's Where cell as typed ("" when empty or when the file has no Where column).
 export function readItems(text, onMap = []) {
   if (String(text || "").length > MAX_BYTES) return { err: "This file is over 2 MB. Split it into smaller files." };
   const rows = parseCsv(text).filter(r => r.cells.some(c => c.trim()));
   if (!rows.length) return { err: "This file is empty." };
   const [head, ...body] = rows,
+    keys = head.cells.map(headKey),
     at = {},
-    ignored = [];
-  head.cells.forEach((h, i) => {
-    const col = COLUMNS.find(c => c[2].includes(headKey(h)));
-    if (col && at[col[0]] === undefined) at[col[0]] = i;
-    else if (h.trim()) ignored.push(h.trim());
-  });
-  const missing = REQUIRED.filter(k => at[k] === undefined);
-  if (missing.length === REQUIRED.length)
-    return { err: "The first row must hold the column headings: Customer, Job, Type, Length, Width, Height. Download the template to see them." };
-  if (missing.length) return { err: `No ${listWords(missing.map(k => NAME[k]))} column${missing.length > 1 ? "s" : ""}. The first row must hold the column headings.` };
+    unit = {};
+  for (const [k, , names] of COLUMNS)
+    for (const n of names) {
+      const i = keys.findIndex((h, j) => h === n && !Object.values(at).includes(j));
+      if (i >= 0) {
+        at[k] = i;
+        unit[k] = UNIT_OF(n.replace(/^(length|len|width|wid|height|hgt|ht|weight|dimensions|dims|lxwxh)/, ""));
+        break;
+      }
+    }
+  const ignored = head.cells.filter((h, i) => h.trim() && !Object.values(at).includes(i)).map(h => h.trim());
+  // Only the sizes are needed: in Length, Width and Height columns, or all three in a Dimensions column.
+  const missing = at.dims === undefined ? ["l", "w", "h"].filter(k => at[k] === undefined) : [];
+  if (!Object.keys(at).length || (missing.length === 3 && at.type === undefined && at.customer === undefined && at.job === undefined))
+    return { err: "The first row must hold the column headings: Length, Width and Height at least (or Dimensions), and Customer, Job and Type if you have them. Download the template to see them." };
+  if (missing.length) return { err: `No ${listWords(missing.map(k => NAME[k]))} column${missing.length > 1 ? "s" : ""}. The first row must hold the column headings: Length, Width and Height, or one Dimensions column.` };
   if (!body.length) return { err: "This file has headings but no items." };
   if (body.length > MAX_ROWS) return { err: `This file has ${body.length.toLocaleString("en-US")} items. Import at most ${MAX_ROWS.toLocaleString("en-US")} at a time: split the file.` };
   const have = new Map();
@@ -193,12 +266,12 @@ export function readItems(text, onMap = []) {
     refused = [],
     skipped = [];
   for (const r of body) {
-    const x = readRow(r.cells, at);
+    const x = readRow(r.cells, at, unit);
     if (x.why) refused.push({ line: r.line, why: x.why.join("; ") });
     else if (have.get(sameKey(x.item))) {
       have.set(sameKey(x.item), have.get(sameKey(x.item)) - 1);
-      skipped.push({ line: r.line, item: x.item, where: x.where });
-    } else ready.push({ line: r.line, item: x.item, where: x.where });
+      skipped.push({ line: r.line, item: x.item, where: x.where, warn: x.warn });
+    } else ready.push({ line: r.line, item: x.item, where: x.where, warn: x.warn });
   }
   return { ready, refused, skipped, ignored, hasWhere: at.where !== undefined };
 }
@@ -250,7 +323,7 @@ export function readWhere(raw) {
 // examples instead.
 export function templateCsv() {
   const rows = [
-    COLUMNS.map(c => c[1]),
+    COLUMNS.filter(c => c[0] !== "dims").map(c => c[1]),
     ["Test Builders", "Ridgeview Elementary", "PO-1001", "12", "Pallet", "40", "48", "50", "650", "Fragile top", ""],
     ["Test Builders", "Ridgeview Elementary", "", "", "Box", "24", "18", "12", "", "", ""],
   ];
