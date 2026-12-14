@@ -3,6 +3,7 @@
 // No Firebase and no page here, so all of it is unit-tested (tests/unit.test.js).
 
 import { goodDepth } from "./space.js";
+import { RACK_LEN_MIN, RACK_LEN_MAX } from "./racks.js";
 
 // ---- label codes ----
 // Item labels are I-XXXX. The mixing step is one-to-one on 0..1048575, so no two numbers share a code.
@@ -125,7 +126,7 @@ export const SHELF_MIN = 24;
 export function cleanRack(r) {
   const shelf = !!r && r.kind === "shelf";
   if (shelf && (typeof r.letter !== "string" || !/^[A-Z]$/.test(r.letter) || !["f", "b"].includes(r.reach))) return null;
-  if (!r || !num(r.len, shelf ? SHELF_MIN : 100, 4000) || !Array.isArray(r.levels) || r.levels.length < 1 || r.levels.length > 6) return null;
+  if (!r || !num(r.len, shelf ? SHELF_MIN : RACK_LEN_MIN, RACK_LEN_MAX) || !Array.isArray(r.levels) || r.levels.length < 1 || r.levels.length > 6) return null;
   const levels = [];
   for (const l of r.levels) {
     if (!l || typeof l.id !== "string" || !l.id || typeof l.name !== "string" || !num(l.clear, shelf ? 6 : 12, 200)) return null;

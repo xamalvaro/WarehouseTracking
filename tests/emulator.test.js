@@ -365,7 +365,10 @@ describe("warehouse map against the emulators", () => {
       // On a shelf (BA:6): the shelf's id as its rack, the side it's reached from (f or b) as its side.
       await setDoc(doc(alice.db, "items", "shelfFront"), item({ rack: "S1", side: "f", level: "l1", at: 0 }));
       await setDoc(doc(alice.db, "items", "shelfBack"), item({ rack: "TS", side: "b", level: "l4", at: 360 }));
+      // A rack of any length (no 4,000 in cap): an item can sit up to 10,000 in (RACK_LEN_MAX) along it, never past.
+      await setDoc(doc(alice.db, "items", "farAlong"), item({ at: 10000 }));
       const bad = {
+        "past the longest rack": item({ at: 10001 }),
         "a side in capitals": item({ rack: "S1", side: "F" }),
         "a small floor letter": onFloor({ floor: "a" }), "two floor letters": onFloor({ floor: "AB" }), "a number as floor": onFloor({ floor: 1 }),
         "on the floor and on a rack": item({ floor: "A" }), "on the floor but needs a spot": onFloor({ status: "needsSpot" }),
@@ -396,7 +399,7 @@ describe("warehouse map against the emulators", () => {
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 19);
+      assert.equal((await list("items")).length, 20);
     });
     test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
       await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));

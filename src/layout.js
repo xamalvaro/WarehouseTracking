@@ -158,6 +158,16 @@ export const goodSize = v =>
   typeof v === "number" && Number.isFinite(v) && v >= MIN_SIZE && v <= MAX_FT && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 const hasSize = i => goodSize(i.lengthFt) && goodSize(i.widthFt);
 
+// Inches typed in a rack's or shelf's length or depth, read back in feet under the box ("= 116 ft 8 in"), so 1400 in
+// isn't taken for 1400 ft or 117 typed meaning feet. Empty below 1 ft or when it isn't a number.
+export function inFeet(v) {
+  const n = Math.round(Number(v));
+  if (v === "" || v == null || !Number.isFinite(n) || n < 12) return "";
+  const ft = Math.floor(n / 12),
+    inch = n % 12;
+  return `= ${ft.toLocaleString("en-US")} ft${inch ? ` ${inch} in` : ""}`;
+}
+
 // ---- measured floor plan (BA:5a, ADR 0012) ----
 const wallsOf = items => items.find(i => i.kind === "building");
 // A measured floor plan with the building's real size: feet per plan unit, the same across and down. null otherwise

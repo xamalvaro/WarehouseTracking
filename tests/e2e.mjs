@@ -1846,8 +1846,20 @@ await sectionClean("on the floor – other; Find a spot; counting (BA:4c)");
   const racksBefore = await get("meta/racks");
   await P.click("#editPlan");
   await P.click('#planwrap [data-ed="R2"]');
+  // The inches typed read back in feet under the box as they're typed (1400 in is 116 ft 8 in), so inches aren't taken for feet.
+  await P.locator('#edpanel [name="len"]').fill("");
+  await P.locator('#edpanel [name="len"]').pressSequentially("1400");
+  const feetWords = n => P.evaluate(n => document.querySelector(`#edpanel .rackform [name="${n}"]`)?.parentElement.querySelector(".infeet")?.textContent ?? "", n);
+  ok("a rack's length in inches reads back in feet as it's typed", (await feetWords("len")) === "= 116 ft 8 in", await feetWords("len"));
+  // A rack longer than the old 4,000 in cap saves (up to 10,000 in, 2026-12-14); put back to its length after.
+  await P.locator('#edpanel [name="len"]').fill("6000");
   await P.fill('#edpanel [name="depth"]', "50");
+  ok("…and its depth", (await feetWords("depth")) === "= 4 ft 2 in", await feetWords("depth"));
   await P.click('#edpanel .rackform button[type="submit"]');
+  ok("a rack 6,000 in long saves (no 4,000 in cap)", !!(await until(async () => (await get("meta/racks"))?.racks?.R2?.len === 6000)), await P.textContent("#edpanel .rackmsg").catch(() => "no form"));
+  await P.locator('#edpanel [name="len"]').fill(String(SETUP.racks.R2.len));
+  await P.click('#edpanel .rackform button[type="submit"]');
+  await until(async () => (await get("meta/racks"))?.racks?.R2?.len === SETUP.racks.R2.len);
   ok("a rack is redrawn at its real depth once Save rack is pressed", !!(await until(async () => { const r = await P.evaluate(() => { const e = document.querySelector("#planwrap .ed-sel"); return e && +e.getAttribute("width"); }); return r && Math.abs(r * (195 / 950) - 100 / 12) < 0.05; })), String(await P.evaluate(() => document.querySelector("#planwrap .ed-sel")?.getAttribute("width"))));
   ok("…on the other phone too", !!(await until(async () => A.evaluate(() => { const r = [...document.querySelectorAll("#planwrap .p-rack")].map(e => +e.getAttribute("width")); return r.some(w => Math.abs(w * (195 / 950) - 100 / 12) < 0.05); }))));
   // Standard 23: another admin's rack save redraws this phone's open plan, but leaves its draft unchanged (Cancel
