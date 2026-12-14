@@ -237,9 +237,12 @@ try {
   ok("SU:3a: …one side only: one letter, B", /letter \(here B\)/.test(await txt("#edRackNext")), await txt("#edRackNext"));
   ok("SU:3a: …its boxes, choices and buttons are at least 44 px tall on a computer", tall44(await tapSizes(P, "#edAddSize input:not([type=radio]), #edAddSize .chk, #edAddSize .btn")), JSON.stringify(await tapSizes(P, "#edAddSize input:not([type=radio]), #edAddSize .chk, #edAddSize .btn")));
   await tapCheck('[name="edRackSides"][value="both"]');
-  await tapFill("#edRackLen", "50");
+  await tapFill("#edRackLen", "11");
   await tap('#edbar [data-ed-act="addrack"]');
-  ok("SU:3a: …a length under 100 in is refused and nothing is added", /whole inches, 100 to 4,000/.test(await txt("#edbar")) && !(await onPlan("R1")));
+  ok("SU:3a: …a length under 12 in is refused and nothing is added", /whole inches, 12 to 10,000/.test(await txt("#edbar")) && !(await onPlan("R1")));
+  await tapFill("#edRackLen", "10001");
+  await tap('#edbar [data-ed-act="addrack"]');
+  ok("SU:3a: …and one over 10,000 in", /whole inches, 12 to 10,000/.test(await txt("#edbar")) && !(await onPlan("R1")));
   await tapFill("#edRackLen", "1200");
   await tap('#edbar [data-ed-act="addrack"]');
   ok("SU:3a: …Add rack puts Rack 1 on the plan, selected, saying it gets aisles B and C when saved", (await onPlan("R1")) && /Rack 1/.test(await txt("#edpanel h3")) && /gets aisles B and C when the floor plan is saved/.test(await panel()), (await panel()).slice(0, 200));
