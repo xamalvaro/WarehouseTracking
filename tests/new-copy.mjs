@@ -38,6 +38,8 @@ const tapSizes = (p, sel) => p.evaluate(async sel => {
   return [...document.querySelectorAll(sel)].map(e => { const b = e.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), what: e.name || e.id || e.textContent.trim().slice(0, 24) }; });
 }, sel);
 const tall44 = s => s.length > 0 && s.every(x => x.h >= 43.5);
+// Space between the Company name box and Choose logo under it, in px (negative: they overlap). Null if either isn't showing.
+const logoGap = p => p.evaluate(() => { const n = document.getElementById("suName"), c = document.getElementById("suChoose"); if (!n || !c || !n.offsetParent || !c.offsetParent) return null; return Math.round(c.getBoundingClientRect().top - n.getBoundingClientRect().bottom); });
 const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 100)); } };
 
 const browser = await chromium.launch();
@@ -79,6 +81,8 @@ try {
   ok("SU:3b: …the map underneath can't take the cursor", await P.evaluate(() => !document.querySelector("#setup").hidden && document.querySelector("#stage").inert === true));
   const suSizes = await tapSizes(P, "#setup input:not([type=radio]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
   ok("SU:3b: …its boxes, choices and buttons are at least 44 px tall on a computer", tall44(suSizes), JSON.stringify(suSizes.filter(x => x.h < 43.5)));
+  const lg = await logoGap(P);
+  ok("SU:3b: …Choose logo sits under the Company name box, clear of it, on a computer", lg !== null && lg >= 8, String(lg));
   await P.screenshot({ path: SHOTS + "setup-desktop.png" });
   await sCheck('[name="suPlan"][value="measured"]');
   await sClick("#suGo");
@@ -412,6 +416,8 @@ try {
   await until(() => R.isVisible("#setup"), 8000);
   const rs2 = await tapSizes(R, "#setup input:not([type=radio]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
   ok("SU:3b: on a phone: the setup screen shows, at least 44 px tall to tap, nothing past the screen's edge", (await R.isVisible("#setup")) && tall44(rs2) && (await R.evaluate(() => [...document.querySelectorAll("#setup *")].every(e => e.getBoundingClientRect().right <= innerWidth + 1))), JSON.stringify(rs2.filter(x => x.h < 43.5)));
+  const rlg = await logoGap(R);
+  ok("SU:3b: on a phone: Choose logo sits under the Company name box, clear of it", rlg !== null && rlg >= 8, String(rlg));
   await R.screenshot({ path: SHOTS + "setup-phone.png" });
   await rFill("#suName", "Example Storage West");
   await rClick('#suTheme [data-sutheme="blue"]');

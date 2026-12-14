@@ -156,6 +156,14 @@ export const SABOTAGE = [
     fails: ["SU:3b: an admin's first visit shows Set up your warehouse over the map, the company's name filled in"],
   },
   {
+    name: "Choose logo touches the Company name box on the setup screen (SU:3b)",
+    suite: "copy",
+    file: "src/style.css",
+    find: "#setup .datacard>.form{margin:0 0 12px}",
+    put: "#setup .datacard>.form{margin:0}",
+    fails: ["SU:3b: …Choose logo sits under the Company name box, clear of it, on a computer", "SU:3b: on a phone: Choose logo sits under the Company name box, clear of it"],
+  },
+  {
     name: "A worker gets the setup screen too (SU:3b)",
     suite: "copy",
     file: "src/app.js",
