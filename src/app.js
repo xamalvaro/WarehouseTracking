@@ -7630,15 +7630,25 @@ export function account(name, email) {
   b.title = email || name;
   b.hidden = false;
 }
+// Under the button, its right edge lined up with the button's, but never past either edge of the screen: on a phone
+// the button can wrap to the start of a second row (a wide logo), where lining up the right edges put the menu off the left.
+function placeAcctMenu() {
+  const m = $("#acctMenu"),
+    r = $("#acct").getBoundingClientRect(),
+    W = document.documentElement.clientWidth;
+  m.style.top = Math.round(r.bottom + 6) + "px";
+  m.style.left = Math.round(Math.max(8, Math.min(W - m.offsetWidth - 8, r.right - m.offsetWidth))) + "px";
+}
+addEventListener("resize", () => {
+  if (!$("#acctMenu").hidden) placeAcctMenu();
+});
 function acctMenu(open) {
   const m = $("#acctMenu"),
     b = $("#acct");
-  if (open) {
-    const r = b.getBoundingClientRect();
-    m.style.top = Math.round(r.bottom + 6) + "px";
-    m.style.right = Math.max(8, Math.round(document.documentElement.clientWidth - r.right)) + "px";
-  }
+  // The button's tap doesn't reach the page (it would close the menu again), so the search list closes here.
+  if (open) $("#res").hidden = true;
   m.hidden = !open;
+  if (open) placeAcctMenu();
   b.setAttribute("aria-expanded", String(open));
   if (open) m.querySelector("button").focus();
 }

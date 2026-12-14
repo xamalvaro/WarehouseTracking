@@ -6,6 +6,42 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // VS (visual sweep, 2026-12-14): the account menu on a phone, and a 360 px phone's dialogs, editor and update prompt.
+  {
+    name: "The account menu lines up with the button's right edge, off the left of a phone (VS)",
+    file: "src/app.js",
+    find: '  m.style.left = Math.round(Math.max(8, Math.min(W - m.offsetWidth - 8, r.right - m.offsetWidth))) + "px";',
+    put: '  m.style.left = Math.round(r.right - m.offsetWidth) + "px";',
+    fails: ["phone: with a wide logo the account menu still fits on screen, and opening it closes the search list"],
+  },
+  {
+    name: "Opening the account menu leaves the search list open (VS)",
+    file: "src/app.js",
+    find: '  if (open) $("#res").hidden = true;\n',
+    put: "\n",
+    fails: ["phone: with a wide logo the account menu still fits on screen, and opening it closes the search list"],
+  },
+  {
+    name: "A dialog's title shrinks to fit its buttons (Coun) (VS)",
+    file: "src/style.css",
+    find: ".scanhead h2{font-size:20px;flex:1 1 auto}",
+    put: ".scanhead h2{font-size:20px;flex:1}",
+    fails: ["320 px phone: Count's title and buttons, the editor's buttons, and the update prompt beside Scan · 3 in hand all fit, nothing cut or covered"],
+  },
+  {
+    name: "Buttons never wrap on a phone (VS)",
+    file: "src/style.css",
+    find: ".btn{max-width:100%;white-space:normal}.top .btn{white-space:nowrap}",
+    put: "",
+    fails: ["320 px phone: Count's title and buttons, the editor's buttons, and the update prompt beside Scan · 3 in hand all fit, nothing cut or covered"],
+  },
+  {
+    name: "The update prompt sits at the bottom, on the Scan button (VS)",
+    file: "src/style.css",
+    find: ".updbar{bottom:calc(88px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}",
+    put: ".updbar{max-width:calc(100vw - 24px)}",
+    fails: ["320 px phone: Count's title and buttons, the editor's buttons, and the update prompt beside Scan · 3 in hand all fit, nothing cut or covered"],
+  },
   // SU:4: the setup checklist, on a new copy (suite "copy"), and never on GK's.
   {
     name: "A worker gets the setup checklist too (SU:4)",

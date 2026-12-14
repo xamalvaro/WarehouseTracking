@@ -3792,9 +3792,24 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   const want = { desktop: s => s.name === "Sam R." && s.mail === "sam@example.com", sideways: s => s.name === "Sam R." && !s.mail, phone: s => s.ini === "SR" && !s.name && !s.mail };
   const acct = await tapSizes(p, "#acct");
   ok(`${name}: the header shows who is signed in`, shown.acct && tall44(acct) && want[name](shown), JSON.stringify({ shown, acct }));
+  const fitsMenu = () => p.evaluate(() => { const m = document.getElementById("acctMenu"), r = m.getBoundingClientRect(), W = document.documentElement.clientWidth; return { open: !m.hidden, mail: document.getElementById("acctFull").textContent, fits: r.left >= 0 && r.right <= W + 1 && r.width > 0, expanded: document.getElementById("acct").getAttribute("aria-expanded") }; });
   await p.click("#acct");
-  const menu = await p.evaluate(() => { const m = document.getElementById("acctMenu"), r = m.getBoundingClientRect(), W = document.documentElement.clientWidth; return { open: !m.hidden, mail: document.getElementById("acctFull").textContent, fits: r.left >= 0 && r.right <= W + 1 && r.width > 0, expanded: document.getElementById("acct").getAttribute("aria-expanded") }; });
+  const menu = await fitsMenu();
   ok(`${name}: the account menu shows the full email and fits`, menu.open && menu.mail === "sam@example.com" && menu.fits && menu.expanded === "true", JSON.stringify(menu));
+  if (name === "phone") {
+    // A wide company logo (GK's) pushes the account button to the start of a second row: the menu still fits (it went off the left).
+    await p.keyboard.press("Escape");
+    const was = p.viewportSize();
+    await p.setViewportSize({ width: 360, height: 780 });
+    await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 160; const l = document.getElementById("brandLogo"); l.src = c.toDataURL(); l.hidden = false; });
+    await openList(p); // the search list open too: the account menu closes it (it stayed open over Settings)
+    await p.click("#acct");
+    // acctRight: the button's right edge, left of the menu's width (210 px), so a menu lined up with it would go off the left.
+    const wrapped = { ...(await fitsMenu()), list: await p.isVisible("#res"), acctRight: await p.evaluate(() => Math.round(document.getElementById("acct").getBoundingClientRect().right)) };
+    ok("phone: with a wide logo the account menu still fits on screen, and opening it closes the search list", wrapped.open && wrapped.fits && !wrapped.list && wrapped.acctRight < 210, JSON.stringify(wrapped));
+    await p.evaluate(() => { const l = document.getElementById("brandLogo"); l.hidden = true; l.removeAttribute("src"); });
+    await p.setViewportSize(was);
+  }
   if (name === "phone") await p.screenshot({ path: SHOTS + "account-menu-phone.png" });
   await p.keyboard.press("Escape");
   ok(`${name}: Escape closes the account menu`, await p.isHidden("#acctMenu"));
@@ -3829,6 +3844,29 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await v.ctx.close();
 }
 
+// A 320 px phone, the smallest still in use (visual sweep, 2026-12-14): a dialog's title isn't cut ("Coun"), the
+// editor's long button stays on screen, and the update prompt never sits on the Scan button, even with items in hand.
+{
+  const v = await person("sam@example.com", "Sam Rivera", { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  const p = v.page, step = f => f().catch(e => console.log("    320 step: " + String(e.message).split("\n")[0]));
+  const cut = sel => p.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).filter(e => { const b = e.getBoundingClientRect(); return b.left < -1 || b.right > document.documentElement.clientWidth + 1 || e.scrollWidth > e.clientWidth + 1; }).map(e => e.textContent.trim().slice(0, 30)), sel).catch(e => [e.message]);
+  await step(async () => { await p.click("#countOv"); await p.waitForSelector("#count:not([hidden])"); });
+  const count = await cut("#count .scanhead h2, #count .scanhead .btn");
+  await step(() => p.click('#count [data-close="count"]'));
+  await step(async () => { await p.click("#editPlan"); await p.waitForSelector("#edbar:not([hidden])"); });
+  const ed = await cut("#edbar .btn");
+  await step(() => p.click('#edbar [data-ed-act="cancel"]'));
+  const upd = await p.evaluate(() => {
+    const f = document.getElementById("scanFab"), b = Object.assign(document.createElement("button"), { id: "updbar", type: "button", className: "updbar", textContent: "A new version is ready. Tap to update." });
+    f.textContent = "Scan · 3 in hand"; document.body.appendChild(b);
+    const x = f.getBoundingClientRect(), y = b.getBoundingClientRect(), W = document.documentElement.clientWidth;
+    const out = { apart: x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top, onScreen: y.left >= 0 && y.right <= W && x.left >= 0 };
+    b.remove(); f.textContent = "Scan"; return out;
+  });
+  ok("320 px phone: Count's title and buttons, the editor's buttons, and the update prompt beside Scan · 3 in hand all fit, nothing cut or covered", count.length === 0 && ed.length === 0 && upd.apart && upd.onScreen, JSON.stringify({ count, ed, upd }));
+  ok("320 px phone: no errors in the console", v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
+  await v.ctx.close();
+}
 await sectionClean("layout on desktop, phone and sideways");
 // ================= Settings (ST:1) =================
 // Everything that was in "Data and account" at the bottom of the map is on Settings, opened from the account menu.
