@@ -326,6 +326,17 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .acin{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--onAccent);font:700 12px Oxanium;flex:none}
 .acname{font-weight:600;white-space:nowrap}
 .acmail{color:var(--mist);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Lights: its words on a computer, its icon on a phone (header B: Aa, Lights and the account in one row by the logo). */
+#theme .lticon{display:none}#theme .lticon svg{display:block}
+@media (max-width:700px){
+ .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}
+ .brand b{font-size:16px} /* on the narrowest phones the title wraps (Warehouse / map), never cut */
+ @media (max-width:380px){.brandlogo:not([hidden])+.brandtx{display:none}} /* the smallest phones: the company's logo alone, beside the buttons */
+ @media (max-width:440px){html[data-text=big] .brandlogo:not([hidden])+.brandtx{display:none}} /* and phones with larger text */
+ #textSize,#theme,#acct{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}
+ #theme .lticon{display:block}#theme .ltlbl{display:none}
+ .netpill{order:4} /* offline: under the search box, not pushing the buttons off the logo's row */
+}
 .acctmenu{left:16px;top:64px;max-width:calc(100vw - 16px)}
 .acctmenu .acfull{margin:0 10px 8px;color:var(--mist);font-size:14px;overflow-wrap:anywhere}
 @media (max-width:1180px){.acmail{display:none}}

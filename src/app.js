@@ -3017,11 +3017,20 @@ $("#planwrap").addEventListener("pointerover", e => {
 /* ============ Lights (night, day, auto: each phone's own; kept as "ns-theme" from before themes) ============ */
 const html = document.documentElement,
   SYS = matchMedia("(prefers-color-scheme: light)");
+const LIGHT_ICONS = {
+  auto: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
+  day: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="4" fill="currentColor"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3M3.6 3.6l2.1 2.1M14.3 14.3l2.1 2.1M3.6 16.4l2.1-2.1M14.3 5.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  night:
+    '<svg viewBox="0 0 20 20" width="20" height="20"><path d="M15.5 13.2A7 7 0 0 1 6.8 4.5a7 7 0 1 0 8.7 8.7z" fill="currentColor"/></svg>',
+};
 function applyLights() {
   const p = html.dataset.pref;
   html.dataset.lights = p === "auto" ? (SYS.matches ? "day" : "night") : p;
   const lbl = { auto: "Lights: auto", day: "Lights on", night: "Night shift" }[p];
-  $("#theme").textContent = lbl;
+  // On a phone only the icon shows (header B, 2026-12-14): half a circle for auto, a sun for on, a moon for night shift.
+  $("#theme").innerHTML =
+    `<span class="lticon" aria-hidden="true">${LIGHT_ICONS[p]}</span><span class="ltlbl">${lbl}</span>`;
+  $("#theme").title = lbl;
   $("#theme").setAttribute("aria-label", `${lbl}. Change lighting`);
 }
 $("#theme").addEventListener("click", () => {
@@ -7675,7 +7684,8 @@ function placeSettings() {
   const top = $(".top");
   // Sideways on a phone the header isn't fixed to the top and scrolls away with the page: bring it back first.
   if (getComputedStyle(top).position !== "sticky" && scrollY > 0) scrollTo(0, 0);
-  const y = Math.max(0, Math.round(top.getBoundingClientRect().bottom)) + "px";
+  // Not rounded: the header can be a fraction of a pixel tall (header B), and Settings must meet it exactly.
+  const y = Math.max(0, top.getBoundingClientRect().bottom) + "px";
   $("#settings").style.top = y;
   $("#setup").style.top = y;
 }
