@@ -143,7 +143,7 @@ async function run(name, ctxOpts, throttle) {
     await p.click((await p.isVisible("#scanTop")) ? "#scanTop" : "#scanFab"); await p.waitForSelector("#scan:not([hidden])"); await p.waitForTimeout(500);
     await p.click("#scanClose");
   }, 900);
-  await measure("switching the lights", async () => { await p.click("#theme"); await p.waitForTimeout(500); await p.click("#theme"); }, 900);
+  await measure("switching the lights", async () => { await p.click('#theme [data-stop="day"]'); await p.waitForTimeout(500); await p.click('#theme [data-stop="auto"]'); }, 900);
 
   console.log(`\n${name}`);
   console.log("  " + "what".padEnd(32) + "fps".padStart(5) + "  on time".padStart(9) + "  missed".padStart(8) + "  p95 ms".padStart(8) + "  worst ms".padStart(10) + "  long tasks (longest ms)  scrolled px");

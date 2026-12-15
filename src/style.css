@@ -84,7 +84,6 @@ button{cursor:pointer}
 .planhead p{margin:0;font-size:13px;color:var(--mist)}
 #planwrap{will-change:transform}
 #planwrap svg{display:block;width:100%;height:auto;transform-origin:50% 50%;transition:transform .5s ease}
-#planwrap.tilt svg{overflow:visible} /* lifted racks by the back wall rise above the plan's top edge */
 /* The raised map (3D, 2026-12-15): the plan leans back, each rack's and shelf's top is lifted (.lift, --lx/--ly from
    its height) and its sides and shadow (.p-raised) show. Flat while editing or placing a pin (taps must land exactly). */
 #planwrap.tilt:not(.editing):not(.pinning) svg{transform:perspective(2400px) rotateX(26deg) scale(.92)}
@@ -103,6 +102,7 @@ button{cursor:pointer}
    the walkway's letter). */
 #planwrap.tilt:not(.pinning) .flatonly,#planwrap:not(.tilt) .tiltonly,#planwrap.pinning .tiltonly{display:none}
 #tilt[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+#planwrap.editing svg,#planwrap.pinning svg,#planwrap.pinning .lift{transition:none} /* flat at once: the first tap lands */
 @media (prefers-reduced-motion:reduce){#planwrap svg,.lift,.p-raised{transition:none}}
 /* edit floor plan (src/editor.js) */
 .edbar{display:grid;gap:8px;padding:2px 6px 10px}
@@ -281,7 +281,7 @@ button{cursor:pointer}
 html[data-text=big] body{zoom:1.18}
 html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .tools{display:flex;flex-wrap:wrap;gap:8px;width:100%}
-.tools .btn{min-height:40px}
+.tools .btn{min-height:44px}
 .taskbar{display:flex;gap:10px;align-items:center;border:2px solid var(--accent);border-radius:10px;padding:8px 10px;margin-bottom:10px}
 .taskbar span{flex:1;min-width:0}
 .taskbar small{display:block;color:var(--mist)}

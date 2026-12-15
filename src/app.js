@@ -569,6 +569,15 @@ const RISE = 0.17, // plan units of height per inch of the levels' clear height
   LEAN = 0.3; // how far right a top moves, per unit of height
 const tiltOn = () => document.documentElement.dataset.tilt !== "flat";
 const standH = levels => RISE * levels.reduce((n, l) => n + l.clear, 0);
+// The most any rack or shelf is lifted.
+const maxLift = () =>
+  Math.max(
+    0,
+    ...Object.keys(RACKS).map(id => standH(RK(id).levels)),
+    ...Object.values(SHELVES).map(S => standH(S.levels)),
+  );
+// Whether the plan is leaning back right now: 3D on, and not flat for editing or placing a pin.
+const raisedNow = () => tiltOn() && !Editor.editing() && !$("#planwrap").classList.contains("pinning");
 // The group a rack's or shelf's top is drawn in: lifted by CSS while 3D is on.
 const liftG = levels => {
   const H = standH(levels);
@@ -577,7 +586,7 @@ const liftG = levels => {
 // One standing box: b its footprint on the plan, levels [{ clear }] from the floor up, runs [{ a, b, h, cls, fill }] per
 // level (a, b: 0 to 1 along the side you see; h: 0 to 1 of the level's height). long: the side you see is its left
 // side, running down the plan; otherwise its front, running across.
-function raisedBox(b, levels, runs, long) {
+function raisedBox(id, b, levels, runs, long) {
   const H = standH(levels),
     ox = LEAN * H,
     // A point on the left side or the front: u along it (0 to 1), t up from the floor (0 to 1).
@@ -587,7 +596,7 @@ function raisedBox(b, levels, runs, long) {
     poly = (pts, cls, extra = "") =>
       `<polygon class="${cls}" points="${pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}"${extra}/>`,
     quad = (S, u0, u1, t0, t1) => [S(u0, t0), S(u1, t0), S(u1, t1), S(u0, t1)];
-  let g = poly(quad(L, 0, 1, 0, 1), "p-rside") + poly(quad(F, 0, 1, 0, 1), "p-rfront");
+  let g = `<g data-raised="${esc(id)}">` + poly(quad(L, 0, 1, 0, 1), "p-rside") + poly(quad(F, 0, 1, 0, 1), "p-rfront");
   const total = levels.reduce((n, l) => n + l.clear, 0) || 1;
   let t = 0;
   levels.forEach((l, i) => {
@@ -603,22 +612,24 @@ function raisedBox(b, levels, runs, long) {
     // The beam the next level sits on (the top one is the top's edge).
     if (i < levels.length - 1) g += poly(quad(P, 0, 1, t - 0.012, t + 0.012), "p-beam");
   });
-  return g;
+  return g + "</g>";
 }
 // Every rack and shelf standing up, back ones first, all their shadows under them, blurred once (#rshade). Racks show
 // their west side (the one facing left) when it has an aisle, otherwise the other side's items through the open rack.
 function raisedSvg(shelves) {
+  const on = {};
+  for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);
   const runsOf = (id, side, levels, len) =>
     levels.map(l =>
-      ITEMS.filter(i => i.rack === id && (!side || i.side === side) && i.level === l.id && i.at + along(i) <= len).map(
-        i => ({
+      (on[id] || [])
+        .filter(i => (!side || i.side === side) && i.level === l.id && i.at + along(i) <= len)
+        .map(i => ({
           a: Math.max(0, i.at / len),
           b: Math.min(1, (i.at + along(i)) / len),
           h: i.h / l.clear,
           cls: filtering() && matchF(i) ? " match" : "",
           fill: TOP[i.type] || TOP.pallet,
-        }),
-      ),
+        })),
     );
   const all = [
     ...Object.keys(RACKS)
@@ -626,7 +637,7 @@ function raisedSvg(shelves) {
       .map(id => {
         const R0 = RK(id),
           side = FC(id + "w") ? "w" : "e";
-        return { b: BY[id], levels: R0.levels, runs: runsOf(id, side, R0.levels, R0.len), long: true };
+        return { id, b: BY[id], levels: R0.levels, runs: runsOf(id, side, R0.levels, R0.len), long: true };
       }),
     ...shelves
       .filter(p => SHELVES[p.id])
@@ -635,7 +646,7 @@ function raisedSvg(shelves) {
           runs = runsOf(p.id, null, S.levels, S.len);
         // A shelf reached from the back runs the other way along (shelfRun): mirror its items on the side you see.
         if (S.reach === "b") runs.forEach(rs => rs.forEach(r => ([r.a, r.b] = [1 - r.b, 1 - r.a])));
-        return { b: p, levels: S.levels, runs, long: p.h > p.w };
+        return { id: p.id, b: p, levels: S.levels, runs, long: p.h > p.w };
       }),
   ].sort((p, q) => p.b.y + p.b.h - (q.b.y + q.b.h));
   const shade = all
@@ -646,7 +657,7 @@ function raisedSvg(shelves) {
     .join("");
   return (
     `<g class="p-raised" pointer-events="none"><g class="p-shade" filter="url(#rshade)">${shade}</g>` +
-    all.map(o => raisedBox(o.b, o.levels, o.runs, o.long)).join("") +
+    all.map(o => raisedBox(o.id, o.b, o.levels, o.runs, o.long)).join("") +
     `</g>`
   );
 }
@@ -723,10 +734,15 @@ function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
     edit = Editor.editing(),
-    vb = Editor.box() || PZ || viewBox(ITEMS_L);
+    base = Editor.box() || PZ || viewBox(ITEMS_L),
+    // The whole plan keeps room above the back wall for the racks and shelves lifted there in 3D, flat too, so turning
+    // 3D on and off moves nothing but the drawing (no redraw); in 3D the words above the back wall move up as high as
+    // the highest is lifted (.lift). A zoomed plan lets what's lifted out of view go.
+    up = !edit && !Editor.box() && !PZ ? maxLift() : 0,
+    vb = up ? { ...base, y: base.y - up - 6, h: base.h + up + 6 } : base;
   let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
-  s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
+  let above = T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
   // Free floor (BA:5b), with Empty space on: the floor inside the walls that no area, shelf or rack is drawn on, light
   // the accent colour. Stage zones and floor storage are drawn over it, so each gets its own (floor storage under its loads).
   // Right in how much, roughly right in where (ADR 0012). The total and the On the floor – other line above the walls.
@@ -750,10 +766,11 @@ function planSvg() {
     const F = freeWords(),
       side = W.w / 2 - 34,
       fit = (t, max, em) => Math.max(5, Math.min(max, side / (Math.max(1, t.length) * em))).toFixed(2);
-    s += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`;
+    above += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`;
     if (F.other)
-      s += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`;
+      above += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`;
   }
+  s += `<g class="lift" style="--lx:0px;--ly:${-up}px">${above}</g>`;
   // Work lamps over each walkway (night only).
   WALKS.forEach(w => {
     const r = w.faces.map(f => BY[FC(f).rack]),
@@ -3154,7 +3171,7 @@ const LIGHT_ICONS = {
 // shift). Each stop is a radio button with its icon; the thumb slides under the one chosen (transform only, standard 11).
 const LIGHT_WORDS = { day: "Lights on", auto: "Lights: follow device", night: "Night shift" },
   LIGHT_STOPS = ["day", "auto", "night"],
-  lightStops = () => [...document.querySelectorAll("#theme [data-lights]")];
+  lightStops = () => [...document.querySelectorAll("#theme [data-stop]")];
 lightStops().forEach(b => {
   const p = b.dataset.lights;
   b.innerHTML = LIGHT_ICONS[p];
@@ -3166,7 +3183,7 @@ function applyLights() {
   html.dataset.lights = p === "auto" ? (SYS.matches ? "day" : "night") : p;
   $("#theme").style.setProperty("--stop", LIGHT_STOPS.indexOf(p));
   lightStops().forEach(b => {
-    const on = b.dataset.lights === p;
+    const on = b.dataset.stop === p;
     b.setAttribute("aria-checked", on);
     b.tabIndex = on ? 0 : -1;
   });
@@ -3177,19 +3194,19 @@ function setLights(p, focus) {
     p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);
   } catch (e) {}
   applyLights();
-  if (focus) $(`#theme [data-lights="${p}"]`).focus();
+  if (focus) $(`#theme [data-stop="${p}"]`).focus();
 }
 $("#theme").addEventListener("click", e => {
-  const b = e.target.closest("[data-lights]");
-  if (b) setLights(b.dataset.lights);
+  const b = e.target.closest("[data-stop]");
+  if (b) setLights(b.dataset.stop);
 });
-// Arrow keys move along the slider, as on any radio group.
+// Arrow keys move along the slider, round from one end to the other; Home and End go to the ends (a radio group).
 $("#theme").addEventListener("keydown", e => {
-  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-  if (!d) return;
+  const i = LIGHT_STOPS.indexOf(html.dataset.pref),
+    to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: 2 }[e.key];
+  if (to === undefined) return;
   e.preventDefault();
-  const i = Math.max(0, Math.min(2, LIGHT_STOPS.indexOf(html.dataset.pref) + d));
-  setLights(LIGHT_STOPS[i], true);
+  setLights(LIGHT_STOPS[(to + 3) % 3], true);
 });
 SYS.addEventListener("change", applyLights);
 // 3D (the raised map) on or off: each phone's own, on until turned off ("ns-tilt" is "flat" while off).
@@ -5995,7 +6012,8 @@ function pinBoxes() {
 // round marker at its pin with a 44 px tap target that opens its pop-up. While placing, the loads being pinned are
 // drawn highlighted; Show on the map rings the one looked at.
 function pinsSvg(vb) {
-  const u = unitsPerPx(vb),
+  // Leaning back (3D) draws the plan smaller: pins grow to keep their 44 px.
+  const u = unitsPerPx(vb) * (raisedNow() ? 1.3 : 1),
     fpu = feetPerUnit(ITEMS_L);
   let bodies = "",
     marks = "";

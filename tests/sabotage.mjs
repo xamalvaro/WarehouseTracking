@@ -6,6 +6,42 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // The raised map (3D) and shelf items (2026-12-15).
+  {
+    name: "The raised side drawn without the items (3D)",
+    file: "src/app.js",
+    find: "  for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);\n",
+    put: "\n",
+    fails: ["3D: Rack 2's raised side shows every item on Aisle B, each once", "3D: an item put on Aisle B on another phone stands on Rack 2's side within seconds (live, not a set picture)"],
+  },
+  {
+    name: "Pins keep their flat size in 3D (3D)",
+    file: "src/app.js",
+    find: "  const u = unitsPerPx(vb) * (raisedNow() ? 1.3 : 1),",
+    put: "  const u = unitsPerPx(vb),",
+    fails: ["…on a phone the pin can be tapped: 44 px"],
+  },
+  {
+    name: "The plan stays leaned back while editing (3D)",
+    file: "src/style.css",
+    find: "#planwrap.tilt:not(.editing):not(.pinning) svg{",
+    put: "#planwrap.tilt:not(.pinning) svg{",
+    fails: ["3D: the plan lies flat while the floor plan is edited"],
+  },
+  {
+    name: "Shelves drawn without their items from above (3D)",
+    file: "src/app.js",
+    find: "        const q = shelfRun(p, S.reach, S.len, i.at, i.at + along(i));\n",
+    put: "        return;\n",
+    fails: ["shelves: an item on Shelf 3 is drawn on it, seen from above"],
+  },
+  {
+    name: "The Lights slider forgets the stop picked (3D)",
+    file: "src/app.js",
+    find: '    p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);\n',
+    put: "\n",
+    fails: ["Lights: the sun turns the lights on and keeps it on this phone"],
+  },
   // Rack length cap and the inches-in-feet readout (2026-12-14).
   {
     name: "Rack length capped at 4,000 in again (RL)",
