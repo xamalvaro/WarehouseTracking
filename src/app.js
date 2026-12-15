@@ -4963,7 +4963,7 @@ function printOne(id) {
   LB.one = id;
   LB.page = 0;
   renderLabels();
-  $("#labels").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth", block: "start" });
+  showLabels();
 }
 
 /* ============ moving in the rack view, history, quick actions, find a spot ============ */
@@ -7251,8 +7251,7 @@ $("#importBox").addEventListener("click", async e => {
     LB.page = 0;
     $("#labWhat").value = "import";
     renderLabels();
-    leaveSettings();
-    $("#labels").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth", block: "start" });
+    showLabels();
     return;
   }
   if (act !== "go" || !IM.res || IM.busy) return;
@@ -7681,7 +7680,7 @@ function acctMenu(open) {
 // Opened from the account menu. It covers the map below the header; the map stays as it was underneath (an open aisle
 // too), so ‹ Map, Esc or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
 // While it's open the map can't take the cursor (inert). Anything that shows something on the map (a search result,
-// a scanned rack label, a pin, Print labels for an import) calls leaveSettings() first.
+// a scanned rack label, a pin) calls leaveSettings() first. Print labels (an item's, an import's) opens Scanning info.
 // While Settings or the setup screen (SU:3b) covers the map, everything under it can't take the cursor (inert).
 // Settings opens over the setup screen, so the setup screen is under Settings too.
 function coverMap() {
@@ -7705,14 +7704,25 @@ function placeSettings() {
   $("#settings").style.top = y;
   $("#setup").style.top = y;
 }
-function showSettings(push) {
-  const s = $("#settings");
+// The layer shows one page: "settings" or "scan" (Scanning info: how scanning works, and Print labels). Both open from
+// the account menu and leave the same way; each has its own address (#settings, #scanning).
+const SET_PAGES = {
+  settings: { box: "#setMain", title: "setTitle", hash: "#settings" },
+  scan: { box: "#scanPage", title: "scanInfoTitle", hash: "#scanning" },
+};
+const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
+function showSettings(push, page = "settings") {
+  const s = $("#settings"),
+    P = SET_PAGES[page],
+    other = !s.hidden && $(P.box).hidden; // open on the other page
   acctMenu(false);
+  for (const [k, x] of Object.entries(SET_PAGES)) $(x.box).hidden = k !== page;
+  s.setAttribute("aria-labelledby", P.title);
   if (s.hidden) {
     // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
     if (push)
       try {
-        history.pushState({ settings: true }, "", "#settings");
+        history.pushState({ settings: true, page }, "", P.hash);
       } catch (e) {}
     setScroll = scrollY;
     s.hidden = false;
@@ -7720,8 +7730,20 @@ function showSettings(push) {
     s.scrollTop = 0;
     document.documentElement.classList.add("insettings");
     coverMap();
+  } else if (other) {
+    // Already open on the other page: it changes in place, so Back still goes to the map in one step.
+    if (push)
+      try {
+        history.replaceState({ settings: true, page }, "", P.hash);
+      } catch (e) {}
+    s.scrollTop = 0;
   }
-  $("#setTitle").focus({ preventScroll: true });
+  $("#" + P.title).focus({ preventScroll: true });
+}
+// Scanning info opened to show its Print labels box (an item's Print label, Print labels for an import, Show me).
+function showLabels() {
+  showSettings(true, "scan");
+  $("#labels .card").scrollIntoView({ behavior: "auto", block: "start" });
 }
 // how: "button" (‹ Map or Esc) or "popstate" (the phone's Back): the cursor goes to the account button. Otherwise
 // something else is showing the map and Settings just gets out of the way. Either way its history step is gone back
@@ -7747,10 +7769,15 @@ $("#acctSettings").addEventListener("click", e => {
   e.stopPropagation();
   showSettings(true);
 });
+$("#acctScan").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true, "scan");
+});
 $("#setBack").addEventListener("click", () => leaveSettings("button"));
+$("#scanBack").addEventListener("click", () => leaveSettings("button"));
 addEventListener("popstate", () => {
   history.scrollRestoration = "auto";
-  if (history.state?.settings) showSettings(false);
+  if (history.state?.settings) showSettings(false, history.state.page || "settings");
   else leaveSettings("popstate");
 });
 // Sign out or Switch account on Settings reloads the page: the next person starts on the map, not on Settings.
@@ -8023,12 +8050,13 @@ export function start() {
   started = true;
   checkSetup();
   fromLink();
-  // Reloaded on Settings: open it again (its history step was lost with the reload).
-  if (location.hash === "#settings") {
+  // Reloaded on Settings or Scanning info: open it again (its history step was lost with the reload).
+  const page = setPageFromHash(location.hash);
+  if (page) {
     try {
       history.replaceState(null, "", location.pathname);
     } catch (e) {}
-    showSettings(true);
+    showSettings(true, page);
   }
 }
 
@@ -8401,6 +8429,7 @@ async function showMe(id) {
     renderLabels();
     if (LB.face && $("#labFace").querySelector(`option[value="${LB.face}"]`)) $("#labFace").value = LB.face;
     if (LB.shelf && $("#labShelf").querySelector(`option[value="${LB.shelf}"]`)) $("#labShelf").value = LB.shelf;
+    showLabels();
     const what = {
       rack: `${esc(r ? r.name : "")}'s rack labels`,
       shelf: `${esc(sh ? sh.name : "")}'s shelf labels`,

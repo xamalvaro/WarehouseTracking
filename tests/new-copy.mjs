@@ -185,7 +185,9 @@ try {
   await P.waitForTimeout(300);
   ok("Find a spot opens and lists places on the new shelf", /Shelf 1/.test(await P.textContent("#spotList")), (await P.textContent("#spotList")).slice(0, 120));
   await P.keyboard.press("Escape");
-  await P.locator("#labels").scrollIntoViewIfNeeded();
+  // Print labels is on Scanning info, opened from the account menu.
+  await P.click("#acct"); await P.click("#acctScan");
+  await P.locator("#labels .card").scrollIntoViewIfNeeded();
   const kinds = await P.$$eval("#labWhat option", o => o.map(x => x.value));
   ok("Print labels offers shelf labels", kinds.includes("shelf"), JSON.stringify(kinds));
   await P.selectOption("#labWhat", "shelf");
@@ -193,6 +195,7 @@ try {
   ok("…Shelf labels lists the new shelf with the first letter, A", shelfOpt === "Shelf 1 · A", String(shelfOpt));
   await P.click("#labPrint");
   ok("…and print", !!(await until(() => P.evaluate(() => window.__printed >= 1), 5000)));
+  await P.click("#scanBack");
   // An item on the new shelf (made-up customer, standard 2): search finds it, and the export has it.
   await put("items/copy1", toDoc({ code: codeFor(1), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S1", side: "f", level: "l1", at: 0, flag: false, by: "Kim A.", t: Date.now(), status: "stored" }));
   await until(async () => { await P.fill("#q", "Harbor"); await P.waitForTimeout(250); return /Harbor Lofts/.test(await P.textContent("#res")); }, 8000);
@@ -270,7 +273,7 @@ try {
   await tap('#edbar [data-ed-act="cancel"]');
 
   // Rack 1's labels printed: from now on B and C are never given again.
-  await P.locator("#labels").scrollIntoViewIfNeeded();
+  await tap("#acct"); await tap("#acctScan");
   await tapSelect("#labWhat", "rack");
   await until(async () => (await P.$$eval("#labFace option", o => o.map(x => x.value))).includes("R1w"), 5000);
   ok("SU:3a: Print labels › Rack labels lists the new racks' aisles", JSON.stringify(await P.$$eval("#labFace option", o => o.map(x => x.value))) === JSON.stringify(["R1w", "R1e", "R2e"]), JSON.stringify(await P.$$eval("#labFace option", o => o.map(x => x.value))));
@@ -279,6 +282,7 @@ try {
   const printedDoc = async () => (await get("meta/printed"))?.racks || {};
   ok("SU:3a: …printing Rack 1's labels marks it printed", !!(await until(async () => (await printedDoc()).R1 === true, 8000)) && !(await printedDoc()).R2);
 
+  await tap("#scanBack");
   // Rack 2 emptied and deleted (its labels never printed): D is given back. Undo brings it back first.
   await put("items/copy2", toDoc({ code: codeFor(2), customer: "Test Builders", job: "Harbor Lofts", po: "", type: "box", l: 20, w: 20, h: 10, rack: "S1", side: "f", level: "l1", at: 0, flag: false, by: "Kim A.", t: Date.now(), status: "stored" }));
   await until(() => P.evaluate(() => !/Rack 2 · 1 item/.test(document.querySelector("#fill").textContent)), 8000);
@@ -385,7 +389,7 @@ try {
   ok("SU:3a: the worker's phone lists the added racks' aisles D and E", /Aisle D[\s\S]*Aisle E/.test(await lou.page.textContent("#fill")));
   // A worker prints the new rack's labels: recorded (review: only admins could write it, so a worker's print was lost).
   const L = lou.page;
-  await L.locator("#labels").scrollIntoViewIfNeeded().catch(() => {});
+  await L.click("#acct", { timeout: 3000 }).catch(() => {}); await L.click("#acctScan", { timeout: 3000 }).catch(() => {});
   await L.selectOption("#labWhat", "rack", { timeout: 3000 }).catch(() => {});
   await until(async () => (await L.$$eval("#labFace option", o => o.map(x => x.textContent))).some(t => /Aisle D/.test(t)), 5000);
   const dFace = await L.$$eval("#labFace option", o => (o.find(x => /Aisle D/.test(x.textContent)) || {}).value);
@@ -544,6 +548,7 @@ try {
   await put("meta/printed", { ...pr, faces: ALL_FACES });
   await until(async () => (await rowOf("Print labels for racks")).done === true, 5000);
   ok("SU:4: …every place's labels printed ticks it", (await rowOf("Print labels for racks")).done === true);
+  await dClick("#scanBack");
   // Hide for now: on this phone, kept after a reload; Settings › Show it on the overview brings it back.
   await dClick('#sck [data-sck="hide"]');
   ok("SU:4: Hide for now hides it", !(await D.isVisible("#sck")) && (await D.isVisible("#planwrap svg")));
@@ -569,6 +574,7 @@ try {
   const pr2 = await until(async () => { const p = await get("meta/printed"); return p && p.importAt === imp ? p : null; }, 5000);
   await until(async () => (await rowOf("Print the items' labels")).done === true, 5000);
   ok("SU:4: …printing them notes the import (meta/printed) and ticks the step", !!pr2 && (await rowOf("Print the items' labels")).done === true, JSON.stringify(await get("meta/printed")));
+  await dClick("#scanBack");
   // Show me (away) rings the first item in Needs a spot.
   await dClick('#sck [data-sck-show="away"]');
   await until(() => D.isVisible(".coach"), 5000);
