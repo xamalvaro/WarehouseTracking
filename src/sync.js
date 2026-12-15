@@ -5,7 +5,7 @@
 // - Catch-up sync: a visit reads only the items changed since this phone last heard, the rest from its copy (ADR 0016).
 import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocFromCache, getDocs, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
+  getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
 import {
@@ -514,6 +514,30 @@ export async function reserveBlank(n) {
 }
 
 // ---- 60-day cleanup: shipped items are deleted 60 days after they ship ----
+// ---- Download everything (admins, Settings) ----
+// Reads every document of this copy from the database itself, not the phone's copy, so the file is complete and
+// current; offline it throws. Admins only: the rules let only admins list the allowed list. Costs one read per
+// document, once per press. Database times become { $timestamp: "…Z" } so data.json says exactly what was saved.
+const plainValue = v =>
+  v instanceof Timestamp ? { $timestamp: v.toDate().toISOString() }
+  : Array.isArray(v) ? v.map(plainValue)
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainValue(x)]))
+  : v;
+// collections, metas: the names to read (BACKUP_COLLECTIONS, BACKUP_META in src/backup.js, which is loaded only on a press).
+export async function readEverything(collections, metas) {
+  const all = async name =>
+    Object.fromEntries((await getDocsFromServer(collection(db, name))).docs.map(d => [d.id, plainValue(d.data())]));
+  const [lists, snaps] = await Promise.all([
+    Promise.all(collections.map(all)),
+    Promise.all(metas.map(id => getDocFromServer(doc(db, "meta", id)))),
+  ]);
+  return {
+    ...Object.fromEntries(collections.map((c, i) => [c, lists[i]])),
+    meta: Object.fromEntries(snaps.filter(s => s.exists()).map(s => [s.id, plainValue(s.data())])),
+  };
+}
+export const projectId = () => (db ? db.app.options.projectId : "");
+
 export async function cleanup(days = RETENTION_DAYS) {
   const ref = doc(db, "meta", "cleanup");
   const last = await getDoc(ref);

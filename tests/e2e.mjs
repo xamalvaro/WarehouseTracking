@@ -16,7 +16,7 @@ import { THEMES } from "../src/company.js";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
 // of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
 const SKETCH = normalize(SKETCH_LAYOUT).items;
-import { readXlsx, values } from "./xlsx-read.mjs";
+import { readXlsx, values, unzip } from "./xlsx-read.mjs";
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is missing: run npm install, then npx playwright install chromium"); process.exit(2); }
@@ -3264,6 +3264,24 @@ await sectionClean("Pin (FP:2)");
   ok("import: someone who isn't an admin doesn't see Import items", (await A.isVisible("#settings")) && (await A.isHidden("#importCard")));
   await step(() => toSettings(P));
   ok("import: an admin sees Import items on Settings", await P.isVisible("#importChoose"));
+  // Download everything (admins): the .zip holds warehouse.xlsx and data.json, and data.json holds every document.
+  ok("download everything: someone who isn't an admin doesn't see it", (await A.isVisible("#settings")) && (await A.isHidden("#backupCard")));
+  {
+    const got = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click("#backupBtn")]).catch(e => (console.log("    backup: " + String(e.message).split("\n")[0]), []));
+    const files = got[0] ? unzip(readFileSync(await got[0].path()), true) : {},
+      j = files["data.json"] ? JSON.parse(files["data.json"].toString("utf8")) : { collections: {} },
+      book = files["warehouse.xlsx"] ? readXlsx(files["warehouse.xlsx"]) : { sheets: [] },
+      dbItems = await list("items"),
+      dbPeople = await list("allowed"),
+      C = j.collections,
+      sheet = n => values(book.sheets.find(x => x.name === n) || { rows: [] });
+    ok("download everything: an admin's press downloads warehouse-backup-<date>.zip with warehouse.xlsx and data.json", !!got[0] && /^warehouse-backup-\d{4}-\d\d-\d\d\.zip$/.test(got[0].suggestedFilename()) && Object.keys(files).join() === "warehouse.xlsx,data.json", got[0] && got[0].suggestedFilename());
+    ok("download everything: data.json has every item and person in the database, and the floor plan", Object.keys(C.items || {}).length === dbItems.length && dbItems.length > 0 && Object.keys(C.allowed || {}).length === dbPeople.length && !!(C.meta && C.meta.layout) && j.project === "demo-warehouse", JSON.stringify(j.counts));
+    ok("download everything: data.json keeps an item field for field, history too", dbItems.every(it => JSON.stringify((C.items[it.id] || {}).hist || null) === JSON.stringify(it.hist || null) && (C.items[it.id] || {}).job === it.job));
+    const ship = dbItems.filter(it => it.shippedAt).length;
+    ok("download everything: the Excel file has Items, Shipped, History, People and Space, with every item and person", book.sheets.map(x => x.name).join() === "Items,Shipped,History,People,Space" && sheet("Items").length - 1 + sheet("Shipped").length - 1 === dbItems.length && sheet("Shipped").length - 1 === ship && sheet("People").length - 1 === dbPeople.length, JSON.stringify([sheet("Items").length, sheet("Shipped").length, ship, dbItems.length]));
+    ok("download everything: it says what was downloaded, and its button is at least 44 px tall", /^Downloaded: \d+ items? and \d+ (person|people)\.$/.test(await P.textContent("#backupMsg")) && tall44(await tapSizes(P, "#backupBtn")), await P.textContent("#backupMsg"));
+  }
   {
     const [dl] = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click("#importTpl")]);
     const t = readFileSync(await dl.path(), "utf8");

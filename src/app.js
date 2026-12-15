@@ -3238,6 +3238,7 @@ export function fromServer(d) {
     $("#editRack").hidden = !ADMIN;
     $("#editPlan").hidden = !ADMIN;
     $("#importCard").hidden = !ADMIN;
+    $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#sckCard").hidden = !ADMIN || COPY.builtInPlan;
@@ -6981,55 +6982,66 @@ syncText();
 // ---- data and account section ----
 // Export to Excel (BA:2b): a real .xlsx with an Items sheet and a Space sheet. The file maker (src/export.js) is
 // loaded only now; the service worker keeps it like every built file, so this works offline too.
+// One row of the Items (or Shipped) sheet. A shipped item's Where is where it left from, as its history says.
+function exportRow(it) {
+  const shipped = !!it.shippedAt,
+    F = it.rack && !shipped ? faceOfItem(it) : null,
+    lv = F ? levelOf(it) : null,
+    t = TYPES[it.type],
+    shipFrom = shipped ? ((it.hist || []).filter(h => h.how === "ship").pop() || {}).from || "" : "";
+  return {
+    customer: it.customer || "",
+    job: it.job,
+    po: it.po === "None" ? "" : it.po, // older items may have the word saved; it means no PO
+    itemNo: it.itemNo || "",
+    label: it.code,
+    type: t.name,
+    size: t.sized ? SIZEN[sizeOf(it)] : "",
+    l: it.l,
+    w: it.w,
+    h: it.h,
+    weight: goodWeight(it.weight) ? it.weight : null,
+    // On a shelf (BA:6): no aisle; its section is the unit its label names (BA:6b); where says "Shelf 1, level 2".
+    aisle: F && !isShelf(F) ? FC(F).letter : "",
+    level: lv ? lv.name : "",
+    section: F && !(isShelf(F) && it.at + along(it) > RK(it.rack).len) ? secOf(it) : null,
+    where: shipped ? shipFrom : whereText(it),
+    // On the floor – other with a pin (FP:2): Yes; blank otherwise.
+    onMap: !shipped && pinnedOf(it) ? "Yes" : "",
+    attention: !shipped && needsAttn(it) ? "Yes" : "",
+    notes: it.note || "",
+    by: it.by || "",
+    movedAt: it.t || null,
+    addedAt: it.addedAt || null,
+    shippedAt: it.shippedAt || null,
+    dock: it.dock || "",
+  };
+}
+// Hands the person a file: the phone's own download.
+function saveFile(bytes, type, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1000);
+}
 async function excelExport() {
-  const items = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot].map(it => {
-    const F = it.rack ? faceOfItem(it) : null,
-      lv = it.rack ? levelOf(it) : null,
-      t = TYPES[it.type];
-    return {
-      customer: it.customer || "",
-      job: it.job,
-      po: it.po === "None" ? "" : it.po, // older items may have the word saved; it means no PO
-      itemNo: it.itemNo || "",
-      label: it.code,
-      type: t.name,
-      size: t.sized ? SIZEN[sizeOf(it)] : "",
-      l: it.l,
-      w: it.w,
-      h: it.h,
-      weight: goodWeight(it.weight) ? it.weight : null,
-      // On a shelf (BA:6): no aisle; its section is the unit its label names (BA:6b); where says "Shelf 1, level 2".
-      aisle: F && !isShelf(F) ? FC(F).letter : "",
-      level: lv ? lv.name : "",
-      section: F && !(isShelf(F) && it.at + along(it) > RK(it.rack).len) ? secOf(it) : null,
-      where: whereText(it),
-      // On the floor – other with a pin (FP:2): Yes; blank otherwise.
-      onMap: pinnedOf(it) ? "Yes" : "",
-      attention: needsAttn(it) ? "Yes" : "",
-      notes: it.note || "",
-      by: it.by || "",
-      movedAt: it.t || null,
-      addedAt: it.addedAt || null,
-    };
-  });
+  const items = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot].map(exportRow);
   const btn = $("#xlsxBtn");
   btn.disabled = true;
   try {
     const { workbook } = await import("./export.js");
-    const bytes = workbook(items, spaceNow());
-    const a = document.createElement("a"),
-      d = new Date(),
+    const d = new Date(),
       p = n => String(n).padStart(2, "0");
-    a.href = URL.createObjectURL(
-      new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+    saveFile(
+      workbook(items, spaceNow()),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`,
     );
-    a.download = `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(a.href);
-      a.remove();
-    }, 1000);
   } catch (e) {
     console.error(e);
     toast("The Excel file couldn't be made. Try again.");
@@ -7038,6 +7050,67 @@ async function excelExport() {
   }
 }
 $("#xlsxBtn").addEventListener("click", excelExport);
+
+// Download everything (admins): a .zip with an Excel file to read (src/export.js) and data.json, an exact copy of every
+// document read fresh from the database (Sync.readEverything), for putting the data back later (src/backup.js).
+// Needs a connection; reads each document once per press. Firestore's nightly backup is separate (ADR 0017).
+// One History row per history entry, in the words the item's History uses (histHtml).
+function historyWhat(h) {
+  if (h.how === "details") return `Details changed${h.what ? `: ${h.what}` : ""}`;
+  if (h.how === "import") return "Imported";
+  if (h.how === "seen") return `Still here, ${h.what || ""}`;
+  if (h.how === "pin") return PIN_WORDS[h.what] || "Pin moved";
+  if (h.how === "ship") return "Shipped";
+  return h.how === "scan" ? "Moved (scanned)" : "Moved";
+}
+async function downloadEverything() {
+  const btn = $("#backupBtn"),
+    msg = $("#backupMsg");
+  if (!ADMIN) return;
+  btn.disabled = true;
+  msg.className = "msg";
+  msg.textContent = "Making the file…";
+  try {
+    const [{ everythingWorkbook }, B] = await Promise.all([import("./export.js"), import("./backup.js")]);
+    const data = await Sync.readEverything(B.BACKUP_COLLECTIONS, B.BACKUP_META),
+      onMap = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot],
+      history = [...onMap, ...SHIPPED].flatMap(it =>
+        (it.hist || []).map(h => ({
+          label: it.code,
+          customer: it.customer || "",
+          job: it.job,
+          t: h.t,
+          by: h.by,
+          what: historyWhat(h),
+          from: h.from || "",
+          to: h.to || "",
+        })),
+      ),
+      people = Object.entries(data.allowed)
+        .map(([email, p]) => ({ email, admin: !!p.admin }))
+        .sort((a, b) => (a.email < b.email ? -1 : 1)),
+      xlsx = everythingWorkbook({
+        items: onMap.map(exportRow),
+        shipped: SHIPPED.map(exportRow),
+        history,
+        people,
+        space: spaceNow(),
+      }),
+      now = Date.now(),
+      json = B.backupJson(data, { project: Sync.projectId(), madeAt: now, madeBy: Sync.email() });
+    saveFile(B.backupZip(xlsx, json), "application/zip", B.backupName(now));
+    msg.textContent = `Downloaded: ${plural(Object.keys(data.items).length, "item", "items")} and ${plural(people.length, "person", "people")}.`;
+  } catch (e) {
+    console.error(e);
+    msg.className = "msg bad";
+    msg.textContent = navigator.onLine
+      ? "The file couldn't be made. Try again."
+      : "Download everything needs an internet connection. Try again once you're online.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("#backupBtn").addEventListener("click", downloadEverything);
 
 // Import items (SU:1, admins): a CSV file checked row by row (src/importcsv.js, loaded only now), then every good row
 // added with a new item label number claimed from the database: where its Where cell says (IW), or to Needs a spot.

@@ -14,7 +14,8 @@ name wherever it says **acme** below.
 ## 2. Create the Firebase project (5 minutes)
 In the Firebase console (console.firebase.google.com), signed in with your own Google account:
 1. **Add project** › name it, check the **project id** is the one from step 1 (edit it under the name) › turn off Google
-   Analytics › Create. The free plan (Spark) is enough.
+   Analytics › Create. Then switch it to the **Blaze** plan (bottom left › Upgrade, your billing account): the nightly
+   backup in step 4b needs it. It has no monthly fee; small copies stay in the free allowance.
 2. **Build › Authentication › Get started › Google** › Enable › choose your email as the support email › Save. Then
    **Add new provider › Email/Password** › turn on the first switch only (not "Email link") › Save, so people without
    a Google account can create a password (SU:5b). Optional: **Templates** › set the sender name to the company's name.
@@ -48,6 +49,11 @@ In the Firebase console (console.firebase.google.com), signed in with your own G
 3. Open it › **Keys › Add key › Create new key › JSON**.
 4. New repository secret on GitHub: **`FIREBASE_SERVICE_ACCOUNT_ACME`**, the downloaded file's whole text. Then delete
    the file from your computer.
+
+## 4b. Nightly backup (1 minute)
+Google Cloud console › pick **acme-warehouse** › **Firestore** › **Disaster Recovery** › **Edit** › tick **Daily**,
+retention **30 days** › Save. Firestore then keeps a copy of the whole database every night (ADR 0017). Costs about
+a cent a month for 10,000 items.
 
 ## 5. The first admin (2 minutes)
 Firebase console › **Firestore Database › Start collection** › Collection ID `allowed` › Document ID: the admin's
