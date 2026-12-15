@@ -6,20 +6,20 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
-  // VS (visual sweep, 2026-12-14): the account menu on a phone, and a 360 px phone's dialogs, editor and update prompt.
+  // VS (visual sweep, 2026-12-14): the phone header (B) and account menu, and a 360 px phone's dialogs, editor and update prompt.
   {
-    name: "The account menu lines up with the button's right edge, off the left of a phone (VS)",
-    file: "src/app.js",
-    find: '  m.style.left = Math.round(Math.max(8, Math.min(W - m.offsetWidth - 8, r.right - m.offsetWidth))) + "px";',
-    put: '  m.style.left = Math.round(r.right - m.offsetWidth) + "px";',
-    fails: ["phone: with a wide logo the account menu still fits on screen, and opening it closes the search list"],
+    name: "Header B's logo and title don't give way, and the account button wraps (VS)",
+    file: "src/style.css",
+    find: " .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}\n",
+    put: "\n",
+    fails: ["phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
   },
   {
     name: "Opening the account menu leaves the search list open (VS)",
     file: "src/app.js",
     find: '  if (open) $("#res").hidden = true;\n',
     put: "\n",
-    fails: ["phone: with a wide logo the account menu still fits on screen, and opening it closes the search list"],
+    fails: ["phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
   },
   {
     name: "A dialog's title shrinks to fit its buttons (Coun) (VS)",

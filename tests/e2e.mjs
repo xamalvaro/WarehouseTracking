@@ -3798,17 +3798,22 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   const menu = await fitsMenu();
   ok(`${name}: the account menu shows the full email and fits`, menu.open && menu.mail === "sam@example.com" && menu.fits && menu.expanded === "true", JSON.stringify(menu));
   if (name === "phone") {
-    // A wide company logo (GK's) pushes the account button to the start of a second row: the menu still fits (it went off the left).
+    // A wide company logo (GK's) on a 412 px phone: Aa, Lights and the account button stay on the logo's row (header B;
+    // the account button used to wrap to a second row, where its menu went off the left), and the menu fits.
     await p.keyboard.press("Escape");
     const was = p.viewportSize();
-    await p.setViewportSize({ width: 360, height: 780 });
-    await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 160; const l = document.getElementById("brandLogo"); l.src = c.toDataURL(); l.hidden = false; });
+    await p.setViewportSize({ width: 412, height: 915 }); // Pixel 7, as GK's phones: at 360 px the worded buttons happen to fit
+    // The logo saved as an admin would (the app shows it from the database), then put back as it was.
+    const co = await get("meta/company");
+    const logo = await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#c00"; x.fillRect(0, 0, 480, 160); return c.toDataURL("image/png"); });
+    await put("meta/company", { ...(co || {}), logo });
+    await p.waitForFunction(() => document.getElementById("brandLogo").naturalWidth > 0 && !document.getElementById("brandLogo").hidden, null, { timeout: 8000 }).catch(() => {});
     await openList(p); // the search list open too: the account menu closes it (it stayed open over Settings)
     await p.click("#acct");
-    // acctRight: the button's right edge, left of the menu's width (210 px), so a menu lined up with it would go off the left.
-    const wrapped = { ...(await fitsMenu()), list: await p.isVisible("#res"), acctRight: await p.evaluate(() => Math.round(document.getElementById("acct").getBoundingClientRect().right)) };
-    ok("phone: with a wide logo the account menu still fits on screen, and opening it closes the search list", wrapped.open && wrapped.fits && !wrapped.list && wrapped.acctRight < 210, JSON.stringify(wrapped));
-    await p.evaluate(() => { const l = document.getElementById("brandLogo"); l.hidden = true; l.removeAttribute("src"); });
+    const row = await p.evaluate(() => ["brandLogo", "textSize", "theme", "acct"].map(id => Math.round(document.getElementById(id).getBoundingClientRect().top + document.getElementById(id).getBoundingClientRect().height / 2)));
+    const wrapped = { ...(await fitsMenu()), list: await p.isVisible("#res"), row, oneRow: Math.max(...row) - Math.min(...row) <= 4 };
+    ok("phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list", wrapped.open && wrapped.fits && !wrapped.list && wrapped.oneRow, JSON.stringify(wrapped));
+    await put("meta/company", co || {});
     await p.setViewportSize(was);
   }
   if (name === "phone") await p.screenshot({ path: SHOTS + "account-menu-phone.png" });
