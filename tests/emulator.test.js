@@ -350,6 +350,8 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "full"), item({ customer: "Test Builders", job: "Ridgeview Elementary", itemNo: "12" }));
       await setDoc(doc(alice.db, "items", "heavy"), item({ weight: 10000 }));
       await setDoc(doc(alice.db, "items", "light"), item({ weight: 1 }));
+      // Long stock (II): up to 1,200 in (100 ft) each way, MAX_SIZE in src/model.js; an imported unknown item, no customer.
+      await setDoc(doc(alice.db, "items", "long"), item({ l: 1200, w: 1200, h: 1200, job: "", unknown: true, itemNo: "AB-12/C" }));
       await setDoc(doc(alice.db, "items", "floor"), onFloor());
       await setDoc(doc(alice.db, "items", "stacked"), onFloor({ floor: "Z", stacked: true }));
       await setDoc(doc(alice.db, "items", "shippedFromFloor"), onFloor({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
@@ -391,7 +393,7 @@ describe("warehouse map against the emulators", () => {
         "an empty customer": item({ customer: "" }), "a long customer": item({ customer: "x".repeat(81) }), "a number as customer": item({ customer: 5 }),
         "a long item number": item({ itemNo: "x".repeat(41) }), "a number as item number": item({ itemNo: 12 }),
         "an unknown field": item({ owner: "x" }), "a made-up type": item({ type: "barrel" }), "no job": item({ job: "" }), "a long job": item({ job: "x".repeat(81) }),
-        "a bad code": item({ code: "7F3K" }), "a size of 0": item({ h: 0 }), "a huge size": item({ l: 999 }), "stored but not on a rack": item({ rack: null }),
+        "a bad code": item({ code: "7F3K" }), "a size of 0": item({ h: 0 }), "a huge size": item({ l: 1201 }), "stored but not on a rack": item({ rack: null }),
         "shipped without a date": item({ status: "shipped" }), "a ship date while stored": item({ shippedAt: 5 }), "a made-up status": item({ status: "lost" }),
         "the old status new": needsSpot({ status: "new" }), "needs a spot but on a rack": item({ status: "needsSpot" }),
         "added by someone else": item({ addedBy: "ana@example.com" }), "no added by": (({ addedBy, ...r }) => r)(item()), "no added time": (({ addedAt, ...r }) => r)(item()),

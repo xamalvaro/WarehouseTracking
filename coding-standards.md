@@ -51,5 +51,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 33. Code outside `src/racks.js` lists racks from the built tables (`RACKS`, `buildRacks`), never from the built-in setup (`DEFAULT_RACK_SETUP.racks`), which misses racks added on screen; a place that means the built-in ones only says `built-in only:` in a comment on that line or the one above, and `tests/unit.test.js` refuses one that doesn't. (Added 2026-12-12 after SU:3a's review: `rackSizes` knew only GK's racks, so a measured plan drew an added rack at its first size for good.)
 
+34. Anything that reads a person's own file (Import items) is lenient: a value it can make sense of is taken (letters in an item #, feet and inches, a unit in the heading, a word it doesn't know kept in the notes), and every change from what the file says is listed in the check before anything is saved, row by row, never made silently. A row is refused only for what the map or the database can't do without: a size, or text over the limits in `firestore.rules`. A size or text limit is one number shared by the import, the forms and `firestore.rules` (like `MAX_SIZE` and `MAX_LBS` in `src/model.js`). (Added 2026-12-14, II retro: moving real stock in, rows were refused for a length over 200 in, an Item # heading the import didn't know, and a missing customer or type.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.

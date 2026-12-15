@@ -1682,14 +1682,21 @@ test("import (SU:1): a good row becomes an item, in the shape Add item saves (si
   assert.deepEqual(r.ready.map(x => x.line), [2, 3]);
 });
 
-test("import (SU:1): every bad value refuses its row with its line and why, never fixed silently; blank rows are ignored", () => {
-  const r = readItems(HEAD + ",,,,Skid-ish,0,201,abc,0.2,\n\n,,,,,,,,,\nTest Builders,R,,,Box,1,1,1,10001,\nTest Builders,R,,,Crate,1,1,1,,\n");
+test("import (II): real stock sheets are read leniently, each change said in the row's warn; only sizes refuse a row", () => {
+  const r = readItems(HEAD + ",,,,Skid-ish,0,1201,abc,0.2,\n\n,,,,,,,,,\nTest Builders,R,,,Box,1,1,1,10001,\nTest Builders,R,,,Crate,1,1,1,,\n" +
+    "Test Builders,R,PO-9,AB-12/C,Drum,20 ft,3' 6\",48 1/2,550 kg,Long\n,,,,,0.4,120 cm,1,,\n");
   assert.deepEqual(r.refused, [
-    { line: 2, why: 'Customer is missing; Job is missing; Type "Skid-ish" isn\'t Pallet, Crate, Box, Un-palletized or Stock items; Length must be 1 to 200 in; Width must be 1 to 200 in; Height must be 1 to 200 in; Weight must be 1 to 10,000 lbs, or empty' },
-    { line: 5, why: "Weight must be 1 to 10,000 lbs, or empty" },
+    { line: 2, why: 'Length must be more than 0 and at most 1,200 in (100 ft); Width must be more than 0 and at most 1,200 in (100 ft); Height "abc" isn\'t a size' },
   ]);
-  assert.deepEqual(r.ready.map(x => x.line), [6]);
+  assert.deepEqual(r.ready.map(x => [x.line, x.warn.length]), [[5, 1], [6, 0], [7, 1], [8, 3]]);
+  assert.equal(r.ready[0].item.weight, undefined, "a weight that can't be stored is left out, the row kept");
+  assert.deepEqual(r.ready[2].item, { customer: "Test Builders", job: "R", po: "PO-9", itemNo: "AB-12/C", type: "stock", note: "Long (type in file: Drum)", l: 240, w: 42, h: 49, weight: 1213 },
+    "letters in item #, feet, feet and inches, fractions and kg; an unknown type is Stock items, its word kept in notes");
+  assert.deepEqual(r.ready[3].item, { job: "", po: "", unknown: true, type: "stock", note: "", l: 1, w: 47, h: 1 }, "no customer or job: an unknown item; under 1 in is 1 in");
   assert.match(readItems(HEAD.replace("Customer", "Client") + `${"x".repeat(81)},J,,,Box,1,1,1,,\n`).refused[0].why, /Customer is over 80 characters/);
+  const d = readItems("Part #,Item,Dimensions,Weight (kg)\nP-1,Bolt kit,40 x 48 x 50 in,10\nP-2,Pipe,10' x 1' x 1',\n").ready.map(x => x.item);
+  assert.deepEqual(d.map(i => [i.itemNo, i.note, i.l, i.w, i.h, i.weight]), [["P-1", "Bolt kit", 40, 48, 50, 22], ["P-2", "Pipe", 120, 12, 12, undefined]],
+    "other headings for item #, a plain Item column as notes, sizes in one Dimensions column, a unit in the heading");
 });
 
 test("import (SU:1): columns found by heading in any order; the Excel export's own file comes back in; other columns listed", () => {
@@ -1701,6 +1708,7 @@ test("import (SU:1): columns found by heading in any order; the Excel export's o
 test("import (SU:1): a file that can't be read at all says why", () => {
   assert.match(readItems("").err, /empty/);
   assert.match(readItems("a,b\n1,2\n").err, /column headings/);
+  assert.match(readItems("Customer,Job\nT,J\n").err, /^No Length, Width and Height columns/, "sizes are the only columns needed");
   assert.match(readItems("Customer,Job,Type,Length,Width\n").err, /^No Height column/);
   assert.match(readItems("Customer,Job,Type\n").err, /^No Length, Width and Height columns/);
   assert.match(readItems(HEAD).err, /no items/);

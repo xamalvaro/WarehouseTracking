@@ -22,19 +22,20 @@ export const SABOTAGE = [
     fails: ["a rack's length in inches reads back in feet as it's typed"],
   },
   // VS (visual sweep, 2026-12-14): the account menu on a phone, and a 360 px phone's dialogs, editor and update prompt.
+  // VS (visual sweep, 2026-12-14): the phone header (B) and account menu, and a 360 px phone's dialogs, editor and update prompt.
   {
-    name: "The account menu lines up with the button's right edge, off the left of a phone (VS)",
-    file: "src/app.js",
-    find: '  m.style.left = Math.round(Math.max(8, Math.min(W - m.offsetWidth - 8, r.right - m.offsetWidth))) + "px";',
-    put: '  m.style.left = Math.round(r.right - m.offsetWidth) + "px";',
-    fails: ["phone: with a wide logo the account menu still fits on screen, and opening it closes the search list"],
+    name: "Header B's logo and title don't give way, and the account button wraps (VS)",
+    file: "src/style.css",
+    find: " .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}\n",
+    put: "\n",
+    fails: ["phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
   },
   {
     name: "Opening the account menu leaves the search list open (VS)",
     file: "src/app.js",
     find: '  if (open) $("#res").hidden = true;\n',
     put: "\n",
-    fails: ["phone: with a wide logo the account menu still fits on screen, and opening it closes the search list"],
+    fails: ["phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
   },
   {
     name: "A dialog's title shrinks to fit its buttons (Coun) (VS)",
@@ -169,6 +170,14 @@ export const SABOTAGE = [
     find: "  if (due && !SU.aside) showSetup();",
     put: "  if (false) showSetup();",
     fails: ["SU:3b: an admin's first visit shows Set up your warehouse over the map, the company's name filled in"],
+  },
+  {
+    name: "Choose logo touches the Company name box on the setup screen (SU:3b)",
+    suite: "copy",
+    file: "src/style.css",
+    find: "#setup .datacard>.form{margin:0 0 12px}",
+    put: "#setup .datacard>.form{margin:0}",
+    fails: ["SU:3b: …Choose logo sits under the Company name box, clear of it, on a computer", "SU:3b: on a phone: Choose logo sits under the Company name box, clear of it"],
   },
   {
     name: "A worker gets the setup screen too (SU:3b)",
@@ -618,11 +627,18 @@ export const SABOTAGE = [
     fails: ["import: someone who isn't an admin doesn't see Import items"],
   },
   {
+    name: "a row read with a change (an unknown type made Stock items) isn't listed in the check (II)",
+    file: "src/app.js",
+    find: "      eased = rows.filter(x => x.warn?.length);",
+    put: "      eased = [];",
+    fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
+  },
+  {
     name: "a row like an item already on the map is imported again (SU:1)",
     file: "src/importcsv.js",
     find: "    else if (have.get(sameKey(x.item))) {",
     put: "    else if (false) {",
-    fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, skipped rows, columns not read"],
+    fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
   },
   {
     name: "a count doesn't follow its shelf turned around or deleted on another phone (BA:6b review)",
