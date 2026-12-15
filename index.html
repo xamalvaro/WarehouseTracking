@@ -70,7 +70,7 @@
  <button class="inhandpill" id="inhand" type="button"></button>
  <button class="btn go" id="scanTop" type="button">Scan</button>
  <button class="btn" id="textSize" type="button" aria-pressed="false" aria-label="Larger text" title="Larger text">Aa</button>
- <button class="btn" id="theme" type="button" aria-label="Lights: follow device">Lights: auto</button>
+ <div class="lights" id="theme" role="radiogroup" aria-label="Lights"><span class="lthumb" aria-hidden="true"></span><button type="button" role="radio" data-lights="day" aria-checked="false"></button><button type="button" role="radio" data-lights="auto" aria-checked="true"></button><button type="button" role="radio" data-lights="night" aria-checked="false"></button></div>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
 <div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
@@ -218,7 +218,7 @@
   <div class="view ov" id="ov">
    <div class="ovl">
     <div class="card plancard">
-     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
+     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn" id="tilt" type="button" aria-pressed="true" title="Show racks and shelves standing up">3D</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
      <div class="edbar" id="edbar" role="region" aria-label="Edit floor plan" hidden></div>
      <div class="edbar pinbar" id="pinbar" role="region" aria-label="Pin on the floor plan" hidden></div>
      <div id="planwrap"></div>

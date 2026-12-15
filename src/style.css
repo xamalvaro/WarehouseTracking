@@ -83,7 +83,27 @@ button{cursor:pointer}
 .planhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:4px 6px 8px;flex-wrap:wrap}
 .planhead p{margin:0;font-size:13px;color:var(--mist)}
 #planwrap{will-change:transform}
-#planwrap svg{display:block;width:100%;height:auto}
+#planwrap svg{display:block;width:100%;height:auto;transform-origin:50% 50%;transition:transform .5s ease}
+#planwrap.tilt svg{overflow:visible} /* lifted racks by the back wall rise above the plan's top edge */
+/* The raised map (3D, 2026-12-15): the plan leans back, each rack's and shelf's top is lifted (.lift, --lx/--ly from
+   its height) and its sides and shadow (.p-raised) show. Flat while editing or placing a pin (taps must land exactly). */
+#planwrap.tilt:not(.editing):not(.pinning) svg{transform:perspective(2400px) rotateX(26deg) scale(.92)}
+.lift{transition:transform .5s ease}
+#planwrap.tilt:not(.pinning) .lift{transform:translate(var(--lx,0px),var(--ly,0px))}
+.p-raised{opacity:0;transition:opacity .4s ease}
+#planwrap.tilt:not(.pinning) .p-raised{opacity:1}
+.p-shade{fill:#000;fill-opacity:.5}
+.p-rside{fill:var(--steel2);fill-opacity:.6}
+.p-rfront{fill:var(--line)}
+.p-beam{fill:#e8792b}
+.p-rload{stroke:#000;stroke-opacity:.25;stroke-width:.6}
+.filtering .p-rload:not(.match){opacity:.15}
+.filtering .p-rload.match{fill:var(--accent)!important}
+/* A shelf drawn wider than tall has its name above it when flat, under its front in 3D (above, the lift puts it on
+   the walkway's letter). */
+#planwrap.tilt:not(.pinning) .flatonly,#planwrap:not(.tilt) .tiltonly,#planwrap.pinning .tiltonly{display:none}
+#tilt[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+@media (prefers-reduced-motion:reduce){#planwrap svg,.lift,.p-raised{transition:none}}
 /* edit floor plan (src/editor.js) */
 .edbar{display:grid;gap:8px;padding:2px 6px 10px}
 .edbar p{margin:0}
@@ -327,15 +347,21 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .acin{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--onAccent);font:700 12px Oxanium;flex:none}
 .acname{font-weight:600;white-space:nowrap}
 .acmail{color:var(--mist);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-/* Lights: its words on a computer, its icon on a phone (header B: Aa, Lights and the account in one row by the logo). */
-#theme .lticon{display:none}#theme .lticon svg{display:block}
+/* Lights: a three-stop slider, sun, auto and moon (2026-12-15). Each stop is 44 px; the thumb slides under the one
+   chosen (--stop: 0, 1 or 2), moving only by transform (standard 11). */
+.lights{position:relative;display:inline-flex;flex:none;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);background:var(--bg)}
+.lights button{position:relative;z-index:1;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:999px;background:none;color:var(--mist)}
+.lights button svg{display:block}
+.lights button[aria-checked=true]{color:var(--onAccent)}
+.lights button:hover:not([aria-checked=true]){color:var(--ink)}
+.lthumb{position:absolute;left:3px;top:3px;width:38px;height:38px;border-radius:999px;background:var(--accent);transform:translateX(calc(var(--stop,1) * 44px));transition:transform .25s ease}
+@media (prefers-reduced-motion:reduce){.lthumb{transition:none}}
 @media (max-width:700px){
  .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}
  .brand b{font-size:16px} /* on the narrowest phones the title wraps (Warehouse / map), never cut */
  @media (max-width:380px){.brandlogo:not([hidden])+.brandtx{display:none}} /* the smallest phones: the company's logo alone, beside the buttons */
  @media (max-width:440px){html[data-text=big] .brandlogo:not([hidden])+.brandtx{display:none}} /* and phones with larger text */
- #textSize,#theme,#acct{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}
- #theme .lticon{display:block}#theme .ltlbl{display:none}
+ #textSize,#acct{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}
  .netpill{order:4} /* offline: under the search box, not pushing the buttons off the logo's row */
 }
 .acctmenu{left:16px;top:64px;max-width:calc(100vw - 16px)}
