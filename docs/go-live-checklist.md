@@ -8,6 +8,8 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 - [x] **Clear the test items.** Done by Alvaro on 2026-12-08: `items` and the old map's `boxes` deleted in the Firebase console (`meta/migrated` too). After T4 the rules only accept `needsSpot`, so a test item saved as `new` can't be edited or deleted from the app. The old map's `boxes` stay as they are (ADR 0009).
 - [x] **Reset the counts and pick list.** Done 2026-12-08. Delete `meta/counts` and `meta/picklist` if they hold test data.
 
+- [x] **Blaze plan and nightly backup** (ADR 0017). Done by Alvaro on 2026-12-15 for GK's copy: the project is on Blaze, and Google Cloud console › Firestore › Disaster Recovery › Edit › **Daily**, kept **30 days**.
+
 ## 1. People and sign-in (Firebase console)
 - [ ] **Google and Email/Password sign-in are turned on, nothing else** (SU:5b). Firebase console › Authentication › Sign-in method: **Google** enabled, **Email/Password** enabled (the first switch only; leave "Email link (passwordless sign-in)" off), every other provider (Anonymous, …) **off**. Until Email/Password is on, Create a password and Sign in with a password say "isn't switched on for this map yet". Under Authentication › Settings › User actions, leave **Email enumeration protection** on. The rules refuse any sign-in whose email isn't confirmed, so a password made with someone else's address gets nothing.
 - [ ] **Tell each new person** (when adding them in People): create your password right away, and open a "confirm your email" message only if you just created one yourself. If Create a password says the email already has a password and you never made one, use Forgot password? (see the known gap in ADR 0001).
@@ -36,6 +38,7 @@ code of PR 26 (Too deep), published by GitHub after all five checks passed.
 - [ ] A Google account **not** on the allowed list lands on the "not authorized" page.
 - [ ] **Password sign-in** (SU:5b): on a phone, First time? Create a password with an email on the list, open the link in the email, press I've confirmed it: the map opens with that name. Then Forgot password? on the sign-in screen sends a link that works.
 - [ ] Export to Excel and open the file in **real Microsoft Excel** (only LibreOffice and openpyxl were tried).
+- [ ] **Download everything** (Settings, as an admin): unzip it and open `warehouse.xlsx` in real Excel.
 
 ## Housekeeping (any time)
 - [ ] Read the coding standards added or widened since 2026-12-09: 7, 10, 14, 22, 25, 26, 27, 28 (`coding-standards.md`).
