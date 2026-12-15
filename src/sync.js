@@ -5,7 +5,7 @@
 // - Catch-up sync: a visit reads only the items changed since this phone last heard, the rest from its copy (ADR 0016).
 import {
   collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocFromCache, getDocs, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
+  getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
 import {
@@ -512,6 +512,33 @@ export async function reserveBlank(n) {
   try { const at = await reserve("blank", n, BLANK_START); seq.blank = Math.max(seq.blank, at + n); return at; }
   catch (e) { throw new Error("Connect to the internet to print blank labels, so no two sheets get the same numbers."); }
 }
+
+// ---- Download everything (admins, Settings) ----
+// Reads every document of this copy from the database itself, not the phone's copy, so the file is complete and
+// current; offline it throws. Admins only: the rules let only admins list the allowed list. Costs one read per
+// document, once per press. Database times become { $timestamp: "…Z" } (to the millisecond) in data.json. Any other
+// kind of database value (bytes, a place, a reference: none are saved today) stops the file rather than write it wrong.
+const plainValue = v => {
+  if (v instanceof Timestamp) return { $timestamp: v.toDate().toISOString() };
+  if (Array.isArray(v)) return v.map(plainValue);
+  if (v === null || typeof v !== "object") return v;
+  if (Object.getPrototypeOf(v) !== Object.prototype) throw new Error("Download everything: a value it can't write");
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainValue(x)]));
+};
+// collections, metas: the names to read (BACKUP_COLLECTIONS, BACKUP_META in src/backup.js, which is loaded only on a press).
+export async function readEverything(collections, metas) {
+  const all = async name =>
+    Object.fromEntries((await getDocsFromServer(collection(db, name))).docs.map(d => [d.id, plainValue(d.data())]));
+  const [lists, snaps] = await Promise.all([
+    Promise.all(collections.map(all)),
+    Promise.all(metas.map(id => getDocFromServer(doc(db, "meta", id)))),
+  ]);
+  return {
+    ...Object.fromEntries(collections.map((c, i) => [c, lists[i]])),
+    meta: Object.fromEntries(snaps.filter(s => s.exists()).map(s => [s.id, plainValue(s.data())])),
+  };
+}
+export const projectId = () => (db ? db.app.options.projectId : "");
 
 // ---- 60-day cleanup: shipped items are deleted 60 days after they ship ----
 export async function cleanup(days = RETENTION_DAYS) {

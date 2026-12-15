@@ -7,7 +7,7 @@ import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse } from "./seed.mjs";
+import { clearAll, clearAuth, allow, disallow, remove, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
@@ -16,7 +16,7 @@ import { THEMES } from "../src/company.js";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
 // of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
 const SKETCH = normalize(SKETCH_LAYOUT).items;
-import { readXlsx, values } from "./xlsx-read.mjs";
+import { readXlsx, values, unzip } from "./xlsx-read.mjs";
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is missing: run npm install, then npx playwright install chromium"); process.exit(2); }
@@ -3281,6 +3281,42 @@ await sectionClean("Pin (FP:2)");
   ok("import: someone who isn't an admin doesn't see Import items", (await A.isVisible("#settings")) && (await A.isHidden("#importCard")));
   await step(() => toSettings(P));
   ok("import: an admin sees Import items on Settings", await P.isVisible("#importChoose"));
+  // Download everything (admins): the .zip holds warehouse.xlsx and data.json, and data.json holds every document.
+  ok("download everything: someone who isn't an admin doesn't see it", (await A.isVisible("#settings")) && (await A.isHidden("#backupCard")));
+  // Shipped 20 days ago: the phone keeps only 8 days of shipped items, the database 60, and the file must have it.
+  await put("items/dlship20", { code: codeFor(901), customer: "Test Builders", job: "Old Shipment", po: "PO-20", type: "box", l: 10, w: 10, h: 10, rack: null, flag: false, by: "Lee K.", t: Date.now() - 20 * 864e5, status: "shipped", shippedAt: Date.now() - 20 * 864e5, dock: 2, hist: [{ how: "ship", from: "Aisle B, Top level, section 3", to: "", by: "Lee K.", t: Date.now() - 20 * 864e5 }] });
+  {
+    const got = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click("#backupBtn")]).catch(e => (console.log("    backup: " + String(e.message).split("\n")[0]), []));
+    const files = got[0] ? unzip(readFileSync(await got[0].path()), true) : {},
+      j = files["data.json"] ? JSON.parse(files["data.json"].toString("utf8")) : { collections: {} },
+      book = files["warehouse.xlsx"] ? readXlsx(files["warehouse.xlsx"]) : { sheets: [] },
+      dbItems = await list("items"),
+      dbPeople = await list("allowed"),
+      C = j.collections,
+      sheet = n => values(book.sheets.find(x => x.name === n) || { rows: [] });
+    ok("download everything: an admin's press downloads warehouse-backup-<date>.zip with warehouse.xlsx and data.json", !!got[0] && /^warehouse-backup-\d{4}-\d\d-\d\d\.zip$/.test(got[0].suggestedFilename()) && Object.keys(files).join() === "warehouse.xlsx,data.json", got[0] && got[0].suggestedFilename());
+    ok("download everything: data.json has every item and person in the database, and the floor plan", Object.keys(C.items || {}).length === dbItems.length && dbItems.length > 0 && Object.keys(C.allowed || {}).length === dbPeople.length && !!(C.meta && C.meta.layout) && j.project === "demo-warehouse", JSON.stringify(j.counts));
+    ok("download everything: data.json keeps an item field for field, history too", dbItems.every(it => JSON.stringify((C.items[it.id] || {}).hist || null) === JSON.stringify(it.hist || null) && (C.items[it.id] || {}).job === it.job));
+    const ship = dbItems.filter(it => it.shippedAt).length;
+    ok("download everything: the Excel file has Items, Shipped, History, People and Space, with every item and person", book.sheets.map(x => x.name).join() === "Items,Shipped,History,People,Space" && sheet("Items").length - 1 + sheet("Shipped").length - 1 === dbItems.length && sheet("Shipped").length - 1 === ship && sheet("People").length - 1 === dbPeople.length, JSON.stringify([sheet("Items").length, sheet("Shipped").length, ship, dbItems.length]));
+    ok("download everything: an item shipped 20 days ago is on the Shipped sheet, where it left from, and in History", sheet("Shipped").some(r => r[4] === codeFor(901) && r[14] === "Aisle B, Top level, section 3") && sheet("History").some(r => r[0] === codeFor(901) && r[5] === "Shipped"));
+    ok("download everything: it says what was downloaded, and its button is at least 44 px tall", /^Downloaded: \d+ items? and \d+ (person|people)\.$/.test(await P.textContent("#backupMsg")) && tall44(await tapSizes(P, "#backupBtn")), await P.textContent("#backupMsg"));
+    // With no connection it says so and downloads nothing.
+    let offDl = false;
+    const onDl = () => (offDl = true);
+    P.on("download", onDl);
+    P.__offline = true;
+    await P.context().setOffline(true);
+    await P.click("#backupBtn").catch(() => {});
+    await P.waitForFunction(() => /internet connection/.test(document.querySelector("#backupMsg").textContent), null, { timeout: 15000 }).catch(() => {});
+    ok("download everything: offline, it says it needs an internet connection and downloads nothing", /needs an internet connection/.test(await P.textContent("#backupMsg")) && !offDl, await P.textContent("#backupMsg"));
+    await P.context().setOffline(false);
+    await P.waitForTimeout(1500);
+    P.__offline = false;
+    P.off("download", onDl);
+    await P.evaluate(() => (document.querySelector("#backupMsg").textContent = ""));
+  }
+  await remove("items/dlship20"); // out of the way of later checks
   {
     const [dl] = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click("#importTpl")]);
     const t = readFileSync(await dl.path(), "utf8");
