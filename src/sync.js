@@ -513,16 +513,18 @@ export async function reserveBlank(n) {
   catch (e) { throw new Error("Connect to the internet to print blank labels, so no two sheets get the same numbers."); }
 }
 
-// ---- 60-day cleanup: shipped items are deleted 60 days after they ship ----
 // ---- Download everything (admins, Settings) ----
 // Reads every document of this copy from the database itself, not the phone's copy, so the file is complete and
 // current; offline it throws. Admins only: the rules let only admins list the allowed list. Costs one read per
-// document, once per press. Database times become { $timestamp: "…Z" } so data.json says exactly what was saved.
-const plainValue = v =>
-  v instanceof Timestamp ? { $timestamp: v.toDate().toISOString() }
-  : Array.isArray(v) ? v.map(plainValue)
-  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainValue(x)]))
-  : v;
+// document, once per press. Database times become { $timestamp: "…Z" } (to the millisecond) in data.json. Any other
+// kind of database value (bytes, a place, a reference: none are saved today) stops the file rather than write it wrong.
+const plainValue = v => {
+  if (v instanceof Timestamp) return { $timestamp: v.toDate().toISOString() };
+  if (Array.isArray(v)) return v.map(plainValue);
+  if (v === null || typeof v !== "object") return v;
+  if (Object.getPrototypeOf(v) !== Object.prototype) throw new Error("Download everything: a value it can't write");
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainValue(x)]));
+};
 // collections, metas: the names to read (BACKUP_COLLECTIONS, BACKUP_META in src/backup.js, which is loaded only on a press).
 export async function readEverything(collections, metas) {
   const all = async name =>
@@ -538,6 +540,7 @@ export async function readEverything(collections, metas) {
 }
 export const projectId = () => (db ? db.app.options.projectId : "");
 
+// ---- 60-day cleanup: shipped items are deleted 60 days after they ship ----
 export async function cleanup(days = RETENTION_DAYS) {
   const ref = doc(db, "meta", "cleanup");
   const last = await getDoc(ref);

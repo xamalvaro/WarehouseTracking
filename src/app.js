@@ -6986,7 +6986,7 @@ syncText();
 function exportRow(it) {
   const shipped = !!it.shippedAt,
     F = it.rack && !shipped ? faceOfItem(it) : null,
-    lv = F ? levelOf(it) : null,
+    lv = it.rack && !shipped ? levelOf(it) : null,
     t = TYPES[it.type],
     shipFrom = shipped ? ((it.hist || []).filter(h => h.how === "ship").pop() || {}).from || "" : "";
   return {
@@ -7074,7 +7074,12 @@ async function downloadEverything() {
     const [{ everythingWorkbook }, B] = await Promise.all([import("./export.js"), import("./backup.js")]);
     const data = await Sync.readEverything(B.BACKUP_COLLECTIONS, B.BACKUP_META),
       onMap = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot],
-      history = [...onMap, ...SHIPPED].flatMap(it =>
+      // Shipped items from the fresh read: the phone keeps only the last 8 days of them, the database 60.
+      shipped = Object.entries(data.items)
+        .filter(([, d]) => d.shippedAt)
+        .map(([id, d]) => ({ ...d, id }))
+        .sort((a, b) => b.shippedAt - a.shippedAt),
+      history = [...onMap, ...shipped].flatMap(it =>
         (it.hist || []).map(h => ({
           label: it.code,
           customer: it.customer || "",
@@ -7091,7 +7096,7 @@ async function downloadEverything() {
         .sort((a, b) => (a.email < b.email ? -1 : 1)),
       xlsx = everythingWorkbook({
         items: onMap.map(exportRow),
-        shipped: SHIPPED.map(exportRow),
+        shipped: shipped.map(exportRow),
         history,
         people,
         space: spaceNow(),
@@ -7101,7 +7106,7 @@ async function downloadEverything() {
     saveFile(B.backupZip(xlsx, json), "application/zip", B.backupName(now));
     msg.textContent = `Downloaded: ${plural(Object.keys(data.items).length, "item", "items")} and ${plural(people.length, "person", "people")}.`;
   } catch (e) {
-    console.error(e);
+    if (navigator.onLine) console.error(e);
     msg.className = "msg bad";
     msg.textContent = navigator.onLine
       ? "The file couldn't be made. Try again."
