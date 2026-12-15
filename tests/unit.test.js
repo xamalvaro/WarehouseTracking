@@ -2219,3 +2219,17 @@ test("inches typed for a rack or shelf read back in feet", () => {
   assert.equal(inFeet("4000"), "= 333 ft 4 in");
   for (const v of ["", null, undefined, "abc", "11", "-24"]) assert.equal(inFeet(v), "");
 });
+
+// Retro 2026-12-15 (3D and the Lights slider): the sun stop carried data-lights="day", so the page's own
+// [data-lights=day] colours (style.css) matched it and it went dark-on-dark at night. Only the page itself (<html>,
+// set by script) carries the Lights, larger text and 3D markers; nothing in index.html or src/ writes one on an element.
+test("only the page itself carries the Lights, larger text and 3D markers", () => {
+  const files = ["index.html", ...readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js")).map(f => "src/" + f)];
+  const bad = files.flatMap(f =>
+    readFileSync(new URL("../" + f, import.meta.url), "utf8")
+      .split("\n")
+      .filter(l => /[\s"'`]data-(lights|text|tilt|pref)=/.test(l))
+      .map(l => f + ": " + l.trim().slice(0, 100)),
+  );
+  assert.deepEqual(bad, [], "a data-lights, data-text, data-tilt or data-pref on an element: the page's colour rules match it too");
+});

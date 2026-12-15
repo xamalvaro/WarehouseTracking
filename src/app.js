@@ -3173,7 +3173,7 @@ const LIGHT_WORDS = { day: "Lights on", auto: "Lights: follow device", night: "N
   LIGHT_STOPS = ["day", "auto", "night"],
   lightStops = () => [...document.querySelectorAll("#theme [data-stop]")];
 lightStops().forEach(b => {
-  const p = b.dataset.lights;
+  const p = b.dataset.stop;
   b.innerHTML = LIGHT_ICONS[p];
   b.title = LIGHT_WORDS[p];
   b.setAttribute("aria-label", LIGHT_WORDS[p]);

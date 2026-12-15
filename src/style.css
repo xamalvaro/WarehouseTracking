@@ -359,11 +359,14 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 @media (max-width:700px){
  .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}
  .brand b{font-size:16px} /* on the narrowest phones the title wraps (Warehouse / map), never cut */
- @media (max-width:380px){.brandlogo:not([hidden])+.brandtx{display:none}} /* the smallest phones: the company's logo alone, beside the buttons */
- @media (max-width:440px){html[data-text=big] .brandlogo:not([hidden])+.brandtx{display:none}} /* and phones with larger text */
+ /* Phones up to 460 px: the company's logo alone, beside Aa, the Lights slider (132 px,
+    2026-12-15) and the account; the logo shrinks to the room left on the smallest. */
+ @media (max-width:460px){.brandlogo:not([hidden])+.brandtx{display:none}.brandlogo{max-width:100%;flex:0 1 auto;min-width:0}}
  #textSize,#acct{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}
  .netpill{order:4} /* offline: under the search box, not pushing the buttons off the logo's row */
 }
+/* Larger text up to 820 px (a phone held sideways too): the company's logo alone, so the top bar keeps one row. */
+@media (max-width:820px){html[data-text=big] .brandlogo:not([hidden])+.brandtx{display:none}}
 .acctmenu{left:16px;top:64px;max-width:calc(100vw - 16px)}
 .acctmenu .acfull{margin:0 10px 8px;color:var(--mist);font-size:14px;overflow-wrap:anywhere}
 @media (max-width:1180px){.acmail{display:none}}

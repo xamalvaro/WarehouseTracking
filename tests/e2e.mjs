@@ -567,6 +567,7 @@ await sectionClean("themes (SU:2c)");
     const ts = await tapSizes(p, "#theme [data-stop]");
     ok(`Lights (${what}): a slider of three stops, sun, auto and moon, each 44 px wide and tall`, ts.length === 3 && big44(ts) && JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.dataset.stop))) === '["day","auto","night"]', JSON.stringify(ts));
   }
+  ok("Lights: each stop shows its icon and says what it does", JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => [b.getAttribute("aria-label"), !!b.querySelector("svg")]))) === '[["Lights on",true],["Lights: follow device",true],["Night shift",true]]', JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.outerHTML.slice(0, 80)))));
   const lightsNow = p => p.evaluate(() => ({ lights: document.documentElement.dataset.lights, pref: document.documentElement.dataset.pref, saved: localStorage.getItem("ns-theme"), checked: [...document.querySelectorAll('#theme [aria-checked="true"]')].map(b => b.dataset.stop) })).catch(() => ({}));
   await step(() => A.click('#theme [data-stop="day"]'));
   let L = await lightsNow(A);
@@ -640,6 +641,15 @@ await sectionClean("themes (SU:2c)");
   await step(() => A.click("#tilt"));
   ok("3D: the 3D button turns it off on that phone: flat, nothing raised showing, kept on the phone", !!(await until(async () => (await leaned(A)) === false)) && (await A.getAttribute("#tilt", "aria-pressed")) === "false" && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === "flat" && (await A.evaluate(() => getComputedStyle(document.querySelector("#planwrap .p-raised")).opacity)) === "0");
   ok("…the other phone stays in 3D", (await leaned(P)) === true);
+  // Retro 2026-12-15: with 3D on from the start, every other word check runs in 3D; standard 21 once on the flat plan
+  // too (Empty space on, for its shading; shelf names above their shelves again).
+  await step(() => clearSearch(A));
+  await step(() => openList(A));
+  await step(() => A.click('#res [data-filter="space"]'));
+  await step(() => A.evaluate(() => document.querySelector("#q").blur()));
+  { const bad = await wordsUnderShading(A); ok("3D off (phone): no word on the flat plan is under shading drawn after it (standard 21)", bad.length === 0, JSON.stringify(bad)); }
+  await step(() => A.click('#fbar [data-unfilter="all"]'));
+  await step(() => clearSearch(A));
   // Opened again (a second tab on that phone): still off.
   {
     const A2 = await A.context().newPage();
