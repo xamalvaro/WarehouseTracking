@@ -553,6 +553,9 @@ html.insetup{overflow:hidden}
 #setup .suchoice .legend{clear:both}
 #suGo{min-height:48px;padding:0 22px;font-size:16px}
 #setup .form input{min-height:44px}
+/* Space under the boxes, so Choose logo and the notes sit under them, not against them. */
+#setup .datacard>.form{margin:0 0 12px}
+#setup .datacard>.btns{margin:0 0 6px}
 .setin{max-width:1100px;margin:0 auto;padding:18px 20px 96px}
 .setin .btn{min-height:44px}
 #setTitle:focus{outline:none}
