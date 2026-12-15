@@ -42,7 +42,7 @@ test("items: only changed fields are sent, and removed fields are deleted", () =
 test("racks: good sizes pass, broken ones are ignored", () => {
   const ok = { len: 1200, levels: [{ id: "bottom", name: "Bottom", clear: 90 }] };
   assert.deepEqual(cleanRack(ok), ok);
-  for (const bad of [null, {}, { ...ok, len: 50 }, { ...ok, levels: [] }, { ...ok, levels: [{ id: "x", name: "X", clear: 5 }] }, { ...ok, levels: Array(7).fill(ok.levels[0]) }])
+  for (const bad of [null, {}, { ...ok, len: 11 }, { ...ok, len: 10001 }, { ...ok, levels: [] }, { ...ok, levels: [{ id: "x", name: "X", clear: 5 }] }, { ...ok, levels: Array(7).fill(ok.levels[0]) }])
     assert.equal(cleanRack(bad), null);
 });
 
@@ -1464,7 +1464,9 @@ test("shelves: cleanRack reads a shelf's setup and refuses a broken one", () => 
   assert.equal(cleanRack({ ...S, levelsGuess: undefined }).levelsGuess, undefined);
   // Shorter than a rack, and lower levels, are fine on a shelf; not on a rack.
   assert.ok(cleanRack({ ...S, len: 24, levels: [{ id: "l1", name: "Level 1", clear: 6 }] }));
-  assert.equal(cleanRack({ len: 73, levels: S.levels }), null);
+  assert.equal(cleanRack({ len: 11, levels: S.levels }), null);
+  assert.equal(cleanRack({ len: 73, levels: [{ id: "l1", name: "Level 1", clear: 6 }] }), null);
+  assert.ok(cleanRack({ len: 73, levels: S.levels })); // a short rack is fine now (no 100 in floor)
   for (const bad of [{ letter: "q" }, { letter: "QQ" }, { letter: 7 }, { reach: "w" }, { reach: null }, { len: 23 }])
     assert.equal(cleanRack({ ...S, ...bad }), null, JSON.stringify(bad));
 });
@@ -2111,7 +2113,7 @@ test("setup (SU:3b): the sample warehouse: Rack 1 to 4 (aisles A to F once lette
     assert.ok(!items.some(i => /GK|JK|HumRo|Truck|Forklift/.test(i.name)), tag);
     // One side, both, both, one side: lettered left side first, that's A; B, C; D, E; F (giveRackLetters, SU:3a).
     assert.deepEqual(Object.values(racks).map(r => r.sides), ["e", "both", "both", "w"], tag);
-    assert.ok(Object.values(racks).every(r => r.levels === SAMPLE_LEVELS && Number.isInteger(r.len) && r.len >= 100 && r.len <= 4000), tag);
+    assert.ok(Object.values(racks).every(r => r.levels === SAMPLE_LEVELS && Number.isInteger(r.len) && r.len >= 12 && r.len <= 10000), tag);
     // Everything inside the walls, nothing drawn over anything else, and the plan saves.
     for (const i of items.slice(1)) assert.ok(i.x >= W.x && i.y >= W.y && i.x + i.w <= W.x + W.w + 0.01 && i.y + i.h <= W.y + W.h + 0.01, `${tag} ${i.id} inside`);
     const box = items.slice(1);
@@ -2206,4 +2208,14 @@ test("setup checklist (SU:4): every step has a Show me and a browser check for i
     assert.ok(body.includes(`"${id}"`), `Step "${id}" has no Show me in showMe (src/app.js)`);
     assert.ok(copy.includes(`ok("SU:4: Show me (${id})`), `Step "${id}" has no browser check named "SU:4: Show me (${id}) …" in tests/new-copy.mjs`);
   }
+});
+
+import { inFeet } from "../src/layout.js";
+test("inches typed for a rack or shelf read back in feet", () => {
+  assert.equal(inFeet("1400"), "= 116 ft 8 in");
+  assert.equal(inFeet(120), "= 10 ft");
+  assert.equal(inFeet("50"), "= 4 ft 2 in");
+  assert.equal(inFeet("143.6"), "= 12 ft"); // rounded to whole inches first, never "11 ft 12 in"
+  assert.equal(inFeet("4000"), "= 333 ft 4 in");
+  for (const v of ["", null, undefined, "abc", "11", "-24"]) assert.equal(inFeet(v), "");
 });

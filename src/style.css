@@ -245,6 +245,7 @@ button{cursor:pointer}
 .form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .form label,.g2>*,.g3>*{min-width:0}
 .form label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
+.infeet:empty{display:none}
 .form label.chk{display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:14px}
 .form input[type=checkbox]{width:auto;min-height:0;flex:none}
 .form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;resize:vertical}

@@ -14,6 +14,7 @@ import {
   feetPerUnit,
   isMeasured,
   unmeasured,
+  inFeet,
 } from "./layout.js";
 import { checklist } from "./checklist.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
@@ -47,6 +48,8 @@ import {
   labelLetters,
   rankSpots,
   shelfRun,
+  RACK_LEN_MIN,
+  RACK_LEN_MAX,
 } from "./racks.js";
 import { readCode, readTyped, locCode as locCodeOf } from "./labels.js";
 import * as Editor from "./editor.js";
@@ -2154,7 +2157,7 @@ const rackFormHtml = (D, cancel) => {
   const lv = D.levels,
     sh = D.shelf,
     side = v => shelfSideWords(v, BY[D.id]);
-  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : 100}" max="4000" value="${D.len}" inputmode="numeric"></label><label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered"></label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
+  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : RACK_LEN_MIN}" max="${RACK_LEN_MAX}" value="${D.len}" inputmode="numeric" data-infeet><small class="infeet">${inFeet(D.len)}</small></label><label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered" data-infeet><small class="infeet">${inFeet(D.depth)}</small></label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
   <div class="lvbox" style="display:grid;gap:6px"><span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
@@ -2256,10 +2259,10 @@ function saveRack(form) {
     lv = D.levels;
   const sh = !!r.shelf,
     word = sh ? "Shelf" : "Rack",
-    lenMin = sh ? SHELF_LEN_MIN : 100,
+    lenMin = sh ? SHELF_LEN_MIN : RACK_LEN_MIN,
     clearMin = sh ? SHELF_CLEAR_MIN : 12;
-  if (!(len >= lenMin && len <= 4000))
-    return (msg.textContent = `${word} length must be between ${lenMin} and 4,000 in.`);
+  if (!(len >= lenMin && len <= RACK_LEN_MAX))
+    return (msg.textContent = `${word} length must be between ${lenMin} and ${RACK_LEN_MAX.toLocaleString("en-US")} in.`);
   if (D.depth !== null && !goodDepth(D.depth))
     return (msg.textContent = `${word} depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
   if (lv.some(l => !l.name)) return (msg.textContent = "Every level needs a name.");
@@ -2732,6 +2735,11 @@ document.addEventListener("click", e => {
 function $$(q) {
   return [...document.querySelectorAll(q)];
 }
+// A rack's or shelf's length or depth in inches, read back in feet under the box as it's typed (inFeet).
+document.addEventListener("input", e => {
+  const f = e.target.matches?.("[data-infeet]") && e.target.parentElement.querySelector(".infeet");
+  if (f) f.textContent = inFeet(e.target.value);
+});
 document.addEventListener("submit", e => {
   if (e.target.classList.contains("rackform")) {
     e.preventDefault();
@@ -3320,7 +3328,7 @@ function giveShelfLetters(plan) {
     retireFreed([letter], onPlan); // a deleted rack's letter given to a new shelf (SU:3a)
     const S = newShelf(letter);
     if (p.lengthFt > 0 && p.widthFt > 0) {
-      S.len = Math.min(4000, Math.max(24, Math.round(Math.max(p.lengthFt, p.widthFt) * 12)));
+      S.len = Math.min(RACK_LEN_MAX, Math.max(24, Math.round(Math.max(p.lengthFt, p.widthFt) * 12)));
       const d = Math.round(Math.min(p.lengthFt, p.widthFt) * 12);
       if (goodDepth(d)) S.depth = d;
     }

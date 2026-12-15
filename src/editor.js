@@ -38,6 +38,7 @@ import {
   sizeLocked,
   isMeasured,
   useBuiltIn,
+  inFeet,
 } from "./layout.js";
 import { COPY } from "./copy.js";
 import { RACK_LEN_MIN, RACK_LEN_MAX } from "./racks.js";
@@ -399,7 +400,7 @@ function bar() {
       r = (v, text) =>
         `<label class="chk"><input type="radio" id="edRackSides-${v}" name="edRackSides" value="${v}"${q.sides === v ? " checked" : ""}>${text}</label>`,
       next = rackNextWords();
-    h += `<div class="form edsize edrackadd" id="edAddSize" role="group" aria-label="Rack: its length, levels and aisles"><p class="legend"><b>Rack</b>: its length, levels and aisles. Levels' heights and the depth are set after, in Edit rack.</p><div class="g2"><label>Length (in)<input id="edRackLen" type="number" inputmode="numeric" min="100" max="4000" step="1" autocomplete="off" value="${esc(q.len)}"></label><label>Levels<input id="edRackLv" type="number" inputmode="numeric" min="1" max="6" step="1" autocomplete="off" value="${esc(q.levels)}"></label></div><fieldset class="edfill"><legend>Aisles</legend>${r("both", "Both sides: two aisles")}${r("w", "Left side only")}${r("e", "Right side only")}</fieldset><p class="legend" id="edRackNext" aria-live="polite">${next.words}</p><div class="btns"><button class="btn go" type="button" data-ed-act="addrack"${next.ok ? "" : " disabled"}>Add rack</button><button class="btn" type="button" data-ed-act="addback">Back</button></div></div>`;
+    h += `<div class="form edsize edrackadd" id="edAddSize" role="group" aria-label="Rack: its length, levels and aisles"><p class="legend"><b>Rack</b>: its length, levels and aisles. Levels' heights and the depth are set after, in Edit rack.</p><div class="g2"><label>Length (in)<input id="edRackLen" type="number" inputmode="numeric" min="${RACK_LEN_MIN}" max="${RACK_LEN_MAX}" step="1" autocomplete="off" value="${esc(q.len)}" data-infeet><small class="infeet">${inFeet(q.len)}</small></label><label>Levels<input id="edRackLv" type="number" inputmode="numeric" min="1" max="6" step="1" autocomplete="off" value="${esc(q.levels)}"></label></div><fieldset class="edfill"><legend>Aisles</legend>${r("both", "Both sides: two aisles")}${r("w", "Left side only")}${r("e", "Right side only")}</fieldset><p class="legend" id="edRackNext" aria-live="polite">${next.words}</p><div class="btns"><button class="btn go" type="button" data-ed-act="addrack"${next.ok ? "" : " disabled"}>Add rack</button><button class="btn" type="button" data-ed-act="addback">Back</button></div></div>`;
   } else if (E.sizing && !E.saving) {
     // A measured plan asks for the size first (BA:5a): "Tenant area: Length __ ft × Width __ ft".
     const a = ADD.find(x => x.key === E.sizing);
