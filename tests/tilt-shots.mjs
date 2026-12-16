@@ -32,7 +32,9 @@ const now = Date.now(), shelf = [];
     shelf.push([`items/shelf${n}`, { code: codeFor(n), job: "Job " + n, po: "PO-" + n, type: "box", l: 24, w: 30, h: 10 + ((k + j) % 3) * 3, rack, side, level, at, flag: false, by: "Sam R.", t: now - 6e5, addedAt: now - 864e5, note: "", status: "stored" }]);
   }),
 );
-await putMany([...warehouse(), ...shelf]);
+// Ten loads in floor storage A, every fourth stacked on the one before.
+const floor = Array.from({ length: 10 }, (_, k) => [`items/fl${k}`, { code: codeFor(9500 + k), customer: "Test Builders", job: "Floor " + k, po: "", type: k % 3 ? "pallet" : "crate", l: 40 + (k % 3) * 8, w: 48, h: 30 + (k % 4) * 12, rack: null, floor: "A", stacked: k % 4 === 3 || undefined, flag: k === 5, by: "Lee K.", note: "", t: now - k * 1000, addedAt: now - k * 1000, addedBy: "sam@example.com", status: "stored" }]).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined))]);
+await putMany([...warehouse(), ...shelf, ...floor]);
 const browser = await chromium.launch();
 for (const lights of ["night", "day"]) for (const [kind, opts] of [["desktop", { viewport: { width: 1280, height: 900 } }], ["phone", { ...devices["Pixel 7"] }]]) for (const tilt of ["3d", "flat"]) {
   if (tilt === "flat" && lights === "day") continue;
