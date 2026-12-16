@@ -743,16 +743,28 @@ const sqft = n => Math.round(n).toLocaleString("en-US") + " sq ft";
 const TOP = { pallet: "#a07b4c", crate: "#c29a63", box: "#b8905e", unpal: "#8794b3", stock: "#7a68b0" };
 function loadsTop(spots, big, k = 1) {
   const byId = Object.fromEntries(spots.map(p => [p.id, p])),
-    key = p => ((p.on && byId[p.on]) || p).y + ((p.on && byId[p.on]) || p).h,
+    // A load's stack: the bottom load and how high up it is (0: on the floor).
+    stackOf = p => {
+      let q = p,
+        d = 0;
+      while (q.on && byId[q.on] && d < spots.length) ((q = byId[q.on]), d++);
+      return { q, d };
+    },
     its = spots
       .map(p => [p, findAny(p.id)])
       .filter(([, it]) => it)
-      // Back ones first (a stacked one where the one under it is), a stacked one after the one under it.
-      .sort(([a], [b]) => (big ? 0 : key(a) - key(b) || !!a.on - !!b.on)),
+      // Back ones first (a stacked one where its stack's bottom load is), each stack from the floor up.
+      .sort(([a], [b]) => {
+        if (big) return 0;
+        const A = stackOf(a),
+          B = stackOf(b);
+        return A.q.y + A.q.h - (B.q.y + B.q.h) || A.d - B.d;
+      }),
     // On the plan (not the floor view), each load stands up in 3D: z0 the top of what it sits on, z1 its own top.
     rise = {};
-  if (!big)
-    for (const [p, it] of its) {
+  // Built from the floor up (floorLayout lists each stack bottom first); none while the floor plan is edited (flat).
+  if (!big && !Editor.editing())
+    for (const [p, it] of [...its].sort(([a], [b]) => stackOf(a).d - stackOf(b).d)) {
       const z0 = p.on && rise[p.on] ? rise[p.on].z1 : 0;
       rise[it.id] = { z0, z1: z0 + Math.max(2, RISE * (it.h || 0)) };
     }
@@ -811,7 +823,7 @@ function planSvg() {
     // The whole plan keeps room above the back wall for the racks and shelves lifted there in 3D, flat too, so turning
     // 3D on and off moves nothing but the drawing (no redraw); in 3D the words above the back wall move up as high as
     // the highest is lifted (.lift). A zoomed plan lets what's lifted out of view go.
-    over = overWall(W),
+    over = edit ? [] : overWall(W),
     up = !edit && !Editor.box() && !PZ ? Math.max(0, ...over.map(o => o.H)) : 0,
     vb = up ? { ...base, y: base.y - up - 6, h: base.h + up + 6 } : base;
   let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
@@ -822,7 +834,7 @@ function planSvg() {
   // A word above the back wall, lifted in 3D only as high as what stands under it pokes above the wall (x0 to x1: where
   // it is drawn).
   const overWord = (x0, x1, t) => {
-    const H = Math.max(0, ...over.filter(o => o.x0 < x1 && o.x1 > x0).map(o => o.H + 4));
+    const H = !up ? 0 : Math.max(0, ...over.filter(o => o.x0 < x1 && o.x1 > x0).map(o => o.H + 4));
     return H ? `<g class="lift" style="--lx:0px;--ly:${(-H).toFixed(1)}px">${t}</g>` : t;
   };
   let above = overWord(W.x + W.w / 2 - 30, W.x + W.w / 2 + 30, T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag"));

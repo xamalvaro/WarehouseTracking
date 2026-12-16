@@ -88,9 +88,9 @@ button{cursor:pointer}
    its height) and its sides and shadow (.p-raised) show. Flat while editing or placing a pin (taps must land exactly). */
 #planwrap.tilt:not(.editing):not(.pinning) svg{transform:perspective(2400px) rotateX(26deg) scale(.92)}
 .lift{transition:transform .5s ease}
-#planwrap.tilt:not(.pinning) .lift{transform:translate(var(--lx,0px),var(--ly,0px))}
+#planwrap.tilt:not(.pinning):not(.editing) .lift{transform:translate(var(--lx,0px),var(--ly,0px))}
 .p-raised{opacity:0;transition:opacity .4s ease}
-#planwrap.tilt:not(.pinning) .p-raised{opacity:1}
+#planwrap.tilt:not(.pinning):not(.editing) .p-raised{opacity:1}
 .p-shade{fill:#000;fill-opacity:.5}
 .p-rside{fill:var(--steel2);fill-opacity:.6}
 .p-rfront{fill:var(--line)}
@@ -193,7 +193,7 @@ button{cursor:pointer}
 .p-fload{stroke:#3b2c18;stroke-width:1;vector-effect:non-scaling-stroke;stroke-opacity:.7}
 .stk .p-fload{stroke:var(--ink);stroke-opacity:1;stroke-dasharray:4 3}
 /* In 3D a stacked load already sits on the one under it, so it needs no dashed outline to say so. */
-#planwrap.tilt:not(.pinning) .stk .p-fload{stroke:#3b2c18;stroke-opacity:.7;stroke-dasharray:none}
+#planwrap.tilt:not(.pinning):not(.editing) .stk .p-fload{stroke:#3b2c18;stroke-opacity:.7;stroke-dasharray:none}
 .filtering .fload:not(.match){opacity:.25}
 .filtering .fload.match .p-fload{stroke:var(--accent);stroke-width:2.5;stroke-opacity:1}
 .p-stktag{fill:#fff;font-family:"IBM Plex Sans";font-weight:700;paint-order:stroke;stroke:#1a1206;stroke-width:.25em;stroke-linejoin:round}

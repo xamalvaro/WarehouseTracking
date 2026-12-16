@@ -606,7 +606,7 @@ await sectionClean("themes (SU:2c)");
         if (!r.width) return [];
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
         const stack = document.elementsFromPoint(x, y), at = stack.indexOf(t);
-        return at > 0 && stack.slice(0, at).some(e => e.matches(".p-rside, .p-rfront")) ? [t.textContent] : [];
+        return at > 0 && stack.slice(0, at).some(e => e.matches(".p-rside, .p-rfront, .p-lface")) ? [t.textContent] : [];
       });
       css.remove();
       return out;
