@@ -158,6 +158,11 @@ async function run(name, ctxOpts, throttle) {
     await p.click("#scanClose");
   }, 900);
   await measure("switching the lights", async () => { await p.click('#theme [data-stop="day"]'); await p.waitForTimeout(500); await p.click('#theme [data-stop="auto"]'); }, 900);
+  // How-to clips on Help (QA wave 4, 4B): five drawings playing on a loop (SVG, drawn on the main thread), the page
+  // still. Its last column is how many of their movements were running, so a clip that stopped measures nothing.
+  await p.click("#acct"); await p.click("#acctHelp"); await p.waitForSelector("#helpPage:not([hidden])");
+  await measure("the how-to clips playing", async () => { await p.waitForTimeout(2500); return p.evaluate(() => document.getElementById("clips").getAnimations({ subtree: true }).filter(a => a.playState === "running").length); });
+  await p.click("#helpBack"); await p.waitForSelector("#settings", { state: "hidden" });
   {
     // The 3D view (2026-12-16): opened (its code fetched, not measured), then turned by a finger or mouse drag.
     await p.evaluate(() => scrollTo(0, 0));

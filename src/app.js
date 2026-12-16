@@ -19,6 +19,7 @@ import {
 import { checklist } from "./checklist.js";
 import { storageReport, dateWords } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
+import { howtoClips, wireClips } from "./clips.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import { sceneOf } from "./scene3d.js";
@@ -585,6 +586,15 @@ function drawItem(it, x, yb, s, o = {}) {
 const DEFS = `<defs><filter id="rshade" x="-30%" y="-10%" width="160%" height="120%"><feGaussianBlur stdDeviation="5"/></filter><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="storegrid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" style="fill:var(--floor)"/><rect x="2" y="2" width="12" height="12" rx="1" fill="none" style="stroke:var(--line)" stroke-width="1"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".2"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></radialGradient></defs>`;
 
 $("#defs").innerHTML = DEFS;
+// The how-to clips on Help (QA wave 4, 4B), their loads drawn as the map draws them.
+{
+  const c = howtoClips((it, x, yb, s) => drawItem(it, x, yb, s, { bare: 1 })),
+    st = document.createElement("style");
+  st.textContent = c.css;
+  document.head.append(st);
+  $("#clips").innerHTML = c.html;
+  wireClips($("#clips"));
+}
 /* ============ drawing: the raised map (3D, 2026-12-15) ============ */
 // With 3D on (each phone's own, "ns-tilt"), the floor plan leans back and racks and shelves stand up off it, like a 3D
 // map. Each rack and shelf keeps its footprint where the plan has it; its top (everything the plan draws on it, taps
@@ -8955,6 +8965,12 @@ $("#acctHelp").addEventListener("click", e => {
   showSettings(true, "help");
 });
 $("#helpBack").addEventListener("click", () => leaveSettings("button"));
+// Scanning info's Watch how it's done: Help, at the how-to clips.
+$("#scanClips").addEventListener("click", () => {
+  showSettings(true, "help");
+  $("#howto").scrollIntoView({ block: "start", behavior: "auto" });
+  $("#howtoTitle").focus({ preventScroll: true });
+});
 addEventListener("popstate", () => {
   history.scrollRestoration = "auto";
   if (history.state?.settings) showSettings(false, history.state.page || "settings");

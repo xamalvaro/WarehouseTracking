@@ -256,7 +256,7 @@
    <div class="avtop"><button class="btn" id="scanBack" type="button">‹ Map</button><div class="ttl"><h2 id="scanInfoTitle" tabindex="-1">Scanning info</h2><p>How scanning works, and printing labels</p></div></div>
    <section class="scansec" id="labels" aria-label="Labels and scanning">
     <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
-    <p><button class="btn go" type="button" data-guide="print">Step-by-step guide</button></p>
+    <p class="btns"><button class="btn go" type="button" data-guide="print">Step-by-step guide</button><button class="btn" id="scanClips" type="button">Watch how it's done</button></p>
     <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
     <div class="card">
      <div class="labform">
@@ -276,7 +276,12 @@
   <!-- Help (QA 3C): how to read the map. Each topic is one <section class="helpsec"> with an h3 and an id, so another
        topic (a how-to drawing) is added by writing one more section here; nothing in app.js lists them. -->
   <div class="setin" id="helpPage" hidden>
-   <div class="avtop"><button class="btn" id="helpBack" type="button">‹ Map</button><div class="ttl"><h2 id="helpTitle" tabindex="-1">Help</h2><p>What the map shows, and how sizes are worked out</p></div></div>
+   <div class="avtop"><button class="btn" id="helpBack" type="button">‹ Map</button><div class="ttl"><h2 id="helpTitle" tabindex="-1">Help</h2><p>Short how-to clips, what the map shows, and how sizes are worked out</p></div></div>
+   <section class="helpsec" id="howto" aria-labelledby="howtoTitle">
+    <h3 id="howtoTitle" tabindex="-1">How-to clips</h3>
+    <p>Each one plays for a few seconds and starts again. Full steps opens the step-by-step guide at that task.</p>
+    <div class="clips" id="clips"></div>
+   </section>
    <section class="helpsec" id="looks" aria-labelledby="looksTitle">
     <h3 id="looksTitle">Item looks</h3>
     <p>Pallets and crates each have their own look in four sizes, Small, Medium, Large and Oversize, decided by their dimensions. Boxes, un-palletized items and stock items keep one look. All drawn to the same scale, seen from the walkway.</p>

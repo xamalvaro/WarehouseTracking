@@ -504,6 +504,38 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await toMap(sam.page);
   await put("meta/racks", { racks: { R2, R4: { len: SETUP.racks.R4.len, levels: lv } } });
 }
+// How-to clips (QA wave 4, 4B): Scanning info's Watch how it's done opens Help at five clips playing on a loop, moving
+// only by transform and opacity (standard 11); Pause stops one, Play starts it again; with motion turned off each stops
+// at its still frame with every step listed; Full steps opens the step-by-step guide at that task.
+{
+  const P = sam.page;
+  const clips = () => P.evaluate(() => [...document.querySelectorAll("#clips .clip")].map(c => {
+    const as = c.getAnimations({ subtree: true });
+    return { id: c.id, n: as.length, running: as.filter(a => a.playState === "running").length, props: [...new Set(as.flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))))].filter(k => !["offset", "computedOffset", "easing", "composite"].includes(k)).sort().join() };
+  })).catch(() => []);
+  await toScanInfo(P); await P.click("#scanClips");
+  const c0 = await clips(), mv = c0[0] || {};
+  ok("how-to clips: Watch how it's done opens Help at five clips, the first one playing, each moving only by transform and opacity", (await P.evaluate(() => location.hash)) === "#help" && c0.map(c => c.id).join() === "clip-move,clip-ship,clip-floor,clip-count,clip-spot" && mv.n > 10 && mv.running === mv.n && c0.every(c => c.n > 10 && c.props === "opacity,transform") && (await P.evaluate(() => Math.abs(document.getElementById("howto").getBoundingClientRect().top - document.querySelector(".top").getBoundingClientRect().bottom) < 40)), JSON.stringify(c0));
+  ok("how-to clips: Pause and Full steps are at least 44 px tall", tall44(await tapSizes(P, "#clips .btn")));
+  await P.click("#clip-move .clippause");
+  const paused = (await clips())[0] || {}, pw = await P.textContent("#clip-move .clippause");
+  await P.click("#clip-move .clippause");
+  const again = (await clips())[0] || {};
+  ok("how-to clips: Pause stops the clip and says Play; Play starts it again", paused.n > 10 && paused.running === 0 && pw === "Play" && again.running === again.n && (await P.textContent("#clip-move .clippause")) === "Pause", JSON.stringify([paused, pw, again]));
+  await P.emulateMedia({ reducedMotion: "reduce" });
+  // The phone says motion is off a moment later (a change event): read until the clip has stopped there.
+  const readStill = () => P.evaluate(() => {
+    const c = document.getElementById("clip-move"), done = [...c.querySelectorAll("svg .pop")].find(g => /Moved to/.test(g.textContent));
+    return { running: c.getAnimations({ subtree: true }).filter(a => a.playState === "running").length, moved: done ? +getComputedStyle(done).opacity : -1, steps: [...c.querySelectorAll(".clipsteps li")].map(l => +getComputedStyle(l).opacity), pause: c.querySelector(".clippause").checkVisibility() };
+  });
+  const still = (await until(async () => { const r = await readStill(); return r.moved > 0.9 && r; })) || (await readStill());
+  ok("how-to clips: with motion turned off a clip stands still on its last step (✓ Moved), every step listed and no Pause", still.running === 0 && still.moved > 0.9 && still.steps.length === 5 && still.steps.every(o => o === 1) && !still.pause, JSON.stringify(still));
+  await P.emulateMedia({ reducedMotion: "no-preference" });
+  await P.click('#clip-ship [data-guide="pick"]');
+  ok("how-to clips: Full steps opens the step-by-step guide at that task", (await P.isVisible("#guide")) && (await P.evaluate(() => document.getElementById("g-pick").open)));
+  await P.click('#guide [data-close="guide"]');
+  await toMap(P);
+}
 
 await sectionClean("two people at once");
 // ================= themes (SU:2c) =================
