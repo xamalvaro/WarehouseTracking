@@ -1850,6 +1850,17 @@ function scrollToItem(id, smooth) {
   sc.scrollTo({ left: l, behavior: smooth && !RM.matches ? "smooth" : "auto" });
   syncWin();
 }
+// On a phone the aisle drawing and the item's details are stacked, so an item opened from search or tapped in the
+// aisle had its details below the screen, with only its name peeking out (QA item 5). This brings them up under the
+// header. Side by side (a wider screen) nothing moves; nor when the details' top is already in the upper half.
+function sideIntoView() {
+  const s = $("#side"),
+    r = s.getBoundingClientRect();
+  if (st.view !== "av" || st.mode !== "item" || r.top < $(".elevcard").getBoundingClientRect().bottom) return;
+  const top = Math.max(0, $(".top").getBoundingClientRect().bottom) + 8;
+  if (r.top >= top - 1 && r.top <= innerHeight / 2) return;
+  scrollBy({ top: r.top - top, behavior: RM.matches ? "auto" : "smooth" });
+}
 
 function renderSide() {
   const el = $("#side"),
@@ -2088,6 +2099,7 @@ async function openFace(f, opt = {}) {
     });
     done();
   }
+  if (opt.found) sideIntoView();
   if (opt.found)
     setTimeout(() => {
       if (st.found === opt.found) {
@@ -2821,6 +2833,7 @@ function goToItem(id, opt) {
     drawElev();
     renderSide();
     scrollToItem(id, true);
+    sideIntoView();
     setTimeout(() => {
       if (st.found === id) {
         st.found = null;
@@ -3011,6 +3024,7 @@ document.addEventListener("click", e => {
     st.mode = "item";
     mark("sel", it.dataset.id);
     renderSide();
+    sideIntoView();
     return;
   }
   const fc = t.closest("[data-filter]");
@@ -4973,12 +4987,14 @@ function renderInHand() {
 // Sample rack labels: one section with room and one that is full, so both outcomes can be tried.
 
 // ---- camera ----
-const Cam = { stream: null, timer: 0, det: null, busy: false, cv: null };
+const Cam = { stream: null, timer: 0, det: null, busy: false, cv: null, torch: false };
 function camNote(t) {
   $("#camNote").textContent = t || "";
 }
 function camUi() {
   $("#cam").classList.toggle("off", !SC.camOn);
+  // Light (the torch) only over a running camera that has one: never beside "No camera found" (QA item 17).
+  $("#torch").hidden = !SC.camOn || !Cam.torch;
   $("#camToggle").textContent = SC.camOn ? "Stop camera" : "Start camera";
   if (!SC.camOn && !$("#camNote").textContent) camNote("Camera is off. Start it, type a code, or use a scanner gun.");
 }
@@ -5030,7 +5046,8 @@ async function camStart() {
       .catch(() => camNote("The code reader couldn't load. Check the connection, or type the code."));
   const tr = Cam.stream.getVideoTracks()[0],
     caps = tr && tr.getCapabilities ? tr.getCapabilities() : {};
-  $("#torch").hidden = !caps.torch;
+  Cam.torch = !!caps.torch;
+  camUi();
   clearInterval(Cam.timer);
   Cam.timer = setInterval(scanFrame, 125);
 }
@@ -5044,7 +5061,7 @@ function camStop() {
   const v = $("#video");
   v.srcObject = null;
   SC.camOn = false;
-  $("#torch").hidden = true;
+  Cam.torch = false;
   $("#torch").setAttribute("aria-pressed", "false");
   camNote("");
   camUi();

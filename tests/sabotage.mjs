@@ -1041,6 +1041,25 @@ export const SABOTAGE = [
     put: "  return vb.w / Math.max(1, w || 1);\n",
     fails: ["…a pin drawn while walked into an aisle keeps its size"],
   },
+  // Item details on phones (QA 5, 2026-12-16): an item opened from search or tapped in the aisle brings its details up.
+  {
+    name: "Item details stay below the aisle on a phone (QA 5)",
+    file: "src/app.js",
+    find: "  if (r.top >= top - 1 && r.top <= innerHeight / 2) return;\n",
+    put: "  return;\n",
+    fails: [
+      "phone: an item tapped in the aisle or opened from search shows its details on screen",
+      "sideways: an item tapped in the aisle or opened from search shows its details on screen",
+    ],
+  },
+  // The scanner's Light (QA 17, 2026-12-16): only over a running camera that has one.
+  {
+    name: "Light shows with no camera (QA 17)",
+    file: "src/app.js",
+    find: "  $(\"#torch\").hidden = !SC.camOn || !Cam.torch;\n",
+    put: "  $(\"#torch\").hidden = false;\n",
+    fails: ["phone: with no camera, the scanner says so and shows no Light button"],
+  },
 ];
 
 // The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`
