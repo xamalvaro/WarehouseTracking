@@ -2497,3 +2497,12 @@ test("customer views: each row holds only the customer's fields (no person, note
   assert.match(rules.split("match /requests/")[1] || "", /allow update:[^;]*affectedKeys\(\)\.hasOnly\(\['status'\]\)/, "staff change only a request's status");
   assert.ok(rules.includes(`d.codes.size() <= ${REQUEST_MAX}`) && rules.includes(`str(d.note, 0, ${REQUEST_NOTE_MAX})`), "a request's limits in firestore.rules");
 });
+
+import { searchWords, matchesWords } from "../src/model.js";
+test("search: every word must match, and a place keeps its letter or number (QA 4)", () => {
+  assert.deepEqual(searchWords("  Acme 4100 "), ["acme", "4100"]);
+  assert.deepEqual(searchWords("Aisle A pallet"), ["aisle a", "pallet"]);
+  const it = ["Acme Builders · 4100", "Pallet · Large", "Aisle A, Top level, section 2", "Rack 1"];
+  for (const q of ["acme 4100", "pallet large", "Aisle A", "rack 1", "large aisle a"]) assert.ok(matchesWords(searchWords(q), it), q);
+  for (const q of ["acme 4200", "Aisle B", "rack 2", ""]) assert.ok(!matchesWords(searchWords(q), it), q);
+});

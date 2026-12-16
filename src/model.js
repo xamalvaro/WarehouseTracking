@@ -196,3 +196,21 @@ export function pickExpiredItems(items, nowMs = Date.now(), days = RETENTION_DAY
   const cut = nowMs - days * 86400000;
   return items.filter(i => i && i.status === "shipped" && Number.isFinite(t0(i.shippedAt)) && t0(i.shippedAt) > 0 && t0(i.shippedAt) < cut);
 }
+
+// Search (QA 4): the typed text is split into words, and an item is found when every word is in one of its texts
+// (job, customer, type, where it is…), so "acme 4100" and "pallet large" find it. A short word after a place word
+// stays with it, so "Aisle A", "Rack 1", "Floor B" and "Job 41" are read as one, not as "a" and "1" alone.
+const PLACE_WORDS = new Set(["job", "aisle", "rack", "shelf", "floor", "level", "section", "unit", "dock"]);
+export function searchWords(q) {
+  const w = [];
+  for (const t of String(q).trim().toLowerCase().split(/\s+/).filter(Boolean)) {
+    const last = w.length ? w[w.length - 1].split(" ").pop() : "";
+    if (PLACE_WORDS.has(last) && /^([a-z]|\d+)$/.test(t)) w[w.length - 1] += " " + t;
+    else w.push(t);
+  }
+  return w;
+}
+export function matchesWords(words, texts) {
+  const s = texts.filter(Boolean).map(t => String(t).toLowerCase());
+  return words.length > 0 && words.every(w => s.some(t => t.includes(w)));
+}

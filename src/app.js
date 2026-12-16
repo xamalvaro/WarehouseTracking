@@ -98,6 +98,8 @@ import {
   goodTooLong,
   TOO_LONG_DAYS,
   TOO_LONG_MAX,
+  searchWords,
+  matchesWords,
 } from "./model.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
@@ -1392,7 +1394,7 @@ const FILTERS = {
   stock: { name: "Stock items", g: "Items", test: i => i.type === "stock" },
   xl: { name: "Oversize", g: "Items", test: i => !!TYPES[i.type].sized && sizeOf(i) === "XL" },
   today: { name: "Moved today", g: "Moved", test: i => i.t >= today0() },
-  old: { name: "Sitting over 30 days", g: "Moved", test: i => Date.now() - i.t > 30 * DAY },
+  old: { name: "Not moved in 30 days", g: "Moved", test: i => Date.now() - i.t > 30 * DAY },
   lb: { name: "Bottom level", g: "Level", test: i => lvIdx(i) === 0 },
   lm: {
     name: "Middle level",
@@ -2138,6 +2140,7 @@ async function backToOverview() {
   done();
   st.view = "ov";
   st.face = null;
+  dropUsedSearch();
   // A change that arrived during the zoom out went to the view being left.
   if (st.dirty) renderOverview();
   const b = fromFloor
@@ -2274,6 +2277,7 @@ function leaveFloorView() {
   $("#ov").hidden = false;
   st.view = "ov";
   st.floor = null;
+  dropUsedSearch();
   if (st.dirty) renderOverview();
 }
 let fvResize = 0;
@@ -2610,22 +2614,36 @@ function toast(t, o = {}) {
 
 /* ============ search ============ */
 const SHOWN = 50;
+// A result was opened from typed text: back on the overview the old text is cleared, ready for the next search.
+let searchUsed = false;
+function dropUsedSearch() {
+  if (searchUsed) $("#q").value = "";
+  searchUsed = false;
+}
 // All items that match the filters and the typed text (text is optional when a filter is on).
 // Items that need a spot are found by text (filters are about racks, so they leave them out).
 function search(q) {
   q = q.trim().toLowerCase();
   if (!q && !filtering()) return [];
-  const n = q.replace(/^job\s*/, ""),
+  const words = searchWords(q),
+    // Every word must be in one of these (QA 4). A load on the floor is found by its place, and so is an item on a
+    // rack or shelf (its aisle, rack and shelf names). "job 4100" and "job4100" find job 4100.
     hit = i =>
-      i.job.toLowerCase().includes(n) ||
-      i.code.toLowerCase().includes(q.replace(/^i-/, "")) ||
-      i.po.toLowerCase().includes(q) ||
-      itemName(i).toLowerCase().includes(q) ||
-      (i.itemNo || "").toLowerCase().includes(q) ||
-      typeName(i).toLowerCase().includes(q) ||
-      (i.note || "").toLowerCase().includes(q) ||
+      matchesWords(words, [
+        i.job,
+        i.job && `job ${i.job}`,
+        i.job && `job${i.job}`,
+        i.code,
+        i.po,
+        itemName(i),
+        i.itemNo,
+        typeName(i),
+        i.note,
+        (i.rack || onFloor(i)) && whereText(i),
+        i.rack && !onFloor(i) && RK(i.rack)?.name,
+      ]) ||
       (onFloor(i)
-        ? whereText(i).toLowerCase().includes(q) || (q.length >= 4 && "on the floor".includes(q))
+        ? q.length >= 4 && "on the floor".includes(q)
         : !i.rack && q.length >= 4 && "needs a spot".includes(q));
   // Loads on the floor (BA:4b) and items that need a spot are found by text; filters are about racks.
   return [
@@ -2764,6 +2782,7 @@ function applyFilters() {
 function goToItem(id) {
   rvAdd("i", id);
   leaveSettings();
+  searchUsed = !!$("#q").value.trim();
   $("#res").hidden = true;
   $("#q").blur();
   const it = ITEMS.find(i => i.id === id);
