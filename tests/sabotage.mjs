@@ -6,6 +6,21 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Stored too long (2026-12-16).
+  {
+    name: "Stored too long never listed",
+    file: "src/app.js",
+    find: "  if ((it.rack || onFloor(it)) && storedTooLong(it, TOO_LONG)) p.push(storedTooLongWords(it, TOO_LONG));\n",
+    put: "\n",
+    fails: ["Stored too long: an item in for 120 days is under Needs attention on both phones, saying how long and the limit"],
+  },
+  {
+    name: "Stored too long's limit not followed from another admin's save",
+    file: "src/app.js",
+    find: "  TOO_LONG = c.tooLongDays;\n",
+    put: "\n",
+    fails: ["…a limit of 150 saved there takes it off Needs attention on the other phone"],
+  },
   // Today's activity (TA, 2026-12-16): only today's events, and a change from another phone shows while it's open.
   {
     name: "Today's activity lists every day, not only today (TA)",

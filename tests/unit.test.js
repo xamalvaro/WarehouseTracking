@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS, storedTooLong, storedTooLongWords, TOO_LONG_DAYS } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -1889,9 +1889,9 @@ test("company (SU:2b): a name is 1 to 60 characters, not only spaces; a bad save
   assert.equal(nameProblem("x".repeat(NAME_MAX)), "");
   assert.match(nameProblem("x".repeat(NAME_MAX + 1)), /at most 60/);
   const png = "data:image/png;base64,iVBORw0KGgo=";
-  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png, theme: "blue" }, "Start Co"), { name: "Acme Storage", logo: png, theme: "blue" });
-  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null, theme: "amber" });
-  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=", theme: "red" }, "Start Co"), { name: "Start Co", logo: null, theme: "amber" });
+  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png, theme: "blue" }, "Start Co"), { name: "Acme Storage", logo: png, theme: "blue", tooLongDays: 90 });
+  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90 });
+  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=", theme: "red" }, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90 });
   assert.equal(companyOf({ logo: "javascript:alert(1)" }, "S").logo, null);
   assert.equal(companyOf({ logo: "https://example.com/a.png" }, "S").logo, null);
   assert.equal(companyOf({ logo: "data:image/png;base64," + "A".repeat(LOGO_MAX_CHARS) }, "S").logo, null);
@@ -1931,7 +1931,7 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
     block = rules.slice(rules.indexOf("function validCompany"), rules.indexOf("match /meta/company")),
     listed = (block.match(/d\.theme in \[([^\]]*)\]/) || [, ""])[1].match(/'([a-z]+)'/g)?.map(x => x.slice(1, -1));
   assert.deepEqual(listed, ids, "firestore.rules' theme list");
-  assert.match(block, /hasOnly\(\['name', 'logo', 'theme'\]\)/);
+  assert.match(block, /hasOnly\(\['name', 'logo', 'theme', 'tooLongDays'\]\)/);
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   for (const id of ids) {
     const night = css.match(new RegExp(`\\[data-theme=${id}\\]\\{([^}]*)\\}`)), day = css.match(new RegExp(`\\[data-theme=${id}\\]\\[data-lights=day\\]\\{([^}]*)\\}`));
@@ -2326,6 +2326,18 @@ test("only the page itself carries the Lights, larger text and 3D markers", () =
       .map(l => f + ": " + l.trim().slice(0, 100)),
   );
   assert.deepEqual(bad, [], "a data-lights, data-text, data-tilt or data-pref on an element: the page's colour rules match it too");
+});
+
+test("Stored too long: flagged once an item has been in more whole days than the limit; never shipped, with no addedAt, or with the limit off", () => {
+  const D = 864e5, T = 1_800_000_000_000, it = { addedAt: T };
+  assert.equal(storedTooLong(it, 90, T + 91 * D - 1), false);
+  assert.equal(storedTooLong(it, 90, T + 91 * D), true);
+  assert.equal(storedTooLongWords(it, 90, T + 124 * D + 5), "Stored too long: 124 days in the warehouse (limit 90)");
+  assert.equal(storedTooLong({ ...it, shippedAt: T + D }, 90, T + 200 * D), false);
+  assert.equal(storedTooLong({}, 90, T + 200 * D), false);
+  assert.equal(storedTooLong(it, 0, T + 2000 * D), false);
+  for (const v of [undefined, -1, 3651, 1.5, "90"]) assert.equal(companyOf({ tooLongDays: v }, "X").tooLongDays, TOO_LONG_DAYS, String(v));
+  assert.equal(companyOf({ tooLongDays: 0 }, "X").tooLongDays, 0);
 });
 
 // ---------- Import from an Excel file (II, src/xlsxread.js) ----------

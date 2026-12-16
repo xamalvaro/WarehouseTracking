@@ -57,6 +57,21 @@ export function stillHereWords(it, now = Date.now()) {
   return `Still here? ${seen ? "Last seen" : "Put down"} ${days === 1 ? "1 day" : `${days} days`} ago · ${cleanNote(it.floorNote) || "no note"}`;
 }
 
+// Stored too long: an item that came in (linked, added or imported: addedAt) more than the company's limit of days
+// ago and isn't shipped, listed under Needs attention like Still here?. The limit is meta/company.tooLongDays, set by an
+// admin in Settings › Stored too long: TOO_LONG_MAX at most, 0 for off, TOO_LONG_DAYS until an admin saves one.
+// An item with no addedAt (none older than 90 days: addedAt came in before any real item) is never flagged.
+export const TOO_LONG_DAYS = 90, TOO_LONG_MAX = 3650;
+export const goodTooLong = v => Number.isInteger(v) && v >= 0 && v <= TOO_LONG_MAX;
+const DAY_MS = 86400000;
+export const daysIn = (it, now = Date.now()) => Math.floor((now - it.addedAt) / DAY_MS);
+// Flagged from the day after the limit: with 90, an item in for 91 whole days.
+export const storedTooLong = (it, limit, now = Date.now()) =>
+  limit > 0 && !it.shippedAt && typeof it.addedAt === "number" && daysIn(it, now) > limit;
+// Its line under Needs attention: "Stored too long: 124 days in the warehouse (limit 90)".
+export const storedTooLongWords = (it, limit, now = Date.now()) =>
+  `Stored too long: ${daysIn(it, now)} days in the warehouse (limit ${limit})`;
+
 // Stored (on a rack or on the floor), Needs a spot (has a label, not on a rack or the floor yet) or Shipped.
 export const statusOf = it => it.shippedAt ? "shipped" : onFloor(it) ? "stored" : !it.rack ? "needsSpot" : "stored";
 
