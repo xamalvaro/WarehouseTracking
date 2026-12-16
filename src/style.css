@@ -542,9 +542,12 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .toast[hidden]{display:none}
 .toast{pointer-events:none}.toast button{pointer-events:auto}
 /* lower sections */
-section.sec{margin-top:34px}
-section.sec>h2{font-size:22px;margin-bottom:4px}
-section.sec>p,.scansec>p{margin:0 0 14px;color:var(--mist);max-width:70ch}
+/* Help (QA 3C): one section per topic. */
+.helpsec{margin-top:22px}
+.helpsec>h3{font-size:20px;margin:0 0 4px}
+.helpsec h4{font-size:16px;margin:18px 0 8px}
+.helpsizes{margin-top:16px;max-width:640px}.helpsizes h4{margin-top:0}
+.helpsec>p,.scansec>p{margin:0 0 14px;color:var(--mist);max-width:70ch}
 .scansec{margin-top:14px}
 .sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .obj{background:var(--elev);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:6px;justify-items:center}
@@ -586,7 +589,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
  .btn{max-width:100%;white-space:normal}.top .btn{white-space:nowrap}
  #scanTop{display:none}
  /* Scan, docked in a bar along the bottom (QA 3, 2026-12-16): the page scrolls above it, so it never floats over a
-    Close or Save button. Hidden on pages with nothing to scan (Settings, Scanning info, Storage report). */
+    Close or Save button. Hidden on pages with nothing to scan (Settings, Scanning info, Storage report, Help). */
  .fabbar{display:block;position:fixed;left:0;right:0;bottom:0;z-index:25;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
  html.insettings .fabbar,html.insetup .fabbar{display:none}
  .fab{display:flex;width:100%;height:52px;justify-content:center;border-radius:999px;background:var(--accent);color:var(--onAccent);font:700 18px Oxanium;align-items:center;gap:8px;border:0}

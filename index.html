@@ -73,7 +73,7 @@
  <div class="lights" id="theme" role="radiogroup" aria-label="Lights"><span class="lthumb" aria-hidden="true"></span><button type="button" role="radio" data-stop="day" aria-checked="false"></button><button type="button" role="radio" data-stop="auto" aria-checked="true"></button><button type="button" role="radio" data-stop="night" aria-checked="false"></button></div>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
-<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
+<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
 
 <div class="wrap">
  <!-- Set up your warehouse (SU:3b): an admin's first visit to a copy with no saved floor plan; it covers the map like
@@ -123,7 +123,7 @@
    </form>
   </div>
  </section>
- <!-- Settings (ST:1) and Scanning info: opened from the account menu; one layer showing either page, covering the map,
+ <!-- Settings (ST:1), Scanning info, Storage report and Help: opened from the account menu; one layer showing either page, covering the map,
       which stays as it was underneath. -->
  <section class="setpage" id="settings" aria-labelledby="setTitle" hidden>
   <div class="setin" id="setMain">
@@ -273,6 +273,36 @@
     </div>
    </section>
   </div>
+  <!-- Help (QA 3C): how to read the map. Each topic is one <section class="helpsec"> with an h3 and an id, so another
+       topic (a how-to drawing) is added by writing one more section here; nothing in app.js lists them. -->
+  <div class="setin" id="helpPage" hidden>
+   <div class="avtop"><button class="btn" id="helpBack" type="button">‹ Map</button><div class="ttl"><h2 id="helpTitle" tabindex="-1">Help</h2><p>What the map shows, and how sizes are worked out</p></div></div>
+   <section class="helpsec" id="looks" aria-labelledby="looksTitle">
+    <h3 id="looksTitle">Item looks</h3>
+    <p>Pallets and crates each have their own look in four sizes, Small, Medium, Large and Oversize, decided by their dimensions. Boxes, un-palletized items and stock items keep one look. All drawn to the same scale, seen from the walkway.</p>
+    <div class="sheet" id="sheet"></div>
+    <h4>States</h4>
+    <div class="sheet" id="states"></div>
+   </section>
+   <section class="helpsec" id="rules" aria-labelledby="rulesTitle">
+    <h3 id="rulesTitle">Size check</h3>
+    <p>Type any dimensions in inches to see which size it is, how it looks and which of your racks' levels and shelves it fits on.</p>
+    <div class="card check">
+     <div class="form">
+      <label>Type<select id="ckType"></select></label>
+      <div class="g3"><label>Length (in)<input id="ckL" type="number" min="1" max="200" value="40" inputmode="numeric"></label><label>Width (in)<input id="ckW" type="number" min="1" max="200" value="48" inputmode="numeric"></label><label>Height (in)<input id="ckH" type="number" min="1" max="200" value="48" inputmode="numeric"></label></div>
+      <div id="ckOut" aria-live="polite"></div>
+     </div>
+     <svg id="ckSvg" viewBox="0 0 220 220" role="img" aria-label="Preview of the item"></svg>
+    </div>
+    <div class="card helpsizes"><h4>Sizes</h4><div class="tblwrap"><table><thead><tr><th>Size</th><th>Rule (inches)</th></tr></thead><tbody>
+     <tr><td>Small</td><td>Every side 25 or less</td></tr>
+     <tr><td>Medium</td><td>Between Small and Large, up to 40 × 48 × 50</td></tr>
+     <tr><td>Large</td><td>Beyond 40 × 48 × 50, up to 50 × 50 × 85</td></tr>
+     <tr><td>Oversize</td><td>Bigger than Large: any side over 50, or taller than 85</td></tr>
+    </tbody></table></div><p class="legend">Each rack has its own length and levels, set in Edit floor plan with Edit rack. The size check above always uses them as they are now.</p></div>
+   </section>
+  </div>
  </section>
  <div class="fbar" id="fbar" hidden></div>
  <div class="stage" id="stage">
@@ -339,39 +369,6 @@
   </div>
   <button class="skip" id="skip" type="button" hidden aria-label="Skip animation"><span>Tap to skip</span></button>
  </div>
-
-
- <section class="sec" id="looks">
-  <h2>Item looks</h2>
-  <p>Pallets and crates each have their own look in four sizes, Small, Medium, Large and Oversize, decided by their dimensions. Boxes, un-palletized items and stock items keep one look. All drawn to the same scale, seen from the walkway.</p>
-  <div class="sheet" id="sheet"></div>
-  <h3 style="margin:18px 0 8px;font-size:16px">States</h3>
-  <div class="sheet" id="states"></div>
- </section>
-
- <section class="sec" id="rules">
-  <h2>Size check</h2>
-  <p>Type any dimensions in inches to see which size it is, how it looks and which levels it fits on.</p>
-  <div class="card check">
-   <div class="form">
-    <label>Type<select id="ckType"></select></label>
-    <div class="g3"><label>Length (in)<input id="ckL" type="number" min="1" max="200" value="40" inputmode="numeric"></label><label>Width (in)<input id="ckW" type="number" min="1" max="200" value="48" inputmode="numeric"></label><label>Height (in)<input id="ckH" type="number" min="1" max="200" value="48" inputmode="numeric"></label></div>
-    <div id="ckOut" aria-live="polite"></div>
-   </div>
-   <svg id="ckSvg" viewBox="0 0 220 220" role="img" aria-label="Preview of the item"></svg>
-  </div>
-  <div class="cols" style="margin-top:16px">
-   <div class="card"><h3>Sizes</h3><div class="tblwrap"><table><thead><tr><th>Size</th><th>Rule (inches)</th></tr></thead><tbody>
-    <tr><td>Small</td><td>Every side 25 or less</td></tr>
-    <tr><td>Medium</td><td>Between Small and Large, up to 40 × 48 × 50</td></tr>
-    <tr><td>Large</td><td>Beyond 40 × 48 × 50, up to 50 × 50 × 85</td></tr>
-    <tr><td>Oversize</td><td>Bigger than Large: any side over 50, or taller than 85</td></tr>
-   </tbody></table></div></div>
-   <div class="card"><h3>Rack levels (every rack starts like this)</h3><div class="tblwrap"><table><thead><tr><th>Level</th><th>Fits items up to</th></tr></thead><tbody>
-    <tr><td>Top</td><td>75 in tall</td></tr><tr><td>Middle</td><td>60 in tall</td></tr><tr><td>Bottom</td><td>90 in tall</td></tr>
-   </tbody></table></div><p class="legend">A 1,200 in rack holds about 30 pallets (40 in side along the rack) per level. Change a rack's length and levels with Edit rack.</p></div>
-  </div>
- </section>
 
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
