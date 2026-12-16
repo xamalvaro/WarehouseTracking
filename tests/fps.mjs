@@ -144,6 +144,27 @@ async function run(name, ctxOpts, throttle) {
     await p.click("#scanClose");
   }, 900);
   await measure("switching the lights", async () => { await p.click('#theme [data-stop="day"]'); await p.waitForTimeout(500); await p.click('#theme [data-stop="auto"]'); }, 900);
+  {
+    // The 3D view (2026-12-16): opened (its code fetched, not measured), then turned by a finger or mouse drag.
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.click("#open3d");
+    await p.waitForFunction(() => window.__app.v3d() && window.__app.v3d().count() > 0, null, { timeout: 20000 });
+    await p.waitForTimeout(500);
+    const c = await p.locator("#v3d canvas").boundingBox(), x = c.x + c.width / 2, y = c.y + c.height / 2;
+    await measure("turning the 3D view", async () => {
+      const n = 40, at = k => ({ x: x - 120 + (240 * k) / n, y: y + 30 * Math.sin(k / 6) });
+      if (touch) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(0)] });
+        for (let k = 1; k <= n; k++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(k)] }); await p.waitForTimeout(16); }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      } else {
+        await p.mouse.move(at(0).x, at(0).y); await p.mouse.down();
+        for (let k = 1; k <= n; k++) { await p.mouse.move(at(k).x, at(k).y); await p.waitForTimeout(16); }
+        await p.mouse.up();
+      }
+    }, 900);
+    await p.click("#v3dClose");
+  }
 
   console.log(`\n${name}`);
   console.log("  " + "what".padEnd(32) + "fps".padStart(5) + "  on time".padStart(9) + "  missed".padStart(8) + "  p95 ms".padStart(8) + "  worst ms".padStart(10) + "  long tasks (longest ms)  scrolled px");
@@ -154,9 +175,10 @@ async function run(name, ctxOpts, throttle) {
 
 // A shared machine can stall for a moment on its own. If any step misses, run that device again (up to 3 runs)
 // and judge each step on all its frames together: a one-off hiccup averages out, jank that happens every run doesn't.
+const REPORT_ONLY_RUN = { "Desktop 1280×800": ["turning the 3D view"] };
 async function judged(name, opts) {
   const runs = [await run(name, opts)];
-  while (runs.length < 3 && runs[runs.length - 1].some(r => r.smooth < 95)) runs.push(await run(`${name}, run ${runs.length + 1} of up to 3`, opts));
+  while (runs.length < 3 && runs[runs.length - 1].some(r => r.smooth < 95 && !(REPORT_ONLY_RUN[name] || []).includes(r.label))) runs.push(await run(`${name}, run ${runs.length + 1} of up to 3`, opts));
   return runs[0].map((r, i) => {
     const all = runs.map(x => x[i]), n = all.reduce((a, x) => a + x.n, 0), missed = all.reduce((a, x) => a + x.missed, 0);
     return { ...r, runs: runs.length, missed, smooth: Math.floor(n / (n + missed) * 100), moved: all.some(x => x.moved != null) ? Math.min(...all.filter(x => x.moved != null).map(x => x.moved)) : undefined };
@@ -169,8 +191,13 @@ const all = {
 };
 // Pass: desktop and phone keep at least 95% of frames on time everywhere, and every scroll really moved.
 // The slowed-down phone is reported only: it stands in for an older phone, not a target.
+// Turning the 3D view on the desktop is reported only too: this browser has no graphics chip and draws 3D on the CPU,
+// where drawing an empty 1280-wide model alone takes about 16 ms a frame. The phone's turn (fewer pixels: at most 1.5 per CSS
+// pixel) is judged, and stands in for both (ADR 0019).
+const REPORT_ONLY = { desktop: ["turning the 3D view"] };
 let bad = 0;
 for (const k of ["desktop", "phone"]) for (const r of all[k]) {
+  if (r.smooth < 95 && (REPORT_ONLY[k] || []).includes(r.label)) { console.log(`(reported only) ${k}: ${r.label} kept ${r.smooth}% of frames on time, drawn without a graphics chip`); continue; }
   if (r.smooth < 95) { bad++; console.log(`FAIL ${k}: ${r.label} kept only ${r.smooth}% of frames on time${r.runs > 1 ? ` over ${r.runs} runs` : ""}`); }
   if (r.moved === 0) { bad++; console.log(`FAIL ${k}: ${r.label} didn't move, so it measured nothing`); }
 }

@@ -107,6 +107,23 @@ button{cursor:pointer}
 #tilt[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
 #planwrap.editing svg,#planwrap.pinning svg,#planwrap.pinning .lift{transition:none} /* flat at once: the first tap lands */
 @media (prefers-reduced-motion:reduce){#planwrap svg,.lift,.p-raised{transition:none}}
+/* The 3D view (2026-12-16): a layer over the whole page, the model filling what the bar and the chip leave. Shown with
+   opacity only (standard 11); the page under it doesn't scroll. */
+.v3d{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--bg);animation:v3din .25s ease}
+@keyframes v3din{from{opacity:0}}
+html.v3d-on,html.v3d-on body{overflow:hidden}
+.v3dbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.v3dbar h2{font-size:18px;margin-right:4px}
+.v3dhint{margin:0 auto 0 0;color:var(--mist);font-size:13px}
+.v3dbar .btn,.v3dchip .btn{min-height:44px}
+.v3dstage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}
+.v3dcanvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+.v3dmsg{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--mist);text-align:center;padding:16px}
+.v3dmsg[hidden]{display:none}
+.v3dchip{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--panel);border-top:2px solid var(--accent)}
+.v3dwhat{flex:1;min-width:0}.v3dwhat small{display:block;color:var(--mist)}
+@media (max-width:700px){.v3dhint{flex-basis:100%;order:9}.v3dbar h2{margin-right:auto}}
+@media (prefers-reduced-motion:reduce){.v3d{animation:none}}
 /* edit floor plan (src/editor.js) */
 .edbar{display:grid;gap:8px;padding:2px 6px 10px}
 .edbar p{margin:0}

@@ -661,13 +661,22 @@ await sectionClean("themes (SU:2c)");
     return { n: shown.length, under: shown.every(w => !!(w.compareDocumentPosition(raised) & Node.DOCUMENT_POSITION_FOLLOWING)), wordLifted: !!word?.closest(".lift") };
   }).catch(e => ({ error: e.message }));
   ok("3D: the walls are drawn under the racks, and the Back wall word sits on the wall (nothing pokes above it there)", walls.n === 1 && walls.under && !walls.wordLifted, JSON.stringify(walls));
-  await step(() => drop("raised3"));
-  await step(() => drop("raised4"));
-  // Flat while editing the floor plan (its taps must land exactly), leaning again after.
+  // Flat while editing the floor plan (its taps must land exactly), leaning again after. Floor A's two loads stay for it:
+  // standing up before, flat while edited.
+  const upNow = () => P.evaluate(() => {
+    const L = [...document.querySelectorAll("#planwrap .lift")];
+    return { lifts: L.length, lifted: L.filter(g => getComputedStyle(g).transform !== "none").length, rising: L.filter(g => parseFloat(g.style.getPropertyValue("--ly") || 0) !== 0).length, standing: document.querySelectorAll("#planwrap .p-raised").length };
+  }).catch(e => ({ error: e.message }));
+  const up0 = await upNow();
   await step(() => P.click("#editPlan"));
   ok("3D: the plan lies flat while the floor plan is edited", !!(await until(async () => (await P.isVisible("#edbar")) && (await leaned(P)) === false)));
+  // Retro 2026-12-16 (3D fixes, standard 36): nothing on the plan is lifted or standing up while it is edited, not only
+  // the plan's lean: no top moved, none drawn to rise, no sides drawn (all there just before, in 3D).
+  ok("…and nothing on it is lifted or standing up while it is edited", up0.lifted > 0 && up0.rising > 0 && up0.standing > 0 && !!(await until(async () => { const u = await upNow(); return u.lifted === 0 && u.rising === 0 && u.standing === 0; })), JSON.stringify([up0, await upNow()]));
   await step(() => P.click('#edbar [data-ed-act="cancel"]'));
   ok("…and leans back again after", !!(await until(async () => (await P.isHidden("#edbar")) && (await leaned(P)) === true)));
+  await step(() => drop("raised3"));
+  await step(() => drop("raised4"));
   // Off: kept on that phone only, through a reload; the other phone stays in 3D.
   await step(() => A.click("#tilt"));
   ok("3D: the 3D button turns it off on that phone: flat, nothing raised showing, kept on the phone", !!(await until(async () => (await leaned(A)) === false)) && (await A.getAttribute("#tilt", "aria-pressed")) === "false" && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === "flat" && (await A.evaluate(() => getComputedStyle(document.querySelector("#planwrap .p-raised")).opacity)) === "0");
@@ -698,6 +707,58 @@ await sectionClean("themes (SU:2c)");
   await step(() => A.evaluate(() => scrollTo(0, 0)));
 }
 await sectionClean("raised map (3D) and the Lights slider");
+// ================= the 3D view (2026-12-16) =================
+// A model of the floor to turn and zoom, opened from the floor plan. Kept fast: three.js in its own file, fetched only
+// when it is opened; drawn only when something changes; one batch per kind of box; at most 1.5 pixels per CSS pixel.
+{
+  const P = sam.page, A = ana.page;
+  const step = f => f().catch(e => console.log("    3D view step: " + String(e.message).split("\n")[0]));
+  const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
+  const drop = id => fetch(`http://${FS}/v1/projects/demo-warehouse/databases/(default)/documents/items/${id}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
+  const files = readdirSync(join(DIST, "assets")),
+    mainJs = files.filter(f => f.endsWith(".js") && !f.startsWith("floor3d-")),
+    withThree = mainJs.filter(f => /WebGLRenderer/.test(readFileSync(join(DIST, "assets", f), "utf8"))),
+    swText = readFileSync(join(DIST, "sw.js"), "utf8");
+  ok("3D view: three.js is in its own file only, never in the map's download nor saved ahead by the service worker", files.some(f => f.startsWith("floor3d-")) && withThree.length === 0 && !/floor3d-/.test(readFileSync(join(DIST, "index.html"), "utf8")) && !/floor3d-/.test(swText), JSON.stringify(withThree));
+  const fetched3d = p => p.evaluate(() => performance.getEntriesByType("resource").some(r => /floor3d-/.test(r.name))).catch(() => null);
+  ok("…and neither phone has fetched it before the 3D view is opened", (await fetched3d(P)) === false && (await fetched3d(A)) === false);
+  ok("3D view: its button shows on both phones, 44 px tall on a phone", (await P.isVisible("#open3d")) && (await A.isVisible("#open3d")) && tall44(await tapSizes(A, "#open3d")), JSON.stringify(await tapSizes(A, "#open3d")));
+  const v3d = (p, f) => p.evaluate(f).catch(e => ({ error: e.message }));
+  for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
+    await step(() => p.click("#open3d"));
+    const ready = await until(async () => (await v3d(p, () => window.__app.v3d()?.count())) > 0, 20000);
+    ok(`3D view (${what}): opens over the map with every load drawn`, !!ready && (await p.isVisible("#v3d canvas")), JSON.stringify(await v3d(p, () => document.querySelector("#v3dMsg")?.textContent)));
+  }
+  ok("3D view: its buttons are 44 px tall on a phone", tall44(await tapSizes(A, "#v3dHome, #v3dDown, #v3dClose")), JSON.stringify(await tapSizes(A, "#v3dHome, #v3dDown, #v3dClose")));
+  // Speed: a phone's 3x screen is drawn at 1.5; all the loads in one batch, not one draw each; nothing drawn while it sits still.
+  const perf = await v3d(A, async () => { const v = window.__app.v3d(), f0 = v.frames(); await new Promise(r => setTimeout(r, 1200)); return { ratio: v.ratio(), calls: v.calls(), loads: v.count(), idle: v.frames() - f0 }; });
+  ok("3D view: kept fast on a phone: drawn at 1.5 pixels, a few batches for every load, nothing drawn while it sits still", perf.ratio === 1.5 && perf.calls <= 25 && perf.loads > 50 && perf.idle === 0, JSON.stringify(perf));
+  // Live: an item put on a rack on another phone is drawn within seconds, and goes when it goes.
+  const n0 = await v3d(P, () => window.__app.v3d().count());
+  // Somewhere free on Aisle F's top level (Rack 4), so nothing else is drawn where it is.
+  const onF = (await list("items").catch(() => [])).filter(i => i.status === "stored" && i.rack === "R4" && i.side === "w" && i.level === "top").map(i => [i.at, i.at + Math.min(i.l, i.w)]).sort((a, b) => a[0] - b[0]);
+  let freeAt = null;
+  { let end = 0; for (const [a, b] of [...onF, [568, 568]]) { if (freeAt === null && a - end >= 30) freeAt = end + 3; end = Math.max(end, b); } }
+  await step(() => put("items/v3d1", { code: codeFor(9711), job: "Job Turned", po: "PO-9711", type: "crate", l: 20, w: 20, h: 14, rack: "R4", side: "w", level: "top", at: freeAt ?? 2, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
+  ok("3D view: an item put on a rack on another phone is drawn within seconds", !!(await until(async () => (await v3d(P, () => window.__app.v3d().count())) === n0 + 1)), String(await v3d(P, () => window.__app.v3d().count())));
+  // Tap it (through the screen, where it shows): the pin moves to it and the chip says what and where it is.
+  await step(() => P.click("#v3dDown"));
+  await P.waitForTimeout(300);
+  const at = await v3d(P, () => window.__app.v3d().screenOf("v3d1"));
+  await step(() => P.mouse.click(at.x, at.y));
+  ok("3D view: tapping a load moves the pin to it and says what and where it is", !!(await until(async () => (await P.isVisible("#v3dChip")) && /Job Turned/.test(await P.textContent("#v3dChip")) && /Aisle F, Top level/.test(await P.textContent("#v3dChip")))) && (await v3d(P, () => window.__app.v3d().picked())) === "v3d1", JSON.stringify([at, await P.textContent("#v3dChip").catch(() => "")]));
+  await step(() => P.click("#v3dOpen"));
+  ok("…Open it closes the 3D view and walks into its aisle, the item found", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#av")) && (await P.locator('#av [data-id="v3d1"].found').count()) > 0)) && (await P.locator("#v3d canvas").count()) === 0);
+  await step(() => P.click("#back"));
+  await P.waitForSelector("#ov:not([hidden])").catch(() => {});
+  await step(() => drop("v3d1"));
+  ok("…and it goes from the model when the item goes", !!(await until(async () => (await v3d(A, () => window.__app.v3d().count())) === n0)), String(await v3d(A, () => window.__app.v3d().count())));
+  // Esc closes it, and frees what it drew (its canvas gone), the cursor back on its button.
+  await step(() => A.keyboard.press("Escape"));
+  ok("3D view: Esc closes it, everything it drew freed, the cursor back on its button", !!(await until(async () => (await A.isHidden("#v3d")) && (await A.locator("#v3d canvas").count()) === 0)) && (await A.evaluate(() => document.activeElement?.id)) === "open3d");
+  ok("…and the map's own page scrolls again", (await A.evaluate(() => document.documentElement.classList.contains("v3d-on"))) === false);
+}
+await sectionClean("3D view");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================
 {
   const P = sam.page, A = ana.page;

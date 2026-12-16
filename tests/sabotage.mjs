@@ -45,6 +45,36 @@ export const SABOTAGE = [
     put: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n",
     fails: ["…a move made on another phone shows up while it's open"],
   },
+  // The 3D view (2026-12-16).
+  {
+    name: "The 3D view's code saved ahead for everyone (3D view)",
+    file: "vite.config.js",
+    find: ' && !/^assets\\/floor3d-/.test(f)',
+    put: "",
+    fails: ["3D view: three.js is in its own file only, never in the map's download nor saved ahead by the service worker"],
+  },
+  {
+    name: "The 3D view drawn every frame, even sitting still (3D view)",
+    file: "src/floor3d.js",
+    find: "    if (moving) draw();\n",
+    put: "    draw();\n",
+    fails: ["3D view: kept fast on a phone: drawn at 1.5 pixels, a few batches for every load, nothing drawn while it sits still"],
+  },
+  {
+    name: "The 3D view not following items moved on another phone (3D view)",
+    file: "src/app.js",
+    find: "  renderSpace();\n  refresh3d();\n",
+    put: "  renderSpace();\n",
+    fails: ["3D view: an item put on a rack on another phone is drawn within seconds"],
+  },
+  // Retro 2026-12-16 (3D fixes): what stands up lies flat while the floor plan is edited.
+  {
+    name: "Loads on the floor drawn standing up while editing (3D view retro)",
+    file: "src/app.js",
+    find: "  if (!big && !Editor.editing())\n",
+    put: "  if (!big)\n",
+    fails: ["…and nothing on it is lifted or standing up while it is edited"],
+  },
   // The raised map (3D) and shelf items (2026-12-15).
   {
     name: "The raised side drawn without the items (3D)",
