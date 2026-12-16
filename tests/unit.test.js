@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS, storedTooLong, storedTooLongWords, TOO_LONG_DAYS } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, MAX_ITEM_NO, itemCodes, tidyItemNo, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS, storedTooLong, storedTooLongWords, TOO_LONG_DAYS } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -1744,6 +1744,23 @@ test("import (II): real stock sheets are read leniently, each change said in the
   const d = readItems("Part #,Item,Dimensions,Weight (kg)\nP-1,Bolt kit,40 x 48 x 50 in,10\nP-2,Pipe,10' x 1' x 1',\n").ready.map(x => x.item);
   assert.deepEqual(d.map(i => [i.itemNo, i.note, i.l, i.w, i.h, i.weight]), [["P-1", "Bolt kit", 40, 48, 50, 22], ["P-2", "Pipe", 120, 12, 12, undefined]],
     "other headings for item #, a plain Item column as notes, sizes in one Dimensions column, a unit in the heading");
+});
+
+test("import: an Item # cell may hold several codes separated by commas, one item known by each (2026-12-16)", () => {
+  const r = readItems(HEAD + 'Test Builders,R,,"43,56C,23BND",Box,1,1,1,,\nTest Builders,R,,"12 , 7A",Box,1,1,1,,\nTest Builders,R,,007,Box,1,1,1,,\n' +
+    'Test Builders,R,,"43,,56C,",Box,1,1,1,,\n');
+  assert.deepEqual(r.ready.map(x => x.item.itemNo), ["43, 56C, 23BND", "12, 7A", "007", "43, 56C"], "one item per row, its codes tidied, leading zeros kept");
+  assert.deepEqual(r.ready.map(x => x.warn.length), [0, 0, 0, 1], "spaces around commas are no change; an empty code is, and is said");
+  assert.match(r.ready[3].warn[0], /comma with no code beside it: imported as "43, 56C"/);
+  assert.deepEqual([itemCodes(" 43, 56C ,23BND "), tidyItemNo(",, "), itemCodes(undefined)], [["43", "56C", "23BND"], "", []]);
+  // Up to MAX_ITEM_NO characters (room for several codes), the same number as firestore.rules; over it, the row is refused.
+  const long = Array.from({ length: 20 }, (_, i) => "C" + i).join(",");
+  assert.equal(readItems(HEAD + `T,J,,"${long}",Box,1,1,1,,\n`).ready[0].item.itemNo, itemCodes(long).join(", "));
+  assert.match(readItems(HEAD + `T,J,,${"x".repeat(MAX_ITEM_NO + 1)},Box,1,1,1,,\n`).refused[0].why, new RegExp(`Item # is over ${MAX_ITEM_NO} characters`));
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+  assert.match(rules, new RegExp(`str\\(d\\.itemNo, 0, ${MAX_ITEM_NO}\\)`));
+  // Skipping: the same codes written with other spacing are the same item.
+  assert.equal(sameKey({ customer: "A", job: "B", itemNo: "43,56C" }), sameKey({ customer: "A", job: "B", itemNo: "43, 56C" }));
 });
 
 test("import (SU:1): columns found by heading in any order; the Excel export's own file comes back in; other columns listed", () => {

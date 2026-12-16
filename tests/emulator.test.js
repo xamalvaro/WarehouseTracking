@@ -349,6 +349,8 @@ describe("warehouse map against the emulators", () => {
       await setDoc(doc(alice.db, "items", "shipped"), item({ status: "shipped", shippedAt: Date.now(), dock: 1 }));
       await setDoc(doc(alice.db, "items", "unknown"), item({ job: "", po: "", unknown: true }));
       await setDoc(doc(alice.db, "items", "full"), item({ customer: "Test Builders", job: "Ridgeview Elementary", itemNo: "12" }));
+      // Several codes in one item number, up to 100 characters (MAX_ITEM_NO in src/model.js; 40 before 2026-12-16).
+      await setDoc(doc(alice.db, "items", "codes"), item({ itemNo: "43, 56C, 23BND".padEnd(100, "X") }));
       await setDoc(doc(alice.db, "items", "heavy"), item({ weight: 10000 }));
       await setDoc(doc(alice.db, "items", "light"), item({ weight: 1 }));
       // Long stock (II): up to 1,200 in (100 ft) each way, MAX_SIZE in src/model.js; an imported unknown item, no customer.
@@ -392,7 +394,7 @@ describe("warehouse map against the emulators", () => {
         "a weight as text": item({ weight: "300" }), "an empty weight": item({ weight: null }),
         "an empty job on a known item": item({ job: "" }), "an empty job with unknown false": item({ job: "", unknown: false }), "a text unknown": item({ unknown: "yes" }),
         "an empty customer": item({ customer: "" }), "a long customer": item({ customer: "x".repeat(81) }), "a number as customer": item({ customer: 5 }),
-        "a long item number": item({ itemNo: "x".repeat(41) }), "a number as item number": item({ itemNo: 12 }),
+        "a long item number": item({ itemNo: "x".repeat(101) }), "a number as item number": item({ itemNo: 12 }),
         "an unknown field": item({ owner: "x" }), "a made-up type": item({ type: "barrel" }), "no job": item({ job: "" }), "a long job": item({ job: "x".repeat(81) }),
         "a bad code": item({ code: "7F3K" }), "a size of 0": item({ h: 0 }), "a huge size": item({ l: 1201 }), "stored but not on a rack": item({ rack: null }),
         "shipped without a date": item({ status: "shipped" }), "a ship date while stored": item({ shippedAt: 5 }), "a made-up status": item({ status: "lost" }),
@@ -402,7 +404,7 @@ describe("warehouse map against the emulators", () => {
         "a long note": item({ note: "x".repeat(301) }), "a long history": item({ hist: Array(61).fill({}) }), "a bad side": item({ side: "n" }), "a text flag": item({ flag: "yes" })
       };
       for (const [why, d] of Object.entries(bad)) await assert.rejects(setDoc(doc(alice.db, "items", "bad"), d), DENIED, why);
-      assert.equal((await list("items")).length, 21);
+      assert.equal((await list("items")).length, 22);
     });
     test("a little fast phone clock can still link; addedBy and addedAt never change afterwards", async () => {
       await setDoc(doc(ana.db, "items", "a"), item({ addedBy: "ana@example.com", addedAt: Date.now() + 2 * 60000 }));

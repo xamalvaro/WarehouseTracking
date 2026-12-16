@@ -12,7 +12,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **PO**: purchase order number. Optional; saved empty and shown as "None" (older items may have the word "None" saved).
 - **Unknown item**: an item saved before anyone knows what it is ("Unknown item: fill in later"). Database: `unknown: true`. Needs attention until its customer and job are filled in with **Edit details**.
 - **Edit details**: changing an item's customer, job, PO, item number, type, size or notes from its details. Written in its history as "Details changed".
-- **Item number**: the item number on the PO. Optional. Database: `itemNo`. On screen "Item #".
+- **Item number**: the item number on the PO. Optional. Database: `itemNo`. On screen "Item #". May hold several **codes** separated by commas ("43, 56C, 23BND"): still one item, found by searching any of its codes. Saved tidied (`tidyItemNo` in `src/model.js`), at most 100 characters (`MAX_ITEM_NO`).
 - **Old box**: a record from the previous map, in `boxes`. Real stock, but not brought over: the new map starts fresh (ADR 0009). Kept in the database, untouched; the map doesn't read it. (**Bring over** is removed in T4.)
 
 ## The building

@@ -78,6 +78,8 @@ import {
   tooDeep,
   deepLimit,
   goodWeight,
+  MAX_ITEM_NO,
+  tidyItemNo,
   MAX_LBS,
   MAX_SIZE,
   onFloor,
@@ -250,13 +252,19 @@ const itemName = it =>
       ? `${it.customer} · ${it.job}`
       : it.job;
 // Customer and job are required (customer not for an old item that never had one); PO and item number are optional.
+// An item number may hold several codes separated by commas, saved tidied ("43, 56C").
 // An unknown item needs none of them. Returns the cleaned fields, or a message and the first missing one.
 function itemFields(v, { unknown = false, needCustomer = true } = {}) {
   const t = (x, n) =>
       String(x || "")
         .trim()
         .slice(0, n),
-    f = { customer: t(v.customer, 80), job: t(v.job, 80), po: t(v.po, 40), itemNo: t(v.itemNo, 40) };
+    f = {
+      customer: t(v.customer, 80),
+      job: t(v.job, 80),
+      po: t(v.po, 40),
+      itemNo: t(tidyItemNo(v.itemNo), MAX_ITEM_NO),
+    };
   if (unknown && f.customer && f.job) unknown = false; // filled in: no longer unknown
   const miss = unknown ? [] : [needCustomer && !f.customer && "customer", !f.job && "job"].filter(Boolean);
   if (miss.length) return { err: `Fill in the ${miss.join(" and ")} first.`, miss };
@@ -1835,7 +1843,7 @@ function renderSide() {
     const it = ITEMS.find(i => i.id === st.sel),
       inp = (n, label, v, max, extra = "") =>
         `<label>${label}<input name="${n}" autocomplete="off" maxlength="${max}" value="${esc(v ?? "")}"${extra}></label>`;
-    el.innerHTML = `<h3>Edit details</h3><p style="margin:0 0 8px;color:var(--mist)">${esc(itemName(it))} · label ${esc(it.code.slice(2))}</p><form class="form" id="detForm" novalidate>${inp("customer", "Customer", it.customer, 80)}${inp("job", "Job", it.job, 80)}<div class="g2">${inp("po", "PO (optional)", it.po === "None" ? "" : it.po, 40)}${inp("itemNo", "Item # (optional)", it.itemNo, 40)}</div><label>Type<select name="type">${Object.entries(
+    el.innerHTML = `<h3>Edit details</h3><p style="margin:0 0 8px;color:var(--mist)">${esc(itemName(it))} · label ${esc(it.code.slice(2))}</p><form class="form" id="detForm" novalidate>${inp("customer", "Customer", it.customer, 80)}${inp("job", "Job", it.job, 80)}<div class="g2">${inp("po", "PO (optional)", it.po === "None" ? "" : it.po, 40)}${inp("itemNo", "Item # (optional)", it.itemNo, MAX_ITEM_NO)}</div><label>Type<select name="type">${Object.entries(
       TYPES,
     )
       .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v.name}</option>`)
@@ -1853,7 +1861,7 @@ function renderSide() {
   }
   if (st.mode === "place") {
     const d = st.draft;
-    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label><div class="g2"><label>PO (optional)<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po || "")}"></label><label>Item # (optional)<input id="pItem" autocomplete="off" maxlength="40" value="${esc(d.itemNo || "")}"></label></div><label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
+    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label><div class="g2"><label>PO (optional)<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po || "")}"></label><label>Item # (optional)<input id="pItem" autocomplete="off" maxlength="${MAX_ITEM_NO}" value="${esc(d.itemNo || "")}"></label></div><label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
       TYPES,
     )
       .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
@@ -4803,7 +4811,7 @@ function renderScan() {
       }
     } else if (v.type === "blank") {
       h += `<div class="scard info pop"><b class="big">Blank label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
-   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label><div class="g3"><label>PO (optional)<input name="po" autocomplete="off" maxlength="40"></label><label>Item # (optional)<input name="itemNo" autocomplete="off" maxlength="40"></label><label>Type<select name="type">${Object.entries(
+   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label><div class="g3"><label>PO (optional)<input name="po" autocomplete="off" maxlength="40"></label><label>Item # (optional)<input name="itemNo" autocomplete="off" maxlength="${MAX_ITEM_NO}"></label><label>Type<select name="type">${Object.entries(
      TYPES,
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)

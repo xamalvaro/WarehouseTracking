@@ -114,6 +114,19 @@ export const MAX_LBS = 10000;
 // An item's length, width and height: whole inches, 1 to MAX_SIZE (100 ft: long stock like pipe or steel; II,
 // Alvaro 2026-12-14; was 200 in). firestore.rules (validItem) holds the same number.
 export const MAX_SIZE = 1200;
+// ---- item number (Import with several codes, 2026-12-16) ----
+// An item number may hold several codes, separated by commas ("43, 56C, 23BND": one item known by each, Alvaro
+// 2026-12-16). Saved as one text, the codes tidied to "a, b, c", at most MAX_ITEM_NO characters (was 40: room for
+// several codes). firestore.rules (validItem) holds the same number.
+export const MAX_ITEM_NO = 100;
+// The codes in an item number as typed: each trimmed, spaces inside tidied, empty ones left out, leading zeros kept.
+export const itemCodes = v =>
+  String(v ?? "")
+    .split(",")
+    .map(c => c.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+// An item number as saved: its codes joined with ", " ("" when there are none).
+export const tidyItemNo = v => itemCodes(v).join(", ");
 export const goodWeight = v => Number.isInteger(v) && v >= 1 && v <= MAX_LBS;
 // How far an item may hang over the front of a rack side or shelf, in inches (Alvaro, 2026-12-11).
 export const OVERHANG = 3;

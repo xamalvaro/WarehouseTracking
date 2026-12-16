@@ -731,6 +731,14 @@ export const SABOTAGE = [
     put: "",
     fails: ["import: when the map changed since the check, Import shows the new check and saves nothing"],
   },
+  // Several codes in one Item # cell (2026-12-16).
+  {
+    name: "An Item # cell with several codes saved as typed, not tidied",
+    file: "src/importcsv.js",
+    find: '    const t = k === "itemNo" ? tidyItemNo(v(k)) : v(k).replace(/\\s+/g, " ");\n',
+    put: '    const t = v(k).replace(/\\s+/g, " ");\n',
+    fails: ["…saved with every code, tidied, leading zeros kept"],
+  },
   // The import's Where column (IW).
   {
     name: "Import goes ahead with an old Where check after a section filled on another phone (IW, standard 24)",
