@@ -2265,6 +2265,55 @@ test("inches typed for a rack or shelf read back in feet", () => {
   for (const v of ["", null, undefined, "abc", "11", "-24"]) assert.equal(inFeet(v), "");
 });
 
+// ---------- Today's activity (src/today.js) ----------
+import { todayActivity, todayEvents, todaySpan, countWords } from "../src/today.js";
+
+test("today's activity: moves, adds and ships today, by person; yesterday, details, pins and Still here left out", () => {
+  const noon = new Date(2026, 11, 16, 12, 0).getTime(), h = n => noon + n * 3600000, yest = h(-14);
+  const items = [
+    // Moved twice today by Ana, once yesterday by Jo; details changed and a pin today aren't moves.
+    { id: "a", by: "Ana T.", t: h(-1), addedAt: yest, addedBy: "jo@example.com", hist: [
+      { from: "Needs a spot", to: "Rack 9", by: "Jo K.", t: yest, how: "screen" },
+      { from: "Rack 9", to: "Floor A", by: "Ana T.", t: h(-2), how: "scan" },
+      { how: "details", what: "PO", by: "Ana T.", t: h(-1.5), from: "", to: "" },
+      { how: "pin", what: "placed", by: "Ana T.", t: h(-1.4), from: "", to: "" },
+      { how: "seen", what: "by Dock 2", by: "Ana T.", t: h(-1.3), from: "", to: "" },
+      { from: "Floor A", to: "Rack 1 · A, middle", by: "Ana T.", t: h(-1), how: "screen" }] },
+    // Added today by Kim and never moved: Kim's name is on it, where it is now is where it was put.
+    { id: "b", by: "Kim L.", t: h(-3), addedAt: h(-3), addedBy: "kim@example.com" },
+    // Added today by Kim, moved since by Ana: Kim's name comes from her other item; added where its first move started.
+    { id: "c", by: "Ana T.", t: h(-0.5), addedAt: h(-4), addedBy: "kim@example.com", hist: [{ from: "Needs a spot", to: "Rack 2", by: "Ana T.", t: h(-0.5), how: "screen" }] },
+    // Imported today by Sam (its first history line), then shipped by Sam.
+    { id: "d", by: "Sam R.", t: h(-6), addedAt: h(-6), addedBy: "sam@example.com", shippedAt: h(1), hist: [{ how: "import", from: "stock.xlsx", to: "Needs a spot", by: "Sam R.", t: h(-6) }, { from: "Needs a spot", to: "Shipped", by: "Sam R.", t: h(1), how: "ship" }] },
+    // Added yesterday, untouched today. And an item whose adder's name nobody's item carries, but who is you.
+    { id: "e", by: "Jo K.", t: yest, addedAt: yest, addedBy: "jo@example.com" },
+    { id: "f", by: "Ana T.", t: h(-0.2), addedAt: h(-0.3), addedBy: "me@example.com", hist: [{ from: "Needs a spot", to: "Rack 3", by: "Ana T.", t: h(-0.2), how: "screen" }] },
+    // Added today by someone nobody knows the name of: the part of the email before the @.
+    { id: "g", by: "Ana T.", t: h(-0.1), addedAt: h(-0.15), addedBy: "lee@example.com", hist: [{ from: "Needs a spot", to: "Rack 4", by: "Ana T.", t: h(-0.1), how: "screen" }] },
+    null,
+  ];
+  const A = todayActivity(items, { now: noon, where: it => `now:${it.id}`, you: { email: "me@example.com", name: "Me Y." } });
+  const who = Object.fromEntries(A.people.map(p => [p.who, p]));
+  assert.deepEqual(A.people.map(p => p.who), ["Ana T.", "Kim L.", "Sam R.", "Me Y.", "lee"]);
+  assert.deepEqual(who["Ana T."].events.map(e => [e.id, e.kind, e.to]), [["g", "moved", "Rack 4"], ["f", "moved", "Rack 3"], ["c", "moved", "Rack 2"], ["a", "moved", "Rack 1 · A, middle"], ["a", "moved", "Floor A"]]);
+  assert.deepEqual(who["Kim L."].events.map(e => [e.id, e.kind, e.to]), [["b", "added", "now:b"], ["c", "added", "Needs a spot"]]);
+  assert.deepEqual(who["Sam R."].events.map(e => [e.id, e.kind, e.how]), [["d", "shipped", "ship"], ["d", "added", "import"]]);
+  assert.equal(who["Me Y."].events[0].id, "f");
+  assert.ok(!who["Jo K."], "yesterday's moves and adds aren't today's");
+  assert.deepEqual(A.total, { moved: 5, added: 5, shipped: 1, all: 11 });
+  assert.equal(countWords(who["Sam R."]), "1 added · 1 shipped");
+  assert.equal(countWords({ moved: 0, added: 0, shipped: 0 }), "Nothing yet");
+  assert.deepEqual(todayEvents([], { now: noon }), []);
+});
+
+test("today's activity: today starts at this phone's midnight, and a moment before it is yesterday", () => {
+  const mid = new Date(2026, 11, 16, 0, 0).getTime(), { start, end } = todaySpan(mid + 5000);
+  assert.equal(start, mid);
+  assert.ok(end - start >= 23 * 3600000 && end - start <= 25 * 3600000);
+  const ev = todayEvents([{ id: "x", hist: [{ from: "A", to: "B", by: "Jo K.", t: mid - 1, how: "screen" }, { from: "B", to: "C", by: "Jo K.", t: mid, how: "screen" }] }], { now: mid + 5000 });
+  assert.deepEqual(ev.map(e => e.to), ["C"]);
+});
+
 // Retro 2026-12-15 (3D and the Lights slider): the sun stop carried data-lights="day", so the page's own
 // [data-lights=day] colours (style.css) matched it and it went dark-on-dark at night. Only the page itself (<html>,
 // set by script) carries the Lights, larger text and 3D markers; nothing in index.html or src/ writes one on an element.
@@ -2318,4 +2367,50 @@ test("storage report: the Excel Storage sheet has a row per customer, a total, t
   assert.deepEqual(v[1], ["Acme", 1, 13.33, 500, 0, 15]);
   assert.deepEqual(v[2].slice(0, 5), ["Total", 1, 13.33, 500, 0]);
   assert.deepEqual(v[5].slice(0, 8).concat(v[5][9]), ["Acme", "Ridgeview", "I-AB12", "Pallet", 48, 40, 13.33, 500, 15]);
+});
+
+// ---------- Import from an Excel file (II, src/xlsxread.js) ----------
+import { readXlsxRows, xlsxToCsv } from "../src/xlsxread.js";
+import { deflateRawSync, crc32 as zcrc } from "node:zlib";
+// A zip compressed as Excel writes it (deflate), with the sizes only in the list at the end, as some programs do.
+function deflatedZip(files) {
+  const parts = [], central = [];
+  let off = 0;
+  for (const [name, txt] of Object.entries(files)) {
+    const n = Buffer.from(name), data = Buffer.from(txt), z = deflateRawSync(data),
+      local = Buffer.alloc(30), entry = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt16LE(n.length, 26);
+    entry.writeUInt32LE(0x02014b50, 0); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(zcrc(data), 16);
+    entry.writeUInt32LE(z.length, 20); entry.writeUInt32LE(data.length, 24); entry.writeUInt16LE(n.length, 28); entry.writeUInt32LE(off, 42);
+    parts.push(local, n, z); central.push(entry, n);
+    off += 30 + n.length + z.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return new Uint8Array(Buffer.concat([...parts, cd, end]));
+}
+
+test("import from Excel (II): the app's own .xlsx imports from its first sheet, text kept as typed, numbers as numbers", async () => {
+  const file = toXlsx([
+    { name: "Stock", rows: [["Customer", "Job", "Part #", "Length (ft)", "Width", "Height", "Notes"], [], ["Test Builders", "Ridgeview Elementary", "00123", 20, 48.5, 0.1 + 0.2, 'Say "hi", twice']] },
+    { name: "Other", rows: [["not read"]] },
+  ]);
+  const csv = await xlsxToCsv(file);
+  assert.equal(csv.split("\r\n")[2], 'Test Builders,Ridgeview Elementary,00123,20,48.5,0.3,"Say ""hi"", twice"', "row 3 is line 3; 0.1 + 0.2 reads 0.3");
+  const r = readItems(csv);
+  assert.deepEqual(r.ready.map(x => [x.line, x.item.itemNo, x.item.l, x.item.w, x.item.h]), [[3, "00123", 240, 49, 1]]);
+});
+
+test("import from Excel (II): a file as Excel writes it: compressed, shared and rich text, dates, formulas; a broken one says so", async () => {
+  const files = {
+    "xl/workbook.xml": '<workbook xmlns:r="r"><sheets><sheet name="Items" sheetId="1" r:id="rId9"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId9" Target="/xl/worksheets/sheet7.xml"/></Relationships>',
+    "xl/sharedStrings.xml": '<sst><si><t>Job</t></si><si><r><t>Ridge</t></r><r><rPr><b/></rPr><t xml:space="preserve">view &amp; Co</t></r><rPh><t>X</t></rPh></si></sst>',
+    "xl/styles.xml": '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="d-mmm-yy"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="4"/></cellXfs></styleSheet>',
+    "xl/worksheets/sheet7.xml": '<x:worksheet xmlns:x="x"><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="C1" t="inlineStr"><x:is><x:t>Day</x:t></x:is></x:c></x:row>' +
+      '<x:row r="2"><x:c r="A2" t="s"><x:v>1</x:v></x:c><x:c t="b"><x:v>1</x:v></x:c><x:c s="1"><x:v>46372</x:v></x:c><x:c s="2"><x:v>46372.5</x:v></x:c><x:c t="e"><x:v>#N/A</x:v></x:c><x:c t="str" s="3"><x:f>A1&amp;1</x:f><x:v>Job1</x:v></x:c><x:c s="3"><x:v>1200</x:v></x:c></x:row></x:sheetData></x:worksheet>',
+  };
+  assert.deepEqual(await readXlsxRows(deflatedZip(files)), [["Job", "", "Day"], ["Ridgeview & Co", "TRUE", "2026-12-16", "2026-12-16 12:00", "", "Job1", "1200"]]);
+  await assert.rejects(readXlsxRows(new TextEncoder().encode("Customer,Job\n")), /couldn't be read. Save it again/);
 });

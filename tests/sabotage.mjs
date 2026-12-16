@@ -6,6 +6,21 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Today's activity (TA, 2026-12-16): only today's events, and a change from another phone shows while it's open.
+  {
+    name: "Today's activity lists every day, not only today (TA)",
+    file: "src/today.js",
+    find: "today = t => typeof t === \"number\" && t >= start && t < end,",
+    put: "today = t => typeof t === \"number\",",
+    fails: ["…a move yesterday isn't, nor its person"],
+  },
+  {
+    name: "Today's activity isn't drawn again when another phone's change arrives (TA)",
+    file: "src/app.js",
+    find: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n  if (!$(\"#today\").hidden) renderToday();\n",
+    put: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n",
+    fails: ["…a move made on another phone shows up while it's open"],
+  },
   // The raised map (3D) and shelf items (2026-12-15).
   {
     name: "The raised side drawn without the items (3D)",
@@ -675,6 +690,13 @@ export const SABOTAGE = [
     find: "      eased = rows.filter(x => x.warn?.length);",
     put: "      eased = [];",
     fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
+  },
+  {
+    name: "an Excel file is refused as not a CSV (II)",
+    file: "src/app.js",
+    find: "    const xlsx = /\\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);",
+    put: "    const xlsx = false;",
+    fails: ["import: an Excel file is checked from its first sheet, as a CSV is"],
   },
   {
     name: "a row like an item already on the map is imported again (SU:1)",

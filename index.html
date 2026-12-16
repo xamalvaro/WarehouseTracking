@@ -186,12 +186,12 @@
       </div>
       <div class="card datacard" id="importCard" hidden>
        <h3>Import items</h3>
-       <p class="legend">Add many items at once from a CSV file, one item per row. In Excel: File › Save As › CSV. Each item gets a new label. A <b>Where</b> column puts an item there: a rack or shelf label (B2-3, L-B2-03, J2-1), a floor storage label (F-A), or the Where from Export to Excel. With no Where, or when it can't go there, it's listed under Needs a spot. Only the sizes are needed, in inches, feet or cm (48, 4 ft, 3' 6", or 40 x 48 x 50 in one Dimensions column); a row with no customer or job comes in as an unknown item to fill in later.</p>
+       <p class="legend">Add many items at once from an Excel (.xlsx) or CSV file, one item per row; an Excel file is read from its first sheet. Each item gets a new label. A <b>Where</b> column puts an item there: a rack or shelf label (B2-3, L-B2-03, J2-1), a floor storage label (F-A), or the Where from Export to Excel. With no Where, or when it can't go there, it's listed under Needs a spot. Only the sizes are needed, in inches, feet or cm (48, 4 ft, 3' 6", or 40 x 48 x 50 in one Dimensions column); a row with no customer or job comes in as an unknown item to fill in later.</p>
        <div class="btns">
-        <button class="btn go" id="importChoose" type="button">Choose a CSV file</button>
+        <button class="btn go" id="importChoose" type="button">Choose a file</button>
         <button class="btn" id="importTpl" type="button">Download the template</button>
        </div>
-       <input type="file" id="importFile" accept=".csv,text/csv" hidden>
+       <input type="file" id="importFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
        <div id="importBox" aria-live="polite"></div>
       </div>
       <div class="card datacard" id="backupCard" hidden>
@@ -258,7 +258,7 @@
      <div id="planwrap"></div>
     </div>
     <div class="two">
-     <div class="card"><h3>Recently moved</h3><ul class="list" id="recent"></ul></div>
+     <div class="card"><h3>Recently moved</h3><ul class="list" id="recent"></ul><button class="btn todaybtn" id="todayOpen" type="button">Today's activity</button></div>
      <div class="card"><h3>Needs attention</h3><ul class="list" id="attn"></ul></div>
      <div class="card nscard" id="nsCard" hidden><h3>Needs a spot <span id="nsCount" class="legend"></span></h3><p class="legend">Labelled, but not on a rack yet. Tap one to find it a spot.</p><ul class="list" id="nsList"></ul></div>
     </div>
@@ -380,6 +380,13 @@
  <div class="scanbox" id="pickbox">
   <div class="scanhead"><h2 id="pickTitle">Pick list</h2><button class="btn" type="button" data-guide="pick">How picking works</button><button class="btn dclose" type="button" data-close="pick">Close</button></div>
   <div id="pickBody"></div>
+ </div>
+</div>
+<!-- Today's activity: everything moved, added or shipped today, by person (src/today.js). -->
+<div class="scan" id="today" hidden role="dialog" aria-modal="true" aria-labelledby="todayTitle">
+ <div class="scanbox" id="todaybox">
+  <div class="scanhead"><h2 id="todayTitle">Today's activity</h2><button class="btn dclose" type="button" data-close="today">Close</button></div>
+  <div id="todayBody"></div>
  </div>
 </div>
 <div class="scan" id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guideTitle">
