@@ -686,19 +686,22 @@ describe("warehouse map against the emulators", () => {
   });
 
   describe("label numbers", () => {
-    test("two phones never get the same item or blank label numbers", async () => {
+    test("two phones never get the same item or blank label numbers", async t => {
       const la = alice.sync.listen(() => {}, () => {}), lb = ana.sync.listen(() => {}, () => {});
+      t.after(() => { la.stop(); lb.stop(); }); // stopped even when a check fails, so a failure can't hang the run
       await la.firstIn; await lb.firstIn;
       const [a, b] = await Promise.all([alice.sync.reserveBlank(30), ana.sync.reserveBlank(30)]);
       assert.notEqual(a, b); assert.ok(Math.abs(a - b) >= 30); assert.ok(Math.min(a, b) >= BLANK_START);
-      // Item labels: each phone takes from its own reserved block.
-      await wait(async () => (await get("meta/seq"))?.item >= ITEM_START + 40);
+      // Item labels: each phone takes from its own reserved block. Wait until both phones hold their 20 numbers, not
+      // only until the database shows them handed out: the database can show the block a moment before the phone
+      // has saved it, and a phone with none yet gives out a fallback code (it failed that way now and then in CI).
+      const held = () => [...store].filter(([k]) => k.startsWith("wm-codes-")).map(([, v]) => JSON.parse(v).length);
+      await wait(async () => held().length === 2 && held().every(l => l >= 20));
       const used = new Set(), codes = [];
       for (let i = 0; i < 15; i++) { codes.push(alice.sync.takeCode(c => used.has(c))); codes.push(ana.sync.takeCode(c => used.has(c))); }
       assert.equal(new Set(codes).size, 30);
       const firstBlock = new Set(Array.from({ length: 60 }, (_, k) => codeFor(ITEM_START + k)));
       assert.ok(codes.every(c => firstBlock.has(c)), "codes come from the reserved numbers");
-      la.stop(); lb.stop();
     });
     test("label numbers only go up, a limited amount at a time", async () => {
       await setDoc(doc(alice.db, "meta", "seq"), { item: 5020 });
