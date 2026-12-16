@@ -37,7 +37,8 @@ function serviceWorker() {
       const files = Object.keys(bundle).filter(f => !f.endsWith(".map")).sort();
       const hash = createHash("sha256");
       for (const f of files) { const b = bundle[f]; hash.update(f); hash.update(b.type === "chunk" ? b.code : b.source); }
-      const precache = ["/", ...files.filter(f => f !== "index.html").map(f => "/" + f), "/manifest.webmanifest",
+      // The 3D view's code (three.js) is left out: only a phone that opens it fetches it, and keeps it then (saved()).
+      const precache = ["/", ...files.filter(f => f !== "index.html" && !/^assets\/floor3d-/.test(f)).map(f => "/" + f), "/manifest.webmanifest",
         "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
       const src = readFileSync(new URL("./src/sw-template.js", import.meta.url), "utf8")
         .replace("__VERSION__", hash.digest("hex").slice(0, 12))

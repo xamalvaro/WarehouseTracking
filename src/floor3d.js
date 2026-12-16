@@ -1,0 +1,425 @@
+// The 3D view (2026-12-16): the floor plan as a model you can turn, tilt and zoom, like the 3D view of a map app.
+// Loaded only when someone opens it (import() in src/app.js), so three.js is never part of the map's own download.
+// Kept fast (Alvaro's picks 1 to 7):
+// - Drawn only when something changes: a drag, a zoom, the view gliding to a stop, or new data. Nothing runs while it
+//   sits still, so it uses no battery between touches.
+// - Every box of one kind (uprights, beams, boards, loads, docks, walls) is drawn in one batch (an InstancedMesh).
+// - Plain boxes and flat colours with simple light; no live shadows: the soft shadow under each rack is painted once
+//   onto the floor, with the zones, floor storage and their names (one picture for the whole floor).
+// - At most 1.5 screen pixels per CSS pixel (a 3x phone screen draws a quarter of the pixels), and two thirds of
+//   that while it is being turned (sharp again the moment it stops).
+// - Closing it frees everything it put on the graphics chip.
+// sceneOf (src/scene3d.js) works out the boxes; this file only draws them.
+import {
+  WebGLRenderer,
+  Scene,
+  PerspectiveCamera,
+  BoxGeometry,
+  PlaneGeometry,
+  SphereGeometry,
+  ConeGeometry,
+  InstancedMesh,
+  Mesh,
+  Group,
+  Object3D,
+  MeshLambertMaterial,
+  MeshBasicMaterial,
+  HemisphereLight,
+  DirectionalLight,
+  CanvasTexture,
+  SRGBColorSpace,
+  Sprite,
+  SpriteMaterial,
+  Raycaster,
+  Vector2,
+  Vector3,
+  Color,
+} from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+
+export const MAX_RATIO = 1.5;
+const POST = "#2f62c9",
+  BEAM = "#e8792b";
+
+// host: the element to draw in. scene: from sceneOf. opts: { plan (the floor plan's items), fpu, colors: { bg, floor,
+// line, steel, steel2, ink, mist, accent }, still (reduced motion), onPick(id), onLost() }.
+export function open3d(host, scene, opts) {
+  const ratio = Math.min(devicePixelRatio || 1, MAX_RATIO),
+    gl = new WebGLRenderer({ antialias: ratio < 1.5, powerPreference: "low-power" });
+  gl.setPixelRatio(ratio);
+  gl.domElement.className = "v3dcanvas";
+  host.append(gl.domElement);
+  const S = new Scene(),
+    cam = new PerspectiveCamera(40, 1, 1, 10000),
+    ctl = new OrbitControls(cam, gl.domElement),
+    box = new BoxGeometry(1, 1, 1),
+    o3 = new Object3D(),
+    owned = new Set(); // what update() rebuilds and close() frees
+  let D = scene,
+    C = opts.colors,
+    W = D.walls,
+    cx = W.x + W.w / 2,
+    cz = W.y + W.h / 2,
+    loadMesh = null,
+    sel = null,
+    floorKey = "",
+    floorMesh = null,
+    queued = false,
+    closed = false;
+  S.add(new HemisphereLight("#e6ecff", "#3a4256", 2.2));
+  const sun = new DirectionalLight("#fff6e8", 1.6);
+  sun.position.set(-0.5, 1, 0.45);
+  S.add(sun);
+  // The pin over the load picked: a ball on a point, in the theme's colour.
+  const pinMat = new MeshBasicMaterial({ color: C.accent }),
+    pin = new Group(),
+    head = new Mesh(new SphereGeometry(1, 20, 12), pinMat),
+    tip = new Mesh(new ConeGeometry(0.62, 1.6, 16), pinMat);
+  head.position.y = 2.2;
+  tip.rotation.x = Math.PI;
+  tip.position.y = 0.8;
+  pin.add(head, tip);
+  pin.visible = false;
+  S.add(pin);
+
+  // Draw at the next frame, once, however many changes ask for it; keep drawing only while the view glides to a stop.
+  const frame = () => {
+    queued = false;
+    if (closed) return;
+    const moving = ctl.update();
+    // While a finger or the mouse turns it, and while it glides to a stop, it is drawn at two thirds of the pixels;
+    // the frame where it comes to rest is drawn sharp again.
+    const want = held || moving ? Math.max(0.75, ratio * 0.67) : ratio;
+    if (gl.getPixelRatio() !== want) gl.setPixelRatio(want);
+    gl.render(S, cam);
+    if (moving) draw();
+  };
+  const draw = () => {
+    if (!queued && !closed) {
+      queued = true;
+      requestAnimationFrame(frame);
+    }
+  };
+  let held = false;
+  ctl.addEventListener("change", draw);
+  ctl.addEventListener("start", () => ((held = true), draw()));
+  ctl.addEventListener("end", () => ((held = false), draw()));
+  ctl.enableDamping = !opts.still;
+  ctl.dampingFactor = 0.12;
+  ctl.maxPolarAngle = 1.38;
+  ctl.screenSpacePanning = false;
+
+  const span = () => Math.max(W.w, W.h);
+  function home() {
+    // Far enough back for the whole building to fit, across (its near edge, the widest on screen) and down: about 40
+    // degrees above the floor on a wide screen, steeper on a tall one (a phone held upright), where there's height to fill.
+    const a = host.clientWidth / Math.max(1, host.clientHeight),
+      t = Math.tan((cam.fov * Math.PI) / 360),
+      up = a < 0.9 ? 1.1 : 0.72,
+      d = Math.max((W.w * 0.6) / (t * a), (W.h * (0.55 + 0.6 * Math.sin(up))) / 2 / t) * 1.05;
+    cam.position.set(0, d * Math.sin(up), d * Math.cos(up));
+    ctl.target.set(0, 0, W.h * 0.03);
+    ctl.update();
+    draw();
+  }
+  function lookDown() {
+    cam.position.set(0, span() * (host.clientWidth < host.clientHeight ? 1.9 : 1.25), 0.01);
+    ctl.target.set(0, 0, 0);
+    ctl.update();
+    draw();
+  }
+
+  // Many boxes of one kind as one batch. list: boxes from sceneOf; c: one colour for all, or each box's own.
+  function batch(list, c) {
+    if (!list.length) return null;
+    const m = new InstancedMesh(box, new MeshLambertMaterial({ color: c ? new Color(c) : 0xffffff }), list.length);
+    list.forEach((b, i) => {
+      o3.position.set(b.x - cx, b.y + b.h / 2, b.z - cz);
+      o3.scale.set(b.w, b.h, b.d);
+      o3.updateMatrix();
+      m.setMatrixAt(i, o3.matrix);
+      if (!c) m.setColorAt(i, new Color(b.c));
+    });
+    S.add(m);
+    owned.add(m);
+    return m;
+  }
+
+  // The floor as one picture: concrete, a 10 ft grid (a measured plan), zones, tenant space, floor storage, stage zones,
+  // their names, and a soft shadow under each rack and shelf (painted once, so nothing works it out while turning).
+  function paintFloor() {
+    const P = opts.plan,
+      xs = P.map(o => [o.x, o.x + o.w])
+        .flat()
+        .concat([W.x, W.x + W.w]),
+      ys = P.map(o => [o.y, o.y + o.h])
+        .flat()
+        .concat([W.y, W.y + W.h]),
+      m = span() * 0.04,
+      R = { x: Math.min(...xs) - m, y: Math.min(...ys) - m },
+      big = Math.min(2048, gl.capabilities.maxTextureSize),
+      px = Math.min(3, big / Math.max(Math.max(...xs) - R.x + m, Math.max(...ys) - R.y + m));
+    R.w = Math.max(...xs) + m - R.x;
+    R.h = Math.max(...ys) + m - R.y;
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(R.w * px);
+    cv.height = Math.round(R.h * px);
+    const g = cv.getContext("2d"),
+      X = v => (v - R.x) * px,
+      Y = v => (v - R.y) * px,
+      rect = (o, fill, stroke, dash) => {
+        if (fill) ((g.fillStyle = fill), g.fillRect(X(o.x), Y(o.y), o.w * px, o.h * px));
+        if (stroke) {
+          g.setLineDash(dash ? dash.map(n => n * px) : []);
+          g.strokeStyle = stroke;
+          g.lineWidth = 1.5 * px;
+          g.strokeRect(X(o.x), Y(o.y), o.w * px, o.h * px);
+          g.setLineDash([]);
+        }
+      },
+      word = (t, x, y, size, col, turned) => {
+        g.save();
+        g.translate(X(x), Y(y));
+        if (turned) g.rotate(-Math.PI / 2);
+        g.font = `700 ${size * px}px Oxanium, system-ui, sans-serif`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.lineWidth = 3 * px;
+        g.strokeStyle = C.floor;
+        g.strokeText(t, 0, 0);
+        g.fillStyle = col;
+        g.fillText(t, 0, 0);
+        g.restore();
+      },
+      fitWord = (o, t, col, max = 18) => {
+        const turned = o.h > o.w * 1.6,
+          room = (turned ? o.h : o.w) - 8,
+          size = Math.max(7, Math.min(max, room / (t.length * 0.6), (turned ? o.w : o.h) * 0.4));
+        word(t, o.x + o.w / 2, o.y + o.h / 2, size, col, turned);
+      };
+    g.fillStyle = C.bg;
+    g.fillRect(0, 0, cv.width, cv.height);
+    rect(W, C.floor);
+    const step = opts.fpu > 0 ? 10 / opts.fpu : 48;
+    g.strokeStyle = C.line;
+    g.globalAlpha = 0.55;
+    g.lineWidth = Math.max(1, 0.6 * px);
+    g.beginPath();
+    for (let x = W.x + step; x < W.x + W.w; x += step) (g.moveTo(X(x), Y(W.y)), g.lineTo(X(x), Y(W.y + W.h)));
+    for (let y = W.y + step; y < W.y + W.h; y += step) (g.moveTo(X(W.x), Y(y)), g.lineTo(X(W.x + W.w), Y(y)));
+    g.stroke();
+    g.globalAlpha = 1;
+    for (const o of P) {
+      if (o.kind === "area" && o.fill) {
+        g.globalAlpha = 0.24;
+        rect(o, o.color || C.steel);
+        g.globalAlpha = 0.8;
+        rect(o, null, o.color || C.steel);
+        g.globalAlpha = 1;
+      } else if (o.kind === "area") rect(o, null, C.steel2, [8, 6]);
+      else if (o.kind === "floor") {
+        g.globalAlpha = 0.18;
+        rect(o, C.steel);
+        g.globalAlpha = 1;
+        rect(o, null, C.steel);
+      } else if (o.kind === "stage") {
+        g.globalAlpha = 0.14;
+        rect(o, C.steel2);
+        g.globalAlpha = 1;
+        rect(o, null, C.steel2, [4, 4]);
+      }
+    }
+    // Shadows: each rack's and shelf's, toward the front right, softer the taller it stands.
+    g.save();
+    g.fillStyle = "rgba(0,0,0,.5)";
+    for (const s of D.shades) {
+      g.filter = `blur(${Math.max(2, s.H * 0.12 * px).toFixed(1)}px)`;
+      g.fillRect(X(s.x + s.H * 0.18), Y(s.z + s.H * 0.08), s.w * px, s.d * px);
+    }
+    g.restore();
+    g.filter = "none";
+    for (const o of P) {
+      if (o.kind === "area" && o.name) fitWord(o, o.name, o.fill ? C.ink : C.mist);
+      if (o.kind === "floor") fitWord(o, `Floor ${o.code || ""}`.trim(), C.ink, 16);
+      if (o.kind === "stage" && o.name) fitWord(o, o.name, C.mist, 12);
+      if (o.kind === "label" && o.name) fitWord(o, o.name, C.mist, 14);
+    }
+    const tex = new CanvasTexture(cv);
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = Math.min(4, gl.capabilities.getMaxAnisotropy());
+    const mesh = new Mesh(new PlaneGeometry(R.w, R.h), new MeshBasicMaterial({ map: tex }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(R.x + R.w / 2 - cx, 0, R.y + R.h / 2 - cz);
+    return mesh;
+  }
+
+  // A rack's or shelf's name, always facing the camera.
+  function label(t, x, y, z, small) {
+    const cv = document.createElement("canvas"),
+      g = cv.getContext("2d"),
+      f = "700 44px Oxanium, system-ui, sans-serif";
+    g.font = f;
+    cv.width = Math.ceil(g.measureText(t).width) + 28;
+    cv.height = 60;
+    g.font = f;
+    g.fillStyle = C.bg;
+    g.globalAlpha = 0.82;
+    g.beginPath();
+    g.roundRect(0, 0, cv.width, cv.height, 14);
+    g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = C.ink;
+    g.textBaseline = "middle";
+    g.fillText(t, 14, 32);
+    const tex = new CanvasTexture(cv);
+    tex.colorSpace = SRGBColorSpace;
+    const sp = new Sprite(new SpriteMaterial({ map: tex, depthTest: false, transparent: true })),
+      h = span() * (small ? 0.018 : 0.024);
+    sp.scale.set((cv.width / cv.height) * h, h, 1);
+    sp.position.set(x - cx, y + h, z - cz);
+    sp.renderOrder = 9;
+    S.add(sp);
+    owned.add(sp);
+  }
+
+  function free(o) {
+    S.remove(o);
+    if (o.geometry && o.geometry !== box) o.geometry.dispose();
+    if (o.material) {
+      if (o.material.map) o.material.map.dispose();
+      o.material.dispose();
+    }
+    if (o.dispose && o.isInstancedMesh) o.dispose();
+  }
+
+  function build() {
+    for (const o of owned) free(o);
+    owned.clear();
+    W = D.walls;
+    cx = W.x + W.w / 2;
+    cz = W.y + W.h / 2;
+    // The floor picture is painted again only when the plan or what stands on it changed, not for every item moved.
+    const key = JSON.stringify([opts.plan, D.shades, C]);
+    if (key !== floorKey) {
+      if (floorMesh) free(floorMesh);
+      floorMesh = paintFloor();
+      S.add(floorMesh);
+      floorKey = key;
+    }
+    S.background = new Color(C.bg);
+    batch(D.wallBoxes, C.steel2);
+    batch(D.posts, POST);
+    batch(D.beams, BEAM);
+    batch(D.boards, C.steel);
+    batch(D.docks, C.accent);
+    loadMesh = batch(D.loads);
+    for (const l of D.labels) label(l.text, l.x, l.y, l.z, l.small);
+    const k = span() * 0.02;
+    pin.scale.set(k, k, k);
+    cam.near = span() / 200;
+    cam.far = span() * 10;
+    cam.updateProjectionMatrix();
+    ctl.minDistance = span() * 0.06;
+    ctl.maxDistance = span() * 2.6;
+    place();
+  }
+  // The pin over the load picked, or hidden when it's gone.
+  function place() {
+    const b = sel && D.loads.find(o => o.id === sel);
+    pin.visible = !!b;
+    if (b) pin.position.set(b.x - cx, b.y + b.h + pin.scale.y * 0.3, b.z - cz);
+  }
+
+  const size = () => {
+    const w = host.clientWidth,
+      h = host.clientHeight;
+    if (!w || !h) return;
+    gl.setSize(w, h, false);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    draw();
+  };
+  const watch = new ResizeObserver(size);
+  watch.observe(host);
+
+  // A tap (not a drag) on a load picks it: the pin moves to it.
+  const ray = new Raycaster(),
+    v = new Vector2();
+  let down = null;
+  const onDown = e => (down = e.isPrimary ? [e.clientX, e.clientY] : null);
+  const onUp = e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || !loadMesh) return;
+    const r = gl.domElement.getBoundingClientRect();
+    v.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(v, cam);
+    const hit = ray.intersectObject(loadMesh)[0];
+    if (hit) {
+      select(D.loads[hit.instanceId].id);
+      opts.onPick(sel);
+    }
+  };
+  gl.domElement.addEventListener("pointerdown", onDown);
+  gl.domElement.addEventListener("pointerup", onUp);
+  const onLost = e => {
+    e.preventDefault();
+    opts.onLost();
+  };
+  gl.domElement.addEventListener("webglcontextlost", onLost);
+
+  function select(id) {
+    sel = id;
+    place();
+    draw();
+  }
+
+  build();
+  size();
+  home();
+
+  return {
+    // New data (an item moved on any phone, the plan saved, the Lights changed): rebuilt and drawn once. plan: { plan, fpu }.
+    update(scene2, colors, plan) {
+      D = scene2;
+      if (colors) C = colors;
+      if (plan) ((opts.plan = plan.plan), (opts.fpu = plan.fpu));
+      pinMat.color = new Color(C.accent);
+      build();
+      draw();
+    },
+    select,
+    picked: () => (sel && D.loads.some(o => o.id === sel) ? sel : null),
+    home,
+    lookDown,
+    // Where a load's top shows on screen (page pixels), or null when it isn't drawn.
+    screenOf(id) {
+      const b = D.loads.find(o => o.id === id);
+      if (!b) return null;
+      const p = new Vector3(b.x - cx, b.y + b.h, b.z - cz).project(cam),
+        r = gl.domElement.getBoundingClientRect();
+      return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+    },
+    // How many loads are drawn, and how many batches the last frame needed (for the browser test).
+    count: () => D.loads.length,
+    ids: () => D.loads.map(o => o.id),
+    calls: () => gl.info.render.calls,
+    frames: () => gl.info.render.frame,
+    ratio: () => gl.getPixelRatio(),
+    close() {
+      closed = true;
+      watch.disconnect();
+      ctl.dispose();
+      gl.domElement.removeEventListener("pointerdown", onDown);
+      gl.domElement.removeEventListener("pointerup", onUp);
+      gl.domElement.removeEventListener("webglcontextlost", onLost);
+      for (const o of owned) free(o);
+      owned.clear();
+      if (floorMesh) free(floorMesh);
+      for (const o of [head, tip]) o.geometry.dispose();
+      pinMat.dispose();
+      box.dispose();
+      gl.dispose();
+      gl.forceContextLoss();
+      gl.domElement.remove();
+    },
+  };
+}

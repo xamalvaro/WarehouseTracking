@@ -21,6 +21,7 @@ import { storageReport } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
+import { sceneOf } from "./scene3d.js";
 import {
   spaceReport,
   shownSpace,
@@ -1150,6 +1151,7 @@ function renderOverview() {
   renderNeedsSpot();
   renderChecklist();
   renderSpace();
+  refresh3d();
 }
 // The Space card (BA:1, BA:2): the building split into floor space, racks, shelves, tenant space and not usable (from
 // the floor plan and the building's real size), then rack space: the shelf area on every level, used and free.
@@ -3335,6 +3337,176 @@ $("#tilt").addEventListener("click", () => {
 });
 applyTilt();
 applyLights();
+
+/* ============ the 3D view (2026-12-16) ============ */
+// A model of the floor you can turn, tilt and zoom (src/floor3d.js), opened from the floor plan's "3D view" button.
+// Its code (three.js) is fetched only the first time someone opens it on a phone, so the map's own download stays as it
+// was; the service worker keeps it after that. The button is left off a phone that can't draw 3D or has under 4 GB
+// (what Chrome reports; Safari reports nothing and gets it): those keep the raised map. Live, like the rest of the map:
+// an item moved on any phone moves in the model. Tap a load: the pin moves to it and says where it is; Open it goes there.
+const V3D = { view: null, loading: null, picked: null, inert: null };
+const can3d = (() => {
+  try {
+    if (navigator.deviceMemory && navigator.deviceMemory < 4) return false;
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch (e) {
+    return false;
+  }
+})();
+$("#open3d").hidden = !can3d;
+const v3dOpen = () => !$("#v3d").hidden;
+// The model's colours: the page's own, so it follows the Lights and the theme.
+const v3dColors = () => {
+  const cs = getComputedStyle(html),
+    v = n => cs.getPropertyValue("--" + n).trim();
+  return {
+    bg: v("bg"),
+    floor: v("floor"),
+    line: v("line"),
+    steel: v("steel"),
+    steel2: v("steel2"),
+    ink: v("ink"),
+    mist: v("mist"),
+    accent: v("accent"),
+  };
+};
+// Everything in the model, from what the map has now (sceneOf, src/scene3d.js).
+function v3dScene() {
+  const fpu = feetPerUnit(ITEMS_L),
+    FL = floorLayouts(ITEMS_L, floorLoadsAt(), fpu);
+  return sceneOf({
+    plan: ITEMS_L,
+    racks: Object.values(RACKS)
+      .filter(r => BY[r.id])
+      .map(r => ({
+        id: r.id,
+        name: r.name,
+        b: BY[r.id],
+        len: r.len,
+        levels: r.levels,
+        sides: ["w", "e"].filter(sd => FC(r.id + sd)),
+      })),
+    shelves: ITEMS_L.filter(o => o.kind === "shelf" && SHELVES[o.id]).map(o => ({
+      id: o.id,
+      name: SHELVES[o.id].name,
+      b: o,
+      len: SHELVES[o.id].len,
+      reach: SHELVES[o.id].reach,
+      levels: SHELVES[o.id].levels,
+    })),
+    items: ITEMS.map(i => ({
+      id: i.id,
+      rack: i.rack,
+      side: i.side,
+      level: i.level,
+      at: i.at,
+      l: i.l,
+      w: i.w,
+      h: i.h,
+      type: i.type,
+    })),
+    floor: Object.values(FL)
+      .flatMap(f => f.spots)
+      .map(p => ({ ...p, hgt: (findAny(p.id) || {}).h || 40, type: (findAny(p.id) || {}).type })),
+    pinned: FLOOR_LOADS.filter(pinnedOf).map(i => ({ id: i.id, pin: i.pin, l: i.l, w: i.w, h: i.h, type: i.type })),
+    fpu,
+    tone: TOP,
+  });
+}
+// The words under the model for the load picked: what it is and where.
+function v3dChip() {
+  const it = V3D.picked && findAny(V3D.picked);
+  $("#v3dChip").hidden = !it;
+  if (it)
+    $("#v3dWhat").innerHTML =
+      `<b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(onFloor(it) ? whereText(it) : spotText(it))}</small>`;
+}
+async function open3dView() {
+  if (v3dOpen() || Editor.editing()) return;
+  leaveSettings();
+  V3D.picked = null;
+  $("#v3d").hidden = false;
+  $("#v3dChip").hidden = true;
+  $("#v3dMsg").hidden = false;
+  $("#v3dMsg").textContent = "Loading the 3D view…";
+  html.classList.add("v3d-on");
+  // Everything under it is out of reach (Tab, a screen reader) while it is open; put back as it was on close.
+  V3D.inert = [...document.body.children].filter(e => e !== $("#v3d") && e !== $("#toast") && !e.inert);
+  V3D.inert.forEach(e => (e.inert = true));
+  $("#v3dClose").focus({ preventScroll: true });
+  try {
+    const mod = await (V3D.loading = V3D.loading || import("./floor3d.js"));
+    if (!v3dOpen() || V3D.view) return;
+    V3D.view = mod.open3d($("#v3dStage"), v3dScene(), {
+      plan: ITEMS_L,
+      fpu: feetPerUnit(ITEMS_L),
+      colors: v3dColors(),
+      still: RM.matches,
+      onPick: id => {
+        V3D.picked = id;
+        v3dChip();
+      },
+      onLost: () => {
+        $("#v3dMsg").hidden = false;
+        $("#v3dMsg").textContent = "The 3D view stopped. Close it and open it again.";
+      },
+    });
+    $("#v3dMsg").hidden = true;
+  } catch (e) {
+    V3D.loading = null;
+    $("#v3dMsg").hidden = false;
+    $("#v3dMsg").textContent = navigator.onLine
+      ? "The 3D view couldn't open on this device."
+      : "The 3D view needs a connection the first time it opens.";
+  }
+}
+function close3dView() {
+  if (!v3dOpen()) return;
+  if (V3D.view) V3D.view.close();
+  V3D.view = null;
+  V3D.picked = null;
+  $("#v3d").hidden = true;
+  html.classList.remove("v3d-on");
+  (V3D.inert || []).forEach(e => (e.inert = false));
+  V3D.inert = null;
+  $("#open3d").focus({ preventScroll: true });
+}
+// Called after the overview redraws (an item moved on any phone, the plan saved) and when the Lights change.
+function refresh3d() {
+  if (!V3D.view) return;
+  V3D.view.update(v3dScene(), v3dColors(), { plan: ITEMS_L, fpu: feetPerUnit(ITEMS_L) });
+  if (V3D.picked && !findAny(V3D.picked)) V3D.picked = null;
+  if (V3D.picked !== V3D.view.picked()) V3D.view.select(V3D.picked);
+  v3dChip();
+}
+$("#open3d").addEventListener("click", open3dView);
+$("#v3dClose").addEventListener("click", close3dView);
+$("#v3dHome").addEventListener("click", () => V3D.view && V3D.view.home());
+$("#v3dDown").addEventListener("click", () => V3D.view && V3D.view.lookDown());
+$("#v3dOpen").addEventListener("click", () => {
+  const id = V3D.picked;
+  close3dView();
+  if (id) goToItem(id);
+});
+// Esc closes the 3D view, before anything under it hears it.
+addEventListener(
+  "keydown",
+  e => {
+    if (e.key === "Escape" && v3dOpen()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close3dView();
+    }
+  },
+  true,
+);
+new MutationObserver(() => setTimeout(refresh3d)).observe(html, {
+  attributes: true,
+  attributeFilter: ["data-lights", "data-theme"],
+});
+// For the browser test: the open model (where a load shows on screen, how many are drawn).
+export const _v3d = () => V3D.view;
 
 /* ============ object sheet, size check, palette ============ */
 function objSvg(it, s, o = {}) {

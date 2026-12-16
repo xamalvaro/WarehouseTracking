@@ -273,7 +273,7 @@
   <div class="view ov" id="ov">
    <div class="ovl">
     <div class="card plancard">
-     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn" id="tilt" type="button" aria-pressed="true" title="Show racks and shelves standing up">3D</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
+     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn" id="tilt" type="button" aria-pressed="true" title="Show racks and shelves standing up">3D</button><button class="btn" id="open3d" type="button" hidden title="A model of the floor you can turn and zoom">3D view</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
      <div class="edbar" id="edbar" role="region" aria-label="Edit floor plan" hidden></div>
      <div class="edbar pinbar" id="pinbar" role="region" aria-label="Pin on the floor plan" hidden></div>
      <div id="planwrap"></div>
@@ -369,6 +369,11 @@
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="qmenu" id="qmenu" role="menu" hidden></div>
+<div class="v3d" id="v3d" role="dialog" aria-modal="true" aria-labelledby="v3dTitle" hidden>
+ <div class="v3dbar"><h2 id="v3dTitle">3D view</h2><p class="v3dhint">Drag to turn, pinch or scroll to zoom, tap a load.</p><button class="btn" id="v3dHome" type="button">Reset view</button><button class="btn" id="v3dDown" type="button">Look down</button><button class="btn" id="v3dClose" type="button">Close</button></div>
+ <div class="v3dstage" id="v3dStage"><p class="v3dmsg" id="v3dMsg" role="status"></p></div>
+ <div class="v3dchip" id="v3dChip" hidden><span class="v3dwhat" id="v3dWhat"></span><button class="btn go" id="v3dOpen" type="button">Open it</button></div>
+</div>
 <div class="scan" id="spot" hidden role="dialog" aria-modal="true" aria-labelledby="spotTitle">
  <div class="scanbox" id="spotbox">
   <div class="scanhead"><h2 id="spotTitle">Find a spot</h2><button class="btn" id="spotClose" type="button">Close</button></div>

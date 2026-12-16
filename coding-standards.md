@@ -55,5 +55,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 35. Before writing a new calculation (days, square feet, weight, sizes), look in `src/model.js` (and `src/storage.js`, `src/space.js`) for one to reuse, so two screens never count the same thing two ways. (Added 2026-12-16, Storage report retro: the report first counted days stored on calendar dates while Stored too long counted whole 24-hour days, so the two disagreed.)
 
+36. Anything that stands up or is lifted in 3D (the raised map) also lies flat while the floor plan is edited or a pin is placed: its CSS is under `#planwrap.tilt:not(.editing):not(.pinning)`, and the drawing adds no lift or rise while `Editor.editing()` (`raisedNow()`). The browser check "…and nothing on it is lifted or standing up while it is edited" reads every `.lift` and `.p-raised` on screen. (Added 2026-12-16, 3D fixes retro: the editor showed lifted loads and words, and the only check looked at the plan's lean.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
