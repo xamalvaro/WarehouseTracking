@@ -38,6 +38,7 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 export const MAX_RATIO = 1.5;
+const DOWN = Math.PI / 2 - 1e-3; // Look down: straight down, all but (a hair off, so the controls know which way is up)
 const POST = "#2f62c9",
   BEAM = "#e8792b";
 
@@ -65,6 +66,8 @@ export function open3d(host, scene, opts) {
     sel = null,
     floorKey = "",
     floorMesh = null,
+    fitted = null, // the up angle the view was last fitted at
+    far = 0, // how far back that fit put the camera (half as far again is as far as it zooms out)
     queued = false,
     closed = false;
   S.add(new HemisphereLight("#e6ecff", "#3a4256", 2.2));
@@ -101,9 +104,10 @@ export function open3d(host, scene, opts) {
       requestAnimationFrame(frame);
     }
   };
-  let held = false;
+  let held = false,
+    touched = false; // turned or zoomed by hand since the view was last fitted to the screen
   ctl.addEventListener("change", draw);
-  ctl.addEventListener("start", () => ((held = true), draw()));
+  ctl.addEventListener("start", () => ((held = true), (touched = true), draw()));
   ctl.addEventListener("end", () => ((held = false), draw()));
   ctl.enableDamping = !opts.still;
   ctl.dampingFactor = 0.12;
@@ -111,24 +115,76 @@ export function open3d(host, scene, opts) {
   ctl.screenSpacePanning = false;
 
   const span = () => Math.max(W.w, W.h);
-  function home() {
-    // Far enough back for the whole building to fit, across (its near edge, the widest on screen) and down: about 40
-    // degrees above the floor on a wide screen, steeper on a tall one (a phone held upright), where there's height to fill.
-    const a = host.clientWidth / Math.max(1, host.clientHeight),
+  // A tall screen (a phone held upright) and a wide building, or the other way round: the view starts from the
+  // building's side, so its long side runs along the screen's long side instead of sitting in a thin band.
+  const turned = () => host.clientWidth < host.clientHeight !== W.w < W.h;
+  // The building's corners, at the floor and at the top of the tallest thing in it (what has to fit on screen).
+  function corners() {
+    let top = 0;
+    for (const list of [D.posts, D.loads, D.wallBoxes]) for (const b of list) top = Math.max(top, b.y + b.h);
+    const out = [];
+    for (const x of [-W.w / 2, W.w / 2])
+      for (const z of [-W.h / 2, W.h / 2]) for (const y of [0, top]) out.push(new Vector3(x, y, z));
+    return out;
+  }
+  // Where the corners show on screen: the box they fill, -1 to 1 each way (the screen's edges).
+  function extent(pts = corners()) {
+    cam.updateMatrixWorld();
+    const e = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, behind: false };
+    for (const p of pts) {
+      const q = p.clone().project(cam);
+      if (Math.abs(q.z) > 1) e.behind = true; // behind the camera (or past its far end): not on screen at all
+      ((e.x0 = Math.min(e.x0, q.x)),
+        (e.x1 = Math.max(e.x1, q.x)),
+        (e.y0 = Math.min(e.y0, q.y)),
+        (e.y1 = Math.max(e.y1, q.y)));
+    }
+    return e;
+  }
+  // The view from up (radians above the floor), from the front or (turned) the side, as close as the whole
+  // building fits with a small margin, and centred: worked out from where its corners land, for any screen shape.
+  function fit(up) {
+    const pts = corners(),
+      side = turned(),
+      dir = new Vector3(side ? Math.cos(up) : 0, Math.sin(up), side ? 0 : Math.cos(up)),
+      fwd = new Vector3(-dir.x, 0, -dir.z).normalize(), // up the screen, along the floor
+      right = new Vector3(-fwd.z, 0, fwd.x),
       t = Math.tan((cam.fov * Math.PI) / 360),
-      up = a < 0.9 ? 1.1 : 0.72,
-      d = Math.max((W.w * 0.6) / (t * a), (W.h * (0.55 + 0.6 * Math.sin(up))) / 2 / t) * 1.05;
-    cam.position.set(0, d * Math.sin(up), d * Math.cos(up));
-    ctl.target.set(0, 0, W.h * 0.03);
+      at = new Vector3(),
+      M = 0.96;
+    let d = span();
+    const put = () => (cam.position.copy(dir).multiplyScalar(d).add(at), cam.lookAt(at));
+    for (let pass = 0; pass < 4; pass++) {
+      let lo = span() * 0.06,
+        hi = span() * 6; // a tall, narrow screen needs it far back: its view is narrow across
+      for (let i = 0; i < 22; i++) {
+        d = (lo + hi) / 2;
+        put();
+        const e = extent(pts),
+          fits = e.x0 > -M && e.x1 < M && e.y0 > -M && e.y1 < M && !e.behind;
+        if (fits) hi = d;
+        else lo = d;
+      }
+      d = hi;
+      put();
+      if (pass === 3) break; // the last pass only fits the distance, so the margin holds
+      const e = extent(pts);
+      at.addScaledVector(fwd, (((e.y0 + e.y1) / 2) * d * t) / Math.max(0.2, Math.sin(up)));
+      at.addScaledVector(right, ((e.x0 + e.x1) / 2) * d * t * cam.aspect);
+    }
+    ctl.target.copy(at);
+    far = d * 1.5;
+    ctl.maxDistance = Math.max(span() * 2.6, far);
     ctl.update();
+    fitted = up;
+    touched = false;
+    refloor();
     draw();
   }
-  function lookDown() {
-    cam.position.set(0, span() * (host.clientWidth < host.clientHeight ? 1.9 : 1.25), 0.01);
-    ctl.target.set(0, 0, 0);
-    ctl.update();
-    draw();
-  }
+  // About 40 degrees above the floor on a wide screen, steeper on a tall one, where there's height to fill.
+  const homeUp = () => (host.clientWidth / Math.max(1, host.clientHeight) < 0.9 ? 1.1 : 0.72),
+    home = () => fit(homeUp());
+  const lookDown = () => fit(DOWN);
 
   // Many boxes of one kind as one batch. list: boxes from sceneOf; c: one colour for all, or each box's own.
   function batch(list, c) {
@@ -148,7 +204,7 @@ export function open3d(host, scene, opts) {
 
   // The floor as one picture: concrete, a 10 ft grid (a measured plan), zones, tenant space, floor storage, stage zones,
   // their names, and a soft shadow under each rack and shelf (painted once, so nothing works it out while turning).
-  function paintFloor() {
+  function paintFloor(side) {
     const P = opts.plan,
       xs = P.map(o => [o.x, o.x + o.w])
         .flat()
@@ -193,7 +249,8 @@ export function open3d(host, scene, opts) {
         g.restore();
       },
       fitWord = (o, t, col, max = 18) => {
-        const turned = o.h > o.w * 1.6,
+        // Turned with the view when it starts from the side, so the words read across the screen.
+        const turned = side || o.h > o.w * 1.6,
           room = (turned ? o.h : o.w) - 8,
           size = Math.max(7, Math.min(max, room / (t.length * 0.6), (turned ? o.w : o.h) * 0.4));
         word(t, o.x + o.w / 2, o.y + o.h / 2, size, col, turned);
@@ -293,20 +350,25 @@ export function open3d(host, scene, opts) {
     if (o.dispose && o.isInstancedMesh) o.dispose();
   }
 
+  // The floor picture is painted again only when the plan, what stands on it, or the way the view is turned changed,
+  // not for every item moved.
+  function refloor() {
+    const side = turned(),
+      key = JSON.stringify([opts.plan, D.shades, C, side]);
+    if (key === floorKey) return;
+    if (floorMesh) free(floorMesh);
+    floorMesh = paintFloor(side);
+    S.add(floorMesh);
+    floorKey = key;
+  }
+
   function build() {
     for (const o of owned) free(o);
     owned.clear();
     W = D.walls;
     cx = W.x + W.w / 2;
     cz = W.y + W.h / 2;
-    // The floor picture is painted again only when the plan or what stands on it changed, not for every item moved.
-    const key = JSON.stringify([opts.plan, D.shades, C]);
-    if (key !== floorKey) {
-      if (floorMesh) free(floorMesh);
-      floorMesh = paintFloor();
-      S.add(floorMesh);
-      floorKey = key;
-    }
+    refloor();
     S.background = new Color(C.bg);
     batch(D.wallBoxes, C.steel2);
     batch(D.posts, POST);
@@ -324,7 +386,7 @@ export function open3d(host, scene, opts) {
     cam.far = span() * 10;
     cam.updateProjectionMatrix();
     ctl.minDistance = span() * 0.06;
-    ctl.maxDistance = span() * 2.6;
+    ctl.maxDistance = Math.max(span() * 2.6, far);
     place();
   }
   // A load, or a rack side, shelf or floor storage, by id.
@@ -343,6 +405,8 @@ export function open3d(host, scene, opts) {
     gl.setSize(w, h, false);
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
+    // The screen changed shape (the phone turned, the page settled) and nobody has moved the view: fitted again.
+    if (fitted != null && !touched) fit(fitted === DOWN ? DOWN : homeUp());
     draw();
   };
   const watch = new ResizeObserver(size);
@@ -399,6 +463,8 @@ export function open3d(host, scene, opts) {
     picked: () => (sel && find(sel) ? sel : null),
     home,
     lookDown,
+    // Where the building shows on screen, -1 to 1 each way (for the browser test).
+    extent: () => extent(),
     // Where the top of a load (or a rack side, shelf or floor storage) shows on screen (page pixels), or null.
     screenOf(id) {
       const b = find(id);
