@@ -8,7 +8,7 @@ import {
   getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
-import { viewsOf, viewKey, emptyView } from "./storage.js";
+import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -234,9 +234,13 @@ export function listen(dataFn, statusFn) {
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
     if (s.metadata.hasPendingWrites && knownPl) return;
     const d = s.exists() ? s.data() : {}, ids = Array.isArray(d.ids) ? d.ids.filter(x => typeof x === "string") : [];
-    knownPl = { ids, picked: (Array.isArray(d.picked) ? d.picked : []).filter(x => ids.includes(x)) };
-    onData({ pl: { ids: knownPl.ids.slice(), picked: knownPl.picked.slice() } });
+    knownPl = { ids, picked: (Array.isArray(d.picked) ? d.picked : []).filter(x => ids.includes(x)), asked: askedOf(d.asked, null) };
+    onData({ pl: { ids: knownPl.ids.slice(), picked: knownPl.picked.slice(), asked: askedOf(d.asked, ids) } });
   }, () => {}));
+  // Customer requests not yet answered (CR, ADR 0020): shown at the top of the pick list.
+  unsubs.push(onSnapshot(query(collection(db, "requests"), where("status", "==", "open")), s => {
+    onData({ requests: s.docs.map(d => requestOf(d)).sort((a, b) => a.at - b.at) });
+  }, () => onData({ requests: [] })));
   unsubs.push(onSnapshot(doc(db, "meta", "counts"), { includeMetadataChanges: true }, s => {
     if (s.metadata.hasPendingWrites && knownCounts) return;
     const f = s.exists() && s.data().faces || {};
@@ -386,17 +390,23 @@ export function push({ items, racks, pl, counts }) {
     if (Object.keys(set).length) send(setDoc(doc(db, "meta", "racks"), { racks: set, updatedBy: me(), updatedAt: Date.now() }, { merge: true }));
   }
   if (pl && knownPl) {
+    // asked (CR): only for items still on the list. was holds every entry saved, so one left behind (an older app's
+    // Clear list, two phones at once) is deleted with the next change instead of piling up to the rules' 500.
+    const asked = askedOf(pl.asked, pl.ids), was = knownPl.asked || {};
+    const askSet = {};
+    for (const id of new Set([...Object.keys(asked), ...Object.keys(was)])) if (asked[id] !== was[id]) askSet[id] = asked[id] ?? deleteField();
     const add = pl.ids.filter(x => !knownPl.ids.includes(x)), rem = knownPl.ids.filter(x => !pl.ids.includes(x));
     const addP = pl.picked.filter(x => !knownPl.picked.includes(x)), remP = knownPl.picked.filter(x => !pl.picked.includes(x));
-    if (add.length + rem.length + addP.length + remP.length) {
+    if (add.length + rem.length + addP.length + remP.length + Object.keys(askSet).length) {
       const ref = doc(db, "meta", "picklist"), b = writeBatch(db), up = {}, down = {};
       if (add.length) up.ids = arrayUnion(...add);
       if (addP.length) up.picked = arrayUnion(...addP);
       if (rem.length) down.ids = arrayRemove(...rem);
       if (remP.length) down.picked = arrayRemove(...remP);
+      if (Object.keys(askSet).length) up.asked = askSet;
       if (Object.keys(up).length) b.set(ref, up, { merge: true });
       if (Object.keys(down).length) b.set(ref, down, { merge: true });
-      knownPl = { ids: pl.ids.slice(), picked: pl.picked.slice() };
+      knownPl = { ids: pl.ids.slice(), picked: pl.picked.slice(), asked };
       send(b.commit());
     }
   }
@@ -567,6 +577,37 @@ export function listenView(email, key, fn) {
   return () => offs.forEach(o => o());
 }
 
+// ---- customer requests (CR, ADR 0020) ----
+// A request as the screens use it: { id, view, name, by, codes, note, status, at (ms) }.
+function requestOf(s) {
+  const d = s.data({ serverTimestamps: "estimate" });
+  return {
+    id: s.id, view: String(d.view || ""), name: String(d.name || ""), by: String(d.by || ""),
+    codes: Array.isArray(d.codes) ? d.codes.filter(c => typeof c === "string") : [], note: String(d.note || ""),
+    status: String(d.status || ""), at: d.at && d.at.toMillis ? d.at.toMillis() : 0,
+  };
+}
+// The pick list's "Requested by" names, only for items on the list (ids null: every entry).
+const askedOf = (a, ids) => Object.fromEntries(Object.entries(a && typeof a === "object" ? a : {}).filter(([id, n]) => (!ids || ids.includes(id)) && typeof n === "string"));
+export const REQUEST_KEEP_DAYS = 60;
+// Made by a customer contact, from their page: the labels they ticked and an optional note. link: their { view, name }.
+// Resolves once the database has it; rejects when it is refused or can't be reached.
+export function sendRequest(link, by, codes, note) {
+  return setDoc(doc(collection(db, "requests")), {
+    view: link.view, name: link.name, by, codes: [...new Set(codes)].slice(0, REQUEST_MAX),
+    note: String(note || "").trim().slice(0, REQUEST_NOTE_MAX), status: "open", at: serverTimestamp(),
+  });
+}
+// A customer contact's own customer's requests, newest first. fn(list) on each change.
+export function listenRequests(key, fn) {
+  return onSnapshot(query(collection(db, "requests"), where("view", "==", key)), s => {
+    fn(s.docs.map(d => requestOf(d)).sort((a, b) => b.at - a.at));
+  }, () => {});
+}
+// Staff, from the pick list (anyone on the list): "added" once its items are on the pick list, or "dismissed".
+// Who answered isn't saved: the customer reads the request, and never learns who did what (ADR 0018).
+export const answerRequest = (id, status) => send(updateDoc(doc(db, "requests", id), { status }));
+
 // ---- label numbers ----
 // Each phone keeps a few item-label numbers reserved, so it can label new arrivals offline.
 const codesKey = () => "wm-codes-" + uid();
@@ -658,5 +699,8 @@ export async function cleanup(days = RETENTION_DAYS) {
   // Deleted notes older than any phone still catches up from (ADR 0016). Anyone on the list (the cleanup runs on any phone).
   const notes = await getDocs(query(collection(db, "deleted"), where("at", "<", Timestamp.fromMillis(Date.now() - DELETED_KEEP_DAYS * 864e5))));
   for (const d of notes.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
+  // Customer requests (CR) made over 60 days ago, answered or not.
+  const reqs = await getDocs(query(collection(db, "requests"), where("at", "<", Timestamp.fromMillis(Date.now() - REQUEST_KEEP_DAYS * 864e5))));
+  for (const d of reqs.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   return n;
 }

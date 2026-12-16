@@ -15,6 +15,17 @@ export const SABOTAGE = [
     put: "  const it = r.it;\n  return {\n    ...it,\n    code: it.code || \"\",",
     fails: ["…which holds the item rows only, no one who moved them and no place"],
   },
+  // Customer requests (CR, 2026-12-16): a request added to the pick list marks its items "Requested by" the customer.
+  {
+    name: "Add to pick list drops the Requested by mark (CR)",
+    file: "src/app.js",
+    find: "      PL.asked[i.id] = r.name;\n",
+    put: "\n",
+    fails: [
+      "customer requests: Add to pick list puts both items on the shared list, each Requested by the customer",
+      "…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
+    ],
+  },
   // Stored too long (2026-12-16).
   {
     name: "Stored too long never listed",

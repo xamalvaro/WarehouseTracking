@@ -324,6 +324,15 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .ctb[aria-pressed=true][data-ct=miss]{background:var(--brick);border-color:var(--brick);color:#fff}
 .ctlist .chk{align-items:flex-start;min-height:0}
 .ctlist .chk input{margin-top:2px;flex:none}
+/* Customer requests (CR) at the top of the pick list, and the tag on items put there from one. */
+.reqs{margin:0 0 14px;display:grid;gap:8px}.reqs h3{font-size:15px;margin:0}
+.req{border:1px solid var(--accent);border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--accent) 6%,var(--panel))}
+.reqwho{margin:0}.reqwho small{display:block;color:var(--mist);font-size:12px;overflow-wrap:anywhere}
+.reqnote{margin:6px 0 0;font-style:italic;overflow-wrap:anywhere}.reqq{margin:8px 0 0;font-weight:600}
+.reqits{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px;font-size:14px}.reqits small{display:block;color:var(--mist)}
+.reqits .reqgone{color:var(--mist)}.req .btns{margin-top:6px}.req .btn{min-height:44px}
+.reqtag{display:inline-block;font-size:12px;border-radius:999px;padding:0 8px;background:var(--accent);color:var(--onAccent);white-space:nowrap}
+#pickOv.hasreq{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 /* Today's activity: a row per move, item added or shipped, under each person's name (src/today.js). */
 .todaybtn{width:100%;justify-content:center;margin-top:10px;min-height:44px}
 .todaylist li.cthead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding-top:12px}
@@ -758,5 +767,17 @@ body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
 .cur1{display:flex;justify-content:space-between;gap:8px}.cur1 b{font-weight:600;overflow-wrap:anywhere}.cur1 span{white-space:nowrap}
 .cur2{color:var(--mist);font-size:13px;margin-top:2px}.cur3{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px}
 .cufoot{margin:14px 0 0!important}
+/* Customer requests (CR): a tick per row, the send bar, and the customer's own requests. */
+.cutk{width:44px;padding:0!important}.cutick{display:grid;place-items:center;width:44px;height:44px;cursor:pointer}.cutick input{width:20px;height:20px;accent-color:var(--accent);margin:0}
+.culist li{display:flex;gap:6px;align-items:flex-start}.culist .curb{flex:1;min-width:0}.culist .cutick{flex:none;margin:-6px 0 0 -10px}
+.cureq{border-color:var(--accent);color:var(--accentT)}
+.cuaskhint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 6px}.cuaskhint p{margin:0;flex:1;min-width:200px;color:var(--mist);font-size:14px}#cuAll{min-height:44px}
+.cuask{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px -4px 0;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:var(--panel);box-shadow:var(--lift)}
+.cuask b{white-space:nowrap}.cuask input{flex:1;min-width:180px;min-height:44px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}.cuask .btn{min-height:44px}
+#cuMsg:empty{display:none}#cuMsg{margin:10px 0 0}
+.cureqs{margin-bottom:16px}.cureqs h2{font-size:16px;margin:0 0 6px}.cureqs ul{list-style:none;margin:0;padding:0}
+.cureqs li{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.cureqs li span:first-child{overflow-wrap:anywhere}
+.cust-open,.cust-added{color:var(--accentT);font-weight:600}.cust-dismissed{color:var(--brickT);font-weight:600}
 @media (max-width:760px){.cutbl{display:none}.culist{display:block}.cutiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cutile{padding:10px}.cutile b{font-size:20px}.cutile span{display:block;margin:0}
+ .cuask .btn{flex:1;justify-content:center}.cuask b{flex:1 1 100%}
  .curo,.cuid{display:none}.cuhead h1{font-size:21px}.cuupd{margin:0!important}.cuseg,#cuXlsx{flex:1 1 100%}.cuseg .btn,#cuXlsx{flex:1;justify-content:center;white-space:nowrap}}

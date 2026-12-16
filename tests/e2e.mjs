@@ -4106,7 +4106,7 @@ await sectionClean("password sign-in (SU:5b)");
   ok("…and nothing of any other customer", theirsOnly.length > 0 && !theirsOnly.some(j => pg.text.includes(j)), theirsOnly.filter(j => pg.text.includes(j)).slice(0, 3).join(", "));
   ok("…and nobody's email or name from the warehouse, and no notes", !/sam@example|ana@example|Sam R|Ana T|Call Sam/.test(pg.text));
   ok("…an item still needing a spot shows Not put away yet", /Not put away yet/.test(pg.text));
-  { const ts = await tapSizes(cu.page, "#cust button, #cust input"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
+  { const ts = await tapSizes(cu.page, "#cust .cutools button, #cust .cutools input, #cust .cuwho button"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
   ok("customer access: the customer page fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
   await cu.page.screenshot({ path: SHOTS + "customer-phone.png" });
   // Search: finds by job; nothing of anyone else even when searched for.
@@ -4114,6 +4114,42 @@ await sectionClean("password sign-in (SU:5b)");
   ok("customer access: search finds their item by job", !!mine[0] && (await cu.page.textContent("#cuList")).includes(mine[0].job));
   if (theirsOnly[0]) await cu.page.fill("#cuQ", theirsOnly[0]);
   ok("…and another customer's job finds nothing", !!theirsOnly[0] && /Nothing matches/.test(await cu.page.textContent("#cuList")));
+  // Customer requests (CR, ADR 0020): the contact ticks two items and sends them with a note; a worker sees it at the
+  // top of the pick list and adds it; the items are on the list "Requested by" the customer; the contact sees it.
+  await cu.page.fill("#cuQ", "");
+  const plWas = await get("meta/picklist");
+  const ticks = (await cu.page.$$eval(".culist [data-tick]", xs => xs.map(x => x.dataset.tick))).slice(0, 2);
+  for (const c of ticks) await cu.page.click(`.culist .cutick:has([data-tick="${c}"])`);
+  await cu.page.fill("#cuNote", "Monday morning please");
+  { const ts = await tapSizes(cu.page, ".culist .cutick, #cuAsk button, #cuAsk input, #cuAll"); ok("customer requests: the ticks, Tick all shown and the send bar are at least 44 px on a phone", ts.length >= 5 && tall44(ts) && big44(ts.filter(t => t.what === "cutick")), JSON.stringify(ts)); }
+  await cu.page.click("#cuSend");
+  const sent = await until(async () => (await list("requests")).find(r => r.view === link.view));
+  ok("customer requests: ticking two items and Send request saves one request with them and the note, from the contact",
+    !!sent && ticks.length === 2 && JSON.stringify([...sent.codes].sort()) === JSON.stringify([...ticks].sort()) && sent.note === "Monday morning please" && sent.by === "dana@example.com" && sent.status === "open", JSON.stringify(sent));
+  ok("…and both show Requested on their page, under Your requests too, with no tick left to send again",
+    !!(await until(() => cu.page.evaluate(t => t.every(c => !document.querySelector(`[data-tick="${c}"]`) && /Requested/.test(document.querySelector(`.culist li[data-code="${c}"]`)?.innerText || "")) && /Requested/.test(document.getElementById("cuReqs").innerText) && document.getElementById("cuAsk").hidden, ticks))));
+  await toMap(ana.page);
+  ok("customer requests: a worker's Pick list button says a request came in", !!(await until(async () => /1 request/.test(await ana.page.textContent("#pickOv")))));
+  await ana.page.click("#pickOv");
+  ok("…and the pick list shows it at the top: who, the note and both items", !!(await until(async () => { const t = await ana.page.textContent("#pickBody .reqs").catch(() => ""); return new RegExp(`${chosen}\\s*asked for 2 items`, "i").test(t) && t.includes("Monday morning please") && ticks.every(c => t.includes(c.slice(2))); })));
+  await ana.page.click('#pickBody [data-rq="add"]');
+  const ids = mine.filter(m => ticks.includes(m.code)).map(m => m.id);
+  ok("customer requests: Add to pick list puts both items on the shared list, each Requested by the customer",
+    !!(await until(async () => { const d = await get("meta/picklist"); return d && ids.every(id => d.ids.includes(id) && d.asked && d.asked[id] === chosen); })), JSON.stringify(await get("meta/picklist")));
+  ok("…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
+    (await ana.page.locator("#pickBody .ctlist .reqtag").count()) === 2 && !(await shown(ana.page, "#pickBody .reqs")) && !!(await until(async () => { const r = await get("requests/" + sent.id); return r && r.status === "added" && !("doneBy" in r); })));
+  ok("…and the contact's page says On the pick list", !!(await until(async () => /On the pick list/.test(await cu.page.textContent("#cuReqs")))));
+  // Dismiss is asked once more; the customer then sees Not taken.
+  await put("requests/crDis", { view: link.view, name: chosen, by: "dana@example.com", codes: [ticks[0]], note: "", status: "open", at: new Date() });
+  await until(() => shown(ana.page, '#pickBody [data-rq="ask"]'));
+  { const ts = await tapSizes(ana.page, "#pickBody .req button"); ok("customer requests: a request's buttons on the pick list are at least 44 px tall", ts.length >= 2 && tall44(ts), JSON.stringify(ts)); }
+  await ana.page.click('#pickBody [data-rq="ask"]');
+  const asked = await shown(ana.page, '#pickBody [data-rq="dismiss"]') && (await get("requests/crDis")).status === "open";
+  await ana.page.click('#pickBody [data-rq="dismiss"]').catch(() => {});
+  ok("customer requests: Dismiss asks once more, then marks it dismissed, and the customer sees Not taken",
+    asked && !!(await until(async () => (await get("requests/crDis"))?.status === "dismissed")) && !!(await until(async () => /Not taken/.test(await cu.page.textContent("#cuReqs")))));
+  await ana.page.click('#pick [data-close="pick"]');
+  await put("meta/picklist", plWas || { ids: [], picked: [] });
   // Access taken away while the page is open: it goes, and they land on the not-authorized page.
   await toSettings(sam.page);
   await until(() => sam.page.$('#cuRows [data-cu="dana@example.com"] [data-cuact="remove"]'));

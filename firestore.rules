@@ -212,11 +212,13 @@ service cloud.firestore {
         && printedNum(request.resource.data, resource == null ? {} : resource.data, 'docks', 9)
         && printedNum(request.resource.data, resource == null ? {} : resource.data, 'importAt', 9007199254740991);
     }
-    // The shared pick list: item ids, and which of them are picked.
+    // The shared pick list: item ids, and which of them are picked. asked (CR): { item id: the customer's name } for
+    // items put on the list from a customer's request ("Requested by Acme Steel").
     match /meta/picklist {
       allow read: if allowed();
       allow create, update: if allowed()
-        && request.resource.data.keys().hasOnly(['ids', 'picked'])
+        && request.resource.data.keys().hasOnly(['ids', 'picked', 'asked'])
+        && (opt(request.resource.data, 'asked') || (request.resource.data.asked is map && request.resource.data.asked.size() <= 500))
         && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
         && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
     }
@@ -317,7 +319,9 @@ service cloud.firestore {
     // fields can't be checked here (a list), so the unit test on viewOf holds that list.
     // at: the database's time of the last write ("Updated" on the customer's page). At most VIEW_MAX (3,000) rows.
     function validView(d) {
-      return d.keys().hasOnly(['name', 'at', 'count', 'sqft', 'lbs', 'noWeight', 'items'])
+      return d.keys().hasOnly(['name', 'at', 'count', 'sqft', 'lbs', 'noWeight', 'items', 'codes'])
+        // codes (CR): the labels of the rows, so a customer's request can be checked against them (below).
+        && (opt(d, 'codes') || (d.codes is list && d.codes.size() <= 3000))
         && str(d.name, 1, 80) && d.at == request.time
         && num(d.count, 0, 1000000) && num(d.sqft, 0, 100000000) && num(d.lbs, 0, 100000000) && num(d.noWeight, 0, 1000000)
         && d.items is list && d.items.size() <= 3000;
@@ -327,6 +331,32 @@ service cloud.firestore {
       allow list: if allowed();
       allow create, update: if allowed() && validView(request.resource.data);
       allow delete: if admin();
+    }
+    // Customer requests (CR, ADR 0020): a customer contact asks for some of their items to be sent. The only thing a
+    // customer ever writes. { view: their customer's key, name: their customer's name, by: their email, codes: the
+    // labels asked for (1 to 200, every one in their own view now), note: 0 to 300 characters, status: 'open',
+    // at: the database's time }. Made by a customer contact, from their page (src/customer.js).
+    // Staff (anyone on the list, from the pick list) read them and mark one 'added' (put on the pick list) or
+    // 'dismissed', once. Who answered isn't kept: the customer reads it (ADR 0018). Nobody changes anything else. A customer reads only their own customer's.
+    // Deleted by anyone on the list 60 days after it was made (the 60-day cleanup).
+    function myCustomer() {
+      return verified() && exists(/databases/$(database)/documents/customers/$(request.auth.token.email));
+    }
+    function validRequest(d) {
+      let link = get(/databases/$(database)/documents/customers/$(request.auth.token.email)).data;
+      return d.keys().hasOnly(['view', 'name', 'by', 'codes', 'note', 'status', 'at'])
+        && d.view == link.view && d.name == link.name && d.by == request.auth.token.email
+        && d.codes is list && d.codes.size() >= 1 && d.codes.size() <= 200
+        && get(/databases/$(database)/documents/views/$(d.view)).data.get('codes', []).hasAll(d.codes)
+        && str(d.note, 0, 300) && d.status == 'open' && d.at == request.time;
+    }
+    match /requests/{id} {
+      allow read: if allowed() || (myCustomer() && resource.data.view == custKey());
+      allow create: if myCustomer() && validRequest(request.resource.data);
+      allow update: if allowed() && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['added', 'dismissed'];
+      allow delete: if allowed() && resource.data.at < request.time - duration.value(60, 'd');
     }
     match /{other=**} { allow read, write: if false; }
   }
