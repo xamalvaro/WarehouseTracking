@@ -560,6 +560,123 @@ await sectionClean("two people at once");
   await step(() => A.evaluate(() => scrollTo(0, 0)));
 }
 await sectionClean("themes (SU:2c)");
+
+// ================= raised map (3D) and the Lights slider (2026-12-15) =================
+// 3D is each phone's own and on until turned off: the plan leans back, racks and shelves stand up, and the side you see
+// shows each level's items, live. It lies flat while the floor plan is edited. Shelves show their items from above.
+// Lights is a three-stop slider: sun (on), auto (follow the phone), moon (night shift).
+{
+  const P = sam.page, A = ana.page;
+  const step = f => f().catch(e => console.log("    3D step: " + String(e.message).split("\n")[0]));
+  const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
+  const drop = id => fetch(`http://${FS}/v1/projects/demo-warehouse/databases/(default)/documents/items/${id}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
+  const leaned = p => p.evaluate(() => { const s = document.querySelector("#planwrap svg"); return !!s && getComputedStyle(s).transform !== "none"; }).catch(() => null);
+  const raisedCount = (p, id, sel = ".p-rload") => p.locator(`#planwrap [data-raised="${id}"] ${sel}`).count().catch(() => -1);
+  // Lights: three stops, 44 px each way, on a computer and a phone.
+  for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
+    const ts = await tapSizes(p, "#theme [data-stop]");
+    ok(`Lights (${what}): a slider of three stops, sun, auto and moon, each 44 px wide and tall`, ts.length === 3 && big44(ts) && JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.dataset.stop))) === '["day","auto","night"]', JSON.stringify(ts));
+  }
+  ok("Lights: each stop shows its icon and says what it does", JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => [b.getAttribute("aria-label"), !!b.querySelector("svg")]))) === '[["Lights on",true],["Lights: follow device",true],["Night shift",true]]', JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.outerHTML.slice(0, 80)))));
+  const lightsNow = p => p.evaluate(() => ({ lights: document.documentElement.dataset.lights, pref: document.documentElement.dataset.pref, saved: localStorage.getItem("ns-theme"), checked: [...document.querySelectorAll('#theme [aria-checked="true"]')].map(b => b.dataset.stop) })).catch(() => ({}));
+  await step(() => A.click('#theme [data-stop="day"]'));
+  let L = await lightsNow(A);
+  ok("Lights: the sun turns the lights on and keeps it on this phone", L.lights === "day" && L.saved === "day" && JSON.stringify(L.checked) === '["day"]', JSON.stringify(L));
+  await step(() => A.click('#theme [data-stop="night"]'));
+  L = await lightsNow(A);
+  ok("…the moon is night shift", L.lights === "night" && L.saved === "night" && JSON.stringify(L.checked) === '["night"]', JSON.stringify(L));
+  await step(() => A.focus('#theme [data-stop="night"]'));
+  await step(() => A.keyboard.press("ArrowLeft"));
+  L = await lightsNow(A);
+  ok("…an arrow key moves one stop, to auto: following the phone, nothing kept", L.pref === "auto" && L.saved === null && JSON.stringify(L.checked) === '["auto"]' && (await A.evaluate(() => document.activeElement?.dataset.stop).catch(() => "")) === "auto", JSON.stringify(L));
+  // 3D: on from the start, on both phones.
+  for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
+    ok(`3D (${what}): on from the start, its button pressed, the plan leaning back`, (await p.getAttribute("#tilt", "aria-pressed").catch(() => "")) === "true" && (await leaned(p)) === true);
+  }
+  // Standard 21 in 3D: no word on the plan is under a raised side or front drawn after it (measured on screen).
+  for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
+    const under = await p.evaluate(() => {
+      // Everything on the plan hit-tested for a moment, so a side (drawn letting taps through) shows in the stack.
+      const css = document.createElement("style");
+      css.textContent = "#planwrap *{pointer-events:all!important}";
+      document.head.append(css);
+      const out = [...document.querySelectorAll("#planwrap text")].flatMap(t => {
+        const r = t.getBoundingClientRect();
+        if (!r.width) return [];
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const stack = document.elementsFromPoint(x, y), at = stack.indexOf(t);
+        return at > 0 && stack.slice(0, at).some(e => e.matches(".p-rside, .p-rfront")) ? [t.textContent] : [];
+      });
+      css.remove();
+      return out;
+    }).catch(e => ["error: " + e.message]);
+    ok(`3D (${what}): no word on the plan is under a raised side or front drawn after it`, under.length === 0, JSON.stringify(under));
+  }
+  ok("3D: the 3D button is 44 px tall on a phone", tall44(await tapSizes(A, "#tilt")), JSON.stringify(await tapSizes(A, "#tilt")));
+  // The side you see shows the items: Rack 2's west side (Aisle B), each item that is on the rack once.
+  const items = await list("items").catch(() => []);
+  const onB = items.filter(i => i.status === "stored" && i.rack === "R2" && i.side === "w" && i.at + Math.min(i.l, i.w) <= 1200);
+  ok("3D: Rack 2's raised side shows every item on Aisle B, each once", onB.length > 5 && (await raisedCount(P, "R2")) === onB.length, `${await raisedCount(P, "R2")} drawn, ${onB.length} on Aisle B`);
+  // Live: an item put on Aisle B on another phone stands on Rack 2's side within seconds, and goes when it goes.
+  const lvl = ["bottom", "middle", "top"].map(level => {
+    const runs = onB.filter(i => i.level === level).map(i => [i.at, i.at + Math.min(i.l, i.w)]).sort((a, b) => a[0] - b[0]);
+    let end = 0, gap = null;
+    for (const [a, b] of [...runs, [1200, 1200]]) { if (gap === null && a - end >= 30) gap = end + 3; end = Math.max(end, b); }
+    return gap === null ? null : { level, at: gap };
+  }).find(Boolean);
+  await step(() => put("items/raised1", { code: codeFor(9701), job: "Job Raised", po: "PO-9701", type: "stock", l: 20, w: 20, h: 14, rack: "R2", side: "w", level: lvl.level, at: lvl.at, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
+  ok("3D: an item put on Aisle B on another phone stands on Rack 2's side within seconds (live, not a set picture)", !!(await until(async () => (await raisedCount(P, "R2")) === onB.length + 1)), String(await raisedCount(P, "R2")));
+  // The Stock items filter lights the stock on the raised side as on the plan.
+  await step(() => clearSearch(P));
+  await step(() => openList(P));
+  await step(() => P.click('#res [data-filter="stock"]'));
+  const stockB = onB.filter(i => i.type === "stock").length + 1;
+  ok("…a filter lights its items on the raised side too (Stock items)", !!(await until(async () => (await raisedCount(P, "R2", ".p-rload.match")) === stockB)), `${await raisedCount(P, "R2", ".p-rload.match")} lit, ${stockB} stock on Aisle B`);
+  await step(() => P.click('#fbar [data-unfilter="all"]'));
+  await step(() => clearSearch(P));
+  await step(() => drop("raised1"));
+  ok("…and it goes when the item goes", !!(await until(async () => (await raisedCount(P, "R2")) === onB.length)), String(await raisedCount(P, "R2")));
+  // Shelves: their items from above, flat or not, and on the raised side.
+  await step(() => put("items/raised2", { code: codeFor(9702), job: "Job Shelfed", po: "PO-9702", type: "box", l: 24, w: 20, h: 10, rack: "S3", side: "f", level: "l2", at: 10, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
+  ok("shelves: an item on Shelf 3 is drawn on it, seen from above", !!(await until(async () => (await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()) === 1)), String(await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()));
+  ok("…and on its raised front in 3D", (await raisedCount(P, "S3")) === 1, String(await raisedCount(P, "S3")));
+  await step(() => drop("raised2"));
+  await until(async () => (await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()) === 0);
+  // Flat while editing the floor plan (its taps must land exactly), leaning again after.
+  await step(() => P.click("#editPlan"));
+  ok("3D: the plan lies flat while the floor plan is edited", !!(await until(async () => (await P.isVisible("#edbar")) && (await leaned(P)) === false)));
+  await step(() => P.click('#edbar [data-ed-act="cancel"]'));
+  ok("…and leans back again after", !!(await until(async () => (await P.isHidden("#edbar")) && (await leaned(P)) === true)));
+  // Off: kept on that phone only, through a reload; the other phone stays in 3D.
+  await step(() => A.click("#tilt"));
+  ok("3D: the 3D button turns it off on that phone: flat, nothing raised showing, kept on the phone", !!(await until(async () => (await leaned(A)) === false)) && (await A.getAttribute("#tilt", "aria-pressed")) === "false" && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === "flat" && (await A.evaluate(() => getComputedStyle(document.querySelector("#planwrap .p-raised")).opacity)) === "0");
+  ok("…the other phone stays in 3D", (await leaned(P)) === true);
+  // Retro 2026-12-15: with 3D on from the start, every other word check runs in 3D; standard 21 once on the flat plan
+  // too (Empty space on, for its shading; shelf names above their shelves again).
+  await step(() => clearSearch(A));
+  await step(() => openList(A));
+  await step(() => A.click('#res [data-filter="space"]'));
+  await step(() => A.evaluate(() => document.querySelector("#q").blur()));
+  { const bad = await wordsUnderShading(A); ok("3D off (phone): no word on the flat plan is under shading drawn after it (standard 21)", bad.length === 0, JSON.stringify(bad)); }
+  // Empty space off again, by its own chip, so later sections start from no filter.
+  await step(() => openList(A));
+  if ((await A.getAttribute('#res [data-filter="space"]', "aria-pressed").catch(() => "")) === "true") await step(() => A.click('#res [data-filter="space"]'));
+  ok("…and Empty space is off again", !!(await until(async () => (await A.getAttribute('#res [data-filter="space"]', "aria-pressed").catch(() => "")) === "false")));
+  await step(() => clearSearch(A));
+  // Opened again (a second tab on that phone): still off.
+  {
+    const A2 = await A.context().newPage();
+    await step(() => A2.goto(A.url()));
+    await step(() => A2.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }));
+    ok("…and it is still off when the map is opened again", (await leaned(A2)) === false && (await A2.getAttribute("#tilt", "aria-pressed").catch(() => "")) === "false");
+    await A2.close().catch(() => {});
+  }
+  await step(() => A.click("#tilt"));
+  ok("…pressed again, it leans back and nothing is kept", !!(await until(async () => (await leaned(A)) === true)) && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === null);
+  await step(() => P.evaluate(() => scrollTo(0, 0)));
+  await step(() => A.evaluate(() => scrollTo(0, 0)));
+}
+await sectionClean("raised map (3D) and the Lights slider");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================
 {
   const P = sam.page, A = ana.page;
