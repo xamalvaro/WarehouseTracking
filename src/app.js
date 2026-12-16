@@ -17,6 +17,7 @@ import {
   inFeet,
 } from "./layout.js";
 import { checklist } from "./checklist.js";
+import { todayActivity, countWords } from "./today.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import {
@@ -2897,7 +2898,7 @@ document.addEventListener("submit", e => {
   }
 });
 document.addEventListener("keydown", e => {
-  for (const d of ["guide", "count", "pick"])
+  for (const d of DLGS)
     if (!$("#" + d).hidden) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -3632,6 +3633,7 @@ function redrawRemote() {
   renderLabels();
   if (!$("#count").hidden && !typing($("#countbox"))) renderCount();
   if (!$("#pick").hidden && !typing($("#pickbox"))) renderPick();
+  if (!$("#today").hidden) renderToday();
   if (!$("#floorDlg").hidden && !typing($("#floorbox"), "text")) renderFloor();
   // Find a spot (BA:6c review): its spots worked out again, so a shelf turned around or deleted on another phone isn't offered.
   if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();
@@ -3974,6 +3976,7 @@ function changed() {
   renderLabels();
   if (!$("#count").hidden) renderCount();
   if (!$("#pick").hidden) renderPick();
+  if (!$("#today").hidden) renderToday();
   if (!$("#floorDlg").hidden) renderFloor();
 }
 // Still here? (FP:1) comes due as time passes, with no change from any phone to redraw the screen: once a minute the
@@ -6314,7 +6317,7 @@ $("#pinbar").addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !(PN.on || PN.look)) return;
   // Only when nothing else has the key: a sheet, a dialog or the search list closes first.
-  if (["#floorDlg", "#scan", "#count", "#pick", "#guide", "#res"].some(q => $(q) && !$(q).hidden)) return;
+  if (["#floorDlg", "#scan", "#count", "#pick", "#today", "#guide", "#res"].some(q => $(q) && !$(q).hidden)) return;
   if (PN.on) cancelPin();
   else endPin();
 });
@@ -6329,7 +6332,7 @@ addEventListener("resize", () => {
 });
 
 /* ============ dialogs ============ */
-const DLGS = ["guide", "count", "pick"],
+const DLGS = ["guide", "count", "pick", "today"],
   dlgOpener = {};
 function openDlg(id) {
   const d = $("#" + id);
@@ -7025,6 +7028,65 @@ function printPick() {
   );
 }
 $("#pickOv").addEventListener("click", openPick);
+
+/* ============ today's activity ============ */
+// Everything moved, added or shipped today, grouped by who did it (src/today.js), from what every item already carries:
+// no reads of its own. Opened from the Recently moved card; drawn again when a change arrives from another phone
+// (the row that had the cursor keeps it). A row for an item still in the warehouse opens it, as search does.
+function openToday() {
+  openDlg("today");
+  renderToday();
+}
+const clock = t => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function todayLine(e) {
+  const to = esc(e.to || ""),
+    from = esc(e.from || "");
+  if (e.kind === "shipped") return `Shipped${from ? ` from ${from}` : ""}`;
+  if (e.kind === "added")
+    return e.how === "import"
+      ? `Imported${to && e.to !== "Needs a spot" ? ` to ${to}` : " · needs a spot"}`
+      : `Added${to ? (e.to === "Needs a spot" ? " · needs a spot" : ` to ${to}`) : ""}`;
+  return `Moved to <b>${to}</b>${from ? ` from ${from}` : ""}${e.how === "scan" ? " · scanned" : ""}`;
+}
+function renderToday() {
+  const all = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED],
+    A = todayActivity(all, { where: whereText, you: { email: Sync.email(), name: ME() } }),
+    had = document.activeElement?.closest?.("#todayBody [data-tkey]")?.dataset.tkey,
+    day = new Date().toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+  let h = `<p class="tsub" id="todaySum">${esc(day)} · ${A.total.all ? `${countWords(A.total)} by ${plural(A.people.length, "person", "people")}` : "nothing moved, added or shipped yet"}</p>`;
+  if (A.people.length)
+    h +=
+      `<ul class="ctlist todaylist">` +
+      A.people
+        .map(
+          p =>
+            `<li class="cthead"><span class="twho">${esc(p.who)}</span><span class="tcount">${countWords(p)}</span></li>` +
+            p.events
+              .map(e => {
+                const it = findAny(e.id),
+                  name = it ? `<b>${esc(itemName(it))}</b> · ${esc(typeName(it))}` : "<b>An item since deleted</b>",
+                  body = `<span class="tkind t-${e.kind}">${e.kind === "moved" ? "Moved" : e.kind === "added" ? "Added" : "Shipped"}</span><span class="tbody">${name}<small>${todayLine(e)} · ${clock(e.t)}</small></span>`,
+                  key = esc(`${e.id}:${e.kind}:${e.t}`),
+                  open = it && !it.shippedAt;
+                return open
+                  ? `<li class="trow"><button type="button" data-tkey="${key}" data-titem="${esc(e.id)}">${body}</button></li>`
+                  : `<li class="trow" data-tkey="${key}">${body}</li>`;
+              })
+              .join(""),
+        )
+        .join("") +
+      `</ul>`;
+  else h += `<p class="legend">Moves, new items and shipping show here as they happen, by whoever did them.</p>`;
+  $("#todayBody").innerHTML = h;
+  if (had) $(`#todayBody button[data-tkey="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+}
+$("#todayOpen").addEventListener("click", openToday);
+$("#today").addEventListener("click", e => {
+  const b = e.target.closest("[data-titem]");
+  if (!b) return;
+  closeDlg("today");
+  goToItem(b.dataset.titem);
+});
 
 /* ============ trends ============ */
 // Moves per day for the last 7 days, from every recorded move (last moves, history and shipping).

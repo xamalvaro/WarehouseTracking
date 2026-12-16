@@ -21,6 +21,21 @@ export const SABOTAGE = [
     put: "\n",
     fails: ["…a limit of 150 saved there takes it off Needs attention on the other phone"],
   },
+  // Today's activity (TA, 2026-12-16): only today's events, and a change from another phone shows while it's open.
+  {
+    name: "Today's activity lists every day, not only today (TA)",
+    file: "src/today.js",
+    find: "today = t => typeof t === \"number\" && t >= start && t < end,",
+    put: "today = t => typeof t === \"number\",",
+    fails: ["…a move yesterday isn't, nor its person"],
+  },
+  {
+    name: "Today's activity isn't drawn again when another phone's change arrives (TA)",
+    file: "src/app.js",
+    find: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n  if (!$(\"#today\").hidden) renderToday();\n",
+    put: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n",
+    fails: ["…a move made on another phone shows up while it's open"],
+  },
   // The raised map (3D) and shelf items (2026-12-15).
   {
     name: "The raised side drawn without the items (3D)",
