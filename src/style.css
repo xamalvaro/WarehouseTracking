@@ -491,7 +491,8 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 /* lower sections */
 section.sec{margin-top:34px}
 section.sec>h2{font-size:22px;margin-bottom:4px}
-section.sec>p{margin:0 0 14px;color:var(--mist);max-width:70ch}
+section.sec>p,.scansec>p{margin:0 0 14px;color:var(--mist);max-width:70ch}
+.scansec{margin-top:14px}
 .sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .obj{background:var(--elev);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:6px;justify-items:center}
 .obj svg{display:block;width:100%;height:auto;max-width:200px}

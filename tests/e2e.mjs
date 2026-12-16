@@ -27,14 +27,23 @@ mkdirSync(SHOTS, { recursive: true });
 // Settings (ST:1): opened through the account menu, left with ‹ Map. Each section that opens it is left on the map
 // again by sectionClean.
 async function toSettings(page) {
-  if (await page.isVisible("#settings")) return;
+  if (await page.isVisible("#setMain")) return;
   await page.click("#acct");
   await page.click("#acctSettings");
-  await page.waitForSelector("#settings:not([hidden])", { timeout: 5000 });
+  await page.waitForSelector("#setMain:not([hidden])", { timeout: 5000 });
+}
+// Scanning info (how scanning works, and Print labels): the same layer as Settings, its other page.
+async function toScanInfo(page) {
+  if (!(await page.isVisible("#scanPage"))) {
+    await page.click("#acct");
+    await page.click("#acctScan");
+    await page.waitForSelector("#scanPage:not([hidden])", { timeout: 5000 });
+  }
+  await page.locator("#labels .card").scrollIntoViewIfNeeded();
 }
 async function toMap(page) {
   if (!(await page.isVisible("#settings").catch(() => false))) return;
-  await page.click("#setBack");
+  await page.click((await page.isVisible("#scanPage")) ? "#scanBack" : "#setBack");
   await page.waitForSelector("#settings", { state: "hidden", timeout: 5000 });
 }
 // Export to Excel: press the button, read the downloaded file back (tests/xlsx-read.mjs).
@@ -257,7 +266,7 @@ ok("Undo un-ships it and clears the ship date", back && !("shippedAt" in back) &
 await closeScan(sam.page);
 
 // Blank labels: numbers are claimed in the database when printed; scanning one links a new arrival.
-await sam.page.locator("#labels").scrollIntoViewIfNeeded();
+await toScanInfo(sam.page);
 await sam.page.selectOption("#labWhat", "blank"); await sam.page.fill("#labCount", "3"); await sam.page.dispatchEvent("#labCount", "input");
 const pv = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code");
 ok("the blank label preview starts at the next free number", pv === codeFor(BLANK_START), pv);
@@ -273,6 +282,7 @@ await sam.page.click("#labPrint");
 }
 const nextPv = await until(async () => { const c = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code"); return c === codeFor(BLANK_START + 3) && c; });
 ok("the next sheet gets new numbers", !!nextPv);
+await toMap(sam.page);
 ok("the map shows again as soon as printing is done", await sam.page.evaluate(() => !document.body.classList.contains("printing") && !!document.querySelector("#planwrap").offsetParent));
 await openScan(sam.page);
 await typeCode(sam.page, codeFor(BLANK_START + 1));
@@ -1469,10 +1479,11 @@ await sectionClean("edit floor plan (admins)");
     // Print label from a load's pop-up: one label, printed.
     await popup("fl3", "Floor Load Three");
     await P.click('#floorBody [data-fl="print"]');
-    ok("Print label from a load's pop-up shows its one label", /One label for/.test(await P.textContent("#labSum")) && (await P.locator("#pgwrap .lab").count()) === 1, await P.textContent("#labSum"));
+    ok("Print label from a load's pop-up shows its one label, on Scanning info", (await P.isVisible("#scanPage")) && /One label for/.test(await P.textContent("#labSum")) && (await P.locator("#pgwrap .lab").count()) === 1, await P.textContent("#labSum"));
     const lp = await P.evaluate(() => window.__printed || 0);
     await P.click("#labPrint");
     ok("…and prints it", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > lp)));
+    await toMap(P);
     // Find a spot on a rack from a load's pop-up.
     await popup("fl3", "Floor Load Three");
     await P.click('#floorBody [data-fl="spot"]');
@@ -1520,10 +1531,12 @@ await sectionClean("edit floor plan (admins)");
   ok("…and Undo brings it back to Floor B", !!(await until(async () => { const d = await get("items/fl1"); return d?.status === "stored" && d.floor === "B" && !("shippedAt" in d); })));
   await closeScan(P);
   // Floor storage labels: one per floor storage.
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "floor");
   const labs = await P.evaluate(() => [...document.querySelectorAll("#pgwrap .lab")].map(l => l.dataset.code));
   ok("Print labels › Floor storage labels: one label per floor storage, then On the floor – other (BA:4c)", JSON.stringify(labs) === JSON.stringify(["F-A", "F-B", "F-OTHER"]), JSON.stringify(labs));
   await P.selectOption("#labWhat", "rack");
+  await toMap(P);
   // The pick list groups loads on the floor under their floor storage.
   await P.click("#pickOv");
   const listsBefore = await P.evaluate(() => window.__app.lists("fl1"));
@@ -2629,7 +2642,7 @@ await sectionClean("shelves (BA:6a)");
   await until(() => A.evaluate(() => !!document.querySelector('#planwrap [data-sv="S1"]')));
 
   // Print labels › Shelf labels.
-  await P.locator("#labels").scrollIntoViewIfNeeded();
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "shelf");
   ok("BA:6b: Print labels has Shelf labels, with a Shelf box listing every shelf by letter", await P.isVisible("#labShelf") && await P.isHidden("#labFace") &&
     JSON.stringify(await P.$$eval("#labShelf option", o => o.map(x => x.textContent))) === JSON.stringify(["Shelf 1 · J", "Shelf 2 · K", "Shelf 3 · M", "Shelf 4 · N", "Shelf 5 · P"]),
@@ -2647,10 +2660,11 @@ await sectionClean("shelves (BA:6a)");
   ok("tapping a shelf label in the preview, nothing in hand: it names its spot", !!(await until(async () => /Shelf 3, level 2, unit 2/.test(await txt(P, "#sstate")))), await txt(P, "#sstate"));
   await closeScan(P);
   await P.selectOption("#labWhat", "rack");
-  await A.locator("#labels").scrollIntoViewIfNeeded();
+  await toScanInfo(A);
   await A.selectOption("#labWhat", "shelf");
   ok("…the Shelf box, and every box of Print labels, is 44 px tall (phone)", tall44(await tapSizes(A, "#labels .labform label:not([hidden]) select, #labels .labform label:not([hidden]) input")), JSON.stringify(await tapSizes(A, "#labels .labform label:not([hidden]) select, #labels .labform label:not([hidden]) input")));
   await A.selectOption("#labWhat", "rack");
+  await toMap(P); await toMap(A);
 
   // Ana scans the box, then Shelf 1's level 2 label: it goes there.
   await openScan(A);
@@ -2757,9 +2771,10 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   await A.waitForSelector("#scan:not([hidden])");
   // Sam: Shelf 2's label sheet, and its Edit shelf form with a level height typed but not saved.
   await toOverview(P);
-  await P.locator("#labels").scrollIntoViewIfNeeded();
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "shelf");
   await P.selectOption("#labShelf", "S2");
+  await toMap(P);
   await P.click("#editPlan");
   await P.click('#planwrap [data-ed="S2"]');
   await P.fill('#edpanel [name="c0"]', "17");
@@ -2796,7 +2811,9 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   await until(async () => await P.isVisible("#editPlan"));
   // While editing, Sam's phone shows his own draft, which still has Shelf 2; once he leaves it, the sheet says it's gone.
   ok("…the label sheet stays on it and says it's gone", /That shelf isn't on the floor plan any more/.test(await txt(P, "#labSum")) && (await P.locator("#pgwrap .lab").count()) === 0, await txt(P, "#labSum"));
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "rack");
+  await toMap(P);
   if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
   await put("meta/racks", racksBefore || { racks: {} });
 }
@@ -3453,7 +3470,7 @@ await sectionClean("Pin (FP:2)");
   ok("import: it says how many were imported, and the other phone lists it under Needs a spot", /Imported 1 item/.test(await box()) && !!(await until(async () => /Import Alpha/.test(await A.textContent("#nsList")) && /imported/.test(await A.textContent("#nsList")))), await A.textContent("#nsList"));
   await step(() => P.click("#importBox [data-imp=print]"));
   const labs = await until(async () => { const c = await P.locator("#pgwrap .lab").evaluateAll(l => l.map(e => e.dataset.code)); return c.length === 1 && c; });
-  ok("import: Print their labels opens Labels for the last import (Settings steps aside), with a label for each imported item", (await P.inputValue("#labWhat")) === "import" && (await P.isHidden("#settings")) && (await P.isVisible("#pgwrap")) && !!labs && labs[0] === alpha?.code, JSON.stringify(labs));
+  ok("import: Print their labels opens Labels for the last import on Scanning info, with a label for each imported item", (await P.inputValue("#labWhat")) === "import" && (await P.isVisible("#scanPage")) && (await P.isHidden("#setMain")) && (await P.isVisible("#pgwrap")) && !!labs && labs[0] === alpha?.code, JSON.stringify(labs));
   ok("…and its history says it was imported", await P.evaluate(id => { const it = window.__app.peek(id); return !!it && it.hist[0].how === "import"; }, alpha?.id || ""));
   // Offline, nothing can be imported: label numbers must come from the database.
   await step(() => toSettings(P));
@@ -3467,6 +3484,7 @@ await sectionClean("Pin (FP:2)");
   P.__offline = false;
   await step(() => P.click("#importBox [data-imp=cancel]"));
   ok("…and nothing was queued to send later", !(await until(async () => (await list("items")).some(i => i.job === "Import Offline"), 3000)));
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "rack");
   for (const i of (await list("items")).filter(i => /^Import /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
 }
@@ -4049,7 +4067,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
-  ok("settings: the account menu has Settings, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
+  ok("settings: the account menu has Settings, Scanning info, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
   await step(() => P.click("#acctSettings"));
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));
@@ -4125,6 +4143,23 @@ await sectionClean("layout on desktop, phone and sideways");
   await step(() => P.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }));
   ok("settings: reloaded on Settings, it opens again", !!(await until(async () => (await cover(P)).shown)), JSON.stringify(await cover(P)));
   await step(() => toMap(P));
+  // Scanning info: Labels and scanning moved off the bottom of the map onto its own page, the same layer as Settings.
+  ok("scanning info: Labels and scanning is no longer at the bottom of the map", await P.evaluate(() => !!document.getElementById("labels").closest("#scanPage") && !document.querySelector("#stage ~ section.sec #labels, .wrap > #labels")));
+  const i1 = await at();
+  await step(async () => { await P.click("#acct"); await P.click("#acctScan"); });
+  const c5 = await cover(P);
+  ok("scanning info: Scanning info in the account menu opens it under the header, the cursor on its title, Print labels on it and Settings' cards not", c5.shown && c5.top === 0 && c5.focus === "scanInfoTitle" && c5.hash === "#scanning" && (await P.isVisible("#labPrint")) && (await P.isHidden("#setMain")), JSON.stringify(c5));
+  await step(async () => { await P.click("#acct"); await P.click("#acctSettings"); });
+  const c6 = await cover(P);
+  ok("scanning info: Settings from the menu while on it changes the page in place", c6.shown && c6.focus === "setTitle" && c6.hash === "#settings" && (await P.isHidden("#scanPage")) && (await at()) === i1 + 1, JSON.stringify({ ...c6, i1, now: await at() }));
+  await step(() => P.goBack());
+  ok("…and Back then goes straight to the map", !!(await until(async () => !(await cover(P)).shown)), JSON.stringify(await cover(P)));
+  await step(() => toScanInfo(P));
+  await step(() => P.reload());
+  await step(() => P.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }));
+  ok("scanning info: reloaded on it, it opens again, with its labels drawn", !!(await until(async () => (await cover(P)).shown && (await P.isVisible("#scanPage")) && (await P.locator("#pgwrap .lab").count()) > 0)), JSON.stringify(await cover(P)));
+  await step(() => P.click("#scanBack"));
+  ok("scanning info: ‹ Map leaves it, the cursor on the account button", !!(await until(async () => !(await cover(P)).shown && (await cover(P)).focus === "acct")), JSON.stringify(await cover(P)));
   // Someone who isn't an admin, on a phone: only For you, in one column.
   await step(() => toSettings(A));
   const c3 = await cover(A);

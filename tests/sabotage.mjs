@@ -399,7 +399,7 @@ export const SABOTAGE = [
   {
     name: "reloaded on Settings, the map shows (ST:1)",
     file: "src/app.js",
-    find: '  if (location.hash === "#settings") {',
+    find: "  if (page) {",
     put: "  if (false) {",
     fails: ["settings: reloaded on Settings, it opens again"],
   },
@@ -432,11 +432,18 @@ export const SABOTAGE = [
     fails: ["settings: ‹ Map and the Your account and Export buttons are at least 44 px tall", "settings: on a phone its buttons are at least 44 px tall"],
   },
   {
-    name: "Print their labels leaves Settings over the labels (ST:1)",
+    name: "Print their labels leaves Settings showing, not Scanning info (ST:1)",
     file: "src/app.js",
-    find: '    renderLabels();\n    leaveSettings();',
-    put: '    renderLabels();',
-    fails: ["import: Print their labels opens Labels for the last import (Settings steps aside), with a label for each imported item"],
+    find: "    renderLabels();\n    showLabels();\n    return;",
+    put: "    renderLabels();\n    return;",
+    fails: ["import: Print their labels opens Labels for the last import on Scanning info, with a label for each imported item"],
+  },
+  {
+    name: "Settings from the menu while on Scanning info keeps the #scanning address",
+    file: "src/app.js",
+    find: "  } else if (other) {",
+    put: "  } else if (false) {",
+    fails: ["scanning info: Settings from the menu while on it changes the page in place"],
   },
   {
     name: "your own row in People gets Make worker and Remove (SU:5a)",

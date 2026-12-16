@@ -73,7 +73,7 @@
  <div class="lights" id="theme" role="radiogroup" aria-label="Lights"><span class="lthumb" aria-hidden="true"></span><button type="button" role="radio" data-stop="day" aria-checked="false"></button><button type="button" role="radio" data-stop="auto" aria-checked="true"></button><button type="button" role="radio" data-stop="night" aria-checked="false"></button></div>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
-<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
+<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
 
 <div class="wrap">
  <!-- Set up your warehouse (SU:3b): an admin's first visit to a copy with no saved floor plan; it covers the map like
@@ -123,9 +123,10 @@
    </form>
   </div>
  </section>
- <!-- Settings (ST:1): opened from the account menu; it covers the map, which stays as it was underneath. -->
+ <!-- Settings (ST:1) and Scanning info: opened from the account menu; one layer showing either page, covering the map,
+      which stays as it was underneath. -->
  <section class="setpage" id="settings" aria-labelledby="setTitle" hidden>
-  <div class="setin">
+  <div class="setin" id="setMain">
    <div class="avtop"><button class="btn" id="setBack" type="button">‹ Map</button><div class="ttl"><h2 id="setTitle" tabindex="-1">Settings</h2><p id="who"></p></div></div>
    <h3 class="setgroup">For you</h3>
    <div class="setgrid">
@@ -219,6 +220,27 @@
     </div>
    </div>
   </div>
+  <div class="setin" id="scanPage" hidden>
+   <div class="avtop"><button class="btn" id="scanBack" type="button">‹ Map</button><div class="ttl"><h2 id="scanInfoTitle" tabindex="-1">Scanning info</h2><p>How scanning works, and printing labels</p></div></div>
+   <section class="scansec" id="labels" aria-label="Labels and scanning">
+    <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
+    <p><button class="btn go" type="button" data-guide="print">Step-by-step guide</button></p>
+    <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
+    <div class="card">
+     <div class="labform">
+      <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="shelf">Shelf labels</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="import">Labels for the last import</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option></select></label>
+      <label id="labFaceL">Aisle<select id="labFace"></select></label>
+      <label id="labShelfL" hidden>Shelf<select id="labShelf"></select></label>
+      <label id="labCountL" hidden>How many<input id="labCount" type="number" min="1" max="300" value="10" inputmode="numeric"></label>
+      <label>Avery sheet<select id="labTpl"><option value="5163">Avery 5163 · 2 × 4 in · 10 per sheet</option><option value="5160">Avery 5160 · 1 × 2⅝ in · 30 per sheet</option></select></label>
+      <label>Start at label number<input id="labStart" type="number" min="1" max="30" value="1" inputmode="numeric"></label>
+     </div>
+     <div class="labbar"><span class="sum" id="labSum" aria-live="polite"></span><div class="pgnav"><button class="btn" id="pgPrev" type="button" aria-label="Previous sheet">‹</button><span id="pgNo"></span><button class="btn" id="pgNext" type="button" aria-label="Next sheet">›</button></div><button class="btn go" id="labPrint" type="button">Print</button></div>
+     <div class="pgwrap" id="pgwrap"></div>
+     <p class="legend">Print at 100% (Actual size), not "Fit to page". Try one sheet on plain paper first and hold it over a label sheet to check it lines up. No camera on this computer? Tap a label in the preview to use it as a scan.</p>
+    </div>
+   </section>
+  </div>
  </section>
  <div class="fbar" id="fbar" hidden></div>
  <div class="stage" id="stage">
@@ -285,25 +307,6 @@
   <button class="skip" id="skip" type="button" hidden aria-label="Skip animation"><span>Tap to skip</span></button>
  </div>
 
- <section class="sec" id="labels">
-  <h2>Labels and scanning</h2>
-  <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
-  <p><button class="btn go" type="button" data-guide="print">Step-by-step guide</button></p>
-  <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
-  <div class="card">
-   <div class="labform">
-    <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="shelf">Shelf labels</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="import">Labels for the last import</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option></select></label>
-    <label id="labFaceL">Aisle<select id="labFace"></select></label>
-    <label id="labShelfL" hidden>Shelf<select id="labShelf"></select></label>
-    <label id="labCountL" hidden>How many<input id="labCount" type="number" min="1" max="300" value="10" inputmode="numeric"></label>
-    <label>Avery sheet<select id="labTpl"><option value="5163">Avery 5163 · 2 × 4 in · 10 per sheet</option><option value="5160">Avery 5160 · 1 × 2⅝ in · 30 per sheet</option></select></label>
-    <label>Start at label number<input id="labStart" type="number" min="1" max="30" value="1" inputmode="numeric"></label>
-   </div>
-   <div class="labbar"><span class="sum" id="labSum" aria-live="polite"></span><div class="pgnav"><button class="btn" id="pgPrev" type="button" aria-label="Previous sheet">‹</button><span id="pgNo"></span><button class="btn" id="pgNext" type="button" aria-label="Next sheet">›</button></div><button class="btn go" id="labPrint" type="button">Print</button></div>
-   <div class="pgwrap" id="pgwrap"></div>
-   <p class="legend">Print at 100% (Actual size), not "Fit to page". Try one sheet on plain paper first and hold it over a label sheet to check it lines up. No camera on this computer? Tap a label in the preview to use it as a scan.</p>
-  </div>
- </section>
 
  <section class="sec" id="looks">
   <h2>Item looks</h2>
@@ -383,7 +386,7 @@
   <details class="gsec" id="g-print"><summary>1. Print the labels</summary>
    <p>You need these kinds of labels: <b>rack labels</b> (one for every level of every 8-ft section), <b>shelf labels</b> (one for every level of every unit of a shelf), <b>dock labels</b> (one per dock door), <b>floor storage labels</b> (one per floor storage, like Floor A) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
    <ol>
-    <li>On the map page, scroll down to <b>Labels and scanning</b>.</li>
+    <li>Tap your name or picture at the top of the map, then <b>Scanning info</b>.</li>
     <li>Under <b>What to print</b>, pick <b>Rack labels for one aisle</b>, then pick the aisle. You get one label per level for every section of that aisle, in order: section 1 Top, Middle, Bottom, then section 2, and so on. (Aisle B with 13 sections and 3 levels is 39 labels on 4 sheets.)</li>
     <li>Under <b>Avery sheet</b>, pick the sheets you have.</li>
     <li>Using a sheet that already has some labels peeled off? Set <b>Start at label number</b> to the first empty spot. Spots count left to right, then top to bottom (on a 5163 sheet, spot 3 is the left label of the second row).</li>
