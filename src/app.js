@@ -274,8 +274,8 @@ let TOO_LONG = TOO_LONG_DAYS;
 function problems(it) {
   const p = [];
   if (it.unknown) p.push("Unknown item: fill in its details");
-  // Stored too long: wherever it is (a rack, a shelf, the floor, Needs a spot), counted from when it came in.
-  if (storedTooLong(it, TOO_LONG)) p.push(storedTooLongWords(it, TOO_LONG));
+  // Stored too long: on a rack, a shelf or the floor, counted from when it came in. Not Needs a spot: listed there already.
+  if ((it.rack || onFloor(it)) && storedTooLong(it, TOO_LONG)) p.push(storedTooLongWords(it, TOO_LONG));
   // On the floor (BA:4b): only its floor storage can be wrong, taken off the floor plan meanwhile.
   if (onFloor(it)) {
     if (!onOther(it) && !floorOf(it.floor)) p.push(`Floor ${it.floor} is no longer on the floor plan`);
@@ -1007,7 +1007,9 @@ function renderOverview() {
     cap = Object.values(FACES).reduce((a, f) => a + RK(f.rack).len * RK(f.rack).levels.length, 0),
     used = racked.reduce((a, i) => a + along(i), 0),
     // Loads on the floor too (BA:4b): tap one for its pop-up. And items on a rack or shelf this app doesn't know (BA:6).
-    bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn);
+    // Those only stored too long go last, so they never push a problem to fix off the first 8.
+    onlyLong = i => !i.flag && problems(i).every(w => /^Stored too long/.test(w)),
+    bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn).sort((a, b) => onlyLong(a) - onlyLong(b));
   $("#tiles").innerHTML =
     `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${cap ? Math.round((used / cap) * 100) + "%" : "None"}</b><span>${cap ? "rack space used" : "no racks yet"}</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
   $("#fill").innerHTML =
@@ -7734,6 +7736,7 @@ $("#longForm").addEventListener("submit", e => {
     msg.textContent = "Only an admin can change the limit.";
     return;
   }
+  box.value = days ? String(days) : ""; // "090" shows as saved, 90, so the box keeps following other admins' saves
   if (days !== COMPANY.tooLongDays) {
     Sync.saveCompany({ tooLongDays: days });
     showCompany({ ...COMPANY, tooLongDays: days });

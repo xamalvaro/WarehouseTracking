@@ -10,7 +10,7 @@ export const SABOTAGE = [
   {
     name: "Stored too long never listed",
     file: "src/app.js",
-    find: "  if (storedTooLong(it, TOO_LONG)) p.push(storedTooLongWords(it, TOO_LONG));\n",
+    find: "  if ((it.rack || onFloor(it)) && storedTooLong(it, TOO_LONG)) p.push(storedTooLongWords(it, TOO_LONG));\n",
     put: "\n",
     fails: ["Stored too long: an item in for 120 days is under Needs attention on both phones, saying how long and the limit"],
   },
