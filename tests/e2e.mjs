@@ -3400,9 +3400,20 @@ await sectionClean("Still here? (FP:1)");
 {
   const P = sam.page, A = ana.page;
   const attn = p => p.textContent("#attn", { timeout: 1500 }).catch(() => "");
+  const txt = (p, sel) => p.textContent(sel, { timeout: 1500 }).catch(() => "");
   const D = n => Date.now() - n * 864e5;
   await put("items/tl1", toDoc({ code: codeFor(9876), customer: "Test Builders", job: "Long Stay", po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "A", flag: false, by: "Lee K.", note: "", t: D(120), addedAt: D(120), addedBy: "sam@example.com" }));
   ok("Stored too long: an item in for 120 days is under Needs attention on both phones, saying how long and the limit", !!(await until(async () => [await attn(P), await attn(A)].every(t => /Long Stay[^]*?Stored too long: 120 days in the warehouse \(limit 90\)/.test(t)))), await attn(A));
+  // Show all (QA 2): with more than 8 the card lists the first 8; the tile and Show all list every one the tile counts,
+  // loads on the floor included (the Needs attention search filter only reaches items on racks).
+  const more = [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => "tl" + n);
+  for (const [k, id] of more.entries()) await put("items/" + id, toDoc({ code: codeFor(9910 + k), customer: "Test Builders", job: "Long Stay " + (k + 2), po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "A", flag: false, by: "Lee K.", note: "", t: D(120), addedAt: D(120), addedBy: "sam@example.com" }));
+  const listed = () => A.evaluate(() => [document.querySelectorAll("#attn [data-item]").length, +document.querySelector("#attnTile b").textContent]);
+  ok("Show all: with more than 8 needing attention, the card lists 8 and says Show all with the tile's count", !!(await until(async () => { const [n, t] = await listed(); return n === 8 && t > 8 && (await txt(A, "#attnMore")) === `Show all ${t}`; })), JSON.stringify(await listed()));
+  await A.click("#attnTile");
+  ok("…tapping the tile lists every one it counts, floor loads too, and Show fewer goes back to 8", !!(await until(async () => { const [n, t] = await listed(); return n === t && n >= 10 && /Long Stay 10/.test(await attn(A)); })) && (await A.click("#attnMore").then(() => until(async () => (await listed())[0] === 8))), JSON.stringify(await listed()));
+  { const ts = await tapSizes(A, "#attnTile, #attnMore"); ok("…the tile and Show all are at least 44 px tall", ts.length === 2 && tall44(ts), JSON.stringify(ts)); }
+  for (const id of more) await put("items/" + id, toDoc({ ...(await get("items/" + id)), shippedAt: Date.now(), dock: 1 }));
   await toSettings(P);
   ok("…an admin sees Stored too long in Settings holding 90, its box and button at least 44 px tall", (await P.isVisible("#longCard")) && (await P.inputValue("#longDays").catch(() => "")) === "90" && tall44(await tapSizes(P, "#longDays, #longSave")), JSON.stringify(await tapSizes(P, "#longDays, #longSave")));
   await P.fill("#longDays", "150");
@@ -4158,7 +4169,8 @@ await sectionClean("password sign-in (SU:5b)");
     !!(await until(() => cu.page.evaluate(t => t.every(c => !document.querySelector(`[data-tick="${c}"]`) && /Requested/.test(document.querySelector(`.culist li[data-code="${c}"]`)?.innerText || "")) && /Requested/.test(document.getElementById("cuReqs").innerText) && document.getElementById("cuAsk").hidden, ticks))));
   await toMap(ana.page);
   ok("customer requests: a worker's Pick list button says a request came in", !!(await until(async () => /1 request/.test(await ana.page.textContent("#pickOv")))));
-  await ana.page.click("#pickOv");
+  ok("…and the overview says 1 customer request waiting (QA 6)", !!(await until(async () => (await ana.page.textContent("#reqLine")) === "1 customer request waiting" && (await ana.page.isVisible("#reqLine")))));
+  await ana.page.click("#reqLine");
   ok("…and the pick list shows it at the top: who, the note and both items", !!(await until(async () => { const t = await ana.page.textContent("#pickBody .reqs").catch(() => ""); return new RegExp(`${chosen}\\s*asked for 2 items`, "i").test(t) && t.includes("Monday morning please") && ticks.every(c => t.includes(c.slice(2))); })));
   await ana.page.click('#pickBody [data-rq="add"]');
   const ids = mine.filter(m => ticks.includes(m.code)).map(m => m.id);
@@ -4461,7 +4473,8 @@ await sectionClean("layout on desktop, phone and sideways");
   ok("settings: Esc with the search list open closes only the list", listOpen && (await P.isHidden("#res")) && (await cover(P)).shown, `list open: ${listOpen}`);
   await step(() => P.focus("#setTitle"));
   await step(() => P.keyboard.press("Escape"));
-  const c4 = await cover(P);
+  // Waits for Settings to finish leaving: read at once, the address could still say #settings (flaky, 2026-12-16).
+  const c4 = (await until(async () => { const c = await cover(P); return !c.shown && c.focus === "acct" && c.hash === "" && c; })) || (await cover(P));
   ok("settings: Esc leaves it, the cursor on the account button", !c4.shown && c4.focus === "acct" && c4.hash === "", JSON.stringify(c4));
   // A floor storage opened while on Settings (here, its row in Fill, as a search list would) shows its floor view.
   await step(() => toSettings(P));
