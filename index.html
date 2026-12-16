@@ -253,7 +253,7 @@
      <div id="planwrap"></div>
     </div>
     <div class="two">
-     <div class="card"><h3>Recently moved</h3><ul class="list" id="recent"></ul></div>
+     <div class="card"><h3>Recently moved</h3><ul class="list" id="recent"></ul><button class="btn todaybtn" id="todayOpen" type="button">Today's activity</button></div>
      <div class="card"><h3>Needs attention</h3><ul class="list" id="attn"></ul></div>
      <div class="card nscard" id="nsCard" hidden><h3>Needs a spot <span id="nsCount" class="legend"></span></h3><p class="legend">Labelled, but not on a rack yet. Tap one to find it a spot.</p><ul class="list" id="nsList"></ul></div>
     </div>
@@ -375,6 +375,13 @@
  <div class="scanbox" id="pickbox">
   <div class="scanhead"><h2 id="pickTitle">Pick list</h2><button class="btn" type="button" data-guide="pick">How picking works</button><button class="btn dclose" type="button" data-close="pick">Close</button></div>
   <div id="pickBody"></div>
+ </div>
+</div>
+<!-- Today's activity: everything moved, added or shipped today, by person (src/today.js). -->
+<div class="scan" id="today" hidden role="dialog" aria-modal="true" aria-labelledby="todayTitle">
+ <div class="scanbox" id="todaybox">
+  <div class="scanhead"><h2 id="todayTitle">Today's activity</h2><button class="btn dclose" type="button" data-close="today">Close</button></div>
+  <div id="todayBody"></div>
  </div>
 </div>
 <div class="scan" id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guideTitle">
