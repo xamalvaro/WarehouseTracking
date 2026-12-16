@@ -158,6 +158,8 @@ service cloud.firestore {
     // the map knows whether they're an admin. Admins read the whole list and add, change and remove people in Data and
     // account › People. Nobody changes or removes their own entry: another admin does it, so the last admin can never
     // go. The admin flag is the only field an admin can change; anything else set in the Firebase console stays.
+    // An email that is a customer contact (CV, below) can't be added: one role per email, so a slip never opens the
+    // whole warehouse to a customer.
     function goodEmail(e) {
       return e.size() <= 254 && e == e.lower() && e.matches('[^@\\s/]+@[^@\\s/]+[.][^@\\s/]+');
     }
@@ -165,7 +167,7 @@ service cloud.firestore {
     match /allowed/{email} {
       allow get: if (verified() && request.auth.token.email == email) || admin();
       allow list: if admin();
-      allow create: if admin() && goodEmail(email)
+      allow create: if admin() && goodEmail(email) && !exists(/databases/$(database)/documents/customers/$(email))
         && request.resource.data.keys().hasOnly(['admin']) && request.resource.data.get('admin', false) is bool;
       allow update: if admin() && notMe(email)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admin']) && request.resource.data.admin is bool;
@@ -290,6 +292,40 @@ service cloud.firestore {
     match /meta/company {
       allow read: if request.auth != null;
       allow create, update: if admin() && validCompany(request.resource.data);
+    }
+    // Customer contacts (CV, ADR 0018): { view: the customer's key, name: the customer's name as shown }, one per email,
+    // its id the email in lower case. A customer is never on the allowed list, so every rule above refuses them. Each
+    // reads only their own entry, to find their customer; admins read, add, change and remove them in Settings ›
+    // Customer access. An email on the allowed list can't be added (one role per email).
+    function custKey() {
+      return get(/databases/$(database)/documents/customers/$(request.auth.token.email)).data.view;
+    }
+    match /customers/{email} {
+      allow get: if (verified() && request.auth.token.email == email) || admin();
+      allow list: if admin();
+      allow create, update: if admin() && goodEmail(email)
+        && !exists(/databases/$(database)/documents/allowed/$(email))
+        && request.resource.data.keys().hasOnly(['view', 'name'])
+        && str(request.resource.data.view, 1, 80) && str(request.resource.data.name, 1, 80);
+      allow delete: if admin();
+    }
+    // Customer views (CV, ADR 0018): one per customer, a summary of what they have in the warehouse now, made by staff
+    // phones from the items they hold (viewOf in src/storage.js): only label, job, PO, item #, type, size, weight,
+    // square feet, the day it came in and whether it still needs a spot. Never who moved it, notes, history or where it
+    // is. A customer contact reads only their own customer's; staff (anyone on the list) read and write them. A row's
+    // fields can't be checked here (a list), so the unit test on viewOf holds that list.
+    // at: the database's time of the last write ("Updated" on the customer's page). At most VIEW_MAX (3,000) rows.
+    function validView(d) {
+      return d.keys().hasOnly(['name', 'at', 'count', 'sqft', 'lbs', 'noWeight', 'items'])
+        && str(d.name, 1, 80) && d.at == request.time
+        && num(d.count, 0, 1000000) && num(d.sqft, 0, 100000000) && num(d.lbs, 0, 100000000) && num(d.noWeight, 0, 1000000)
+        && d.items is list && d.items.size() <= 3000;
+    }
+    match /views/{key} {
+      allow get: if allowed() || (verified() && custKey() == key);
+      allow list: if allowed();
+      allow create, update: if allowed() && validView(request.resource.data);
+      allow delete: if admin();
     }
     match /{other=**} { allow read, write: if false; }
   }

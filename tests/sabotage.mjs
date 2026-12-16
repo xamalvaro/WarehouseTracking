@@ -6,6 +6,15 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Customer access (CV, 2026-12-16): a customer's saved list holds only the customer's fields, never who moved an
+  // item, its notes, history or where it is.
+  {
+    name: "A customer's list copies the whole item, staff details too (CV)",
+    file: "src/storage.js",
+    find: "  const it = r.it;\n  return {\n    code: it.code || \"\",",
+    put: "  const it = r.it;\n  return {\n    ...it,\n    code: it.code || \"\",",
+    fails: ["…which holds the item rows only, no one who moved them and no place"],
+  },
   // Stored too long (2026-12-16).
   {
     name: "Stored too long never listed",
