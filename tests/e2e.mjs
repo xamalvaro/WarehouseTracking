@@ -3773,7 +3773,7 @@ await sectionClean("the import's Where column (IW)");
   await step(() => toSettings(P));
   ok("company: an admin sees Company on Settings, the name box holding the starting name", await P.isVisible("#coName") && (await P.inputValue("#coName").catch(() => "")) === "GK Logistics");
   ok("company: until an admin saves one, the top of the map and the tab show the copy's starting name", ((t) => t.name === "GK Logistics" && t.title === "Warehouse map · GK Logistics" && !t.logo)(await top(A)), JSON.stringify(await top(A)));
-  ok("company: its buttons the name and contact boxes are at least 44 px tall", tall44(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName, #coContact")), JSON.stringify(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName, #coContact")));
+  ok("company: its buttons and the name and contact boxes are at least 44 px tall", tall44(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName, #coContact")), JSON.stringify(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName, #coContact")));
   // A name: saved, shown at the top and in the tab on both phones.
   await step(() => P.fill("#coName", "  Acme   Storage "));
   await step(() => P.click("#coSave"));
@@ -3822,8 +3822,8 @@ await sectionClean("the import's Where column (IW)");
   ok("…and from the top of both phones", !!(await until(async () => !(await top(A)).logo)) && !(await top(P)).logo && await P.isHidden("#coRemove"));
   // Who to contact on the not-authorized page (Settings › Company): saved tidied, without touching the name.
   await step(() => P.fill("#coContact", "  Maria  L., maria@example.com "));
-  await step(() => P.click("#ctSave"));
-  ok("company: Save contact saves who to contact, tidied, keeping the name", !!(await until(async () => { const d = await get("meta/company"); return d?.contact === "Maria L., maria@example.com" && d.name === "Cedar Supply"; })) && /Saved/.test(await P.textContent("#ctMsg").catch(() => "")), JSON.stringify(await get("meta/company")));
+  await step(() => P.click("#coContactSave"));
+  ok("company: Save contact saves who to contact, tidied, keeping the name", !!(await until(async () => { const d = await get("meta/company"); return d?.contact === "Maria L., maria@example.com" && d.name === "Cedar Supply"; })) && /Saved/.test(await P.textContent("#coContactMsg").catch(() => "")), JSON.stringify(await get("meta/company")));
   // Someone not on the allowed list sees the company's name and who to contact on the not-authorized page.
   {
     const out = await person(null, null, {}, { signIn: false });

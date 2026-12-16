@@ -8243,7 +8243,7 @@ function showCompany(c) {
   const ct = $("#coContact");
   if (ct.value === (ct.dataset.base ?? "") || ct.dataset.base === undefined) ct.value = c.contact;
   ct.dataset.base = c.contact;
-  if (was.contact !== c.contact && $("#ctMsg").classList.contains("ok")) $("#ctMsg").textContent = "";
+  if (was.contact !== c.contact && $("#coContactMsg").classList.contains("ok")) $("#coContactMsg").textContent = "";
   // Stored too long's limit: the box follows another admin's save only while this admin hasn't changed it, as the name.
   TOO_LONG = c.tooLongDays;
   const days = $("#longDays"),
@@ -8280,10 +8280,10 @@ $("#coForm").addEventListener("submit", e => {
   msg.textContent = "Saved. The name at the top of the map has changed.";
 });
 // Who to contact on the not-authorized page (admins): up to CONTACT_MAX characters, or empty for none.
-$("#ctForm").addEventListener("submit", e => {
+$("#coContactForm").addEventListener("submit", e => {
   e.preventDefault();
   const box = $("#coContact"),
-    msg = $("#ctMsg"),
+    msg = $("#coContactMsg"),
     bad = contactProblem(box.value),
     contact = cleanName(box.value);
   msg.className = "msg bad";
@@ -8307,7 +8307,7 @@ $("#ctForm").addEventListener("submit", e => {
     : "Saved. The page for anyone who isn't on the list names no contact.";
 });
 $("#coContact").addEventListener("input", () => {
-  if ($("#ctMsg").classList.contains("bad")) $("#ctMsg").textContent = "";
+  if ($("#coContactMsg").classList.contains("bad")) $("#coContactMsg").textContent = "";
 });
 // Stored too long's limit (admins): whole days from 1 to TOO_LONG_MAX, or empty for off (saved as 0).
 $("#longForm").addEventListener("submit", e => {
