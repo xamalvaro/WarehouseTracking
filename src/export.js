@@ -215,8 +215,55 @@ export function spaceSheet(S) {
   return { name: "Space", widths: [24, 14, 14, 12, 12, 10], rows };
 }
 
-// The file: items (rows handed over by app.js, see ITEM_COLUMNS) and the Space card (shownSpace's numbers).
-export const workbook = (items, space) => toXlsx([itemsSheet(items), spaceSheet(space)]);
+// The Storage report (SR), for billing: a row per customer, then a row per item, from storageReport (src/storage.js)
+// in its order. R: storageReport's result; each item's `label`, `type` and `job` worded by app.js ({ ...row, label,
+// type, job }). Square feet to 2 decimals (as typed into a bill); an unknown weight or day in is an empty cell.
+export function storageSheet(R) {
+  const n = v => (v === null || v === undefined ? null : v),
+    sq = v => Math.round(v * 100) / 100,
+    rows = [
+      ["Customer", "Items", "Sq ft", "Lbs", "Weight not entered", "Longest stored (days)"].map(bold),
+      ...R.customers.map(c => [c.name, c.count, sq(c.sqft), c.lbs, c.noWeight, n(c.longest)]),
+      [
+        bold("Total"),
+        { v: R.count, b: true },
+        { v: sq(R.sqft), b: true },
+        { v: R.lbs, b: true },
+        { v: R.noWeight, b: true },
+        null,
+      ],
+      [],
+      ["Customer", "Job", "Label", "Type", "Length (in)", "Width (in)", "Sq ft", "Lbs", "Came in", "Days stored"].map(
+        bold,
+      ),
+    ];
+  for (const c of R.customers)
+    for (const r of c.items)
+      rows.push([
+        c.name,
+        r.job,
+        r.label,
+        r.type,
+        n(r.it.l),
+        n(r.it.w),
+        sq(r.sqft),
+        n(r.lbs),
+        r.since ? { v: r.since, f: "date" } : null,
+        n(r.days),
+      ]);
+  rows.push(
+    [],
+    [
+      "Square feet are each item's length × width, wherever it is, stacked loads too. Days stored count from the day it came in (0 that day). Shipped items aren't counted.",
+    ],
+  );
+  return { name: "Storage", widths: [24, 26, 10, 18, 11, 11, 10, 10, 12, 12], rows };
+}
+
+// The file: items (rows handed over by app.js, see ITEM_COLUMNS), the Space card (shownSpace's numbers) and the Storage
+// report (storageSheet).
+export const workbook = (items, space, storage) =>
+  toXlsx([itemsSheet(items), spaceSheet(space), ...(storage ? [storageSheet(storage)] : [])]);
 
 // Download everything's Excel file (src/backup.js puts it in the .zip): the same Items and Space sheets, and Shipped,
 // History and People.

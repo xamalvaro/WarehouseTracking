@@ -682,3 +682,13 @@ html.insetup{overflow:hidden}
 .coachtip{position:fixed;z-index:61;max-width:min(320px,calc(100vw - 16px));background:var(--panel);color:var(--ink);border:2px solid var(--accent);border-radius:12px;padding:12px 14px;box-shadow:var(--lift)}
 .coachtip p{margin:0 0 8px}
 .coachtip .btn{min-height:44px}
+/* Storage report (SR): a row per customer (a button: tap to see its items), the numbers in columns on a wide screen and
+   wrapped under the name, each with its unit, on a phone. */
+.stsum{margin:0 0 8px}.stlist,.stitems{list-style:none;margin:0;padding:0}
+.strow{display:grid;grid-template-columns:minmax(0,1fr) 80px 90px 150px 120px;gap:12px;align-items:baseline;padding:10px 8px;border-bottom:1px solid var(--line)}
+.sthead{color:var(--mist);font-weight:600;font-size:14px;padding-top:4px}.sthead span:not(:first-child),.strow .stc{text-align:right;white-space:nowrap}
+.stcust{width:100%;min-height:44px;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:0}
+.stcust:hover .stname,.stcust:focus-visible .stname{text-decoration:underline}.stname{min-width:0;overflow-wrap:anywhere}.chev{display:inline-block;width:18px}
+.stitem{font-size:14px;padding-left:26px}.strow small{display:block;color:var(--mist);font-size:12px;white-space:normal}.stmuted{color:var(--mist);font-size:13px}
+.stu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.sttotal{font-weight:600;border-bottom:0}
+@media (max-width:700px){.strow.sthead,.strow .stnote{display:none}.strow{grid-template-columns:none;display:flex;flex-wrap:wrap;gap:2px 14px}.strow .stname{flex:1 0 100%;font-weight:600}.stitem .stname{font-weight:400}.strow .stc{text-align:left;color:var(--mist)}.stu{position:static;width:auto;height:auto;overflow:visible;clip-path:none}.stitem{padding-left:20px}.stcust .stname{font-weight:600}}

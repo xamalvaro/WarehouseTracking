@@ -17,6 +17,7 @@ import {
   inFeet,
 } from "./layout.js";
 import { checklist } from "./checklist.js";
+import { storageReport } from "./storage.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import {
@@ -1041,6 +1042,7 @@ function renderOverview() {
   renderNeedsSpot();
   renderChecklist();
   renderSpace();
+  if (!$("#storePage").hidden) renderStorage();
 }
 // The Space card (BA:1, BA:2): the building split into floor space, racks, shelves, tenant space and not usable (from
 // the floor plan and the building's real size), then rack space: the shelf area on every level, used and free.
@@ -3899,6 +3901,68 @@ function ago(t) {
   if (m < 24 * 60) return `${plural(Math.floor(m / 60), "hour", "hours")} ago`;
   return when(t);
 }
+
+/* ============ the Storage report (SR) ============ */
+// What each customer has in the warehouse now, for billing: a row per customer (items, square feet, longest stored);
+// tapping one opens its items. The numbers are storageReport's (src/storage.js), from the phone's own lists.
+const STORE = { open: new Set() };
+const inWarehouse = () => [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot];
+const sqftWords = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const lbsWords = (n, none) =>
+  `${none && !n ? "" : n.toLocaleString("en-US")}${none ? `<small>${none === 1 && !n ? "Not entered" : `${none.toLocaleString("en-US")} not entered`}</small>` : ""}`;
+const dayWords = d => (d === null ? "not known" : d === 1 ? "1 day" : `${d.toLocaleString("en-US")} days`);
+function renderStorage() {
+  const R = storageReport(inWarehouse()),
+    box = $("#store");
+  if (!R.count) {
+    box.innerHTML = `<p class="legend">Nothing is stored yet.</p>`;
+    return;
+  }
+  const date = t => new Date(t).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }),
+    int = n => n.toLocaleString("en-US"),
+    // A number and its unit: in its column on a wide screen (the unit only for screen readers there, the column
+    // heading says it); on a phone the numbers wrap under the name, each with its unit.
+    cell = (v, unit, cls = "") => `<span class="stc ${cls}">${v}<span class="stu"> ${unit}</span></span>`,
+    lbs = (n, none) =>
+      none && !n
+        ? cell(none === 1 ? "Weight not entered" : `${int(none)} not entered`, "", "stmuted")
+        : cell(int(n), none ? `lbs, ${int(none)} not entered` : "lbs") +
+          (none ? `<small class="stnote" aria-hidden="true">${int(none)} not entered</small>` : "");
+  box.innerHTML = `<p class="stsum"><b>${plural(R.count, "item", "items")}</b> · ${sqftWords(R.sqft)} sq ft · ${int(R.lbs)} lbs · ${plural(R.customers.length, "customer", "customers")}</p>
+<div class="strow sthead" aria-hidden="true"><span>Customer</span><span>Items</span><span>Sq ft</span><span>Lbs</span><span>Longest stored</span></div>
+<ul class="stlist">${R.customers
+    .map(c => {
+      const open = STORE.open.has(c.name);
+      return `<li><button type="button" class="strow stcust" data-stcust="${esc(c.name)}" aria-expanded="${open}"><span class="stname"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(c.name)}</span>${cell(int(c.count), c.count === 1 ? "item" : "items")}${cell(sqftWords(c.sqft), "sq ft")}<span class="stc">${lbs(c.lbs, c.noWeight)}</span>${cell(c.longest === null ? "not known" : dayWords(c.longest), "longest")}</button>${
+        open
+          ? `<ul class="stitems">${c.items
+              .map(
+                r =>
+                  `<li class="strow stitem"><span class="stname">${esc(r.it.job || (r.it.unknown ? "Unknown item" : "No job"))} · ${esc(typeName(r.it))}<small>Label ${esc(r.it.code.slice(2))}${r.since ? ` · in ${date(r.since)}` : ""}</small></span>${cell(`${r.it.l} × ${r.it.w} in`, "")}${cell(sqftWords(r.sqft), "sq ft")}<span class="stc">${r.lbs === null ? lbs(0, 1) : cell(int(r.lbs), "lbs")}</span>${cell(dayWords(r.days), "stored")}</li>`,
+              )
+              .join("")}</ul>`
+          : ""
+      }</li>`;
+    })
+    .join("")}</ul>
+<div class="strow sttotal"><span class="stname">Total</span>${cell(int(R.count), "items")}${cell(sqftWords(R.sqft), "sq ft")}<span class="stc">${lbs(R.lbs, R.noWeight)}</span><span></span></div>`;
+}
+// The Storage report for the Excel file's Storage sheet: each item's label, job and type in the screen's words.
+function storageRows() {
+  const R = storageReport(inWarehouse());
+  R.customers.forEach(c =>
+    c.items.forEach(r => Object.assign(r, { label: r.it.code, job: r.it.job || "", type: typeName(r.it) })),
+  );
+  return R;
+}
+$("#store").addEventListener("click", e => {
+  const b = e.target.closest("[data-stcust]");
+  if (!b) return;
+  const k = b.dataset.stcust;
+  STORE.open.has(k) ? STORE.open.delete(k) : STORE.open.add(k);
+  renderStorage();
+  $(`#store [data-stcust="${CSS.escape(k)}"]`)?.focus();
+});
 
 /* ============ the Needs a spot card (overview) ============ */
 // One row per item that has a label but isn't on a rack yet. Tapping a row offers Find a spot and, to whoever may, Delete.
@@ -7210,7 +7274,7 @@ async function excelExport() {
     const d = new Date(),
       p = n => String(n).padStart(2, "0");
     saveFile(
-      workbook(items, spaceNow()),
+      workbook(items, spaceNow(), storageRows()),
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`,
     );
@@ -7954,11 +8018,13 @@ function placeSettings() {
   $("#settings").style.top = y;
   $("#setup").style.top = y;
 }
-// The layer shows one page: "settings" or "scan" (Scanning info: how scanning works, and Print labels). Both open from
-// the account menu and leave the same way; each has its own address (#settings, #scanning).
+// The layer shows one page: "settings", "scan" (Scanning info: how scanning works, and Print labels) or "store" (the
+// Storage report). All open from the account menu and leave the same way; each has its own address (#settings,
+// #scanning, #storage).
 const SET_PAGES = {
   settings: { box: "#setMain", title: "setTitle", hash: "#settings" },
   scan: { box: "#scanPage", title: "scanInfoTitle", hash: "#scanning" },
+  store: { box: "#storePage", title: "storeTitle", hash: "#storage" },
 };
 const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
 function showSettings(push, page = "settings") {
@@ -7967,6 +8033,7 @@ function showSettings(push, page = "settings") {
     other = !s.hidden && $(P.box).hidden; // open on the other page
   acctMenu(false);
   for (const [k, x] of Object.entries(SET_PAGES)) $(x.box).hidden = k !== page;
+  if (page === "store") renderStorage();
   s.setAttribute("aria-labelledby", P.title);
   if (s.hidden) {
     // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
@@ -8025,6 +8092,11 @@ $("#acctScan").addEventListener("click", e => {
 });
 $("#setBack").addEventListener("click", () => leaveSettings("button"));
 $("#scanBack").addEventListener("click", () => leaveSettings("button"));
+$("#acctStore").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true, "store");
+});
+$("#storeBack").addEventListener("click", () => leaveSettings("button"));
 addEventListener("popstate", () => {
   history.scrollRestoration = "auto";
   if (history.state?.settings) showSettings(false, history.state.page || "settings");
