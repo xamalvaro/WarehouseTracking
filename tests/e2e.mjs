@@ -4383,9 +4383,45 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await toMap(p);
   ok(`${name}: ‹ Map puts the map back where it was scrolled`, Math.abs((await p.evaluate(() => scrollY)) - y0) <= 2, `${y0} → ${await p.evaluate(() => scrollY)}`);
   await v.ctx.setOffline(false); v.page.__offline = false;
+  if (name === "phone") {
+    // QA item 17: this browser has no camera; the scanner says so and offers no Light (torch) button beside it.
+    await p.click("#scanFab"); await p.waitForSelector("#scan:not([hidden])");
+    await until(async () => /No camera found/.test(await p.textContent("#camNote")), 5000);
+    const cam = { open: await p.isVisible("#scan"), note: await p.textContent("#camNote"), light: await p.isVisible("#torch") };
+    ok("phone: with no camera, the scanner says so and shows no Light button", cam.open && /No camera found/.test(cam.note) && !cam.light, JSON.stringify(cam));
+    await p.click("#scanClose");
+  }
   await p.evaluate(() => document.querySelector('#planwrap .face[data-face="R2w"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await p.waitForSelector("#av:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(300);
   await p.screenshot({ path: SHOTS + `aisle-${name}.png` });
+  // QA item 5: on a phone the item's details sit under the aisle drawing. An item tapped in the aisle, or opened from
+  // search, brings them up under the header: its name and where it is on screen, clear of the Scan bar. A desktop doesn't scroll.
+  const sideShown = () => p.evaluate(() => {
+    const h = document.querySelector("#side h3"), mv = document.querySelector('#side [data-act="move"]'), dd = document.querySelector("#side .dl dd"), fab = document.querySelector(".fabbar");
+    if (!h || !mv || !dd) return { title: null };
+    const top = Math.max(0, document.querySelector("header.top").getBoundingClientRect().bottom), bot = fab.getClientRects().length ? fab.getBoundingClientRect().top : innerHeight;
+    const on = e => { const r = e.getBoundingClientRect(); return r.top >= top - 1 && r.bottom <= bot + 1; };
+    return { title: h.textContent, y: Math.round(scrollY), onScreen: on(h) && on(dd) };
+  });
+  // An item on screen, not under a word or the Scan bar: tapped where a finger would be.
+  const tapAt = await p.evaluate(() => { const sc = document.getElementById("scroller").getBoundingClientRect(); for (const g of document.querySelectorAll("#scroller .it")) { let r = g.getBoundingClientRect(); if (r.left < sc.left + 4 || r.right > sc.right - 4) continue; if (r.top < 0 || r.bottom > innerHeight - 80) { scrollBy(0, r.top + r.height / 2 - innerHeight * 0.4); r = g.getBoundingClientRect(); } const x = r.left + r.width / 2, y = r.top + r.height / 2; if (document.elementFromPoint(x, y)?.closest(".it") === g) return { id: g.dataset.id, x, y }; } return null; });
+  const y0a = Math.round(await p.evaluate(() => scrollY));
+  if (tapAt) { if (opts.hasTouch) await p.touchscreen.tap(tapAt.x, tapAt.y); else await p.mouse.click(tapAt.x, tapAt.y); }
+  await p.waitForTimeout(900);
+  const tapped = { tapAt, y0: y0a, ...(await sideShown()) };
+  const found = (await list("items")).find(i => i.rack === "R4" && i.status === "stored" && /^Job \d+$/.test(i.job || ""));
+  await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(300);
+  await p.evaluate(() => scrollTo(0, 0));
+  await openList(p); await p.locator("#q").pressSequentially(found.job.replace("Job ", ""));
+  await p.click(`#rlist [data-item="${found.id}"]`, { timeout: 5000 }).catch(() => {});
+  await p.waitForSelector("#av:not([hidden])", { timeout: 8000 }).catch(() => {}); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(900);
+  const searched = await sideShown();
+  const details = [tapped.title && tapped.onScreen && searched.title === found.job && searched.onScreen && (name !== "desktop" || (tapped.y === tapped.y0 && searched.y === 0)), JSON.stringify({ tapped, searched, want: found.job })];
+  if (name === "phone") ok("phone: an item tapped in the aisle or opened from search shows its details on screen", ...details);
+  else if (name === "sideways") ok("sideways: an item tapped in the aisle or opened from search shows its details on screen", ...details);
+  else ok("desktop: an item tapped in the aisle or opened from search shows its details beside it, with no scrolling", ...details);
+  if (name === "phone") await p.screenshot({ path: SHOTS + "item-details-phone.png" });
+  await p.fill("#q", "");
   if (name === "desktop") {
     await p.screenshot({ path: SHOTS + "account-desktop.png", clip: { x: 0, y: 0, width: 1280, height: 80 } });
     await p.click("#acct"); await p.click('#acctMenu [data-acct="out"]');

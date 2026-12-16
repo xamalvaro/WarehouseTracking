@@ -102,6 +102,18 @@ async function run(name, ctxOpts, throttle) {
     const along = d => async () => { const a = await rackX(); await scrollGesture(sc.x + sc.width / 2, Math.max(sc.y + 60, Math.min(sc.y + sc.height / 2, vp.height - 160)), d * (touch ? 900 : 4500), 0, sc.width * 0.7); return Math.abs(await rackX() - a); };
     await measure(`scrolling along rack side ${face}`, along(dir));
     await measure(`scrolling back along ${face}`, along(-dir));
+    // QA item 5: an item tapped in the aisle; on a phone its details glide up under the header (a page scroll).
+    if (face === "R2w") {
+      await p.evaluate(() => scrollTo(0, 0));
+      const it = await p.evaluate(() => { const sc = document.getElementById("scroller").getBoundingClientRect(), r = [...document.querySelectorAll("#scroller .it")].map(g => g.getBoundingClientRect()).filter(r => r.left > sc.left + 4 && r.right < sc.right - 4 && r.top > 0).sort((a, b) => a.top - b.top)[0]; /* the top level: clear of the Scan bar */ return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+      if (it) await measure("tapping an item (details glide up)", async () => {
+        const y0 = await pageY();
+        if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [it] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+        else await p.mouse.click(it.x, it.y);
+        await p.waitForTimeout(700);
+        return touch ? (await pageY()) - y0 : undefined; // a desktop shows them beside the aisle: nothing to scroll
+      }, 600);
+    }
     await p.evaluate(() => scrollTo(0, 0));
     await measure("back to the overview", async () => { await p.click("#back"); await p.waitForSelector("#av", { state: "hidden" }); }, 1200);
   }
