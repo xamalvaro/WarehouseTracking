@@ -51,7 +51,7 @@ export const SABOTAGE = [
     file: "src/app.js",
     find: "  for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);\n",
     put: "\n",
-    fails: ["3D: Rack 2's raised side shows every item on Aisle B, each once", "3D: an item put on Aisle B on another phone stands on Rack 2's side within seconds (live, not a set picture)"],
+    fails: ["3D: Rack 2's raised side shows every item on Aisle C, each once", "3D: an item put on Aisle C on another phone stands on Rack 2's side within seconds (live, not a set picture)"],
   },
   {
     name: "Pins keep their flat size in 3D (3D)",
@@ -80,6 +80,21 @@ export const SABOTAGE = [
     find: '    p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);\n',
     put: "\n",
     fails: ["Lights: the sun turns the lights on and keeps it on this phone"],
+  },
+  // 3D fixes (2026-12-16).
+  {
+    name: "Floor storage loads lie flat in 3D (3D)",
+    file: "src/app.js",
+    find: "      const z0 = p.on && rise[p.on] ? rise[p.on].z1 : 0;\n",
+    put: "      const z0 = 0;\n",
+    fails: ["3D: loads in floor storage stand up, a stacked one on top of the one under it"],
+  },
+  {
+    name: "The walls drawn over the racks in 3D (3D)",
+    file: "src/app.js",
+    find: "  if (!edit) s += `<g class=\"tiltonly\">${walls}</g>`;\n",
+    put: "\n",
+    fails: ["3D: the walls are drawn under the racks, and the Back wall word sits on the wall (nothing pokes above it there)"],
   },
   // Rack length cap and the inches-in-feet readout (2026-12-14).
   {

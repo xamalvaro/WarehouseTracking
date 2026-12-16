@@ -578,9 +578,32 @@ $("#defs").innerHTML = DEFS;
 // the level's clear height. The map lies flat while the floor plan is edited or a pin placed: those need taps to land
 // exactly where the flat plan has them (getScreenCTM ignores 3D).
 const RISE = 0.17, // plan units of height per inch of the levels' clear height
-  LEAN = 0.3; // how far right a top moves, per unit of height
+  LEAN = 0.3; // how far sideways a top at a side wall moves, per unit of height
+// How far sideways a top moves per unit of height, for what stands on footprint b: away from the middle of the building,
+// as a camera over the middle sees it (the side facing the middle shows: left of the middle its right side), up to LEAN
+// at a side wall. One lean for the whole plan would add to the plan's own slant on one half and cancel it on the other.
+const leanAt = b => {
+  const W = ITEMS_L.find(o => o.kind === "building");
+  if (!W || !W.w) return LEAN;
+  return LEAN * Math.max(-1, Math.min(1, (b.x + b.w / 2 - (W.x + W.w / 2)) / (W.w / 2)));
+};
 const tiltOn = () => document.documentElement.dataset.tilt !== "flat";
 const standH = levels => RISE * levels.reduce((n, l) => n + l.clear, 0);
+// What stands near the back wall pokes above it in 3D: [{ x0, x1, H }] for each rack and shelf whose lifted top
+// reaches over the wall's line (its x-range lifted included), so the words above the wall rise only where needed.
+const overWall = W =>
+  [
+    ...Object.keys(RACKS)
+      .filter(id => BY[id])
+      .map(id => ({ b: BY[id], H: standH(RK(id).levels) })),
+    ...ITEMS_L.filter(o => o.kind === "shelf" && SHELVES[o.id]).map(o => ({ b: o, H: standH(SHELVES[o.id].levels) })),
+  ]
+    .filter(({ b, H }) => b.y - H < W.y)
+    .map(({ b, H }) => ({
+      x0: b.x + Math.min(0, leanAt(b) * H),
+      x1: b.x + b.w + Math.max(0, leanAt(b) * H),
+      H: H - (b.y - W.y),
+    }));
 // The most any rack or shelf is lifted.
 const maxLift = () =>
   Math.max(
@@ -591,18 +614,19 @@ const maxLift = () =>
 // Whether the plan is leaning back right now: 3D on, and not flat for editing or placing a pin.
 const raisedNow = () => tiltOn() && !Editor.editing() && !$("#planwrap").classList.contains("pinning");
 // The group a rack's or shelf's top is drawn in: lifted by CSS while 3D is on.
-const liftG = levels => {
+const liftG = (levels, b) => {
   const H = standH(levels);
-  return `<g class="lift" style="--lx:${(LEAN * H).toFixed(1)}px;--ly:${(-H).toFixed(1)}px">`;
+  return `<g class="lift" style="--lx:${(leanAt(b) * H).toFixed(1)}px;--ly:${(-H).toFixed(1)}px">`;
 };
 // One standing box: b its footprint on the plan, levels [{ clear }] from the floor up, runs [{ a, b, h, cls, fill }] per
 // level (a, b: 0 to 1 along the side you see; h: 0 to 1 of the level's height). long: the side you see is its left
-// side, running down the plan; otherwise its front, running across.
+// side (its right side, left of the building's middle: leanAt), running down the plan; otherwise its front, running across.
 function raisedBox(id, b, levels, runs, long) {
   const H = standH(levels),
-    ox = LEAN * H,
-    // A point on the left side or the front: u along it (0 to 1), t up from the floor (0 to 1).
-    L = (u, t) => [b.x + ox * t, b.y + u * b.h - H * t],
+    ox = leanAt(b) * H,
+    // A point on the side you see (left, or right when it leans left) or the front: u along it (0 to 1), t up from the
+    // floor (0 to 1).
+    L = (u, t) => [b.x + (ox < 0 ? b.w : 0) + ox * t, b.y + u * b.h - H * t],
     F = (u, t) => [b.x + u * b.w + ox * t, b.y + b.h - H * t],
     P = long ? L : F,
     poly = (pts, cls, extra = "") =>
@@ -626,8 +650,19 @@ function raisedBox(id, b, levels, runs, long) {
   });
   return g + "</g>";
 }
+// A load in floor storage standing up in 3D: its left side (right side, left of the middle) and front from z0 (what it sits on) to z1 (its top), its
+// colour, the side darker; its top is lifted by z1 (loadsTop). Shown in 3D only (.p-raised).
+function loadSides(b, { z0, z1 }, fill) {
+  const k = leanAt(b),
+    L = (u, z) => [b.x + (k < 0 ? b.w : 0) + k * z, b.y + u * b.h - z],
+    F = (u, z) => [b.x + u * b.w + k * z, b.y + b.h - z],
+    pts = S => [S(0, z0), S(1, z0), S(1, z1), S(0, z1)].map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
+    face = (S, cls) =>
+      `<polygon class="p-lface" points="${pts(S)}" style="fill:${fill}"/><polygon class="${cls}" points="${pts(S)}"/>`;
+  return `<g class="p-raised" pointer-events="none">${face(L, "p-lside")}${face(F, "p-lfront")}</g>`;
+}
 // Every rack and shelf standing up, back ones first, all their shadows under them, blurred once (#rshade). Racks show
-// their west side (the one facing left) when it has an aisle, otherwise the other side's items through the open rack.
+// the side you see (leanAt) with its items, or the other side's through the open rack when that side has no aisle.
 function raisedSvg(shelves) {
   const on = {};
   for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);
@@ -648,7 +683,9 @@ function raisedSvg(shelves) {
       .filter(id => BY[id])
       .map(id => {
         const R0 = RK(id),
-          side = FC(id + "w") ? "w" : "e";
+          // The side you see (leanAt): its items when it has an aisle, otherwise the other side's through the open rack.
+          [near, far] = leanAt(BY[id]) < 0 ? ["e", "w"] : ["w", "e"],
+          side = FC(id + near) ? near : far;
         return { id, b: BY[id], levels: R0.levels, runs: runsOf(id, side, R0.levels, R0.len), long: true };
       }),
     ...shelves
@@ -705,13 +742,49 @@ const sqft = n => Math.round(n).toLocaleString("en-US") + " sq ft";
 // marks can be tapped. spots: from floorLayout, in the drawing's units; k: drawing units per plan unit.
 const TOP = { pallet: "#a07b4c", crate: "#c29a63", box: "#b8905e", unpal: "#8794b3", stock: "#7a68b0" };
 function loadsTop(spots, big, k = 1) {
-  const its = spots.map(p => [p, findAny(p.id)]).filter(([, it]) => it),
-    under = new Set(spots.map(p => p.on).filter(Boolean)),
+  const byId = Object.fromEntries(spots.map(p => [p.id, p])),
+    // A load's stack: the bottom load and how high up it is (0: on the floor).
+    stackOf = p => {
+      let q = p,
+        d = 0;
+      while (q.on && byId[q.on] && d < spots.length) ((q = byId[q.on]), d++);
+      return { q, d };
+    },
+    its = spots
+      .map(p => [p, findAny(p.id)])
+      .filter(([, it]) => it)
+      // Back ones first (a stacked one where its stack's bottom load is), each stack from the floor up.
+      .sort(([a], [b]) => {
+        if (big) return 0;
+        const A = stackOf(a),
+          B = stackOf(b);
+        return A.q.y + A.q.h - (B.q.y + B.q.h) || A.d - B.d;
+      }),
+    // On the plan (not the floor view), each load stands up in 3D: z0 the top of what it sits on, z1 its own top.
+    rise = {};
+  // Built from the floor up (floorLayout lists each stack bottom first); none while the floor plan is edited (flat).
+  if (!big && !Editor.editing())
+    for (const [p, it] of [...its].sort(([a], [b]) => stackOf(a).d - stackOf(b).d)) {
+      const z0 = p.on && rise[p.on] ? rise[p.on].z1 : 0;
+      rise[it.id] = { z0, z1: z0 + Math.max(2, RISE * (it.h || 0)) };
+    }
+  const lifted = (id, g) =>
+    rise[id]
+      ? `<g class="lift" style="--lx:${(leanAt(box(byId[id])) * rise[id].z1).toFixed(2)}px;--ly:${(-rise[id].z1).toFixed(2)}px">${g}</g>`
+      : g;
+  const under = new Set(spots.map(p => p.on).filter(Boolean)),
     tapId = id => (big ? ` data-fload="${esc(id)}"` : ` data-load="${esc(id)}"`),
     box = p => ({ x: p.x * k, y: p.y * k, w: p.w * k, h: p.h * k });
   const bodies = its.map(([p, it]) => {
     const { x, y, w, h } = box(p);
-    return `<g class="fload${p.stacked ? " stk" : ""}${filtering() && matchF(it) ? " match" : ""}"${tapId(it.id)}><rect class="p-fload" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${Math.min(big ? 3 : 0.6, w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"><title>${esc(itemName(it))}${p.stacked ? ", stacked" : ""}</title></rect></g>`;
+    const faces = rise[it.id] ? loadSides({ x, y, w, h }, rise[it.id], TOP[it.type] || TOP.pallet) : "";
+    return (
+      faces +
+      lifted(
+        it.id,
+        `<g class="fload${p.stacked ? " stk" : ""}${filtering() && matchF(it) ? " match" : ""}"${tapId(it.id)}><rect class="p-fload" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${Math.min(big ? 3 : 0.6, w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"><title>${esc(itemName(it))}${p.stacked ? ", stacked" : ""}</title></rect></g>`,
+      )
+    );
   });
   const marks = its.map(([p, it]) => {
     const { x, y, w, h } = box(p),
@@ -736,7 +809,7 @@ function loadsTop(spots, big, k = 1) {
       m += `<rect class="p-plate" x="${(x + 4).toFixed(2)}" y="${plateY.toFixed(2)}" width="${(w - 8).toFixed(2)}" height="${(jobFs * 1.5).toFixed(2)}" rx="3"/>${T(x + w / 2, plateY + jobFs * 1.1, job, "p-fjob", ` style="font-size:${jobFs.toFixed(2)}px"`)}`;
     if (needsAttn(it))
       m += `<circle class="p-attn" cx="${(x + w - r).toFixed(2)}" cy="${(y + r).toFixed(2)}" r="${r.toFixed(2)}"${big ? "" : ` style="stroke-width:${(r / 3).toFixed(2)}px"`}><title>${esc(itemName(it))} needs attention</title></circle>`;
-    return m ? `<g class="fmark" data-mark="${esc(it.id)}"${big ? tapId(it.id) : ""}>${m}</g>` : "";
+    return m ? lifted(it.id, `<g class="fmark" data-mark="${esc(it.id)}"${big ? tapId(it.id) : ""}>${m}</g>`) : "";
   });
   return bodies.join("") + marks.join("");
 }
@@ -750,11 +823,21 @@ function planSvg() {
     // The whole plan keeps room above the back wall for the racks and shelves lifted there in 3D, flat too, so turning
     // 3D on and off moves nothing but the drawing (no redraw); in 3D the words above the back wall move up as high as
     // the highest is lifted (.lift). A zoomed plan lets what's lifted out of view go.
-    up = !edit && !Editor.box() && !PZ ? maxLift() : 0,
+    over = edit ? [] : overWall(W),
+    up = !edit && !Editor.box() && !PZ ? Math.max(0, ...over.map(o => o.H)) : 0,
     vb = up ? { ...base, y: base.y - up - 6, h: base.h + up + 6 } : base;
   let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
-  let above = T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
+  // The walls: in 3D drawn here, under everything that stands up, so a rack against a wall stands in front of it.
+  const walls = `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
+  if (!edit) s += `<g class="tiltonly">${walls}</g>`;
+  // A word above the back wall, lifted in 3D only as high as what stands under it pokes above the wall (x0 to x1: where
+  // it is drawn).
+  const overWord = (x0, x1, t) => {
+    const H = !up ? 0 : Math.max(0, ...over.filter(o => o.x0 < x1 && o.x1 > x0).map(o => o.H + 4));
+    return H ? `<g class="lift" style="--lx:0px;--ly:${(-H).toFixed(1)}px">${t}</g>` : t;
+  };
+  let above = overWord(W.x + W.w / 2 - 30, W.x + W.w / 2 + 30, T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag"));
   // Free floor (BA:5b), with Empty space on: the floor inside the walls that no area, shelf or rack is drawn on, light
   // the accent colour. Stage zones and floor storage are drawn over it, so each gets its own (floor storage under its loads).
   // Right in how much, roughly right in where (ADR 0012). The total and the On the floor – other line above the walls.
@@ -778,11 +861,19 @@ function planSvg() {
     const F = freeWords(),
       side = W.w / 2 - 34,
       fit = (t, max, em) => Math.max(5, Math.min(max, side / (Math.max(1, t.length) * em))).toFixed(2);
-    above += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`;
+    above += overWord(
+      W.x,
+      W.x + F.total.length * fit(F.total, 13, 0.62) * 0.62,
+      `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`,
+    );
     if (F.other)
-      above += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`;
+      above += overWord(
+        W.x + W.w - F.other.length * fit(F.other, 10, 0.68) * 0.68,
+        W.x + W.w,
+        `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`,
+      );
   }
-  s += `<g class="lift" style="--lx:0px;--ly:${-up}px">${above}</g>`;
+  s += above;
   // Work lamps over each walkway (night only).
   WALKS.forEach(w => {
     const r = w.faces.map(f => BY[FC(f).rack]),
@@ -862,7 +953,7 @@ function planSvg() {
       cy = p.y + p.h / 2,
       n = Math.max(2, Math.round((v ? p.h : p.w) / 14)),
       S = !edit && SHELVES[p.id],
-      lift = S ? liftG(S.levels) : "<g>";
+      lift = S ? liftG(S.levels, p) : "<g>";
     s += lift;
     // A shelf that can hold items (BA:6) opens its shelf view when tapped; a little room around it makes it easier to hit.
     if (S) {
@@ -916,7 +1007,7 @@ function planSvg() {
       n = ITEMS.filter(i => i.rack === id).length,
       cx = r.x + r.w / 2,
       cy = r.y + r.h / 2,
-      lift = edit ? "<g>" : liftG(R0.levels);
+      lift = edit ? "<g>" : liftG(R0.levels, r);
     s += lift + `<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
     // What is on each side, seen from above (all levels together: darker means more levels in use).
     ["w", "e"].forEach(sd => {
@@ -950,12 +1041,15 @@ function planSvg() {
       s += `<circle class="p-attn" cx="${i.side === "w" ? r.x - 5 : r.x + r.w + 5}" cy="${Math.min(r.y + ((i.at + along(i) / 2) / R0.len) * r.h, r.y + r.h - 4.5).toFixed(1)}" r="4.5"><title>${esc(itemName(i))} needs attention</title></circle>`;
     });
     s += "</g>";
+    // A narrow rack's plates are as wide as their words (0.62 em a digit), not narrower than the number.
+    const nameW = Math.max(r.w - 12, id.slice(1).length * 10 + 10),
+      countW = Math.max(r.w - 14, String(n).length * 6.2 + 10);
     plates +=
       lift +
-      `<rect class="p-plate" x="${r.x + 6}" y="${cy - 14}" width="${r.w - 12}" height="28" rx="4"/>` +
+      `<rect class="p-plate" x="${cx - nameW / 2}" y="${cy - 14}" width="${nameW}" height="28" rx="4"/>` +
       T(cx, cy + 6, id.slice(1), "p-rackname");
     plates +=
-      `<rect class="p-plate" x="${r.x + 7}" y="${r.y + 6}" width="${r.w - 14}" height="16" rx="8"><title>${plural(n, "item", "items")} on ${esc(R0.name)}</title></rect>` +
+      `<rect class="p-plate" x="${cx - countW / 2}" y="${r.y + 6}" width="${countW}" height="16" rx="8"><title>${plural(n, "item", "items")} on ${esc(R0.name)}</title></rect>` +
       T(cx, r.y + 17.5, n, "p-count") +
       "</g>";
   });
@@ -966,12 +1060,13 @@ function planSvg() {
       const hw = 150,
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
       s +=
-        liftG(RK(f.rack).levels) +
+        liftG(RK(f.rack).levels, r) +
         `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g></g>`;
     });
   if (!edit) s += pinsSvg(vb);
   s += `<g pointer-events="none">${shelfNames}${plates}${topWords}</g>`;
-  s += `<rect class="p-wall" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-wallin" x="${W.x + 6}" y="${W.y + 6}" width="${Math.max(0, W.w - 12)}" height="${Math.max(0, W.h - 12)}"/>`;
+  // Flat and in the editor the walls are drawn last, over every shape's edge; in 3D the ones under everything show.
+  s += edit ? walls : `<g class="flatonly">${walls}</g>`;
   return s + Editor.overlay(vb) + `</svg>`;
 }
 function gaugeSvg(f) {
@@ -6114,8 +6209,15 @@ function pinsSvg(vb) {
     const b = pinBox(it, it.pin, fpu),
       on = (PN.on && PN.ids.includes(it.id)) || PN.look === it.id,
       { x, y } = it.pin;
-    if (b)
-      bodies += `<rect class="p-fload p-pinload${it.stacked ? " stk" : ""}" x="${b.x.toFixed(2)}" y="${b.y.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" rx="${Math.min(0.6, b.w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"/>`;
+    // In 3D the load stands up like one in floor storage: its sides, its top lifted by its height (a stacked one shows
+    // its own height only: what it sits on isn't known).
+    if (b) {
+      const z = { z0: 0, z1: Math.max(2, RISE * (it.h || 0)) },
+        k = leanAt(b);
+      bodies +=
+        loadSides(b, z, TOP[it.type] || TOP.pallet) +
+        `<g class="lift" style="--lx:${(k * z.z1).toFixed(2)}px;--ly:${(-z.z1).toFixed(2)}px"><rect class="p-fload p-pinload${it.stacked ? " stk" : ""}" x="${b.x.toFixed(2)}" y="${b.y.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" rx="${Math.min(0.6, b.w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"/></g>`;
+    }
     marks +=
       `<g class="pin${on ? " on" : ""}${filtering() && matchF(it) ? " match" : ""}" data-pin="${esc(it.id)}" tabindex="0" role="button" aria-label="${esc(itemName(it))}, pinned ${esc(cleanNote(it.floorNote))}">` +
       `<circle class="p-pinhit" cx="${x}" cy="${y}" r="${(22 * u).toFixed(2)}"/>` +

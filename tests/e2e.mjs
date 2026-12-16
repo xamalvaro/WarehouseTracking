@@ -606,7 +606,7 @@ await sectionClean("themes (SU:2c)");
         if (!r.width) return [];
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
         const stack = document.elementsFromPoint(x, y), at = stack.indexOf(t);
-        return at > 0 && stack.slice(0, at).some(e => e.matches(".p-rside, .p-rfront")) ? [t.textContent] : [];
+        return at > 0 && stack.slice(0, at).some(e => e.matches(".p-rside, .p-rfront, .p-lface")) ? [t.textContent] : [];
       });
       css.remove();
       return out;
@@ -614,35 +614,55 @@ await sectionClean("themes (SU:2c)");
     ok(`3D (${what}): no word on the plan is under a raised side or front drawn after it`, under.length === 0, JSON.stringify(under));
   }
   ok("3D: the 3D button is 44 px tall on a phone", tall44(await tapSizes(A, "#tilt")), JSON.stringify(await tapSizes(A, "#tilt")));
-  // The side you see shows the items: Rack 2's west side (Aisle B), each item that is on the rack once.
+  // The side you see shows the items: Rack 2's east side, facing the middle of the building (Aisle C), each item that is on the rack once.
   const items = await list("items").catch(() => []);
-  const onB = items.filter(i => i.status === "stored" && i.rack === "R2" && i.side === "w" && i.at + Math.min(i.l, i.w) <= 1200);
-  ok("3D: Rack 2's raised side shows every item on Aisle B, each once", onB.length > 5 && (await raisedCount(P, "R2")) === onB.length, `${await raisedCount(P, "R2")} drawn, ${onB.length} on Aisle B`);
-  // Live: an item put on Aisle B on another phone stands on Rack 2's side within seconds, and goes when it goes.
+  const onC = items.filter(i => i.status === "stored" && i.rack === "R2" && i.side === "e" && i.at + Math.min(i.l, i.w) <= 1200);
+  ok("3D: Rack 2's raised side shows every item on Aisle C, each once", onC.length > 5 && (await raisedCount(P, "R2")) === onC.length, `${await raisedCount(P, "R2")} drawn, ${onC.length} on Aisle C`);
+  // Live: an item put on Aisle C on another phone stands on Rack 2's side within seconds, and goes when it goes.
   const lvl = ["bottom", "middle", "top"].map(level => {
-    const runs = onB.filter(i => i.level === level).map(i => [i.at, i.at + Math.min(i.l, i.w)]).sort((a, b) => a[0] - b[0]);
+    const runs = onC.filter(i => i.level === level).map(i => [i.at, i.at + Math.min(i.l, i.w)]).sort((a, b) => a[0] - b[0]);
     let end = 0, gap = null;
     for (const [a, b] of [...runs, [1200, 1200]]) { if (gap === null && a - end >= 30) gap = end + 3; end = Math.max(end, b); }
     return gap === null ? null : { level, at: gap };
   }).find(Boolean);
-  await step(() => put("items/raised1", { code: codeFor(9701), job: "Job Raised", po: "PO-9701", type: "stock", l: 20, w: 20, h: 14, rack: "R2", side: "w", level: lvl.level, at: lvl.at, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
-  ok("3D: an item put on Aisle B on another phone stands on Rack 2's side within seconds (live, not a set picture)", !!(await until(async () => (await raisedCount(P, "R2")) === onB.length + 1)), String(await raisedCount(P, "R2")));
+  await step(() => put("items/raised1", { code: codeFor(9701), job: "Job Raised", po: "PO-9701", type: "stock", l: 20, w: 20, h: 14, rack: "R2", side: "e", level: lvl.level, at: lvl.at, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
+  ok("3D: an item put on Aisle C on another phone stands on Rack 2's side within seconds (live, not a set picture)", !!(await until(async () => (await raisedCount(P, "R2")) === onC.length + 1)), String(await raisedCount(P, "R2")));
   // The Stock items filter lights the stock on the raised side as on the plan.
   await step(() => clearSearch(P));
   await step(() => openList(P));
   await step(() => P.click('#res [data-filter="stock"]'));
-  const stockB = onB.filter(i => i.type === "stock").length + 1;
-  ok("…a filter lights its items on the raised side too (Stock items)", !!(await until(async () => (await raisedCount(P, "R2", ".p-rload.match")) === stockB)), `${await raisedCount(P, "R2", ".p-rload.match")} lit, ${stockB} stock on Aisle B`);
+  const stockC = onC.filter(i => i.type === "stock").length + 1;
+  ok("…a filter lights its items on the raised side too (Stock items)", !!(await until(async () => (await raisedCount(P, "R2", ".p-rload.match")) === stockC)), `${await raisedCount(P, "R2", ".p-rload.match")} lit, ${stockC} stock on Aisle C`);
   await step(() => P.click('#fbar [data-unfilter="all"]'));
   await step(() => clearSearch(P));
   await step(() => drop("raised1"));
-  ok("…and it goes when the item goes", !!(await until(async () => (await raisedCount(P, "R2")) === onB.length)), String(await raisedCount(P, "R2")));
+  ok("…and it goes when the item goes", !!(await until(async () => (await raisedCount(P, "R2")) === onC.length)), String(await raisedCount(P, "R2")));
   // Shelves: their items from above, flat or not, and on the raised side.
   await step(() => put("items/raised2", { code: codeFor(9702), job: "Job Shelfed", po: "PO-9702", type: "box", l: 24, w: 20, h: 10, rack: "S3", side: "f", level: "l2", at: 10, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
   ok("shelves: an item on Shelf 3 is drawn on it, seen from above", !!(await until(async () => (await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()) === 1)), String(await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()));
   ok("…and on its raised front in 3D", (await raisedCount(P, "S3")) === 1, String(await raisedCount(P, "S3")));
   await step(() => drop("raised2"));
   await until(async () => (await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()) === 0);
+  // 2026-12-16: loads in floor storage stand up (sides shown, top lifted by its height), a stacked one on the one under
+  // it; the walls are under what stands up, and the Back wall word rises only where something pokes above the wall.
+  const fl = (id, n, o) => put(`items/${id}`, { code: codeFor(n), customer: "Test Builders", job: "Job " + n, po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "A", flag: false, by: "Lee K.", note: "", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", status: "stored", ...o });
+  await step(() => fl("raised3", 9703, {}));
+  await step(() => fl("raised4", 9704, { stacked: true, t: Date.now() + 1 }));
+  const standing = () => P.evaluate(() => {
+    const ly = id => { const g = document.querySelector(`#planwrap [data-load="${id}"]`)?.closest(".lift"); return g ? parseFloat(g.style.getPropertyValue("--ly")) : null; };
+    return { sides: document.querySelectorAll("#planwrap [data-floor] .p-raised .p-lside").length, base: ly("raised3"), top: ly("raised4") };
+  }).catch(e => ({ error: e.message }));
+  const st = await until(async () => { const v = await standing(); return v.base && v.top ? v : null; }) || (await standing());
+  ok("3D: loads in floor storage stand up, a stacked one on top of the one under it", st.sides >= 2 && st.base < 0 && st.top < st.base * 1.9, JSON.stringify(st));
+  const walls = await P.evaluate(() => {
+    const shown = [...document.querySelectorAll("#planwrap .p-wall")].filter(w => getComputedStyle(w.closest("g.flatonly, g.tiltonly") || w).display !== "none");
+    const raised = document.querySelector("#planwrap [data-raised]");
+    const word = [...document.querySelectorAll("#planwrap .p-tag")].find(t => t.textContent === "Back wall");
+    return { n: shown.length, under: shown.every(w => !!(w.compareDocumentPosition(raised) & Node.DOCUMENT_POSITION_FOLLOWING)), wordLifted: !!word?.closest(".lift") };
+  }).catch(e => ({ error: e.message }));
+  ok("3D: the walls are drawn under the racks, and the Back wall word sits on the wall (nothing pokes above it there)", walls.n === 1 && walls.under && !walls.wordLifted, JSON.stringify(walls));
+  await step(() => drop("raised3"));
+  await step(() => drop("raised4"));
   // Flat while editing the floor plan (its taps must land exactly), leaning again after.
   await step(() => P.click("#editPlan"));
   ok("3D: the plan lies flat while the floor plan is edited", !!(await until(async () => (await P.isVisible("#edbar")) && (await leaned(P)) === false)));
