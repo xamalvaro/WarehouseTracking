@@ -773,6 +773,16 @@ describe("warehouse map against the emulators", () => {
       for (const v of [-1, 3651, 1.5, "90", null]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { tooLongDays: v }, { merge: true }), DENIED, JSON.stringify(v));
       assert.equal((await get("meta/company")).tooLongDays, 3650);
     });
+    test("who to contact: an admin's save goes through keeping the name, and \"\" removes it; anything else, or anyone else, is refused", async () => {
+      await put("meta/company", co());
+      alice.sync.saveCompany({ contact: "Maria L., 909-555-0100" });
+      await wait(async () => (await get("meta/company"))?.contact === "Maria L., 909-555-0100");
+      assert.equal((await get("meta/company")).name, "Acme Storage");
+      for (const c of [ana, bob, nobody]) await assert.rejects(setDoc(doc(c.db, "meta", "company"), { contact: "Not Us" }, { merge: true }), DENIED);
+      for (const v of ["", "   ", "x".repeat(101), 5, null]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { contact: v }, { merge: true }), DENIED, JSON.stringify(v));
+      alice.sync.saveCompany({ contact: "" });
+      await wait(async () => { const d = await get("meta/company"); return d && !("contact" in d) && d.name === "Acme Storage"; });
+    });
   });
 
   // Customer access (CV, ADR 0018): a customer contact reads only their own customer's view, never an item, the

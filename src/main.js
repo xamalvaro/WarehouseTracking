@@ -95,7 +95,9 @@ function boot(app) {
     let co = null, t = 0;
     try { co = await Promise.race([getDoc(doc(db, "meta", "company")).then(s => s.data()), new Promise(r => { t = setTimeout(r, 1500); })]); } catch (x) { /* offline */ }
     clearTimeout(t);
-    try { sessionStorage.setItem("wm-company", companyOf(co, COPY.name).name); } catch (x) { /* private mode */ }
+    // And who to contact there (Settings › Company), or none.
+    const c = companyOf(co, COPY.name);
+    try { sessionStorage.setItem("wm-company", c.name); sessionStorage.setItem("wm-contact", c.contact); } catch (x) { /* private mode */ }
     try { await signOut(auth); } catch (x) { /* already signed out */ }
     location.replace("/not-authorized.html");
   }

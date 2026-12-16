@@ -284,8 +284,11 @@ service cloud.firestore {
     // an SVG or a link. Removing the logo leaves it out. Nothing else is kept there: strangers read it, so not who saved it.
     // tooLongDays: Stored too long's limit, whole days, 0 for off, at most TOO_LONG_MAX in src/model.js.
     // theme (SU:2c): one of THEMES in src/company.js (the unit test checks the two lists agree).
+    // contact: who to contact on the not-authorized page, 1 to 100 characters, not only spaces (CONTACT_MAX in
+    // src/company.js); removing it leaves it out.
     function validCompany(d) {
-      return d.keys().hasOnly(['name', 'logo', 'theme', 'tooLongDays'])
+      return d.keys().hasOnly(['name', 'logo', 'theme', 'tooLongDays', 'contact'])
+        && (opt(d, 'contact') || (str(d.contact, 1, 100) && d.contact.matches('(?s).*\\S.*')))
         && (opt(d, 'tooLongDays') || (d.tooLongDays is int && d.tooLongDays >= 0 && d.tooLongDays <= 3650))
         && (opt(d, 'theme') || d.theme in ['amber', 'blue', 'teal', 'purple', 'indigo', 'pink', 'yellow'])
         && (opt(d, 'name') || (str(d.name, 1, 60) && d.name.matches('(?s).*\\S.*')))

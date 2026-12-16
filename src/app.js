@@ -62,6 +62,7 @@ import { setupPlan, setupSizes } from "./setup.js";
 import { cleanEmail, emailProblem, peopleInOrder, roleWords } from "./people.js";
 import {
   companyOf,
+  contactProblem,
   nameProblem,
   cleanName,
   tabTitle,
@@ -8192,6 +8193,7 @@ let COMPANY = {
     logo: null,
     theme: goodTheme(store.get("ns-cotheme")) ? store.get("ns-cotheme") : START_THEME,
     tooLongDays: TOO_LONG_DAYS,
+    contact: "",
   },
   MY_THEME = goodTheme(store.get("ns-mytheme")) ? store.get("ns-mytheme") : null;
 // The two pickers are made once; another phone's change only moves which one is pressed and the "Company's theme
@@ -8237,6 +8239,11 @@ function showCompany(c) {
   if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;
   box.dataset.base = c.name;
   if (was.name !== c.name && $("#coMsg").classList.contains("ok")) $("#coMsg").textContent = "";
+  // Who to contact on the not-authorized page: follows another admin's save the same way.
+  const ct = $("#coContact");
+  if (ct.value === (ct.dataset.base ?? "") || ct.dataset.base === undefined) ct.value = c.contact;
+  ct.dataset.base = c.contact;
+  if (was.contact !== c.contact && $("#ctMsg").classList.contains("ok")) $("#ctMsg").textContent = "";
   // Stored too long's limit: the box follows another admin's save only while this admin hasn't changed it, as the name.
   TOO_LONG = c.tooLongDays;
   const days = $("#longDays"),
@@ -8271,6 +8278,36 @@ $("#coForm").addEventListener("submit", e => {
     showCompany({ ...COMPANY, name });
   }
   msg.textContent = "Saved. The name at the top of the map has changed.";
+});
+// Who to contact on the not-authorized page (admins): up to CONTACT_MAX characters, or empty for none.
+$("#ctForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const box = $("#coContact"),
+    msg = $("#ctMsg"),
+    bad = contactProblem(box.value),
+    contact = cleanName(box.value);
+  msg.className = "msg bad";
+  if (bad) {
+    msg.textContent = bad;
+    box.focus();
+    return;
+  }
+  if (!ADMIN) {
+    msg.textContent = "Only an admin can change the contact.";
+    return;
+  }
+  box.value = contact;
+  if (contact !== COMPANY.contact) {
+    Sync.saveCompany({ contact });
+    showCompany({ ...COMPANY, contact });
+  }
+  msg.className = "msg ok";
+  msg.textContent = contact
+    ? "Saved. The page for anyone who isn't on the list says to contact " + contact + "."
+    : "Saved. The page for anyone who isn't on the list names no contact.";
+});
+$("#coContact").addEventListener("input", () => {
+  if ($("#ctMsg").classList.contains("bad")) $("#ctMsg").textContent = "";
 });
 // Stored too long's limit (admins): whole days from 1 to TOO_LONG_MAX, or empty for off (saved as 0).
 $("#longForm").addEventListener("submit", e => {
