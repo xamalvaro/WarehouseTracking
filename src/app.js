@@ -1105,6 +1105,7 @@ function floorGauge(p) {
 }
 
 /* ============ overview ============ */
+const ATTN_FIRST = 8; // items the Needs attention card lists before Show all (QA 2)
 function drawPlan() {
   $("#planwrap").innerHTML = planSvg();
   Editor.afterDraw();
@@ -1121,8 +1122,17 @@ function renderOverview() {
     // Those only stored too long go last, so they never push a problem to fix off the first 8.
     onlyLong = i => !i.flag && problems(i).every(w => /^Stored too long/.test(w)),
     bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn).sort((a, b) => onlyLong(a) - onlyLong(b));
-  $("#tiles").innerHTML =
-    `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${cap ? Math.round((used / cap) * 100) + "%" : "None"}</b><span>${cap ? "rack space used" : "no racks yet"}</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
+  // Built once, then only their words change: the need attention tile is a button someone may be on (standard 23).
+  if (!$("#attnTile"))
+    $("#tiles").innerHTML =
+      `<div class="tile"><b></b><span>items on racks</span></div><div class="tile"><b></b><span></span></div><button class="tile" id="attnTile" type="button" aria-controls="attn"><b></b><span>need attention</span></button>`;
+  const [t1, t2, t3] = $("#tiles").children;
+  t1.firstChild.textContent = all;
+  t2.firstChild.textContent = cap ? Math.round((used / cap) * 100) + "%" : "None";
+  t2.lastChild.textContent = cap ? "rack space used" : "no racks yet";
+  t3.firstChild.textContent = bad.length;
+  t3.classList.toggle("warn", bad.length > 0);
+  t3.setAttribute("aria-label", `${plural(bad.length, "item needs", "items need")} attention. Show them.`);
   $("#fill").innerHTML =
     Object.values(FACES)
       .map(f => {
@@ -1155,12 +1165,19 @@ function renderOverview() {
     .map(i => itemLi(i, false))
     .join("");
   renderTrends();
+  // The first ATTN_FIRST, or every one after Show all (QA 2): the card lists the same items the tile counts, floor
+  // loads and items on an unknown rack included (the Needs attention search filter only reaches items on racks).
+  if (bad.length <= ATTN_FIRST) st.attnAll = false;
   $("#attn").innerHTML = bad.length
     ? bad
-        .slice(0, 8)
+        .slice(0, st.attnAll ? bad.length : ATTN_FIRST)
         .map(i => itemLi(i, true))
         .join("")
     : `<li class="legend">Nothing needs attention.</li>`;
+  const more = $("#attnMore");
+  more.hidden = bad.length <= ATTN_FIRST;
+  more.textContent = st.attnAll ? "Show fewer" : `Show all ${bad.length}`;
+  more.setAttribute("aria-expanded", st.attnAll);
   renderNeedsSpot();
   renderChecklist();
   renderSpace();
@@ -1462,6 +1479,7 @@ const st = {
   draft: null,
   spaceOpen: new Set(), // racks opened on the Space card to show their levels
   floor: null, // the floor storage open in the floor view (BA:5): its letter
+  attnAll: false, // the Needs attention card lists every item, not the first ATTN_FIRST (QA 2)
 };
 const SHORT = matchMedia("(max-height: 500px)");
 const scale = () => (SHORT.matches ? 0.95 : PHONE.matches ? 1.15 : 1.6);
@@ -4895,6 +4913,10 @@ function renderInHand() {
       (REQS.length ? ` · ${plural(REQS.length, "request", "requests")}` : "");
     pb.classList.toggle("hasreq", REQS.length > 0);
   }
+  // Customer requests waiting (QA 6): a line on the overview that opens the pick list, where they are answered.
+  const rl = $("#reqLine");
+  rl.hidden = !REQS.length;
+  rl.textContent = `${plural(REQS.length, "customer request", "customer requests")} waiting`;
   const n = SC.carry.length,
     b = $("#inhand");
   b.classList.toggle("on", n > 0);
@@ -7579,6 +7601,21 @@ function renderToday() {
   if (had) $(`#todayBody button[data-tkey="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
 }
 $("#todayOpen").addEventListener("click", openToday);
+// Show all / Show fewer under Needs attention, and the need attention tile (QA 2): the tile opens the whole list and
+// brings the card into view.
+$("#attnMore").addEventListener("click", () => {
+  st.attnAll = !st.attnAll;
+  renderOverview();
+});
+$("#tiles").addEventListener("click", e => {
+  if (!e.target.closest("#attnTile")) return;
+  st.attnAll = true;
+  renderOverview();
+  // Its heading clear of the header, which is taller on a phone (two rows).
+  $("#attnCard").style.scrollMarginTop = $(".top").offsetHeight + 12 + "px";
+  $("#attnCard").scrollIntoView({ block: "start", behavior: RM.matches ? "auto" : "smooth" });
+});
+$("#reqLine").addEventListener("click", openPick);
 $("#today").addEventListener("click", e => {
   const b = e.target.closest("[data-titem]");
   if (!b) return;

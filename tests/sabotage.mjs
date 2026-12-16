@@ -6,6 +6,14 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Show all under Needs attention (QA 2, 2026-12-16): the card lists every item the tile counts, not only the first 8.
+  {
+    name: "Show all still lists only the first 8 (QA 2)",
+    file: "src/app.js",
+    find: ".slice(0, st.attnAll ? bad.length : ATTN_FIRST)",
+    put: ".slice(0, ATTN_FIRST)",
+    fails: ["…tapping the tile lists every one it counts, floor loads too, and Show fewer goes back to 8"],
+  },
   // Customer access (CV, 2026-12-16): a customer's saved list holds only the customer's fields, never who moved an
   // item, its notes, history or where it is.
   {
