@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, MAX_ITEM_NO, itemCodes, tidyItemNo, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS, storedTooLong, storedTooLongWords, TOO_LONG_DAYS } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, alongOf, deepOf, goodWeight, MAX_LBS, MAX_ITEM_NO, itemCodes, tidyItemNo, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS, storedTooLong, storedTooLongWords, TOO_LONG_DAYS } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -82,18 +82,22 @@ test("a level refuses an item too tall for it or heavier than its weight limit; 
   assert.equal(misfit(it(50), middle), "");          // weight not entered
   assert.equal(misfit(it(50, 9000), top), "");       // no weight limit on Top
 });
-test("too deep: an item's longer side may hang over a rack side or shelf by OVERHANG in; no depth entered is never refused by depth", () => {
+test("too deep: an item goes in if either side fits the depth + OVERHANG (turned if need be); no depth entered is never refused by depth", () => {
   const lv = { id: "1", name: "Level 1", clear: 60, maxWeight: 300 };
   const it = (l, w, h = 20, weight) => ({ l, w, h, ...(weight === undefined ? {} : { weight }) });
   assert.equal(OVERHANG, 3);
-  assert.equal(misfit(it(27, 10), lv, 24), "");        // exactly at the limit (24 + 3): fits
-  assert.equal(misfit(it(10, 28), lv, 24), "deep");    // the longer side counts, whichever it is
-  assert.equal(misfit(it(36, 20), lv, 24), "deep");
-  assert.equal(misfit(it(48, 40), lv, 50), "");         // a pallet on a 50 in rack side
-  assert.equal(misfit(it(54, 40), lv, 50), "deep");
-  assert.equal(misfit(it(36, 20), lv), "");             // no depth entered
-  assert.equal(misfit(it(36, 20), lv, null), "");
-  assert.equal(misfit(it(36, 20, 70, 900), lv, 24), "deep"); // too deep is said first (no level of it will do)
+  assert.equal(misfit(it(48, 40), lv, 50), "");         // a pallet on a 50 in rack side, longer side in
+  assert.equal(misfit(it(96, 40), lv, 50), "");         // longer side too deep: turned, it still goes on
+  assert.equal(misfit(it(40, 96), lv, 50), "");         // whichever side it is
+  assert.equal(misfit(it(53, 60), lv, 50), "");         // shorter side exactly at the limit (50 + 3): fits
+  assert.equal(misfit(it(54, 60), lv, 50), "deep");     // both sides over: too deep
+  // Along the rack: the shorter side, or the longer one once turned; into it, the other.
+  assert.deepEqual([alongOf(it(48, 40), 50), deepOf(it(48, 40), 50)], [40, 48]);
+  assert.deepEqual([alongOf(it(40, 96), 50), deepOf(it(40, 96), 50)], [96, 40]);
+  assert.deepEqual([alongOf(it(40, 96)), deepOf(it(40, 96))], [40, 96]); // no depth: never turned
+  assert.equal(misfit(it(36, 30), lv), "");             // no depth entered
+  assert.equal(misfit(it(36, 30), lv, null), "");
+  assert.equal(misfit(it(36, 30, 70, 900), lv, 24), "deep"); // too deep is said first (no level of it will do)
   assert.equal(misfit(it(20, 20, 70, 900), lv, 24), "tall");  // then too tall, then too heavy
   assert.equal(misfit(it(20, 20, 20, 900), lv, 24), "heavy");
 });

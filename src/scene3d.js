@@ -54,7 +54,8 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
     };
   const byRack = {};
   for (const i of items) (byRack[i.rack] = byRack[i.rack] || []).push(i);
-  const along = i => Math.min(i.l, i.w);
+  // Inches along the rack or shelf: the app's own (run: turned when only that way it fits the depth), else the shorter side.
+  const along = i => i.run ?? Math.min(i.l, i.w);
   // Each level's bottom and clear height in plan units: [{ id, y, h }], and the whole height.
   const levelsOf = levels => {
     let y = 0;
