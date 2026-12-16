@@ -1042,7 +1042,6 @@ function renderOverview() {
   renderNeedsSpot();
   renderChecklist();
   renderSpace();
-  if (!$("#storePage").hidden) renderStorage();
 }
 // The Space card (BA:1, BA:2): the building split into floor space, racks, shelves, tenant space and not usable (from
 // the floor plan and the building's real size), then rack space: the shelf area on every level, used and free.
@@ -3616,6 +3615,7 @@ function redrawRemote() {
   } else if (st.view === "fv") renderFloorView();
   else renderOverview();
   renderInHand();
+  if (storageShown()) renderStorage();
   if (!$("#scan").hidden && !typing($("#scanbox"))) renderScan();
   if (!$("#res").hidden) showRes();
   renderLabels();
@@ -3908,12 +3908,13 @@ function ago(t) {
 const STORE = { open: new Set() };
 const inWarehouse = () => [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot];
 const sqftWords = n => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
-const lbsWords = (n, none) =>
-  `${none && !n ? "" : n.toLocaleString("en-US")}${none ? `<small>${none === 1 && !n ? "Not entered" : `${none.toLocaleString("en-US")} not entered`}</small>` : ""}`;
 const dayWords = d => (d === null ? "not known" : d === 1 ? "1 day" : `${d.toLocaleString("en-US")} days`);
+// Redrawn on every change while it shows (whatever view the map is on), the cursor kept on its customer (standard 23).
+const storageShown = () => !$("#settings").hidden && !$("#storePage").hidden;
 function renderStorage() {
   const R = storageReport(inWarehouse()),
-    box = $("#store");
+    box = $("#store"),
+    had = box.contains(document.activeElement) ? document.activeElement.dataset.stcust : undefined;
   if (!R.count) {
     box.innerHTML = `<p class="legend">Nothing is stored yet.</p>`;
     return;
@@ -3932,8 +3933,8 @@ function renderStorage() {
 <div class="strow sthead" aria-hidden="true"><span>Customer</span><span>Items</span><span>Sq ft</span><span>Lbs</span><span>Longest stored</span></div>
 <ul class="stlist">${R.customers
     .map(c => {
-      const open = STORE.open.has(c.name);
-      return `<li><button type="button" class="strow stcust" data-stcust="${esc(c.name)}" aria-expanded="${open}"><span class="stname"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(c.name)}</span>${cell(int(c.count), c.count === 1 ? "item" : "items")}${cell(sqftWords(c.sqft), "sq ft")}<span class="stc">${lbs(c.lbs, c.noWeight)}</span>${cell(c.longest === null ? "not known" : dayWords(c.longest), "longest")}</button>${
+      const open = STORE.open.has(c.key);
+      return `<li><button type="button" class="strow stcust" data-stcust="${esc(c.key)}" aria-expanded="${open}"><span class="stname"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(c.name)}</span>${cell(int(c.count), c.count === 1 ? "item" : "items")}${cell(sqftWords(c.sqft), "sq ft")}<span class="stc">${lbs(c.lbs, c.noWeight)}</span>${cell(c.longest === null ? "Not known" : dayWords(c.longest), "longest stored")}</button>${
         open
           ? `<ul class="stitems">${c.items
               .map(
@@ -3946,6 +3947,7 @@ function renderStorage() {
     })
     .join("")}</ul>
 <div class="strow sttotal"><span class="stname">Total</span>${cell(int(R.count), "items")}${cell(sqftWords(R.sqft), "sq ft")}<span class="stc">${lbs(R.lbs, R.noWeight)}</span><span></span></div>`;
+  if (had !== undefined) $(`#store [data-stcust="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
 }
 // The Storage report for the Excel file's Storage sheet: each item's label, job and type in the screen's words.
 function storageRows() {
@@ -4020,6 +4022,7 @@ function changed() {
   } else if (st.view === "fv") renderFloorView();
   else renderOverview();
   renderInHand();
+  if (storageShown()) renderStorage();
   if (!$("#scan").hidden) renderScan();
   if (!$("#res").hidden) showRes();
   renderLabels();

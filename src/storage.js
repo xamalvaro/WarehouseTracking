@@ -34,24 +34,26 @@ export function daysStored(from, now = Date.now()) {
 // are the longest stored first; an item whose day in isn't known has days null and comes last.
 // Weight (Alvaro, 2026-12-16): `lbs` adds up the items that have one; `noWeight` counts the ones that don't
 // ("Weight not entered"), so a total is never taken for complete when it isn't.
-// Returns { customers: [{ name, count, sqft, lbs, noWeight, longest, items: [{ it, sqft, lbs, since, days }] }],
+// Returns { customers: [{ key, name, count, sqft, lbs, noWeight, longest, items: [{ it, sqft, lbs, since, days }] }],
 // count, sqft, lbs, noWeight }.
 export function storageReport(items, now = Date.now()) {
   const by = new Map();
   for (const it of items) {
     if (!it || it.shippedAt) continue;
-    const name = String(it.customer || "").replace(/\s+/g, " ").trim() || NO_CUSTOMER,
-      key = name === NO_CUSTOMER ? "" : name.toLowerCase();
+    const typed = String(it.customer || "").replace(/\s+/g, " ").trim(),
+      name = typed || NO_CUSTOMER,
+      key = typed ? "c:" + typed.toLowerCase() : ""; // "" is no customer (shown "Not set"), whatever a customer is called
     if (!by.has(key)) by.set(key, { name, items: [] });
     const since = cameIn(it);
     by.get(key).items.push({ it, sqft: itemSqft(it), lbs: goodWeight(it.weight) ? it.weight : null, since, days: since === null ? null : daysStored(since, now) });
   }
   const customers = [...by.entries()]
     .sort(([a, x], [b, y]) => (!a ? 1 : !b ? -1 : x.name.localeCompare(y.name, undefined, { sensitivity: "base" })))
-    .map(([, c]) => {
+    .map(([key, c]) => {
       c.items.sort((a, b) => (b.days ?? -1) - (a.days ?? -1));
       const known = c.items.filter(r => r.days !== null);
       return {
+        key, // "" for no customer, else "c:" and the name in small letters
         name: c.name,
         count: c.items.length,
         sqft: c.items.reduce((t, r) => t + r.sqft, 0),

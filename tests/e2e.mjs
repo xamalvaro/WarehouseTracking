@@ -4173,7 +4173,7 @@ await sectionClean("layout on desktop, phone and sideways");
   await step(async () => { while (await P.locator('#store [data-stcust][aria-expanded="true"]').count()) await P.locator('#store [data-stcust][aria-expanded="true"]').first().click(); });
   const srId = "storage-check";
   await step(() => putMany([["items/" + srId, { code: codeFor(777001), customer: "Storage Check Co", job: "Job SR", po: "", type: "pallet", l: 48, w: 40, h: 30, weight: 250, rack: null, flag: false, by: "Ana T.", t: Date.now(), addedAt: Date.now() - 3 * 864e5, note: "", status: "needsSpot", ch: new Date() }]]));
-  await step(() => P.locator('#store [data-stcust="Storage Check Co"]').click({ timeout: 8000 }));
+  await step(() => P.locator('#store [data-stcust="c:storage check co"]').click({ timeout: 8000 }));
   const srRow = await P.textContent("#store .stitems").catch(() => "");
   ok("storage report: an item added on another phone shows up; its customer opens to the item's sq ft, lbs and days stored", /Job SR/.test(srRow) && /13\.3/.test(srRow) && /250/.test(srRow) && /3 days/.test(srRow), srRow);
   await step(async () => { await remove("items/" + srId); await put("deleted/" + srId, { at: new Date() }); });
