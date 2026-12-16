@@ -21,6 +21,42 @@ export const SABOTAGE = [
     put: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n",
     fails: ["…a move made on another phone shows up while it's open"],
   },
+  // The raised map (3D) and shelf items (2026-12-15).
+  {
+    name: "The raised side drawn without the items (3D)",
+    file: "src/app.js",
+    find: "  for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);\n",
+    put: "\n",
+    fails: ["3D: Rack 2's raised side shows every item on Aisle B, each once", "3D: an item put on Aisle B on another phone stands on Rack 2's side within seconds (live, not a set picture)"],
+  },
+  {
+    name: "Pins keep their flat size in 3D (3D)",
+    file: "src/app.js",
+    find: "  const u = unitsPerPx(vb) * (raisedNow() ? 1.3 : 1),",
+    put: "  const u = unitsPerPx(vb),",
+    fails: ["…on a phone the pin can be tapped: 44 px"],
+  },
+  {
+    name: "The plan stays leaned back while editing (3D)",
+    file: "src/style.css",
+    find: "#planwrap.tilt:not(.editing):not(.pinning) svg{",
+    put: "#planwrap.tilt:not(.pinning) svg{",
+    fails: ["3D: the plan lies flat while the floor plan is edited"],
+  },
+  {
+    name: "Shelves drawn without their items from above (3D)",
+    file: "src/app.js",
+    find: "        const q = shelfRun(p, S.reach, S.len, i.at, i.at + along(i));\n",
+    put: "        return;\n",
+    fails: ["shelves: an item on Shelf 3 is drawn on it, seen from above"],
+  },
+  {
+    name: "The Lights slider forgets the stop picked (3D)",
+    file: "src/app.js",
+    find: '    p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);\n',
+    put: "\n",
+    fails: ["Lights: the sun turns the lights on and keeps it on this phone"],
+  },
   // Rack length cap and the inches-in-feet readout (2026-12-14).
   {
     name: "Rack length capped at 4,000 in again (RL)",
@@ -378,7 +414,7 @@ export const SABOTAGE = [
   {
     name: "reloaded on Settings, the map shows (ST:1)",
     file: "src/app.js",
-    find: '  if (location.hash === "#settings") {',
+    find: "  if (page) {",
     put: "  if (false) {",
     fails: ["settings: reloaded on Settings, it opens again"],
   },
@@ -411,11 +447,18 @@ export const SABOTAGE = [
     fails: ["settings: ‹ Map and the Your account and Export buttons are at least 44 px tall", "settings: on a phone its buttons are at least 44 px tall"],
   },
   {
-    name: "Print their labels leaves Settings over the labels (ST:1)",
+    name: "Print their labels leaves Settings showing, not Scanning info (ST:1)",
     file: "src/app.js",
-    find: '    renderLabels();\n    leaveSettings();',
-    put: '    renderLabels();',
-    fails: ["import: Print their labels opens Labels for the last import (Settings steps aside), with a label for each imported item"],
+    find: "    renderLabels();\n    showLabels();\n    return;",
+    put: "    renderLabels();\n    return;",
+    fails: ["import: Print their labels opens Labels for the last import on Scanning info, with a label for each imported item"],
+  },
+  {
+    name: "Settings from the menu while on Scanning info keeps the #scanning address",
+    file: "src/app.js",
+    find: "  } else if (other) {",
+    put: "  } else if (false) {",
+    fails: ["scanning info: Settings from the menu while on it changes the page in place"],
   },
   {
     name: "your own row in People gets Make worker and Remove (SU:5a)",
@@ -647,6 +690,13 @@ export const SABOTAGE = [
     find: "      eased = rows.filter(x => x.warn?.length);",
     put: "      eased = [];",
     fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
+  },
+  {
+    name: "an Excel file is refused as not a CSV (II)",
+    file: "src/app.js",
+    find: "    const xlsx = /\\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);",
+    put: "    const xlsx = false;",
+    fails: ["import: an Excel file is checked from its first sheet, as a CSV is"],
   },
   {
     name: "a row like an item already on the map is imported again (SU:1)",

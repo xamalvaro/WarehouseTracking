@@ -127,7 +127,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
 
 ## Storage limits (Firestore free plan)
-Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. There is no automatic backup unless you turn on Firestore backups (paid Blaze plan); **Export to Excel** gives you a copy any time.
+Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. Backups (ADR 0017): each copy is on the Blaze plan with Firestore's nightly backup kept 30 days (Google Cloud console › Firestore › Disaster Recovery), and admins can press **Download everything** on Settings for their own copy (Excel to read, data.json to put back).
 
 ## Not done yet
 - Edit floor plan can't add or remove racks yet (Batch 4 step 3), and nothing is stored on shelves or stage zones.

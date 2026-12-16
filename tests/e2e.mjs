@@ -7,8 +7,9 @@ import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse, remove } from "./seed.mjs";
+import { clearAll, clearAuth, allow, disallow, remove, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
+import { toXlsx } from "../src/xlsx.js";
 import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
@@ -16,7 +17,7 @@ import { THEMES } from "../src/company.js";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
 // of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
 const SKETCH = normalize(SKETCH_LAYOUT).items;
-import { readXlsx, values } from "./xlsx-read.mjs";
+import { readXlsx, values, unzip } from "./xlsx-read.mjs";
 
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch (e) { console.error("Playwright is missing: run npm install, then npx playwright install chromium"); process.exit(2); }
@@ -27,14 +28,23 @@ mkdirSync(SHOTS, { recursive: true });
 // Settings (ST:1): opened through the account menu, left with ‹ Map. Each section that opens it is left on the map
 // again by sectionClean.
 async function toSettings(page) {
-  if (await page.isVisible("#settings")) return;
+  if (await page.isVisible("#setMain")) return;
   await page.click("#acct");
   await page.click("#acctSettings");
-  await page.waitForSelector("#settings:not([hidden])", { timeout: 5000 });
+  await page.waitForSelector("#setMain:not([hidden])", { timeout: 5000 });
+}
+// Scanning info (how scanning works, and Print labels): the same layer as Settings, its other page.
+async function toScanInfo(page) {
+  if (!(await page.isVisible("#scanPage"))) {
+    await page.click("#acct");
+    await page.click("#acctScan");
+    await page.waitForSelector("#scanPage:not([hidden])", { timeout: 5000 });
+  }
+  await page.locator("#labels .card").scrollIntoViewIfNeeded();
 }
 async function toMap(page) {
   if (!(await page.isVisible("#settings").catch(() => false))) return;
-  await page.click("#setBack");
+  await page.click((await page.isVisible("#scanPage")) ? "#scanBack" : "#setBack");
   await page.waitForSelector("#settings", { state: "hidden", timeout: 5000 });
 }
 // Export to Excel: press the button, read the downloaded file back (tests/xlsx-read.mjs).
@@ -257,7 +267,7 @@ ok("Undo un-ships it and clears the ship date", back && !("shippedAt" in back) &
 await closeScan(sam.page);
 
 // Blank labels: numbers are claimed in the database when printed; scanning one links a new arrival.
-await sam.page.locator("#labels").scrollIntoViewIfNeeded();
+await toScanInfo(sam.page);
 await sam.page.selectOption("#labWhat", "blank"); await sam.page.fill("#labCount", "3"); await sam.page.dispatchEvent("#labCount", "input");
 const pv = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code");
 ok("the blank label preview starts at the next free number", pv === codeFor(BLANK_START), pv);
@@ -273,6 +283,7 @@ await sam.page.click("#labPrint");
 }
 const nextPv = await until(async () => { const c = await sam.page.locator("#pgwrap .lab").first().getAttribute("data-code"); return c === codeFor(BLANK_START + 3) && c; });
 ok("the next sheet gets new numbers", !!nextPv);
+await toMap(sam.page);
 ok("the map shows again as soon as printing is done", await sam.page.evaluate(() => !document.body.classList.contains("printing") && !!document.querySelector("#planwrap").offsetParent));
 await openScan(sam.page);
 await typeCode(sam.page, codeFor(BLANK_START + 1));
@@ -550,6 +561,123 @@ await sectionClean("two people at once");
   await step(() => A.evaluate(() => scrollTo(0, 0)));
 }
 await sectionClean("themes (SU:2c)");
+
+// ================= raised map (3D) and the Lights slider (2026-12-15) =================
+// 3D is each phone's own and on until turned off: the plan leans back, racks and shelves stand up, and the side you see
+// shows each level's items, live. It lies flat while the floor plan is edited. Shelves show their items from above.
+// Lights is a three-stop slider: sun (on), auto (follow the phone), moon (night shift).
+{
+  const P = sam.page, A = ana.page;
+  const step = f => f().catch(e => console.log("    3D step: " + String(e.message).split("\n")[0]));
+  const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
+  const drop = id => fetch(`http://${FS}/v1/projects/demo-warehouse/databases/(default)/documents/items/${id}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
+  const leaned = p => p.evaluate(() => { const s = document.querySelector("#planwrap svg"); return !!s && getComputedStyle(s).transform !== "none"; }).catch(() => null);
+  const raisedCount = (p, id, sel = ".p-rload") => p.locator(`#planwrap [data-raised="${id}"] ${sel}`).count().catch(() => -1);
+  // Lights: three stops, 44 px each way, on a computer and a phone.
+  for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
+    const ts = await tapSizes(p, "#theme [data-stop]");
+    ok(`Lights (${what}): a slider of three stops, sun, auto and moon, each 44 px wide and tall`, ts.length === 3 && big44(ts) && JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.dataset.stop))) === '["day","auto","night"]', JSON.stringify(ts));
+  }
+  ok("Lights: each stop shows its icon and says what it does", JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => [b.getAttribute("aria-label"), !!b.querySelector("svg")]))) === '[["Lights on",true],["Lights: follow device",true],["Night shift",true]]', JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.outerHTML.slice(0, 80)))));
+  const lightsNow = p => p.evaluate(() => ({ lights: document.documentElement.dataset.lights, pref: document.documentElement.dataset.pref, saved: localStorage.getItem("ns-theme"), checked: [...document.querySelectorAll('#theme [aria-checked="true"]')].map(b => b.dataset.stop) })).catch(() => ({}));
+  await step(() => A.click('#theme [data-stop="day"]'));
+  let L = await lightsNow(A);
+  ok("Lights: the sun turns the lights on and keeps it on this phone", L.lights === "day" && L.saved === "day" && JSON.stringify(L.checked) === '["day"]', JSON.stringify(L));
+  await step(() => A.click('#theme [data-stop="night"]'));
+  L = await lightsNow(A);
+  ok("…the moon is night shift", L.lights === "night" && L.saved === "night" && JSON.stringify(L.checked) === '["night"]', JSON.stringify(L));
+  await step(() => A.focus('#theme [data-stop="night"]'));
+  await step(() => A.keyboard.press("ArrowLeft"));
+  L = await lightsNow(A);
+  ok("…an arrow key moves one stop, to auto: following the phone, nothing kept", L.pref === "auto" && L.saved === null && JSON.stringify(L.checked) === '["auto"]' && (await A.evaluate(() => document.activeElement?.dataset.stop).catch(() => "")) === "auto", JSON.stringify(L));
+  // 3D: on from the start, on both phones.
+  for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
+    ok(`3D (${what}): on from the start, its button pressed, the plan leaning back`, (await p.getAttribute("#tilt", "aria-pressed").catch(() => "")) === "true" && (await leaned(p)) === true);
+  }
+  // Standard 21 in 3D: no word on the plan is under a raised side or front drawn after it (measured on screen).
+  for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
+    const under = await p.evaluate(() => {
+      // Everything on the plan hit-tested for a moment, so a side (drawn letting taps through) shows in the stack.
+      const css = document.createElement("style");
+      css.textContent = "#planwrap *{pointer-events:all!important}";
+      document.head.append(css);
+      const out = [...document.querySelectorAll("#planwrap text")].flatMap(t => {
+        const r = t.getBoundingClientRect();
+        if (!r.width) return [];
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const stack = document.elementsFromPoint(x, y), at = stack.indexOf(t);
+        return at > 0 && stack.slice(0, at).some(e => e.matches(".p-rside, .p-rfront")) ? [t.textContent] : [];
+      });
+      css.remove();
+      return out;
+    }).catch(e => ["error: " + e.message]);
+    ok(`3D (${what}): no word on the plan is under a raised side or front drawn after it`, under.length === 0, JSON.stringify(under));
+  }
+  ok("3D: the 3D button is 44 px tall on a phone", tall44(await tapSizes(A, "#tilt")), JSON.stringify(await tapSizes(A, "#tilt")));
+  // The side you see shows the items: Rack 2's west side (Aisle B), each item that is on the rack once.
+  const items = await list("items").catch(() => []);
+  const onB = items.filter(i => i.status === "stored" && i.rack === "R2" && i.side === "w" && i.at + Math.min(i.l, i.w) <= 1200);
+  ok("3D: Rack 2's raised side shows every item on Aisle B, each once", onB.length > 5 && (await raisedCount(P, "R2")) === onB.length, `${await raisedCount(P, "R2")} drawn, ${onB.length} on Aisle B`);
+  // Live: an item put on Aisle B on another phone stands on Rack 2's side within seconds, and goes when it goes.
+  const lvl = ["bottom", "middle", "top"].map(level => {
+    const runs = onB.filter(i => i.level === level).map(i => [i.at, i.at + Math.min(i.l, i.w)]).sort((a, b) => a[0] - b[0]);
+    let end = 0, gap = null;
+    for (const [a, b] of [...runs, [1200, 1200]]) { if (gap === null && a - end >= 30) gap = end + 3; end = Math.max(end, b); }
+    return gap === null ? null : { level, at: gap };
+  }).find(Boolean);
+  await step(() => put("items/raised1", { code: codeFor(9701), job: "Job Raised", po: "PO-9701", type: "stock", l: 20, w: 20, h: 14, rack: "R2", side: "w", level: lvl.level, at: lvl.at, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
+  ok("3D: an item put on Aisle B on another phone stands on Rack 2's side within seconds (live, not a set picture)", !!(await until(async () => (await raisedCount(P, "R2")) === onB.length + 1)), String(await raisedCount(P, "R2")));
+  // The Stock items filter lights the stock on the raised side as on the plan.
+  await step(() => clearSearch(P));
+  await step(() => openList(P));
+  await step(() => P.click('#res [data-filter="stock"]'));
+  const stockB = onB.filter(i => i.type === "stock").length + 1;
+  ok("…a filter lights its items on the raised side too (Stock items)", !!(await until(async () => (await raisedCount(P, "R2", ".p-rload.match")) === stockB)), `${await raisedCount(P, "R2", ".p-rload.match")} lit, ${stockB} stock on Aisle B`);
+  await step(() => P.click('#fbar [data-unfilter="all"]'));
+  await step(() => clearSearch(P));
+  await step(() => drop("raised1"));
+  ok("…and it goes when the item goes", !!(await until(async () => (await raisedCount(P, "R2")) === onB.length)), String(await raisedCount(P, "R2")));
+  // Shelves: their items from above, flat or not, and on the raised side.
+  await step(() => put("items/raised2", { code: codeFor(9702), job: "Job Shelfed", po: "PO-9702", type: "box", l: 24, w: 20, h: 10, rack: "S3", side: "f", level: "l2", at: 10, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
+  ok("shelves: an item on Shelf 3 is drawn on it, seen from above", !!(await until(async () => (await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()) === 1)), String(await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()));
+  ok("…and on its raised front in 3D", (await raisedCount(P, "S3")) === 1, String(await raisedCount(P, "S3")));
+  await step(() => drop("raised2"));
+  await until(async () => (await P.locator('#planwrap .shelfv[data-sv="S3"] .p-shelfload').count()) === 0);
+  // Flat while editing the floor plan (its taps must land exactly), leaning again after.
+  await step(() => P.click("#editPlan"));
+  ok("3D: the plan lies flat while the floor plan is edited", !!(await until(async () => (await P.isVisible("#edbar")) && (await leaned(P)) === false)));
+  await step(() => P.click('#edbar [data-ed-act="cancel"]'));
+  ok("…and leans back again after", !!(await until(async () => (await P.isHidden("#edbar")) && (await leaned(P)) === true)));
+  // Off: kept on that phone only, through a reload; the other phone stays in 3D.
+  await step(() => A.click("#tilt"));
+  ok("3D: the 3D button turns it off on that phone: flat, nothing raised showing, kept on the phone", !!(await until(async () => (await leaned(A)) === false)) && (await A.getAttribute("#tilt", "aria-pressed")) === "false" && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === "flat" && (await A.evaluate(() => getComputedStyle(document.querySelector("#planwrap .p-raised")).opacity)) === "0");
+  ok("…the other phone stays in 3D", (await leaned(P)) === true);
+  // Retro 2026-12-15: with 3D on from the start, every other word check runs in 3D; standard 21 once on the flat plan
+  // too (Empty space on, for its shading; shelf names above their shelves again).
+  await step(() => clearSearch(A));
+  await step(() => openList(A));
+  await step(() => A.click('#res [data-filter="space"]'));
+  await step(() => A.evaluate(() => document.querySelector("#q").blur()));
+  { const bad = await wordsUnderShading(A); ok("3D off (phone): no word on the flat plan is under shading drawn after it (standard 21)", bad.length === 0, JSON.stringify(bad)); }
+  // Empty space off again, by its own chip, so later sections start from no filter.
+  await step(() => openList(A));
+  if ((await A.getAttribute('#res [data-filter="space"]', "aria-pressed").catch(() => "")) === "true") await step(() => A.click('#res [data-filter="space"]'));
+  ok("…and Empty space is off again", !!(await until(async () => (await A.getAttribute('#res [data-filter="space"]', "aria-pressed").catch(() => "")) === "false")));
+  await step(() => clearSearch(A));
+  // Opened again (a second tab on that phone): still off.
+  {
+    const A2 = await A.context().newPage();
+    await step(() => A2.goto(A.url()));
+    await step(() => A2.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }));
+    ok("…and it is still off when the map is opened again", (await leaned(A2)) === false && (await A2.getAttribute("#tilt", "aria-pressed").catch(() => "")) === "false");
+    await A2.close().catch(() => {});
+  }
+  await step(() => A.click("#tilt"));
+  ok("…pressed again, it leans back and nothing is kept", !!(await until(async () => (await leaned(A)) === true)) && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === null);
+  await step(() => P.evaluate(() => scrollTo(0, 0)));
+  await step(() => A.evaluate(() => scrollTo(0, 0)));
+}
+await sectionClean("raised map (3D) and the Lights slider");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================
 {
   const P = sam.page, A = ana.page;
@@ -1352,10 +1480,11 @@ await sectionClean("edit floor plan (admins)");
     // Print label from a load's pop-up: one label, printed.
     await popup("fl3", "Floor Load Three");
     await P.click('#floorBody [data-fl="print"]');
-    ok("Print label from a load's pop-up shows its one label", /One label for/.test(await P.textContent("#labSum")) && (await P.locator("#pgwrap .lab").count()) === 1, await P.textContent("#labSum"));
+    ok("Print label from a load's pop-up shows its one label, on Scanning info", (await P.isVisible("#scanPage")) && /One label for/.test(await P.textContent("#labSum")) && (await P.locator("#pgwrap .lab").count()) === 1, await P.textContent("#labSum"));
     const lp = await P.evaluate(() => window.__printed || 0);
     await P.click("#labPrint");
     ok("…and prints it", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > lp)));
+    await toMap(P);
     // Find a spot on a rack from a load's pop-up.
     await popup("fl3", "Floor Load Three");
     await P.click('#floorBody [data-fl="spot"]');
@@ -1403,10 +1532,12 @@ await sectionClean("edit floor plan (admins)");
   ok("…and Undo brings it back to Floor B", !!(await until(async () => { const d = await get("items/fl1"); return d?.status === "stored" && d.floor === "B" && !("shippedAt" in d); })));
   await closeScan(P);
   // Floor storage labels: one per floor storage.
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "floor");
   const labs = await P.evaluate(() => [...document.querySelectorAll("#pgwrap .lab")].map(l => l.dataset.code));
   ok("Print labels › Floor storage labels: one label per floor storage, then On the floor – other (BA:4c)", JSON.stringify(labs) === JSON.stringify(["F-A", "F-B", "F-OTHER"]), JSON.stringify(labs));
   await P.selectOption("#labWhat", "rack");
+  await toMap(P);
   // The pick list groups loads on the floor under their floor storage.
   await P.click("#pickOv");
   const listsBefore = await P.evaluate(() => window.__app.lists("fl1"));
@@ -2549,7 +2680,7 @@ await sectionClean("shelves (BA:6a)");
   await until(() => A.evaluate(() => !!document.querySelector('#planwrap [data-sv="S1"]')));
 
   // Print labels › Shelf labels.
-  await P.locator("#labels").scrollIntoViewIfNeeded();
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "shelf");
   ok("BA:6b: Print labels has Shelf labels, with a Shelf box listing every shelf by letter", await P.isVisible("#labShelf") && await P.isHidden("#labFace") &&
     JSON.stringify(await P.$$eval("#labShelf option", o => o.map(x => x.textContent))) === JSON.stringify(["Shelf 1 · J", "Shelf 2 · K", "Shelf 3 · M", "Shelf 4 · N", "Shelf 5 · P"]),
@@ -2567,10 +2698,11 @@ await sectionClean("shelves (BA:6a)");
   ok("tapping a shelf label in the preview, nothing in hand: it names its spot", !!(await until(async () => /Shelf 3, level 2, unit 2/.test(await txt(P, "#sstate")))), await txt(P, "#sstate"));
   await closeScan(P);
   await P.selectOption("#labWhat", "rack");
-  await A.locator("#labels").scrollIntoViewIfNeeded();
+  await toScanInfo(A);
   await A.selectOption("#labWhat", "shelf");
   ok("…the Shelf box, and every box of Print labels, is 44 px tall (phone)", tall44(await tapSizes(A, "#labels .labform label:not([hidden]) select, #labels .labform label:not([hidden]) input")), JSON.stringify(await tapSizes(A, "#labels .labform label:not([hidden]) select, #labels .labform label:not([hidden]) input")));
   await A.selectOption("#labWhat", "rack");
+  await toMap(P); await toMap(A);
 
   // Ana scans the box, then Shelf 1's level 2 label: it goes there.
   await openScan(A);
@@ -2677,9 +2809,10 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   await A.waitForSelector("#scan:not([hidden])");
   // Sam: Shelf 2's label sheet, and its Edit shelf form with a level height typed but not saved.
   await toOverview(P);
-  await P.locator("#labels").scrollIntoViewIfNeeded();
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "shelf");
   await P.selectOption("#labShelf", "S2");
+  await toMap(P);
   await P.click("#editPlan");
   await P.click('#planwrap [data-ed="S2"]');
   await P.fill('#edpanel [name="c0"]', "17");
@@ -2716,7 +2849,9 @@ await sectionClean("shelf labels, scanning and counting (BA:6b)");
   await until(async () => await P.isVisible("#editPlan"));
   // While editing, Sam's phone shows his own draft, which still has Shelf 2; once he leaves it, the sheet says it's gone.
   ok("…the label sheet stays on it and says it's gone", /That shelf isn't on the floor plan any more/.test(await txt(P, "#labSum")) && (await P.locator("#pgwrap .lab").count()) === 0, await txt(P, "#labSum"));
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "rack");
+  await toMap(P);
   if (layoutBefore) await put("meta/layout", { ...layoutBefore, rev: ((await get("meta/layout"))?.rev || 0) + 1, updatedAt: Date.now() });
   await put("meta/racks", racksBefore || { racks: {} });
 }
@@ -3301,6 +3436,42 @@ await sectionClean("Pin (FP:2)");
   ok("import: someone who isn't an admin doesn't see Import items", (await A.isVisible("#settings")) && (await A.isHidden("#importCard")));
   await step(() => toSettings(P));
   ok("import: an admin sees Import items on Settings", await P.isVisible("#importChoose"));
+  // Download everything (admins): the .zip holds warehouse.xlsx and data.json, and data.json holds every document.
+  ok("download everything: someone who isn't an admin doesn't see it", (await A.isVisible("#settings")) && (await A.isHidden("#backupCard")));
+  // Shipped 20 days ago: the phone keeps only 8 days of shipped items, the database 60, and the file must have it.
+  await put("items/dlship20", { code: codeFor(901), customer: "Test Builders", job: "Old Shipment", po: "PO-20", type: "box", l: 10, w: 10, h: 10, rack: null, flag: false, by: "Lee K.", t: Date.now() - 20 * 864e5, status: "shipped", shippedAt: Date.now() - 20 * 864e5, dock: 2, hist: [{ how: "ship", from: "Aisle B, Top level, section 3", to: "", by: "Lee K.", t: Date.now() - 20 * 864e5 }] });
+  {
+    const got = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click("#backupBtn")]).catch(e => (console.log("    backup: " + String(e.message).split("\n")[0]), []));
+    const files = got[0] ? unzip(readFileSync(await got[0].path()), true) : {},
+      j = files["data.json"] ? JSON.parse(files["data.json"].toString("utf8")) : { collections: {} },
+      book = files["warehouse.xlsx"] ? readXlsx(files["warehouse.xlsx"]) : { sheets: [] },
+      dbItems = await list("items"),
+      dbPeople = await list("allowed"),
+      C = j.collections,
+      sheet = n => values(book.sheets.find(x => x.name === n) || { rows: [] });
+    ok("download everything: an admin's press downloads warehouse-backup-<date>.zip with warehouse.xlsx and data.json", !!got[0] && /^warehouse-backup-\d{4}-\d\d-\d\d\.zip$/.test(got[0].suggestedFilename()) && Object.keys(files).join() === "warehouse.xlsx,data.json", got[0] && got[0].suggestedFilename());
+    ok("download everything: data.json has every item and person in the database, and the floor plan", Object.keys(C.items || {}).length === dbItems.length && dbItems.length > 0 && Object.keys(C.allowed || {}).length === dbPeople.length && !!(C.meta && C.meta.layout) && j.project === "demo-warehouse", JSON.stringify(j.counts));
+    ok("download everything: data.json keeps an item field for field, history too", dbItems.every(it => JSON.stringify((C.items[it.id] || {}).hist || null) === JSON.stringify(it.hist || null) && (C.items[it.id] || {}).job === it.job));
+    const ship = dbItems.filter(it => it.shippedAt).length;
+    ok("download everything: the Excel file has Items, Shipped, History, People and Space, with every item and person", book.sheets.map(x => x.name).join() === "Items,Shipped,History,People,Space" && sheet("Items").length - 1 + sheet("Shipped").length - 1 === dbItems.length && sheet("Shipped").length - 1 === ship && sheet("People").length - 1 === dbPeople.length, JSON.stringify([sheet("Items").length, sheet("Shipped").length, ship, dbItems.length]));
+    ok("download everything: an item shipped 20 days ago is on the Shipped sheet, where it left from, and in History", sheet("Shipped").some(r => r[4] === codeFor(901) && r[14] === "Aisle B, Top level, section 3") && sheet("History").some(r => r[0] === codeFor(901) && r[5] === "Shipped"));
+    ok("download everything: it says what was downloaded, and its button is at least 44 px tall", /^Downloaded: \d+ items? and \d+ (person|people)\.$/.test(await P.textContent("#backupMsg")) && tall44(await tapSizes(P, "#backupBtn")), await P.textContent("#backupMsg"));
+    // With no connection it says so and downloads nothing.
+    let offDl = false;
+    const onDl = () => (offDl = true);
+    P.on("download", onDl);
+    P.__offline = true;
+    await P.context().setOffline(true);
+    await P.click("#backupBtn").catch(() => {});
+    await P.waitForFunction(() => /internet connection/.test(document.querySelector("#backupMsg").textContent), null, { timeout: 15000 }).catch(() => {});
+    ok("download everything: offline, it says it needs an internet connection and downloads nothing", /needs an internet connection/.test(await P.textContent("#backupMsg")) && !offDl, await P.textContent("#backupMsg"));
+    await P.context().setOffline(false);
+    await P.waitForTimeout(1500);
+    P.__offline = false;
+    P.off("download", onDl);
+    await P.evaluate(() => (document.querySelector("#backupMsg").textContent = ""));
+  }
+  await remove("items/dlship20"); // out of the way of later checks
   {
     const [dl] = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click("#importTpl")]);
     const t = readFileSync(await dl.path(), "utf8");
@@ -3308,6 +3479,10 @@ await sectionClean("Pin (FP:2)");
   }
   await P.setInputFiles("#importFile", csv(["a,b", "1,2"]));
   ok("import: a file without the headings says so, and offers nothing to import", !!(await until(async () => /column headings/.test(await box()))) && !(await P.locator("#importBox [data-imp=go]").count()), await box());
+  // An Excel file is read as it is (II): its first sheet, checked as a CSV would be.
+  await P.setInputFiles("#importFile", { name: "stock.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(toXlsx([{ name: "Stock", rows: [["Customer", "Job", "Part #", "Length", "Width", "Height"], ["Test Builders", "Import Excel", "AB-7", 40, 48, 50]] }])) });
+  ok("import: an Excel file is checked from its first sheet, as a CSV is", !!(await until(async () => /stock\.xlsx: 1 item ready to import/.test(await box()))) && (await goText()) === "Import 1 item", await box());
+  await step(() => P.click("#importBox [data-imp=cancel]"));
   const before = (await list("items")).length;
   await P.setInputFiles("#importFile", FILE);
   const chk = await until(async () => /2 items ready to import/.test(await box()) && box());
@@ -3337,7 +3512,7 @@ await sectionClean("Pin (FP:2)");
   ok("import: it says how many were imported, and the other phone lists it under Needs a spot", /Imported 1 item/.test(await box()) && !!(await until(async () => /Import Alpha/.test(await A.textContent("#nsList")) && /imported/.test(await A.textContent("#nsList")))), await A.textContent("#nsList"));
   await step(() => P.click("#importBox [data-imp=print]"));
   const labs = await until(async () => { const c = await P.locator("#pgwrap .lab").evaluateAll(l => l.map(e => e.dataset.code)); return c.length === 1 && c; });
-  ok("import: Print their labels opens Labels for the last import (Settings steps aside), with a label for each imported item", (await P.inputValue("#labWhat")) === "import" && (await P.isHidden("#settings")) && (await P.isVisible("#pgwrap")) && !!labs && labs[0] === alpha?.code, JSON.stringify(labs));
+  ok("import: Print their labels opens Labels for the last import on Scanning info, with a label for each imported item", (await P.inputValue("#labWhat")) === "import" && (await P.isVisible("#scanPage")) && (await P.isHidden("#setMain")) && (await P.isVisible("#pgwrap")) && !!labs && labs[0] === alpha?.code, JSON.stringify(labs));
   ok("…and its history says it was imported", await P.evaluate(id => { const it = window.__app.peek(id); return !!it && it.hist[0].how === "import"; }, alpha?.id || ""));
   // Offline, nothing can be imported: label numbers must come from the database.
   await step(() => toSettings(P));
@@ -3351,6 +3526,7 @@ await sectionClean("Pin (FP:2)");
   P.__offline = false;
   await step(() => P.click("#importBox [data-imp=cancel]"));
   ok("…and nothing was queued to send later", !(await until(async () => (await list("items")).some(i => i.job === "Import Offline"), 3000)));
+  await toScanInfo(P);
   await P.selectOption("#labWhat", "rack");
   for (const i of (await list("items")).filter(i => /^Import /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
 }
@@ -3933,7 +4109,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
-  ok("settings: the account menu has Settings, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
+  ok("settings: the account menu has Settings, Scanning info, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
   await step(() => P.click("#acctSettings"));
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));
@@ -4009,6 +4185,23 @@ await sectionClean("layout on desktop, phone and sideways");
   await step(() => P.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }));
   ok("settings: reloaded on Settings, it opens again", !!(await until(async () => (await cover(P)).shown)), JSON.stringify(await cover(P)));
   await step(() => toMap(P));
+  // Scanning info: Labels and scanning moved off the bottom of the map onto its own page, the same layer as Settings.
+  ok("scanning info: Labels and scanning is no longer at the bottom of the map", await P.evaluate(() => !!document.getElementById("labels").closest("#scanPage") && !document.querySelector("#stage ~ section.sec #labels, .wrap > #labels")));
+  const i1 = await at();
+  await step(async () => { await P.click("#acct"); await P.click("#acctScan"); });
+  const c5 = await cover(P);
+  ok("scanning info: Scanning info in the account menu opens it under the header, the cursor on its title, Print labels on it and Settings' cards not", c5.shown && c5.top === 0 && c5.focus === "scanInfoTitle" && c5.hash === "#scanning" && (await P.isVisible("#labPrint")) && (await P.isHidden("#setMain")), JSON.stringify(c5));
+  await step(async () => { await P.click("#acct"); await P.click("#acctSettings"); });
+  const c6 = await cover(P);
+  ok("scanning info: Settings from the menu while on it changes the page in place", c6.shown && c6.focus === "setTitle" && c6.hash === "#settings" && (await P.isHidden("#scanPage")) && (await at()) === i1 + 1, JSON.stringify({ ...c6, i1, now: await at() }));
+  await step(() => P.goBack());
+  ok("…and Back then goes straight to the map", !!(await until(async () => !(await cover(P)).shown)), JSON.stringify(await cover(P)));
+  await step(() => toScanInfo(P));
+  await step(() => P.reload());
+  await step(() => P.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }));
+  ok("scanning info: reloaded on it, it opens again, with its labels drawn", !!(await until(async () => (await cover(P)).shown && (await P.isVisible("#scanPage")) && (await P.locator("#pgwrap .lab").count()) > 0)), JSON.stringify(await cover(P)));
+  await step(() => P.click("#scanBack"));
+  ok("scanning info: ‹ Map leaves it, the cursor on the account button", !!(await until(async () => !(await cover(P)).shown && (await cover(P)).focus === "acct")), JSON.stringify(await cover(P)));
   // Someone who isn't an admin, on a phone: only For you, in one column.
   await step(() => toSettings(A));
   const c3 = await cover(A);

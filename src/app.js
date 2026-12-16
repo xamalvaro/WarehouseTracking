@@ -555,9 +555,113 @@ function drawItem(it, x, yb, s, o = {}) {
   const lab = `${itemName(it)}, ${typeName(it)}, ${it.l} by ${it.w} by ${it.h} inches${it.flag ? ", needs attention" : ""}${probs.length ? ", problem: " + probs.join("; ") : ""}`;
   return `<g class="it${cls ? " " + cls : ""}" data-id="${it.id}" data-b="${x.toFixed(1)},${y.toFixed(1)},${w.toFixed(1)},${h.toFixed(1)}" tabindex="0" role="button" aria-label="${esc(lab)}">${g}</g>`;
 }
-const DEFS = `<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="storegrid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" style="fill:var(--floor)"/><rect x="2" y="2" width="12" height="12" rx="1" fill="none" style="stroke:var(--line)" stroke-width="1"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".2"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></radialGradient></defs>`;
+const DEFS = `<defs><filter id="rshade" x="-30%" y="-10%" width="160%" height="120%"><feGaussianBlur stdDeviation="5"/></filter><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="storegrid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" style="fill:var(--floor)"/><rect x="2" y="2" width="12" height="12" rx="1" fill="none" style="stroke:var(--line)" stroke-width="1"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".2"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></radialGradient></defs>`;
 
 $("#defs").innerHTML = DEFS;
+/* ============ drawing: the raised map (3D, 2026-12-15) ============ */
+// With 3D on (each phone's own, "ns-tilt"), the floor plan leans back and racks and shelves stand up off it, like a 3D
+// map. Each rack and shelf keeps its footprint where the plan has it; its top (everything the plan draws on it, taps
+// included) is lifted up and a little right (.lift, by CSS, so turning 3D on and off moves it without redrawing), and
+// its left side and front fill the gap, with a soft shadow. The side you see shows each level and what is on it, from
+// the items themselves (live, like the rest of the map): each at its place along the rack, as tall as it is against
+// the level's clear height. The map lies flat while the floor plan is edited or a pin placed: those need taps to land
+// exactly where the flat plan has them (getScreenCTM ignores 3D).
+const RISE = 0.17, // plan units of height per inch of the levels' clear height
+  LEAN = 0.3; // how far right a top moves, per unit of height
+const tiltOn = () => document.documentElement.dataset.tilt !== "flat";
+const standH = levels => RISE * levels.reduce((n, l) => n + l.clear, 0);
+// The most any rack or shelf is lifted.
+const maxLift = () =>
+  Math.max(
+    0,
+    ...Object.keys(RACKS).map(id => standH(RK(id).levels)),
+    ...Object.values(SHELVES).map(S => standH(S.levels)),
+  );
+// Whether the plan is leaning back right now: 3D on, and not flat for editing or placing a pin.
+const raisedNow = () => tiltOn() && !Editor.editing() && !$("#planwrap").classList.contains("pinning");
+// The group a rack's or shelf's top is drawn in: lifted by CSS while 3D is on.
+const liftG = levels => {
+  const H = standH(levels);
+  return `<g class="lift" style="--lx:${(LEAN * H).toFixed(1)}px;--ly:${(-H).toFixed(1)}px">`;
+};
+// One standing box: b its footprint on the plan, levels [{ clear }] from the floor up, runs [{ a, b, h, cls, fill }] per
+// level (a, b: 0 to 1 along the side you see; h: 0 to 1 of the level's height). long: the side you see is its left
+// side, running down the plan; otherwise its front, running across.
+function raisedBox(id, b, levels, runs, long) {
+  const H = standH(levels),
+    ox = LEAN * H,
+    // A point on the left side or the front: u along it (0 to 1), t up from the floor (0 to 1).
+    L = (u, t) => [b.x + ox * t, b.y + u * b.h - H * t],
+    F = (u, t) => [b.x + u * b.w + ox * t, b.y + b.h - H * t],
+    P = long ? L : F,
+    poly = (pts, cls, extra = "") =>
+      `<polygon class="${cls}" points="${pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}"${extra}/>`,
+    quad = (S, u0, u1, t0, t1) => [S(u0, t0), S(u1, t0), S(u1, t1), S(u0, t1)];
+  let g = `<g data-raised="${esc(id)}">` + poly(quad(L, 0, 1, 0, 1), "p-rside") + poly(quad(F, 0, 1, 0, 1), "p-rfront");
+  const total = levels.reduce((n, l) => n + l.clear, 0) || 1;
+  let t = 0;
+  levels.forEach((l, i) => {
+    const lh = l.clear / total;
+    (runs[i] || []).forEach(r => {
+      g += poly(
+        quad(P, r.a, r.b, t + 0.01, t + Math.max(0.05, lh * Math.min(0.92, r.h))),
+        `p-rload${r.cls}`,
+        ` style="fill:${r.fill}"`,
+      );
+    });
+    t += lh;
+    // The beam the next level sits on (the top one is the top's edge).
+    if (i < levels.length - 1) g += poly(quad(P, 0, 1, t - 0.012, t + 0.012), "p-beam");
+  });
+  return g + "</g>";
+}
+// Every rack and shelf standing up, back ones first, all their shadows under them, blurred once (#rshade). Racks show
+// their west side (the one facing left) when it has an aisle, otherwise the other side's items through the open rack.
+function raisedSvg(shelves) {
+  const on = {};
+  for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);
+  const runsOf = (id, side, levels, len) =>
+    levels.map(l =>
+      (on[id] || [])
+        .filter(i => (!side || i.side === side) && i.level === l.id && i.at + along(i) <= len)
+        .map(i => ({
+          a: Math.max(0, i.at / len),
+          b: Math.min(1, (i.at + along(i)) / len),
+          h: i.h / l.clear,
+          cls: filtering() && matchF(i) ? " match" : "",
+          fill: TOP[i.type] || TOP.pallet,
+        })),
+    );
+  const all = [
+    ...Object.keys(RACKS)
+      .filter(id => BY[id])
+      .map(id => {
+        const R0 = RK(id),
+          side = FC(id + "w") ? "w" : "e";
+        return { id, b: BY[id], levels: R0.levels, runs: runsOf(id, side, R0.levels, R0.len), long: true };
+      }),
+    ...shelves
+      .filter(p => SHELVES[p.id])
+      .map(p => {
+        const S = SHELVES[p.id],
+          runs = runsOf(p.id, null, S.levels, S.len);
+        // A shelf reached from the back runs the other way along (shelfRun): mirror its items on the side you see.
+        if (S.reach === "b") runs.forEach(rs => rs.forEach(r => ([r.a, r.b] = [1 - r.b, 1 - r.a])));
+        return { id: p.id, b: p, levels: S.levels, runs, long: p.h > p.w };
+      }),
+  ].sort((p, q) => p.b.y + p.b.h - (q.b.y + q.b.h));
+  const shade = all
+    .map(({ b, levels }) => {
+      const H = standH(levels);
+      return `<rect x="${(b.x + H * 0.45).toFixed(1)}" y="${(b.y - H * 0.1).toFixed(1)}" width="${b.w.toFixed(1)}" height="${(b.h + H * 0.25).toFixed(1)}"/>`;
+    })
+    .join("");
+  return (
+    `<g class="p-raised" pointer-events="none"><g class="p-shade" filter="url(#rshade)">${shade}</g>` +
+    all.map(o => raisedBox(o.id, o.b, o.levels, o.runs, o.long)).join("") +
+    `</g>`
+  );
+}
 /* ============ drawing: floor plan ============ */
 const T = (x, y, t, cls, extra = "") =>
   `<text x="${x}" y="${y}" text-anchor="middle" class="${cls}"${extra}>${esc(t)}</text>`;
@@ -631,10 +735,15 @@ function planSvg() {
   const K = k => ITEMS_L.filter(o => o.kind === k),
     W = K("building")[0],
     edit = Editor.editing(),
-    vb = Editor.box() || PZ || viewBox(ITEMS_L);
+    base = Editor.box() || PZ || viewBox(ITEMS_L),
+    // The whole plan keeps room above the back wall for the racks and shelves lifted there in 3D, flat too, so turning
+    // 3D on and off moves nothing but the drawing (no redraw); in 3D the words above the back wall move up as high as
+    // the highest is lifted (.lift). A zoomed plan lets what's lifted out of view go.
+    up = !edit && !Editor.box() && !PZ ? maxLift() : 0,
+    vb = up ? { ...base, y: base.y - up - 6, h: base.h + up + 6 } : base;
   let s = `<svg viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" role="img" aria-label="Floor plan with ${plural(Object.keys(RACKS).length, "rack", "racks")} and ${AISLE_LETTERS.length === 1 ? "aisle" : "aisles"} ${listWords(AISLE_LETTERS)}."${svgCls()}>`;
   s += `<rect class="p-floor" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/><rect class="p-slab" x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}"/>`;
-  s += T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
+  let above = T(W.x + W.w / 2, W.y - 7, "Back wall", "p-tag");
   // Free floor (BA:5b), with Empty space on: the floor inside the walls that no area, shelf or rack is drawn on, light
   // the accent colour. Stage zones and floor storage are drawn over it, so each gets its own (floor storage under its loads).
   // Right in how much, roughly right in where (ADR 0012). The total and the On the floor – other line above the walls.
@@ -658,10 +767,11 @@ function planSvg() {
     const F = freeWords(),
       side = W.w / 2 - 34,
       fit = (t, max, em) => Math.max(5, Math.min(max, side / (Math.max(1, t.length) * em))).toFixed(2);
-    s += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`;
+    above += `<text x="${W.x}" y="${W.y - 6}" class="p-freetot" style="font-size:${fit(F.total, 13, 0.62)}px">${esc(F.total)}</text>`;
     if (F.other)
-      s += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`;
+      above += `<text x="${W.x + W.w}" y="${W.y - 7}" text-anchor="end" class="p-tag p-freeother" style="font-size:${fit(F.other, 10, 0.68)}px">${esc(F.other)}</text>`;
   }
+  s += `<g class="lift" style="--lx:0px;--ly:${-up}px">${above}</g>`;
   // Work lamps over each walkway (night only).
   WALKS.forEach(w => {
     const r = w.faces.map(f => BY[FC(f).rack]),
@@ -733,13 +843,16 @@ function planSvg() {
   });
   // A shelf's name is drawn after the racks, with the plates, letting taps through: it sits just past a rack's end,
   // where the rack's empty space shading would lie over it (standard 21).
+  if (!edit) s += raisedSvg(K("shelf"));
   let shelfNames = "";
   K("shelf").forEach(p => {
     const v = p.h > p.w,
       cx = p.x + p.w / 2,
       cy = p.y + p.h / 2,
       n = Math.max(2, Math.round((v ? p.h : p.w) / 14)),
-      S = !edit && SHELVES[p.id];
+      S = !edit && SHELVES[p.id],
+      lift = S ? liftG(S.levels) : "<g>";
+    s += lift;
     // A shelf that can hold items (BA:6) opens its shelf view when tapped; a little room around it makes it easier to hit.
     if (S) {
       const k = ITEMS.filter(i => i.rack === p.id).length;
@@ -750,6 +863,12 @@ function planSvg() {
       s += v
         ? `<line class="p-bin" x1="${p.x}" x2="${p.x + p.w}" y1="${p.y + (i * p.h) / n}" y2="${p.y + (i * p.h) / n}"/>`
         : `<line class="p-bin" y1="${p.y}" y2="${p.y + p.h}" x1="${p.x + (i * p.w) / n}" x2="${p.x + (i * p.w) / n}"/>`;
+    // What is on it, seen from above (all levels together: darker means more levels in use), as on a rack.
+    if (S)
+      ITEMS.filter(i => i.rack === p.id && i.at + along(i) <= S.len).forEach(i => {
+        const q = shelfRun(p, S.reach, S.len, i.at, i.at + along(i));
+        s += `<rect class="p-load p-shelfload${filtering() && matchF(i) ? " match" : ""}" x="${q.x.toFixed(1)}" y="${(q.y + 1).toFixed(1)}" width="${q.w.toFixed(1)}" height="${Math.max(0, q.h - 2).toFixed(1)}"/>`;
+      });
     // Empty space (BA:6c): each level's free runs drawn see-through, as on a rack, so darker means free on more levels.
     if (S && free)
       S.levels.forEach(l =>
@@ -759,13 +878,11 @@ function planSvg() {
         }),
       );
     if (S) s += "</g>";
-    shelfNames += T(
-      cx,
-      v ? cy : p.y - 5,
-      p.name,
-      "p-mist",
-      ` font-size="10.5"${v ? ` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w / 2 - 6})"` : ""}`,
-    );
+    s += "</g>";
+    const name = (x, y, cls, turn = "") => T(x, y, p.name, `p-mist${cls}`, ` font-size="10.5"${turn}`);
+    shelfNames += v
+      ? lift + name(cx, cy, "", ` transform="rotate(-90 ${cx} ${cy}) translate(0 ${-p.w / 2 - 6})"`) + "</g>"
+      : lift + name(cx, p.y - 5, S ? " flatonly" : "") + "</g>" + (S ? name(cx, p.y + p.h + 12, " tiltonly") : "");
   });
   // Walkways: painted edge lines, the highlight used when you point at a rack, and the aisle letters at the entrance.
   WALKS.forEach(w => {
@@ -787,8 +904,9 @@ function planSvg() {
       R0 = RK(id),
       n = ITEMS.filter(i => i.rack === id).length,
       cx = r.x + r.w / 2,
-      cy = r.y + r.h / 2;
-    s += `<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
+      cy = r.y + r.h / 2,
+      lift = edit ? "<g>" : liftG(R0.levels);
+    s += lift + `<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
     // What is on each side, seen from above (all levels together: darker means more levels in use).
     ["w", "e"].forEach(sd => {
       const x0 = sd === "w" ? r.x + 3 : cx + 1.5,
@@ -820,12 +938,15 @@ function planSvg() {
     ITEMS.filter(i => i.rack === id && needsAttn(i)).forEach(i => {
       s += `<circle class="p-attn" cx="${i.side === "w" ? r.x - 5 : r.x + r.w + 5}" cy="${Math.min(r.y + ((i.at + along(i) / 2) / R0.len) * r.h, r.y + r.h - 4.5).toFixed(1)}" r="4.5"><title>${esc(itemName(i))} needs attention</title></circle>`;
     });
+    s += "</g>";
     plates +=
+      lift +
       `<rect class="p-plate" x="${r.x + 6}" y="${cy - 14}" width="${r.w - 12}" height="28" rx="4"/>` +
       T(cx, cy + 6, id.slice(1), "p-rackname");
     plates +=
       `<rect class="p-plate" x="${r.x + 7}" y="${r.y + 6}" width="${r.w - 14}" height="16" rx="8"><title>${plural(n, "item", "items")} on ${esc(R0.name)}</title></rect>` +
-      T(cx, r.y + 17.5, n, "p-count");
+      T(cx, r.y + 17.5, n, "p-count") +
+      "</g>";
   });
   if (!edit)
     Object.values(FACES).forEach(f => {
@@ -833,7 +954,9 @@ function planSvg() {
         x = f.side === "w" ? r.x : r.x + r.w / 2;
       const hw = 150,
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
-      s += `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g>`;
+      s +=
+        liftG(RK(f.rack).levels) +
+        `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g></g>`;
     });
   if (!edit) s += pinsSvg(vb);
   s += `<g pointer-events="none">${shelfNames}${plates}${topWords}</g>`;
@@ -1681,6 +1804,17 @@ function planPoint(walk) {
     m = svg.getScreenCTM(),
     wr = $("#planwrap").getBoundingClientRect(),
     p = svg.createSVGPoint();
+  // With 3D on the plan leans back, which getScreenCTM leaves out: measure a dot at the point on the plan as drawn.
+  if ($("#planwrap").classList.contains("tilt")) {
+    const d = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    d.setAttribute("cx", walk.x);
+    d.setAttribute("cy", walk.y);
+    d.setAttribute("r", 1);
+    svg.appendChild(d);
+    const b = d.getBoundingClientRect();
+    d.remove();
+    return { x: b.left + b.width / 2 - wr.left, y: b.top + b.height / 2 - wr.top, w: wr.width, h: wr.height };
+  }
   p.x = walk.x;
   p.y = walk.y;
   const q = p.matrixTransform(m);
@@ -3034,27 +3168,64 @@ const LIGHT_ICONS = {
   night:
     '<svg viewBox="0 0 20 20" width="20" height="20"><path d="M15.5 13.2A7 7 0 0 1 6.8 4.5a7 7 0 1 0 8.7 8.7z" fill="currentColor"/></svg>',
 };
+// Lights is a three-stop slider (2026-12-15, Alvaro's pick): sun (lights on), auto (follow the phone), moon (night
+// shift). Each stop is a radio button with its icon; the thumb slides under the one chosen (transform only, standard 11).
+const LIGHT_WORDS = { day: "Lights on", auto: "Lights: follow device", night: "Night shift" },
+  LIGHT_STOPS = ["day", "auto", "night"],
+  lightStops = () => [...document.querySelectorAll("#theme [data-stop]")];
+lightStops().forEach(b => {
+  const p = b.dataset.stop;
+  b.innerHTML = LIGHT_ICONS[p];
+  b.title = LIGHT_WORDS[p];
+  b.setAttribute("aria-label", LIGHT_WORDS[p]);
+});
 function applyLights() {
   const p = html.dataset.pref;
   html.dataset.lights = p === "auto" ? (SYS.matches ? "day" : "night") : p;
-  const lbl = { auto: "Lights: auto", day: "Lights on", night: "Night shift" }[p];
-  // On a phone only the icon shows (header B, 2026-12-14): half a circle for auto, a sun for on, a moon for night shift.
-  $("#theme").innerHTML =
-    `<span class="lticon" aria-hidden="true">${LIGHT_ICONS[p]}</span><span class="ltlbl">${lbl}</span>`;
-  $("#theme").title = lbl;
-  $("#theme").setAttribute("aria-label", `${lbl}. Change lighting`);
+  $("#theme").style.setProperty("--stop", LIGHT_STOPS.indexOf(p));
+  lightStops().forEach(b => {
+    const on = b.dataset.stop === p;
+    b.setAttribute("aria-checked", on);
+    b.tabIndex = on ? 0 : -1;
+  });
 }
-$("#theme").addEventListener("click", () => {
-  const order = ["auto", "day", "night"];
-  html.dataset.pref = order[(order.indexOf(html.dataset.pref) + 1) % 3];
+function setLights(p, focus) {
+  html.dataset.pref = p;
   try {
-    html.dataset.pref === "auto"
-      ? localStorage.removeItem("ns-theme")
-      : localStorage.setItem("ns-theme", html.dataset.pref);
+    p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);
   } catch (e) {}
   applyLights();
+  if (focus) $(`#theme [data-stop="${p}"]`).focus();
+}
+$("#theme").addEventListener("click", e => {
+  const b = e.target.closest("[data-stop]");
+  if (b) setLights(b.dataset.stop);
+});
+// Arrow keys move along the slider, round from one end to the other; Home and End go to the ends (a radio group).
+$("#theme").addEventListener("keydown", e => {
+  const i = LIGHT_STOPS.indexOf(html.dataset.pref),
+    to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: 2 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  setLights(LIGHT_STOPS[(to + 3) % 3], true);
 });
 SYS.addEventListener("change", applyLights);
+// 3D (the raised map) on or off: each phone's own, on until turned off ("ns-tilt" is "flat" while off).
+function applyTilt() {
+  $("#planwrap").classList.toggle("tilt", tiltOn());
+  $("#tilt").setAttribute("aria-pressed", tiltOn());
+}
+try {
+  if (localStorage.getItem("ns-tilt") === "flat") html.dataset.tilt = "flat";
+} catch (e) {}
+$("#tilt").addEventListener("click", () => {
+  html.dataset.tilt = tiltOn() ? "flat" : "";
+  try {
+    tiltOn() ? localStorage.removeItem("ns-tilt") : localStorage.setItem("ns-tilt", "flat");
+  } catch (e) {}
+  applyTilt();
+});
+applyTilt();
 applyLights();
 
 /* ============ object sheet, size check, palette ============ */
@@ -3239,6 +3410,7 @@ export function fromServer(d) {
     $("#editRack").hidden = !ADMIN;
     $("#editPlan").hidden = !ADMIN;
     $("#importCard").hidden = !ADMIN;
+    $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#sckCard").hidden = !ADMIN || COPY.builtInPlan;
@@ -4966,7 +5138,7 @@ function printOne(id) {
   LB.one = id;
   LB.page = 0;
   renderLabels();
-  $("#labels").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth", block: "start" });
+  showLabels();
 }
 
 /* ============ moving in the rack view, history, quick actions, find a spot ============ */
@@ -5844,7 +6016,8 @@ function pinBoxes() {
 // round marker at its pin with a 44 px tap target that opens its pop-up. While placing, the loads being pinned are
 // drawn highlighted; Show on the map rings the one looked at.
 function pinsSvg(vb) {
-  const u = unitsPerPx(vb),
+  // Leaning back (3D) draws the plan smaller: pins grow to keep their 44 px.
+  const u = unitsPerPx(vb) * (raisedNow() ? 1.3 : 1),
     fpu = feetPerUnit(ITEMS_L);
   let bodies = "",
     marks = "";
@@ -7043,55 +7216,66 @@ syncText();
 // ---- data and account section ----
 // Export to Excel (BA:2b): a real .xlsx with an Items sheet and a Space sheet. The file maker (src/export.js) is
 // loaded only now; the service worker keeps it like every built file, so this works offline too.
+// One row of the Items (or Shipped) sheet. A shipped item's Where is where it left from, as its history says.
+function exportRow(it) {
+  const shipped = !!it.shippedAt,
+    F = it.rack && !shipped ? faceOfItem(it) : null,
+    lv = it.rack && !shipped ? levelOf(it) : null,
+    t = TYPES[it.type],
+    shipFrom = shipped ? ((it.hist || []).filter(h => h.how === "ship").pop() || {}).from || "" : "";
+  return {
+    customer: it.customer || "",
+    job: it.job,
+    po: it.po === "None" ? "" : it.po, // older items may have the word saved; it means no PO
+    itemNo: it.itemNo || "",
+    label: it.code,
+    type: t.name,
+    size: t.sized ? SIZEN[sizeOf(it)] : "",
+    l: it.l,
+    w: it.w,
+    h: it.h,
+    weight: goodWeight(it.weight) ? it.weight : null,
+    // On a shelf (BA:6): no aisle; its section is the unit its label names (BA:6b); where says "Shelf 1, level 2".
+    aisle: F && !isShelf(F) ? FC(F).letter : "",
+    level: lv ? lv.name : "",
+    section: F && !(isShelf(F) && it.at + along(it) > RK(it.rack).len) ? secOf(it) : null,
+    where: shipped ? shipFrom : whereText(it),
+    // On the floor – other with a pin (FP:2): Yes; blank otherwise.
+    onMap: !shipped && pinnedOf(it) ? "Yes" : "",
+    attention: !shipped && needsAttn(it) ? "Yes" : "",
+    notes: it.note || "",
+    by: it.by || "",
+    movedAt: it.t || null,
+    addedAt: it.addedAt || null,
+    shippedAt: it.shippedAt || null,
+    dock: it.dock || "",
+  };
+}
+// Hands the person a file: the phone's own download.
+function saveFile(bytes, type, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1000);
+}
 async function excelExport() {
-  const items = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot].map(it => {
-    const F = it.rack ? faceOfItem(it) : null,
-      lv = it.rack ? levelOf(it) : null,
-      t = TYPES[it.type];
-    return {
-      customer: it.customer || "",
-      job: it.job,
-      po: it.po === "None" ? "" : it.po, // older items may have the word saved; it means no PO
-      itemNo: it.itemNo || "",
-      label: it.code,
-      type: t.name,
-      size: t.sized ? SIZEN[sizeOf(it)] : "",
-      l: it.l,
-      w: it.w,
-      h: it.h,
-      weight: goodWeight(it.weight) ? it.weight : null,
-      // On a shelf (BA:6): no aisle; its section is the unit its label names (BA:6b); where says "Shelf 1, level 2".
-      aisle: F && !isShelf(F) ? FC(F).letter : "",
-      level: lv ? lv.name : "",
-      section: F && !(isShelf(F) && it.at + along(it) > RK(it.rack).len) ? secOf(it) : null,
-      where: whereText(it),
-      // On the floor – other with a pin (FP:2): Yes; blank otherwise.
-      onMap: pinnedOf(it) ? "Yes" : "",
-      attention: needsAttn(it) ? "Yes" : "",
-      notes: it.note || "",
-      by: it.by || "",
-      movedAt: it.t || null,
-      addedAt: it.addedAt || null,
-    };
-  });
+  const items = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot].map(exportRow);
   const btn = $("#xlsxBtn");
   btn.disabled = true;
   try {
     const { workbook } = await import("./export.js");
-    const bytes = workbook(items, spaceNow());
-    const a = document.createElement("a"),
-      d = new Date(),
+    const d = new Date(),
       p = n => String(n).padStart(2, "0");
-    a.href = URL.createObjectURL(
-      new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+    saveFile(
+      workbook(items, spaceNow()),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`,
     );
-    a.download = `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(a.href);
-      a.remove();
-    }, 1000);
   } catch (e) {
     console.error(e);
     toast("The Excel file couldn't be made. Try again.");
@@ -7100,6 +7284,72 @@ async function excelExport() {
   }
 }
 $("#xlsxBtn").addEventListener("click", excelExport);
+
+// Download everything (admins): a .zip with an Excel file to read (src/export.js) and data.json, an exact copy of every
+// document read fresh from the database (Sync.readEverything), for putting the data back later (src/backup.js).
+// Needs a connection; reads each document once per press. Firestore's nightly backup is separate (ADR 0017).
+// One History row per history entry, in the words the item's History uses (histHtml).
+function historyWhat(h) {
+  if (h.how === "details") return `Details changed${h.what ? `: ${h.what}` : ""}`;
+  if (h.how === "import") return "Imported";
+  if (h.how === "seen") return `Still here, ${h.what || ""}`;
+  if (h.how === "pin") return PIN_WORDS[h.what] || "Pin moved";
+  if (h.how === "ship") return "Shipped";
+  return h.how === "scan" ? "Moved (scanned)" : "Moved";
+}
+async function downloadEverything() {
+  const btn = $("#backupBtn"),
+    msg = $("#backupMsg");
+  if (!ADMIN) return;
+  btn.disabled = true;
+  msg.className = "msg";
+  msg.textContent = "Making the file…";
+  try {
+    const [{ everythingWorkbook }, B] = await Promise.all([import("./export.js"), import("./backup.js")]);
+    const data = await Sync.readEverything(B.BACKUP_COLLECTIONS, B.BACKUP_META),
+      onMap = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot],
+      // Shipped items from the fresh read: the phone keeps only the last 8 days of them, the database 60.
+      shipped = Object.entries(data.items)
+        .filter(([, d]) => d.shippedAt)
+        .map(([id, d]) => ({ ...d, id }))
+        .sort((a, b) => b.shippedAt - a.shippedAt),
+      history = [...onMap, ...shipped].flatMap(it =>
+        (it.hist || []).map(h => ({
+          label: it.code,
+          customer: it.customer || "",
+          job: it.job,
+          t: h.t,
+          by: h.by,
+          what: historyWhat(h),
+          from: h.from || "",
+          to: h.to || "",
+        })),
+      ),
+      people = Object.entries(data.allowed)
+        .map(([email, p]) => ({ email, admin: !!p.admin }))
+        .sort((a, b) => (a.email < b.email ? -1 : 1)),
+      xlsx = everythingWorkbook({
+        items: onMap.map(exportRow),
+        shipped: shipped.map(exportRow),
+        history,
+        people,
+        space: spaceNow(),
+      }),
+      now = Date.now(),
+      json = B.backupJson(data, { project: Sync.projectId(), madeAt: now, madeBy: Sync.email() });
+    saveFile(B.backupZip(xlsx, json), "application/zip", B.backupName(now));
+    msg.textContent = `Downloaded: ${plural(Object.keys(data.items).length, "item", "items")} and ${plural(people.length, "person", "people")}.`;
+  } catch (e) {
+    if (navigator.onLine) console.error(e);
+    msg.className = "msg bad";
+    msg.textContent = navigator.onLine
+      ? "The file couldn't be made. Try again."
+      : "Download everything needs an internet connection. Try again once you're online.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("#backupBtn").addEventListener("click", downloadEverything);
 
 // Import items (SU:1, admins): a CSV file checked row by row (src/importcsv.js, loaded only now), then every good row
 // added with a new item label number claimed from the database: where its Where cell says (IW), or to Needs a spot.
@@ -7264,11 +7514,23 @@ $("#importFile").addEventListener("change", async e => {
   try {
     const { readItems, decodeCsv, readWhere, MAX_BYTES } = await import("./importcsv.js");
     IM.readWhere = readWhere;
+    // An Excel file (II) is read as it is, its first sheet turned into CSV (src/xlsxread.js) and then checked the
+    // same way. The old .xls isn't a zip of XML: it has to be saved again.
+    const xlsx = /\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);
     if (f.size > MAX_BYTES) IM.err = "This file is over 2 MB. Split it into smaller files.";
-    else if (!/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type))
-      IM.err = "Choose a CSV file. In Excel: File › Save As, then choose CSV.";
-    else {
-      IM.text = decodeCsv(new Uint8Array(await f.arrayBuffer()));
+    else if (/\.xls$/i.test(f.name))
+      IM.err =
+        "This is an older Excel file (.xls). In Excel: File › Save As, then choose Excel Workbook (.xlsx) or CSV.";
+    else if (!xlsx && !/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type))
+      IM.err = "Choose an Excel (.xlsx) or CSV file.";
+    else if (xlsx) {
+      const { xlsxToCsv } = await import("./xlsxread.js");
+      IM.text = await xlsxToCsv(new Uint8Array(await f.arrayBuffer())).catch(err => {
+        IM.err = err.message;
+        return "";
+      });
+    } else IM.text = decodeCsv(new Uint8Array(await f.arrayBuffer()));
+    if (IM.text) {
       const r = readItems(IM.text, onMapNow());
       if (r.err) IM.err = r.err;
       else IM.res = r;
@@ -7313,8 +7575,7 @@ $("#importBox").addEventListener("click", async e => {
     LB.page = 0;
     $("#labWhat").value = "import";
     renderLabels();
-    leaveSettings();
-    $("#labels").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth", block: "start" });
+    showLabels();
     return;
   }
   if (act !== "go" || !IM.res || IM.busy) return;
@@ -7743,7 +8004,7 @@ function acctMenu(open) {
 // Opened from the account menu. It covers the map below the header; the map stays as it was underneath (an open aisle
 // too), so ‹ Map, Esc or the phone's Back shows it again where it was. Opening it adds a step to the browser's history.
 // While it's open the map can't take the cursor (inert). Anything that shows something on the map (a search result,
-// a scanned rack label, a pin, Print labels for an import) calls leaveSettings() first.
+// a scanned rack label, a pin) calls leaveSettings() first. Print labels (an item's, an import's) opens Scanning info.
 // While Settings or the setup screen (SU:3b) covers the map, everything under it can't take the cursor (inert).
 // Settings opens over the setup screen, so the setup screen is under Settings too.
 function coverMap() {
@@ -7767,14 +8028,25 @@ function placeSettings() {
   $("#settings").style.top = y;
   $("#setup").style.top = y;
 }
-function showSettings(push) {
-  const s = $("#settings");
+// The layer shows one page: "settings" or "scan" (Scanning info: how scanning works, and Print labels). Both open from
+// the account menu and leave the same way; each has its own address (#settings, #scanning).
+const SET_PAGES = {
+  settings: { box: "#setMain", title: "setTitle", hash: "#settings" },
+  scan: { box: "#scanPage", title: "scanInfoTitle", hash: "#scanning" },
+};
+const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
+function showSettings(push, page = "settings") {
+  const s = $("#settings"),
+    P = SET_PAGES[page],
+    other = !s.hidden && $(P.box).hidden; // open on the other page
   acctMenu(false);
+  for (const [k, x] of Object.entries(SET_PAGES)) $(x.box).hidden = k !== page;
+  s.setAttribute("aria-labelledby", P.title);
   if (s.hidden) {
     // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
     if (push)
       try {
-        history.pushState({ settings: true }, "", "#settings");
+        history.pushState({ settings: true, page }, "", P.hash);
       } catch (e) {}
     setScroll = scrollY;
     s.hidden = false;
@@ -7782,8 +8054,20 @@ function showSettings(push) {
     s.scrollTop = 0;
     document.documentElement.classList.add("insettings");
     coverMap();
+  } else if (other) {
+    // Already open on the other page: it changes in place, so Back still goes to the map in one step.
+    if (push)
+      try {
+        history.replaceState({ settings: true, page }, "", P.hash);
+      } catch (e) {}
+    s.scrollTop = 0;
   }
-  $("#setTitle").focus({ preventScroll: true });
+  $("#" + P.title).focus({ preventScroll: true });
+}
+// Scanning info opened to show its Print labels box (an item's Print label, Print labels for an import, Show me).
+function showLabels() {
+  showSettings(true, "scan");
+  $("#labels .card").scrollIntoView({ behavior: "auto", block: "start" });
 }
 // how: "button" (‹ Map or Esc) or "popstate" (the phone's Back): the cursor goes to the account button. Otherwise
 // something else is showing the map and Settings just gets out of the way. Either way its history step is gone back
@@ -7809,10 +8093,15 @@ $("#acctSettings").addEventListener("click", e => {
   e.stopPropagation();
   showSettings(true);
 });
+$("#acctScan").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true, "scan");
+});
 $("#setBack").addEventListener("click", () => leaveSettings("button"));
+$("#scanBack").addEventListener("click", () => leaveSettings("button"));
 addEventListener("popstate", () => {
   history.scrollRestoration = "auto";
-  if (history.state?.settings) showSettings(false);
+  if (history.state?.settings) showSettings(false, history.state.page || "settings");
   else leaveSettings("popstate");
 });
 // Sign out or Switch account on Settings reloads the page: the next person starts on the map, not on Settings.
@@ -8085,12 +8374,13 @@ export function start() {
   started = true;
   checkSetup();
   fromLink();
-  // Reloaded on Settings: open it again (its history step was lost with the reload).
-  if (location.hash === "#settings") {
+  // Reloaded on Settings or Scanning info: open it again (its history step was lost with the reload).
+  const page = setPageFromHash(location.hash);
+  if (page) {
     try {
       history.replaceState(null, "", location.pathname);
     } catch (e) {}
-    showSettings(true);
+    showSettings(true, page);
   }
 }
 
@@ -8439,7 +8729,7 @@ async function showMe(id) {
     showSettings(true);
     coach(
       "#importChoose",
-      "Choose a CSV file of your items (in Excel: File › Save As › CSV). Or add items one at a time with <b>Add item</b> in an aisle.",
+      "Choose your Excel or CSV file of items. Or add items one at a time with <b>Add item</b> in an aisle.",
     );
   } else if (id === "places" || id === "itemlabels") {
     const r = f.racks.find(x => !x.printed),
@@ -8463,6 +8753,7 @@ async function showMe(id) {
     renderLabels();
     if (LB.face && $("#labFace").querySelector(`option[value="${LB.face}"]`)) $("#labFace").value = LB.face;
     if (LB.shelf && $("#labShelf").querySelector(`option[value="${LB.shelf}"]`)) $("#labShelf").value = LB.shelf;
+    showLabels();
     const what = {
       rack: `${esc(r ? r.name : "")}'s rack labels`,
       shelf: `${esc(sh ? sh.name : "")}'s shelf labels`,

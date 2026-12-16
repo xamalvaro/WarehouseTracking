@@ -63,7 +63,7 @@ function unval(v) {
 }
 // An account on the allowed list. Admins ({ admin: true }) can also change rack sizes and the floor plan.
 export const allow = (email, extra = {}) => put(`allowed/${encodeURIComponent(email)}`, extra);
-// Deletes one document (as the console would), for tidying up after a check.
+// Deletes one document (bypassing the rules), like an item a check put in only for itself.
 export const remove = path => fetch(`${base}/${path}`, { method: "DELETE", headers: H });
 export const disallow = email => fetch(`${base}/allowed/${encodeURIComponent(email)}`, { method: "DELETE", headers: H });
 
