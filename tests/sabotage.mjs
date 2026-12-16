@@ -74,6 +74,13 @@ export const SABOTAGE = [
     put: "      at = null,\n",
     fails: ["3D view: tapping a shelf says which, with a button to open it", "3D view: tapping a floor storage says which, with a button to open it"],
   },
+  {
+    name: "The 3D view's Delete shown to everyone (3D view)",
+    file: "src/app.js",
+    find: "  $(\"#v3dDel\").hidden = !(ADMIN && SAVED && !P.it);\n",
+    put: "  $(\"#v3dDel\").hidden = !!P.it;\n",
+    fails: ["…someone who isn't an admin gets the shelf's bar without it"],
+  },
   // Retro 2026-12-16 (3D fixes): what stands up lies flat while the floor plan is edited.
   {
     name: "Loads on the floor drawn standing up while editing (3D view retro)",

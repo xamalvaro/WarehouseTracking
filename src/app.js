@@ -3248,14 +3248,16 @@ Editor.setup({
   // A measured floor plan draws racks at their length and depth as saved now (BA:5a).
   racks: sizesNow,
 });
-$("#editPlan").addEventListener("click", () => {
+// Edit floor plan, for admins; pick: a shape to select at once (from the 3D view).
+function editPlan(pick) {
   if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
   beforeEdit = ITEMS_L;
   // Placing a pin or looking at one (FP:2) ends: the editor has the whole plan, and its own taps.
   if (PN.on || PN.look || PZ) endPin();
-  Editor.start(SAVED);
+  Editor.start(SAVED, pick);
   checkSetup();
-});
+}
+$("#editPlan").addEventListener("click", () => editPlan());
 $("#planwrap").addEventListener("pointerover", e => {
   const f = e.target.closest(".face");
   document.querySelectorAll("#planwrap .lane.on").forEach(l => {
@@ -3449,6 +3451,8 @@ function v3dChip() {
   }
   $("#v3dWhat").innerHTML = what;
   $("#v3dOpen").textContent = btn;
+  // Admins: a rack, shelf or floor storage is deleted in Edit floor plan, opened with it picked (its Delete, then Save).
+  $("#v3dDel").hidden = !(ADMIN && SAVED && !P.it);
 }
 async function open3dView() {
   if (v3dOpen() || Editor.editing()) return;
@@ -3512,6 +3516,11 @@ $("#open3d").addEventListener("click", open3dView);
 $("#v3dClose").addEventListener("click", close3dView);
 $("#v3dHome").addEventListener("click", () => V3D.view && V3D.view.home());
 $("#v3dDown").addEventListener("click", () => V3D.view && V3D.view.lookDown());
+$("#v3dDel").addEventListener("click", () => {
+  const P = v3dPicked();
+  close3dView();
+  if (P && !P.it) editPlan(P.face ? FC(P.face).rack : P.floor.id);
+});
 $("#v3dOpen").addEventListener("click", () => {
   const P = v3dPicked();
   close3dView();

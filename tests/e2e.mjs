@@ -771,6 +771,24 @@ await sectionClean("raised map (3D) and the Lights slider");
   let tap = await tapIn3d("face:S5f", /Shelf 5/, "Open Shelf 5", "#av", "#back");
   ok("3D view: tapping a shelf says which, with a button to open it", tap.said, tap.shown);
   ok("…which opens its shelf view", tap.opened);
+  // Admins (Alvaro, 2026-12-16: "a delete button for admin use"): a tapped shelf's bar has Delete in Edit floor plan,
+  // which opens the editor with that shelf picked and the cursor on its Delete. Someone who isn't an admin has no such button.
+  await step(() => P.click("#open3d"));
+  await until(async () => (await v3d(P, () => window.__app.v3d()?.count())) > 0, 20000);
+  await step(() => P.click("#v3dDown"));
+  await P.waitForTimeout(300);
+  { const pt = await v3d(P, () => window.__app.v3d().screenOf("face:S5f")); await step(() => P.mouse.click(pt.x, pt.y)); }
+  await until(async () => P.isVisible("#v3dChip"));
+  await step(() => P.click("#v3dDel"));
+  const picked = await until(async () => (await P.isVisible("#edbar")) && (await P.isHidden("#v3d")) && (await P.getAttribute('#planwrap [data-ed="S5"]', "aria-pressed").catch(() => "")) === "true" && (await P.evaluate(() => document.activeElement?.dataset.edAct)) === "delete");
+  ok("3D view (admin): Delete in Edit floor plan opens the editor with that shelf picked, the cursor on its Delete", !!picked, JSON.stringify(await P.evaluate(() => [document.activeElement?.outerHTML.slice(0, 80), document.querySelector('#planwrap [aria-pressed="true"]')?.dataset.ed]).catch(() => "")));
+  await step(() => P.click('#edbar [data-ed-act="cancel"]'));
+  await until(async () => P.isHidden("#edbar"));
+  // (Ana's 3D view is still open from above, and stays open for the checks after this.)
+  await step(() => A.click("#v3dDown"));
+  await A.waitForTimeout(300);
+  { const pt = await v3d(A, () => window.__app.v3d().screenOf("face:S5f")); await step(() => A.mouse.click(pt.x, pt.y)); }
+  ok("…someone who isn't an admin gets the shelf's bar without it", !!(await until(async () => A.isVisible("#v3dChip"))) && (await A.isHidden("#v3dDel")));
   tap = await tapIn3d("fv:A", /Floor A/, "Open Floor A", "#fv", "#fvBack");
   ok("3D view: tapping a floor storage says which, with a button to open it", tap.said, tap.shown);
   ok("…which opens its floor view", tap.opened);

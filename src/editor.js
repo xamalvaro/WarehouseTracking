@@ -201,7 +201,8 @@ export function setup(hooks) {
   });
 }
 
-export function start(saved) {
+// pick: a shape to select at once (the 3D view's Delete in Edit floor plan), its Delete button given the cursor.
+export function start(saved, pick) {
   if (E.on) return;
   E.session++;
   Object.assign(E, {
@@ -240,6 +241,11 @@ export function start(saved) {
   render();
   bar();
   panel();
+  if (pick && find(pick)) {
+    select(pick);
+    const del = H.panel.querySelector('[data-ed-act="delete"]');
+    if (del) return del.focus({ preventScroll: true });
+  }
   H.bar.querySelector(".edlead").focus({ preventScroll: true });
 }
 
