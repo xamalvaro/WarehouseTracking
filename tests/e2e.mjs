@@ -648,7 +648,10 @@ await sectionClean("themes (SU:2c)");
   await step(() => A.click('#res [data-filter="space"]'));
   await step(() => A.evaluate(() => document.querySelector("#q").blur()));
   { const bad = await wordsUnderShading(A); ok("3D off (phone): no word on the flat plan is under shading drawn after it (standard 21)", bad.length === 0, JSON.stringify(bad)); }
-  await step(() => A.click('#fbar [data-unfilter="all"]'));
+  // Empty space off again, by its own chip, so later sections start from no filter.
+  await step(() => openList(A));
+  if ((await A.getAttribute('#res [data-filter="space"]', "aria-pressed").catch(() => "")) === "true") await step(() => A.click('#res [data-filter="space"]'));
+  ok("…and Empty space is off again", !!(await until(async () => (await A.getAttribute('#res [data-filter="space"]', "aria-pressed").catch(() => "")) === "false")));
   await step(() => clearSearch(A));
   // Opened again (a second tab on that phone): still off.
   {
