@@ -8,6 +8,7 @@ import {
   getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
+import { viewsOf, viewKey, emptyView } from "./storage.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -24,6 +25,7 @@ let seq = { item: ITEM_START, blank: BLANK_START };
 let onData = () => {}, onStatus = () => {};
 const status = { cache: [true, true, true], pending: [0, 0], error: "" };
 let confirming = null;
+let isAdmin = false;
 
 // ---- set up (main.js) ----
 // keepsCopy: this phone keeps its copy of the database between visits (Firestore's persistent cache), so catch-up sync
@@ -244,8 +246,8 @@ export function listen(dataFn, statusFn) {
   // Your own allowed-list entry: { admin: true } lets you change rack sizes, the floor plan and the allowed list.
   // While you're an admin, the whole list is heard too (Settings › People, SU:5a); it stops when that ends,
   // since the database would refuse it.
-  let people = null;
-  const stopPeople = () => { if (people) { people(); people = null; } };
+  let people = null, custs = null;
+  const stopPeople = () => { if (people) { people(); people = null; } if (custs) { custs(); custs = null; } };
   unsubs.push(stopPeople);
   if (user && user.email) unsubs.push(onSnapshot(doc(db, "allowed", user.email), s => {
     // Taken off the list (an admin's Remove, SU:5a): the database says so at once, so the phone needn't wait for the
@@ -253,7 +255,9 @@ export function listen(dataFn, statusFn) {
     if (!s.exists() && !s.metadata.fromCache) { stopPeople(); onStatus({ refused: true }); return; }
     const admin = s.exists() && s.data().admin === true;
     onData({ admin });
-    if (!admin) { stopPeople(); onData({ people: null }); return; }
+    isAdmin = admin;
+    if (!admin) { stopPeople(); onData({ people: null, customers: null }); return; }
+    firstIn.then(() => { if (isAdmin) viewsHourly(); });
     if (people) return;
     // Until the database itself has answered once, this phone's copy may hold only some entries (your own, at least):
     // the list is "unknown" then, and Add waits, so nobody is added over an entry this phone hasn't seen.
@@ -263,6 +267,13 @@ export function listen(dataFn, statusFn) {
       const list = ps.docs.map(d => ({ email: d.id, admin: d.data().admin === true }));
       onData({ people: { list, unknown: !heard } });
     }, () => { people = null; onData({ people: null }); });
+    // Customer contacts (CV, Settings › Customer access): heard the same way, while an admin.
+    let custHeard = false;
+    custs = onSnapshot(collection(db, "customers"), { includeMetadataChanges: true }, cs => {
+      if (!cs.metadata.fromCache) custHeard = true;
+      const list = cs.docs.map(d => ({ email: d.id, view: String(d.data().view || ""), name: String(d.data().name || "") }));
+      onData({ customers: { list, unknown: !custHeard } });
+    }, () => { custs = null; onData({ customers: null }); });
   }, () => { stopPeople(); onData({ admin: false, people: null }); }));
   // The floor plan: every phone redraws within seconds of an admin saving it.
   unsubs.push(onSnapshot(doc(db, "meta", "layout"), s => {
@@ -279,6 +290,7 @@ export function listen(dataFn, statusFn) {
   }, () => {}));
   if (typeof window !== "undefined") { addEventListener("online", report); addEventListener("offline", report); }
   refill();
+  unsubs.push(() => { clearTimeout(viewTimer); clearInterval(viewHour); viewHour = 0; });
   return { firstIn, stop: () => unsubs.forEach(u => u()) };
 }
 
@@ -336,6 +348,7 @@ export function push({ items, racks, pl, counts }) {
     const d = toDoc(it), k = known.get(it.id), df = diffFields(k, d);
     if (!df.changed) continue;
     known.set(it.id, copy(d));
+    touchViews([k && k.customer, d.customer]);
     const ref = doc(db, "items", it.id);
     // ch: when the database got this change (catch-up sync, ADR 0016); the rules refuse an item change without it.
     if (!k) sendItem(ref, setDoc(ref, { ...d, ch: serverTimestamp() }));
@@ -404,7 +417,9 @@ export function push({ items, racks, pl, counts }) {
 // A deleted note (deleted/<id>, its time) goes with it, so phones catching up take it off their map too (ADR 0016).
 // Written by anyone on the list (a worker's Undo of a link) or an admin (Delete on the Needs a spot card).
 export function deleteItem(id) {
+  const k = known.get(id);
   known.delete(id);
+  if (k) touchViews([k.customer]);
   const b = writeBatch(db);
   b.delete(doc(db, "items", id));
   b.set(doc(db, "deleted", id), { at: serverTimestamp() });
@@ -464,6 +479,93 @@ export function saveCompany(ch) {
 export const addPerson = (email, admin) => send(setDoc(doc(db, "allowed", email), { admin: !!admin }, { merge: true }));
 export const setAdmin = (email, admin) => send(updateDoc(doc(db, "allowed", email), { admin: !!admin }));
 export const removePerson = email => send(deleteDoc(doc(db, "allowed", email)));
+
+// ---- customer access (CV, ADR 0018) ----
+// Customer contacts (Settings › Customer access, admins only; the rules refuse anyone else, and an email on the
+// allowed list). view: the customer's key (viewKey in src/storage.js); name: the customer's name as shown.
+export const addCustomer = (email, name) => send(setDoc(doc(db, "customers", email), { view: viewKey(name), name: String(name).replace(/\s+/g, " ").trim().slice(0, 80) }));
+export const removeCustomer = email => send(deleteDoc(doc(db, "customers", email)));
+
+// Customer views: staff phones (anyone on the list) save each customer's summary from the items they hold, so a
+// customer's visit reads one document and never an item. Saved VIEW_WAIT after this phone changes a customer's item
+// (a run of moves makes one save), and by an admin's phone at most hourly for every customer. A view is saved only
+// when it differs from what this phone saved last (kept in its browser storage), so most passes write nothing.
+export let VIEW_WAIT = 60000;
+export const VIEW_EVERY = 3600000;
+export function viewWait(ms) { VIEW_WAIT = ms; } // the browser test and the emulator tests wait less
+let viewTimer = 0, viewHour = 0;
+const viewWant = new Map(); // key -> the customer's name, for views waiting to be saved
+const viewsKey = () => "wm-views-" + (db && db.app && db.app.options.projectId || "") + "-" + uid();
+function viewMarks() {
+  try { const m = JSON.parse(localStorage.getItem(viewsKey()) || "null"); return m && typeof m === "object" && m.v ? m : { v: {}, all: 0 }; }
+  catch (e) { return { v: {}, all: 0 }; }
+}
+function keepMarks(m) { try { localStorage.setItem(viewsKey(), JSON.stringify(m)); } catch (e) { /* private mode: saves again next time */ } }
+// A short fingerprint of a view, to tell whether it changed (FNV-1a).
+function print(v) {
+  const t = JSON.stringify(v);
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36) + "." + t.length;
+}
+function touchViews(names) {
+  let any = false;
+  for (const n of names) { const k = viewKey(n); if (k) { viewWant.set(k, n); any = true; } }
+  if (!any || !db) return;
+  clearTimeout(viewTimer);
+  viewTimer = setTimeout(() => saveViews(false), VIEW_WAIT);
+}
+// all: every customer this phone knows of, and every view it saved before (so a customer whose items all left
+// empties); else only those waiting. Returns how many were saved.
+export function saveViews(all = false) {
+  if (!db) return 0;
+  clearTimeout(viewTimer);
+  const built = viewsOf([...known.values()]), m = viewMarks(), keys = new Set(all ? [...built.keys(), ...Object.keys(m.v)] : viewWant.keys());
+  let n = 0;
+  for (const k of keys) {
+    const was = m.v[k], v = built.get(k) || emptyView(viewWant.get(k) || (was && was.n)), f = print(v);
+    if (was && was.f === f) continue;
+    send(setDoc(doc(db, "views", k), { ...v, at: serverTimestamp() }));
+    if (v.count) m.v[k] = { f, n: v.name };
+    else delete m.v[k];
+    n++;
+  }
+  viewWant.clear();
+  if (all) m.all = Date.now();
+  keepMarks(m);
+  return n;
+}
+// An admin's phone: every customer's view, now if the last pass was over an hour ago, then hourly while open.
+function viewsHourly() {
+  if (!viewHour) viewHour = setInterval(() => { if (isAdmin) saveViews(true); }, VIEW_EVERY);
+  const last = viewMarks().all;
+  if (!(last > 0 && Date.now() - last < VIEW_EVERY && last <= Date.now())) saveViews(true);
+}
+
+// A customer contact's page (CV, src/customer.js). Their own entry, or null when there is none (not a customer).
+// Throws when the database couldn't be asked (offline).
+export async function customerLink(email) {
+  const s = await getDoc(doc(db, "customers", email));
+  if (!s.exists()) return null;
+  const d = s.data();
+  return { view: String(d.view || ""), name: String(d.name || "") };
+}
+// Listens to the contact's entry and their customer's view. fn({ view }) on each change; fn({ gone: true }) once the
+// entry is removed or pointed elsewhere (the page reloads), fn({ error }) when the database refuses.
+export function listenView(email, key, fn) {
+  const offs = [
+    onSnapshot(doc(db, "customers", email), s => {
+      if (s.metadata.fromCache) return;
+      if (!s.exists() || s.data().view !== key) fn({ gone: true });
+    }, () => fn({ gone: true })),
+    onSnapshot(doc(db, "views", key), s => {
+      if (!s.exists()) return fn({ view: null });
+      const d = s.data();
+      fn({ view: { ...d, at: d.at && d.at.toMillis ? d.at.toMillis() : 0 } });
+    }, e => fn({ error: e && e.code })),
+  ];
+  return () => offs.forEach(o => o());
+}
 
 // ---- label numbers ----
 // Each phone keeps a few item-label numbers reserved, so it can label new arrivals offline.

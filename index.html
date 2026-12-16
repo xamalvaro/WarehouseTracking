@@ -216,6 +216,18 @@
        <div class="pplist" id="ppList"></div>
        <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
       </div>
+      <div class="card datacard" id="custCard" hidden>
+       <h3>Customer access</h3>
+       <p class="legend">Customers who can see their own items, square feet, weight and days stored, and nothing else: no other customer, no rack or spot, no notes or who moved what. They can't change anything. Each signs in with Google, or with an email and password, using the email added here.</p>
+       <form class="form" id="cuForm" novalidate>
+        <label>Email<input id="cuEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+        <label>Customer<select id="cuPick"></select></label>
+        <div class="btns"><button class="btn go" id="cuAdd" type="submit">Give access</button></div>
+        <p class="msg" id="cuMsg" aria-live="polite"></p>
+       </form>
+       <h4 class="coh" id="cuHead" tabindex="-1">Customers with access</h4>
+       <div class="pplist" id="cuRows"></div>
+      </div>
       <div class="card datacard" id="longCard" hidden>
        <h3>Stored too long</h3>
        <p class="legend">Items in the warehouse longer than this, counted from the day they came in, are listed under Needs attention. Leave it empty to turn it off.</p>

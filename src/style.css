@@ -709,3 +709,32 @@ html.insetup{overflow:hidden}
 .stitem{font-size:14px;padding-left:26px}.strow small{display:block;color:var(--mist);font-size:12px;white-space:normal}.stmuted{color:var(--mist);font-size:13px}
 .stu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.sttotal{font-weight:600;border-bottom:0}
 @media (max-width:700px){.strow.sthead,.strow .stnote{display:none}.strow{grid-template-columns:none;display:flex;flex-wrap:wrap;gap:2px 14px}.strow .stname{flex:1 0 100%;font-weight:600}.stitem .stname{font-weight:400}.strow .stc{text-align:left;color:var(--mist)}.stu{position:static;width:auto;height:auto;overflow:visible;clip-path:none}.stitem{padding-left:20px}.stcust .stname{font-weight:600}}
+/* A customer contact's page (CV, src/customer.js): only it shows; the map's parts stay hidden. */
+body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
+.cuwho{margin-left:auto;display:flex;align-items:center;gap:10px}
+.curo{font-size:12px;color:var(--mist);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.cuchip{display:flex;align-items:center;gap:8px;min-width:0}
+.cuav{width:32px;height:32px;flex:none;border-radius:50%;background:var(--accent);color:var(--onAccent);display:grid;place-items:center;font:700 12px Oxanium}
+.cuid{display:flex;flex-direction:column;line-height:1.15;min-width:0}.cuid b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}.cuid small{font-size:11px;color:var(--mist)}
+.cuwrap{max-width:1100px}
+.cuhead{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.cuhead h1{font-size:24px;overflow-wrap:anywhere}.cuhead p{margin:2px 0 0;color:var(--mist);font-size:14px}
+.cuupd{margin:0 0 0 auto!important;font-size:13px}
+.cutiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.cutile{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift);padding:12px 16px;min-width:0}
+.cutile small{display:block;color:var(--mist);font-size:12px}.cutile b{font:700 26px Oxanium}.cutile span{color:var(--mist);font-size:13px;margin-left:4px}
+.cutile em{display:block;font-style:normal;font-size:12px;color:var(--mist)}
+.cutools{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.cutools input{flex:1;min-width:200px;padding:9px 12px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.cuseg{display:flex}.cuseg .btn{border-radius:0;min-height:44px}.cuseg .btn:first-child{border-radius:8px 0 0 8px}.cuseg .btn:last-child{border-radius:0 8px 8px 0;border-left:0}
+.cuseg .btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-weight:600}
+#cuXlsx,.cuwho .btn{min-height:44px}
+.cutbl{width:100%;border-collapse:collapse;font-size:14px}.cutbl th{text-align:left;padding:8px;border-bottom:1px solid var(--line);font-size:13px}
+.cutbl td{padding:9px 8px;border-bottom:1px solid var(--line)}.cutbl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cucode{font:600 13px Oxanium;color:var(--accentT)}.culong{color:var(--brickT);font-weight:600}
+.cutag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mist);white-space:nowrap}
+.culist{display:none;list-style:none;margin:0;padding:0}.culist li{padding:12px 2px;border-bottom:1px solid var(--line)}
+.cur1{display:flex;justify-content:space-between;gap:8px}.cur1 b{font-weight:600;overflow-wrap:anywhere}.cur1 span{white-space:nowrap}
+.cur2{color:var(--mist);font-size:13px;margin-top:2px}.cur3{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px}
+.cufoot{margin:14px 0 0!important}
+@media (max-width:760px){.cutbl{display:none}.culist{display:block}.cutiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cutile{padding:10px}.cutile b{font-size:20px}.cutile span{display:block;margin:0}
+ .curo,.cuid{display:none}.cuhead h1{font-size:21px}.cuupd{margin:0!important}.cuseg,#cuXlsx{flex:1 1 100%}.cuseg .btn,#cuXlsx{flex:1;justify-content:center;white-space:nowrap}}

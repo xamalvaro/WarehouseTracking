@@ -3427,6 +3427,7 @@ export function fromServer(d) {
     $("#companyCard").hidden = !ADMIN;
     $("#longCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
+    $("#custCard").hidden = !ADMIN;
     $("#sckCard").hidden = !ADMIN || COPY.builtInPlan;
     $("#adminSet").hidden = !ADMIN;
     if (!ADMIN) Editor.adminLost();
@@ -3479,6 +3480,7 @@ export function fromServer(d) {
   }
   if (d.company) showCompany(companyOf(d.company, COPY.name));
   if ("people" in d) showPeople(d.people);
+  if ("customers" in d) showCustomers(d.customers);
   if (d.layout) {
     SAVED = d.layout;
     $("#editPlan").disabled = false;
@@ -8030,6 +8032,8 @@ $("#ppForm").addEventListener("submit", e => {
   if (!ADMIN) return say("bad", "Only an admin can add people.");
   if (!PEOPLE || PEOPLE.unknown) return say("bad", "Adding people needs a connection until the list has shown once.");
   if (email === ppMe()) return say("bad", "That's you: you're already on the list.");
+  if (CUSTS && CUSTS.list.some(x => x.email === email))
+    return say("bad", `${email} is a customer contact. Remove them under Customer access first.`);
   const there = PEOPLE && PEOPLE.list.find(x => x.email === email);
   if (there)
     return say(
@@ -8081,6 +8085,143 @@ $("#ppList").addEventListener("click", e => {
     msg.textContent = `Removed ${email}. They can't open the map from now on.`;
     showPeople({ ...PEOPLE, list: PEOPLE.list.filter(p => p.email !== email) });
     $("#ppHead").focus();
+  }
+});
+// ---- Settings › Customer access (CV, ADR 0018): admins give a customer contact a read-only view of their own items ----
+// Heard from the database like People. A contact is an email and the customer it sees (a name from the Storage
+// report). An email can't be both on People and here (the rules refuse it too).
+let CUSTS = null, // { list: [{ email, view, name }], unknown } or null
+  cuAsk = "";
+// The customers to choose from: every customer with items in the warehouse now, as the Storage report names them.
+function custNames() {
+  return storageReport(inWarehouse())
+    .customers.filter(c => c.key)
+    .map(c => c.name);
+}
+function fillCustPick() {
+  const sel = $("#cuPick"),
+    was = sel.value,
+    names = custNames();
+  sel.innerHTML =
+    `<option value="">Choose a customer</option>` +
+    names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  if (names.includes(was)) sel.value = was;
+}
+function showCustomers(c) {
+  CUSTS = c;
+  const box = $("#cuRows");
+  if (document.activeElement !== $("#cuPick")) fillCustPick();
+  if (!c || c.unknown) {
+    cuAsk = "";
+    $("#cuHead").textContent = "Customers with access";
+    box.innerHTML = `<p class="legend">${c ? "The list shows once this phone is online." : "Loading the list…"}</p>`;
+    return;
+  }
+  const list = c.list
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (a.email < b.email ? -1 : 1));
+  if (!list.some(x => x.email === cuAsk)) cuAsk = "";
+  const have = new Set(custNames().map(n => n.replace(/\s+/g, " ").trim().toLowerCase()));
+  $("#cuHead").textContent = `Customers with access (${list.length})`;
+  const f = document.activeElement,
+    keep = f && box.contains(f) && f.closest("[data-cu]") ? [f.closest("[data-cu]").dataset.cu, f.dataset.cuact] : null;
+  box.innerHTML = list.length
+    ? list
+        .map(x => {
+          const e = esc(x.email),
+            none = have.has(x.name.toLowerCase()) ? "" : " · no items now";
+          return x.email === cuAsk
+            ? `<div class="pprow ppask" data-cu="${e}"><span class="ppnm">${e}<small>Remove ${e}? They can't see ${esc(x.name)}'s items from now on.</small></span><button class="btn bad" type="button" data-cuact="yes">Remove</button><button class="btn" type="button" data-cuact="no">Cancel</button></div>`
+            : `<div class="pprow" data-cu="${e}"><span class="ppnm">${e}<small>${esc(x.name)}${none}</small></span><button class="btn" type="button" data-cuact="remove">Remove</button></div>`;
+        })
+        .join("")
+    : `<p class="legend">No customers have access yet.</p>`;
+  if (keep) {
+    const row = [...box.querySelectorAll("[data-cu]")].find(r => r.dataset.cu === keep[0]);
+    const b = row && (row.querySelector(`[data-cuact="${keep[1]}"]`) || row.querySelector("[data-cuact]"));
+    (b || $("#cuHead")).focus();
+  }
+}
+showCustomers(null);
+$("#cuPick").addEventListener("focus", fillCustPick);
+$("#cuForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const box = $("#cuEmail"),
+    msg = $("#cuMsg"),
+    bad = emailProblem(box.value),
+    email = cleanEmail(box.value),
+    name = $("#cuPick").value,
+    say = (cls, t) => {
+      msg.className = "msg " + cls;
+      msg.textContent = t;
+    };
+  if (bad) {
+    say("bad", bad);
+    box.focus();
+    return;
+  }
+  if (!name) {
+    say("bad", "Choose the customer they can see.");
+    $("#cuPick").focus();
+    return;
+  }
+  if (!ADMIN) return say("bad", "Only an admin can give access.");
+  if (!CUSTS || CUSTS.unknown || !PEOPLE || PEOPLE.unknown)
+    return say("bad", "Giving access needs a connection until the lists have shown once.");
+  if (PEOPLE.list.some(x => x.email === email) || email === ppMe())
+    return say(
+      "bad",
+      `${email} is on People, so they already see the whole warehouse. A customer needs their own email.`,
+    );
+  const there = CUSTS.list.find(x => x.email === email);
+  if (there && there.name.toLowerCase() === name.toLowerCase())
+    return say("bad", `${email} already sees ${there.name}.`);
+  Sync.addCustomer(email, name);
+  // Their customer's list is saved now, so it's there when they first sign in.
+  Sync.saveViews(true);
+  box.value = "";
+  say(
+    "ok",
+    there
+      ? `${email} sees ${name} now, instead of ${there.name}.`
+      : `${email} can see ${name}'s items now. Tell them to open the map and sign in with that email.`,
+  );
+  box.focus();
+});
+$("#cuEmail").addEventListener("input", () => {
+  if ($("#cuMsg").classList.contains("bad")) $("#cuMsg").textContent = "";
+});
+$("#cuRows").addEventListener("click", e => {
+  const b = e.target.closest("[data-cuact]"),
+    row = b && b.closest("[data-cu]");
+  if (!row || !CUSTS) return;
+  const email = row.dataset.cu,
+    x = CUSTS.list.find(p => p.email === email),
+    msg = $("#cuMsg"),
+    act = b.dataset.cuact;
+  if (!x) return;
+  if (!ADMIN) {
+    msg.className = "msg bad";
+    msg.textContent = "Only an admin can change who has access.";
+    return;
+  }
+  if (act === "remove") {
+    cuAsk = email;
+    msg.textContent = "";
+    showCustomers(CUSTS);
+    $("#cuRows").querySelector('.ppask [data-cuact="yes"]').focus();
+  } else if (act === "no") {
+    cuAsk = "";
+    showCustomers(CUSTS);
+    const r = [...$("#cuRows").querySelectorAll("[data-cu]")].find(r => r.dataset.cu === email);
+    (r && r.querySelector('[data-cuact="remove"]')).focus();
+  } else if (act === "yes") {
+    cuAsk = "";
+    Sync.removeCustomer(email);
+    msg.className = "msg ok";
+    msg.textContent = `Removed ${email}. They can't see ${x.name}'s items from now on.`;
+    showCustomers({ ...CUSTS, list: CUSTS.list.filter(p => p.email !== email) });
+    $("#cuHead").focus();
   }
 });
 export const _peek = id => JSON.parse(JSON.stringify(findAny(id) || null));

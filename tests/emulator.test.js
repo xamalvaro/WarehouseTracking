@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
+import { viewKey, VIEW_FIELDS } from "../src/storage.js";
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const AU = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -766,6 +767,88 @@ describe("warehouse map against the emulators", () => {
       for (const c of [ana, bob, nobody]) await assert.rejects(setDoc(doc(c.db, "meta", "company"), { tooLongDays: 30 }, { merge: true }), DENIED);
       for (const v of [-1, 3651, 1.5, "90", null]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { tooLongDays: v }, { merge: true }), DENIED, JSON.stringify(v));
       assert.equal((await get("meta/company")).tooLongDays, 3650);
+    });
+  });
+
+  // Customer access (CV, ADR 0018): a customer contact reads only their own customer's view, never an item, the
+  // allowed list or another customer's view, and changes nothing. Staff (a worker too) save views; admins add contacts.
+  describe("customer access (CV)", () => {
+    const ACME = viewKey("Acme Steel"), CORTEZ = viewKey("Cortez Flooring");
+    const view = (o = {}) => ({ name: "Acme Steel", count: 1, sqft: 13.3, lbs: 640, noWeight: 0, at: serverTimestamp(),
+      items: [{ code: "I-7F3K", job: "Riverside Lofts", po: "PO-1", itemNo: "", type: "pallet", l: 48, w: 40, h: 50, lbs: 640, sqft: 13.3, since: Date.now(), spot: false }], ...o });
+    let dana;
+    beforeEach(async () => {
+      await put("customers/dana@example.com", { view: ACME, name: "Acme Steel" });
+      await put("views/" + ACME, { name: "Acme Steel", count: 1, sqft: 13.3, lbs: 640, noWeight: 0, items: [] });
+      await put("views/" + CORTEZ, { name: "Cortez Flooring", count: 1, sqft: 10, lbs: 0, noWeight: 1, items: [] });
+      await put("items/a", item({ customer: "Acme Steel" }));
+      dana = await client("dana", "dana@example.com");
+    });
+    afterEach(async () => { await terminate(dana.db); await deleteApp(dana.app); });
+
+    test("a customer reads their own view, not another customer's, and can't list views", async () => {
+      assert.deepEqual(await dana.sync.customerLink("dana@example.com"), { view: ACME, name: "Acme Steel" });
+      assert.equal((await getDoc(doc(dana.db, "views", ACME))).data().name, "Acme Steel");
+      await assert.rejects(getDoc(doc(dana.db, "views", CORTEZ)), DENIED);
+      await assert.rejects(getDocs(collection(dana.db, "views")), DENIED);
+      await assert.rejects(getDoc(doc(dana.db, "customers", "alice@example.com")), DENIED);
+    });
+    test("a customer reads no item, person or warehouse setting", async () => {
+      await assert.rejects(getDoc(doc(dana.db, "items", "a")), DENIED);
+      await assert.rejects(getDocs(collection(dana.db, "items")), DENIED);
+      await assert.rejects(getDocs(collection(dana.db, "allowed")), DENIED);
+      await assert.rejects(getDocs(collection(dana.db, "customers")), DENIED);
+      await assert.rejects(getDocs(collection(dana.db, "deleted")), DENIED);
+      for (const m of ["racks", "picklist", "counts", "seq", "layout", "printed"]) await assert.rejects(getDoc(doc(dana.db, "meta", m)), DENIED, m);
+    });
+    test("a customer changes nothing: not their view, not their link, not an item", async () => {
+      await assert.rejects(setDoc(doc(dana.db, "views", ACME), view()), DENIED);
+      await assert.rejects(setDoc(doc(dana.db, "views", CORTEZ), view({ name: "Cortez Flooring" })), DENIED);
+      await assert.rejects(setDoc(doc(dana.db, "customers", "dana@example.com"), { view: CORTEZ, name: "Cortez Flooring" }), DENIED);
+      await assert.rejects(deleteDoc(doc(dana.db, "customers", "dana@example.com")), DENIED);
+      await assert.rejects(updateDoc(doc(dana.db, "items", "a"), { job: "Job 1" }), DENIED);
+      assert.equal((await get("customers/dana@example.com")).view, ACME);
+    });
+    test("an unverified account with a customer's email reads nothing", async () => {
+      const app = initializeApp({ projectId: PROJECT, apiKey: "fake-key", authDomain: "localhost" }, "cu" + n++);
+      const auth = getAuth(app);
+      connectAuthEmulator(auth, "http://" + AU, { disableWarnings: true });
+      const db = getFirestore(app);
+      connectFirestoreEmulator(db, fsHost, Number(fsPort));
+      try {
+        await put("customers/eve@example.com", { view: ACME, name: "Acme Steel" });
+        assert.equal((await createUserWithEmailAndPassword(auth, "eve@example.com", "eve-pass-1")).user.emailVerified, false);
+        await assert.rejects(getDoc(doc(db, "customers", "eve@example.com")), DENIED);
+        await assert.rejects(getDoc(doc(db, "views", ACME)), DENIED);
+      } finally { await terminate(db); await deleteApp(app); }
+    });
+    test("only an admin gives or takes away access; a worker can't", async () => {
+      await assert.rejects(setDoc(doc(ana.db, "customers", "kim@example.com"), { view: ACME, name: "Acme Steel" }), DENIED);
+      await assert.rejects(deleteDoc(doc(ana.db, "customers", "dana@example.com")), DENIED);
+      await assert.rejects(getDocs(collection(ana.db, "customers")), DENIED);
+      alice.sync.addCustomer("kim@example.com", "  Acme   Steel ");
+      await wait(async () => (await get("customers/kim@example.com")) !== null);
+      assert.deepEqual(await get("customers/kim@example.com"), { view: ACME, name: "Acme Steel" });
+      alice.sync.removeCustomer("kim@example.com");
+      await wait(async () => (await get("customers/kim@example.com")) === null);
+      await assert.rejects(setDoc(doc(alice.db, "customers", "kim@example.com"), { view: ACME, name: "Acme Steel", admin: true }), DENIED);
+    });
+    test("one role per email: a customer can't be put on the allowed list, nor someone on it made a customer", async () => {
+      await assert.rejects(setDoc(doc(alice.db, "allowed", "dana@example.com"), { admin: false }), DENIED);
+      await assert.rejects(setDoc(doc(alice.db, "customers", "ana@example.com"), { view: ACME, name: "Acme Steel" }), DENIED);
+      assert.equal(await get("allowed/dana@example.com"), null);
+    });
+    test("a worker's phone saves a customer's view with only the customer's fields; a wrong shape is refused", async () => {
+      ana.sync.viewWait(10);
+      ana.sync.push({ items: [{ id: "w1", ...item({ customer: "Acme Steel", weight: 500, note: "fragile", addedBy: "ana@example.com" }) }] });
+      const v = await wait(async () => { const d = await get("views/" + ACME); return d && d.count === 1 && d.items.length === 1 && d; });
+      assert.equal(v.lbs, 500);
+      assert.deepEqual(Object.keys(v.items[0]).sort(), [...VIEW_FIELDS].sort());
+      assert.ok(!JSON.stringify(v).includes("ana@example.com") && !JSON.stringify(v).includes("fragile"));
+      await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ hist: [] })), DENIED);
+      await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ at: Date.now() })), DENIED);
+      await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ items: Array(3001).fill(0) })), DENIED);
+      await assert.rejects(setDoc(doc(bob.db, "views", ACME), view()), DENIED);
     });
   });
 

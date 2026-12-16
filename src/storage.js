@@ -64,3 +64,61 @@ export function storageReport(items, now = Date.now()) {
     noWeight: customers.reduce((t, c) => t + c.noWeight, 0),
   };
 }
+
+// ---- Customer views (CV, ADR 0018) ----
+// A customer contact signs in and reads one document: their customer's view, made here from the items a staff phone
+// already holds (src/sync.js saves it; firestore.rules, /views). Only the fields below go in: never who moved an item,
+// its notes, history, flag or where it is (rack, side, floor). tests/unit.test.js checks every row holds only these.
+export const VIEW_FIELDS = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "lbs", "sqft", "since", "spot"];
+export const VIEW_MAX = 3000; // rows in one view (a document holds at most 1 MiB; a row is about 150 bytes)
+
+// The key of a customer's view (its document id): the name as the Storage report groups it (spaces squeezed, capitals
+// ignored), as letters and digits joined by "-" (at most 60), then a fingerprint of the whole name so two names that
+// look alike ("A&B", "A B") never share one. "" for no customer ("Not set"), which has no view.
+export function viewKey(name) {
+  const n = String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!n) return "";
+  let h = 2166136261;
+  for (const ch of n) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
+  const slug = n.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return `c-${slug ? slug + "-" : ""}${(h >>> 0).toString(36)}`;
+}
+// One row: the item's own fields that a customer may see. spot: true while it still needs a spot ("Not put away yet").
+const tenth = n => Math.round(n * 10) / 10;
+function viewRow(r) {
+  const it = r.it;
+  return {
+    code: it.code || "",
+    job: it.job || "",
+    po: it.po || "",
+    itemNo: it.itemNo || "",
+    type: it.type,
+    l: it.l,
+    w: it.w,
+    h: it.h,
+    lbs: r.lbs,
+    sqft: tenth(r.sqft),
+    since: r.since,
+    spot: it.status === "needsSpot",
+  };
+}
+// Every customer's view, from the items in the warehouse now (as storageReport takes them). Returns a Map of key ->
+// { name, count, sqft, lbs, noWeight, items }, longest stored first, at most VIEW_MAX rows (count is all of them).
+export function viewsOf(items, now = Date.now()) {
+  const out = new Map();
+  for (const c of storageReport(items, now).customers) {
+    const key = viewKey(c.name === NO_CUSTOMER ? "" : c.name);
+    if (!key) continue;
+    out.set(key, {
+      name: c.name.slice(0, 80),
+      count: c.count,
+      sqft: tenth(c.sqft),
+      lbs: c.lbs,
+      noWeight: c.noWeight,
+      items: c.items.slice(0, VIEW_MAX).map(viewRow),
+    });
+  }
+  return out;
+}
+// The view of a customer with nothing in the warehouse now (all shipped, or renamed): saved so their page empties.
+export const emptyView = name => ({ name: String(name || "").replace(/\s+/g, " ").trim().slice(0, 80) || NO_CUSTOMER, count: 0, sqft: 0, lbs: 0, noWeight: 0, items: [] });

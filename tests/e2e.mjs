@@ -3905,6 +3905,67 @@ await sectionClean("people (SU:5a)");
   await disallow("jo.park@example.com");
 }
 await sectionClean("password sign-in (SU:5b)");
+// ================= customer access (CV) =================
+// An admin gives a customer contact access in Settings › Customer access; the contact signs in and sees only their
+// customer's items (with weight and days stored), read-only, never the map, another customer or who moved what.
+{
+  const shown = (p, sel) => p.isVisible(sel).catch(() => false);
+  const cv = { po: "", rack: null, flag: false, by: "Sam R.", t: Date.now(), addedBy: "sam@example.com", note: "Call Sam before moving", status: "needsSpot" };
+  await put("items/cv1", { ...cv, code: codeFor(BLANK_START + 41), customer: "Acme Steel", job: "Riverside Lofts", type: "pallet", l: 48, w: 40, h: 50, weight: 640, addedAt: Date.now() - 40 * 864e5 });
+  await put("items/cv2", { ...cv, code: codeFor(BLANK_START + 42), customer: "acme  steel", job: "Harbor Point Tower", type: "box", l: 24, w: 18, h: 18, addedAt: Date.now() - 864e5 });
+  await put("items/cv3", { ...cv, code: codeFor(BLANK_START + 43), customer: "Cortez Flooring", job: "Oak Street Clinic", type: "crate", l: 96, w: 48, h: 40, weight: 900, addedAt: Date.now() });
+  await toSettings(sam.page);
+  await until(() => sam.page.evaluate(() => { document.getElementById("cuPick").dispatchEvent(new FocusEvent("focus")); return [...document.querySelectorAll("#cuPick option")].some(o => o.value === "Cortez Flooring"); }));
+  ok("customer access: the Customer access card shows on Settings for an admin", await shown(sam.page, "#custCard"));
+  await sam.page.focus("#cuPick");
+  const pick = await sam.page.evaluate(() => [...document.querySelectorAll("#cuPick option")].map(o => o.value).filter(Boolean));
+  const chosen = pick.find(n => /^acme steel$/i.test(n)) || "";
+  ok("…its customer list holds the customers with items in the warehouse, names differing only in spaces or capitals once", pick.filter(n => /^acme +steel$/i.test(n)).length === 1 && pick.includes("Cortez Flooring"), JSON.stringify(pick));
+  await sam.page.fill("#cuEmail", "dana@example.com");
+  await sam.page.selectOption("#cuPick", chosen).catch(() => {});
+  await sam.page.click("#cuAdd");
+  const link = await until(() => get("customers/dana@example.com"));
+  ok("customer access: Give access saves the contact with the customer chosen", !!link && link.name === chosen, JSON.stringify(link));
+  const view = await until(async () => { const v = link && (await get("views/" + link.view)); return v && v.count > 0 && v; });
+  ok("…and that customer's list is saved for them", !!view && view.name === chosen);
+  ok("…which holds the item rows only, no one who moved them and no place", !!view && view.items.every(r => !("by" in r) && !("rack" in r) && !("hist" in r)) && !/@example\.com/.test(JSON.stringify(view)));
+  { const ts = await tapSizes(sam.page, "#custCard button"); ok("customer access: its buttons are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  await toMap(sam.page);
+
+  // The contact signs in on a phone: their page, not the map.
+  const all = await list("items"), fold = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const mine = all.filter(i => fold(i.customer) === fold(chosen) && !i.shippedAt),
+    theirsOnly = [...new Set(all.filter(i => fold(i.customer) !== fold(chosen)).map(i => i.job))].filter(j => j && !mine.some(m => m.job === j));
+  const cu = await person(null, null, { ...devices["iPhone 13"] }, { signIn: false });
+  await cu.page.evaluate(() => window.__testSignIn("dana@example.com", "Dana Ruiz"));
+  const opened = await cu.page.waitForFunction(() => window.__customer && window.__customer.ready && document.querySelector("#cuList li, #cuNone"), null, { timeout: 20000 }).then(() => true).catch(() => false);
+  ok("customer access: the contact signs in and gets their customer's page", opened && /\S/.test(await cu.page.textContent("#cuName").catch(() => "")) && !(await shown(cu.page, "#scanTop")) && !(await shown(cu.page, "#q")));
+  const pg = await cu.page.evaluate(() => ({ n: document.querySelectorAll(".culist li").length, text: document.getElementById("cust")?.innerText || "", tiles: document.getElementById("cuTiles")?.innerText || "" })).catch(() => ({ n: -1, text: "", tiles: "" }));
+  ok("…with every item of that customer, as the report counts them", pg.n === Math.min(mine.length, 3000) && pg.tiles.includes(String(mine.length)), `${pg.n} rows, ${mine.length} in the database`);
+  ok("…and weight shown (a total, and lbs or a dash on each item)", /Weight/.test(pg.tiles) && /lbs|—/.test(pg.text));
+  ok("…and nothing of any other customer", theirsOnly.length > 0 && !theirsOnly.some(j => pg.text.includes(j)), theirsOnly.filter(j => pg.text.includes(j)).slice(0, 3).join(", "));
+  ok("…and nobody's email or name from the warehouse, and no notes", !/sam@example|ana@example|Sam R|Ana T|Call Sam/.test(pg.text));
+  ok("…an item still needing a spot shows Not put away yet", /Not put away yet/.test(pg.text));
+  { const ts = await tapSizes(cu.page, "#cust button, #cust input"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
+  ok("customer access: the customer page fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+  await cu.page.screenshot({ path: SHOTS + "customer-phone.png" });
+  // Search: finds by job; nothing of anyone else even when searched for.
+  if (mine[0]) await cu.page.fill("#cuQ", mine[0].job);
+  ok("customer access: search finds their item by job", !!mine[0] && (await cu.page.textContent("#cuList")).includes(mine[0].job));
+  if (theirsOnly[0]) await cu.page.fill("#cuQ", theirsOnly[0]);
+  ok("…and another customer's job finds nothing", !!theirsOnly[0] && /Nothing matches/.test(await cu.page.textContent("#cuList")));
+  // Access taken away while the page is open: it goes, and they land on the not-authorized page.
+  await toSettings(sam.page);
+  await until(() => sam.page.$('#cuRows [data-cu="dana@example.com"] [data-cuact="remove"]'));
+  await sam.page.click('#cuRows [data-cu="dana@example.com"] [data-cuact="remove"]').catch(() => {});
+  await sam.page.click('#cuRows [data-cuact="yes"]').catch(() => {});
+  ok("customer access: Remove takes the contact off", !!(await until(async () => (await get("customers/dana@example.com")) === null)));
+  ok("…and their open page goes to the not-authorized page", !!(await cu.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)));
+  for (const id of ["cv1", "cv2", "cv3"]) await remove("items/" + id).catch(() => {});
+  ok("customer access: no errors on the customer's phone", !cu.errors.filter(e => !/status of 403 .* @ http:\/\/127\.0\.0\.1:8080\/|permission-denied|Missing or insufficient permissions/.test(e)).length, cu.errors.slice(0, 3).join(" | "));
+  await cu.ctx.close();
+}
+await sectionClean("customer access (CV)");
 // ================= offline =================
 await ana.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
 ok("the app is installed for offline use (service worker in control)", await ana.page.evaluate(() => !!navigator.serviceWorker.controller));
