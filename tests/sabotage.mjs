@@ -67,6 +67,13 @@ export const SABOTAGE = [
     put: "  renderSpace();\n",
     fails: ["3D view: an item put on a rack on another phone is drawn within seconds"],
   },
+  {
+    name: "Only loads can be tapped in the 3D view (3D view)",
+    file: "src/floor3d.js",
+    find: "      at = !hit && spotMesh && ray.intersectObject(spotMesh)[0],\n",
+    put: "      at = null,\n",
+    fails: ["3D view: tapping a shelf says which, with a button to open it", "3D view: tapping a floor storage says which, with a button to open it"],
+  },
   // Retro 2026-12-16 (3D fixes): what stands up lies flat while the floor plan is edited.
   {
     name: "Loads on the floor drawn standing up while editing (3D view retro)",

@@ -5,6 +5,8 @@
 // Units: plan units across (x, to the right) and down the plan (z, toward the front); heights (y) in plan units too,
 // from inches by the plan's scale (a measured plan's feet per unit; a sketch plan's racks' own length on the plan).
 // A box: { x, z, w, d, y, h, c?, id? }: x, z its middle on the floor plan, w across, d down the plan, y its bottom, h tall.
+// spots: what can be tapped besides a load (never drawn): a rack side ("face:R2w"), a shelf ("face:S1f"), a floor
+// storage ("fv:A").
 import { shelfRun } from "./racks.js";
 import { pinBox } from "./pin.js";
 
@@ -37,7 +39,19 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
   const k = heightScale(fpu, racks),
     colour = t => tone[t] || tone.pallet,
     walls = plan.find(o => o.kind === "building") || boundsOf(plan),
-    out = { k, walls, posts: [], beams: [], boards: [], loads: [], labels: [], docks: [], wallBoxes: [], shades: [] };
+    out = {
+      k,
+      walls,
+      posts: [],
+      beams: [],
+      boards: [],
+      loads: [],
+      spots: [],
+      labels: [],
+      docks: [],
+      wallBoxes: [],
+      shades: [],
+    };
   const byRack = {};
   for (const i of items) (byRack[i.rack] = byRack[i.rack] || []).push(i);
   const along = i => Math.min(i.l, i.w);
@@ -87,6 +101,19 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
         c: colour(i.type),
       });
     }
+    // Each side with an aisle can be tapped (its whole strip, floor to top): it opens like the map's rack side.
+    for (const sd of r.sides) {
+      const [x0, x1] = strip(sd);
+      out.spots.push({
+        id: "face:" + r.id + sd,
+        x: (x0 + x1) / 2,
+        z: b.y + b.h / 2,
+        w: x1 - x0,
+        d: b.h,
+        y: 0,
+        h: H + t,
+      });
+    }
     out.labels.push({ text: r.name, x: b.x + b.w / 2, z: b.y + b.h, y: H + 6 });
     out.shades.push({ x: b.x, z: b.y, w: b.w, d: b.h, H });
   }
@@ -121,10 +148,14 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
         c: colour(i.type),
       });
     }
+    out.spots.push({ id: "face:" + s.id + s.reach, x: b.x + b.w / 2, z: b.y + b.h / 2, w: b.w, d: b.h, y: 0, h: H });
     out.labels.push({ text: s.name, x: b.x + b.w / 2, z: b.y + b.h, y: H + 4, small: true });
     out.shades.push({ x: b.x, z: b.y, w: b.w, d: b.h, H });
   }
 
+  // Floor storage can be tapped (a thin slab on the floor): it opens its floor view.
+  for (const f of plan.filter(o => o.kind === "floor" && o.code))
+    out.spots.push({ id: "fv:" + f.code, x: f.x + f.w / 2, z: f.y + f.h / 2, w: f.w, d: f.h, y: 0, h: 2 });
   // Loads in floor storage: a stacked one on the one it sits on.
   const fl = Object.fromEntries(floor.map(o => [o.id, o])),
     base = (o, n = 0) => (o.on && fl[o.on] && n < floor.length ? base(fl[o.on], n + 1) + fl[o.on].hgt * k : 0);

@@ -61,6 +61,7 @@ export function open3d(host, scene, opts) {
     cx = W.x + W.w / 2,
     cz = W.y + W.h / 2,
     loadMesh = null,
+    spotMesh = null,
     sel = null,
     floorKey = "",
     floorMesh = null,
@@ -313,6 +314,9 @@ export function open3d(host, scene, opts) {
     batch(D.boards, C.steel);
     batch(D.docks, C.accent);
     loadMesh = batch(D.loads);
+    // What else can be tapped (rack sides, shelves, floor storage): boxes never drawn, only hit by a tap.
+    spotMesh = batch(D.spots, "#000");
+    if (spotMesh) spotMesh.visible = false;
     for (const l of D.labels) label(l.text, l.x, l.y, l.z, l.small);
     const k = span() * 0.02;
     pin.scale.set(k, k, k);
@@ -323,9 +327,11 @@ export function open3d(host, scene, opts) {
     ctl.maxDistance = span() * 2.6;
     place();
   }
-  // The pin over the load picked, or hidden when it's gone.
+  // A load, or a rack side, shelf or floor storage, by id.
+  const find = id => D.loads.find(o => o.id === id) || D.spots.find(o => o.id === id);
+  // The pin over what was picked, or hidden when it's gone.
   function place() {
-    const b = sel && D.loads.find(o => o.id === sel);
+    const b = sel && find(sel);
     pin.visible = !!b;
     if (b) pin.position.set(b.x - cx, b.y + b.h + pin.scale.y * 0.3, b.z - cz);
   }
@@ -348,13 +354,16 @@ export function open3d(host, scene, opts) {
   let down = null;
   const onDown = e => (down = e.isPrimary ? [e.clientX, e.clientY] : null);
   const onUp = e => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || !loadMesh) return;
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
     const r = gl.domElement.getBoundingClientRect();
     v.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, cam);
-    const hit = ray.intersectObject(loadMesh)[0];
-    if (hit) {
-      select(D.loads[hit.instanceId].id);
+    // A load first, even inside a rack side's box; otherwise the rack side, shelf or floor storage.
+    const hit = loadMesh && ray.intersectObject(loadMesh)[0],
+      at = !hit && spotMesh && ray.intersectObject(spotMesh)[0],
+      id = hit ? D.loads[hit.instanceId].id : at ? D.spots[at.instanceId].id : null;
+    if (id) {
+      select(id);
       opts.onPick(sel);
     }
   };
@@ -387,12 +396,12 @@ export function open3d(host, scene, opts) {
       draw();
     },
     select,
-    picked: () => (sel && D.loads.some(o => o.id === sel) ? sel : null),
+    picked: () => (sel && find(sel) ? sel : null),
     home,
     lookDown,
-    // Where a load's top shows on screen (page pixels), or null when it isn't drawn.
+    // Where the top of a load (or a rack side, shelf or floor storage) shows on screen (page pixels), or null.
     screenOf(id) {
-      const b = D.loads.find(o => o.id === id);
+      const b = find(id);
       if (!b) return null;
       const p = new Vector3(b.x - cx, b.y + b.h, b.z - cz).project(cam),
         r = gl.domElement.getBoundingClientRect();

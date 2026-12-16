@@ -723,7 +723,7 @@ await sectionClean("raised map (3D) and the Lights slider");
   const fetched3d = p => p.evaluate(() => performance.getEntriesByType("resource").some(r => /floor3d-/.test(r.name))).catch(() => null);
   ok("…and neither phone has fetched it before the 3D view is opened", (await fetched3d(P)) === false && (await fetched3d(A)) === false);
   ok("3D view: its button shows on both phones, 44 px tall on a phone", (await P.isVisible("#open3d")) && (await A.isVisible("#open3d")) && tall44(await tapSizes(A, "#open3d")), JSON.stringify(await tapSizes(A, "#open3d")));
-  const v3d = (p, f) => p.evaluate(f).catch(e => ({ error: e.message }));
+  const v3d = (p, f, a) => p.evaluate(f, a).catch(e => ({ error: e.message }));
   for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
     await step(() => p.click("#open3d"));
     const ready = await until(async () => (await v3d(p, () => window.__app.v3d()?.count())) > 0, 20000);
@@ -751,6 +751,29 @@ await sectionClean("raised map (3D) and the Lights slider");
   ok("…Open it closes the 3D view and walks into its aisle, the item found", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#av")) && (await P.locator('#av [data-id="v3d1"].found').count()) > 0)) && (await P.locator("#v3d canvas").count()) === 0);
   await step(() => P.click("#back"));
   await P.waitForSelector("#ov:not([hidden])").catch(() => {});
+  // A shelf and a floor storage can be tapped too (Alvaro, 2026-12-16: "I click on the rack or shelf or floor storage and
+  // nothing pops up"): the bar says which, and its button opens it as a tap on the map does.
+  const tapIn3d = async (id, words, button, view, back) => {
+    await step(() => P.click("#open3d"));
+    await until(async () => (await v3d(P, () => window.__app.v3d()?.count())) > 0, 20000);
+    await step(() => P.click("#v3dDown"));
+    await P.waitForTimeout(300);
+    const pt = await v3d(P, id => window.__app.v3d().screenOf(id), id);
+    await step(() => P.mouse.click(pt.x, pt.y));
+    const said = !!(await until(async () => (await P.isVisible("#v3dChip")) && words.test(await P.textContent("#v3dWhat")) && (await P.textContent("#v3dOpen")) === button)),
+      shown = JSON.stringify([pt, await P.textContent("#v3dChip").catch(() => "")]);
+    await step(() => P.click("#v3dOpen"));
+    const opened = !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible(view))));
+    await step(() => P.click(back));
+    await P.waitForSelector("#ov:not([hidden])").catch(() => {});
+    return { said, opened, shown };
+  };
+  let tap = await tapIn3d("face:S5f", /Shelf 5/, "Open Shelf 5", "#av", "#back");
+  ok("3D view: tapping a shelf says which, with a button to open it", tap.said, tap.shown);
+  ok("…which opens its shelf view", tap.opened);
+  tap = await tapIn3d("fv:A", /Floor A/, "Open Floor A", "#fv", "#fvBack");
+  ok("3D view: tapping a floor storage says which, with a button to open it", tap.said, tap.shown);
+  ok("…which opens its floor view", tap.opened);
   await step(() => drop("v3d1"));
   ok("…and it goes from the model when the item goes", !!(await until(async () => (await v3d(A, () => window.__app.v3d().count())) === n0)), String(await v3d(A, () => window.__app.v3d().count())));
   // Esc closes it, and frees what it drew (its canvas gone), the cursor back on its button.
