@@ -6,11 +6,12 @@
 // leniently, and then says so in its `warn` list (never changed silently): no customer or job makes it an unknown item,
 // a type the app doesn't have becomes Stock items with the word kept in its notes, a weight that can't be read is left
 // out, notes too long are cut. Only what the map can't do without refuses a row: its size, and text over what the
-// database takes (firestore.rules). Imported items go where their Where cell says
+// database takes (firestore.rules). An Item # cell may hold several codes separated by commas (one item, known by each).
+// Imported items go where their Where cell says
 // (readWhere; found on the map by src/app.js), or to Needs a spot; the screen gives each one a label number.
 
 import { readTyped } from "./labels.js";
-import { MAX_LBS, MAX_SIZE } from "./model.js";
+import { MAX_ITEM_NO, MAX_LBS, MAX_SIZE, itemCodes, tidyItemNo } from "./model.js";
 const ALL_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
 export const MAX_ROWS = 1000;
@@ -164,7 +165,8 @@ const tidy = v =>
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
-export const sameKey = it => [it.customer, it.job, tidy(it.po) === "none" ? "" : it.po, it.itemNo].map(tidy).join("\u0001");
+// Item numbers are compared code by code, spaces around the commas ignored ("43,56C" is "43, 56C").
+export const sameKey = it => [it.customer, it.job, tidy(it.po) === "none" ? "" : it.po, tidyItemNo(it.itemNo)].map(tidy).join("\u0001");
 
 // One row's values: { item, where, warn: [...] } when it can be imported (warn: what was read leniently), or
 // { why: ["Length is missing", ...] }. `unit`: each size or weight column's unit, from its heading.
@@ -173,13 +175,18 @@ function readRow(cells, at, unit) {
     why = [],
     warn = [],
     item = {};
+  // The Item # cell may hold several codes separated by commas ("43,56C,23BND"): one item known by each, saved as
+  // "43, 56C, 23BND" (tidyItemNo). A comma with no code beside it ("43,,56C", "43,") is left out, saying so.
+  const codes = v("itemNo");
+  if (/,/.test(codes) && itemCodes(codes).length !== codes.split(",").length)
+    warn.push(`Item # "${codes.slice(0, 40)}" has a comma with no code beside it: imported as "${tidyItemNo(codes).slice(0, 40)}"`);
   for (const [k, max] of [
     ["customer", 80],
     ["job", 80],
     ["po", 40],
-    ["itemNo", 40],
+    ["itemNo", MAX_ITEM_NO],
   ]) {
-    const t = v(k).replace(/\s+/g, " ");
+    const t = k === "itemNo" ? tidyItemNo(v(k)) : v(k).replace(/\s+/g, " ");
     if (t.length > max) why.push(`${NAME[k]} is over ${max} characters`);
     else item[k] = t;
   }

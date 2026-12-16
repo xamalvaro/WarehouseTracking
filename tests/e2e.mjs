@@ -3617,6 +3617,20 @@ await sectionClean("Pin (FP:2)");
   const labs = await until(async () => { const c = await P.locator("#pgwrap .lab").evaluateAll(l => l.map(e => e.dataset.code)); return c.length === 1 && c; });
   ok("import: Print their labels opens Labels for the last import on Scanning info, with a label for each imported item", (await P.inputValue("#labWhat")) === "import" && (await P.isVisible("#scanPage")) && (await P.isHidden("#setMain")) && (await P.isVisible("#pgwrap")) && !!labs && labs[0] === alpha?.code, JSON.stringify(labs));
   ok("…and its history says it was imported", await P.evaluate(id => { const it = window.__app.peek(id); return !!it && it.hist[0].how === "import"; }, alpha?.id || ""));
+  // Several codes in one Item # cell (2026-12-16): each row is one item known by every code in its cell, tidied.
+  await step(() => toSettings(P));
+  await P.setInputFiles("#importFile", csv(["Customer,Job,Item #,Type,Length,Width,Height", 'Test Builders,Import Codes,"43,56C,23BND",Box,20,20,20', 'Test Builders,Import Codes Two,"012 , 7A",Box,20,20,20']));
+  ok("import: an Item # cell with several codes is one item, checked without a change", !!(await until(async () => /2 items ready to import/.test(await box()))) && !/imported with a change/.test(await box()) && (await goText()) === "Import 2 items", await box());
+  await step(() => P.click("#importBox [data-imp=go]"));
+  const coded = await until(async () => { const l = (await list("items")).filter(i => /^Import Codes/.test(i.job)); return l.length === 2 && l; });
+  ok("…saved with every code, tidied, leading zeros kept", !!coded && coded.find(i => i.job === "Import Codes")?.itemNo === "43, 56C, 23BND" && coded.find(i => i.job === "Import Codes Two")?.itemNo === "012, 7A", JSON.stringify((coded || []).map(i => i.itemNo)));
+  await step(() => toMap(A));
+  await step(() => openList(A));
+  await step(() => A.fill("#q", ""));
+  await step(() => A.locator("#q").pressSequentially("23bnd", { delay: 30 }));
+  const byCode = await until(async () => { const t = await A.textContent("#res"); return /Import Codes/.test(t) && !/Import Codes Two/.test(t) && t; });
+  ok("…and the other phone finds it by searching any one of its codes", !!byCode, await A.textContent("#res"));
+  await step(() => clearSearch(A));
   // Offline, nothing can be imported: label numbers must come from the database.
   await step(() => toSettings(P));
   P.__offline = true;

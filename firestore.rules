@@ -35,7 +35,8 @@ service cloud.firestore {
         && (opt(d, 'unknown') || d.unknown is bool)
         && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
         && (opt(d, 'customer') || str(d.customer, 1, 80))
-        && (opt(d, 'itemNo') || str(d.itemNo, 0, 40))
+        // Item number: one or several codes, "43, 56C" (MAX_ITEM_NO in src/model.js; 40 before 2026-12-16).
+        && (opt(d, 'itemNo') || str(d.itemNo, 0, 100))
         && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']
         // Sizes: whole inches 1 to 1,200 (MAX_SIZE in src/model.js; 400 before II).
         && num(d.l, 1, 1200) && num(d.w, 1, 1200) && num(d.h, 1, 1200)
