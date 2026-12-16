@@ -1,7 +1,7 @@
 # Runs every test on every push and pull request. A red mark on GitHub names the job that failed.
 # The tests need no secrets: they use the Firebase emulators (project "demo-warehouse"), never the live project.
 # A push to main that passes every test is then published to every copy in copies.json (job "publish", two secrets per
-# copy; see README and docs/new-customer.md).
+# copy, and a third for its emails and nightly backup; see README and docs/new-customer.md).
 name: Tests
 
 on:
@@ -53,6 +53,8 @@ jobs:
           key: firebase-emulators-${{ hashFiles('package-lock.json') }}
       - run: npm ci
       - run: npm run test:rules
+      - name: Emails (the server part, ADR 0021)
+        run: npm run test:functions
 
   browser:
     name: Browser (two people, scanning, offline, install, layouts)
@@ -246,6 +248,29 @@ jobs:
             exit 1
           fi
           npx firebase deploy --only hosting,firestore:rules --project "$PROJECT" --non-interactive --message "GitHub ${GITHUB_SHA::7}"
+      # The server part (functions/, ADR 0021): emails and the nightly backup. Only for a copy whose RESEND_API_KEY
+      # secret is set (README, Emails and nightly backup); any other copy skips it and works as before. Published after
+      # the site, so a problem here never holds the site back. The key goes to Google's Secret Manager only when it
+      # changed.
+      - name: Publish the emails and nightly backup (once this copy is set up for them)
+        env:
+          RESEND_KEY: ${{ secrets[matrix.copy.resendKey] }}
+          SERVICE_ACCOUNT: ${{ secrets[matrix.copy.serviceAccount] }}
+          COPY_PROJECT: ${{ matrix.copy.project }}
+          COPY_NAME: ${{ matrix.copy.name }}
+          KEY_NAME: ${{ matrix.copy.resendKey }}
+        run: |
+          if [ -z "$RESEND_KEY" ]; then
+            echo "::notice::$COPY_NAME has no emails or nightly backup: the secret $KEY_NAME isn't set (README, Emails and nightly backup)."
+            exit 0
+          fi
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          NOW=$(npx firebase functions:secrets:access RESEND_API_KEY --project "$COPY_PROJECT" 2>/dev/null || true)
+          if [ "$NOW" != "$RESEND_KEY" ]; then
+            printf '%s' "$RESEND_KEY" | npx firebase functions:secrets:set RESEND_API_KEY --data-file=- --project "$COPY_PROJECT" --non-interactive --force
+          fi
+          npx firebase deploy --only functions --project "$COPY_PROJECT" --non-interactive --force --message "GitHub ${GITHUB_SHA::7}"
       - name: Delete the key file
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"

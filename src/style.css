@@ -493,6 +493,7 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .scanopts{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px}
 .chk{display:inline-flex;gap:8px;align-items:center;font-size:14px;min-height:38px}
 .chk input{width:20px;height:20px;accent-color:var(--accent)}
+.allist .chk{display:flex;min-height:44px;overflow-wrap:anywhere}
 .codeform{display:flex;gap:8px;margin-top:10px}
 .codeform input{flex:1;min-width:0;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 16px "IBM Plex Sans"}
 .demo{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}

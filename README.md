@@ -19,6 +19,7 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 - Usually you don't publish by hand: merging into `main` publishes by itself (below).
 - By hand, from an up-to-date `main` (`git pull` first, or older rules go live): `npx firebase deploy` publishes the site **and** the database rules. It builds the site first and **stops before uploading anything** if `src/firebase.js` is missing, has a mistake in it, has no real apiKey, or belongs to another Firebase project (`scripts/build-live.mjs`). On a new computer, create `src/firebase.js` first (One-time setup, step 2).
 - Only the rules: `npx firebase deploy --only firestore:rules`
+- `npx firebase deploy` also publishes the server part (emails and the nightly backup, below). For a copy that doesn't have it set up, publish only the site and rules: `npx firebase deploy --only hosting,firestore:rules` (otherwise it asks for the Resend key).
 
 After a deploy, phones that already have the map show **"A new version is ready. Tap to update."** at the bottom. Tapping it reloads into the new version. Nobody is pulled out mid-scan.
 
@@ -37,6 +38,13 @@ It needs two secrets, set once on GitHub: the repository > **Settings > Secrets 
 Until both secrets are set, the publish job shows a red ✗ saying which ones are missing; the tests themselves are unaffected. The deploy also refuses to publish a build without a real Firebase apiKey (that put a "Settings missing" site live twice).
 
 After a publish, phones show "A new version is ready" as with a hand publish. To undo a bad publish: Firebase console > Hosting > release history > **Roll back** on the previous version (the rules are rolled back by pushing the old `firestore.rules`, or in Firestore > Rules > history).
+
+## Emails and nightly backup
+The **server part** (`functions/`, ADR 0021) runs on Google's servers, one per copy: an email to the admins ticked in Settings › **Email alerts** when a customer asks for items, a **morning summary** at 7 (what needs attention, what needs a spot, requests not answered yet; no email on a day with nothing to say), and a **nightly backup** at 2 (the whole database exported to the bucket `<project>-backups`, kept 30 days). Emails are sent through Resend, from `ALERTS_FROM` in `functions/.env`, with the company's name.
+
+GitHub publishes it, after the site, only to a copy whose secret **`RESEND_API_KEY`** (GK) or **`RESEND_API_KEY_<ID>`** is set. A copy without it is published as before and has no emails or nightly backup; its publish job says so in a note. The hand steps for each copy (Blaze with a $1 budget alert, the Resend key, the publishing and backup roles) are in `docs/new-customer.md` step 4c; GK's copy needs steps 3 to 7 of it once too.
+
+Tests: `npm run test:functions` runs the emails against the emulators with a stand-in for Resend (the backup is Google's own export and can't run there).
 
 ## The old map's boxes
 The old map kept boxes in the `boxes` collection. They are real stock, but they are **not brought over**: the new map starts fresh (ADR 0009), and the Bring over button is gone. The `boxes` collection (and `meta/migrated`) stay in the database as they were; the map doesn't read them. Deleting them is a separate decision.
@@ -127,7 +135,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
 
 ## Storage limits (Firestore free plan)
-Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. Backups (ADR 0017): each copy is on the Blaze plan with Firestore's nightly backup kept 30 days (Google Cloud console › Firestore › Disaster Recovery), and admins can press **Download everything** on Settings for their own copy (Excel to read, data.json to put back).
+Free: 1 GiB stored, 50,000 reads and 20,000 writes per day. A few thousand items is a small fraction of that. Watch **Firestore > Usage** now and then. Backups (ADR 0017): each copy is on the Blaze plan with Firestore's nightly backup kept 30 days (Google Cloud console › Firestore › Disaster Recovery), plus the server part's nightly export where it is set up (ADR 0021), and admins can press **Download everything** on Settings for their own copy (Excel to read, data.json to put back).
 
 ## Not done yet
 - Edit floor plan can't add or remove racks yet (Batch 4 step 3), and nothing is stored on shelves or stage zones.

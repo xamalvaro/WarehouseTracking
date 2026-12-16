@@ -17,3 +17,6 @@ or meta document must be added to `BACKUP_COLLECTIONS` / `BACKUP_META` in `src/b
 with `firestore.rules`). The .zip is stored, not compressed: about 2 KB an item. Everything is built in the browser's
 memory in one go: fine for thousands of items, untried past about 20,000 (a phone may run out of memory, and History
 passes Excel's 1,048,576 rows near 20,000 items with 50 moves each); a big copy would need it read and written in parts.
+Update (2026-12-16, ADR 0021): a copy with the server part set up also exports its whole database every night to its
+own bucket, kept 30 days, which can be put back into the same database. The Disaster Recovery backup (step 4b) can stay
+on beside it.

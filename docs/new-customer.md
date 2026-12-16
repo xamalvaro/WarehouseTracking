@@ -55,6 +55,35 @@ Google Cloud console › pick **acme-warehouse** › **Firestore** › **Disaste
 retention **30 days** › Save. Firestore then keeps a copy of the whole database every night (ADR 0017). Costs about
 a cent a month for 10,000 items.
 
+## 4c. Emails and nightly backup (10 minutes, optional)
+The server part (ADR 0021): admins get an email when a customer asks for items and each morning a list of what needs
+attention, and the database is exported every night (kept 30 days). Skip this step and the copy works as before,
+without them. Steps 1 and 2 are once for all copies.
+1. **Once:** sign up at resend.com (free plan: 3,000 emails a month, 100 a day, for every copy sharing the account).
+   **Domains › Add domain** with your own domain, add the DNS records it shows, wait for **Verified**. Put an address
+   on it in `functions/.env` (`ALERTS_FROM=alerts@yourdomain.com`) and merge. Until then, emails only reach the email
+   you signed up to Resend with.
+2. **Once (optional):** a copy in another time zone than Los Angeles: a file `functions/.env.acme-warehouse` with
+   `ALERTS_TIME_ZONE=America/Chicago` (the tz database name), merged.
+3. **Budget alert:** Google Cloud console › pick **acme-warehouse** › **Billing › Budgets & alerts › Create budget**:
+   this project only, amount **$1**, alerts at 50%, 90% and 100% to your email. (A small copy costs cents a month.)
+4. **Roles for publishing** (IAM & Admin › IAM › `github-publish` › Edit), added to the four from step 4: **Cloud
+   Functions Admin**, **Cloud Run Admin**, **Cloud Scheduler Admin**, **Eventarc Admin**, **Secret Manager Admin**,
+   **Service Account User**, **Artifact Registry Administrator** and **Service Usage Admin** (the first publish turns
+   on the APIs it needs). Untried on a brand new project: if the first publish fails naming a permission, add the role
+   it names and re-run the job.
+5. **Roles for the backup** (same page, tick **Include Google-provided role grants** if it's hidden): the **Default
+   compute service account** (`<project number>-compute@developer.gserviceaccount.com`) gets **Cloud Datastore Import
+   Export Admin** and **Storage Admin**.
+6. **The key:** Resend › **API Keys › Create API key** › name `acme-warehouse`, permission **Sending access** › copy
+   it. New repository secret on GitHub: **`RESEND_API_KEY_ACME`**, the key. (GK's is `RESEND_API_KEY`.)
+7. The next publish (any merge, or re-run the last Tests run on GitHub's Actions tab) publishes the server part too.
+   Then on the map: Settings › **Email alerts** › tick the admins who get the emails. The card says when the last
+   email and nightly backup were made, or why one didn't work.
+
+Putting a nightly backup back: Google Cloud console › Firestore › **Import/Export › Import**, pick the night's folder
+in the `acme-warehouse-backups` bucket. It writes over documents with the same names and leaves the rest.
+
 ## 5. The first admin (2 minutes)
 Firebase console › **Firestore Database › Start collection** › Collection ID `allowed` › Document ID: the admin's
 Google email, exactly (for example `boss@acme.com`) › field `admin`, type **boolean**, value **true** › Save.
@@ -91,6 +120,8 @@ where to do it. Tell the customer's admin it's there; Settings › Setup checkli
 - **A permission error naming an API or `datastore`** on the first publish: in Google Cloud console › APIs & Services,
   enable the API it names, or add the role **Cloud Datastore Viewer** to `github-publish` (step 4), then re-run the job.
   (These roles publish GK's copy; a brand new project hasn't been tried yet.)
+- **Publish to Acme Storage passes, with a note "has no emails or nightly backup"**: step 4c isn't done (or its secret
+  is misnamed). That's fine for a copy that doesn't want them.
 - **"Key creation is disabled"** in step 4: a Google account that belongs to a company may be blocked from making keys.
   Use your own Google account for the customer's project.
 - One copy's publish failing never stops the others; fix it and push again (or re-run the job on GitHub).

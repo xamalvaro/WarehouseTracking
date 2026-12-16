@@ -326,6 +326,27 @@ describe("warehouse map against the emulators", () => {
         });
       }
     });
+    // Settings › Email alerts (ADR 0021, standards 8 and 32): an admin ticks and unticks, through src/sync.js; the
+    // server's notes (emailAt, backupAt and their errors) are read-only; a worker, a stranger and a visitor get nothing.
+    test("email alerts: an admin ticks and unticks emails, keeping another admin's tick; only the server writes when it ran", async () => {
+      await allow("ana@example.com", { admin: true });
+      alice.sync.setAlert("alice@example.com", true);
+      ana.sync.setAlert("ana@example.com", true);
+      await wait(async () => (await get("meta/alerts"))?.to?.length === 2);
+      alice.sync.setAlert("ana@example.com", false);
+      await wait(async () => (await get("meta/alerts"))?.to?.join() === "alice@example.com");
+      await put("meta/alerts", { to: ["alice@example.com"], emailAt: 1 });
+      assert.equal((await getDoc(doc(alice.db, "meta", "alerts"))).data().emailAt, 1);
+      await assert.rejects(rawUpdate(doc(alice.db, "meta", "alerts"), { emailAt: 2 }), DENIED);
+      await assert.rejects(rawUpdate(doc(alice.db, "meta", "alerts"), { to: Array.from({ length: 21 }, (_, i) => `p${i}@example.com`) }), DENIED);
+      await assert.rejects(rawUpdate(doc(alice.db, "meta", "alerts"), { to: "alice@example.com" }), DENIED);
+      await allow("ana@example.com", { admin: false });
+      for (const db of [ana.db, bob.db, nobody.db]) {
+        await assert.rejects(getDoc(doc(db, "meta", "alerts")), DENIED);
+        await assert.rejects(rawSet(doc(db, "meta", "alerts"), { to: ["bob@example.com"] }), DENIED);
+      }
+      assert.deepEqual(await get("meta/alerts"), { to: ["alice@example.com"], emailAt: 1 });
+    });
     test("you can see your own allowed-list entry (to know if you're an admin), nobody else's", async () => {
       assert.equal((await getDoc(doc(alice.db, "allowed", "alice@example.com"))).data().admin, true);
       assert.deepEqual((await getDoc(doc(ana.db, "allowed", "ana@example.com"))).data(), {});

@@ -86,8 +86,8 @@ test("copies: a broken list is refused, saying why", () => {
   assert.equal(escHtml("O'Neil & Sons <b>"), "O&#39;Neil &amp; Sons &lt;b&gt;");
 });
 test("copies: each copy's GitHub secrets are named after it; GK's keep their first names", () => {
-  assert.deepEqual(copySecrets("gk"), { webConfig: "FIREBASE_WEB_CONFIG", serviceAccount: "FIREBASE_SERVICE_ACCOUNT" });
-  assert.deepEqual(copySecrets("acme"), { webConfig: "FIREBASE_WEB_CONFIG_ACME", serviceAccount: "FIREBASE_SERVICE_ACCOUNT_ACME" });
+  assert.deepEqual(copySecrets("gk"), { webConfig: "FIREBASE_WEB_CONFIG", serviceAccount: "FIREBASE_SERVICE_ACCOUNT", resendKey: "RESEND_API_KEY" });
+  assert.deepEqual(copySecrets("acme"), { webConfig: "FIREBASE_WEB_CONFIG_ACME", serviceAccount: "FIREBASE_SERVICE_ACCOUNT_ACME", resendKey: "RESEND_API_KEY_ACME" });
 });
 test("publish: a Firebase project that isn't a copy in copies.json stops the deploy", () => {
   const r = check(GOOD, {}, { copies: [LIST.copies[0]] });
