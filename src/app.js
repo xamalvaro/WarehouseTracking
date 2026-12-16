@@ -4158,7 +4158,8 @@ function altSpot(ids, L) {
         if (sec < 1 || sec > n) continue;
         if (!d && lv.id === L.lv.id) continue;
         const { a, b } = sectionSpan(r, sec);
-        if (freeAt(L.F.id, lv.id, a, b, along(it, r), [it.id]) != null) return { L: { ...L, sec, a, b, lv }, lvId: lv.id };
+        if (freeAt(L.F.id, lv.id, a, b, along(it, r), [it.id]) != null)
+          return { L: { ...L, sec, a, b, lv }, lvId: lv.id };
       }
   return null;
 }
