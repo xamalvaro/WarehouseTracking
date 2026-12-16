@@ -77,6 +77,8 @@ import {
   misfit,
   tooDeep,
   deepLimit,
+  alongOf,
+  deepOf,
   goodWeight,
   MAX_ITEM_NO,
   tidyItemNo,
@@ -198,7 +200,8 @@ function sizeOf(d) {
   if (a > 40 || b > 48 || h > 50) return "L";
   return "M";
 }
-const along = it => Math.min(it.l, it.w);
+// Inches along rack or shelf r (its own, by default): its shorter side, or its longer one when only turned it fits the depth.
+const along = (it, r = RK(it.rack)) => alongOf(it, r?.depth);
 // What placing needs to know about an item: its type, size and weight (when entered).
 const dimsOf = it => ({
   type: it.type,
@@ -218,9 +221,10 @@ function misfitWords(it, lv, r) {
         ? `Too deep for ${deepWords(it, r)}.`
         : "";
 }
-// "Shelf 1: 36 in, limit 27 in (24 in deep)": an item's longer side against what a rack side or shelf takes (OVERHANG).
+// "Shelf 1: 36 in, limit 27 in (24 in deep)": an item's shorter side (turned, it still won't go in) against what a
+// rack side or shelf takes (OVERHANG).
 const deepWords = (it, r) =>
-  `${r.name}: ${Math.max(it.l, it.w)} in, limit ${deepLimit(r.depth)} in (${r.depth} in deep)`;
+  `${r.name}: ${Math.min(it.l, it.w)} in, limit ${deepLimit(r.depth)} in (${r.depth} in deep)`;
 // A weight typed in a form: null when left empty, the pounds when good, NaN when it isn't whole pounds 1 to 10,000.
 function weightIn(input) {
   if (input.validity.badInput) return NaN;
@@ -318,7 +322,7 @@ function problems(it) {
       );
   }
   if (tooDeep(it, r.depth))
-    p.push(`Too deep for ${r.name} (${Math.max(it.l, it.w)} in, limit ${deepLimit(r.depth)} in)`);
+    p.push(`Too deep for ${r.name} (${Math.min(it.l, it.w)} in, limit ${deepLimit(r.depth)} in)`);
   if (it.at + along(it) > r.len) p.push(r.shelf ? "Runs past the end of the shelf" : "Runs past the end of the rack");
   return p;
 }
@@ -2285,7 +2289,7 @@ function updDraftSize() {
     o = $("#pSize");
   if (!o) return;
   const t = TYPES[d.type];
-  o.textContent = `${typeName(d)}, ${along(d)} in along the rack.`;
+  o.textContent = `${typeName(d)}, ${along(d, st.face && RK(FC(st.face)?.rack))} in along the rack.`;
 }
 function svgPt(e) {
   const svg = $("#scroller svg"),
@@ -2301,7 +2305,7 @@ function placeAt(e) {
     g = geo(r, F.side),
     p = svgPt(e),
     d = st.draft,
-    wd = along(d);
+    wd = along(d, r);
   let li = r.levels.findIndex(
     (l, i) => p.y <= g.base[i] && p.y >= g.lim[i] - (i === r.levels.length - 1 ? 40 : BEAM * g.s),
   );
@@ -2328,7 +2332,7 @@ function showGhost(e) {
     m.textContent = "Point at a level on the rack.";
     return q;
   }
-  const it = { ...st.draft, id: "ghost", job: "New" };
+  const it = { ...st.draft, rack: FC(st.face).rack, id: "ghost", job: "New" };
   gh.innerHTML = `<g opacity=".75">${drawItem(it, q.g.padL + q.dIn * q.g.s, q.g.base[q.li], q.g.s, { bare: 1, label: false, probs: q.hit || q.bad ? ["x"] : [] })}</g>`;
   m.className = "msg " + (q.hit || q.bad ? "bad" : "ok");
   m.textContent = q.hit
@@ -3415,6 +3419,7 @@ function v3dScene() {
       l: i.l,
       w: i.w,
       h: i.h,
+      run: along(i),
       type: i.type,
     })),
     floor: Object.values(FL)
@@ -4111,7 +4116,7 @@ function placeItems(ids, L, lvId) {
       misfits.push(id);
       return;
     }
-    const x = freeAt(L.F.id, lvId, L.a, L.b, along(it), [id]);
+    const x = freeAt(L.F.id, lvId, L.a, L.b, along(it, r), [id]);
     if (x == null) {
       left.push(id);
       return;
@@ -4153,7 +4158,8 @@ function altSpot(ids, L) {
         if (sec < 1 || sec > n) continue;
         if (!d && lv.id === L.lv.id) continue;
         const { a, b } = sectionSpan(r, sec);
-        if (freeAt(L.F.id, lv.id, a, b, along(it), [it.id]) != null) return { L: { ...L, sec, a, b, lv }, lvId: lv.id };
+        if (freeAt(L.F.id, lv.id, a, b, along(it, r), [it.id]) != null)
+          return { L: { ...L, sec, a, b, lv }, lvId: lv.id };
       }
   return null;
 }
@@ -4817,12 +4823,12 @@ function renderScan() {
           body = many
             ? `${locName(pr.L)}: too tall, too heavy, too deep or no room for them. Scan them one at a time to see why.`
             : why === "deep"
-              ? `${itemName(it)} is ${Math.max(it.l, it.w)} in on its longer side; ${r.name} is ${r.depth} in deep and takes up to ${deepLimit(r.depth)} in.`
+              ? `${itemName(it)} is ${Math.min(it.l, it.w)} in on its shorter side, so it won't go in even turned; ${r.name} is ${r.depth} in deep and takes up to ${deepLimit(r.depth)} in.`
               : why === "tall"
                 ? `${itemName(it)} is ${it.h} in tall; this level fits up to ${pr.L.lv.clear} in.`
                 : why === "heavy"
                   ? `${itemName(it)} weighs ${it.weight.toLocaleString()} lbs; this level takes up to ${pr.L.lv.maxWeight.toLocaleString()} lbs.`
-                  : `${locName(pr.L)} is full for this one (${along(it)} in along the ${pr.L.r.shelf ? "shelf" : "rack"}).`;
+                  : `${locName(pr.L)} is full for this one (${along(it, r)} in along the ${pr.L.r.shelf ? "shelf" : "rack"}).`;
         h += `<div class="scard bad pop"><b class="big">${esc(head)}</b>
     <p>${esc(body)}</p><div class="btns">
     ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.L.r.shelf ? lvWords(pr.alt.L.lv) : pr.alt.L.lv.name)}, ${secWord(pr.L.r)} ${pr.alt.L.sec}</button>` : ""}
@@ -5622,7 +5628,7 @@ function saveDetails(form) {
   }
   if (wt !== null) d.weight = wt;
   // A bigger footprint must still fit where it stands.
-  const wd = Math.min(d.l, d.w);
+  const wd = along(d, RK(it.rack));
   if (wd > along(it) && freeAt(faceOfItem(it), it.level, it.at, RK(it.rack).len, wd, [it.id]) !== it.at) {
     msg.textContent = `At ${wd} in along the ${RK(it.rack)?.shelf ? "shelf" : "rack"} it would overlap the next item or run past the end. Move it first, then change the size.`;
     return;
@@ -5921,13 +5927,13 @@ document.addEventListener(
 // Find a spot: every section with room on a level the item fits (height, weight and the rack's or shelf's depth). Shelves first (BA:6c), then racks
 // (rankSpots); best first in each: least wasted height, then on a rack closest to the docks, on a shelf its first unit.
 function findSpots(d, o = {}) {
-  const wd = along(d),
-    all = [];
+  const all = [];
   for (const F of [...Object.values(SHELF_FACES), ...Object.values(FACES)]) {
     const r = RK(F.rack),
       n = secCount(r);
     r.levels.forEach((lv, li) => {
       if (misfit(d, lv, r.depth)) return;
+      const wd = along(d, r);
       for (let k = 1; k <= n; k++) {
         const { a, b } = sectionSpan(r, k),
           x = freeAt(F.id, lv.id, a, b, wd, o.skip || []);
@@ -5976,7 +5982,7 @@ function renderSpot() {
       `<label>${l} (in)<input name="${n}" type="number" min="1" max="${MAX_SIZE}" value="${d[n]}" inputmode="numeric"></label>`;
   $("#spotBody").innerHTML =
     (it
-      ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${Math.max(it.l, it.w)} in front to back, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
+      ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${deepOf(it, RK(it.rack)?.depth)} in front to back, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
       : `<form class="form" id="spotForm" novalidate><label>Type<select name="type">${Object.entries(TYPES)
           .map(([k, t]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${t.name}</option>`)
           .join(
@@ -7941,9 +7947,9 @@ function planWhere(rows, readWhere) {
       misfitWhy = misfitWords(item, L.lv, L.r);
     if (misfitWhy) return { why: misfitWhy.charAt(0).toLowerCase() + misfitWhy.slice(1) };
     // Longer than the whole section (only when no depth is entered, or Too deep would have said so first).
-    if (along(item) > L.b - L.a)
-      return { why: `too long for ${place}: ${along(item)} in along it, ${L.b - L.a} in there.` };
-    const at = freeAt(L.F.id, L.lv.id, L.a, L.b, along(item), [], more);
+    const run = along(item, L.r);
+    if (run > L.b - L.a) return { why: `too long for ${place}: ${run} in along it, ${L.b - L.a} in there.` };
+    const at = freeAt(L.F.id, L.lv.id, L.a, L.b, run, [], more);
     if (at == null) return { why: `${place} is full.` };
     more.push({ rack: L.F.rack, side: L.F.side, level: L.lv.id, at, l: item.l, w: item.w });
     return { put: { F: L.F, r: L.r, lv: L.lv, at } };

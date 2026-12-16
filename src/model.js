@@ -130,8 +130,8 @@ export const tidyItemNo = v => itemCodes(v).join(", ");
 export const goodWeight = v => Number.isInteger(v) && v >= 1 && v <= MAX_LBS;
 // How far an item may hang over the front of a rack side or shelf, in inches (Alvaro, 2026-12-11).
 export const OVERHANG = 3;
-// Why an item can't go on a level of a rack side or shelf `depth` in deep: "deep" (its longer side, which goes into the
-// rack or shelf, is over the depth + OVERHANG: said first, as no level of it will do), "tall" (over the level's height
+// Why an item can't go on a level of a rack side or shelf `depth` in deep: "deep" (both its sides are over the
+// depth + OVERHANG, so even turned it won't go in: said first, as no level of it will do), "tall" (over the level's height
 // limit), "heavy" (over its weight limit), or "" when it fits. No weight entered, or no depth entered, is never refused
 // by it (Alvaro, 2026-12-08 and 2026-12-11).
 export function misfit(it, lv, depth) {
@@ -140,9 +140,17 @@ export function misfit(it, lv, depth) {
   if (goodWeight(it.weight) && goodWeight(lv.maxWeight) && it.weight > lv.maxWeight) return "heavy";
   return "";
 }
-// The most an item's longer side may be on a rack side or shelf `depth` in deep, and whether it is over that.
+// The most an item may reach into a rack side or shelf `depth` in deep, and whether it is over that.
 export const deepLimit = depth => depth + OVERHANG;
-export const tooDeep = (it, depth) => goodDepth(depth) && Math.max(it.l, it.w) > deepLimit(depth);
+// An item goes on with its shorter side along the rack and its longer side into it. When the longer side is too deep
+// but the shorter one fits, it is turned: the longer side runs along the rack instead (Alvaro, 2026-12-16: either
+// its length or its width may be over the depth, not both). No depth entered: never turned.
+export const turned = (it, depth) =>
+  goodDepth(depth) && Math.max(it.l, it.w) > deepLimit(depth) && Math.min(it.l, it.w) <= deepLimit(depth);
+// Inches the item takes along the rack or shelf, and how far it reaches into it.
+export const alongOf = (it, depth) => (turned(it, depth) ? Math.max(it.l, it.w) : Math.min(it.l, it.w));
+export const deepOf = (it, depth) => (turned(it, depth) ? Math.min(it.l, it.w) : Math.max(it.l, it.w));
+export const tooDeep = (it, depth) => goodDepth(depth) && Math.min(it.l, it.w) > deepLimit(depth);
 
 // ---- racks ----
 const num = (v, lo, hi) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
