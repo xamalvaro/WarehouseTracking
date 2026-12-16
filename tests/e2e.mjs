@@ -4656,7 +4656,9 @@ await sectionClean("settings (ST:1)");
   const gap = (posts[1] - posts[0]) / (posts[posts.length - 1] - posts[0]);
   ok("bays: the aisle draws an upright every bay", posts.length === Math.ceil(len / 142) + 1 && Math.abs(gap - 142 / len) < 0.002, JSON.stringify([len, posts.length, gap]));
   await step(() => toMap(P));
-  ok("bays: the item across an upright is marked", !!(await until(async () => /Crosses an upright/.test(await search(P, "Bay Straddler")))), await P.textContent("#res"));
+  await search(P, "Bay Straddler");
+  await step(() => P.click('#res [data-item="bayX"]'));
+  ok("bays: the item across an upright is marked", !!(await until(async () => /Crosses an upright/.test(await P.textContent("#side")))), await P.textContent("#side").catch(() => ""));
   await clearSearch(P);
   // Labels: one per bay and level, R-A1-01 on; an old 8 ft section label is refused as out of date.
   await step(() => toScanInfo(P));
