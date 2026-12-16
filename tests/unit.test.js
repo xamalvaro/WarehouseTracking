@@ -2278,3 +2278,49 @@ test("only the page itself carries the Lights, larger text and 3D markers", () =
   );
   assert.deepEqual(bad, [], "a data-lights, data-text, data-tilt or data-pref on an element: the page's colour rules match it too");
 });
+
+// ---------- Import from an Excel file (II, src/xlsxread.js) ----------
+import { readXlsxRows, xlsxToCsv } from "../src/xlsxread.js";
+import { deflateRawSync, crc32 as zcrc } from "node:zlib";
+// A zip compressed as Excel writes it (deflate), with the sizes only in the list at the end, as some programs do.
+function deflatedZip(files) {
+  const parts = [], central = [];
+  let off = 0;
+  for (const [name, txt] of Object.entries(files)) {
+    const n = Buffer.from(name), data = Buffer.from(txt), z = deflateRawSync(data),
+      local = Buffer.alloc(30), entry = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt16LE(n.length, 26);
+    entry.writeUInt32LE(0x02014b50, 0); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(zcrc(data), 16);
+    entry.writeUInt32LE(z.length, 20); entry.writeUInt32LE(data.length, 24); entry.writeUInt16LE(n.length, 28); entry.writeUInt32LE(off, 42);
+    parts.push(local, n, z); central.push(entry, n);
+    off += 30 + n.length + z.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return new Uint8Array(Buffer.concat([...parts, cd, end]));
+}
+
+test("import from Excel (II): the app's own .xlsx imports from its first sheet, text kept as typed, numbers as numbers", async () => {
+  const file = toXlsx([
+    { name: "Stock", rows: [["Customer", "Job", "Part #", "Length (ft)", "Width", "Height", "Notes"], [], ["Test Builders", "Ridgeview Elementary", "00123", 20, 48.5, 0.1 + 0.2, 'Say "hi", twice']] },
+    { name: "Other", rows: [["not read"]] },
+  ]);
+  const csv = await xlsxToCsv(file);
+  assert.equal(csv.split("\r\n")[2], 'Test Builders,Ridgeview Elementary,00123,20,48.5,0.3,"Say ""hi"", twice"', "row 3 is line 3; 0.1 + 0.2 reads 0.3");
+  const r = readItems(csv);
+  assert.deepEqual(r.ready.map(x => [x.line, x.item.itemNo, x.item.l, x.item.w, x.item.h]), [[3, "00123", 240, 49, 1]]);
+});
+
+test("import from Excel (II): a file as Excel writes it: compressed, shared and rich text, dates, formulas; a broken one says so", async () => {
+  const files = {
+    "xl/workbook.xml": '<workbook xmlns:r="r"><sheets><sheet name="Items" sheetId="1" r:id="rId9"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId9" Target="/xl/worksheets/sheet7.xml"/></Relationships>',
+    "xl/sharedStrings.xml": '<sst><si><t>Job</t></si><si><r><t>Ridge</t></r><r><rPr><b/></rPr><t xml:space="preserve">view &amp; Co</t></r><rPh><t>X</t></rPh></si></sst>',
+    "xl/styles.xml": '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="d-mmm-yy"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="4"/></cellXfs></styleSheet>',
+    "xl/worksheets/sheet7.xml": '<x:worksheet xmlns:x="x"><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="C1" t="inlineStr"><x:is><x:t>Day</x:t></x:is></x:c></x:row>' +
+      '<x:row r="2"><x:c r="A2" t="s"><x:v>1</x:v></x:c><x:c t="b"><x:v>1</x:v></x:c><x:c s="1"><x:v>46372</x:v></x:c><x:c s="2"><x:v>46372.5</x:v></x:c><x:c t="e"><x:v>#N/A</x:v></x:c><x:c t="str" s="3"><x:f>A1&amp;1</x:f><x:v>Job1</x:v></x:c><x:c s="3"><x:v>1200</x:v></x:c></x:row></x:sheetData></x:worksheet>',
+  };
+  assert.deepEqual(await readXlsxRows(deflatedZip(files)), [["Job", "", "Day"], ["Ridgeview & Co", "TRUE", "2026-12-16", "2026-12-16 12:00", "", "Job1", "1200"]]);
+  await assert.rejects(readXlsxRows(new TextEncoder().encode("Customer,Job\n")), /couldn't be read. Save it again/);
+});
