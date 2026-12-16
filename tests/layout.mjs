@@ -65,7 +65,7 @@ const SIZES = [
 const CHECK = () => {
   const W = document.documentElement.clientWidth, H = innerHeight, out = new Set();
   // Floating on purpose, or the floor plan's drawing (it pans, zooms and is drawn under its own words).
-  const FLOATS = "#scanFab, #updbar, .toast, #skip";
+  const FLOATS = "#scanBar, #updbar, .toast, #skip";
   const skip = el => el.closest("svg, #planwrap, #miniSvg") || el.closest(FLOATS);
   const nm = el => (el.id ? "#" + el.id : el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "")) + (el.textContent ? ` "${el.textContent.trim().replace(/\s+/g, " ").slice(0, 28)}"` : "");
   if (document.documentElement.scrollWidth > W + 1) out.add(`the page scrolls sideways (${document.documentElement.scrollWidth} > ${W})`);
@@ -86,6 +86,18 @@ const CHECK = () => {
     // Text (or a box) wider than the box it's in, with nothing to scroll or cut it on purpose. The search box's list is wider on purpose.
     if (s.overflowX === "visible" && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2 && !["IMG", "INPUT", "SELECT", "TEXTAREA", "CANVAS", "VIDEO"].includes(el.tagName) && !/^(inline|contents)$/.test(s.display) && !el.matches(".srch")) out.add(`spills out of its box: ${nm(el)}`);
     if (s.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 && !el.matches(".acmail, .labform select")) out.add(`cut short with …: ${nm(el)}`);
+  }
+  // The Scan bar (phones, QA 3): hidden on pages with nothing to scan, and docked, so at the end of the page nothing
+  // is left under it. Measured in page terms, wherever the page is scrolled to now.
+  const bar = document.getElementById("scanBar");
+  if (bar.checkVisibility()) {
+    if (document.documentElement.matches(".insettings, .insetup")) out.add("the Scan bar shows on a page with nothing to scan");
+    const end = document.documentElement.scrollHeight - bar.getBoundingClientRect().height;
+    for (const el of document.querySelectorAll(".wrap button, .wrap input, .wrap p, .wrap li")) {
+      if (!el.checkVisibility() || el.closest("[hidden], .setpage")) continue;
+      let f = el; while (f && getComputedStyle(f).position !== "fixed") f = f.parentElement;
+      if (!f && el.getBoundingClientRect().bottom + scrollY > end + 1) { out.add(`under the Scan bar at the end of the page: ${nm(el)}`); break; }
+    }
   }
   // Covered: on top only what's open (a pop-up, a menu, the search list), else the page.
   const open = [...document.querySelectorAll('[aria-modal="true"], .qmenu:not([hidden]), #res:not([hidden])')].filter(d => d.getClientRects().length && d.checkVisibility()).pop();
@@ -132,6 +144,8 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   };
   const goBack = async () => { for (const b of ["#setBack", "#scanBack", "#storeBack", "#scanClose", "#back", "#fvBack"]) if (await p.isVisible(b).catch(() => false)) await p.click(b).catch(() => {}); };
   await look("overview", async () => {}, { full: true });
+  // QA 12: a phone held sideways shows the floor plan, not mostly header and buttons.
+  if (size === "sideways") ok(`${key}: the floor plan starts in the top 45% of the screen (it was 70%)`, await p.evaluate(() => document.querySelector("#planwrap svg").getBoundingClientRect().top < innerHeight * 0.45), String(await p.evaluate(() => document.querySelector("#planwrap svg").getBoundingClientRect().top)));
   await look("account menu", () => p.click("#acct"));
   await look("update prompt", () => p.evaluate(() => { const b = Object.assign(document.createElement("button"), { id: "updbar", type: "button", className: "updbar", textContent: "A new version is ready. Tap to update." }); document.body.appendChild(b); }), { close: false });
   // The update prompt mustn't sit on the Scan button (it floats, so the general check leaves it out).
@@ -162,7 +176,12 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   await look("item menu", () => p.evaluate(() => { const g = document.querySelector("#scroller .it"), b = g.getBoundingClientRect(); g.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: b.left + 5, clientY: b.top + 5 })); }));
   await look("item selected", () => p.evaluate(() => document.querySelector("#scroller .it").dispatchEvent(new MouseEvent("click", { bubbles: true }))), { full: true, close: false });
   await goBack();
+  // Measured without the company's logo, which hides the title on phones.
+  const titleH = () => p.evaluate(() => { const l = document.getElementById("brandLogo"), was = l.hidden; l.hidden = true; const h = document.querySelector(".brand b").getBoundingClientRect().height; l.hidden = was; return h; });
+  const plainTitle = await titleH();
   await look("larger text", () => p.click("#textSize"), { full: true, close: false });
+  // QA 13: larger text doesn't wrap "Warehouse map" onto more lines than it had.
+  ok(`${key}: larger text keeps the title on as many lines`, (await titleH()) < plainTitle * 1.5, `${plainTitle} -> ${await titleH()}`);
   await p.click("#textSize").catch(() => {});
   await look("edit floor plan", async () => { await p.click("#editPlan"); await p.waitForSelector("#edbar:not([hidden])"); }, { close: false });
   ok(`${key}: no errors in the console`, errs.length === 0, errs.slice(0, 3).join(" | "));

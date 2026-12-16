@@ -414,6 +414,9 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 }
 /* Larger text up to 820 px (a phone held sideways too): the company's logo alone, so the top bar keeps one row. */
 @media (max-width:820px){html[data-text=big] .brandlogo:not([hidden])+.brandtx{display:none}}
+/* Larger text on a phone (upright or sideways): the top row keeps its usual size, so "Warehouse map" stays on one line
+   and the header no taller (QA 13); the search box, the one thing read there, still grows. */
+@media (max-width:820px){html[data-text=big] .top{zoom:calc(1 / 1.18)}html[data-text=big] .top .srch{zoom:1.18}}
 .acctmenu{left:16px;top:64px;max-width:calc(100vw - 16px);overflow-y:auto}
 .acctmenu .acfull{margin:0 10px 8px;color:var(--mist);font-size:14px;overflow-wrap:anywhere}
 @media (max-width:1180px){.acmail{display:none}}
@@ -494,7 +497,7 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .demo .dl2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .inhandpill{display:none;border-radius:999px;padding:6px 12px;background:var(--accent);color:var(--onAccent);font-weight:600;border:0;white-space:nowrap;min-height:38px}
 .inhandpill.on{display:inline-flex;align-items:center}
-.fab{display:none}
+.fabbar{display:none}
 /* labels */
 .labform{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
 .labform label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
@@ -579,13 +582,20 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
  /* A long button (Go back to the version before the last save) wraps onto two lines rather than run off a narrow phone. */
  .btn{max-width:100%;white-space:normal}.top .btn{white-space:nowrap}
  #scanTop{display:none}
- .fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:25;height:60px;padding:0 24px;border-radius:999px;background:var(--accent);color:var(--onAccent);font:700 18px Oxanium;align-items:center;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);border:0}
+ /* Scan, docked in a bar along the bottom (QA 3, 2026-12-16): the page scrolls above it, so it never floats over a
+    Close or Save button. Hidden on pages with nothing to scan (Settings, Scanning info, Storage report). */
+ .fabbar{display:block;position:fixed;left:0;right:0;bottom:0;z-index:25;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+ html.insettings .fabbar,html.insetup .fabbar{display:none}
+ .fab{display:flex;width:100%;height:52px;justify-content:center;border-radius:999px;background:var(--accent);color:var(--onAccent);font:700 18px Oxanium;align-items:center;gap:8px;border:0}
  .toast{bottom:92px}
  .wrap{padding-bottom:96px}
  .scan{padding:0;align-items:stretch}
  .scanbox{border-radius:0;max-height:none;height:100%;width:100%;border:0}
  .inhandpill.on{display:none}
 }
+/* A phone held sideways (QA 12): a slimmer header (no company line or account name) and the floor plan's title and
+   buttons on one row, without the hint, so the plan itself starts near the top of the short screen. */
+@media (max-height:500px) and (orientation:landscape){.top{padding-top:6px;padding-bottom:6px}.brand span{display:none}.planhead>p{display:none}.planhead{flex-wrap:nowrap;align-items:center;padding-bottom:4px}.planhead h2{white-space:nowrap}.planhead .tools{flex-wrap:nowrap;overflow-x:auto;width:auto;min-width:0;padding:2px}.planhead .tools .btn{flex:none}#planwrap svg{transform-origin:50% 0}}
 @media (max-height:500px) and (orientation:landscape){.top{position:static}.scan{padding:0}.scanbox{max-height:100vh;border-radius:0}.cam{max-height:44vh}}
 
 /* ---- real app: sign-in gate, connection pill, data section ---- */
