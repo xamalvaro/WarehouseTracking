@@ -789,5 +789,5 @@ body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
 .cureqs li{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.cureqs li span:first-child{overflow-wrap:anywhere}
 .cust-open,.cust-added{color:var(--accentT);font-weight:600}.cust-dismissed{color:var(--brickT);font-weight:600}
 @media (max-width:760px){.cutbl{display:none}.culist{display:block}.cutiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cutile{padding:10px}.cutile b{font-size:20px}.cutile span{display:block;margin:0}
- .cuask .btn{flex:1;justify-content:center}.cuask b{flex:1 1 100%}
+ .cuask .btn{flex:1;justify-content:center}.cuask b,.cuask input{flex:1 1 100%;min-width:0}
  .curo,.cuid{display:none}.cuhead h1{font-size:21px}.cuupd{margin:0!important}.cuseg,#cuXlsx{flex:1 1 100%}.cuseg .btn,#cuXlsx{flex:1;justify-content:center;white-space:nowrap}}

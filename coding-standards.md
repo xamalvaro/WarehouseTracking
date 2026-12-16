@@ -59,5 +59,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 37. A map or list kept beside another in a shared document (like the pick list's `asked` beside its `ids`) is cleaned by the writer against everything saved, not the copy it shows: an entry left behind by an older app or two phones at once is deleted on the next save, so it never piles up to the size `firestore.rules` allows and blocks every save. (Added 2026-12-16, Customer requests retro: "Requested by" tags for items off the list were never deleted.)
 
+38. A date on screen is written by `dateWords` in `src/storage.js` ("Aug 18", with the year when it isn't this year), and a label by `labelWords` ("0C1S", no "I-"); a new or changed screen doesn't write its own (older screens that still use `code.slice(2)` move over when next changed). Excel files keep real dates and whole codes. (Added 2026-12-16, Customer page polish retro: the customer page, the Storage report and "Not moved since" each wrote dates their own way, so only one showed the year when it was needed.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
