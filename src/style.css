@@ -192,6 +192,8 @@ button{cursor:pointer}
 .p-letter{fill:var(--accentT);font:700 12px Oxanium}
 .p-fload{stroke:#3b2c18;stroke-width:1;vector-effect:non-scaling-stroke;stroke-opacity:.7}
 .stk .p-fload{stroke:var(--ink);stroke-opacity:1;stroke-dasharray:4 3}
+/* In 3D a stacked load already sits on the one under it, so it needs no dashed outline to say so. */
+#planwrap.tilt:not(.pinning) .stk .p-fload{stroke:#3b2c18;stroke-opacity:.7;stroke-dasharray:none}
 .filtering .fload:not(.match){opacity:.25}
 .filtering .fload.match .p-fload{stroke:var(--accent);stroke-width:2.5;stroke-opacity:1}
 .p-stktag{fill:#fff;font-family:"IBM Plex Sans";font-weight:700;paint-order:stroke;stroke:#1a1206;stroke-width:.25em;stroke-linejoin:round}
