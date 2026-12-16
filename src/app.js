@@ -87,6 +87,11 @@ import {
   stillHereDue,
   stillHereWords,
   goodPin,
+  storedTooLong,
+  storedTooLongWords,
+  goodTooLong,
+  TOO_LONG_DAYS,
+  TOO_LONG_MAX,
 } from "./model.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
@@ -265,9 +270,14 @@ function typeName(it) {
   const z = sizeOf(it);
   return z === "XL" ? `Oversize ${t.name.toLowerCase()}` : `${t.name} · ${SIZEN[z]}`;
 }
+// Stored too long's limit in days (0: off), from meta/company (showCompany); kept here so problems() can run before
+// the company is read.
+let TOO_LONG = TOO_LONG_DAYS;
 function problems(it) {
   const p = [];
   if (it.unknown) p.push("Unknown item: fill in its details");
+  // Stored too long: on a rack, a shelf or the floor, counted from when it came in. Not Needs a spot: listed there already.
+  if ((it.rack || onFloor(it)) && storedTooLong(it, TOO_LONG)) p.push(storedTooLongWords(it, TOO_LONG));
   // On the floor (BA:4b): only its floor storage can be wrong, taken off the floor plan meanwhile.
   if (onFloor(it)) {
     if (!onOther(it) && !floorOf(it.floor)) p.push(`Floor ${it.floor} is no longer on the floor plan`);
@@ -999,7 +1009,9 @@ function renderOverview() {
     cap = Object.values(FACES).reduce((a, f) => a + RK(f.rack).len * RK(f.rack).levels.length, 0),
     used = racked.reduce((a, i) => a + along(i), 0),
     // Loads on the floor too (BA:4b): tap one for its pop-up. And items on a rack or shelf this app doesn't know (BA:6).
-    bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn);
+    // Those only stored too long go last, so they never push a problem to fix off the first 8.
+    onlyLong = i => !i.flag && problems(i).every(w => /^Stored too long/.test(w)),
+    bad = [...LOST, ...ITEMS, ...FLOOR_LOADS].filter(needsAttn).sort((a, b) => onlyLong(a) - onlyLong(b));
   $("#tiles").innerHTML =
     `<div class="tile"><b>${all}</b><span>items on racks</span></div><div class="tile"><b>${cap ? Math.round((used / cap) * 100) + "%" : "None"}</b><span>${cap ? "rack space used" : "no racks yet"}</span></div><div class="tile${bad.length ? " warn" : ""}"><b>${bad.length}</b><span>need attention</span></div>`;
   $("#fill").innerHTML =
@@ -3413,6 +3425,7 @@ export function fromServer(d) {
     $("#importCard").hidden = !ADMIN;
     $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
+    $("#longCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#sckCard").hidden = !ADMIN || COPY.builtInPlan;
     $("#adminSet").hidden = !ADMIN;
@@ -4036,11 +4049,18 @@ function changed() {
 // Still here? (FP:1) comes due as time passes, with no change from any phone to redraw the screen: once a minute the
 // loads due are worked out again, and the screen is redrawn only when they changed, as for another phone's change
 // (redrawRemote: an open form, a drag or a box being typed in is left alone, standard 23).
+// Stored too long comes due the same way, so it is worked out here too.
 let dueWas = null;
 setInterval(() => {
-  const due = FLOOR_LOADS.filter(i => stillHereDue(i))
-    .map(i => i.id)
-    .join();
+  const due =
+    FLOOR_LOADS.filter(i => stillHereDue(i))
+      .map(i => i.id)
+      .join() +
+    "|" +
+    [...ITEMS, ...LOST, ...FLOOR_LOADS]
+      .filter(i => storedTooLong(i, TOO_LONG))
+      .map(i => i.id)
+      .join();
   if (dueWas !== null && due !== dueWas) redrawRemote();
   dueWas = due;
 }, 60000);
@@ -7747,6 +7767,7 @@ let COMPANY = {
     name: COPY.name,
     logo: null,
     theme: goodTheme(store.get("ns-cotheme")) ? store.get("ns-cotheme") : START_THEME,
+    tooLongDays: TOO_LONG_DAYS,
   },
   MY_THEME = goodTheme(store.get("ns-mytheme")) ? store.get("ns-mytheme") : null;
 // The two pickers are made once; another phone's change only moves which one is pressed and the "Company's theme
@@ -7792,6 +7813,13 @@ function showCompany(c) {
   if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;
   box.dataset.base = c.name;
   if (was.name !== c.name && $("#coMsg").classList.contains("ok")) $("#coMsg").textContent = "";
+  // Stored too long's limit: the box follows another admin's save only while this admin hasn't changed it, as the name.
+  TOO_LONG = c.tooLongDays;
+  const days = $("#longDays"),
+    shown = c.tooLongDays ? String(c.tooLongDays) : "";
+  if (days.value === (days.dataset.base ?? "") || days.dataset.base === undefined) days.value = shown;
+  days.dataset.base = shown;
+  if (was.tooLongDays !== c.tooLongDays && $("#longMsg").classList.contains("ok")) $("#longMsg").textContent = "";
   // The setup screen (SU:3b) follows another admin's name and theme too, while its own box hasn't been changed.
   if (started) setupFollows();
 }
@@ -7819,6 +7847,37 @@ $("#coForm").addEventListener("submit", e => {
     showCompany({ ...COMPANY, name });
   }
   msg.textContent = "Saved. The name at the top of the map has changed.";
+});
+// Stored too long's limit (admins): whole days from 1 to TOO_LONG_MAX, or empty for off (saved as 0).
+$("#longForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const box = $("#longDays"),
+    msg = $("#longMsg"),
+    typed = box.value.trim(),
+    days = typed === "" ? 0 : Number(typed);
+  msg.className = "msg bad";
+  if (box.validity.badInput || !goodTooLong(days) || (typed !== "" && days < 1)) {
+    msg.textContent = `Type a whole number of days, from 1 to ${TOO_LONG_MAX.toLocaleString()}, or leave it empty.`;
+    box.focus();
+    return;
+  }
+  if (!ADMIN) {
+    msg.textContent = "Only an admin can change the limit.";
+    return;
+  }
+  box.value = days ? String(days) : ""; // "090" shows as saved, 90, so the box keeps following other admins' saves
+  if (days !== COMPANY.tooLongDays) {
+    Sync.saveCompany({ tooLongDays: days });
+    showCompany({ ...COMPANY, tooLongDays: days });
+    redrawRemote();
+  }
+  msg.className = "msg ok";
+  msg.textContent = days
+    ? `Saved. Items in for more than ${plural(days, "day", "days")} are listed under Needs attention.`
+    : "Saved. Nothing is flagged for being stored too long.";
+});
+$("#longDays").addEventListener("input", () => {
+  if ($("#longMsg").classList.contains("bad")) $("#longMsg").textContent = "";
 });
 // A "type the name" message goes once something is typed.
 $("#coName").addEventListener("input", () => {

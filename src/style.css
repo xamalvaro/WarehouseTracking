@@ -612,6 +612,7 @@ html.insetup{overflow:hidden}
 .setcol{display:grid;gap:16px;align-content:start;min-width:0}
 @media (max-width:760px){.setgrid{grid-template-columns:minmax(0,1fr)}.setin{padding:14px 12px 96px}}
 .coform{margin:0 0 12px}.coform .btns{margin:0}
+#longDays{min-height:44px;max-width:10em}
 .cologo{margin:0 0 8px;min-height:44px;display:flex;align-items:center}
 .cologo img{display:block;max-height:80px;max-width:min(320px,100%);padding:4px;border-radius:8px;background:#fff;border:1px solid var(--line)}
 #importCard{margin-top:12px}

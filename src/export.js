@@ -254,7 +254,7 @@ export function storageSheet(R) {
   rows.push(
     [],
     [
-      "Square feet are each item's length × width, wherever it is, stacked loads too. Days stored count from the day it came in (0 that day). Shipped items aren't counted.",
+      "Square feet are each item's length × width, wherever it is, stacked loads too. Days stored are whole days since it came in (0 the first day), as Stored too long counts them. Shipped items aren't counted.",
     ],
   );
   return { name: "Storage", widths: [24, 26, 10, 18, 11, 11, 10, 10, 12, 12], rows };

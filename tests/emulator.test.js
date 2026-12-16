@@ -757,6 +757,16 @@ describe("warehouse map against the emulators", () => {
       for (const t of ["red", "Blue", "", null, 3, ["blue"]]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { theme: t }, { merge: true }), DENIED, JSON.stringify(t));
       assert.equal((await get("meta/company")).theme, "teal");
     });
+    test("Stored too long's limit: an admin's whole days from 0 (off) to 3650 go through, keeping the name; anything else, or anyone else, is refused", async () => {
+      await put("meta/company", co());
+      alice.sync.saveCompany({ tooLongDays: 150 });
+      await wait(async () => (await get("meta/company"))?.tooLongDays === 150);
+      assert.equal((await get("meta/company")).name, "Acme Storage");
+      for (const v of [0, 3650]) await setDoc(doc(alice.db, "meta", "company"), { tooLongDays: v }, { merge: true });
+      for (const c of [ana, bob, nobody]) await assert.rejects(setDoc(doc(c.db, "meta", "company"), { tooLongDays: 30 }, { merge: true }), DENIED);
+      for (const v of [-1, 3651, 1.5, "90", null]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { tooLongDays: v }, { merge: true }), DENIED, JSON.stringify(v));
+      assert.equal((await get("meta/company")).tooLongDays, 3650);
+    });
   });
 
   describe("60-day cleanup", () => {

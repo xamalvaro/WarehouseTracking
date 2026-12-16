@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
-import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS } from "../src/model.js";
+import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS, storedTooLong, storedTooLongWords, TOO_LONG_DAYS } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
   const now = Date.parse("2026-10-20T12:00:00Z"), d = n => now - n * 86400000;
@@ -1889,9 +1889,9 @@ test("company (SU:2b): a name is 1 to 60 characters, not only spaces; a bad save
   assert.equal(nameProblem("x".repeat(NAME_MAX)), "");
   assert.match(nameProblem("x".repeat(NAME_MAX + 1)), /at most 60/);
   const png = "data:image/png;base64,iVBORw0KGgo=";
-  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png, theme: "blue" }, "Start Co"), { name: "Acme Storage", logo: png, theme: "blue" });
-  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null, theme: "amber" });
-  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=", theme: "red" }, "Start Co"), { name: "Start Co", logo: null, theme: "amber" });
+  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png, theme: "blue" }, "Start Co"), { name: "Acme Storage", logo: png, theme: "blue", tooLongDays: 90 });
+  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90 });
+  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=", theme: "red" }, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90 });
   assert.equal(companyOf({ logo: "javascript:alert(1)" }, "S").logo, null);
   assert.equal(companyOf({ logo: "https://example.com/a.png" }, "S").logo, null);
   assert.equal(companyOf({ logo: "data:image/png;base64," + "A".repeat(LOGO_MAX_CHARS) }, "S").logo, null);
@@ -1931,7 +1931,7 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
     block = rules.slice(rules.indexOf("function validCompany"), rules.indexOf("match /meta/company")),
     listed = (block.match(/d\.theme in \[([^\]]*)\]/) || [, ""])[1].match(/'([a-z]+)'/g)?.map(x => x.slice(1, -1));
   assert.deepEqual(listed, ids, "firestore.rules' theme list");
-  assert.match(block, /hasOnly\(\['name', 'logo', 'theme'\]\)/);
+  assert.match(block, /hasOnly\(\['name', 'logo', 'theme', 'tooLongDays'\]\)/);
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   for (const id of ids) {
     const night = css.match(new RegExp(`\\[data-theme=${id}\\]\\{([^}]*)\\}`)), day = css.match(new RegExp(`\\[data-theme=${id}\\]\\[data-lights=day\\]\\{([^}]*)\\}`));
@@ -2336,8 +2336,8 @@ test("storage report: per customer, each item's own footprint, weight entered an
   const now = new Date(2026, 11, 16, 9, 0).getTime(), day = (d, h = 12) => new Date(2026, 11, d, h).getTime();
   const R = storageReport(
     [
-      { customer: "Acme", l: 48, w: 40, weight: 500, addedAt: day(1), rack: "R2" }, // a pallet: 13.33 sq ft, 15 days
-      { customer: " acme ", l: 48, w: 40, stacked: true, floor: "A", addedAt: day(15, 16) }, // stacked still counts; 1 day
+      { customer: "Acme", l: 48, w: 40, weight: 500, addedAt: day(1), rack: "R2" }, // a pallet: 13.33 sq ft, 14 days
+      { customer: " acme ", l: 48, w: 40, stacked: true, floor: "A", addedAt: day(15, 16) }, // stacked still counts; 0 days
       { customer: "Acme", l: 12, w: 12, weight: 20, addedAt: day(16, 8), shippedAt: day(16, 8) }, // shipped: not counted
       { customer: "Bolt", l: 144, w: 24, weight: 100, hist: [{ t: day(10) }, { t: day(3) }], t: day(12) }, // no addedAt: oldest history
       { job: "Old job", l: 24, w: 24, t: day(14) }, // no customer: Not set, last; no history: its last move
@@ -2347,14 +2347,15 @@ test("storage report: per customer, each item's own footprint, weight entered an
   assert.deepEqual(
     R.customers.map(c => [c.name, c.count, Math.round(c.sqft * 100) / 100, c.lbs, c.noWeight, c.longest, c.items.map(r => r.days)]),
     [
-      ["Acme", 2, 26.67, 500, 1, 15, [15, 1]],
-      ["Bolt", 1, 24, 100, 0, 13, [13]],
-      ["Not set", 1, 4, 0, 1, 2, [2]],
+      ["Acme", 2, 26.67, 500, 1, 14, [14, 0]],
+      ["Bolt", 1, 24, 100, 0, 12, [12]],
+      ["Not set", 1, 4, 0, 1, 1, [1]],
     ],
   );
   assert.deepEqual([R.count, Math.round(R.sqft * 100) / 100, R.lbs, R.noWeight], [4, 54.67, 600, 2]);
-  // Days are calendar days: in at 11 pm, 1 day at 1 am; never below 0; nothing known, null.
-  assert.equal(daysStored(new Date(2026, 11, 15, 23).getTime(), new Date(2026, 11, 16, 1).getTime()), 1);
+  // Days are whole 24-hour days, as Stored too long counts them: 23 hours in is 0, 24 is 1; never below 0; nothing known, null.
+  assert.equal(daysStored(now - 23 * 3600e3, now), 0);
+  assert.equal(daysStored(now - 24 * 3600e3, now), 1);
   assert.equal(daysStored(now + 864e5, now), 0);
   assert.equal(cameIn({ l: 1, w: 1 }), null);
   assert.equal(storageReport([{ customer: "X", l: 1, w: 1 }], now).customers[0].longest, null);
@@ -2364,9 +2365,21 @@ test("storage report: the Excel Storage sheet has a row per customer, a total, t
     R = storageReport([{ customer: "Acme", code: "I-AB12", job: "Ridgeview", l: 48, w: 40, weight: 500, addedAt: new Date(2026, 11, 1, 10).getTime() }], now);
   R.customers[0].items.forEach(r => Object.assign(r, { label: r.it.code, job: r.it.job, type: "Pallet" }));
   const v = values(readXlsx(toXlsx([storageSheet(R)])).sheets[0]);
-  assert.deepEqual(v[1], ["Acme", 1, 13.33, 500, 0, 15]);
+  assert.deepEqual(v[1], ["Acme", 1, 13.33, 500, 0, 14]);
   assert.deepEqual(v[2].slice(0, 5), ["Total", 1, 13.33, 500, 0]);
-  assert.deepEqual(v[5].slice(0, 8).concat(v[5][9]), ["Acme", "Ridgeview", "I-AB12", "Pallet", 48, 40, 13.33, 500, 15]);
+  assert.deepEqual(v[5].slice(0, 8).concat(v[5][9]), ["Acme", "Ridgeview", "I-AB12", "Pallet", 48, 40, 13.33, 500, 14]);
+});
+
+test("Stored too long: flagged once an item has been in more whole days than the limit; never shipped, with no addedAt, or with the limit off", () => {
+  const D = 864e5, T = 1_800_000_000_000, it = { addedAt: T };
+  assert.equal(storedTooLong(it, 90, T + 91 * D - 1), false);
+  assert.equal(storedTooLong(it, 90, T + 91 * D), true);
+  assert.equal(storedTooLongWords(it, 90, T + 124 * D + 5), "Stored too long: 124 days in the warehouse (limit 90)");
+  assert.equal(storedTooLong({ ...it, shippedAt: T + D }, 90, T + 200 * D), false);
+  assert.equal(storedTooLong({}, 90, T + 200 * D), false);
+  assert.equal(storedTooLong(it, 0, T + 2000 * D), false);
+  for (const v of [undefined, -1, 3651, 1.5, "90"]) assert.equal(companyOf({ tooLongDays: v }, "X").tooLongDays, TOO_LONG_DAYS, String(v));
+  assert.equal(companyOf({ tooLongDays: 0 }, "X").tooLongDays, 0);
 });
 
 // ---------- Import from an Excel file (II, src/xlsxread.js) ----------

@@ -18,16 +18,9 @@ export function cameIn(it) {
   return Number.isFinite(it.t) && it.t > 0 ? it.t : null;
 }
 
-// Days stored: whole calendar days, on the phone's own calendar, from the day it came in to today (0 the day it came).
-// Counted on dates, not 24-hour steps, so a box in at 4 pm yesterday is 1 day today at 9 am, and a clock change
-// doesn't shift it. Never below 0 (a phone whose clock is behind another's).
-export function daysStored(from, now = Date.now()) {
-  const a = new Date(from),
-    b = new Date(now),
-    da = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()),
-    db = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
-  return Math.max(0, Math.round((db - da) / 864e5));
-}
+// Days stored: whole days (24 hours each) since it came in, 0 the first day; the same count as Stored too long's
+// (daysIn in src/model.js), so the report and Needs attention agree. Never below 0 (a phone whose clock is behind).
+export const daysStored = (from, now = Date.now()) => Math.max(0, Math.floor((now - from) / 864e5));
 
 // items: every item in the warehouse now (stored or needing a spot; not shipped). One row per customer, names that
 // differ only in capitals or spaces taken as one (shown as first seen), A to Z, "Not set" last. Each customer's items

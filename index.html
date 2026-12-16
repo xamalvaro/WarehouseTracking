@@ -216,6 +216,15 @@
        <div class="pplist" id="ppList"></div>
        <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
       </div>
+      <div class="card datacard" id="longCard" hidden>
+       <h3>Stored too long</h3>
+       <p class="legend">Items in the warehouse longer than this, counted from the day they came in, are listed under Needs attention. Leave it empty to turn it off.</p>
+       <form class="form coform" id="longForm" novalidate>
+        <label>Days<input id="longDays" type="number" min="1" max="3650" step="1" inputmode="numeric"></label>
+        <div class="btns"><button class="btn go" id="longSave" type="submit">Save limit</button></div>
+        <p class="msg" id="longMsg" aria-live="polite"></p>
+       </form>
+      </div>
      </div>
     </div>
    </div>
@@ -223,7 +232,7 @@
   <div class="setin" id="storePage" hidden>
    <div class="avtop"><button class="btn" id="storeBack" type="button">‹ Map</button><div class="ttl"><h2 id="storeTitle" tabindex="-1">Storage report</h2><p>What each customer has in the warehouse now</p></div></div>
    <div class="card" id="store"></div>
-   <p class="legend">Square feet are each item's length × width, wherever it is, stacked loads too. Days stored count from the day it came in (0 that day). Lbs adds up the weights entered; items without one are counted under it. Shipped items aren't counted. Tap a customer to see their items; Export to Excel (Settings) has every item on its Storage sheet.</p>
+   <p class="legend">Square feet are each item's length × width, wherever it is, stacked loads too. Days stored are whole days since it came in (0 the first day), as Stored too long counts them. Lbs adds up the weights entered; items without one are counted under it. Shipped items aren't counted. Tap a customer to see their items; Export to Excel (Settings) has every item on its Storage sheet.</p>
   </div>
   <div class="setin" id="scanPage" hidden>
    <div class="avtop"><button class="btn" id="scanBack" type="button">‹ Map</button><div class="ttl"><h2 id="scanInfoTitle" tabindex="-1">Scanning info</h2><p>How scanning works, and printing labels</p></div></div>

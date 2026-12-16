@@ -1,6 +1,8 @@
-// The company's name, logo and theme (SU:2b, SU:2c, ADR 0015): one database document, meta/company { name, logo, theme }, read
+// The company's name, logo and theme (SU:2b, SU:2c, ADR 0015): one database document, meta/company { name, logo, theme, tooLongDays }, read
 // by anyone signed in and changed by admins (firestore.rules). Until an admin saves a name, the copy's starting name from copies.json (COPY.name) is shown. No Firebase and no page here: src/logo.js shrinks the
 // picture on the phone, src/sync.js saves it, src/app.js shows it.
+
+import { goodTooLong, TOO_LONG_DAYS } from "./model.js";
 
 // The company's name: 1 to 60 characters, not only spaces.
 export const NAME_MAX = 60;
@@ -55,7 +57,13 @@ export const shownTheme = (mine, company) => (goodTheme(mine) ? mine : goodTheme
 // logo or theme that isn't right is left out (the starting name, no logo, Amber), never shown.
 export function companyOf(d, startName) {
   const name = d && typeof d.name === "string" && !nameProblem(d.name) ? cleanName(d.name) : startName;
-  return { name, logo: d && goodLogo(d.logo) ? d.logo : null, theme: d && goodTheme(d.theme) ? d.theme : START_THEME };
+  return {
+    name,
+    logo: d && goodLogo(d.logo) ? d.logo : null,
+    theme: d && goodTheme(d.theme) ? d.theme : START_THEME,
+    // Stored too long's limit in days (src/model.js): 0 is off; none saved, or one that isn't right, is the 90 days.
+    tooLongDays: d && goodTooLong(d.tooLongDays) ? d.tooLongDays : TOO_LONG_DAYS,
+  };
 }
 // The browser tab: "Warehouse map · Acme Storage".
 export const tabTitle = name => `Warehouse map · ${name}`;
