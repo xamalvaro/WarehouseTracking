@@ -282,6 +282,22 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .ctb[aria-pressed=true][data-ct=miss]{background:var(--brick);border-color:var(--brick);color:#fff}
 .ctlist .chk{align-items:flex-start;min-height:0}
 .ctlist .chk input{margin-top:2px;flex:none}
+/* Today's activity: a row per move, item added or shipped, under each person's name (src/today.js). */
+.todaybtn{width:100%;justify-content:center;margin-top:10px;min-height:44px}
+.todaylist li.cthead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding-top:12px}
+.todaylist li.cthead .twho{color:var(--ink);font-size:15px}
+.todaylist li.cthead .tcount{font-weight:500}
+.todaylist li.trow{padding:0;flex-wrap:nowrap}
+.todaylist li.trow[data-tkey]{padding:8px 10px;align-items:flex-start;gap:10px}
+.todaylist li.trow>button{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:44px;padding:8px 10px;background:none;border:0;border-radius:10px;color:inherit;font:inherit;text-align:left}
+.todaylist li.trow>button:hover,.todaylist li.trow>button:focus-visible{background:var(--floor)}
+.todaylist .tbody{flex:1;min-width:0}
+.todaylist li .tkind,.todaylist li .tcount{flex:none;min-width:0}
+.todaylist li .twho{flex:1;min-width:0}
+.tkind{flex:none;width:66px;text-align:center;margin-top:1px;padding:1px 0;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);color:var(--mist)}
+.tkind.t-moved{border-color:var(--accent);color:var(--accentT)}
+.tkind.t-added{border-color:var(--steel);color:var(--ink)}
+.tkind.t-shipped{border-style:dashed}
 .shipbar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .shipbar label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
 .shipbar select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:40px}

@@ -7,7 +7,7 @@ import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse } from "./seed.mjs";
+import { clearAll, clearAuth, allow, disallow, put, putMany, get, list, warehouse, remove } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
 import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
@@ -1446,6 +1446,43 @@ ok("the pick list is saved, with jobs found by number or by name", !!(await unti
 await ana.page.click("#pickOv");
 ok("the other phone sees the same pick list", !!(await until(async () => (await ana.page.textContent("#pickBody")).includes(seeded[10][1].job))));
 await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [data-close="pick"]');
+
+// Today's activity: everything moved, added or shipped today, by person, from what the items already carry.
+{
+  const P = sam.page, day = new Date(); day.setHours(0, 0, 0, 0);
+  const now = Date.now(), yest = day.getTime() - 3600000, path = seeded[30][0], rackDoc = await get(path);
+  // An item on a rack Ana T. moved today (and Jo K. yesterday), one Kim L. linked today and one Kim L. shipped today.
+  await putMany([
+    [path, { ...rackDoc, job: "Today Moved Job", hist: [{ from: "Needs a spot", to: "Rack 9", by: "Jo K.", t: yest, how: "screen" }, { from: "Rack 9", to: "Rack 1 · A, middle", by: "Ana T.", t: now - 60000, how: "scan" }] }],
+    ["items/tdAdd", { code: codeFor(BLANK_START + 70), customer: "Test Builders", job: "Today Added Job", po: "", type: "box", l: 20, w: 20, h: 20, rack: null, flag: false, by: "Kim L.", t: now - 120000, addedAt: now - 120000, addedBy: "kim@example.com", note: "", status: "needsSpot" }],
+    ["items/tdShip", { code: codeFor(BLANK_START + 71), customer: "Test Builders", job: "Today Shipped Job", po: "", type: "crate", l: 40, w: 40, h: 40, rack: null, flag: false, by: "Kim L.", t: yest, addedAt: yest, addedBy: "kim@example.com", note: "", status: "shipped", shippedAt: now - 30000, dock: 1, hist: [{ from: "Floor A", to: "Shipped", by: "Kim L.", t: now - 30000, how: "ship" }] }],
+  ]);
+  await until(async () => /Today Added Job/.test(await nsText(P)));
+  await P.click("#todayOpen");
+  await P.waitForSelector("#today:not([hidden])");
+  const txt = async () => (await P.textContent("#todayBody")) || "",
+    group = who => P.evaluate(who => { const out = []; let on = false; for (const li of document.querySelectorAll("#todayBody li")) { if (li.classList.contains("cthead")) on = li.querySelector(".twho").textContent === who; else if (on) out.push(li.textContent); } return out; }, who);
+  const ana1 = await group("Ana T."), kim = await group("Kim L.");
+  ok("Today's activity: a move today is listed under who made it, with where to and from", ana1.some(r => /Today Moved Job/.test(r) && /Moved to Rack 1 · A, middle from Rack 9/.test(r) && /scanned/.test(r)), JSON.stringify(ana1));
+  ok("…a move yesterday isn't, nor its person", !(await group("Jo K.")).length && !/Jo K\./.test(await txt()));
+  ok("…an item linked today is listed as added under who linked it, and one shipped today as shipped", kim.some(r => /Today Added Job/.test(r) && /Added · needs a spot/.test(r)) && kim.some(r => /Today Shipped Job/.test(r) && /Shipped from Floor A/.test(r)), JSON.stringify(kim));
+  ok("…each person's line counts their day", /1 added · 1 shipped/.test((await P.textContent('#todayBody li.cthead:has(.twho:text-is("Kim L."))')) || ""));
+  { const ts = await tapSizes(P, "#todayBody button"); ok("…its rows are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  // Another phone's move arrives while it is open: the list takes it in without being closed.
+  const linked = await get("items/tdAdd");
+  await put("items/tdAdd", { ...linked, hist: [{ from: "Needs a spot", to: "Floor A", by: "Ana T.", t: Date.now(), how: "screen" }] });
+  ok("…a move made on another phone shows up while it's open", !!(await until(async () => (await group("Ana T.")).some(r => /Today Added Job/.test(r) && /Moved to Floor A/.test(r)))), JSON.stringify(await group("Ana T.")));
+  await put("items/tdAdd", linked);
+  // A shipped item can't be opened; one on a rack opens in its aisle, and the list closes.
+  ok("…a shipped item's row isn't a button", (await P.locator('#todayBody button:has-text("Today Shipped Job")').count()) === 0 && (await P.locator('#todayBody li:has-text("Today Shipped Job")').count()) === 1);
+  await P.click('#todayBody button:has-text("Today Moved Job")');
+  ok("…tapping an item on a rack closes the list and opens its aisle", !!(await until(async () => (await P.isHidden("#today")) && (await P.isVisible("#av")))));
+  await P.click("#back");
+  await P.waitForSelector("#ov:not([hidden])");
+  await put(path, rackDoc);
+  await Promise.all(["items/tdAdd", "items/tdShip"].map(remove));
+  await until(async () => !/Today Added Job/.test(await nsText(P)));
+}
 
 // Export to Excel: the Items sheet. One item has the word "None" saved as its PO, as older items may: it means no PO.
 {

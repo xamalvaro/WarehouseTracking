@@ -2219,3 +2219,52 @@ test("inches typed for a rack or shelf read back in feet", () => {
   assert.equal(inFeet("4000"), "= 333 ft 4 in");
   for (const v of ["", null, undefined, "abc", "11", "-24"]) assert.equal(inFeet(v), "");
 });
+
+// ---------- Today's activity (src/today.js) ----------
+import { todayActivity, todayEvents, todaySpan, countWords } from "../src/today.js";
+
+test("today's activity: moves, adds and ships today, by person; yesterday, details, pins and Still here left out", () => {
+  const noon = new Date(2026, 11, 16, 12, 0).getTime(), h = n => noon + n * 3600000, yest = h(-14);
+  const items = [
+    // Moved twice today by Ana, once yesterday by Jo; details changed and a pin today aren't moves.
+    { id: "a", by: "Ana T.", t: h(-1), addedAt: yest, addedBy: "jo@example.com", hist: [
+      { from: "Needs a spot", to: "Rack 9", by: "Jo K.", t: yest, how: "screen" },
+      { from: "Rack 9", to: "Floor A", by: "Ana T.", t: h(-2), how: "scan" },
+      { how: "details", what: "PO", by: "Ana T.", t: h(-1.5), from: "", to: "" },
+      { how: "pin", what: "placed", by: "Ana T.", t: h(-1.4), from: "", to: "" },
+      { how: "seen", what: "by Dock 2", by: "Ana T.", t: h(-1.3), from: "", to: "" },
+      { from: "Floor A", to: "Rack 1 · A, middle", by: "Ana T.", t: h(-1), how: "screen" }] },
+    // Added today by Kim and never moved: Kim's name is on it, where it is now is where it was put.
+    { id: "b", by: "Kim L.", t: h(-3), addedAt: h(-3), addedBy: "kim@example.com" },
+    // Added today by Kim, moved since by Ana: Kim's name comes from her other item; added where its first move started.
+    { id: "c", by: "Ana T.", t: h(-0.5), addedAt: h(-4), addedBy: "kim@example.com", hist: [{ from: "Needs a spot", to: "Rack 2", by: "Ana T.", t: h(-0.5), how: "screen" }] },
+    // Imported today by Sam (its first history line), then shipped by Sam.
+    { id: "d", by: "Sam R.", t: h(-6), addedAt: h(-6), addedBy: "sam@example.com", shippedAt: h(1), hist: [{ how: "import", from: "stock.xlsx", to: "Needs a spot", by: "Sam R.", t: h(-6) }, { from: "Needs a spot", to: "Shipped", by: "Sam R.", t: h(1), how: "ship" }] },
+    // Added yesterday, untouched today. And an item whose adder's name nobody's item carries, but who is you.
+    { id: "e", by: "Jo K.", t: yest, addedAt: yest, addedBy: "jo@example.com" },
+    { id: "f", by: "Ana T.", t: h(-0.2), addedAt: h(-0.3), addedBy: "me@example.com", hist: [{ from: "Needs a spot", to: "Rack 3", by: "Ana T.", t: h(-0.2), how: "screen" }] },
+    // Added today by someone nobody knows the name of: the part of the email before the @.
+    { id: "g", by: "Ana T.", t: h(-0.1), addedAt: h(-0.15), addedBy: "lee@example.com", hist: [{ from: "Needs a spot", to: "Rack 4", by: "Ana T.", t: h(-0.1), how: "screen" }] },
+    null,
+  ];
+  const A = todayActivity(items, { now: noon, where: it => `now:${it.id}`, you: { email: "me@example.com", name: "Me Y." } });
+  const who = Object.fromEntries(A.people.map(p => [p.who, p]));
+  assert.deepEqual(A.people.map(p => p.who), ["Ana T.", "Kim L.", "Sam R.", "Me Y.", "lee"]);
+  assert.deepEqual(who["Ana T."].events.map(e => [e.id, e.kind, e.to]), [["g", "moved", "Rack 4"], ["f", "moved", "Rack 3"], ["c", "moved", "Rack 2"], ["a", "moved", "Rack 1 · A, middle"], ["a", "moved", "Floor A"]]);
+  assert.deepEqual(who["Kim L."].events.map(e => [e.id, e.kind, e.to]), [["b", "added", "now:b"], ["c", "added", "Needs a spot"]]);
+  assert.deepEqual(who["Sam R."].events.map(e => [e.id, e.kind, e.how]), [["d", "shipped", "ship"], ["d", "added", "import"]]);
+  assert.equal(who["Me Y."].events[0].id, "f");
+  assert.ok(!who["Jo K."], "yesterday's moves and adds aren't today's");
+  assert.deepEqual(A.total, { moved: 5, added: 5, shipped: 1, all: 11 });
+  assert.equal(countWords(who["Sam R."]), "1 added · 1 shipped");
+  assert.equal(countWords({ moved: 0, added: 0, shipped: 0 }), "Nothing yet");
+  assert.deepEqual(todayEvents([], { now: noon }), []);
+});
+
+test("today's activity: today starts at this phone's midnight, and a moment before it is yesterday", () => {
+  const mid = new Date(2026, 11, 16, 0, 0).getTime(), { start, end } = todaySpan(mid + 5000);
+  assert.equal(start, mid);
+  assert.ok(end - start >= 23 * 3600000 && end - start <= 25 * 3600000);
+  const ev = todayEvents([{ id: "x", hist: [{ from: "A", to: "B", by: "Jo K.", t: mid - 1, how: "screen" }, { from: "B", to: "C", by: "Jo K.", t: mid, how: "screen" }] }], { now: mid + 5000 });
+  assert.deepEqual(ev.map(e => e.to), ["C"]);
+});
