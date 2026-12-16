@@ -22,6 +22,17 @@ export function cameIn(it) {
 // (daysIn in src/model.js), so the report and Needs attention agree. Never below 0 (a phone whose clock is behind).
 export const daysStored = (from, now = Date.now()) => Math.max(0, Math.floor((now - from) / 864e5));
 
+// A date as every screen writes it: "Aug 18", with the year when it isn't this year ("Aug 18, 2025"), so a date more
+// than a year back is never taken for this year's (QA 15). The customer page, the Storage report and "Not moved since".
+export function dateWords(ms, now = Date.now()) {
+  const d = new Date(ms);
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
+}
+
+// A label as screens and the pick list write it: "0C1S", without the "I-" its QR code carries (QA 11). Excel files keep
+// the whole code, as staff exports do.
+export const labelWords = code => String(code ?? "").replace(/^I-/, "");
+
 // items: every item in the warehouse now (stored or needing a spot; not shipped). One row per customer, names that
 // differ only in capitals or spaces taken as one (shown as first seen), A to Z, "Not set" last. Each customer's items
 // are the longest stored first; an item whose day in isn't known has days null and comes last.

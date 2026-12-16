@@ -4148,6 +4148,7 @@ await sectionClean("password sign-in (SU:5b)");
   const ticks = (await cu.page.$$eval(".culist [data-tick]", xs => xs.map(x => x.dataset.tick))).slice(0, 2);
   for (const c of ticks) await cu.page.click(`.culist .cutick:has([data-tick="${c}"])`);
   await cu.page.fill("#cuNote", "Monday morning please");
+  await cu.page.locator("#cuAsk").screenshot({ path: SHOTS + "customer-send-bar-phone.png" });
   { const ts = await tapSizes(cu.page, ".culist .cutick, #cuAsk button, #cuAsk input, #cuAll"); ok("customer requests: the ticks, Tick all shown and the send bar are at least 44 px on a phone", ts.length >= 5 && tall44(ts) && big44(ts.filter(t => t.what === "cutick")), JSON.stringify(ts)); }
   await cu.page.click("#cuSend");
   const sent = await until(async () => (await list("requests")).find(r => r.view === link.view));

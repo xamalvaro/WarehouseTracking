@@ -2359,7 +2359,14 @@ test("only the page itself carries the Lights, larger text and 3D markers", () =
 });
 
 // ---------- Storage report (src/storage.js) ----------
-import { storageReport, daysStored, cameIn } from "../src/storage.js";
+import { storageReport, daysStored, cameIn, dateWords, labelWords } from "../src/storage.js";
+
+test("dates and labels: the year only when it isn't this year; labels without the I- (QA 11, 15)", () => {
+  const now = new Date(2026, 11, 16).getTime();
+  assert.equal(dateWords(new Date(2026, 7, 18).getTime(), now), "Aug 18");
+  assert.equal(dateWords(new Date(2025, 7, 18).getTime(), now), "Aug 18, 2025");
+  assert.equal(labelWords("I-0C1S"), "0C1S");
+});
 import { storageSheet } from "../src/export.js";
 
 test("storage report: per customer, each item's own footprint, weight entered and days stored; shipped left out", () => {
@@ -2496,4 +2503,13 @@ test("customer views: each row holds only the customer's fields (no person, note
   // CR retro: a customer reads their requests, so staff answer one with its status alone, never who they are (ADR 0018).
   assert.match(rules.split("match /requests/")[1] || "", /allow update:[^;]*affectedKeys\(\)\.hasOnly\(\['status'\]\)/, "staff change only a request's status");
   assert.ok(rules.includes(`d.codes.size() <= ${REQUEST_MAX}`) && rules.includes(`str(d.note, 0, ${REQUEST_NOTE_MAX})`), "a request's limits in firestore.rules");
+});
+
+import { searchWords, matchesWords } from "../src/model.js";
+test("search: every word must match, and a place keeps its letter or number (QA 4)", () => {
+  assert.deepEqual(searchWords("  Acme 4100 "), ["acme", "4100"]);
+  assert.deepEqual(searchWords("Aisle A pallet"), ["aisle a", "pallet"]);
+  const it = ["Acme Builders · 4100", "Pallet · Large", "Aisle A, Top level, section 2", "Rack 1"];
+  for (const q of ["acme 4100", "pallet large", "Aisle A", "rack 1", "large aisle a"]) assert.ok(matchesWords(searchWords(q), it), q);
+  for (const q of ["acme 4200", "Aisle B", "rack 2", ""]) assert.ok(!matchesWords(searchWords(q), it), q);
 });
