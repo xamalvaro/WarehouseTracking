@@ -17,7 +17,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 ## Screens
 9. Plain, short, sentence-case text. Buttons say exactly what they do. No technical words on screen ("sync", "Firestore", "cache").
 10. Works on a phone held upright, a phone held sideways and a desktop. Tap targets at least 44 px, checked in the browser test with `tapSizes` (measured once animations have finished) and `tall44` / `big44`; a unit test refuses a 44 px check that measures on its own. (Added 2026-12-09: two checks measured a pop-up still scaling in.)
-11. Animate only `transform` and `opacity`. Whole-screen changes (a view appearing) use opacity only. `npm run test:fps` must pass.
+11. Animate only `transform` and `opacity`. Whole-screen changes (a view appearing) use opacity only. `npm run test:fps` must pass. A new movement (a transition, a glide, a view sliding in) gets its own `measure` line in `tests/fps.mjs` when it is added, so its frames are judged on its own and not only by the steps around it. (Added 2026-12-16, QA 20 retro: the glide from the 3D view into a rack looked smooth on one machine and kept 94% of a phone's frames on time on another; only its own line showed it.)
 
 ## Tests
 12. Every new thing a person can do gets a browser check that does it through the screen (`tests/e2e.mjs`), not through internal functions.

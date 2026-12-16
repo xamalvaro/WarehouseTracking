@@ -95,7 +95,7 @@ export function open3d(host, scene, opts) {
     if (glide) moving = glide.step(performance.now()) || moving;
     // While a finger or the mouse turns it, and while it glides to a stop, it is drawn at two thirds of the pixels;
     // the frame where it comes to rest is drawn sharp again.
-    const want = held || moving ? Math.max(0.75, ratio * 0.67) : ratio;
+    const want = held || moving || parting ? Math.max(0.75, ratio * 0.67) : ratio;
     if (gl.getPixelRatio() !== want) gl.setPixelRatio(want);
     gl.render(S, cam);
     if (moving) draw();
@@ -108,6 +108,7 @@ export function open3d(host, scene, opts) {
   };
   let held = false,
     touched = false, // turned or zoomed by hand since the view was last fitted to the screen
+    parting = false, // glided in to leave: kept at the lighter pixel count, never sharpened (a heavy frame) on the way out
     glide = null; // the camera gliding in to what was picked (glideTo): { step(now) → still moving }
   ctl.addEventListener("change", draw);
   ctl.addEventListener("start", () => ((held = true), (touched = true), draw()));
@@ -451,6 +452,7 @@ export function open3d(host, scene, opts) {
     if (!b || opts.still || closed) return Promise.resolve();
     // Hands off, and any glide still left from a finger's flick dropped, so the two don't fight.
     ctl.enabled = false;
+    parting = true;
     ctl.enableDamping = false;
     ctl.update();
     ctl.enableDamping = true;

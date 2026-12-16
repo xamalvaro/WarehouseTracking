@@ -765,9 +765,9 @@ await sectionClean("raised map (3D) and the Lights slider");
   await step(() => P.click("#v3dOpen"));
   {
     await until(async () => P.isHidden("#v3d"));
-    const log = (await v3d(P, () => window.__leave)) || [], firstAv = log.findIndex(f => f.av);
-    const glided = firstAv > 0 && log.slice(0, firstAv).some(f => f.far < far0 * 0.6), blended = log.some(f => f.on && f.av && f.op > 0.05 && f.op < 0.95);
-    ok("…the camera glides in to it first, then the 3D view fades away over its aisle (no jump)", glided && blended, JSON.stringify({ far0, glided, blended, frames: log.length, at: log[firstAv] }));
+    const log = (await v3d(P, () => window.__leave)) || [], firstFade = log.findIndex(f => f.op < 0.95);
+    const glided = firstFade > 0 && log.slice(0, firstFade).some(f => f.far < far0 * 0.6), blended = log.some(f => f.on && f.av && f.op > 0.05 && f.op < 0.95);
+    ok("…the camera glides in to it first, then the 3D view fades away over its aisle (no jump)", glided && blended, JSON.stringify({ far0, glided, blended, frames: log.length, at: log[firstFade] }));
   }
   ok("…Open it closes the 3D view and walks into its aisle, the item found", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#av")) && (await P.locator('#av [data-id="v3d1"].found').count()) > 0)) && (await P.locator("#v3d canvas").count()) === 0);
   await step(() => P.click("#back"));

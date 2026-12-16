@@ -3545,32 +3545,29 @@ async function open3dView() {
       : "The 3D view needs a connection the first time it opens.";
   }
 }
-// Leave the 3D view for what was picked without a jump (QA item 20): the camera glides in to it, its view opens
-// underneath (a rack side or shelf fades in, no floor plan zoom), and the 3D view fades away over it. Opacity only.
+// Leave the 3D view for what was picked without a jump (QA item 20): its view opens at once underneath, hidden by the
+// 3D view (a rack side or shelf fades in there, no floor plan zoom), the camera glides in to it, then the 3D view fades
+// away over it. The aisle is built before anything moves, so the glide and the fade have no heavy frame in them; only
+// the camera and opacity move.
 async function leave3dTo(P, open) {
   if (V3D.leaving) return;
-  V3D.leaving = true;
-  if (V3D.view) await V3D.view.glideTo(V3D.picked);
-  const v = $("#v3d");
-  if (!v3dOpen()) {
-    // Closed while it glided (Close, Esc): nothing opens.
-    V3D.leaving = false;
-    return;
-  }
-  if (!RM.matches) {
-    (V3D.inert || []).forEach(e => (e.inert = false));
-    v.style.pointerEvents = "none";
-    open(P);
-    await v
-      .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 80, easing: "ease-in", fill: "forwards" })
-      .finished.catch(() => {});
-    close3dView(true);
-    v.getAnimations().forEach(a => a.cancel());
-    v.style.pointerEvents = "";
-  } else {
+  if (RM.matches || !V3D.view) {
     close3dView();
     open(P);
+    return;
   }
+  V3D.leaving = true;
+  const v = $("#v3d");
+  v.style.pointerEvents = "none";
+  open(P);
+  await V3D.view.glideTo(V3D.picked);
+  if (v3dOpen())
+    await v
+      .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "ease-in", fill: "forwards" })
+      .finished.catch(() => {});
+  close3dView(true);
+  v.getAnimations().forEach(a => a.cancel());
+  v.style.pointerEvents = "";
   V3D.leaving = false;
 }
 function close3dView(opened) {

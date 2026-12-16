@@ -10,7 +10,7 @@ export const SABOTAGE = [
   {
     name: "Leaving the 3D view jumps: no glide in (QA 20)",
     file: "src/app.js",
-    find: "  if (V3D.view) await V3D.view.glideTo(V3D.picked);\n",
+    find: "  await V3D.view.glideTo(V3D.picked);\n",
     put: "\n",
     fails: ["…the camera glides in to it first, then the 3D view fades away over its aisle (no jump)"],
   },
