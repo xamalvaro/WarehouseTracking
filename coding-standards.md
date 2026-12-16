@@ -57,5 +57,7 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 36. Anything that stands up or is lifted in 3D (the raised map) also lies flat while the floor plan is edited or a pin is placed: its CSS is under `#planwrap.tilt:not(.editing):not(.pinning)`, and the drawing adds no lift or rise while `Editor.editing()` (`raisedNow()`). The browser check "…and nothing on it is lifted or standing up while it is edited" reads every `.lift` and `.p-raised` on screen. (Added 2026-12-16, 3D fixes retro: the editor showed lifted loads and words, and the only check looked at the plan's lean.)
 
+37. A map or list kept beside another in a shared document (like the pick list's `asked` beside its `ids`) is cleaned by the writer against everything saved, not the copy it shows: an entry left behind by an older app or two phones at once is deleted on the next save, so it never piles up to the size `firestore.rules` allows and blocks every save. (Added 2026-12-16, Customer requests retro: "Requested by" tags for items off the list were never deleted.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.

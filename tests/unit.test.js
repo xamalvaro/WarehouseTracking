@@ -2483,5 +2483,7 @@ test("customer views: each row holds only the customer's fields (no person, note
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   assert.ok(rules.includes(`d.items.size() <= ${VIEW_MAX}`), "VIEW_MAX in firestore.rules");
   assert.ok(rules.includes(`d.codes.size() <= ${VIEW_MAX}`), "VIEW_MAX for codes in firestore.rules");
+  // CR retro: a customer reads their requests, so staff answer one with its status alone, never who they are (ADR 0018).
+  assert.match(rules.split("match /requests/")[1] || "", /allow update:[^;]*affectedKeys\(\)\.hasOnly\(\['status'\]\)/, "staff change only a request's status");
   assert.ok(rules.includes(`d.codes.size() <= ${REQUEST_MAX}`) && rules.includes(`str(d.note, 0, ${REQUEST_NOTE_MAX})`), "a request's limits in firestore.rules");
 });
