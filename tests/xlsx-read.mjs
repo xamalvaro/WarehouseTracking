@@ -6,7 +6,8 @@
 import { crc32, inflateRawSync } from "node:zlib";
 import assert from "node:assert/strict";
 
-export function unzip(buf) {
+// bytes: each file as a Buffer (a file inside a zip, like Download everything's .xlsx), not as text.
+export function unzip(buf, bytes = false) {
   const b = Buffer.from(buf),
     end = b.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   assert.ok(end >= 0, "no end of zip");
@@ -31,7 +32,7 @@ export function unzip(buf) {
       data = method === 0 ? raw : method === 8 ? inflateRawSync(raw) : assert.fail(`method ${method}`);
     assert.equal(data.length, size, `size of ${name}`);
     assert.equal(crc32(data), crc, `checksum of ${name}`);
-    files[name] = data.toString("utf8");
+    files[name] = bytes ? data : data.toString("utf8");
     at += 46 + nlen + elen + clen;
   }
   return files;

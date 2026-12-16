@@ -1,5 +1,5 @@
-// Export to Excel (BA:2b): the two sheets of the file, Items and Space. Loaded only when Export to Excel is pressed
-// (src/app.js), and kept by the service worker like every built file, so it works offline.
+// Export to Excel (BA:2b): the two sheets of the file, Items and Space; Download everything adds Shipped, History and
+// People. Loaded only when Export to Excel or Download everything is pressed (src/app.js), and kept by the service worker like every built file, so it works offline.
 // No page and no Firebase here, so it is unit-tested (tests/unit.test.js opens the file and checks it cell by cell).
 import { toXlsx } from "./xlsx.js";
 import { MEASURE_WORDS } from "./space.js";
@@ -35,18 +35,62 @@ const bold = v => ({ v, b: true });
 // "Rack 1", "Rack 1 and Rack 2", "Rack 1, Rack 2 and Rack 3": as the Space card says it.
 const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
-export function itemsSheet(items) {
+// name: "Items", or "Shipped" for Download everything's shipped items, which adds the Shipped and Dock columns.
+export function itemsSheet(items, name = "Items") {
   const cell = (it, [, key, , how]) => {
     const v = it[key];
     if (how === "num") return Number.isFinite(v) ? v : null;
     if (how) return Number.isFinite(v) ? { v, f: how } : null;
     return v == null ? "" : String(v);
   };
+  const cols = name === "Shipped" ? [...ITEM_COLUMNS, ...SHIPPED_COLUMNS] : ITEM_COLUMNS;
   return {
-    name: "Items",
+    name,
     freeze: true,
-    widths: ITEM_COLUMNS.map(c => c[2]),
-    rows: [ITEM_COLUMNS.map(c => bold(c[0])), ...items.map(it => ITEM_COLUMNS.map(c => cell(it, c)))],
+    widths: cols.map(c => c[2]),
+    rows: [cols.map(c => bold(c[0])), ...items.map(it => cols.map(c => cell(it, c)))],
+  };
+}
+const SHIPPED_COLUMNS = [
+  ["Shipped", "shippedAt", 17, "datetime"],
+  ["Dock", "dock", 8],
+];
+
+// Download everything: every item's history, one row per entry, oldest first within an item. rows: { label, customer,
+// job, t (ms), by, what, from, to }, as src/app.js words them (the same words as the item's History).
+const HISTORY_COLUMNS = [
+  ["Label", "label", 10],
+  ["Customer", "customer", 22],
+  ["Job", "job", 26],
+  ["When", "t", 17, "datetime"],
+  ["By", "by", 18],
+  ["What", "what", 30],
+  ["From", "from", 30],
+  ["To", "to", 30],
+];
+export function historySheet(rows) {
+  return {
+    name: "History",
+    freeze: true,
+    widths: HISTORY_COLUMNS.map(c => c[2]),
+    rows: [
+      HISTORY_COLUMNS.map(c => bold(c[0])),
+      ...rows.map(r =>
+        HISTORY_COLUMNS.map(([, key, , how]) =>
+          how ? (Number.isFinite(r[key]) ? { v: r[key], f: how } : null) : r[key] == null ? "" : String(r[key]),
+        ),
+      ),
+    ],
+  };
+}
+
+// Download everything: who is on the list. people: [{ email, admin }].
+export function peopleSheet(people) {
+  return {
+    name: "People",
+    freeze: true,
+    widths: [34, 10],
+    rows: [["Email", "Role"].map(bold), ...people.map(p => [p.email, p.admin ? "Admin" : "Worker"])],
   };
 }
 
@@ -173,3 +217,14 @@ export function spaceSheet(S) {
 
 // The file: items (rows handed over by app.js, see ITEM_COLUMNS) and the Space card (shownSpace's numbers).
 export const workbook = (items, space) => toXlsx([itemsSheet(items), spaceSheet(space)]);
+
+// Download everything's Excel file (src/backup.js puts it in the .zip): the same Items and Space sheets, and Shipped,
+// History and People.
+export const everythingWorkbook = ({ items, shipped, history, people, space }) =>
+  toXlsx([
+    itemsSheet(items),
+    itemsSheet(shipped, "Shipped"),
+    historySheet(history),
+    peopleSheet(people),
+    spaceSheet(space),
+  ]);

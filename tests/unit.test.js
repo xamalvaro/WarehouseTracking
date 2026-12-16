@@ -653,6 +653,51 @@ test("excel: the whole file has an Items sheet then a Space sheet", () => {
   assert.ok(/<fills count="2">/.test(files["xl/styles.xml"]), "Excel needs the two standard fills");
 });
 
+// ---------- Download everything (src/backup.js) ----------
+import { BACKUP_COLLECTIONS, BACKUP_META, backupJson, backupName, backupZip } from "../src/backup.js";
+import { everythingWorkbook } from "../src/export.js";
+import { unzip } from "./xlsx-read.mjs";
+
+test("download everything: reads every collection and meta document firestore.rules lets anyone read", () => {
+  const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
+    found = re => [...rules.matchAll(re)].map(m => m[1]).sort();
+  assert.deepEqual(found(/match \/(\w+)\/\{\w+\}/g).filter(c => c !== "databases"), [...BACKUP_COLLECTIONS].sort(), "collections");
+  assert.deepEqual(found(/match \/meta\/(\w+)\s*\{/g), [...BACKUP_META].sort(), "meta documents");
+});
+test("download everything: a zip of warehouse.xlsx (Items, Shipped, History, People, Space) and data.json, exactly as read", () => {
+  const S = shownSpace(spaceReport(sketch(), sketchRacks(null).slice(0, 2))),
+    at = new Date(2026, 11, 8, 14, 5).getTime(),
+    data = {
+      items: { a1: { code: "I-5001", job: "Ridgeview Elementary", hist: [{ how: "move", from: "Needs a spot", to: "Aisle B", by: "Sam R.", t: at }], ch: { $timestamp: "2026-12-08T22:05:00.000Z" } } },
+      deleted: { z9: { at: { $timestamp: "2026-12-01T00:00:00.000Z" } } },
+      allowed: { "sam@example.com": { admin: true }, "jo@example.com": { admin: false } },
+      boxes: {},
+      meta: { layout: { rev: 3, items: [{ id: "R1", kind: "rack" }] }, seq: { item: 5002 } },
+    },
+    xlsx = everythingWorkbook({
+      items: ITEM_ROWS(),
+      shipped: [{ job: "Test Builders", label: "I-5003", type: "Pallet", shippedAt: at, dock: "2", where: "Aisle A" }],
+      history: [{ label: "I-5001", customer: "", job: "Ridgeview Elementary", t: at, by: "Sam R.", what: "Moved", from: "Needs a spot", to: "Aisle B" }],
+      people: [{ email: "jo@example.com", admin: false }, { email: "sam@example.com", admin: true }],
+      space: S,
+    }),
+    files = unzip(backupZip(xlsx, backupJson(data, { project: "demo-warehouse", madeAt: at, madeBy: "sam@example.com" })), true);
+  assert.deepEqual(Object.keys(files), ["warehouse.xlsx", "data.json"]);
+  const j = JSON.parse(files["data.json"].toString("utf8"));
+  assert.deepEqual([j.format, j.version, j.project, j.madeBy], ["warehouse-backup", 1, "demo-warehouse", "sam@example.com"]);
+  assert.deepEqual(j.collections, data, "every document, field for field");
+  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, meta: 2 });
+  const { sheets } = readXlsx(files["warehouse.xlsx"]);
+  assert.deepEqual(sheets.map(s => s.name), ["Items", "Shipped", "History", "People", "Space"]);
+  const shipped = values(sheets[1]);
+  assert.deepEqual(shipped[0].slice(-2), ["Shipped", "Dock"]);
+  assert.deepEqual([shipped[1][1], shipped[1][4], shipped[1][14], shipped[1][22]], ["Test Builders", "I-5003", "Aisle A", "2"]);
+  assert.equal(sheets[1].rows[1][21].fmt, 22, "shipped is a date and time");
+  assert.deepEqual(values(sheets[2])[1].filter((v, i) => i !== 3), ["I-5001", "", "Ridgeview Elementary", "Sam R.", "Moved", "Needs a spot", "Aisle B"]);
+  assert.deepEqual(values(sheets[3]), [["Email", "Role"], ["jo@example.com", "Worker"], ["sam@example.com", "Admin"]]);
+  assert.equal(backupName(at), "warehouse-backup-2026-12-08.zip");
+});
+
 // ---------- Floor storage (BA:3) ----------
 import { MAX_FLOOR } from "../src/layout.js";
 

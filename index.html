@@ -193,6 +193,13 @@
        <input type="file" id="importFile" accept=".csv,text/csv" hidden>
        <div id="importBox" aria-live="polite"></div>
       </div>
+      <div class="card datacard" id="backupCard" hidden>
+       <h3>Download everything</h3>
+       <p class="legend">One file with all of this map's data: every item with its history, shipped items, people, the floor plan, racks and company settings. Keep it on your own computer or server, for example once a month.</p>
+       <div class="btns"><button class="btn" id="backupBtn" type="button">Download everything</button></div>
+       <p class="msg" id="backupMsg" aria-live="polite"></p>
+       <p class="legend">The file is a .zip with an Excel file to read and an exact copy of the data (data.json) that can be put back later. It needs an internet connection.</p>
+      </div>
      </div>
      <div class="setcol">
       <div class="card datacard" id="peopleCard" hidden>
