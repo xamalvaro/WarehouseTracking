@@ -4458,7 +4458,8 @@ await sectionClean("layout on desktop, phone and sideways");
   ok("settings: Esc with the search list open closes only the list", listOpen && (await P.isHidden("#res")) && (await cover(P)).shown, `list open: ${listOpen}`);
   await step(() => P.focus("#setTitle"));
   await step(() => P.keyboard.press("Escape"));
-  const c4 = await cover(P);
+  // Waits for Settings to finish leaving: read at once, the address could still say #settings (flaky, 2026-12-16).
+  const c4 = (await until(async () => { const c = await cover(P); return !c.shown && c.focus === "acct" && c.hash === "" && c; })) || (await cover(P));
   ok("settings: Esc leaves it, the cursor on the account button", !c4.shown && c4.focus === "acct" && c4.hash === "", JSON.stringify(c4));
   // A floor storage opened while on Settings (here, its row in Fill, as a search list would) shows its floor view.
   await step(() => toSettings(P));
