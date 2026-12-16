@@ -142,6 +142,18 @@ function boot(app) {
     entering = user;
     return check(user).finally(() => { if (entering === user) entering = null; });
   }
+  // A customer contact's page (CV): their own items, read-only, from one document (src/customer.js). Signing out or
+  // switching account starts again, as for the map.
+  async function customerPage(user, link) {
+    started = true;
+    startedUid = user.uid;
+    Sync.init(db, auth, user, { keepsCopy });
+    gate("Loading…", "Getting what you have in the warehouse.");
+    const C = await import("./customer.js");
+    C.start({ email: cleanEmail(user.email), name: user.displayName || "", link, listen: Sync.listenView, readCompany: () => getDoc(doc(db, "meta", "company")).then(s => s.data()), fallbackName: COPY.name });
+    openUp();
+    if (EMU) window.__customer = { ready: true };
+  }
   async function check(user) {
     if (started) return;
     if (needsConfirming(user)) {
@@ -170,6 +182,10 @@ function boot(app) {
     } catch (e) {
       if (e && e.code === "permission-denied") {
         try { localStorage.removeItem(okKey); } catch (x) { /* ignore */ }
+        // Not on the allowed list: a customer contact (CV, ADR 0018) gets their customer's page instead of the map.
+        let link = null;
+        try { Sync.init(db, auth, user, { keepsCopy }); link = await Sync.customerLink(cleanEmail(user.email)); } catch (x) { /* not a customer, or offline */ }
+        if (link && link.view) return customerPage(user, link);
         return refuse(user.email);
       }
       // Offline: let in someone who has opened the map on this phone before.
