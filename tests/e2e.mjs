@@ -3209,6 +3209,28 @@ await sectionClean("every list takes every kind of item");
   for (const id of ["sh1", "sh2", "sh3", "sh4", "sh5", "sh6"]) { const d = await get("items/" + id); await put("items/" + id, toDoc({ ...d, shippedAt: Date.now(), dock: 1 })); }
 }
 await sectionClean("Still here? (FP:1)");
+// ================= Stored too long =================
+// An item in the warehouse longer than the company's limit (90 days to start) is listed under Needs attention; an
+// admin changes the limit in Settings › Stored too long and every phone follows.
+{
+  const P = sam.page, A = ana.page;
+  const attn = p => p.textContent("#attn", { timeout: 1500 }).catch(() => "");
+  const D = n => Date.now() - n * 864e5;
+  await put("items/tl1", toDoc({ code: codeFor(9876), customer: "Test Builders", job: "Long Stay", po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "A", flag: false, by: "Lee K.", note: "", t: D(120), addedAt: D(120), addedBy: "sam@example.com" }));
+  ok("Stored too long: an item in for 120 days is under Needs attention on both phones, saying how long and the limit", !!(await until(async () => [await attn(P), await attn(A)].every(t => /Long Stay[^]*?Stored too long: 120 days in the warehouse \(limit 90\)/.test(t)))), await attn(A));
+  await toSettings(P);
+  ok("…an admin sees Stored too long in Settings holding 90, its box and button at least 44 px tall", (await P.isVisible("#longCard")) && (await P.inputValue("#longDays").catch(() => "")) === "90" && tall44(await tapSizes(P, "#longDays, #longSave")), JSON.stringify(await tapSizes(P, "#longDays, #longSave")));
+  await P.fill("#longDays", "150");
+  await P.click("#longSave");
+  ok("…a limit of 150 saved there takes it off Needs attention on the other phone", !!(await until(async () => (await get("meta/company"))?.tooLongDays === 150)) && !!(await until(async () => !/Long Stay/.test(await attn(A)))), await attn(A));
+  await P.fill("#longDays", "90");
+  await P.click("#longSave");
+  await until(async () => (await get("meta/company"))?.tooLongDays === 90);
+  await toMap(P);
+  const d = await get("items/tl1");
+  await put("items/tl1", toDoc({ ...d, shippedAt: Date.now(), dock: 1 }));
+}
+await sectionClean("Stored too long");
 // ================= Pin (FP:2) =================
 // A load On the floor – other may have a pin on the floor plan: placed by one click (computer) or two taps (phone),
 // refused on racks, zones, tenant areas, floor storage (offered instead) and outside the walls; drawn on both phones;

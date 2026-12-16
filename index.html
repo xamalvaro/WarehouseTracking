@@ -216,6 +216,15 @@
        <div class="pplist" id="ppList"></div>
        <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
       </div>
+      <div class="card datacard" id="longCard" hidden>
+       <h3>Stored too long</h3>
+       <p class="legend">Items in the warehouse longer than this, counted from the day they came in, are listed under Needs attention. Leave it empty to turn it off.</p>
+       <form class="form coform" id="longForm" novalidate>
+        <label>Days<input id="longDays" type="number" min="1" max="3650" step="1" inputmode="numeric"></label>
+        <div class="btns"><button class="btn go" id="longSave" type="submit">Save limit</button></div>
+        <p class="msg" id="longMsg" aria-live="polite"></p>
+       </form>
+      </div>
      </div>
     </div>
    </div>
