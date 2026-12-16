@@ -26,11 +26,18 @@ export const SHELF_SIDES = ["f", "b"],
 // starts (inch 0). A rack's last section is what's left (Rack 2: 12 of 8 ft and one of 4 ft). A shelf has as many
 // units as its length holds, to the nearest (a 73 in shelf is one unit, 145 in two): its last unit takes what's over.
 // Section edges are whole inches (a shelf's second unit starts at 73 in).
-export const RACK_SECTION = 96;
+// Bays (4A): an admin sets a rack's bay length in Edit rack (bay, whole inches, the same for every bay and both sides);
+// its sections are then its bays, and uprights stand at their edges. A rack without one keeps the 8 ft sections.
+export const RACK_SECTION = 96,
+  BAY_MIN = 24,
+  BAY_MAX = 480;
 const isShelfSetup = r => !!r && (r.shelf === true || r.kind === "shelf");
-export const sectionLen = r => (isShelfSetup(r) ? SHELF_UNIT : RACK_SECTION);
+export const goodBay = v => Number.isInteger(v) && v >= BAY_MIN && v <= BAY_MAX;
+// A rack's bay length as set (null: not set, 8 ft sections).
+export const bayOf = r => (!isShelfSetup(r) && r && goodBay(r.bay) ? r.bay : null);
+export const sectionLen = r => (isShelfSetup(r) ? SHELF_UNIT : bayOf(r) || RACK_SECTION);
 export const sectionCount = r =>
-  isShelfSetup(r) ? Math.max(1, Math.round(r.len / SHELF_UNIT)) : Math.max(1, Math.ceil(r.len / RACK_SECTION));
+  isShelfSetup(r) ? Math.max(1, Math.round(r.len / SHELF_UNIT)) : Math.max(1, Math.ceil(r.len / sectionLen(r)));
 // Section n's stretch along the rack or shelf, in inches: { a, b } (a included, b not).
 export function sectionSpan(r, n) {
   const u = sectionLen(r),
@@ -40,7 +47,7 @@ export function sectionSpan(r, n) {
 // The section at x inches along. On a rack, past its end the numbers go on (as they always have); on a shelf, past
 // its end is its last unit.
 export function sectionAt(r, x) {
-  if (!isShelfSetup(r)) return Math.floor(x / RACK_SECTION) + 1;
+  if (!isShelfSetup(r)) return Math.floor(x / sectionLen(r)) + 1;
   const c = sectionCount(r);
   let n = 1;
   while (n < c && sectionSpan(r, n + 1).a <= x) n++;
@@ -171,7 +178,7 @@ export function buildRacks(setup, planItems, shelves = {}) {
   for (const r of setup.racks) {
     if (!plan[r.id]) throw new Error(`Rack ${r.id} is in the rack setup but not on the floor plan.`);
     if (!r.sides || !SIDES.some(side => r.sides[side])) throw new Error(`Rack ${r.id} has no aisle on either side.`);
-    racks[r.id] = { id: r.id, name: plan[r.id].name, len: r.len, levels: r.levels.map(l => ({ ...l })) };
+    racks[r.id] = { id: r.id, name: plan[r.id].name, len: r.len, ...bayField(r), levels: r.levels.map(l => ({ ...l })) };
     for (const side of SIDES) if (r.sides[side]) faces[r.id + side] = { id: r.id + side, rack: r.id, side, letter: r.sides[side] };
   }
   let letters = Object.values(faces).map(f => f.letter);
@@ -190,6 +197,7 @@ export function buildRacks(setup, planItems, shelves = {}) {
       name: p.name,
       len: r.len,
       ...(r.depth != null ? { depth: r.depth } : {}),
+      ...bayField(r),
       levels: r.levels.map(l => ({ ...l })),
       added: true,
       sides: { ...r.sides },
@@ -211,6 +219,22 @@ export function buildRacks(setup, planItems, shelves = {}) {
   });
   walks.sort((a, b) => a.x - b.x || a.y - b.y);
   return { racks, faces, walks, letters, ...buildShelves(shelfSetup(setup, shelves), plan, letters) };
+}
+
+const bayField = r => (bayOf(r) ? { bay: r.bay } : {});
+// Whether an item from at to at + run crosses an upright (4A): only on a rack whose bay length is set (8 ft sections
+// were never real uprights). Past the rack's end is "past the end", not this.
+export function crossesUpright(r, at, run) {
+  if (!bayOf(r) || at + run > r.len) return false;
+  return sectionAt(r, at) !== sectionAt(r, at + run - 1);
+}
+// "11 bays of 142 in" or "10 bays of 142 in and one of 20 in": what a bay length makes of a rack's length.
+export function bayWords(len, bay) {
+  const n = Math.floor(len / bay),
+    left = len - n * bay;
+  if (!n) return `One bay of ${len} in`;
+  const full = `${n === 1 ? "1 bay" : `${n} bays`} of ${bay} in`;
+  return left ? `${full} and one of ${left} in` : full;
 }
 
 // The shelves' setup: the built-in ones, then each one from meta/racks over them. Entries stay after a shelf is

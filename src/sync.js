@@ -53,7 +53,7 @@ const rackDoc = x => {
     ...(x.kind === "shelf" || x.shelf ? { kind: "shelf", letter: x.letter, reach: x.reach, ...(x.levelsGuess ? { levelsGuess: true } : {}) } : {}),
     // A rack added on screen (SU:3a): its letters, levelsGuess until its levels are saved, printed once its labels are.
     ...(x.kind === "rack" || x.added ? { kind: "rack", sides: { ...x.sides }, ...(x.levelsGuess ? { levelsGuess: true } : {}), ...(x.gone ? { gone: true } : {}) } : {}),
-    len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
+    len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), ...(x.bay ? { bay: x.bay } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
     ...(Object.keys(mw).length ? { maxWeight: mw } : {})
   };
 };
@@ -380,6 +380,8 @@ export function push({ items, racks, pl, counts }) {
         if (!!r.gone !== !!k.gone) out.gone = r.gone ? true : deleteField();
       }
       if (r.depth !== k.depth) out.depth = r.depth == null ? deleteField() : r.depth;
+      // Bay length (4A, admins in Edit rack): only when changed here, like depth.
+      if (r.bay !== k.bay) out.bay = r.bay == null ? deleteField() : r.bay;
       const was = k.maxWeight || {}, nowW = r.maxWeight || {}, mw = {};
       for (const l of new Set([...Object.keys(was), ...Object.keys(nowW)]))
         if (was[l] !== nowW[l]) mw[l] = nowW[l] == null ? deleteField() : nowW[l];

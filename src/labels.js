@@ -15,8 +15,9 @@ export function readCode(raw, letters) {
   if (m) t = m[1];
   t = t.toUpperCase();
   if (/^I-[0-9A-Z]{4}$/.test(t)) return { kind: "item", code: t };
-  let k = t.match(new RegExp(`^L-(${pattern(letters)})(\\d)-(\\d{1,2})$`));
-  if (k) return { kind: "loc", code: t, letter: k[1], lvl: +k[2], sec: +k[3] };
+  // R-A2-03: a rack's bay label (4A); L-A2-03 a shelf's, or a rack's 8 ft section label from before bays.
+  let k = t.match(new RegExp(`^([LR])-(${pattern(letters)})(\\d)-(\\d{1,2})$`));
+  if (k) return { kind: "loc", code: t, pre: k[1], letter: k[2], lvl: +k[3], sec: +k[4] };
   k = t.match(/^D-(\d)$/);
   if (k) return { kind: "dock", code: t, n: +k[1] };
   k = t.match(/^F-([A-Z]|OTHER)$/); // a floor storage label (BA:4b): F-A is Floor A; F-OTHER, on the floor – other (BA:4c)
@@ -34,8 +35,14 @@ export function readTyped(raw, letters) {
     .replace(/[·\s_.]+/g, "-")
     .replace(/-+/g, "-");
   if (/^[0-9A-Z]{4}$/.test(t) && !new RegExp(`^${L}\\d{3}$`).test(t)) t = "I-" + t;
-  let m = t.match(new RegExp(`^L?-?(${L})-?(\\d)-?(\\d{1,2})$`));
-  if (m) t = `L-${m[1]}${m[2]}-${m[3].padStart(2, "0")}`;
+  // A whole code (L-A2-03, R-A2-03, as a scanner gun types it) is read as the label says. Typed short (A2-3), it is
+  // what that spot's label says now (typed: true).
+  if (new RegExp(`^[LR]-${L}\\d-\\d{2}$`).test(t)) return readCode(t, letters);
+  let m = t.match(new RegExp(`^[LR]?-?(${L})-?(\\d)-?(\\d{1,2})$`));
+  if (m) {
+    const p = readCode(`L-${m[1]}${m[2]}-${m[3].padStart(2, "0")}`, letters);
+    return { ...p, typed: true };
+  }
   m = t.match(/^D(?:OCK)?-?(\d)$/);
   if (m) t = "D-" + m[1];
   m = t.match(/^F(?:LOOR)?-?([A-Z])$/); // FA, F-A, Floor A
@@ -44,5 +51,6 @@ export function readTyped(raw, letters) {
   return readCode(t, letters);
 }
 
-// A rack or shelf label's code: L-J2-01 for letter J, level 2, section (or unit) 1.
-export const locCode = (letter, level, section) => `L-${letter}${level}-${String(section).padStart(2, "0")}`;
+// A rack or shelf label's code: L-J2-01 for shelf J, level 2, unit 1; R-A2-03 for aisle A, level 2, bay 3 (4A).
+export const locCode = (letter, level, section, pre = "L") =>
+  `${pre}-${letter}${level}-${String(section).padStart(2, "0")}`;
