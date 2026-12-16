@@ -367,7 +367,7 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 }
 /* Larger text up to 820 px (a phone held sideways too): the company's logo alone, so the top bar keeps one row. */
 @media (max-width:820px){html[data-text=big] .brandlogo:not([hidden])+.brandtx{display:none}}
-.acctmenu{left:16px;top:64px;max-width:calc(100vw - 16px)}
+.acctmenu{left:16px;top:64px;max-width:calc(100vw - 16px);overflow-y:auto}
 .acctmenu .acfull{margin:0 10px 8px;color:var(--mist);font-size:14px;overflow-wrap:anywhere}
 @media (max-width:1180px){.acmail{display:none}}
 @media (max-width:700px){.acname{display:none}.acctbtn{padding:0 8px;min-width:44px;justify-content:center}}
