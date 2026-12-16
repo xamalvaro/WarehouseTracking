@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, disallow, remove, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
+import { toXlsx } from "../src/xlsx.js";
 import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
@@ -3463,6 +3464,10 @@ await sectionClean("Pin (FP:2)");
   }
   await P.setInputFiles("#importFile", csv(["a,b", "1,2"]));
   ok("import: a file without the headings says so, and offers nothing to import", !!(await until(async () => /column headings/.test(await box()))) && !(await P.locator("#importBox [data-imp=go]").count()), await box());
+  // An Excel file is read as it is (II): its first sheet, checked as a CSV would be.
+  await P.setInputFiles("#importFile", { name: "stock.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(toXlsx([{ name: "Stock", rows: [["Customer", "Job", "Part #", "Length", "Width", "Height"], ["Test Builders", "Import Excel", "AB-7", 40, 48, 50]] }])) });
+  ok("import: an Excel file is checked from its first sheet, as a CSV is", !!(await until(async () => /stock\.xlsx: 1 item ready to import/.test(await box()))) && (await goText()) === "Import 1 item", await box());
+  await step(() => P.click("#importBox [data-imp=cancel]"));
   const before = (await list("items")).length;
   await P.setInputFiles("#importFile", FILE);
   const chk = await until(async () => /2 items ready to import/.test(await box()) && box());

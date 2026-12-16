@@ -7470,11 +7470,23 @@ $("#importFile").addEventListener("change", async e => {
   try {
     const { readItems, decodeCsv, readWhere, MAX_BYTES } = await import("./importcsv.js");
     IM.readWhere = readWhere;
+    // An Excel file (II) is read as it is, its first sheet turned into CSV (src/xlsxread.js) and then checked the
+    // same way. The old .xls isn't a zip of XML: it has to be saved again.
+    const xlsx = /\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);
     if (f.size > MAX_BYTES) IM.err = "This file is over 2 MB. Split it into smaller files.";
-    else if (!/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type))
-      IM.err = "Choose a CSV file. In Excel: File › Save As, then choose CSV.";
-    else {
-      IM.text = decodeCsv(new Uint8Array(await f.arrayBuffer()));
+    else if (/\.xls$/i.test(f.name))
+      IM.err =
+        "This is an older Excel file (.xls). In Excel: File › Save As, then choose Excel Workbook (.xlsx) or CSV.";
+    else if (!xlsx && !/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type))
+      IM.err = "Choose an Excel (.xlsx) or CSV file.";
+    else if (xlsx) {
+      const { xlsxToCsv } = await import("./xlsxread.js");
+      IM.text = await xlsxToCsv(new Uint8Array(await f.arrayBuffer())).catch(err => {
+        IM.err = err.message;
+        return "";
+      });
+    } else IM.text = decodeCsv(new Uint8Array(await f.arrayBuffer()));
+    if (IM.text) {
       const r = readItems(IM.text, onMapNow());
       if (r.err) IM.err = r.err;
       else IM.res = r;
@@ -8711,7 +8723,7 @@ async function showMe(id) {
     showSettings(true);
     coach(
       "#importChoose",
-      "Choose a CSV file of your items (in Excel: File › Save As › CSV). Or add items one at a time with <b>Add item</b> in an aisle.",
+      "Choose your Excel or CSV file of items. Or add items one at a time with <b>Add item</b> in an aisle.",
     );
   } else if (id === "places" || id === "itemlabels") {
     const r = f.racks.find(x => !x.printed),

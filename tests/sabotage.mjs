@@ -692,6 +692,13 @@ export const SABOTAGE = [
     fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
   },
   {
+    name: "an Excel file is refused as not a CSV (II)",
+    file: "src/app.js",
+    find: "    const xlsx = /\\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);",
+    put: "    const xlsx = false;",
+    fails: ["import: an Excel file is checked from its first sheet, as a CSV is"],
+  },
+  {
     name: "a row like an item already on the map is imported again (SU:1)",
     file: "src/importcsv.js",
     find: "    else if (have.get(sameKey(x.item))) {",
