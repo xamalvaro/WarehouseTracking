@@ -163,7 +163,12 @@ async function run(name, ctxOpts, throttle) {
         await p.mouse.up();
       }
     }, 900);
-    await p.click("#v3dClose");
+    // QA item 20: a rack side tapped, then Walk into: the camera glides in to it and the 3D view fades over its aisle.
+    await p.click("#v3dDown"); await p.waitForTimeout(400);
+    const r = await p.evaluate(() => window.__app.v3d().screenOf("face:R4w"));
+    await p.mouse.click(r.x, r.y); await p.waitForSelector("#v3dChip:not([hidden])");
+    await measure("gliding from 3D into a rack side", async () => { await p.click("#v3dOpen"); await p.waitForSelector("#v3d", { state: "hidden" }); });
+    await p.click("#back"); await p.waitForSelector("#ov:not([hidden])");
   }
 
   console.log(`\n${name}`);
@@ -175,7 +180,7 @@ async function run(name, ctxOpts, throttle) {
 
 // A shared machine can stall for a moment on its own. If any step misses, run that device again (up to 3 runs)
 // and judge each step on all its frames together: a one-off hiccup averages out, jank that happens every run doesn't.
-const REPORT_ONLY_RUN = { "Desktop 1280×800": ["turning the 3D view"] };
+const REPORT_ONLY_RUN = { "Desktop 1280×800": ["turning the 3D view", "gliding from 3D into a rack side"] };
 async function judged(name, opts) {
   const runs = [await run(name, opts)];
   while (runs.length < 3 && runs[runs.length - 1].some(r => r.smooth < 95 && !(REPORT_ONLY_RUN[name] || []).includes(r.label))) runs.push(await run(`${name}, run ${runs.length + 1} of up to 3`, opts));
@@ -191,10 +196,10 @@ const all = {
 };
 // Pass: desktop and phone keep at least 95% of frames on time everywhere, and every scroll really moved.
 // The slowed-down phone is reported only: it stands in for an older phone, not a target.
-// Turning the 3D view on the desktop is reported only too: this browser has no graphics chip and draws 3D on the CPU,
+// Turning the 3D view and gliding out of it on the desktop are reported only too: this browser has no graphics chip and draws 3D on the CPU,
 // where drawing an empty 1280-wide model alone takes about 16 ms a frame. The phone's turn (fewer pixels: at most 1.5 per CSS
 // pixel) is judged, and stands in for both (ADR 0019).
-const REPORT_ONLY = { desktop: ["turning the 3D view"] };
+const REPORT_ONLY = { desktop: ["turning the 3D view", "gliding from 3D into a rack side"] };
 let bad = 0;
 for (const k of ["desktop", "phone"]) for (const r of all[k]) {
   if (r.smooth < 95 && (REPORT_ONLY[k] || []).includes(r.label)) { console.log(`(reported only) ${k}: ${r.label} kept ${r.smooth}% of frames on time, drawn without a graphics chip`); continue; }
