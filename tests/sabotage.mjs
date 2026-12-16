@@ -895,13 +895,20 @@ export const SABOTAGE = [
     file: "src/model.js",
     find: '  if (tooDeep(it, depth)) return "deep";',
     put: "",
-    // Not "too deep: Find a spot offers a 36 in box no shelf …": "Find a spot leaves shelves out" above, applied in the
+    // Not "too deep: Find a spot offers a 36 × 30 in box no shelf …": "Find a spot leaves shelves out" above, applied in the
     // same run, keeps it passing.
     fails: [
-      "…a 60 in crate is too deep for every rack side (50 in takes up to 53 in) and shelf, and Find a spot says so",
+      "…a 60 × 56 in crate is too deep for every rack side (50 in takes up to 53 in) and shelf, and Find a spot says so",
       "…scanning it, then a shelf label (L-J1-01), is refused: too deep for Shelf 1, and why",
-      "a box too deep for a shelf is refused there: Too deep for Shelf 1: 36 in, limit 27 in (24 in deep)",
+      "a box too deep for a shelf is refused there: Too deep for Shelf 1: 30 in, limit 27 in (24 in deep)",
     ],
+  },
+  {
+    name: "an item too deep one way isn't turned: its longer side is always the one into the rack (too deep)",
+    file: "src/model.js",
+    find: "export const tooDeep = (it, depth) => goodDepth(depth) && Math.min(it.l, it.w) > deepLimit(depth);",
+    put: "export const tooDeep = (it, depth) => goodDepth(depth) && Math.max(it.l, it.w) > deepLimit(depth);",
+    fails: ["…a 60 × 20 in box (too deep one way, not the other) is turned and still offered a shelf first"],
   },
   {
     name: "no overhang allowed: a box exactly 3 in over a shelf's depth is refused (too deep)",
