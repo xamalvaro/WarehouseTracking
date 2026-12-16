@@ -14,7 +14,9 @@ const initials = s => (String(s).trim().split(/[\s@.]+/).filter(Boolean).slice(0
 
 // o: { email, name (their sign-in name), link: { view, name }, listen (src/sync.js listenView), readCompany, fallbackName,
 //      listenRequests, sendRequest (src/sync.js) }
-const REQ_WORDS = { open: "Requested", added: "On the pick list", dismissed: "Not taken" };
+// A request's answer as the customer reads it. Accepted, not "On the pick list": staff may take an item off the list
+// later, so each item says that from its own row instead (pick, below).
+const REQ_WORDS = { open: "Requested", added: "Accepted", shipped: "Already shipped", dismissed: "Not taken" };
 export function start(o) {
   const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false };
   const box = document.createElement("div");
@@ -47,10 +49,16 @@ export function start(o) {
     return list;
   };
   const long = d => S.company.tooLongDays > 0 && d !== null && d > S.company.tooLongDays;
-  // Labels in a request not yet dismissed: "Requested" or "On the pick list", and not ticked again.
+  // Labels asked for and not ticked again: "Requested" while a request waits, "On the pick list" once it's accepted
+  // and while the item is on the list (its row's pick; a view saved by an older app has none, and is taken at its
+  // word). An item taken off the list since, or in a request turned down, can be asked for again.
   const asked = () => {
-    const m = new Map();
-    for (const r of [...S.reqs].reverse()) if (r.status !== "dismissed") for (const c of r.codes) m.set(c, REQ_WORDS[r.status] || "Requested");
+    const m = new Map(),
+      rows = new Map((S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => [r.code, r]));
+    for (const r of [...S.reqs].reverse())
+      for (const c of r.codes)
+        if (r.status === "open") m.set(c, "Requested");
+        else if (r.status === "added" && (rows.get(c) || {}).pick !== false) m.set(c, "On the pick list");
     return m;
   };
   const when = ms => `${new Date(ms).toDateString() === new Date().toDateString() ? "Today" : day(ms)} ${new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;

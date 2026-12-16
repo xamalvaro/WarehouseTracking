@@ -4182,7 +4182,26 @@ await sectionClean("password sign-in (SU:5b)");
     !!(await until(async () => { const d = await get("meta/picklist"); return d && ids.every(id => d.ids.includes(id) && d.asked && d.asked[id] === chosen); })), JSON.stringify(await get("meta/picklist")));
   ok("…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
     (await ana.page.locator("#pickBody .ctlist .reqtag").count()) === 2 && !(await shown(ana.page, "#pickBody .reqs")) && !!(await until(async () => { const r = await get("requests/" + sent.id); return r && r.status === "added" && !("doneBy" in r); })));
-  ok("…and the contact's page says On the pick list", !!(await until(async () => /On the pick list/.test(await cu.page.textContent("#cuReqs")))));
+  const tagOf = c => cu.page.evaluate(c => document.querySelector(`.culist li[data-code="${c}"] .cureq`)?.textContent || "", c);
+  ok("…and the contact's page says Accepted, and On the pick list on both items",
+    !!(await until(async () => /Accepted/.test(await cu.page.textContent("#cuReqs")) && (await tagOf(ticks[0])) === "On the pick list" && (await tagOf(ticks[1])) === "On the pick list")));
+  // QA wave 3: an item staff take off the list stops saying On the pick list (its row says, not the request), and can
+  // be asked for again; the other still says it.
+  await ana.page.click(`#pickBody [data-pk="rm"][data-id="${ids[0]}"]`).catch(() => {});
+  ok("customer requests: an item taken off the pick list stops saying On the pick list on the contact's page, and can be ticked again",
+    !!(await until(async () => (await tagOf(ticks[0])) === "" && (await cu.page.$(`.culist [data-tick="${ticks[0]}"]`)) !== null)) && (await tagOf(ticks[1])) === "On the pick list");
+  // A request whose items have all shipped since: Mark as already shipped (not only Dismiss), and the customer sees it.
+  const gone = codeFor(BLANK_START + 44);
+  await put("items/cv4", { ...cv, code: gone, customer: chosen, job: "Shipped Job", type: "box", l: 10, w: 10, h: 10, addedAt: Date.now() - 864e5, status: "shipped", shippedAt: Date.now() });
+  await put("requests/crShip", { view: link.view, name: chosen, by: "dana@example.com", codes: [gone], note: "", status: "open", at: new Date() });
+  const shipBtn = await until(() => shown(ana.page, '#pickBody [data-rq="shipped"]'));
+  ok("customer requests: a request whose items have all shipped offers Mark as already shipped instead of Add to pick list",
+    !!shipBtn && !(await shown(ana.page, '#pickBody .req:has([data-rq="shipped"]) [data-rq="add"]')) && /Already shipped/.test(await ana.page.textContent("#pickBody .reqs")));
+  await ana.page.locator('#pickBody .req:has([data-rq="shipped"])').screenshot({ path: SHOTS + "request-already-shipped.png" }).catch(() => {});
+  await ana.page.click('#pickBody [data-rq="shipped"]').catch(() => {});
+  ok("…which marks it shipped, and the customer sees Already shipped",
+    !!(await until(async () => (await get("requests/crShip"))?.status === "shipped")) && !!(await until(async () => /Already shipped/.test(await cu.page.textContent("#cuReqs")))));
+  await cu.page.locator("#cuReqs").screenshot({ path: SHOTS + "customer-requests-phone.png" }).catch(() => {});
   // Dismiss is asked once more; the customer then sees Not taken.
   await put("requests/crDis", { view: link.view, name: chosen, by: "dana@example.com", codes: [ticks[0]], note: "", status: "open", at: new Date() });
   await until(() => shown(ana.page, '#pickBody [data-rq="ask"]'));
@@ -4201,7 +4220,7 @@ await sectionClean("password sign-in (SU:5b)");
   await sam.page.click('#cuRows [data-cuact="yes"]').catch(() => {});
   ok("customer access: Remove takes the contact off", !!(await until(async () => (await get("customers/dana@example.com")) === null)));
   ok("…and their open page goes to the not-authorized page", !!(await cu.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)));
-  for (const id of ["cv1", "cv2", "cv3"]) await remove("items/" + id).catch(() => {});
+  for (const id of ["cv1", "cv2", "cv3", "cv4"]) await remove("items/" + id).catch(() => {});
   ok("customer access: no errors on the customer's phone", !cu.errors.filter(e => !/status of 403 .* @ http:\/\/127\.0\.0\.1:8080\/|permission-denied|Missing or insufficient permissions/.test(e)).length, cu.errors.slice(0, 3).join(" | "));
   await cu.ctx.close();
 }

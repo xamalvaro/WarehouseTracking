@@ -80,7 +80,7 @@ export function storageReport(items, now = Date.now()) {
 // A customer contact signs in and reads one document: their customer's view, made here from the items a staff phone
 // already holds (src/sync.js saves it; firestore.rules, /views). Only the fields below go in: never who moved an item,
 // its notes, history, flag or where it is (rack, side, floor). tests/unit.test.js checks every row holds only these.
-export const VIEW_FIELDS = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "lbs", "sqft", "since", "spot"];
+export const VIEW_FIELDS = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "lbs", "sqft", "since", "spot", "pick"];
 // A customer's request (CR, ADR 0020): at most this many labels, and a note this long (firestore.rules, /requests).
 export const REQUEST_MAX = 200, REQUEST_NOTE_MAX = 300;
 export const VIEW_MAX = 3000; // rows in one view (a document holds at most 1 MiB; a row is about 150 bytes)
@@ -97,8 +97,9 @@ export function viewKey(name) {
   return `c-${slug ? slug + "-" : ""}${(h >>> 0).toString(36)}`;
 }
 // One row: the item's own fields that a customer may see. spot: true while it still needs a spot ("Not put away yet").
+// pick: true while it is on the pick list (QA wave 3): their page says "On the pick list" from it, not from the request.
 const tenth = n => Math.round(n * 10) / 10;
-function viewRow(r) {
+function viewRow(r, onList) {
   const it = r.it;
   return {
     code: it.code || "",
@@ -113,11 +114,14 @@ function viewRow(r) {
     sqft: tenth(r.sqft),
     since: r.since,
     spot: it.status === "needsSpot",
+    pick: onList.has(it.code),
   };
 }
 // Every customer's view, from the items in the warehouse now (as storageReport takes them). Returns a Map of key ->
 // { name, count, sqft, lbs, noWeight, items }, longest stored first, at most VIEW_MAX rows (count is all of them).
-export function viewsOf(items, now = Date.now()) {
+// onList: the labels of the items on the pick list.
+export function viewsOf(items, now = Date.now(), onList = []) {
+  const pl = new Set(onList);
   const out = new Map();
   for (const c of storageReport(items, now).customers) {
     const key = viewKey(c.name === NO_CUSTOMER ? "" : c.name);
@@ -128,7 +132,7 @@ export function viewsOf(items, now = Date.now()) {
       sqft: tenth(c.sqft),
       lbs: c.lbs,
       noWeight: c.noWeight,
-      items: c.items.slice(0, VIEW_MAX).map(viewRow),
+      items: c.items.slice(0, VIEW_MAX).map(r => viewRow(r, pl)),
       // The rows' labels (CR): firestore.rules checks a customer's request against them.
       codes: c.items.slice(0, VIEW_MAX).map(r => r.it.code || ""),
     });

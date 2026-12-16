@@ -22,7 +22,7 @@ const known = new Map();          // item id -> the record as last read from or 
 const inFlight = new Map();
 let baseRacks = {}, knownRacks = null, knownPl = null, knownCounts = null;
 let seq = { item: ITEM_START, blank: BLANK_START };
-let onData = () => {}, onStatus = () => {};
+let onData = () => {}, onStatus = () => {}, listening = false; // listening: listen() has started and not stopped
 const status = { cache: [true, true, true], pending: [0, 0], error: "" };
 let confirming = null;
 let isAdmin = false;
@@ -103,7 +103,7 @@ const itemData = s => { const { ch, ...d } = s.data(); return d; };
 // ---- listening ----
 // Resolves once the first item list is in (from the server, or from this phone's copy when offline).
 export function listen(dataFn, statusFn) {
-  onData = dataFn; onStatus = statusFn;
+  onData = dataFn; onStatus = statusFn; listening = true;
   const items = collection(db, "items"), inQ = [new Set(), new Set()];
   // Items in the warehouse, plus anything shipped in the last 8 days (for Trends and Undo).
   const qs = [query(items, where("status", "in", ["stored", "needsSpot"])), query(items, where("shippedAt", ">=", Date.now() - 8 * 864e5))];
@@ -294,7 +294,7 @@ export function listen(dataFn, statusFn) {
   }, () => {}));
   if (typeof window !== "undefined") { addEventListener("online", report); addEventListener("offline", report); }
   refill();
-  unsubs.push(() => { clearTimeout(viewTimer); clearInterval(viewHour); viewHour = 0; });
+  unsubs.push(() => { clearTimeout(viewTimer); viewTimer = 0; clearInterval(viewHour); viewHour = 0; listening = false; });
   return { firstIn, stop: () => unsubs.forEach(u => u()) };
 }
 
@@ -408,6 +408,8 @@ export function push({ items, racks, pl, counts }) {
       if (Object.keys(down).length) b.set(ref, down, { merge: true });
       knownPl = { ids: pl.ids.slice(), picked: pl.picked.slice(), asked };
       send(b.commit());
+      // Their customers' views say which items are on the list.
+      if (add.length + rem.length) touchViews([...add, ...rem].map(id => known.get(id) && known.get(id).customer), PICK_WAIT);
     }
   }
   if (counts && knownCounts) {
@@ -505,7 +507,7 @@ export const removeCustomer = email => send(deleteDoc(doc(db, "customers", email
 export let VIEW_WAIT = 60000;
 export const VIEW_EVERY = 3600000;
 export function viewWait(ms) { VIEW_WAIT = ms; } // the browser test and the emulator tests wait less
-let viewTimer = 0, viewHour = 0;
+let viewTimer = 0, viewHour = 0, viewDue = 0;
 const viewWant = new Map(); // key -> the customer's name, for views waiting to be saved
 const viewsKey = () => "wm-views-" + (db && db.app && db.app.options.projectId || "") + "-" + uid();
 function viewMarks() {
@@ -520,19 +522,30 @@ function print(v) {
   for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36) + "." + t.length;
 }
-function touchViews(names) {
+// wait: VIEW_WAIT after an item change; PICK_WAIT after the pick list's change (QA wave 3), so a customer whose
+// request was just added sees "On the pick list" on their items in seconds, not a minute.
+const PICK_WAIT = 1500;
+function touchViews(names, wait = VIEW_WAIT) {
   let any = false;
   for (const n of names) { const k = viewKey(n); if (k) { viewWant.set(k, n); any = true; } }
   if (!any || !db) return;
+  // A save already due sooner stays sooner.
+  const due = Date.now() + Math.min(wait, VIEW_WAIT);
+  if (viewTimer && viewDue <= due) return;
   clearTimeout(viewTimer);
-  viewTimer = setTimeout(() => saveViews(false), VIEW_WAIT);
+  viewDue = due;
+  viewTimer = setTimeout(() => saveViews(false), due - Date.now());
 }
 // all: every customer this phone knows of, and every view it saved before (so a customer whose items all left
 // empties); else only those waiting. Returns how many were saved.
 export function saveViews(all = false) {
   if (!db) return 0;
   clearTimeout(viewTimer);
-  const built = viewsOf([...known.values()]), m = viewMarks(), keys = new Set(all ? [...built.keys(), ...Object.keys(m.v)] : viewWant.keys());
+  viewTimer = 0;
+  // Rows say whether they're on the pick list: not saved while listening before the list is heard, or every row
+  // would say no.
+  if (!knownPl && listening) { viewDue = Date.now() + 2000; viewTimer = setTimeout(() => saveViews(all), 2000); return 0; }
+  const built = viewsOf([...known.values()], Date.now(), knownPl ? knownPl.ids.map(id => known.has(id) && known.get(id).code) : []), m = viewMarks(), keys = new Set(all ? [...built.keys(), ...Object.keys(m.v)] : viewWant.keys());
   let n = 0;
   for (const k of keys) {
     const was = m.v[k], v = built.get(k) || emptyView(viewWant.get(k) || (was && was.n)), f = print(v);

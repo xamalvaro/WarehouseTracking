@@ -42,6 +42,22 @@ export const SABOTAGE = [
       "…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
     ],
   },
+  // Requests for shipped items (QA wave 3): the customer's item says On the pick list only while it is on it, and a
+  // request whose items have all shipped can be answered Already shipped.
+  {
+    name: "The customer's rows don't say whether they're on the pick list (QA wave 3)",
+    file: "src/storage.js",
+    find: "    pick: onList.has(it.code),\n",
+    put: "\n",
+    fails: ["customer requests: an item taken off the pick list stops saying On the pick list on the contact's page, and can be ticked again"],
+  },
+  {
+    name: "No Already shipped answer for a request of shipped items (QA wave 3)",
+    file: "src/app.js",
+    find: "        allShipped = !found.length && !missing.length;\n",
+    put: "        allShipped = false;\n",
+    fails: ["customer requests: a request whose items have all shipped offers Mark as already shipped instead of Add to pick list"],
+  },
   // Stored too long (2026-12-16).
   {
     name: "Stored too long never listed",
