@@ -865,6 +865,17 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ items: Array(3001).fill(0) })), DENIED);
       await assert.rejects(setDoc(doc(bob.db, "views", ACME), view()), DENIED);
     });
+    test("QA wave 3: the pick list's change saves which of a customer's items are on it, in seconds", async () => {
+      let heard = false;
+      const l = ana.sync.listen(d => { if (d.pl) heard = true; }, () => {});
+      await wait(() => heard);
+      ana.sync.push({ items: [{ id: "w1", ...item({ customer: "Acme Steel", addedBy: "ana@example.com" }) }] });
+      ana.sync.push({ items: [], pl: { ids: ["w1"], picked: [], asked: {} } });
+      await wait(async () => (await get("views/" + ACME))?.items?.[0]?.pick === true, 4000);
+      ana.sync.push({ items: [], pl: { ids: [], picked: [], asked: {} } });
+      await wait(async () => (await get("views/" + ACME))?.items?.[0]?.pick === false, 4000);
+      l.stop();
+    });
   });
 
   // Customer requests (CR, ADR 0020): the one thing a customer writes. Only for items in their own view now, as
@@ -910,6 +921,11 @@ describe("warehouse map against the emulators", () => {
       ana.sync.answerRequest("r1", "added");
       await wait(async () => (await get("requests/r1")).status === "added");
       await assert.rejects(updateDoc(doc(alice.db, "requests", "r1"), { status: "dismissed" }), DENIED);
+      // QA wave 3: every item shipped since it was sent; any other answer is refused.
+      await put("requests/r2", { ...ask(), at: new Date() });
+      await assert.rejects(updateDoc(doc(ana.db, "requests", "r2"), { status: "gone" }), DENIED);
+      ana.sync.answerRequest("r2", "shipped");
+      await wait(async () => (await get("requests/r2")).status === "shipped");
     });
     test("requests are deleted 60 days on by the cleanup, and never sooner or by a stranger", async () => {
       await put("requests/old", { ...ask(), at: new Date(Date.now() - 61 * DAY) });

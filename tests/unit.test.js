@@ -2480,6 +2480,7 @@ test("customer views: each row holds only the customer's fields (no person, note
       { ...staff, code: "I-7F3Q", job: "No customer", po: "", type: "box", l: 10, w: 10, h: 10, addedAt: now },
     ],
     now,
+    ["I-7F3K"],
   );
   assert.deepEqual([...V.keys()].sort(), [viewKey("Acme Steel"), viewKey("Cortez Flooring")].sort());
   assert.equal(viewKey("  ACME   steel "), viewKey("Acme Steel"));
@@ -2488,7 +2489,7 @@ test("customer views: each row holds only the customer's fields (no person, note
   assert.equal(viewKey(""), "");
   const a = V.get(viewKey("Acme Steel"));
   assert.deepEqual({ name: a.name, count: a.count, lbs: a.lbs, noWeight: a.noWeight, sqft: a.sqft }, { name: "Acme Steel", count: 2, lbs: 640, noWeight: 1, sqft: 16.3 });
-  assert.deepEqual(a.items.map(r => [r.code, r.lbs, r.spot]), [["I-7F3K", 640, false], ["I-7F3M", null, true]]);
+  assert.deepEqual(a.items.map(r => [r.code, r.lbs, r.spot, r.pick]), [["I-7F3K", 640, false, true], ["I-7F3M", null, true, false]]);
   for (const v of V.values()) for (const r of v.items) assert.deepEqual(Object.keys(r).sort(), [...VIEW_FIELDS].sort());
   // codes (CR): the rows' labels, which the rules check a customer's request against.
   for (const v of V.values()) assert.deepEqual(v.codes, v.items.map(r => r.code));

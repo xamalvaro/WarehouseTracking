@@ -339,8 +339,8 @@ service cloud.firestore {
     // customer ever writes. { view: their customer's key, name: their customer's name, by: their email, codes: the
     // labels asked for (1 to 200, every one in their own view now), note: 0 to 300 characters, status: 'open',
     // at: the database's time }. Made by a customer contact, from their page (src/customer.js).
-    // Staff (anyone on the list, from the pick list) read them and mark one 'added' (put on the pick list) or
-    // 'dismissed', once. Who answered isn't kept: the customer reads it (ADR 0018). Nobody changes anything else. A customer reads only their own customer's.
+    // Staff (anyone on the list, from the pick list) read them and mark one 'added' (put on the pick list),
+    // 'shipped' (every item had shipped already: QA wave 3) or 'dismissed', once. Who answered isn't kept: the customer reads it (ADR 0018). Nobody changes anything else. A customer reads only their own customer's.
     // Deleted by anyone on the list 60 days after it was made (the 60-day cleanup).
     function myCustomer() {
       return verified() && exists(/databases/$(database)/documents/customers/$(request.auth.token.email));
@@ -358,7 +358,7 @@ service cloud.firestore {
       allow create: if myCustomer() && validRequest(request.resource.data);
       allow update: if allowed() && resource.data.status == 'open'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status in ['added', 'dismissed'];
+        && request.resource.data.status in ['added', 'shipped', 'dismissed'];
       allow delete: if allowed() && resource.data.at < request.time - duration.value(60, 'd');
     }
     match /{other=**} { allow read, write: if false; }
