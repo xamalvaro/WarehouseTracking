@@ -120,8 +120,8 @@ html.v3d-on,html.v3d-on body{overflow:hidden}
 .v3dcanvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
 .v3dmsg{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--mist);text-align:center;padding:16px}
 .v3dmsg[hidden]{display:none}
-.v3dchip{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--panel);border-top:2px solid var(--accent)}
-.v3dwhat{flex:1;min-width:0}.v3dwhat small{display:block;color:var(--mist)}
+.v3dchip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;background:var(--panel);border-top:2px solid var(--accent)}
+.v3dwhat{flex:1 1 200px;min-width:0}.v3dwhat small{display:block;color:var(--mist)}
 @media (max-width:700px){.v3dhint{flex-basis:100%;order:9}.v3dbar h2{margin-right:auto}}
 @media (prefers-reduced-motion:reduce){.v3d{animation:none}}
 /* edit floor plan (src/editor.js) */

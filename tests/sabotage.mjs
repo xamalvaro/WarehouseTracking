@@ -67,6 +67,20 @@ export const SABOTAGE = [
     put: "  renderSpace();\n",
     fails: ["3D view: an item put on a rack on another phone is drawn within seconds"],
   },
+  {
+    name: "Only loads can be tapped in the 3D view (3D view)",
+    file: "src/floor3d.js",
+    find: "      at = !hit && spotMesh && ray.intersectObject(spotMesh)[0],\n",
+    put: "      at = null,\n",
+    fails: ["3D view: tapping a shelf says which, with a button to open it", "3D view: tapping a floor storage says which, with a button to open it"],
+  },
+  {
+    name: "The 3D view's Delete shown to everyone (3D view)",
+    file: "src/app.js",
+    find: "  $(\"#v3dDel\").hidden = !(ADMIN && SAVED && !P.it);\n",
+    put: "  $(\"#v3dDel\").hidden = !!P.it;\n",
+    fails: ["…someone who isn't an admin gets the shelf's bar without it"],
+  },
   // Retro 2026-12-16 (3D fixes): what stands up lies flat while the floor plan is edited.
   {
     name: "Loads on the floor drawn standing up while editing (3D view retro)",
@@ -968,6 +982,14 @@ export const SABOTAGE = [
     find: "    }).then(() => cred && sendConfirm(cred.user)",
     put: "    }).then(() => cred && Promise.resolve()",
     fails: ["…and the confirmation email was sent"],
+  },
+  // The orange map (2026-12-16): the hidden map measured 0 wide, so a pin drawn then came back huge.
+  {
+    name: "A pin drawn while the map is hidden sized from its 0 width (orange map)",
+    file: "src/app.js",
+    find: "  if (w) planPx = w;\n  return vb.w / (planPx || innerWidth);\n",
+    put: "  return vb.w / Math.max(1, w || 1);\n",
+    fails: ["…a pin drawn while walked into an aisle keeps its size"],
   },
 ];
 

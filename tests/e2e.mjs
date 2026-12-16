@@ -723,7 +723,7 @@ await sectionClean("raised map (3D) and the Lights slider");
   const fetched3d = p => p.evaluate(() => performance.getEntriesByType("resource").some(r => /floor3d-/.test(r.name))).catch(() => null);
   ok("…and neither phone has fetched it before the 3D view is opened", (await fetched3d(P)) === false && (await fetched3d(A)) === false);
   ok("3D view: its button shows on both phones, 44 px tall on a phone", (await P.isVisible("#open3d")) && (await A.isVisible("#open3d")) && tall44(await tapSizes(A, "#open3d")), JSON.stringify(await tapSizes(A, "#open3d")));
-  const v3d = (p, f) => p.evaluate(f).catch(e => ({ error: e.message }));
+  const v3d = (p, f, a) => p.evaluate(f, a).catch(e => ({ error: e.message }));
   for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
     await step(() => p.click("#open3d"));
     const ready = await until(async () => (await v3d(p, () => window.__app.v3d()?.count())) > 0, 20000);
@@ -751,6 +751,47 @@ await sectionClean("raised map (3D) and the Lights slider");
   ok("…Open it closes the 3D view and walks into its aisle, the item found", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#av")) && (await P.locator('#av [data-id="v3d1"].found').count()) > 0)) && (await P.locator("#v3d canvas").count()) === 0);
   await step(() => P.click("#back"));
   await P.waitForSelector("#ov:not([hidden])").catch(() => {});
+  // A shelf and a floor storage can be tapped too (Alvaro, 2026-12-16: "I click on the rack or shelf or floor storage and
+  // nothing pops up"): the bar says which, and its button opens it as a tap on the map does.
+  const tapIn3d = async (id, words, button, view, back) => {
+    await step(() => P.click("#open3d"));
+    await until(async () => (await v3d(P, () => window.__app.v3d()?.count())) > 0, 20000);
+    await step(() => P.click("#v3dDown"));
+    await P.waitForTimeout(300);
+    const pt = await v3d(P, id => window.__app.v3d().screenOf(id), id);
+    await step(() => P.mouse.click(pt.x, pt.y));
+    const said = !!(await until(async () => (await P.isVisible("#v3dChip")) && words.test(await P.textContent("#v3dWhat")) && (await P.textContent("#v3dOpen")) === button)),
+      shown = JSON.stringify([pt, await P.textContent("#v3dChip").catch(() => "")]);
+    await step(() => P.click("#v3dOpen"));
+    const opened = !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible(view))));
+    await step(() => P.click(back));
+    await P.waitForSelector("#ov:not([hidden])").catch(() => {});
+    return { said, opened, shown };
+  };
+  let tap = await tapIn3d("face:S5f", /Shelf 5/, "Open Shelf 5", "#av", "#back");
+  ok("3D view: tapping a shelf says which, with a button to open it", tap.said, tap.shown);
+  ok("…which opens its shelf view", tap.opened);
+  // Admins (Alvaro, 2026-12-16: "a delete button for admin use"): a tapped shelf's bar has Delete in Edit floor plan,
+  // which opens the editor with that shelf picked and the cursor on its Delete. Someone who isn't an admin has no such button.
+  await step(() => P.click("#open3d"));
+  await until(async () => (await v3d(P, () => window.__app.v3d()?.count())) > 0, 20000);
+  await step(() => P.click("#v3dDown"));
+  await P.waitForTimeout(300);
+  { const pt = await v3d(P, () => window.__app.v3d().screenOf("face:S5f")); await step(() => P.mouse.click(pt.x, pt.y)); }
+  await until(async () => P.isVisible("#v3dChip"));
+  await step(() => P.click("#v3dDel"));
+  const picked = await until(async () => (await P.isVisible("#edbar")) && (await P.isHidden("#v3d")) && (await P.getAttribute('#planwrap [data-ed="S5"]', "aria-pressed").catch(() => "")) === "true" && (await P.evaluate(() => document.activeElement?.dataset.edAct)) === "delete");
+  ok("3D view (admin): Delete in Edit floor plan opens the editor with that shelf picked, the cursor on its Delete", !!picked, JSON.stringify(await P.evaluate(() => [document.activeElement?.outerHTML.slice(0, 80), document.querySelector('#planwrap [aria-pressed="true"]')?.dataset.ed]).catch(() => "")));
+  await step(() => P.click('#edbar [data-ed-act="cancel"]'));
+  await until(async () => P.isHidden("#edbar"));
+  // (Ana's 3D view is still open from above, and stays open for the checks after this.)
+  await step(() => A.click("#v3dDown"));
+  await A.waitForTimeout(300);
+  { const pt = await v3d(A, () => window.__app.v3d().screenOf("face:S5f")); await step(() => A.mouse.click(pt.x, pt.y)); }
+  ok("…someone who isn't an admin gets the shelf's bar without it", !!(await until(async () => A.isVisible("#v3dChip"))) && (await A.isHidden("#v3dDel")));
+  tap = await tapIn3d("fv:A", /Floor A/, "Open Floor A", "#fv", "#fvBack");
+  ok("3D view: tapping a floor storage says which, with a button to open it", tap.said, tap.shown);
+  ok("…which opens its floor view", tap.opened);
   await step(() => drop("v3d1"));
   ok("…and it goes from the model when the item goes", !!(await until(async () => (await v3d(A, () => window.__app.v3d().count())) === n0)), String(await v3d(A, () => window.__app.v3d().count())));
   // Esc closes it, and frees what it drew (its canvas gone), the cursor back on its button.
@@ -3409,6 +3450,27 @@ await sectionClean("Stored too long");
   ok("…and the other phone sees it moved", !!(await until(async () => { const c = await A.evaluate(() => +document.querySelector('#planwrap [data-pin="pn1"] .p-pin')?.getAttribute("cy")); return dragged && Math.abs(c - dragged.pin.y) < 0.01; })));
   await P.click('#pinbar [data-pinact="done"]').catch(() => {});
   ok("…Done ends placing", await P.isHidden("#pinbar"));
+  // An item moved while walked into an aisle redraws the hidden map: its pins kept their size (Alvaro, 2026-12-16: a
+  // pin came back thousands of times too big, the whole map orange and nothing on it clickable).
+  // Every pin size the map is drawn with on the way, even one drawn over again a moment later.
+  const pinR = () => P.evaluate(() => window.__pinR);
+  await P.evaluate(() => {
+    const r = () => +document.querySelector('#planwrap [data-pin="pn1"] .p-pinhit')?.getAttribute("r") || 0;
+    window.__pinR = [r()];
+    new MutationObserver(() => window.__pinR.push(r())).observe(document.querySelector("#planwrap"), { childList: true });
+  });
+  await P.click('#fill [data-face="R2w"]').catch(() => {});
+  // Walked in all the way: the map hidden (a change during the zoom in is drawn on the map still showing).
+  await P.waitForSelector("#ov[hidden]", { state: "attached", timeout: 5000 }).catch(() => {});
+  await put("items/pn1", { ...(await get("items/pn1")), floorNote: "by Rack 3 " });
+  // This phone has the change while still in the aisle: going back draws the map before it is shown.
+  const arrived = await until(() => P.evaluate(() => window.__app.peek("pn1")?.floorNote === "by Rack 3 "));
+  const walked = (await P.isVisible("#av")) && (await P.isHidden("#ov"));
+  await P.click("#back").catch(() => {}); await P.waitForSelector("#ov:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await P.waitForTimeout(400);
+  const rs = await pinR();
+  ok("…a pin drawn while walked into an aisle keeps its size", walked && arrived && rs.length > 1 && rs[0] > 0 && rs.every(r => Math.abs(r - rs[0]) < 0.5), JSON.stringify({ walked, arrived, rs }));
+  await put("items/pn1", { ...(await get("items/pn1")), floorNote: "by Rack 3" });
   // Ana (phone): the pin is a 44 px target; tapping it opens its pop-up.
   ok("…on a phone the pin can be tapped: 44 px", big44(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')), JSON.stringify(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')));
   await A.setViewportSize({ width: 844, height: 390 });
