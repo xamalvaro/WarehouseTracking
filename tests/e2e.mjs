@@ -862,7 +862,7 @@ await sectionClean("3D view");
   const alt = await A.textContent('#sstate [data-sc="alt"]').catch(() => "");
   await A.click('#sstate [data-sc="alt"]').catch(() => {});
   const altPlaced = await until(async () => { const d = await get("items/ba4heavy"); return d?.status === "stored" && d; });
-  ok("…the suggested level takes it, and isn't the Middle level", !!altPlaced && altPlaced.level !== "middle" && /^Put it on (Bottom|Top), section \d+$/.test(alt), JSON.stringify([alt, altPlaced && altPlaced.level]));
+  ok("…the suggested level takes it, and isn't the Middle level", !!altPlaced && altPlaced.level !== "middle" && /^Put it on (Bottom|Top), bay \d+$/.test(alt), JSON.stringify([alt, altPlaced && altPlaced.level]));
   // Too tall is refused too now (it used to have a Place anyway button).
   await typeCode(A, codeFor(961)); await typeCode(A, label);
   const tallSaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too tall/.test(t) && t; })) || (await A.textContent("#sstate"));
@@ -3778,21 +3778,21 @@ await sectionClean("import items from a CSV file (SU:1)");
   await step(() => toSettings(P));
   await P.setInputFiles("#importFile", FILE);
   const chk = await until(async () => /10 items ready to import/.test(await box()) && box());
-  ok("IW: the check says how many go where the file says, and why each other one goes to Needs a spot", !!chk && /5 go where the file says\. 5 go to Needs a spot/.test(chk) && /Row 6: too tall for level 2: 30 in, limit 18 in/.test(chk) && /Row 7: there's no Aisle Q on the map/.test(chk) && /Row 8: "back corner" isn't a label or a Where from the export/.test(chk) && /Row 9: no Where/.test(chk) && new RegExp(`Row 10: Aisle H, Top level, section ${k} is full`).test(chk) && !/Columns not read/.test(chk), chk || (await box()));
+  ok("IW: the check says how many go where the file says, and why each other one goes to Needs a spot", !!chk && /5 go where the file says\. 5 go to Needs a spot/.test(chk) && /Row 6: too tall for level 2: 30 in, limit 18 in/.test(chk) && /Row 7: there's no Aisle Q on the map/.test(chk) && /Row 8: "back corner" isn't a label or a Where from the export/.test(chk) && /Row 9: no Where/.test(chk) && new RegExp(`Row 10: Aisle H, Top level, bay ${k} is full`).test(chk) && !/Columns not read/.test(chk), chk || (await box()));
   // Standard 24: another phone fills a section after the check: Import checks again and says so, saving nothing.
   const before = (await list("items")).length;
   await put("items/iwBlock", toDoc({ customer: "Test Builders", job: "Where Blocker", po: "", type: "pallet", l: 96, w: 96, h: 40, rack: "R5", side: "w", level: "top", at: (k2 - 1) * 96, flag: false, by: "Lee K.", t: T0, note: "", code: codeFor(9860), addedAt: T0, addedBy: "sam@example.com" }));
   await until(() => P.evaluate(() => !!window.__app?.peek?.("iwBlock")));
   await step(() => P.click("#importBox [data-imp=go]"));
   const again = await until(async () => /The map changed since the file was checked/.test(await box()) && box());
-  ok("IW: when a section filled up since the check, Import shows the new check and saves nothing", !!again && /4 go where the file says\. 6 go to Needs a spot/.test(again) && new RegExp(`Row 11: Aisle H, Top level, section ${k2} is full`).test(again) && (await list("items")).length === before + 1, again || (await box()));
+  ok("IW: when a section filled up since the check, Import shows the new check and saves nothing", !!again && /4 go where the file says\. 6 go to Needs a spot/.test(again) && new RegExp(`Row 11: Aisle H, Top level, bay ${k2} is full`).test(again) && (await list("items")).length === before + 1, again || (await box()));
   await step(() => P.click("#importBox [data-imp=go]"));
   const made = await until(async () => { const l = (await list("items")).filter(i => /^Where /.test(i.job) && i.job !== "Where Blocker"); return l.length === 10 && l; });
   const by = j => (made || []).find(i => i.job === j) || {};
   ok("IW: Import puts the label's row in that section from its start, and the export's row beside it", by("Where Label").status === "stored" && by("Where Label").rack === "R5" && by("Where Label").side === "w" && by("Where Label").level === "top" && by("Where Label").at === (k - 1) * 96 && by("Where Export").at === (k - 1) * 96 + 32, JSON.stringify([by("Where Label"), by("Where Export")]));
   ok("…floor storage and on the floor – other with its note", by("Where Floor").floor === "A" && by("Where Floor").status === "stored" && by("Where Other").floor === "OTHER" && by("Where Other").floorNote === "by Dock 2" && typeof by("Where Other").seenAt === "number", JSON.stringify([by("Where Floor"), by("Where Other")]));
   ok("…and the rest under Needs a spot", ["Where Shelf", "Where Nowhere", "Where Words", "Where Empty", "Where Full", "Where Taken"].every(j => by(j).status === "needsSpot" && by(j).rack === null), JSON.stringify((made || []).map(i => [i.job, i.status])));
-  ok("…its history says where it was imported to", by("Where Label").hist?.[0]?.how === "import" && by("Where Label").hist[0].to === `Aisle H, Top level, section ${k}` && by("Where Empty").hist?.[0]?.to === "Needs a spot", JSON.stringify(by("Where Label").hist));
+  ok("…its history says where it was imported to", by("Where Label").hist?.[0]?.how === "import" && by("Where Label").hist[0].to === `Aisle H, Top level, bay ${k}` && by("Where Empty").hist?.[0]?.to === "Needs a spot", JSON.stringify(by("Where Label").hist));
   ok("IW: it says how many are where the file said and how many need a spot", /Imported 10 items: 4 are where the file said, and 6 are listed under Needs a spot/.test(await box()), await box());
   ok("IW: the other phone sees the imported item on the rack", !!(await until(() => A.evaluate(id => { const it = window.__app?.peek?.(id); return !!it && it.rack === "R5"; }, by("Where Label").id || ""))));
   for (const i of (await list("items")).filter(i => /^Where /.test(i.job) && i.status !== "shipped")) await put("items/" + i.id, toDoc({ ...i, shippedAt: Date.now(), dock: 1 }));
@@ -4625,6 +4625,55 @@ await sectionClean("layout on desktop, phone and sideways");
 }
 
 await sectionClean("settings (ST:1)");
+// ================= bays (4A): an admin sets a rack's bay length =================
+{
+  const P = sam.page, T0 = Date.now(), F = "#side .rackform";
+  const step = f => f().catch(e => console.log("    bays step: " + String(e.message).split("\n")[0]));
+  const rackMsg = () => P.textContent(`${F} .rackmsg`).catch(() => "");
+  const bayNow = async () => (await get("meta/racks"))?.racks?.R1?.bay;
+  // A box from 120 to 160 in on Aisle A's Bottom level: across an upright at 142 or 150 in, inside a 96 in section.
+  await put("items/bayX", toDoc({ customer: "Test Builders", job: "Bay Straddler", po: "", type: "box", l: 40, w: 40, h: 30, rack: "R1", side: "e", level: "bottom", at: 120, flag: false, by: "Lee K.", t: T0, note: "", code: codeFor(9870), addedAt: T0, addedBy: "sam@example.com" }));
+  await until(() => P.evaluate(() => !!window.__app?.peek?.("bayX")));
+  await step(() => P.evaluate(() => document.querySelector('#fill [data-face="R1e"]').click()));
+  await step(() => P.waitForSelector("#av:not([hidden])"));
+  await step(() => P.click("#editRack"));
+  await step(() => P.fill(`${F} [name="bay"]`, "142"));
+  ok("bays: the form says what a bay length makes of the rack as it's typed", /bays of 142 in/.test(await P.textContent(`${F} .bayw`).catch(() => "")));
+  await step(() => P.click(`${F} button[type="submit"]`));
+  ok("bays: a bay length that puts an upright through an item names it and saves nothing", !!(await until(async () => /items? would cross an upright: /.test(await rackMsg()))) && !(await bayNow()), await rackMsg());
+  // Standard 24: the box changed after the warning, Save anyway warns again and saves nothing.
+  await step(() => P.fill(`${F} [name="bay"]`, "150"));
+  await step(() => P.click(`${F} [data-rk="bayok"]`));
+  await P.waitForTimeout(600);
+  ok("…Save anyway after the box was changed warns again, saving nothing", /cross an upright/.test(await rackMsg()) && !(await bayNow()), await rackMsg());
+  await step(() => P.fill(`${F} [name="bay"]`, "142"));
+  await step(() => P.click(`${F} button[type="submit"]`));
+  await until(() => P.$(`${F} [data-rk="bayok"]`));
+  await step(() => P.click(`${F} [data-rk="bayok"]`));
+  ok("bays: Save anyway saves the bay length", !!(await until(async () => (await bayNow()) === 142)));
+  const len = (await get("meta/racks"))?.racks?.R1?.len;
+  const posts = await P.evaluate(() => [...document.querySelectorAll("#scroller .e-post")].map(p => +p.getAttribute("x")).sort((a, b) => a - b));
+  const gap = (posts[1] - posts[0]) / (posts[posts.length - 1] - posts[0]);
+  ok("bays: the aisle draws an upright every bay", posts.length === Math.ceil(len / 142) + 1 && Math.abs(gap - 142 / len) < 0.002, JSON.stringify([len, posts.length, gap]));
+  await step(() => toMap(P));
+  ok("bays: the item across an upright is marked", !!(await until(async () => /Crosses an upright/.test(await search(P, "Bay Straddler")))), await P.textContent("#res"));
+  await clearSearch(P);
+  // Labels: one per bay and level, R-A1-01 on; an old 8 ft section label is refused as out of date.
+  await step(() => toScanInfo(P));
+  await step(() => P.selectOption("#labWhat", "rack"));
+  await step(() => P.selectOption("#labFace", "R1e"));
+  const labs = await P.evaluate(() => [...document.querySelectorAll("#pgwrap .lab")].map(l => [l.dataset.code, l.textContent]));
+  ok("bays: rack labels are one per bay and level, starting R-", labs.length && labs.every(([c]) => /^R-A\d-\d\d$/.test(c)) && labs.some(([c, t]) => c === "R-A1-01" && t.includes(`Bay 1 of ${Math.ceil(len / 142)}`)), JSON.stringify(labs.slice(0, 2)));
+  await step(() => toMap(P));
+  await step(() => openScan(P));
+  await step(() => typeCode(P, "L-A1-02"));
+  ok("bays: scanning an old section label says it's out of date", !!(await until(async () => /out of date/.test(await P.textContent("#scan")))), await P.textContent("#scan"));
+  await step(() => closeScan(P));
+  // Put back: no bay length, so nothing after this section sees bays; the box goes.
+  await put("meta/racks", { ...(await get("meta/racks")), racks: { ...(await get("meta/racks")).racks, R1: (({ bay, ...r }) => r)((await get("meta/racks")).racks.R1) } });
+  await put("items/bayX", toDoc({ ...(await get("items/bayX")), shippedAt: Date.now(), dock: 1 }));
+}
+await sectionClean("bays (4A)");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");

@@ -1547,7 +1547,7 @@ test("shelves: a new shelf never takes the id of a deleted one (its letter stays
 });
 
 // ---------- Shelf labels: sections, letters and reading codes (BA:6b) ----------
-import { sectionCount, sectionSpan, sectionAt, labelLetters, RACK_SECTION } from "../src/racks.js";
+import { sectionCount, sectionSpan, sectionAt, labelLetters, RACK_SECTION, crossesUpright, bayWords } from "../src/racks.js";
 import { readCode, readTyped, locCode } from "../src/labels.js";
 
 test("sections: a rack's are 8 ft; a shelf's are 72.5 in units, as many as its length holds, edges in whole inches", () => {
@@ -1587,6 +1587,29 @@ test("sections: a rack's are 8 ft; a shelf's are 72.5 in units, as many as its l
   }
 });
 
+test("bays (4A): a rack's bay length sets its sections and uprights; R- labels; an item can't cross an upright", () => {
+  // Worked out by hand: Rack 1 (1,440 in) in 142 in bays: 10 of 142 (to 1,420) and an 11th of 20.
+  const r = { len: 1440, bay: 142 };
+  assert.equal(sectionCount(r), 11);
+  assert.deepEqual(sectionSpan(r, 3), { a: 284, b: 426 });
+  assert.deepEqual(sectionSpan(r, 11), { a: 1420, b: 1440 });
+  assert.equal(sectionAt(r, 283), 2);
+  assert.equal(sectionAt(r, 284), 3);
+  assert.equal(bayWords(1440, 142), "10 bays of 142 in and one of 20 in");
+  assert.equal(bayWords(568, 142), "4 bays of 142 in");
+  assert.equal(sectionCount({ len: 1440, bay: 7 }), 15, "a broken bay length is 8 ft sections");
+  assert.ok(!crossesUpright(r, 0, 142) && !crossesUpright(r, 284, 40), "inside one bay");
+  assert.ok(crossesUpright(r, 120, 40), "across the upright at 142 in");
+  assert.ok(!crossesUpright({ len: 1440 }, 80, 40), "no bay length set: 8 ft sections were never uprights");
+  assert.ok(!crossesUpright(r, 1430, 40), "past the end is said as that, not as this");
+  const letters = labelLetters(DEFAULT_RACK_SETUP);
+  assert.equal(locCode("A", 2, 3, "R"), "R-A2-03");
+  assert.equal(readCode("R-A2-03", letters).pre, "R");
+  assert.equal(readCode("L-A2-03", letters).pre, "L", "an old section label is read, so the screen can say it's out of date");
+  assert.ok(readTyped("A2-3", letters).typed, "typed: what the label there says now");
+  assert.ok(!readTyped("L-A2-03", letters).typed, "a whole code is what a scanner gun types: read as the label says");
+});
+
 test("shelf labels: their letters are read, a deleted shelf's too; a letter nobody has is not", () => {
   const letters = labelLetters(DEFAULT_RACK_SETUP);
   assert.deepEqual(letters, ["A", "B", "C", "D", "E", "F", "G", "H", "J", "K", "M", "N", "P"]);
@@ -1597,8 +1620,8 @@ test("shelf labels: their letters are read, a deleted shelf's too; a letter nobo
   assert.ok(labelLetters(DEFAULT_RACK_SETUP, { S9: q }).includes("K"));
   assert.ok(!labelLetters(DEFAULT_RACK_SETUP, { S9: { ...q, letter: "q1" } }).includes("q1"), "a broken letter isn't read");
   const withQ = labelLetters(DEFAULT_RACK_SETUP, { S9: q });
-  assert.deepEqual(readCode("L-J2-01", letters), { kind: "loc", code: "L-J2-01", letter: "J", lvl: 2, sec: 1 });
-  assert.deepEqual(readCode("https://x.example.com/#s=L-N4-06", letters), { kind: "loc", code: "L-N4-06", letter: "N", lvl: 4, sec: 6 });
+  assert.deepEqual(readCode("L-J2-01", letters), { kind: "loc", code: "L-J2-01", pre: "L", letter: "J", lvl: 2, sec: 1 });
+  assert.deepEqual(readCode("https://x.example.com/#s=L-N4-06", letters), { kind: "loc", code: "L-N4-06", pre: "L", letter: "N", lvl: 4, sec: 6 });
   assert.equal(readCode("L-Q1-01", letters), null, "Q is nobody's yet");
   assert.equal(readCode("L-Q1-01", withQ).letter, "Q");
   assert.equal(readCode("L-B2-03", letters).letter, "B", "rack labels as before");

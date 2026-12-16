@@ -10,7 +10,7 @@
 import { shelfRun } from "./racks.js";
 import { pinBox } from "./pin.js";
 
-export const SECTION = 96; // the uprights stand every 8 ft (a rack's section, RACK_SECTION)
+export const SECTION = 96; // a rack's uprights stand every 8 ft until its bay length is set (RACK_SECTION, bayOf)
 const POST = 0.012, // an upright's thickness and a beam's, as a share of the rack's length scale (kept visible)
   WALL_FT = 4; // the walls are drawn this tall: low enough to see over
 
@@ -77,7 +77,7 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
       strip = sd => (two ? (sd === "w" ? [b.x, b.x + b.w / 2] : [b.x + b.w / 2, b.x + b.w]) : [b.x, b.x + b.w]),
       xs = two ? [b.x + t / 2, b.x + b.w / 2, b.x + b.w - t / 2] : [b.x + t / 2, b.x + b.w - t / 2],
       ys = [];
-    for (let d = 0; d < r.len; d += SECTION) ys.push(b.y + d * ky);
+    for (let d = 0; d < r.len; d += r.bay || SECTION) ys.push(b.y + d * ky); // its bays' uprights (4A)
     ys.push(b.y + b.h);
     for (const z of ys) for (const x of xs) out.posts.push({ x, z, w: t, d: t, y: 0, h: H + t });
     // A beam under every level but the bottom one, and the top, along each long edge (and the middle).

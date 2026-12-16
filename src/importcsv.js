@@ -286,7 +286,7 @@ const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")
 
 // A Where cell (the import's Where column), read without the map: what it names, for src/app.js to find on the map.
 // It takes what's on the labels (B2-3, L-B2-03, J2-1, F-A, F-OTHER), typed as on the scan screen (readTyped), and
-// the Excel export's Where (whereText in src/app.js): "Aisle B, Top level, section 3", "Aisle B, level 2, section 3",
+// the Excel export's Where (whereText in src/app.js): "Aisle B, Top level, bay 3" ("section 3" before 4A), "Aisle B, level 2, section 3",
 // "Shelf 1, level 2", "Floor A" (", stacked" after it: not read, the load lands on the floor), "On the floor – other:
 // by Dock 2", "Needs a spot". Any letter is read as a label's (Q2-3), so the screen can say there's no aisle Q.
 // Returns null (empty: no Where) or one of
@@ -315,7 +315,7 @@ export function readWhere(raw) {
   }
   m = low.match(/^floor ([a-z])(?:, stacked)?$/);
   if (m) return { kind: "floor", letter: m[1].toUpperCase() };
-  m = low.match(/^aisle ([a-z]) ?, ?(?:the )?(.+?) ?, ?section (\d{1,3})$/);
+  m = low.match(/^aisle ([a-z]) ?, ?(?:the )?(.+?) ?, ?(?:section|bay) (\d{1,3})$/); // "bay" since 4A
   if (m) return { kind: "aisle", letter: m[1].toUpperCase(), level: m[2].replace(/ level$/, ""), sec: +m[3] };
   m = low.match(/^(.+?) ?, ?(level \d{1,2})$/);
   if (m && !/^aisle /.test(m[1])) return { kind: "shelf", name: m[1], level: m[2] };

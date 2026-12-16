@@ -3,7 +3,7 @@
 // No Firebase and no page here, so all of it is unit-tested (tests/unit.test.js).
 
 import { goodDepth } from "./space.js";
-import { RACK_LEN_MIN, RACK_LEN_MAX } from "./racks.js";
+import { RACK_LEN_MIN, RACK_LEN_MAX, goodBay } from "./racks.js";
 
 // ---- label codes ----
 // Item labels are I-XXXX. The mixing step is one-to-one on 0..1048575, so no two numbers share a code.
@@ -175,6 +175,8 @@ export function cleanRack(r) {
   for (const l of levels) if (goodWeight(mw[l.id])) l.maxWeight = mw[l.id];
   // Rack depth (BA:2): kept when it's whole inches in range; missing or broken means "not entered yet".
   const out = goodDepth(r.depth) ? { len: Math.round(r.len), depth: r.depth, levels } : { len: Math.round(r.len), levels };
+  // A rack's bay length (4A): kept when good, missing or broken means not set (8 ft sections).
+  if (!shelf && goodBay(r.bay)) out.bay = r.bay;
   if (shelf) return { kind: "shelf", letter: r.letter, reach: r.reach, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}) };
   // A rack added on screen (SU:3a): its aisle letters, one per side it has, and whether its labels were printed.
   if (r.kind === "rack") {
