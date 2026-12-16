@@ -105,11 +105,13 @@ async function run(name, ctxOpts, throttle) {
     // QA item 5: an item tapped in the aisle; on a phone its details glide up under the header (a page scroll).
     if (face === "R2w") {
       await p.evaluate(() => scrollTo(0, 0));
-      const it = await p.evaluate(() => { const sc = document.getElementById("scroller").getBoundingClientRect(), r = [...document.querySelectorAll("#scroller .it")].map(g => g.getBoundingClientRect()).filter(r => r.left > sc.left + 4 && r.right < sc.right - 4 && r.top > 0).sort((a, b) => a.top - b.top)[0]; /* the top level: clear of the Scan bar */ return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+      // An item on the top level (clear of the Scan bar) whose middle is its own, not under a word or another item.
+      const it = await p.evaluate(() => { const sc = document.getElementById("scroller").getBoundingClientRect(); return [...document.querySelectorAll("#scroller .it")].map(g => [g, g.getBoundingClientRect()]).filter(([, r]) => r.left > sc.left + 4 && r.right < sc.right - 4 && r.top > 0).sort((a, b) => a[1].top - b[1].top).map(([g, r]) => ({ g, x: r.x + r.width / 2, y: r.y + r.height / 2 })).filter(o => document.elementFromPoint(o.x, o.y)?.closest(".it") === o.g).map(({ x, y }) => ({ x, y }))[0]; });
       if (it) await measure("tapping an item (details glide up)", async () => {
         const y0 = await pageY();
         if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [it] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
         else await p.mouse.click(it.x, it.y);
+        if (touch) await p.waitForFunction(y0 => Math.abs(scrollY - y0) > 50, y0, { timeout: 3000 }).catch(() => {}); // a slower runner starts it later
         await p.waitForTimeout(700);
         return touch ? (await pageY()) - y0 : undefined; // a desktop shows them beside the aisle: nothing to scroll
       }, 600);
