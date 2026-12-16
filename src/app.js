@@ -3256,14 +3256,16 @@ Editor.setup({
   // A measured floor plan draws racks at their length and depth as saved now (BA:5a).
   racks: sizesNow,
 });
-$("#editPlan").addEventListener("click", () => {
+// Edit floor plan, for admins; pick: a shape to select at once (from the 3D view).
+function editPlan(pick) {
   if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
   beforeEdit = ITEMS_L;
   // Placing a pin or looking at one (FP:2) ends: the editor has the whole plan, and its own taps.
   if (PN.on || PN.look || PZ) endPin();
-  Editor.start(SAVED);
+  Editor.start(SAVED, pick);
   checkSetup();
-});
+}
+$("#editPlan").addEventListener("click", () => editPlan());
 $("#planwrap").addEventListener("pointerover", e => {
   const f = e.target.closest(".face");
   document.querySelectorAll("#planwrap .lane.on").forEach(l => {
@@ -3351,7 +3353,8 @@ applyLights();
 // Its code (three.js) is fetched only the first time someone opens it on a phone, so the map's own download stays as it
 // was; the service worker keeps it after that. The button is left off a phone that can't draw 3D or has under 4 GB
 // (what Chrome reports; Safari reports nothing and gets it): those keep the raised map. Live, like the rest of the map:
-// an item moved on any phone moves in the model. Tap a load: the pin moves to it and says where it is; Open it goes there.
+// an item moved on any phone moves in the model. Tap a load, a rack side, a shelf or a floor storage: the pin moves to
+// it and the bar under the model says what it is, with a button that opens it as a tap on the map does.
 const V3D = { view: null, loading: null, picked: null, inert: null };
 const can3d = (() => {
   try {
@@ -3422,13 +3425,42 @@ function v3dScene() {
     tone: TOP,
   });
 }
-// The words under the model for the load picked: what it is and where.
+// What was picked in the model: a load (its id), a rack side or shelf ("face:R2w", "face:S1f") or a floor storage
+// ("fv:A"), as { it } or { face } or { floor }; null when it is gone.
+function v3dPicked() {
+  const id = V3D.picked;
+  if (!id) return null;
+  if (id.startsWith("face:")) return FC(id.slice(5)) ? { face: id.slice(5) } : null;
+  if (id.startsWith("fv:")) {
+    const f = floorStorages().find(o => o.code === id.slice(3));
+    return f ? { floor: f } : null;
+  }
+  const it = findAny(id);
+  return it ? { it } : null;
+}
+// The bar under the model for what was picked: what and where it is, and a button that goes there, as a tap on the map
+// does (a load: Open it; a rack side: Walk into Aisle C; a shelf or a floor storage: its view).
 function v3dChip() {
-  const it = V3D.picked && findAny(V3D.picked);
-  $("#v3dChip").hidden = !it;
-  if (it)
-    $("#v3dWhat").innerHTML =
-      `<b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(onFloor(it) ? whereText(it) : spotText(it))}</small>`;
+  const P = v3dPicked();
+  $("#v3dChip").hidden = !P;
+  if (!P) return;
+  let what, btn;
+  if (P.it) {
+    what = `<b>${esc(itemName(P.it))}</b> · ${esc(typeName(P.it))}<small>${esc(onFloor(P.it) ? whereText(P.it) : spotText(P.it))}</small>`;
+    btn = "Open it";
+  } else if (P.face) {
+    const F = FC(P.face),
+      n = onFace(P.face).length;
+    what = `<b>${esc(faceName(P.face))}</b>${isShelf(P.face) ? "" : ` · ${esc(RK(F.rack).name)}`}<small>${plural(n, "item", "items")}</small>`;
+    btn = isShelf(P.face) ? `Open ${RK(F.rack).name}` : `Walk into ${faceName(P.face)}`;
+  } else {
+    what = `<b>${esc(floorTitle(P.floor))}</b><small>${plural(loadsOn(P.floor.code).length, "load", "loads")}</small>`;
+    btn = `Open ${floorTitle(P.floor)}`;
+  }
+  $("#v3dWhat").innerHTML = what;
+  $("#v3dOpen").textContent = btn;
+  // Admins: a rack, shelf or floor storage is deleted in Edit floor plan, opened with it picked (its Delete, then Save).
+  $("#v3dDel").hidden = !(ADMIN && SAVED && !P.it);
 }
 async function open3dView() {
   if (v3dOpen() || Editor.editing()) return;
@@ -3484,7 +3516,7 @@ function close3dView() {
 function refresh3d() {
   if (!V3D.view) return;
   V3D.view.update(v3dScene(), v3dColors(), { plan: ITEMS_L, fpu: feetPerUnit(ITEMS_L) });
-  if (V3D.picked && !findAny(V3D.picked)) V3D.picked = null;
+  if (!v3dPicked()) V3D.picked = null;
   if (V3D.picked !== V3D.view.picked()) V3D.view.select(V3D.picked);
   v3dChip();
 }
@@ -3492,10 +3524,18 @@ $("#open3d").addEventListener("click", open3dView);
 $("#v3dClose").addEventListener("click", close3dView);
 $("#v3dHome").addEventListener("click", () => V3D.view && V3D.view.home());
 $("#v3dDown").addEventListener("click", () => V3D.view && V3D.view.lookDown());
-$("#v3dOpen").addEventListener("click", () => {
-  const id = V3D.picked;
+$("#v3dDel").addEventListener("click", () => {
+  const P = v3dPicked();
   close3dView();
-  if (id) goToItem(id);
+  if (P && !P.it) editPlan(P.face ? FC(P.face).rack : P.floor.id);
+});
+$("#v3dOpen").addEventListener("click", () => {
+  const P = v3dPicked();
+  close3dView();
+  if (!P) return;
+  if (P.it) goToItem(P.it.id);
+  else if (P.face) openFace(P.face);
+  else openFloorView(P.floor.code);
 });
 // Esc closes the 3D view, before anything under it hears it.
 addEventListener(
@@ -6375,7 +6415,14 @@ const PN = {
   full: null,
 };
 // Plan units per screen pixel on the overview plan, for marks that must be a size on screen (44 px to tap).
-const unitsPerPx = vb => vb.w / Math.max(1, $("#planwrap").clientWidth || 1);
+// While the map is hidden (walked into an aisle) it measures 0 wide: its last width on screen stands in, or a pin
+// drawn then (an item moved in the aisle redraws it) came back thousands of times its size, covering the whole map.
+let planPx = 0;
+const unitsPerPx = vb => {
+  const w = $("#planwrap").clientWidth;
+  if (w) planPx = w;
+  return vb.w / (planPx || innerWidth);
+};
 function pinBoxes() {
   const fpu = feetPerUnit(ITEMS_L);
   return FLOOR_LOADS.filter(pinnedOf)
