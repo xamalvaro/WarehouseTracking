@@ -578,7 +578,15 @@ $("#defs").innerHTML = DEFS;
 // the level's clear height. The map lies flat while the floor plan is edited or a pin placed: those need taps to land
 // exactly where the flat plan has them (getScreenCTM ignores 3D).
 const RISE = 0.17, // plan units of height per inch of the levels' clear height
-  LEAN = 0.3; // how far right a top moves, per unit of height
+  LEAN = 0.3; // how far sideways a top at a side wall moves, per unit of height
+// How far sideways a top moves per unit of height, for what stands on footprint b: away from the middle of the building,
+// as a camera over the middle sees it (the side facing the middle shows: left of the middle its right side), up to LEAN
+// at a side wall. One lean for the whole plan would add to the plan's own slant on one half and cancel it on the other.
+const leanAt = b => {
+  const W = ITEMS_L.find(o => o.kind === "building");
+  if (!W || !W.w) return LEAN;
+  return LEAN * Math.max(-1, Math.min(1, (b.x + b.w / 2 - (W.x + W.w / 2)) / (W.w / 2)));
+};
 const tiltOn = () => document.documentElement.dataset.tilt !== "flat";
 const standH = levels => RISE * levels.reduce((n, l) => n + l.clear, 0);
 // What stands near the back wall pokes above it in 3D: [{ x0, x1, H }] for each rack and shelf whose lifted top
@@ -591,7 +599,11 @@ const overWall = W =>
     ...ITEMS_L.filter(o => o.kind === "shelf" && SHELVES[o.id]).map(o => ({ b: o, H: standH(SHELVES[o.id].levels) })),
   ]
     .filter(({ b, H }) => b.y - H < W.y)
-    .map(({ b, H }) => ({ x0: b.x, x1: b.x + b.w + LEAN * H, H: H - (b.y - W.y) }));
+    .map(({ b, H }) => ({
+      x0: b.x + Math.min(0, leanAt(b) * H),
+      x1: b.x + b.w + Math.max(0, leanAt(b) * H),
+      H: H - (b.y - W.y),
+    }));
 // The most any rack or shelf is lifted.
 const maxLift = () =>
   Math.max(
@@ -602,18 +614,19 @@ const maxLift = () =>
 // Whether the plan is leaning back right now: 3D on, and not flat for editing or placing a pin.
 const raisedNow = () => tiltOn() && !Editor.editing() && !$("#planwrap").classList.contains("pinning");
 // The group a rack's or shelf's top is drawn in: lifted by CSS while 3D is on.
-const liftG = levels => {
+const liftG = (levels, b) => {
   const H = standH(levels);
-  return `<g class="lift" style="--lx:${(LEAN * H).toFixed(1)}px;--ly:${(-H).toFixed(1)}px">`;
+  return `<g class="lift" style="--lx:${(leanAt(b) * H).toFixed(1)}px;--ly:${(-H).toFixed(1)}px">`;
 };
 // One standing box: b its footprint on the plan, levels [{ clear }] from the floor up, runs [{ a, b, h, cls, fill }] per
 // level (a, b: 0 to 1 along the side you see; h: 0 to 1 of the level's height). long: the side you see is its left
-// side, running down the plan; otherwise its front, running across.
+// side (its right side, left of the building's middle: leanAt), running down the plan; otherwise its front, running across.
 function raisedBox(id, b, levels, runs, long) {
   const H = standH(levels),
-    ox = LEAN * H,
-    // A point on the left side or the front: u along it (0 to 1), t up from the floor (0 to 1).
-    L = (u, t) => [b.x + ox * t, b.y + u * b.h - H * t],
+    ox = leanAt(b) * H,
+    // A point on the side you see (left, or right when it leans left) or the front: u along it (0 to 1), t up from the
+    // floor (0 to 1).
+    L = (u, t) => [b.x + (ox < 0 ? b.w : 0) + ox * t, b.y + u * b.h - H * t],
     F = (u, t) => [b.x + u * b.w + ox * t, b.y + b.h - H * t],
     P = long ? L : F,
     poly = (pts, cls, extra = "") =>
@@ -637,18 +650,19 @@ function raisedBox(id, b, levels, runs, long) {
   });
   return g + "</g>";
 }
-// A load in floor storage standing up in 3D: its left side and front from z0 (what it sits on) to z1 (its top), its
+// A load in floor storage standing up in 3D: its left side (right side, left of the middle) and front from z0 (what it sits on) to z1 (its top), its
 // colour, the side darker; its top is lifted by z1 (loadsTop). Shown in 3D only (.p-raised).
 function loadSides(b, { z0, z1 }, fill) {
-  const L = (u, z) => [b.x + LEAN * z, b.y + u * b.h - z],
-    F = (u, z) => [b.x + u * b.w + LEAN * z, b.y + b.h - z],
+  const k = leanAt(b),
+    L = (u, z) => [b.x + (k < 0 ? b.w : 0) + k * z, b.y + u * b.h - z],
+    F = (u, z) => [b.x + u * b.w + k * z, b.y + b.h - z],
     pts = S => [S(0, z0), S(1, z0), S(1, z1), S(0, z1)].map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
     face = (S, cls) =>
       `<polygon class="p-lface" points="${pts(S)}" style="fill:${fill}"/><polygon class="${cls}" points="${pts(S)}"/>`;
   return `<g class="p-raised" pointer-events="none">${face(L, "p-lside")}${face(F, "p-lfront")}</g>`;
 }
 // Every rack and shelf standing up, back ones first, all their shadows under them, blurred once (#rshade). Racks show
-// their west side (the one facing left) when it has an aisle, otherwise the other side's items through the open rack.
+// the side you see (leanAt) with its items, or the other side's through the open rack when that side has no aisle.
 function raisedSvg(shelves) {
   const on = {};
   for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);
@@ -669,7 +683,9 @@ function raisedSvg(shelves) {
       .filter(id => BY[id])
       .map(id => {
         const R0 = RK(id),
-          side = FC(id + "w") ? "w" : "e";
+          // The side you see (leanAt): its items when it has an aisle, otherwise the other side's through the open rack.
+          [near, far] = leanAt(BY[id]) < 0 ? ["e", "w"] : ["w", "e"],
+          side = FC(id + near) ? near : far;
         return { id, b: BY[id], levels: R0.levels, runs: runsOf(id, side, R0.levels, R0.len), long: true };
       }),
     ...shelves
@@ -742,7 +758,7 @@ function loadsTop(spots, big, k = 1) {
     }
   const lifted = (id, g) =>
     rise[id]
-      ? `<g class="lift" style="--lx:${(LEAN * rise[id].z1).toFixed(2)}px;--ly:${(-rise[id].z1).toFixed(2)}px">${g}</g>`
+      ? `<g class="lift" style="--lx:${(leanAt(box(byId[id])) * rise[id].z1).toFixed(2)}px;--ly:${(-rise[id].z1).toFixed(2)}px">${g}</g>`
       : g;
   const under = new Set(spots.map(p => p.on).filter(Boolean)),
     tapId = id => (big ? ` data-fload="${esc(id)}"` : ` data-load="${esc(id)}"`),
@@ -925,7 +941,7 @@ function planSvg() {
       cy = p.y + p.h / 2,
       n = Math.max(2, Math.round((v ? p.h : p.w) / 14)),
       S = !edit && SHELVES[p.id],
-      lift = S ? liftG(S.levels) : "<g>";
+      lift = S ? liftG(S.levels, p) : "<g>";
     s += lift;
     // A shelf that can hold items (BA:6) opens its shelf view when tapped; a little room around it makes it easier to hit.
     if (S) {
@@ -979,7 +995,7 @@ function planSvg() {
       n = ITEMS.filter(i => i.rack === id).length,
       cx = r.x + r.w / 2,
       cy = r.y + r.h / 2,
-      lift = edit ? "<g>" : liftG(R0.levels);
+      lift = edit ? "<g>" : liftG(R0.levels, r);
     s += lift + `<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
     // What is on each side, seen from above (all levels together: darker means more levels in use).
     ["w", "e"].forEach(sd => {
@@ -1032,7 +1048,7 @@ function planSvg() {
       const hw = 150,
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
       s +=
-        liftG(RK(f.rack).levels) +
+        liftG(RK(f.rack).levels, r) +
         `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g></g>`;
     });
   if (!edit) s += pinsSvg(vb);
