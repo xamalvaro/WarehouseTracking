@@ -44,7 +44,7 @@ async function toScanInfo(page) {
 }
 async function toMap(page) {
   if (!(await page.isVisible("#settings").catch(() => false))) return;
-  await page.click((await page.isVisible("#scanPage")) ? "#scanBack" : "#setBack");
+  await page.click((await page.isVisible("#scanPage")) ? "#scanBack" : (await page.isVisible("#storePage")) ? "#storeBack" : "#setBack");
   await page.waitForSelector("#settings", { state: "hidden", timeout: 5000 });
 }
 // Export to Excel: press the button, read the downloaded file back (tests/xlsx-read.mjs).
@@ -1305,7 +1305,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
       const cardOthers = await P.evaluate(() => [...document.querySelectorAll("#space .sptenant, #space .spnotuse")].flatMap(t => [...t.querySelectorAll("tbody tr, tfoot tr")].map(r => [...r.children].slice(0, 2).map(c => c.textContent).join(" "))));
       const sheetOthers = [...from("Tenant space"), ...from("Not usable")].map(r => `${r[0]} ${fmt(r[1])}`);
       const card = { split: await split(P), racks: await rackRows(P), others: cardOthers }, sheet = { split: sheetSplit, racks: sheetRacks, others: sheetOthers };
-      ok("Export to Excel downloads an .xlsx with an Items sheet and a Space sheet", /^warehouse-\d{4}-\d\d-\d\d\.xlsx$/.test(x.name) && x.names.join() === "Items,Space", `${x.name} ${x.names}`);
+      ok("Export to Excel downloads an .xlsx with an Items sheet, a Space sheet and a Storage sheet", /^warehouse-\d{4}-\d\d-\d\d\.xlsx$/.test(x.name) && x.names.join() === "Items,Space,Storage", `${x.name} ${x.names}`);
       ok("…the Space sheet has the Space card's numbers, row for row (the split, every rack, Rack 1's levels, tenant space, not usable)", JSON.stringify(card) === JSON.stringify(sheet), JSON.stringify({ card, sheet }));
     }
     ok("…and floor space says how much loads use (none on the floor yet)", /Used: 0 sq ft \(0% of the building\), by loads in floor storage/.test(await ana.page.textContent("#space")), await ana.page.textContent("#space"));
@@ -4131,7 +4131,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
-  ok("settings: the account menu has Settings, Scanning info, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
+  ok("settings: the account menu has Settings, Scanning info, Storage report, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Storage report","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
   await step(() => P.click("#acctSettings"));
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));
@@ -4193,7 +4193,7 @@ await sectionClean("layout on desktop, phone and sideways");
     await step(() => P.click('#res [data-item="stpin"]'));
     ok("settings: a pinned load found by search while on Settings shows its pin on the plan", !!(await until(async () => (await P.isHidden("#settings")) && (await P.locator('#planwrap .pin.on[data-pin="stpin"]').count()) === 1)), JSON.stringify(await cover(P)));
     await step(() => clearSearch(P));
-    const d = await get("items/stpin"); if (d) await put("items/stpin", toDoc({ ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }));
+    const d = await get("items/stpin"); if (d) await put("items/stpin", { ...toDoc({ ...d, status: "shipped", shippedAt: Date.now(), dock: 1 }), ch: new Date() }); // ch: heard by a phone that catches up later
   }
   // The phone's Back leaves it (in the same page: no reload, which would show the map anyway); reloading on Settings
   // opens it again.
@@ -4224,6 +4224,24 @@ await sectionClean("layout on desktop, phone and sideways");
   ok("scanning info: reloaded on it, it opens again, with its labels drawn", !!(await until(async () => (await cover(P)).shown && (await P.isVisible("#scanPage")) && (await P.locator("#pgwrap .lab").count()) > 0)), JSON.stringify(await cover(P)));
   await step(() => P.click("#scanBack"));
   ok("scanning info: ‹ Map leaves it, the cursor on the account button", !!(await until(async () => !(await cover(P)).shown && (await cover(P)).focus === "acct")), JSON.stringify(await cover(P)));
+  // Storage report (SR): the account menu's third page; counts what the database has in the warehouse, and keeps up live.
+  await step(async () => { await P.click("#acct"); await P.click("#acctStore"); });
+  const c7 = await cover(P),
+    inDb = (await list("items")).filter(d => !d.shippedAt).length,
+    sumOf = async () => (await P.textContent("#store .stsum")) || "";
+  // Every customer opened: each label in the report once, and exactly the database's items that aren't shipped.
+  await step(async () => { while (await P.locator('#store [data-stcust][aria-expanded="false"]').count()) await P.locator('#store [data-stcust][aria-expanded="false"]').first().click(); });
+  const srLabels = (await P.$$eval("#store .stitem small", ss => ss.map(s => s.textContent.match(/Label (\w+)/)?.[1]))).sort(),
+    dbLabels = (await list("items")).filter(d => !d.shippedAt).map(d => d.code.slice(2)).sort();
+  ok("storage report: opens from the account menu, a row per customer, every item not shipped once", c7.shown && c7.focus === "storeTitle" && c7.hash === "#storage" && (await sumOf()).startsWith(`${inDb.toLocaleString("en-US")} item`) && srLabels.join() === dbLabels.join(), JSON.stringify({ ...c7, inDb, sum: await sumOf(), onlyReport: srLabels.filter(l => !dbLabels.includes(l)), onlyDb: dbLabels.filter(l => !srLabels.includes(l)) }));
+  await step(async () => { while (await P.locator('#store [data-stcust][aria-expanded="true"]').count()) await P.locator('#store [data-stcust][aria-expanded="true"]').first().click(); });
+  const srId = "storage-check";
+  await step(() => putMany([["items/" + srId, { code: codeFor(777001), customer: "Storage Check Co", job: "Job SR", po: "", type: "pallet", l: 48, w: 40, h: 30, weight: 250, rack: null, flag: false, by: "Ana T.", t: Date.now(), addedAt: Date.now() - 3 * 864e5, note: "", status: "needsSpot", ch: new Date() }]]));
+  await step(() => P.locator('#store [data-stcust="c:storage check co"]').click({ timeout: 8000 }));
+  const srRow = await P.textContent("#store .stitems").catch(() => "");
+  ok("storage report: an item added on another phone shows up; its customer opens to the item's sq ft, lbs and days stored", /Job SR/.test(srRow) && /13\.3/.test(srRow) && /250/.test(srRow) && /3 days/.test(srRow), srRow);
+  await step(async () => { await remove("items/" + srId); await put("deleted/" + srId, { at: new Date() }); });
+  await step(() => P.click("#storeBack"));
   // Someone who isn't an admin, on a phone: only For you, in one column.
   await step(() => toSettings(A));
   const c3 = await cover(A);

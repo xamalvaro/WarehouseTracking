@@ -130,7 +130,7 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
     ok(`${key}: ${screen}`, bad.length === 0, bad.slice(0, 6).join("; ") + (bad.length > 6 ? ` (and ${bad.length - 6} more)` : ""));
     if (close) { await p.keyboard.press("Escape").catch(() => {}); await p.waitForTimeout(150); }
   };
-  const goBack = async () => { for (const b of ["#setBack", "#scanBack", "#scanClose", "#back", "#fvBack"]) if (await p.isVisible(b).catch(() => false)) await p.click(b).catch(() => {}); };
+  const goBack = async () => { for (const b of ["#setBack", "#scanBack", "#storeBack", "#scanClose", "#back", "#fvBack"]) if (await p.isVisible(b).catch(() => false)) await p.click(b).catch(() => {}); };
   await look("overview", async () => {}, { full: true });
   await look("account menu", () => p.click("#acct"));
   await look("update prompt", () => p.evaluate(() => { const b = Object.assign(document.createElement("button"), { id: "updbar", type: "button", className: "updbar", textContent: "A new version is ready. Tap to update." }); document.body.appendChild(b); }), { close: false });
@@ -145,6 +145,8 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   await look("settings", async () => { await p.click("#acct"); await p.click("#acctSettings"); await p.waitForSelector("#settings:not([hidden])"); }, { close: false });
   await goBack();
   await look("scanning info", async () => { await p.click("#acct"); await p.click("#acctScan"); await p.waitForSelector("#scanPage:not([hidden])"); }, { close: false });
+  await goBack();
+  await look("storage report", async () => { await p.click("#acct"); await p.click("#acctStore"); await p.waitForSelector("#storePage:not([hidden])"); await p.click("#store [data-stcust]"); }, { close: false });
   await goBack();
   await look("find a spot", () => p.click("#spotOv"));
   await look("count", () => p.click("#countOv"));

@@ -2328,6 +2328,48 @@ test("only the page itself carries the Lights, larger text and 3D markers", () =
   assert.deepEqual(bad, [], "a data-lights, data-text, data-tilt or data-pref on an element: the page's colour rules match it too");
 });
 
+// ---------- Storage report (src/storage.js) ----------
+import { storageReport, daysStored, cameIn } from "../src/storage.js";
+import { storageSheet } from "../src/export.js";
+
+test("storage report: per customer, each item's own footprint, weight entered and days stored; shipped left out", () => {
+  const now = new Date(2026, 11, 16, 9, 0).getTime(), day = (d, h = 12) => new Date(2026, 11, d, h).getTime();
+  const R = storageReport(
+    [
+      { customer: "Acme", l: 48, w: 40, weight: 500, addedAt: day(1), rack: "R2" }, // a pallet: 13.33 sq ft, 14 days
+      { customer: " acme ", l: 48, w: 40, stacked: true, floor: "A", addedAt: day(15, 16) }, // stacked still counts; 0 days
+      { customer: "Acme", l: 12, w: 12, weight: 20, addedAt: day(16, 8), shippedAt: day(16, 8) }, // shipped: not counted
+      { customer: "Bolt", l: 144, w: 24, weight: 100, hist: [{ t: day(10) }, { t: day(3) }], t: day(12) }, // no addedAt: oldest history
+      { job: "Old job", l: 24, w: 24, t: day(14) }, // no customer: Not set, last; no history: its last move
+    ],
+    now,
+  );
+  assert.deepEqual(
+    R.customers.map(c => [c.name, c.count, Math.round(c.sqft * 100) / 100, c.lbs, c.noWeight, c.longest, c.items.map(r => r.days)]),
+    [
+      ["Acme", 2, 26.67, 500, 1, 14, [14, 0]],
+      ["Bolt", 1, 24, 100, 0, 12, [12]],
+      ["Not set", 1, 4, 0, 1, 1, [1]],
+    ],
+  );
+  assert.deepEqual([R.count, Math.round(R.sqft * 100) / 100, R.lbs, R.noWeight], [4, 54.67, 600, 2]);
+  // Days are whole 24-hour days, as Stored too long counts them: 23 hours in is 0, 24 is 1; never below 0; nothing known, null.
+  assert.equal(daysStored(now - 23 * 3600e3, now), 0);
+  assert.equal(daysStored(now - 24 * 3600e3, now), 1);
+  assert.equal(daysStored(now + 864e5, now), 0);
+  assert.equal(cameIn({ l: 1, w: 1 }), null);
+  assert.equal(storageReport([{ customer: "X", l: 1, w: 1 }], now).customers[0].longest, null);
+});
+test("storage report: the Excel Storage sheet has a row per customer, a total, then a row per item", () => {
+  const now = new Date(2026, 11, 16, 9).getTime(),
+    R = storageReport([{ customer: "Acme", code: "I-AB12", job: "Ridgeview", l: 48, w: 40, weight: 500, addedAt: new Date(2026, 11, 1, 10).getTime() }], now);
+  R.customers[0].items.forEach(r => Object.assign(r, { label: r.it.code, job: r.it.job, type: "Pallet" }));
+  const v = values(readXlsx(toXlsx([storageSheet(R)])).sheets[0]);
+  assert.deepEqual(v[1], ["Acme", 1, 13.33, 500, 0, 14]);
+  assert.deepEqual(v[2].slice(0, 5), ["Total", 1, 13.33, 500, 0]);
+  assert.deepEqual(v[5].slice(0, 8).concat(v[5][9]), ["Acme", "Ridgeview", "I-AB12", "Pallet", 48, 40, 13.33, 500, 14]);
+});
+
 test("Stored too long: flagged once an item has been in more whole days than the limit; never shipped, with no addedAt, or with the limit off", () => {
   const D = 864e5, T = 1_800_000_000_000, it = { addedAt: T };
   assert.equal(storedTooLong(it, 90, T + 91 * D - 1), false);
