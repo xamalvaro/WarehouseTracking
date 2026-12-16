@@ -6195,8 +6195,15 @@ function pinsSvg(vb) {
     const b = pinBox(it, it.pin, fpu),
       on = (PN.on && PN.ids.includes(it.id)) || PN.look === it.id,
       { x, y } = it.pin;
-    if (b)
-      bodies += `<rect class="p-fload p-pinload${it.stacked ? " stk" : ""}" x="${b.x.toFixed(2)}" y="${b.y.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" rx="${Math.min(0.6, b.w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"/>`;
+    // In 3D the load stands up like one in floor storage: its sides, its top lifted by its height (a stacked one shows
+    // its own height only: what it sits on isn't known).
+    if (b) {
+      const z = { z0: 0, z1: Math.max(2, RISE * (it.h || 0)) },
+        k = leanAt(b);
+      bodies +=
+        loadSides(b, z, TOP[it.type] || TOP.pallet) +
+        `<g class="lift" style="--lx:${(k * z.z1).toFixed(2)}px;--ly:${(-z.z1).toFixed(2)}px"><rect class="p-fload p-pinload${it.stacked ? " stk" : ""}" x="${b.x.toFixed(2)}" y="${b.y.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" rx="${Math.min(0.6, b.w / 4).toFixed(2)}" fill="${TOP[it.type] || TOP.pallet}"/></g>`;
+    }
     marks +=
       `<g class="pin${on ? " on" : ""}${filtering() && matchF(it) ? " match" : ""}" data-pin="${esc(it.id)}" tabindex="0" role="button" aria-label="${esc(itemName(it))}, pinned ${esc(cleanNote(it.floorNote))}">` +
       `<circle class="p-pinhit" cx="${x}" cy="${y}" r="${(22 * u).toFixed(2)}"/>` +
