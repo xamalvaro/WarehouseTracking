@@ -44,7 +44,7 @@ async function toScanInfo(page) {
 }
 async function toMap(page) {
   if (!(await page.isVisible("#settings").catch(() => false))) return;
-  await page.click((await page.isVisible("#scanPage")) ? "#scanBack" : (await page.isVisible("#storePage")) ? "#storeBack" : "#setBack");
+  await page.click("#settings .setin:not([hidden]) .avtop .btn"); // that page's ‹ Map
   await page.waitForSelector("#settings", { state: "hidden", timeout: 5000 });
 }
 // Export to Excel: press the button, read the downloaded file back (tests/xlsx-read.mjs).
@@ -496,8 +496,12 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   const lv = SETUP.racks.R4.levels, R2 = { len: 1300, levels: SETUP.racks.R2.levels };
   await put("meta/racks", { racks: { R2, R4: { len: SETUP.racks.R4.len, levels: [...lv, { id: "l9", name: "Tall", clear: 150 }] } } });
   // Typed again until the new level has arrived from the database.
+  // The size check is on Help (QA 3C), opened from the account menu; the map itself ends at Needs attention.
+  await sam.page.click("#acct"); await sam.page.click("#acctHelp");
+  ok("Help: opens from the account menu with the item looks and the size check, and they're no longer under the map", (await sam.page.isVisible("#helpPage #sheet .obj")) && (await sam.page.isVisible("#helpPage #ckH")) && (await sam.page.evaluate(() => location.hash)) === "#help" && (await sam.page.evaluate(() => !document.querySelector("#stage ~ *:not(script)"))));
   ok("the size check finds a level on any rack", !!(await until(async () => { await sam.page.fill("#ckH", "120"); return /Fits on: Tall\./.test(await sam.page.textContent("#ckOut")); })));
   await sam.page.fill("#ckH", "48");
+  await toMap(sam.page);
   await put("meta/racks", { racks: { R2, R4: { len: SETUP.racks.R4.len, levels: lv } } });
 }
 
@@ -4428,7 +4432,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
-  ok("settings: the account menu has Settings, Scanning info, Storage report, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Storage report","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
+  ok("settings: the account menu has Settings, Scanning info, Storage report, Help, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Storage report","Help","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
   await step(() => P.click("#acctSettings"));
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));

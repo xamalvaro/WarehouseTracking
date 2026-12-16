@@ -8844,13 +8844,14 @@ function placeSettings() {
   $("#settings").style.top = y;
   $("#setup").style.top = y;
 }
-// The layer shows one page: "settings", "scan" (Scanning info: how scanning works, and Print labels) or "store" (the
-// Storage report). All open from the account menu and leave the same way; each has its own address (#settings,
-// #scanning, #storage).
+// The layer shows one page: "settings", "scan" (Scanning info: how scanning works, and Print labels), "store" (the
+// Storage report) or "help" (Help: item looks and the size check, QA 3C). All open from the account menu and leave
+// the same way; each has its own address (#settings, #scanning, #storage, #help).
 const SET_PAGES = {
   settings: { box: "#setMain", title: "setTitle", hash: "#settings" },
   scan: { box: "#scanPage", title: "scanInfoTitle", hash: "#scanning" },
   store: { box: "#storePage", title: "storeTitle", hash: "#storage" },
+  help: { box: "#helpPage", title: "helpTitle", hash: "#help" },
 };
 const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
 function showSettings(push, page = "settings") {
@@ -8923,6 +8924,11 @@ $("#acctStore").addEventListener("click", e => {
   showSettings(true, "store");
 });
 $("#storeBack").addEventListener("click", () => leaveSettings("button"));
+$("#acctHelp").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true, "help");
+});
+$("#helpBack").addEventListener("click", () => leaveSettings("button"));
 addEventListener("popstate", () => {
   history.scrollRestoration = "auto";
   if (history.state?.settings) showSettings(false, history.state.page || "settings");
