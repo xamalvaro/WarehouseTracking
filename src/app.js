@@ -6401,7 +6401,14 @@ const PN = {
   full: null,
 };
 // Plan units per screen pixel on the overview plan, for marks that must be a size on screen (44 px to tap).
-const unitsPerPx = vb => vb.w / Math.max(1, $("#planwrap").clientWidth || 1);
+// While the map is hidden (walked into an aisle) it measures 0 wide: its last width on screen stands in, or a pin
+// drawn then (an item moved in the aisle redraws it) came back thousands of times its size, covering the whole map.
+let planPx = 0;
+const unitsPerPx = vb => {
+  const w = $("#planwrap").clientWidth;
+  if (w) planPx = w;
+  return vb.w / (planPx || innerWidth);
+};
 function pinBoxes() {
   const fpu = feetPerUnit(ITEMS_L);
   return FLOOR_LOADS.filter(pinnedOf)

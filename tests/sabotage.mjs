@@ -975,6 +975,14 @@ export const SABOTAGE = [
     put: "    }).then(() => cred && Promise.resolve()",
     fails: ["…and the confirmation email was sent"],
   },
+  // The orange map (2026-12-16): the hidden map measured 0 wide, so a pin drawn then came back huge.
+  {
+    name: "A pin drawn while the map is hidden sized from its 0 width (orange map)",
+    file: "src/app.js",
+    find: "  if (w) planPx = w;\n  return vb.w / (planPx || innerWidth);\n",
+    put: "  return vb.w / Math.max(1, w || 1);\n",
+    fails: ["…a pin drawn while walked into an aisle keeps its size"],
+  },
 ];
 
 // The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`

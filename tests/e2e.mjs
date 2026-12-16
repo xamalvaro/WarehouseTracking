@@ -3450,6 +3450,27 @@ await sectionClean("Stored too long");
   ok("…and the other phone sees it moved", !!(await until(async () => { const c = await A.evaluate(() => +document.querySelector('#planwrap [data-pin="pn1"] .p-pin')?.getAttribute("cy")); return dragged && Math.abs(c - dragged.pin.y) < 0.01; })));
   await P.click('#pinbar [data-pinact="done"]').catch(() => {});
   ok("…Done ends placing", await P.isHidden("#pinbar"));
+  // An item moved while walked into an aisle redraws the hidden map: its pins kept their size (Alvaro, 2026-12-16: a
+  // pin came back thousands of times too big, the whole map orange and nothing on it clickable).
+  // Every pin size the map is drawn with on the way, even one drawn over again a moment later.
+  const pinR = () => P.evaluate(() => window.__pinR);
+  await P.evaluate(() => {
+    const r = () => +document.querySelector('#planwrap [data-pin="pn1"] .p-pinhit')?.getAttribute("r") || 0;
+    window.__pinR = [r()];
+    new MutationObserver(() => window.__pinR.push(r())).observe(document.querySelector("#planwrap"), { childList: true });
+  });
+  await P.click('#fill [data-face="R2w"]').catch(() => {});
+  // Walked in all the way: the map hidden (a change during the zoom in is drawn on the map still showing).
+  await P.waitForSelector("#ov[hidden]", { state: "attached", timeout: 5000 }).catch(() => {});
+  await put("items/pn1", { ...(await get("items/pn1")), floorNote: "by Rack 3 " });
+  // This phone has the change while still in the aisle: going back draws the map before it is shown.
+  const arrived = await until(() => P.evaluate(() => window.__app.peek("pn1")?.floorNote === "by Rack 3 "));
+  const walked = (await P.isVisible("#av")) && (await P.isHidden("#ov"));
+  await P.click("#back").catch(() => {}); await P.waitForSelector("#ov:not([hidden])", { timeout: 5000 }).catch(() => {});
+  await P.waitForTimeout(400);
+  const rs = await pinR();
+  ok("…a pin drawn while walked into an aisle keeps its size", walked && arrived && rs.length > 1 && rs[0] > 0 && rs.every(r => Math.abs(r - rs[0]) < 0.5), JSON.stringify({ walked, arrived, rs }));
+  await put("items/pn1", { ...(await get("items/pn1")), floorNote: "by Rack 3" });
   // Ana (phone): the pin is a 44 px target; tapping it opens its pop-up.
   ok("…on a phone the pin can be tapped: 44 px", big44(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')), JSON.stringify(await tapSizes(A, '#planwrap [data-pin="pn1"] .p-pinhit')));
   await A.setViewportSize({ width: 844, height: 390 });
