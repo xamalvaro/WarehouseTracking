@@ -214,9 +214,9 @@ const dest = roomy(seeded.map(([, d]) => d), [], first.rack + first.side);
   await out.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
   await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger"));
   await out.page.waitForURL(/\/not-authorized\.html$/, { timeout: 10000 }).catch(() => {});
-  const na = await out.page.evaluate(() => ({ url: location.pathname, h: document.querySelector("h1")?.textContent || "", who: document.getElementById("who")?.textContent || "", contact: document.getElementById("contact")?.textContent || "", tiles: !!document.getElementById("tiles"), html: document.documentElement.outerHTML }));
+  const na = await out.page.evaluate(() => ({ url: location.pathname, h: document.querySelector("h1")?.textContent || "", who: document.getElementById("who")?.textContent || "", ask: document.getElementById("ask")?.textContent || "", tiles: !!document.getElementById("tiles"), html: document.documentElement.outerHTML }));
   ok("someone not on the allowed list lands on the not-authorized page", na.url === "/not-authorized.html" && /not authorized to use this site/.test(na.h), JSON.stringify({ url: na.url, h: na.h }));
-  ok("…which shows the refused account and a blank contact to fill in", /eve@example\.com/.test(na.who) && na.contact === "______" && /CONTACT:/.test(na.html));
+  ok("…which shows the refused account, and with no contact saved, says to ask whoever runs the map", /eve@example\.com/.test(na.who) && /ask whoever runs the warehouse map/.test(na.ask) && !/_{3}/.test(na.html), na.ask);
   ok("…and no warehouse data", !na.tiles && !/items on racks|Firestore/i.test(na.html));
   ok("…and the offline copy of the map is still the map", await out.page.evaluate(async () => { if (!navigator.serviceWorker.controller) return false; const r = await caches.match("/"); return !!r && /id="tiles"/.test(await r.text()); }));
   await out.page.screenshot({ path: SHOTS + "not-authorized-desktop.png" });
@@ -3781,7 +3781,7 @@ await sectionClean("the import's Where column (IW)");
   await step(() => toSettings(P));
   ok("company: an admin sees Company on Settings, the name box holding the starting name", await P.isVisible("#coName") && (await P.inputValue("#coName").catch(() => "")) === "GK Logistics");
   ok("company: until an admin saves one, the top of the map and the tab show the copy's starting name", ((t) => t.name === "GK Logistics" && t.title === "Warehouse map · GK Logistics" && !t.logo)(await top(A)), JSON.stringify(await top(A)));
-  ok("company: its buttons and the name box are at least 44 px tall", tall44(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName")), JSON.stringify(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName")));
+  ok("company: its buttons and the name and contact boxes are at least 44 px tall", tall44(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName, #coContact")), JSON.stringify(await tapSizes(P, "#companyCard .btn:not([hidden]), #coName, #coContact")));
   // A name: saved, shown at the top and in the tab on both phones.
   await step(() => P.fill("#coName", "  Acme   Storage "));
   await step(() => P.click("#coSave"));
@@ -3828,13 +3828,18 @@ await sectionClean("the import's Where column (IW)");
   await step(() => P.click("#coRemove"));
   ok("company: Remove logo removes it from the database, keeping the name", !!(await until(async () => { const d = await get("meta/company"); return d && !("logo" in d) && d.name === "Cedar Supply"; })));
   ok("…and from the top of both phones", !!(await until(async () => !(await top(A)).logo)) && !(await top(P)).logo && await P.isHidden("#coRemove"));
-  // Someone not on the allowed list sees the company's name on the not-authorized page.
+  // Who to contact on the not-authorized page (Settings › Company): saved tidied, without touching the name.
+  await step(() => P.fill("#coContact", "  Maria  L., maria@example.com "));
+  await step(() => P.click("#coContactSave"));
+  ok("company: Save contact saves who to contact, tidied, keeping the name", !!(await until(async () => { const d = await get("meta/company"); return d?.contact === "Maria L., maria@example.com" && d.name === "Cedar Supply"; })) && /Saved/.test(await P.textContent("#coContactMsg").catch(() => "")), JSON.stringify(await get("meta/company")));
+  // Someone not on the allowed list sees the company's name and who to contact on the not-authorized page.
   {
     const out = await person(null, null, {}, { signIn: false });
     await out.page.evaluate(() => window.__testSignIn("eve@example.com", "Eve Stranger")).catch(() => {});
     await out.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).catch(() => {});
-    const na = await out.page.evaluate(() => ({ co: document.getElementById("co")?.textContent || "", shown: !document.getElementById("co")?.hidden, title: document.title })).catch(() => ({}));
+    const na = await out.page.evaluate(() => ({ co: document.getElementById("co")?.textContent || "", shown: !document.getElementById("co")?.hidden, title: document.title, ask: document.getElementById("ask")?.textContent || "", contact: document.getElementById("contact")?.textContent || "" })).catch(() => ({}));
     ok("company: the not-authorized page shows the company's name, in the tab too", na.shown && na.co === "Cedar Supply" && na.title === "Not authorized · Cedar Supply", JSON.stringify(na));
+    ok("…and who to contact, as an admin saved it", na.contact === "Maria L., maria@example.com" && /please contact Maria L\., maria@example\.com and ask them to add this account/.test(na.ask), JSON.stringify(na));
     await out.ctx.close();
   }
   // Offline (standard 20: a phone that never chose a logo or saved a name before): both are kept on the phone and shown

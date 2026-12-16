@@ -286,7 +286,7 @@ export function listen(dataFn, statusFn) {
   // The company's name, logo and theme (SU:2b, SU:2c): the top of the map, the browser tab and the colours follow an admin's save.
   unsubs.push(onSnapshot(doc(db, "meta", "company"), s => {
     const d = s.exists() ? s.data() : {};
-    onData({ company: { name: typeof d.name === "string" ? d.name : null, logo: typeof d.logo === "string" ? d.logo : null, theme: typeof d.theme === "string" ? d.theme : null, tooLongDays: d.tooLongDays } });
+    onData({ company: { name: typeof d.name === "string" ? d.name : null, logo: typeof d.logo === "string" ? d.logo : null, theme: typeof d.theme === "string" ? d.theme : null, tooLongDays: d.tooLongDays, contact: d.contact } });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "seq"), s => {
     const d = s.exists() ? s.data() : {};
@@ -471,7 +471,7 @@ export async function saveLayout(items, baseRev) {
 }
 
 // ---- the company's name, logo, theme and Stored too long's limit (meta/company, SU:2b, SU:2c; admins only) ----
-// Sends only what changed: { name }, { logo } (logo null removes it), { theme } or { tooLongDays }, so an admin saving the name never
+// Sends only what changed: { name }, { logo } (logo null removes it), { theme }, { tooLongDays } or { contact }, so an admin saving the name never
 // puts back an older logo or theme, or the other way round (standard 7). Kept on the phone and sent later when offline, like other changes.
 // Not who saved it: anyone signed in can read meta/company, strangers too.
 export function saveCompany(ch) {
@@ -481,6 +481,8 @@ export function saveCompany(ch) {
   if ("theme" in ch) out.theme = ch.theme;
   // Stored too long's limit (admins, Settings › Stored too long): whole days, 0 for off.
   if ("tooLongDays" in ch) out.tooLongDays = ch.tooLongDays;
+  // Who to contact on the not-authorized page (Settings › Company); "" removes it.
+  if ("contact" in ch) out.contact = ch.contact ? ch.contact : deleteField();
   send(setDoc(doc(db, "meta", "company"), out, { merge: true }));
 }
 

@@ -640,7 +640,7 @@ export const SABOTAGE = [
   {
     name: "the not-authorized page isn't given the company's name (SU:2b)",
     file: "src/main.js",
-    find: '    try { sessionStorage.setItem("wm-company", companyOf(co, COPY.name).name); } catch (x) { /* private mode */ }',
+    find: 'sessionStorage.setItem("wm-company", c.name); ',
     put: "",
     fails: ["company: the not-authorized page shows the company's name, in the tab too"],
   },

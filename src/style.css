@@ -651,7 +651,7 @@ html.insetup{overflow:hidden}
 #importBox .chk,#importCard .btn{min-height:44px}
 #companyCard{margin-top:12px}
 #companyCard h3{margin:0 0 6px}
-#companyCard .btn,#coName{min-height:44px}
+#companyCard .btn,#coName,#coContact{min-height:44px}
 .coform label{max-width:420px}
 .implist{margin:0 0 10px;padding-left:20px;max-height:220px;overflow:auto;font-size:14px;color:var(--mist)}
 .labform label{min-width:0}

@@ -17,7 +17,7 @@
  p{margin:0 0 12px}
  .who{color:var(--mist);font-size:14px;overflow-wrap:anywhere}
  .co{margin:0 0 6px;font:700 14px Oxanium,system-ui,sans-serif;color:var(--amberT,var(--amber));letter-spacing:.02em;overflow-wrap:anywhere}
- .contact{font-weight:600}
+ .contact{font-weight:600;overflow-wrap:anywhere}
  a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--amber);color:#1a1206;font-weight:700;text-decoration:none;margin-top:6px}
  a.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 </style>
@@ -27,8 +27,8 @@
  <p class="co" id="co" hidden></p>
  <h1>You are not authorized to use this site</h1>
  <p class="who" id="who" hidden></p>
- <!-- CONTACT: put the name (and phone or email) of the person to contact in place of the line below. -->
- <p>If there was some type of mistake, please contact <span class="contact" id="contact">______</span>.</p>
+ <!-- Who to contact is set by an admin in Settings › Company (meta/company.contact), not here. -->
+ <p id="ask">If you think this is a mistake, ask whoever runs the warehouse map at your company to add this account.</p>
  <a class="btn" href="/" id="again">Sign in with another account</a>
 </main>
 <script>
@@ -36,6 +36,15 @@
  try {
   const c = sessionStorage.getItem("wm-company");
   if (c) { const p = document.getElementById("co"); p.textContent = c; p.hidden = false; document.title = "Not authorized · " + c; }
+ } catch (x) { /* private mode */ }
+ // Who to contact (Settings › Company), as plain text.
+ try {
+  const k = sessionStorage.getItem("wm-contact");
+  if (k) {
+   const a = document.getElementById("ask"), b = document.createElement("span");
+   b.className = "contact"; b.id = "contact"; b.textContent = k;
+   a.replaceChildren("If you think this is a mistake, please contact ", b, " and ask them to add this account.");
+  }
  } catch (x) { /* private mode */ }
  try {
   const e = sessionStorage.getItem("wm-refused");
