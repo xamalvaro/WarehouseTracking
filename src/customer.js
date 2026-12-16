@@ -3,13 +3,12 @@
 // staff phones save from their items (viewsOf in src/storage.js; src/sync.js). The one thing it writes is a request
 // (CR, ADR 0020): the customer ticks items and sends them as one request, which staff see on the pick list.
 import { companyOf } from "./company.js";
-import { daysStored, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
+import { daysStored, dateWords as day, labelWords, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
 import { toXlsx } from "./xlsx.js";
 
 const TYPE_WORDS = { pallet: "Pallet", crate: "Crate", box: "Box", unpal: "Un-palletized", stock: "Stock items" };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const num = (n, d = 0) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-const day = ms => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 const daysWords = d => (d === null ? "" : d === 0 ? "Today" : d === 1 ? "1 day" : `${num(d)} days`);
 const initials = s => (String(s).trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?");
 
@@ -96,15 +95,15 @@ export function start(o) {
     else {
       const lbs = r => (r.lbs ? num(r.lbs) : "—"),
         tag = r => (r.spot ? ` <span class="cutag">Not put away yet</span>` : "") + (req.has(r.code) ? ` <span class="cutag cureq">${esc(req.get(r.code))}</span>` : ""),
-        tick = r => (req.has(r.code) ? "" : `<label class="cutick"><input type="checkbox" data-tick="${esc(r.code)}"${S.tick.has(r.code) ? " checked" : ""} aria-label="Ask for ${esc(r.code)} (${esc(r.job)}) to be sent"></label>`);
+        tick = r => (req.has(r.code) ? "" : `<label class="cutick"><input type="checkbox" data-tick="${esc(r.code)}"${S.tick.has(r.code) ? " checked" : ""} aria-label="Ask for ${esc(labelWords(r.code))} (${esc(r.job)}) to be sent"></label>`);
       L.innerHTML =
         `<table class="cutbl"><thead><tr><th class="cutk"><span class="sr">Ask to send</span></th><th>Label</th><th>Job</th><th>PO</th><th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th><th class="n">Sq ft</th><th>In since</th><th class="n">Stored</th></tr></thead><tbody>` +
         list
-          .map(r => `<tr data-code="${esc(r.code)}"><td class="cutk">${tick(r)}</td><td class="cucode">${esc(r.code)}</td><td>${esc(r.job)}${tag(r)}</td><td>${esc(r.po)}</td><td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${r.l}×${r.w}×${r.h}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
+          .map(r => `<tr data-code="${esc(r.code)}"><td class="cutk">${tick(r)}</td><td class="cucode">${esc(labelWords(r.code))}</td><td>${esc(r.job)}${tag(r)}</td><td>${esc(r.po)}</td><td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${r.l}×${r.w}×${r.h}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
           .join("") +
         `</tbody></table><ul class="culist">` +
         list
-          .map(r => `<li data-code="${esc(r.code)}">${tick(r)}<div class="curb"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(r.code)}</span>${r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${r.l}×${r.w}×${r.h} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></div></li>`)
+          .map(r => `<li data-code="${esc(r.code)}">${tick(r)}<div class="curb"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code))}</span>${r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${r.l}×${r.w}×${r.h} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></div></li>`)
           .join("") +
         `</ul>`;
     }
