@@ -2004,7 +2004,8 @@ async function openFace(f, opt = {}) {
     if (opt.found) scrollToItem(opt.found);
     else scrollToFront();
     const done = await play(() => {
-      if (RM.matches) {
+      // Reduced motion, or from the 3D view (which fades away over it): no floor plan zoom, a fade.
+      if (RM.matches || opt.fade) {
         anim(ov, [{ opacity: 1 }, { opacity: 0 }], { duration: 180 });
         anim(av, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 150 });
         return;
@@ -2761,7 +2762,7 @@ function applyFilters() {
   }
   if (!$("#res").hidden) showRes();
 }
-function goToItem(id) {
+function goToItem(id, opt) {
   rvAdd("i", id);
   leaveSettings();
   $("#res").hidden = true;
@@ -2789,7 +2790,7 @@ function goToItem(id) {
         mark("found", null);
       }
     }, 4000);
-  } else openFace(f, { found: id });
+  } else openFace(f, { found: id, ...opt });
 }
 
 /* ============ events ============ */
@@ -3507,7 +3508,35 @@ async function open3dView() {
       : "The 3D view needs a connection the first time it opens.";
   }
 }
-function close3dView() {
+// Leave the 3D view for what was picked without a jump (QA item 20): the camera glides in to it, its view opens
+// underneath (a rack side or shelf fades in, no floor plan zoom), and the 3D view fades away over it. Opacity only.
+async function leave3dTo(P, open) {
+  if (V3D.leaving) return;
+  V3D.leaving = true;
+  if (V3D.view) await V3D.view.glideTo(V3D.picked);
+  const v = $("#v3d");
+  if (!v3dOpen()) {
+    // Closed while it glided (Close, Esc): nothing opens.
+    V3D.leaving = false;
+    return;
+  }
+  if (!RM.matches) {
+    (V3D.inert || []).forEach(e => (e.inert = false));
+    v.style.pointerEvents = "none";
+    open(P);
+    await v
+      .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 80, easing: "ease-in", fill: "forwards" })
+      .finished.catch(() => {});
+    close3dView(true);
+    v.getAnimations().forEach(a => a.cancel());
+    v.style.pointerEvents = "";
+  } else {
+    close3dView();
+    open(P);
+  }
+  V3D.leaving = false;
+}
+function close3dView(opened) {
   if (!v3dOpen()) return;
   if (V3D.view) V3D.view.close();
   V3D.view = null;
@@ -3516,7 +3545,7 @@ function close3dView() {
   html.classList.remove("v3d-on");
   (V3D.inert || []).forEach(e => (e.inert = false));
   V3D.inert = null;
-  $("#open3d").focus({ preventScroll: true });
+  if (opened !== true) $("#open3d").focus({ preventScroll: true });
 }
 // Called after the overview redraws (an item moved on any phone, the plan saved) and when the Lights change.
 function refresh3d() {
@@ -3537,11 +3566,12 @@ $("#v3dDel").addEventListener("click", () => {
 });
 $("#v3dOpen").addEventListener("click", () => {
   const P = v3dPicked();
-  close3dView();
-  if (!P) return;
-  if (P.it) goToItem(P.it.id);
-  else if (P.face) openFace(P.face);
-  else openFloorView(P.floor.code);
+  if (!P) return close3dView();
+  leave3dTo(P, P => {
+    if (P.it) goToItem(P.it.id, { fade: true });
+    else if (P.face) openFace(P.face, { fade: true });
+    else openFloorView(P.floor.code);
+  });
 });
 // Esc closes the 3D view, before anything under it hears it.
 addEventListener(

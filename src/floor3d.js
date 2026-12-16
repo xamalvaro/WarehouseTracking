@@ -9,6 +9,7 @@
 // - At most 1.5 screen pixels per CSS pixel (a 3x phone screen draws a quarter of the pixels), and two thirds of
 //   that while it is being turned (sharp again the moment it stops).
 // - Closing it frees everything it put on the graphics chip.
+// - Glide in (glideTo): drawn every frame for its 0.7 s only, at the lighter pixel count, then still again.
 // sceneOf (src/scene3d.js) works out the boxes; this file only draws them.
 import {
   WebGLRenderer,
@@ -90,7 +91,8 @@ export function open3d(host, scene, opts) {
   const frame = () => {
     queued = false;
     if (closed) return;
-    const moving = ctl.update();
+    let moving = ctl.update();
+    if (glide) moving = glide.step(performance.now()) || moving;
     // While a finger or the mouse turns it, and while it glides to a stop, it is drawn at two thirds of the pixels;
     // the frame where it comes to rest is drawn sharp again.
     const want = held || moving ? Math.max(0.75, ratio * 0.67) : ratio;
@@ -105,7 +107,8 @@ export function open3d(host, scene, opts) {
     }
   };
   let held = false,
-    touched = false; // turned or zoomed by hand since the view was last fitted to the screen
+    touched = false, // turned or zoomed by hand since the view was last fitted to the screen
+    glide = null; // the camera gliding in to what was picked (glideTo): { step(now) → still moving }
   ctl.addEventListener("change", draw);
   ctl.addEventListener("start", () => ((held = true), (touched = true), draw()));
   ctl.addEventListener("end", () => ((held = false), draw()));
@@ -418,7 +421,7 @@ export function open3d(host, scene, opts) {
   let down = null;
   const onDown = e => (down = e.isPrimary ? [e.clientX, e.clientY] : null);
   const onUp = e => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+    if (glide || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
     const r = gl.domElement.getBoundingClientRect();
     v.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, cam);
@@ -438,6 +441,65 @@ export function open3d(host, scene, opts) {
     opts.onLost();
   };
   gl.domElement.addEventListener("webglcontextlost", onLost);
+
+  // Glide in to what was picked (a rack side, a shelf, a floor storage or a load), so opening its view carries on from
+  // here instead of jumping: the camera eases round to face it from its aisle (a rack's west side from the west, its
+  // east side from the east; anything else from the side the camera is already on), a little above it, close enough
+  // that it fills the screen. Resolves when it arrives; at once with reduced motion. Only the camera moves.
+  function glideTo(id, ms = 700) {
+    const b = find(id);
+    if (!b || opts.still || closed) return Promise.resolve();
+    // Hands off, and any glide still left from a finger's flick dropped, so the two don't fight.
+    ctl.enabled = false;
+    ctl.enableDamping = false;
+    ctl.update();
+    ctl.enableDamping = true;
+    const aim = new Vector3(b.x - cx, b.y + b.h / 2, b.z - cz),
+      from = cam.position.clone().sub(ctl.target),
+      side = id.startsWith("face:") ? id.slice(-1) : "",
+      long = b.d >= b.w; // its long side runs down the plan: faced from the left or right
+    let dir = long ? new Vector3(Math.sign(from.x) || 1, 0, 0) : new Vector3(0, 0, Math.sign(from.z) || 1);
+    if (long && side === "w") dir.x = -1;
+    if (long && side === "e") dir.x = 1;
+    const tV = Math.tan((cam.fov * Math.PI) / 360),
+      tH = tV * cam.aspect,
+      dist = Math.max(ctl.minDistance, (Math.max(b.w, b.d) / 2 / tH) * 1.15, (b.h / 2 / tV) * 1.4),
+      up = 0.38,
+      to = dir.multiplyScalar(Math.cos(up)).setY(Math.sin(up)).multiplyScalar(dist),
+      // Turned the short way round: angles about the up axis and above the floor, and the distance, each eased.
+      a0 = Math.atan2(from.x, from.z),
+      a1 = a0 + ((((Math.atan2(to.x, to.z) - a0 + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI,
+      p0 = Math.asin(from.y / from.length()),
+      r0 = from.length(),
+      t0 = ctl.target.clone(),
+      start = performance.now(),
+      ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    return new Promise(done => {
+      glide = {
+        done, // closed mid-glide: whoever waits on it is let go
+        step(now) {
+          const t = Math.min(1, (now - start) / ms),
+            k = ease(t),
+            a = a0 + (a1 - a0) * k,
+            p = p0 + (up - p0) * k,
+            r = r0 * Math.pow(dist / r0, k); // distance eased by ratio: as quick near as far
+          ctl.target.lerpVectors(t0, aim, k);
+          cam.position
+            .set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p))
+            .multiplyScalar(r)
+            .add(ctl.target);
+          cam.lookAt(ctl.target);
+          if (t < 1) return true;
+          glide = null;
+          touched = true;
+          ctl.enabled = true;
+          done();
+          return false;
+        },
+      };
+      draw();
+    });
+  }
 
   function select(id) {
     sel = id;
@@ -460,6 +522,9 @@ export function open3d(host, scene, opts) {
       draw();
     },
     select,
+    glideTo,
+    // Where the camera looks and how far back it is (for the browser test).
+    aim: () => ({ at: ctl.target.toArray(), far: cam.position.distanceTo(ctl.target) }),
     picked: () => (sel && find(sel) ? sel : null),
     home,
     lookDown,
@@ -481,6 +546,7 @@ export function open3d(host, scene, opts) {
     ratio: () => gl.getPixelRatio(),
     close() {
       closed = true;
+      if (glide) glide.done();
       watch.disconnect();
       ctl.dispose();
       gl.domElement.removeEventListener("pointerdown", onDown);

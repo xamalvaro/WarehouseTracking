@@ -6,6 +6,14 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Leaving the 3D view for what was picked (QA item 20, 2026-12-16): a glide in, then a fade, not a jump.
+  {
+    name: "Leaving the 3D view jumps: no glide in (QA 20)",
+    file: "src/app.js",
+    find: "  if (V3D.view) await V3D.view.glideTo(V3D.picked);\n",
+    put: "\n",
+    fails: ["…the camera glides in to it first, then the 3D view fades away over its aisle (no jump)"],
+  },
   // Customer access (CV, 2026-12-16): a customer's saved list holds only the customer's fields, never who moved an
   // item, its notes, history or where it is.
   {
