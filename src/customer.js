@@ -1,8 +1,9 @@
 // A customer contact's page (CV, ADR 0018): what their customer has in the warehouse now, read-only. Loaded only for
 // someone on the customer list (src/main.js), never with the map. It reads one document, the customer's view, which
-// staff phones save from their items (viewsOf in src/storage.js; src/sync.js). Nothing here can change anything.
+// staff phones save from their items (viewsOf in src/storage.js; src/sync.js). The one thing it writes is a request
+// (CR, ADR 0020): the customer ticks items and sends them as one request, which staff see on the pick list.
 import { companyOf } from "./company.js";
-import { daysStored } from "./storage.js";
+import { daysStored, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
 import { toXlsx } from "./xlsx.js";
 
 const TYPE_WORDS = { pallet: "Pallet", crate: "Crate", box: "Box", unpal: "Un-palletized", stock: "Stock items" };
@@ -12,9 +13,11 @@ const day = ms => new Date(ms).toLocaleDateString("en-US", { month: "short", day
 const daysWords = d => (d === null ? "" : d === 0 ? "Today" : d === 1 ? "1 day" : `${num(d)} days`);
 const initials = s => (String(s).trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?");
 
-// o: { email, name (their sign-in name), link: { view, name }, listen (src/sync.js listenView), readCompany, fallbackName }
+// o: { email, name (their sign-in name), link: { view, name }, listen (src/sync.js listenView), readCompany, fallbackName,
+//      listenRequests, sendRequest (src/sync.js) }
+const REQ_WORDS = { open: "Requested", added: "On the pick list", dismissed: "Not taken" };
 export function start(o) {
-  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "" };
+  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false };
   const box = document.createElement("div");
   box.id = "cust";
   box.className = "cust";
@@ -23,10 +26,14 @@ export function start(o) {
 <div class="cuwho"><span class="curo">View only</span><div class="cuchip"><span class="cuav" aria-hidden="true">${esc(initials(o.name || o.email))}</span><span class="cuid"><b>${who}</b><small>${esc(o.link.name)}</small></span></div><button class="btn" type="button" data-acct="out">Sign out</button></div></header>
 <main class="wrap cuwrap"><div class="cuhead"><div><h1 id="cuName">${esc(o.link.name)}</h1><p id="cuSub"></p></div><p class="cuupd" id="cuUpd" aria-live="polite"></p></div>
 <div class="cutiles" id="cuTiles"></div>
+<section class="card cureqs" id="cuReqs" hidden aria-labelledby="cuReqsT"><h2 id="cuReqsT">Your requests</h2><ul id="cuReqList"></ul></section>
 <section class="card cucard"><div class="cutools"><input id="cuQ" type="search" autocomplete="off" placeholder="Find a job, PO or label" aria-label="Find a job, PO or label">
 <div class="cuseg" role="group" aria-label="Order"><button type="button" class="btn" data-sort="long" aria-pressed="true">Longest first</button><button type="button" class="btn" data-sort="job" aria-pressed="false">By job</button></div>
 <button class="btn" id="cuXlsx" type="button">Download Excel</button></div>
-<div id="cuList"></div><p class="legend cufoot" id="cuFoot"></p></section></main>`;
+<div class="cuaskhint" id="cuHint" hidden><p>Need something sent? Tick the items, then <b>Send request</b>.</p><button class="btn" id="cuAll" type="button">Tick all shown</button></div>
+<div id="cuList"></div>
+<div class="cuask" id="cuAsk" hidden><b id="cuAskN" aria-live="polite"></b><input id="cuNote" maxlength="${NOTE_MAX}" autocomplete="off" placeholder="Note (optional): when or where" aria-label="Note for your request (optional)"><button class="btn" id="cuClear" type="button">Clear</button><button class="btn go" id="cuSend" type="button">Send request</button></div>
+<p class="msg" id="cuMsg" aria-live="polite"></p><p class="legend cufoot" id="cuFoot"></p></section></main>`;
   document.body.appendChild(box);
   document.body.classList.add("cust");
   const $ = id => box.querySelector("#" + id);
@@ -41,9 +48,36 @@ export function start(o) {
     return list;
   };
   const long = d => S.company.tooLongDays > 0 && d !== null && d > S.company.tooLongDays;
+  // Labels in a request not yet dismissed: "Requested" or "On the pick list", and not ticked again.
+  const asked = () => {
+    const m = new Map();
+    for (const r of [...S.reqs].reverse()) if (r.status !== "dismissed") for (const c of r.codes) m.set(c, REQ_WORDS[r.status] || "Requested");
+    return m;
+  };
+  const when = ms => `${new Date(ms).toDateString() === new Date().toDateString() ? "Today" : day(ms)} ${new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+  // The send bar: how many are ticked, shown while any are.
+  function drawAsk() {
+    const n = S.tick.size;
+    $("cuAsk").hidden = !n;
+    $("cuAskN").textContent = n ? `${num(n)} ${n === 1 ? "item" : "items"} ticked` : "";
+    $("cuSend").disabled = S.sending;
+    $("cuSend").textContent = S.sending ? "Sending…" : "Send request";
+  }
+  function drawReqs() {
+    const list = S.reqs.slice(0, 10);
+    $("cuReqs").hidden = !list.length;
+    $("cuReqList").innerHTML = list
+      .map(r => `<li><span><b>${when(r.at)}</b> · ${num(r.codes.length)} ${r.codes.length === 1 ? "item" : "items"}${r.note ? ` · “${esc(r.note)}”` : ""}</span><span class="cust-${esc(r.status)}">${esc(REQ_WORDS[r.status] || "")}${r.status === "dismissed" ? `: call ${esc(S.company.name)}` : ""}</span></li>`)
+      .join("");
+  }
 
   function draw() {
-    const v = S.view;
+    const v = S.view,
+      focus = document.activeElement && box.contains(document.activeElement) && document.activeElement.dataset.tick,
+      req = asked();
+    // Ticks only for items still on the list and not asked for already.
+    const codes = new Set((v && v.items ? v.items : []).map(r => r.code));
+    for (const c of [...S.tick]) if (!codes.has(c) || req.has(c)) S.tick.delete(c);
     $("cuSub").textContent = `What you have at ${S.company.name} now`;
     $("cuUpd").textContent = S.error ? "Couldn't load your list. Reload to try again." : v && v.at ? `Updated ${new Date(v.at).toDateString() === new Date().toDateString() ? "today" : day(v.at)} ${new Date(v.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
     const longest = v && v.items && v.items.length ? Math.max(...v.items.map(r => (Number.isFinite(r.since) ? daysStored(r.since) : 0))) : null;
@@ -61,15 +95,16 @@ export function start(o) {
     else if (!list.length) L.innerHTML = `<p class="legend" id="cuNone">Nothing matches “${esc(S.q.trim())}”.</p>`;
     else {
       const lbs = r => (r.lbs ? num(r.lbs) : "—"),
-        tag = r => (r.spot ? ` <span class="cutag">Not put away yet</span>` : "");
+        tag = r => (r.spot ? ` <span class="cutag">Not put away yet</span>` : "") + (req.has(r.code) ? ` <span class="cutag cureq">${esc(req.get(r.code))}</span>` : ""),
+        tick = r => (req.has(r.code) ? "" : `<label class="cutick"><input type="checkbox" data-tick="${esc(r.code)}"${S.tick.has(r.code) ? " checked" : ""} aria-label="Ask for ${esc(r.code)} (${esc(r.job)}) to be sent"></label>`);
       L.innerHTML =
-        `<table class="cutbl"><thead><tr><th>Label</th><th>Job</th><th>PO</th><th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th><th class="n">Sq ft</th><th>In since</th><th class="n">Stored</th></tr></thead><tbody>` +
+        `<table class="cutbl"><thead><tr><th class="cutk"><span class="sr">Ask to send</span></th><th>Label</th><th>Job</th><th>PO</th><th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th><th class="n">Sq ft</th><th>In since</th><th class="n">Stored</th></tr></thead><tbody>` +
         list
-          .map(r => `<tr data-code="${esc(r.code)}"><td class="cucode">${esc(r.code)}</td><td>${esc(r.job)}${tag(r)}</td><td>${esc(r.po)}</td><td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${r.l}×${r.w}×${r.h}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
+          .map(r => `<tr data-code="${esc(r.code)}"><td class="cutk">${tick(r)}</td><td class="cucode">${esc(r.code)}</td><td>${esc(r.job)}${tag(r)}</td><td>${esc(r.po)}</td><td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${r.l}×${r.w}×${r.h}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
           .join("") +
         `</tbody></table><ul class="culist">` +
         list
-          .map(r => `<li data-code="${esc(r.code)}"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(r.code)}</span>${r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${r.l}×${r.w}×${r.h} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></li>`)
+          .map(r => `<li data-code="${esc(r.code)}">${tick(r)}<div class="curb"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(r.code)}</span>${r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${r.l}×${r.w}×${r.h} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></div></li>`)
           .join("") +
         `</ul>`;
     }
@@ -78,6 +113,11 @@ export function start(o) {
       (v && v.count > shown ? `Showing the ${num(shown)} stored longest of ${num(v.count)}. ` : "") +
       `Sizes are length × width × height in inches. Square feet are each item's footprint. A dash means no weight entered yet. Questions about an item? Call ${S.company.name} with its label number.`;
     $("cuXlsx").disabled = !(v && v.items && v.items.length);
+    $("cuHint").hidden = !(list.length && list.some(r => !req.has(r.code)));
+    drawReqs();
+    drawAsk();
+    // A live redraw keeps the cursor on the tick it was on (one per row: the table's, or the phone list's).
+    if (focus) [...box.querySelectorAll(`[data-tick="${CSS.escape(focus)}"]`)].find(x => x.offsetParent)?.focus({ preventScroll: true });
   }
   function showCompany() {
     const c = S.company,
@@ -97,6 +137,59 @@ export function start(o) {
     S.sort = b.dataset.sort;
     box.querySelectorAll("[data-sort]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
     draw();
+  });
+  // Ticking changes only the send bar (and the other list's box for the same item), never the list itself.
+  $("cuList").addEventListener("change", e => {
+    const c = e.target.closest("[data-tick]");
+    if (!c) return;
+    if (c.checked) S.tick.add(c.dataset.tick);
+    else S.tick.delete(c.dataset.tick);
+    box.querySelectorAll(`[data-tick="${CSS.escape(c.dataset.tick)}"]`).forEach(x => (x.checked = c.checked));
+    $("cuMsg").textContent = "";
+    drawAsk();
+  });
+  $("cuAll").addEventListener("click", () => {
+    const req = asked();
+    rows().forEach(r => { if (!req.has(r.code)) S.tick.add(r.code); });
+    draw();
+  });
+  $("cuClear").addEventListener("click", () => {
+    S.tick.clear();
+    draw();
+    $("cuAll").focus();
+  });
+  $("cuSend").addEventListener("click", async () => {
+    if (S.sending || !S.tick.size) return;
+    const msg = $("cuMsg"),
+      codes = [...S.tick],
+      say = (t, ok) => { msg.className = "msg " + (ok ? "ok" : "bad"); msg.textContent = t; };
+    if (navigator.onLine === false) return say("You're offline. Send it once you're back online.");
+    // One request holds at most REQUEST_MAX items (the rules refuse more): never cut it short without saying.
+    if (codes.length > REQUEST_MAX) return say(`One request can hold up to ${num(REQUEST_MAX)} items, and ${num(codes.length)} are ticked. Untick some and send the rest in another request.`);
+    S.sending = true;
+    drawAsk();
+    let timer = 0;
+    const sent = o.sendRequest(o.link, o.email, codes, $("cuNote").value),
+      slow = new Promise(ok => (timer = setTimeout(() => ok("slow"), 20000)));
+    try {
+      // A slow connection: the request is kept on this device and goes once the connection is back, so it isn't
+      // "couldn't send" (it shows as Requested already).
+      const r = await Promise.race([sent, slow]);
+      S.tick.clear();
+      $("cuNote").value = "";
+      if (r === "slow") {
+        say("Still sending: the connection is slow. Your request goes through once it's back; keep this page open.", true);
+        sent.then(() => say(`Sent. ${S.company.name} has your request for ${num(codes.length)} ${codes.length === 1 ? "item" : "items"}.`, true), () => say("Couldn't send your last request. Tick the items and try again."));
+      } else say(`Sent. ${S.company.name} has your request for ${num(codes.length)} ${codes.length === 1 ? "item" : "items"}.`, true);
+    } catch (e) {
+      say(e && e.code === "permission-denied"
+        ? "Couldn't send: an item may have just left the warehouse, or your list is being updated. Try again in a minute."
+        : "Couldn't send. Check your connection and try again.");
+    }
+    clearTimeout(timer);
+    S.sending = false;
+    draw();
+    if (!S.tick.size) (!$("cuHint").hidden ? $("cuAll") : $("cuQ")).focus({ preventScroll: true });
   });
   $("cuXlsx").addEventListener("click", () => {
     const v = S.view;
@@ -129,6 +222,7 @@ export function start(o) {
     if ("view" in m) { S.view = m.view; S.heard = true; S.error = ""; }
     draw();
   });
+  o.listenRequests(o.link.view, list => { S.reqs = list; draw(); });
   // Days stored go up at midnight without a new save: draw again every few minutes while the page is open.
   setInterval(draw, 5 * 60000);
 }

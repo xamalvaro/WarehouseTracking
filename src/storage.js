@@ -70,6 +70,8 @@ export function storageReport(items, now = Date.now()) {
 // already holds (src/sync.js saves it; firestore.rules, /views). Only the fields below go in: never who moved an item,
 // its notes, history, flag or where it is (rack, side, floor). tests/unit.test.js checks every row holds only these.
 export const VIEW_FIELDS = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "lbs", "sqft", "since", "spot"];
+// A customer's request (CR, ADR 0020): at most this many labels, and a note this long (firestore.rules, /requests).
+export const REQUEST_MAX = 200, REQUEST_NOTE_MAX = 300;
 export const VIEW_MAX = 3000; // rows in one view (a document holds at most 1 MiB; a row is about 150 bytes)
 
 // The key of a customer's view (its document id): the name as the Storage report groups it (spaces squeezed, capitals
@@ -116,9 +118,11 @@ export function viewsOf(items, now = Date.now()) {
       lbs: c.lbs,
       noWeight: c.noWeight,
       items: c.items.slice(0, VIEW_MAX).map(viewRow),
+      // The rows' labels (CR): firestore.rules checks a customer's request against them.
+      codes: c.items.slice(0, VIEW_MAX).map(r => r.it.code || ""),
     });
   }
   return out;
 }
 // The view of a customer with nothing in the warehouse now (all shipped, or renamed): saved so their page empties.
-export const emptyView = name => ({ name: String(name || "").replace(/\s+/g, " ").trim().slice(0, 80) || NO_CUSTOMER, count: 0, sqft: 0, lbs: 0, noWeight: 0, items: [] });
+export const emptyView = name => ({ name: String(name || "").replace(/\s+/g, " ").trim().slice(0, 80) || NO_CUSTOMER, count: 0, sqft: 0, lbs: 0, noWeight: 0, items: [], codes: [] });

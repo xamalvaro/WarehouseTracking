@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
 import {
-  getFirestore, initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc as rawSet, updateDoc as rawUpdate, deleteDoc as rawDelete,
+  getFirestore, initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, connectFirestoreEmulator, collection, doc, query, where, getDoc, getDocs, setDoc as rawSet, updateDoc as rawUpdate, deleteDoc as rawDelete,
   deleteField, terminate, serverTimestamp, writeBatch
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
@@ -851,6 +851,60 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ at: Date.now() })), DENIED);
       await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ items: Array(3001).fill(0) })), DENIED);
       await assert.rejects(setDoc(doc(bob.db, "views", ACME), view()), DENIED);
+    });
+  });
+
+  // Customer requests (CR, ADR 0020): the one thing a customer writes. Only for items in their own view now, as
+  // themselves, open; staff (a worker too) answer each once; deleted 60 days on.
+  describe("customer requests (CR)", () => {
+    const ACME = viewKey("Acme Steel"), CORTEZ = viewKey("Cortez Flooring"), LINK = { view: ACME, name: "Acme Steel" };
+    const ask = (o = {}) => ({ view: ACME, name: "Acme Steel", by: "dana@example.com", codes: ["I-7F3K"], note: "", status: "open", at: serverTimestamp(), ...o });
+    let dana;
+    beforeEach(async () => {
+      await put("customers/dana@example.com", LINK);
+      await put("views/" + ACME, { name: "Acme Steel", count: 2, sqft: 1, lbs: 0, noWeight: 2, items: [], codes: ["I-7F3K", "I-7F3M"] });
+      await put("views/" + CORTEZ, { name: "Cortez Flooring", count: 1, sqft: 1, lbs: 0, noWeight: 1, items: [], codes: ["I-7F3N"] });
+      dana = await client("dana", "dana@example.com");
+    });
+    afterEach(async () => { await terminate(dana.db); await deleteApp(dana.app); });
+
+    test("a customer asks for their own items and reads their own requests; nothing else gets in", async () => {
+      await dana.sync.sendRequest(LINK, "dana@example.com", ["I-7F3K", "I-7F3M", "I-7F3K"], "  Monday please ");
+      const [r] = await list("requests");
+      assert.deepEqual([r.codes, r.note, r.status], [["I-7F3K", "I-7F3M"], "Monday please", "open"]);
+      assert.equal((await getDocs(query(collection(dana.db, "requests"), where("view", "==", ACME)))).size, 1);
+      await assert.rejects(getDocs(query(collection(dana.db, "requests"), where("view", "==", CORTEZ))), DENIED);
+      await assert.rejects(getDocs(collection(dana.db, "requests")), DENIED);
+      const refused = [
+        ["another customer's item", ask({ codes: ["I-7F3N"] })],
+        ["another customer's view", ask({ view: CORTEZ, name: "Cortez Flooring", codes: ["I-7F3N"] })],
+        ["as someone else", ask({ by: "ana@example.com" })],
+        ["already answered", ask({ status: "added" })],
+        ["no items", ask({ codes: [] })],
+        ["too many", ask({ codes: Array(201).fill("I-7F3K") })],
+        ["a long note", ask({ note: "x".repeat(301) })],
+        ["another field", ask({ rack: "R2" })],
+      ];
+      for (const [why, d] of refused) await assert.rejects(setDoc(doc(collection(dana.db, "requests")), d), DENIED, why);
+      for (const c of [ana, bob, nobody]) await assert.rejects(setDoc(doc(collection(c.db, "requests")), ask()), DENIED);
+      for (const c of [bob, nobody]) await assert.rejects(getDocs(collection(c.db, "requests")), DENIED);
+    });
+    test("a worker answers a request once, from the pick list; the customer can't change it", async () => {
+      await put("requests/r1", { ...ask(), at: new Date() });
+      await assert.rejects(updateDoc(doc(dana.db, "requests", "r1"), { status: "dismissed" }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "requests", "r1"), { status: "added", codes: ["I-7F3N"] }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "requests", "r1"), { status: "added", doneBy: "Ana T." }), DENIED);
+      ana.sync.answerRequest("r1", "added");
+      await wait(async () => (await get("requests/r1")).status === "added");
+      await assert.rejects(updateDoc(doc(alice.db, "requests", "r1"), { status: "dismissed" }), DENIED);
+    });
+    test("requests are deleted 60 days on by the cleanup, and never sooner or by a stranger", async () => {
+      await put("requests/old", { ...ask(), at: new Date(Date.now() - 61 * DAY) });
+      await put("requests/new", { ...ask(), at: new Date() });
+      for (const c of [bob, nobody, dana]) await assert.rejects(deleteDoc(doc(c.db, "requests", "old")), DENIED);
+      await assert.rejects(deleteDoc(doc(ana.db, "requests", "new")), DENIED);
+      await ana.sync.cleanup();
+      assert.deepEqual((await list("requests")).map(r => r.id), ["new"]);
     });
   });
 

@@ -674,6 +674,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, History, Peo
       boxes: {},
       customers: { "dana@example.com": { view: "c-test-builders-1", name: "Test Builders" } },
       views: { "c-test-builders-1": { name: "Test Builders", count: 0, sqft: 0, lbs: 0, noWeight: 0, items: [], at: { $timestamp: "2026-12-08T22:05:00.000Z" } } },
+      requests: { r1: { view: "c-test-builders-1", name: "Test Builders", by: "dana@example.com", codes: ["I-5001"], note: "", status: "open", at: { $timestamp: "2026-12-08T22:06:00.000Z" } } },
       meta: { layout: { rev: 3, items: [{ id: "R1", kind: "rack" }] }, seq: { item: 5002 } },
     },
     xlsx = everythingWorkbook({
@@ -688,7 +689,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, History, Peo
   const j = JSON.parse(files["data.json"].toString("utf8"));
   assert.deepEqual([j.format, j.version, j.project, j.madeBy], ["warehouse-backup", 1, "demo-warehouse", "sam@example.com"]);
   assert.deepEqual(j.collections, data, "every document, field for field");
-  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, meta: 2 });
+  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, requests: 1, meta: 2 });
   const { sheets } = readXlsx(files["warehouse.xlsx"]);
   assert.deepEqual(sheets.map(s => s.name), ["Items", "Shipped", "History", "People", "Space"]);
   const shipped = values(sheets[1]);
@@ -2448,7 +2449,7 @@ test("import from Excel (II): a file as Excel writes it: compressed, shared and 
 });
 
 // ---------- Customer views (CV, ADR 0018) ----------
-import { viewsOf, viewKey, VIEW_FIELDS, VIEW_MAX } from "../src/storage.js";
+import { viewsOf, viewKey, VIEW_FIELDS, VIEW_MAX, REQUEST_MAX, REQUEST_NOTE_MAX } from "../src/storage.js";
 
 test("customer views: each row holds only the customer's fields (no person, note, history or place); one key per customer as the report groups them", () => {
   const now = Date.now(),
@@ -2472,11 +2473,15 @@ test("customer views: each row holds only the customer's fields (no person, note
   assert.deepEqual({ name: a.name, count: a.count, lbs: a.lbs, noWeight: a.noWeight, sqft: a.sqft }, { name: "Acme Steel", count: 2, lbs: 640, noWeight: 1, sqft: 16.3 });
   assert.deepEqual(a.items.map(r => [r.code, r.lbs, r.spot]), [["I-7F3K", 640, false], ["I-7F3M", null, true]]);
   for (const v of V.values()) for (const r of v.items) assert.deepEqual(Object.keys(r).sort(), [...VIEW_FIELDS].sort());
+  // codes (CR): the rows' labels, which the rules check a customer's request against.
+  for (const v of V.values()) assert.deepEqual(v.codes, v.items.map(r => r.code));
   const text = JSON.stringify([...V.values()]);
   for (const secret of ["ana@example.com", "Ana P.", "fragile", "R2", "by the door", "Moved"]) assert.ok(!text.includes(secret), secret);
   // At most VIEW_MAX rows (the rules refuse more); count is still all of them.
   const many = viewsOf(Array.from({ length: VIEW_MAX + 5 }, (_, i) => ({ code: "I-" + i, customer: "Big", job: "J", type: "box", l: 1, w: 1, h: 1, addedAt: now - i })), now).get(viewKey("Big"));
-  assert.deepEqual([many.count, many.items.length], [VIEW_MAX + 5, VIEW_MAX]);
+  assert.deepEqual([many.count, many.items.length, many.codes.length], [VIEW_MAX + 5, VIEW_MAX, VIEW_MAX]);
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   assert.ok(rules.includes(`d.items.size() <= ${VIEW_MAX}`), "VIEW_MAX in firestore.rules");
+  assert.ok(rules.includes(`d.codes.size() <= ${VIEW_MAX}`), "VIEW_MAX for codes in firestore.rules");
+  assert.ok(rules.includes(`d.codes.size() <= ${REQUEST_MAX}`) && rules.includes(`str(d.note, 0, ${REQUEST_NOTE_MAX})`), "a request's limits in firestore.rules");
 });

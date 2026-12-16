@@ -3745,7 +3745,9 @@ export function fromServer(d) {
   if (d.pl) {
     PL.ids = d.pl.ids.slice();
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
+    PL.asked = { ...(d.pl.asked || {}) };
   }
+  if (d.requests) REQS = d.requests;
   if (d.counts) COUNTS = d.counts;
   if (d.prints) SCK.prints = d.prints;
   if (d.printed) {
@@ -4840,8 +4842,12 @@ function renderScan() {
 }
 function renderInHand() {
   const pb = $("#pickOv");
-  if (pb)
-    pb.textContent = PL.ids.length ? `Pick list · ${PL.ids.filter(id => !findAny(id)?.shippedAt).length}` : "Pick list";
+  if (pb) {
+    pb.textContent =
+      (PL.ids.length ? `Pick list · ${PL.ids.filter(id => !findAny(id)?.shippedAt).length}` : "Pick list") +
+      (REQS.length ? ` · ${plural(REQS.length, "request", "requests")}` : "");
+    pb.classList.toggle("hasreq", REQS.length > 0);
+  }
   const n = SC.carry.length,
     b = $("#inhand");
   b.classList.toggle("on", n > 0);
@@ -7199,6 +7205,84 @@ function pickGroupName(it) {
             ? RK(it.rack).name
             : `Walkway ${WALKS.find(x => x.id === k).name}`;
 }
+// ---- customer requests (CR, ADR 0020) ----
+// Requests customers sent from their page, not yet answered (src/sync.js hears them): at the top of the pick list.
+// Add to pick list puts the items found on the list, each marked "Requested by <customer>" (PL.asked), and marks the
+// request added; Dismiss (asked once more) marks it dismissed, and the customer sees it wasn't taken.
+let REQS = [],
+  reqAsk = null; // the request whose Dismiss is being asked
+const reqWhen = ms =>
+  new Date(ms).toDateString() === new Date().toDateString()
+    ? `Today ${new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    : new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+// A request's items as this phone knows them: found (not shipped) or missing (shipped, or not on this phone).
+function reqItems(r) {
+  const found = [],
+    missing = [];
+  for (const c of r.codes) {
+    const it = byCode(c);
+    if (it && !it.shippedAt) found.push(it);
+    else missing.push(c);
+  }
+  return { found, missing };
+}
+function reqsHtml() {
+  if (!REQS.length) return "";
+  return (
+    `<section class="reqs" aria-labelledby="reqsT"><h3 id="reqsT">Requests from customers</h3>` +
+    REQS.map(r => {
+      const { found, missing } = reqItems(r),
+        on = found.filter(i => PL.ids.includes(i.id)).length;
+      return (
+        `<div class="req" data-req="${esc(r.id)}"><p class="reqwho"><b>${esc(r.name)}</b> asked for ${plural(r.codes.length, "item", "items")}<small>${esc(r.by)} · ${esc(reqWhen(r.at))}</small></p>` +
+        (r.note ? `<p class="reqnote">“${esc(r.note)}”</p>` : "") +
+        `<ul class="reqits">${found.map(i => `<li><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${esc(whereText(i))} · label ${esc(i.code.slice(2))}${PL.ids.includes(i.id) ? " · already on the list" : ""}</small></li>`).join("")}${missing.map(c => `<li class="reqgone">Label ${esc(c.slice(2))}<small>Not in the warehouse now</small></li>`).join("")}</ul>` +
+        (reqAsk === r.id
+          ? `<p class="reqq">Dismiss ${esc(r.name)}'s request? They'll see it wasn't taken.</p><div class="btns"><button class="btn bad" type="button" data-rq="dismiss" data-id="${esc(r.id)}">Dismiss request</button><button class="btn" type="button" data-rq="keep" data-id="${esc(r.id)}">Keep it</button></div>`
+          : `<div class="btns"><button class="btn go" type="button" data-rq="add" data-id="${esc(r.id)}"${found.length ? "" : " disabled"}>${found.length - on ? `Add ${found.length - on === 1 ? "it" : plural(found.length - on, "item", "items")} to pick list` : found.length ? "Mark as on the pick list" : "Nothing to add"}</button><button class="btn" type="button" data-rq="ask" data-id="${esc(r.id)}">Dismiss</button></div>`) +
+        `</div>`
+      );
+    }).join("") +
+    `</section>`
+  );
+}
+function answerReq(id, act) {
+  const r = REQS.find(x => x.id === id);
+  if (!r) return;
+  if (act === "ask" || act === "keep") {
+    reqAsk = act === "ask" ? id : null;
+    renderPick();
+    $(`#pickBody [data-rq="${act === "ask" ? "dismiss" : "ask"}"][data-id="${CSS.escape(id)}"]`)?.focus({
+      preventScroll: true,
+    });
+    return;
+  }
+  reqAsk = null;
+  REQS = REQS.filter(x => x !== r);
+  if (act === "add") {
+    const add = reqItems(r).found.filter(i => !PL.ids.includes(i.id));
+    PL.asked = PL.asked || {};
+    for (const i of reqItems(r).found) {
+      if (!PL.ids.includes(i.id)) PL.ids.push(i.id);
+      PL.asked[i.id] = r.name;
+    }
+    Sync.answerRequest(r.id, "added");
+    persist();
+    toast(`Added ${plural(add.length, "item", "items")} for ${r.name} to the pick list.`);
+  } else {
+    Sync.answerRequest(r.id, "dismissed");
+    toast(`Dismissed ${r.name}'s request.`);
+  }
+  renderInHand();
+  renderPick();
+  // The cursor goes to the next request, or the list's first button: not the jobs box, where it would hold off
+  // live updates (someone typing there keeps what they typed).
+  (
+    $("#pickBody .req .btn:not([disabled])") ||
+    $('#pickBody [data-pk="scan"]') ||
+    $('#pick [data-close="pick"]')
+  )?.focus({ preventScroll: true });
+}
 function togglePick(id) {
   const it = findAny(id);
   if (PL.ids.includes(id)) {
@@ -7222,8 +7306,13 @@ function renderPick() {
     its = pickOrder(PL.ids),
     t = pickStats(),
     keep = $("#pickIn")?.value || "",
-    msg = $("#pickMsg")?.textContent || "";
-  let h = `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" placeholder="Add jobs, like 4102, 4217" aria-label="Jobs to add, separated by commas"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
+    msg = $("#pickMsg")?.textContent || "",
+    // A request's button keeps the cursor through a redraw (a new request or a change from another phone).
+    onRq = document.activeElement?.closest?.("#pickBody [data-rq]"),
+    rq = onRq && [onRq.dataset.rq, onRq.dataset.id];
+  let h =
+    reqsHtml() +
+    `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" placeholder="Add jobs, like 4102, 4217" aria-label="Jobs to add, separated by commas"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
   if (!its.length)
     h += `<p class="legend">The list is empty. Add job numbers above, or open an item and tap <b>Add to pick list</b>.</p>`;
   else {
@@ -7239,7 +7328,7 @@ function renderPick() {
             pk = PL.picked.includes(it.id);
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
@@ -7257,6 +7346,7 @@ function renderPick() {
   el.innerHTML = h;
   $("#pickIn").value = keep;
   $("#pickMsg").textContent = msg;
+  if (rq) $(`#pickBody [data-rq="${rq[0]}"][data-id="${CSS.escape(rq[1])}"]`)?.focus({ preventScroll: true });
 }
 function pickDock(n) {
   const ids = PL.picked.filter(id => {
@@ -7321,6 +7411,8 @@ $("#pick").addEventListener("change", e => {
   $(`#pickBody [data-pk="tick"][data-id="${id}"]`)?.focus({ preventScroll: true });
 });
 $("#pick").addEventListener("click", e => {
+  const q = e.target.closest("[data-rq]");
+  if (q) return answerReq(q.dataset.id, q.dataset.rq);
   const b = e.target.closest("[data-pk]");
   if (!b || b.dataset.pk === "tick") return;
   const a = b.dataset.pk,
@@ -7332,12 +7424,13 @@ $("#pick").addEventListener("click", e => {
     return;
   }
   if (a === "rm") {
+    if (PL.asked) delete PL.asked[id];
     PL.ids = PL.ids.filter(x => x !== id);
     PL.picked = PL.picked.filter(x => x !== id);
   }
   if (a === "clear") {
     if (!confirm("Clear the whole pick list?")) return;
-    PL = { ids: [], picked: [] };
+    PL = { ids: [], picked: [], asked: {} };
   }
   if (a === "clearshipped") {
     PL.ids = PL.ids.filter(x => !findAny(x)?.shippedAt);
@@ -7372,7 +7465,7 @@ function printPick() {
           head = wk !== w ? ((w = wk), `<tr class="wk"><td colspan="5">${esc(pickGroupName(i))}</td></tr>`) : "";
         return (
           head +
-          `<tr><td>☐</td><td>${esc(itemName(i))}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
+          `<tr><td>☐</td><td>${esc(itemName(i))}${PL.asked && PL.asked[i.id] ? `<br><small>Requested by ${esc(PL.asked[i.id])}</small>` : ""}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
         );
       })
       .join("")}</tbody></table></div>`,
