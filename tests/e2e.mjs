@@ -736,6 +736,10 @@ await sectionClean("raised map (3D) and the Lights slider");
   // Speed: a phone's 3x screen is drawn at 1.5; all the loads in one batch, not one draw each; nothing drawn while it sits still.
   const perf = await v3d(A, async () => { const v = window.__app.v3d(), f0 = v.frames(); await new Promise(r => setTimeout(r, 1200)); return { ratio: v.ratio(), calls: v.calls(), loads: v.count(), idle: v.frames() - f0 }; });
   ok("3D view: kept fast on a phone: drawn at 1.5 pixels, a few batches for every load, nothing drawn while it sits still", perf.ratio === 1.5 && perf.calls <= 25 && perf.loads > 50 && perf.idle === 0, JSON.stringify(perf));
+  // QA item 18 (2026-12-16): on an upright phone the whole building starts on screen, as wide as the screen allows
+  // (it used to sit in a thin band, its sides cut off). Edges of the screen are -1 and 1.
+  const fitA = await v3d(A, () => window.__app.v3d().extent());
+  ok("3D view: on an upright phone the whole building starts on screen, filling its width", fitA.x0 >= -1 && fitA.x1 <= 1 && fitA.y0 >= -1 && fitA.y1 <= 1 && fitA.x1 - fitA.x0 > 1.8 && !fitA.behind, JSON.stringify(fitA));
   // Live: an item put on a rack on another phone is drawn within seconds, and goes when it goes.
   const n0 = await v3d(P, () => window.__app.v3d().count());
   // Somewhere free on Aisle F's top level (Rack 4), so nothing else is drawn where it is.
