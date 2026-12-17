@@ -528,15 +528,27 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await P.click("#clip-move .clippause");
   const again = (await clips())[0] || {};
   ok("how-to clips: Pause stops the clip and says Play; Play starts it again", paused.n > 10 && paused.running === 0 && pw === "Play" && again.running === again.n && (await P.textContent("#clip-move .clippause")) === "Pause", JSON.stringify([paused, pw, again]));
+  // 9D: the phone's Reduce motion alone doesn't stop them (Animations on this phone: Always on, the default)...
   await P.emulateMedia({ reducedMotion: "reduce" });
-  // The phone says motion is off a moment later (a change event): read until the clip has stopped there.
+  await P.waitForTimeout(300);
+  const playing = (await clips())[0] || {};
+  ok("animations: with the phone's Reduce motion on, the clips still play (Always on, the default)", playing.n > 10 && playing.running === playing.n && !(await P.evaluate(() => document.documentElement.dataset.motion)), JSON.stringify(playing));
+  // ...Settings › Animations on this phone › Follow device does.
+  await toSettings(P);
+  await P.click('#motionPick [data-anim="device"]');
+  ok("animations: Follow device turns them off while Reduce motion is on, and says so", (await P.evaluate(() => document.documentElement.dataset.motion === "calm" && localStorage.getItem("ns-motion") === "device")) && /Reduce motion is on/.test(await P.textContent("#motionMsg")) && tall44(await tapSizes(P, "#motionPick button")));
+  await toScanInfo(P); await P.click("#scanClips");
+  // Read until the clip has stopped at its still frame.
   const readStill = () => P.evaluate(() => {
     const c = document.getElementById("clip-move"), done = [...c.querySelectorAll("svg .pop")].find(g => /Moved to/.test(g.textContent));
     return { running: c.getAnimations({ subtree: true }).filter(a => a.playState === "running").length, moved: done ? +getComputedStyle(done).opacity : -1, steps: [...c.querySelectorAll(".clipsteps li")].map(l => +getComputedStyle(l).opacity), pause: c.querySelector(".clippause").checkVisibility() };
   });
   const still = (await until(async () => { const r = await readStill(); return r.moved > 0.9 && r; })) || (await readStill());
   ok("how-to clips: with motion turned off a clip stands still on its last step (✓ Moved), every step listed and no Pause", still.running === 0 && still.moved > 0.9 && still.steps.length === 5 && still.steps.every(o => o === 1) && !still.pause, JSON.stringify(still));
+  await toSettings(P);
+  await P.click('#motionPick [data-anim="always"]');
   await P.emulateMedia({ reducedMotion: "no-preference" });
+  await toScanInfo(P); await P.click("#scanClips");
   await P.click('#clip-ship [data-guide="pick"]');
   ok("how-to clips: Full steps opens the step-by-step guide at that task", (await P.isVisible("#guide")) && (await P.evaluate(() => document.getElementById("g-pick").open)));
   await P.click('#guide [data-close="guide"]');

@@ -21,6 +21,7 @@ import { shipmentsOf } from "./shipments.js";
 import { storageReport, dateWords } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips } from "./clips.js";
+import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import { sceneOf } from "./scene3d.js";
@@ -140,7 +141,12 @@ const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
 const esc = s =>
   String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const RM = matchMedia("(prefers-reduced-motion: reduce)"),
+// Motion off: only with Settings › Animations on this phone › Follow device and the phone asking (src/motion.js).
+const RM = {
+    get matches() {
+      return calm();
+    },
+  },
   PHONE = matchMedia("(max-width: 700px)");
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // "A", "A and B", "A, B and C"
@@ -9256,6 +9262,28 @@ $("#myTheme").addEventListener("click", e => {
     ? `This phone shows ${themeName(MY_THEME)}.`
     : `This phone follows the company's theme (${themeName(COMPANY.theme)}).`;
 });
+// Animations on this phone (9D): Always on, or Follow device (off while the phone's Reduce motion is on).
+function showMotion() {
+  const p = motionPref();
+  document
+    .querySelectorAll("#motionPick [data-anim]")
+    .forEach(b => b.setAttribute("aria-pressed", String(b.dataset.anim === p)));
+  $("#motionMsg").className = "msg";
+  $("#motionMsg").textContent =
+    p === "always"
+      ? "Animations play on this phone."
+      : calm()
+        ? "This phone's Reduce motion is on, so animations are off."
+        : "This phone's Reduce motion is off, so animations play.";
+}
+$("#motionPick").addEventListener("click", e => {
+  const b = e.target.closest("[data-anim]");
+  if (!b) return;
+  setMotion(b.dataset.anim);
+  showMotion();
+});
+onMotion(showMotion);
+showMotion();
 $("#coTheme").addEventListener("click", e => {
   const b = e.target.closest("[data-cotheme]"),
     msg = $("#coThemeMsg");
