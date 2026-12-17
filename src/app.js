@@ -117,6 +117,8 @@ import {
   OTHER,
   NOTE_MAX,
   cleanNote,
+  cleanDamage,
+  DAMAGE_MAX,
   stillHereDue,
   stillHereWords,
   goodPin,
@@ -2032,7 +2034,7 @@ function renderSide() {
     const it = ITEMS.find(i => i.id === st.sel),
       lv = levelOf(it),
       p = problems(it);
-    el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
+    el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${damageBox(it)}${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
   <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
   <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
     return;
@@ -2047,7 +2049,7 @@ function renderSide() {
       .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v.name}</option>`)
       .join(
         "",
-      )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="${MAX_SIZE}" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="${MAX_SIZE}" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="${MAX_SIZE}" value="${it.h}" inputmode="numeric"></label></div>${weightBox("weight", it.weight)}<label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
+      )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="${MAX_SIZE}" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="${MAX_SIZE}" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="${MAX_SIZE}" value="${it.h}" inputmode="numeric"></label></div>${weightBox("weight", it.weight)}${damageInputs(it.damage)}<label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
     return;
   }
   if (st.mode === "place" && st.moving) {
@@ -2989,6 +2991,7 @@ function search(q) {
         itemName(i),
         typeName(i),
         i.note,
+        i.damage && `damaged ${i.damage}`,
         (i.rack || onFloor(i)) && whereText(i),
         i.rack && !onFloor(i) && RK(i.rack)?.name,
       ]) ||
@@ -5323,7 +5326,7 @@ function renderScan() {
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
      .join("")}</select></label>
    <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="${MAX_SIZE}" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label></div>
-   ${weightBox("weight", null)}
+   ${weightBox("weight", null)}${damageInputs(null)}
    <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button></div></form></div>`;
     }
   }
@@ -5616,6 +5619,12 @@ $("#scanbox").addEventListener("submit", e => {
     return;
   }
   if (wt !== null) d.weight = wt;
+  const dmg = damageIn(f);
+  if (dmg === null) {
+    msg.textContent = DAMAGE_ERR;
+    f.damage.focus();
+    return;
+  }
   const it = {
     id: Sync.newId(),
     addedAt: Date.now(),
@@ -5629,6 +5638,10 @@ $("#scanbox").addEventListener("submit", e => {
     t: Date.now(),
     note: "",
   };
+  if (dmg) {
+    it.damage = dmg;
+    it.hist = [damageHist(dmg)];
+  }
   needsSpot.push(it);
   LOG.push({ kind: "link", id: it.id, moves: [], t: Date.now() });
   carryAdd(it.id);
@@ -6040,12 +6053,32 @@ function histHtml(it) {
             ? `<li>Still here, ${esc(h.what || "")}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
             : h.how === "pin"
               ? `<li>${PIN_WORDS[h.what] || "Pin moved"}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
-              : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
+              : h.how === "damage"
+                ? `<li>${esc(damageWhat(h))}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
+                : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
     )
     .join(
       "",
     )}${H.length > 5 ? `<li><small>and ${plural(H.length - 5, "earlier move", "earlier moves")}</small></li>` : ""}${H.length ? "" : `<li>Put here<small>${esc(it.by)}, ${when(it.t)}</small></li>`}</ul>`;
 }
+// Damaged on arrival (7A): a tick and a few words of what was damaged, on the blank label's form and in Edit details.
+// The words box shows once ticked (damageToggle); it never takes the cursor on its own, so a scan can't land in it.
+const DAMAGE_ERR = "Say what's damaged, or untick Damaged on arrival.";
+const damageInputs = v =>
+  `<label class="chk"><input type="checkbox" name="dmg"${v ? " checked" : ""}> Damaged on arrival</label><label class="dmgwhy"${v ? "" : " hidden"}>What's damaged<input name="damage" autocomplete="off" maxlength="${DAMAGE_MAX}" placeholder="Corner crushed, wrap torn" value="${esc(v || "")}"></label>`;
+// The words from a form: "" when not ticked, null when ticked with nothing said.
+const damageIn = f => (!f.dmg.checked ? "" : cleanDamage(f.damage.value) || null);
+document.addEventListener("change", e => {
+  if (e.target.name !== "dmg" || !e.target.form) return;
+  const why = e.target.form.querySelector(".dmgwhy");
+  if (why) why.hidden = !e.target.checked;
+});
+// In an item's details and a load's pop-up.
+const damageBox = it =>
+  it && it.damage ? `<div class="dmgbox"><b>Damaged on arrival</b> ${esc(it.damage)}</div>` : "";
+// Its history line: "Marked damaged: Corner crushed", or "Damage mark cleared".
+const damageHist = what => ({ how: "damage", what: what || "", by: ME(), t: Date.now(), from: "", to: "" });
+const damageWhat = h => (h.what ? `Marked damaged: ${h.what}` : "Damage mark cleared");
 // Edit details: only the fields that changed are saved (sync.js sends just those), and the change goes in the history.
 const DETAIL_NAMES = {
   customer: "customer",
@@ -6094,6 +6127,13 @@ function saveDetails(form) {
     return;
   }
   if (wt !== null) d.weight = wt;
+  const dmg = damageIn(form);
+  if (dmg === null) {
+    msg.textContent = DAMAGE_ERR;
+    form.damage.focus();
+    return;
+  }
+  d.damage = dmg;
   // A bigger footprint must still fit where it stands.
   const wd = along(d, RK(it.rack));
   if (wd > along(it) && freeAt(faceOfItem(it), it.level, it.at, RK(it.rack).len, wd, [it.id]) !== it.at) {
@@ -6102,7 +6142,7 @@ function saveDetails(form) {
   }
   // Only the fields the form showed: one turned off (What you track) keeps what the item has.
   const shown = FIELD_KEYS.filter(k => form[k] && form[k].tagName === "INPUT"),
-    keys = ["customer", "job", ...shown, "type", "l", "w", "h", "weight", "note", "unknown"],
+    keys = ["customer", "job", ...shown, "type", "l", "w", "h", "weight", "note", "unknown", "damage"],
     base = st.detBase && st.detBase.id === it.id ? st.detBase : it,
     changedKeys = keys.filter(
       k => (d[k] ?? "") !== (base[k] ?? "") && !(k === "po" && d.po === "" && base.po === "None"),
@@ -6114,29 +6154,39 @@ function saveDetails(form) {
   }
   for (const k of keys) {
     if (!changedKeys.includes(k)) continue;
-    if (d[k] === undefined || d[k] === "") {
+    if (k === "damage")
+      it.damage = d.damage || null; // cleared to null, never deleted (keepsDamage)
+    else if (d[k] === undefined || d[k] === "") {
       if (k === "job" || k === "po" || k === "note") it[k] = "";
       else delete it[k];
     } else it[k] = d[k];
   }
-  const what = [...new Set(changedKeys.map(detailName))].join(", ");
+  // The damage mark has its own history line (7A), saying what was damaged; the rest are "Details changed".
+  const rest = changedKeys.filter(k => k !== "damage"),
+    what = [...new Set(rest.map(detailName))].join(", "),
+    said = [what, changedKeys.includes("damage") && (d.damage ? "marked damaged" : "damage mark cleared")]
+      .filter(Boolean)
+      .join(", ");
   // An own field emptied is named in `cleared`: the database lets it go only then (keepsOwn in firestore.rules).
-  const cleared = changedKeys.filter(k => SLOTS.includes(k) && !(k in it));
-  (it.hist = it.hist || []).push({
-    how: "details",
-    what,
-    by: ME(),
-    t: Date.now(),
-    from: "",
-    to: "",
-    ...(cleared.length ? { cleared } : {}),
-  });
+  const cleared = rest.filter(k => SLOTS.includes(k) && !(k in it));
+  it.hist = it.hist || [];
+  if (rest.length)
+    it.hist.push({
+      how: "details",
+      what,
+      by: ME(),
+      t: Date.now(),
+      from: "",
+      to: "",
+      ...(cleared.length ? { cleared } : {}),
+    });
+  if (changedKeys.includes("damage")) it.hist.push(damageHist(d.damage));
   if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
   st.mode = "item";
   changed();
   // Changing the size or weight doesn't move it: say so if it no longer fits where it stands.
   const bad = problems(it).find(x => /^Too (tall|heavy|deep)/.test(x));
-  toast(`Saved ${itemName(it)}: ${what} changed.${bad ? ` ${bad}: move it.` : ""}`);
+  toast(`Saved ${itemName(it)}: ${said}${rest.length ? " changed" : ""}.${bad ? ` ${bad}: move it.` : ""}`);
 }
 // One move from the screen: saved, written in the item's history, and undoable.
 function moveTo(id, d) {
@@ -6671,6 +6721,7 @@ function renderFloor() {
     if (stillHereDue(it) && !FD.moveIt)
       h += `<div class="scard bad stillq"><b class="big">Still here?</b><p>${esc(stillHereWords(it).replace(/^Still here\? /, ""))}. Is it still there?</p><div class="btns"><button class="btn go" type="button" data-fl="seen">Still here</button><button class="btn" type="button" data-fl="moveit">Move it</button>${it.flag && /^Not found /.test(it.note || "") ? "" : `<button class="btn" type="button" data-fl="notfound">Not found</button>`}</div></div>`;
     h +=
+      damageBox(it) +
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
       `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button></div>` +
       (needsAttn(it)
@@ -8113,8 +8164,8 @@ function trendData() {
     };
   [...ITEMS, ...FLOOR_LOADS, ...SHIPPED].forEach(it => {
     add(it.id, it.t);
-    // Not moves: details changed, imported, Still here (FP:1) and pins (FP:2).
-    (it.hist || []).forEach(h => !["details", "import", "seen", "pin"].includes(h.how) && add(it.id, h.t));
+    // Not moves: details changed, imported, Still here (FP:1), pins (FP:2) and damage marks (7A).
+    (it.hist || []).forEach(h => !["details", "import", "seen", "pin", "damage"].includes(h.how) && add(it.id, h.t));
     if (it.shippedAt) add(it.id, it.shippedAt);
   });
   return days;
@@ -8266,6 +8317,7 @@ function exportRow(it) {
     // On the floor – other with a pin (FP:2): Yes; blank otherwise.
     onMap: !shipped && pinnedOf(it) ? "Yes" : "",
     attention: !shipped && needsAttn(it) ? "Yes" : "",
+    damaged: it.damage || "",
     notes: it.note || "",
     by: it.by || "",
     movedAt: it.t || null,
@@ -8317,6 +8369,7 @@ function historyWhat(h) {
   if (h.how === "import") return "Imported";
   if (h.how === "seen") return `Still here, ${h.what || ""}`;
   if (h.how === "pin") return PIN_WORDS[h.what] || "Pin moved";
+  if (h.how === "damage") return damageWhat(h);
   if (h.how === "ship") return "Shipped";
   return h.how === "scan" ? "Moved (scanned)" : "Moved";
 }

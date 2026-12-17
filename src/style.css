@@ -289,6 +289,9 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height
 .dl dt{color:var(--mist)}
 .dl dd{margin:0}
 .warnbox{border:1px solid var(--brick);border-radius:8px;padding:8px 10px;color:var(--brickT);font-size:13.5px;margin:8px 0}
+/* Damaged on arrival (7A): in an item's details and a load's pop-up */
+.dmgbox{border:1px dashed var(--brick);border-radius:8px;padding:8px 10px;font-size:13.5px;margin:8px 0;overflow-wrap:anywhere}
+.dmgbox b{color:var(--brickT);margin-right:4px}
 .form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .form label,.g2>*,.g3>*{min-width:0}
 .form label{display:grid;gap:3px;font-size:13px;color:var(--mist)}
@@ -801,6 +804,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
 .cutbl td{padding:9px 8px;border-bottom:1px solid var(--line)}.cutbl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cucode{font:600 13px Oxanium;color:var(--accentT)}.culong{color:var(--brickT);font-weight:600}
 .cutag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mist);white-space:nowrap}
+.cutag.cudmg{display:inline-block;border-radius:8px;border-color:var(--brick);color:var(--brickT);white-space:normal;overflow-wrap:anywhere}
 .culist{display:none;list-style:none;margin:0;padding:0}.culist li{padding:12px 2px;border-bottom:1px solid var(--line)}
 .cur1{display:flex;justify-content:space-between;gap:8px}.cur1 b{font-weight:600;overflow-wrap:anywhere}.cur1 span{white-space:nowrap}
 .cur2{color:var(--mist);font-size:13px;margin-top:2px}.cur3{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px}

@@ -3,7 +3,7 @@
 // No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
 
 // Not moves: details changed, Still here (FP:1) and pins (FP:2). As in the Trends chart (trendData in src/app.js).
-const NOT_MOVES = ["details", "seen", "pin"];
+const NOT_MOVES = ["details", "seen", "pin", "damage"];
 const DAY = 86400000;
 
 // Midnight at the start of today on this phone, and of tomorrow.
@@ -35,6 +35,8 @@ function adderOf(it, names, you) {
 // Every event today, newest first, as { kind: "moved" | "added" | "shipped", id, t, who, from, to, how }.
 // `where(it)` is where the item is now ("Rack 2 · A, middle"): where an item added today and never moved since was
 // put. One moved since was added where its first move started (from).
+// The first history line that is a move (a damage mark from linking comes before it, 7A).
+const firstMove = h => h.find(e => e && !NOT_MOVES.includes(e.how));
 export function todayEvents(items, { now = Date.now(), where = () => "", you = null } = {}) {
   const { start, end } = todaySpan(now),
     today = t => typeof t === "number" && t >= start && t < end,
@@ -48,7 +50,7 @@ export function todayEvents(items, { now = Date.now(), where = () => "", you = n
     if (imported && today(h[0].t))
       out.push({ kind: "added", id: it.id, t: h[0].t, who: h[0].by || "Someone", from: "", to: h[0].to || "", how: "import" });
     else if (!imported && today(it.addedAt))
-      out.push({ kind: "added", id: it.id, t: it.addedAt, who: adderOf(it, names, you), from: "", to: h.length ? h[0].from || "" : where(it), how: "" });
+      out.push({ kind: "added", id: it.id, t: it.addedAt, who: adderOf(it, names, you), from: "", to: firstMove(h) ? firstMove(h).from || "" : where(it), how: "" });
     for (const e of h) {
       if (!e || !today(e.t) || NOT_MOVES.includes(e.how) || e.how === "import") continue;
       out.push({ kind: e.how === "ship" ? "shipped" : "moved", id: it.id, t: e.t, who: e.by || "Someone", from: e.from || "", to: e.to || "", how: e.how || "" });

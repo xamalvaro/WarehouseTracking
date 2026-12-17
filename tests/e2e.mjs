@@ -944,6 +944,19 @@ await sectionClean("3D view");
   await P.fill('#detForm [name="weight"]', ""); await P.click('#detForm button[type="submit"]');
   ok("emptying the weight in Edit details deletes it", !!(await until(async () => { const d = await get("items/ba4light"); return d && !("weight" in d); })));
   ok("…and its details say Weight Not entered", /WeightNot entered/.test(await P.textContent("#side")), await P.textContent("#side"));
+  // Damaged on arrival (7A) in Edit details: ticked with nothing said is refused; saved, it shows in the details and the
+  // history; unticked, it is cleared to null (never deleted: keepsDamage) and the history says so.
+  await P.click('#side [data-act="details"]');
+  await P.check('#detForm [name="dmg"]');
+  ok("damaged on arrival: ticking it in Edit details shows the What's damaged box", await P.isVisible('#detForm [name="damage"]'));
+  await P.click('#detForm button[type="submit"]');
+  ok("…and saving with nothing said is refused", /Say what's damaged/.test(await P.textContent("#detMsg")) && !(await get("items/ba4light")).damage);
+  await P.fill('#detForm [name="damage"]', "  Wrap   torn "); await P.click('#detForm button[type="submit"]');
+  ok("…saved tidied, with its own history line", !!(await until(async () => { const d = await get("items/ba4light"); return d?.damage === "Wrap torn" && d.hist.at(-1).how === "damage" && d; })));
+  const side = await P.textContent("#side");
+  ok("…and the item's details say Damaged on arrival and Marked damaged in its history", /Damaged on arrival Wrap torn/.test(side) && /Marked damaged: Wrap torn/.test(side), side);
+  await P.click('#side [data-act="details"]'); await P.uncheck('#detForm [name="dmg"]'); await P.click('#detForm button[type="submit"]');
+  ok("…unticked, it is cleared and the history says so", !!(await until(async () => { const d = await get("items/ba4light"); return d && "damage" in d && d.damage === null; })) && /Damage mark cleared/.test(await P.textContent("#side")) && !(await P.isVisible("#side .dmgbox")));
   await P.click('#side [data-act="close"]').catch(() => {});
   await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
   await clearSearch(P);
@@ -966,9 +979,12 @@ await sectionClean("3D view");
   await openScan(A); await typeCode(A, codeFor(BLANK_START + 5)); await A.waitForSelector("#newForm");
   await A.fill('#newForm [name="customer"]', "Test Builders"); await A.fill('#newForm [name="job"]', "Weighed Arrival");
   await A.locator('#newForm [name="weight"]').pressSequentially("125");
+  // …marked damaged on arrival (7A) by Ana, a worker.
+  await A.check('#newForm [name="dmg"]'); await A.fill('#newForm [name="damage"]', "Corner crushed");
   await A.click('#newForm button[type="submit"]');
   const arrival = await until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + 5)));
   ok("a weight typed when linking a blank label is saved", arrival && arrival.weight === 125, JSON.stringify(arrival));
+  ok("damaged on arrival: ticked when linking a blank label, it is saved with what was damaged and a history line", arrival?.damage === "Corner crushed" && arrival.hist?.[0]?.how === "damage" && arrival.hist[0].what === "Corner crushed", JSON.stringify(arrival));
   await A.click('#sstate [data-sc="undo"]').catch(() => {});
   await closeScan(A);
   // Sam empties the weight limit again in the rack form: it's deleted from the database, and nothing else of Rack 2 changes.
@@ -4182,7 +4198,7 @@ await sectionClean("password sign-in (SU:5b)");
 {
   const shown = (p, sel) => p.isVisible(sel).catch(() => false);
   const cv = { po: "", rack: null, flag: false, by: "Sam R.", t: Date.now(), addedBy: "sam@example.com", note: "Call Sam before moving", status: "needsSpot" };
-  await put("items/cv1", { ...cv, code: codeFor(BLANK_START + 41), customer: "Acme Steel", job: "Riverside Lofts", type: "pallet", l: 48, w: 40, h: 50, weight: 640, addedAt: Date.now() - 40 * 864e5 });
+  await put("items/cv1", { ...cv, code: codeFor(BLANK_START + 41), customer: "Acme Steel", job: "Riverside Lofts", damage: "Corner crushed", type: "pallet", l: 48, w: 40, h: 50, weight: 640, addedAt: Date.now() - 40 * 864e5 });
   await put("items/cv2", { ...cv, code: codeFor(BLANK_START + 42), customer: "acme  steel", job: "Harbor Point Tower", type: "box", l: 24, w: 18, h: 18, addedAt: Date.now() - 864e5 });
   await put("items/cv3", { ...cv, code: codeFor(BLANK_START + 43), customer: "Cortez Flooring", job: "Oak Street Clinic", type: "crate", l: 96, w: 48, h: 40, weight: 900, addedAt: Date.now() });
   await toSettings(sam.page);
@@ -4217,6 +4233,7 @@ await sectionClean("password sign-in (SU:5b)");
   ok("…and nothing of any other customer", theirsOnly.length > 0 && !theirsOnly.some(j => pg.text.includes(j)), theirsOnly.filter(j => pg.text.includes(j)).slice(0, 3).join(", "));
   ok("…and nobody's email or name from the warehouse, and no notes", !/sam@example|ana@example|Sam R|Ana T|Call Sam/.test(pg.text));
   ok("…an item still needing a spot shows Not put away yet", /Not put away yet/.test(pg.text));
+  ok("…an item damaged on arrival says so, with what was damaged (7A)", /Damaged on arrival: Corner crushed/.test(pg.text));
   { const ts = await tapSizes(cu.page, "#cust .cutools button, #cust .cutools input, #cust .cuwho button"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
   ok("customer access: the customer page fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
   await cu.page.screenshot({ path: SHOTS + "customer-phone.png" });
