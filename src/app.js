@@ -135,7 +135,8 @@ import {
   cleanHold,
   onHold,
 } from "./model.js";
-import { slipHtml } from "./slip.js";
+import { slipHtml, SLIP_RE } from "./slip.js";
+import { SHIPPED_PAGE, shippedMatches, shippedHtml } from "./shippedlist.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -4849,6 +4850,77 @@ function ago(t) {
   if (m < 24 * 60) return `${plural(Math.floor(m / 60), "hour", "hours")} ago`;
   return when(t);
 }
+
+/* ============ Shipped (9A) ============ */
+// Every customer's shipments, newest first, SHIPPED_PAGE at a time (Show older asks for more), from the shipping record
+// (5B), searched by label, job, PO, customer, slip number or who shipped (src/shippedlist.js, the customer page's list),
+// with Reprint slip (6A). Read only while the page shows (src/sync.js listenShipments), so the map costs no reads for it.
+// A slip number typed whole that isn't among those loaded is looked up on its own (Sync.findSlip), however old.
+const SHIP = { list: null, n: SHIPPED_PAGE, q: "", off: false, stop: null, found: [], asked: "" };
+function listenShipments() {
+  if (SHIP.stop) SHIP.stop();
+  SHIP.stop = Sync.listenShipments(SHIP.n, l => {
+    if (l === null) SHIP.off = true;
+    else [SHIP.list, SHIP.off] = [l, false];
+    renderShipped();
+  });
+}
+function openShipped() {
+  if (!SHIP.stop) listenShipments();
+  renderShipped();
+}
+function stopShipped() {
+  if (SHIP.stop) SHIP.stop();
+  Object.assign(SHIP, { stop: null, list: null, n: SHIPPED_PAGE });
+}
+// A whole slip number typed ("ps-20261217-014" too) that the loaded list doesn't have: asked for once.
+function findSlip() {
+  const no = SHIP.q.trim().toUpperCase();
+  if (!SLIP_RE.test(no) || SHIP.asked === no || !SHIP.list || SHIP.list.some(x => x.slip === no)) return;
+  SHIP.asked = no;
+  Sync.findSlip(no).then(l => {
+    if (SHIP.asked !== no) return;
+    SHIP.found = l;
+    renderShipped();
+  });
+}
+// Redrawn on every change while it shows; the cursor stays on the Reprint slip or Show older it was on (standard 23).
+function renderShipped() {
+  const L = $("#shipList"),
+    had = L.contains(document.activeElement) ? document.activeElement.dataset.reprint : undefined,
+    ids = new Set((SHIP.list || []).map(x => x.id)),
+    all = [...(SHIP.list || []), ...SHIP.found.filter(x => !ids.has(x.id))].sort((a, b) => b.at - a.at),
+    list = shippedMatches(all, SHIP.q, COMPANY.fields, true),
+    more = !!SHIP.list && SHIP.list.length >= SHIP.n,
+    q = SHIP.q.trim();
+  $("#shipMore").hidden = !more;
+  if (!SHIP.list)
+    L.innerHTML = `<p class="legend">${SHIP.off ? "Couldn't load what shipped. Check the connection and open Shipped again." : "Loading…"}</p>`;
+  else if (!all.length)
+    L.innerHTML = `<p class="legend" id="shipNone">Nothing has shipped yet. Each time items ship (the pick list's Ship, or a dock label scanned), they're listed here for 2 years.</p>`;
+  else if (!list.length)
+    L.innerHTML = `<p class="legend" id="shipNone">No shipment ${more ? "shown " : ""}has “${esc(q)}”.${more ? " Tap Show older to look further back, or type a whole packing slip number." : ""}</p>`;
+  else L.innerHTML = shippedHtml(list, { q, po: COMPANY.fields.po, reprint: true, staff: true });
+  $("#shipFoot").textContent = all.length
+    ? `Shipments from the last 2 years${more ? `, the latest ${SHIP.list.length.toLocaleString("en-US")} shown` : ""}. Shipped items leave the map after 60 days; they stay here.`
+    : "";
+  if (had !== undefined) $(`#shipList [data-reprint="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+  findSlip();
+}
+$("#shipQ").addEventListener("input", e => {
+  SHIP.q = e.target.value;
+  if (SHIP.asked && SHIP.q.trim().toUpperCase() !== SHIP.asked) [SHIP.asked, SHIP.found] = ["", []];
+  renderShipped();
+});
+$("#shipMore").addEventListener("click", () => {
+  SHIP.n += SHIPPED_PAGE;
+  listenShipments();
+});
+$("#shipList").addEventListener("click", e => {
+  const b = e.target.closest("[data-reprint]"),
+    rec = b && [...(SHIP.list || []), ...SHIP.found].find(x => x.id === b.dataset.reprint);
+  if (rec) printSlips([rec]);
+});
 
 /* ============ the Storage report (SR) ============ */
 // What each customer has in the warehouse now, for billing: a row per customer (items, square feet, longest stored);
@@ -9847,12 +9919,13 @@ function placeSettings() {
   $("#setup").style.top = y;
 }
 // The layer shows one page: "settings", "scan" (Scanning info: how scanning works, and Print labels), "store" (the
-// Storage report) or "help" (Help: item looks and the size check, QA 3C). All open from the account menu and leave
+// Storage report), "ship" (Shipped, 9A) or "help" (Help: item looks and the size check, QA 3C). All open from the account menu and leave
 // the same way; each has its own address (#settings, #scanning, #storage, #help).
 const SET_PAGES = {
   settings: { box: "#setMain", title: "setTitle", hash: "#settings" },
   scan: { box: "#scanPage", title: "scanInfoTitle", hash: "#scanning" },
   store: { box: "#storePage", title: "storeTitle", hash: "#storage" },
+  ship: { box: "#shipPage", title: "shipTitle", hash: "#shipped" },
   help: { box: "#helpPage", title: "helpTitle", hash: "#help" },
 };
 const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
@@ -9863,6 +9936,8 @@ function showSettings(push, page = "settings") {
   acctMenu(false);
   for (const [k, x] of Object.entries(SET_PAGES)) $(x.box).hidden = k !== page;
   if (page === "store") renderStorage();
+  if (page === "ship") openShipped();
+  else stopShipped();
   s.setAttribute("aria-labelledby", P.title);
   if (s.hidden) {
     // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
@@ -9900,6 +9975,7 @@ function leaveSettings(how) {
   if (how !== "button" && how !== "popstate") setupAside();
   if (s.hidden) return;
   s.hidden = true;
+  stopShipped();
   document.documentElement.classList.remove("insettings");
   coverMap();
   if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
@@ -9926,6 +10002,11 @@ $("#acctStore").addEventListener("click", e => {
   showSettings(true, "store");
 });
 $("#storeBack").addEventListener("click", () => leaveSettings("button"));
+$("#acctShip").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true, "ship");
+});
+$("#shipBack").addEventListener("click", () => leaveSettings("button"));
 $("#acctHelp").addEventListener("click", e => {
   e.stopPropagation();
   showSettings(true, "help");

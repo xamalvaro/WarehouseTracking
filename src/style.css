@@ -854,7 +854,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .cutabs .btn[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-weight:600}
 .cushp{border-top:1px solid var(--line);padding:12px 0 4px}.cushp:first-child{border-top:0;padding-top:0}
 .cushh{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-bottom:4px}.cushh>div:first-child{display:flex;flex-direction:column}.cushh span{color:var(--mist);font-size:13px}
-.cuslip{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cuslip b{font:600 14px Oxanium;color:var(--ink)}.cuslip .btn,#cuMore{min-height:44px}#cuMore{margin-top:12px}
+.cuslip{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cuslip b{font:600 14px Oxanium;color:var(--ink)}.cuslip .btn,#cuMore,#shipMore{min-height:44px}#cuMore,#shipMore{margin-top:12px}
 .cushp .cutbl td,.cushp .cutbl th{padding-left:0}.cushp .culist li:last-child{border-bottom:0}
 /* Customer requests (CR): a tick per row, the send bar, and the customer's own requests. */
 .cutk{width:44px;padding:0!important}.cutick{display:grid;place-items:center;width:44px;height:44px;cursor:pointer}.cutick input{width:20px;height:20px;accent-color:var(--accent);margin:0}

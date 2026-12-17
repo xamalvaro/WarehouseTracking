@@ -677,6 +677,22 @@ export function listenShipped(key, n, fn) {
   }, () => fn(null));
 }
 
+// Shipped (9A): every customer's shipping records, newest first, at most n of them (staff's Shipped page asks for more
+// with Show older). Read by anyone on the list (firestore.rules shipments). fn(list) on each change, list:
+// [{ id, at, dock, by, customer, slip, items }]; fn(null) when the database refuses. Returns the stop function.
+const shipmentOf = d => {
+  const x = d.data();
+  return { id: d.id, at: Number(x.at) || 0, dock: Number(x.dock) || 0, by: String(x.by || ""), customer: String(x.customer || ""), slip: String(x.slip || ""), items: Array.isArray(x.items) ? x.items : [] };
+};
+export function listenShipments(n, fn) {
+  return onSnapshot(query(collection(db, "shipments"), orderBy("at", "desc"), limit(n)), s => fn(s.docs.map(shipmentOf)), () => fn(null));
+}
+// The records with this packing slip number (PS-20261217-014), however old: a slip number asked about on the phone
+// may be older than the shipments the page has loaded. Resolves [] when none or the database can't be reached.
+export function findSlip(no) {
+  return getDocs(query(collection(db, "shipments"), where("slip", "==", no), limit(5))).then(s => s.docs.map(shipmentOf), () => []);
+}
+
 // ---- customer requests (CR, ADR 0020) ----
 // A request as the screens use it: { id, view, name, by, codes, note, status, at (ms) }.
 function requestOf(s) {
