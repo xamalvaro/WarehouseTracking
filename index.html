@@ -173,8 +173,8 @@
         <p class="msg" id="coMsg" aria-live="polite"></p>
        </form>
        <form class="form coform" id="coContactForm" novalidate>
-        <label>Who to contact if someone isn't on the list<input id="coContact" maxlength="100" placeholder="Name, and a phone or email"></label>
-        <p class="legend">Shown on the page for anyone who signs in but isn't on the list, so only put what they may see. Leave it empty to show none.</p>
+        <label>Who to contact with questions<input id="coContact" maxlength="100" placeholder="Name, and a phone or email"></label>
+        <p class="legend">Shown on your customers' page ("Questions? Contact …") and to anyone who signs in but isn't on the list, so only put what they may see. Leave it empty to show none.</p>
         <div class="btns"><button class="btn go" id="coContactSave" type="submit">Save contact</button></div>
         <p class="msg" id="coContactMsg" aria-live="polite"></p>
        </form>
@@ -278,7 +278,7 @@
    <section class="scansec" id="labels" aria-label="Labels and scanning">
     <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
     <p class="btns"><button class="btn go" type="button" data-guide="print">Step-by-step guide</button><button class="btn" id="scanClips" type="button">Watch how it's done</button></p>
-    <ol class="steps"><li>Stick a <b>rack label</b> for each section (every 8 ft). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
+    <ol class="steps"><li>Stick a <b>rack label</b> for each section (each bay, or every 8 ft until the rack's bay length is set). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
     <div class="card">
      <div class="labform">
       <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="shelf">Shelf labels</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="import">Labels for the last import</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option></select></label>
@@ -452,7 +452,7 @@
   <nav class="gnav" aria-label="Guide topics" id="gnav"></nav>
 
   <details class="gsec" id="g-print"><summary>1. Print the labels</summary>
-   <p>You need these kinds of labels: <b>rack labels</b> (one for every level of every 8-ft section), <b>shelf labels</b> (one for every level of every unit of a shelf), <b>dock labels</b> (one per dock door), <b>floor storage labels</b> (one per floor storage, like Floor A) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
+   <p>You need these kinds of labels: <b>rack labels</b> (one for every level of every section), <b>shelf labels</b> (one for every level of every unit of a shelf), <b>dock labels</b> (one per dock door), <b>floor storage labels</b> (one per floor storage, like Floor A) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
    <ol>
     <li>Tap your name or picture at the top of the map, then <b>Scanning info</b>.</li>
     <li>Under <b>What to print</b>, pick <b>Rack labels for one aisle</b>, then pick the aisle. You get one label per level for every section of that aisle, in order: section 1 Top, Middle, Bottom, then section 2, and so on. (Aisle B with 13 sections and 3 levels is 39 labels on 4 sheets.)</li>
@@ -489,7 +489,7 @@
     <li>Take the three labels for section 1 of one aisle (Top, Middle, Bottom).</li>
     <li>Find the upright post at the <b>back-wall end</b> of that section, on the side that faces the walkway.</li>
     <li>Stick them in a column on that post at <b>chest height</b> (about 4 to 5 ft up), with <b>Top</b> on top, then Middle, then Bottom. The small bars on each label show which level it is: the filled bar is that level.</li>
-    <li>Move along to the next post (8 ft over) and stick section 2's labels the same way. Keep going to the front.</li>
+    <li>Move along to the next post, where section 2 starts, and stick its labels the same way. Keep going to the front.</li>
     <li>Do the same for every aisle. Both sides of a rack get their own labels: Aisle A and Aisle B are the two sides of the same walkway.</li>
     <li>Stick each <b>dock label</b> on the wall beside its dock door, at chest height.</li>
     <li>Stick each <b>floor storage label</b> (Floor A, Floor B…) on a wall or post at that floor storage, at chest height, where you can reach it with loads set down.</li>

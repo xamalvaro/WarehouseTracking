@@ -2103,7 +2103,7 @@ test("every colour name the app uses (var(--name)) is set in src/style.css", () 
   assert.deepEqual([...new Set(missing)], []);
 });
 
-import { cleanEmail, emailProblem, peopleInOrder, roleWords, EMAIL_MAX } from "../src/people.js";
+import { cleanEmail, emailProblem, inviteLink, peopleInOrder, roleWords, EMAIL_MAX } from "../src/people.js";
 test("people (SU:5a): a typed email is checked like the database rules check it", () => {
   // The rules' own pattern and length (firestore.rules, goodEmail), so the screen and the rules can't drift apart.
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
@@ -2124,6 +2124,21 @@ test("people (SU:5a): you first, then admins, then workers, each A to Z", () => 
   assert.deepEqual(peopleInOrder(l, "me@x.com").map(p => p.email), ["me@x.com", "ann@x.com", "kim@x.com", "abe@x.com", "zed@x.com"]);
   assert.equal(roleWords(l[2], "me@x.com"), "Admin · You");
   assert.equal(roleWords(l[0], "me@x.com"), "Worker");
+});
+test("Send invite (8A): an email to the person with the map's address and how to sign in, every part encoded", () => {
+  const open = h => { const u = new URL(h); return { to: decodeURIComponent(u.pathname), raw: u.pathname, subject: u.searchParams.get("subject"), body: u.searchParams.get("body") }; };
+  const w = open(inviteLink({ to: "jo+yard&co@example.com", company: "Cedar & Sons", site: "https://map.example.com/", admin: true, from: "Sam R." }));
+  assert.equal(w.raw, "jo%2Byard%26co@example.com", "the @ stays readable, the rest is encoded");
+  assert.equal(w.to, "jo+yard&co@example.com");
+  assert.equal(w.subject, "You're on the Cedar & Sons warehouse map");
+  assert.match(w.body, /added you to the Cedar & Sons warehouse map as an admin\./);
+  assert.match(w.body, /Open it here: https:\/\/map\.example\.com\/\n/);
+  assert.match(w.body, /Sign in with this email, jo\+yard&co@example\.com:\n- If it's a Google account, press Sign in with Google\.\n- If not, press "First time\? Create a password"/);
+  assert.match(w.body, /\n\nSam R\.$/);
+  const c = open(inviteLink({ to: "dana@example.com", company: "Cedar", site: "https://m.example.com/", customer: "Acme Steel" }));
+  assert.equal(c.subject, "See your goods stored at Cedar");
+  assert.match(c.body, /see Acme Steel's goods stored at Cedar/);
+  assert.doesNotMatch(c.body, /as an admin/);
 });
 
 // SU:5b: the sign-in screen's checks and words (src/signin.js); src/main.js does the signing in.
@@ -2684,4 +2699,32 @@ test("every looping animation has a Pause", () => {
     }
   const js = ["app.js", "clips.js", "editor.js", "floor3d.js", "customer.js"].map(f => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")).join("\n");
   assert.ok(!/iterations\s*:\s*Infinity/.test(js), "an animate() loops forever: give it a Pause and a browser check like the how-to clips'");
+});
+
+// ---------- What's new (8C) ----------
+import { WHATS_NEW, newsToShow, NEWS_LINE_MAX, NEWS_SHOWN_MAX } from "../src/whats-new.js";
+
+test("what's new: each entry has the next number at the top, one to three plain lines, nothing else", () => {
+  WHATS_NEW.forEach((e, k) => {
+    assert.deepEqual(Object.keys(e).filter(x => !["n", "map", "customer"].includes(x)), [], `entry ${e.n}: unknown key`);
+    assert.equal(e.n, WHATS_NEW.length - k, "numbers run down from the top to 1, with no gap: a new entry goes at the top");
+    const lines = [...(e.map || []), ...(e.customer || [])];
+    assert.ok(lines.length >= 1 && lines.length <= 3, `entry ${e.n}: one to three lines`);
+    for (const l of lines) {
+      assert.ok(typeof l === "string" && l.length <= NEWS_LINE_MAX && /^[A-Z0-9“"]/.test(l) && /[.!?]$/.test(l), `entry ${e.n}: "${l}" is a sentence of at most ${NEWS_LINE_MAX} characters`);
+      assert.doesNotMatch(l, /\b(sync|firestore|firebase|cache|PR|commit|deploy|bug fix)\b/i, "no technical words on screen (standard 9)");
+    }
+  });
+});
+
+test("what's new: a new phone shows nothing; a phone shows what it hasn't seen, for its own page, newest first", () => {
+  const L = [{ n: 3, map: ["C."], customer: ["Cc."] }, { n: 2, map: ["B."] }, { n: 1, map: ["A."] }];
+  assert.deepEqual(newsToShow(null, "map", false, L), { lines: [], more: 0, mark: 3 });
+  assert.deepEqual(newsToShow(null, "map", true, L), { lines: ["C.", "B.", "A."], more: 0, mark: 3 });
+  assert.deepEqual(newsToShow(1, "map", false, L), { lines: ["C.", "B."], more: 0, mark: 3 });
+  assert.deepEqual(newsToShow(2, "customer", false, L).lines, ["Cc."]);
+  assert.deepEqual(newsToShow(3, "map", true, L).lines, []);
+  assert.deepEqual(newsToShow(1, "customer", false, [{ n: 2, map: ["B."] }, { n: 1, map: ["A."] }]), { lines: [], more: 0, mark: 2 });
+  const many = Array.from({ length: 6 }, (_, k) => ({ n: 6 - k, map: ["L" + (6 - k) + "."] }));
+  assert.deepEqual(newsToShow(0, "map", false, many), { lines: ["L6.", "L5.", "L4.", "L3."].slice(0, NEWS_SHOWN_MAX), more: 6 - NEWS_SHOWN_MAX, mark: 6 });
 });

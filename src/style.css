@@ -728,6 +728,15 @@ html.insetup{overflow:hidden}
 .updbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;border:1px solid var(--accent);background:var(--panel);color:var(--ink);border-radius:999px;padding:10px 18px;font:600 14px "IBM Plex Sans",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer}
 /* On a phone it sits above the Scan button (which grows to "Scan · 3 in hand"), never on it; a toast goes above it. */
 @media (max-width:700px){.updbar{bottom:calc(88px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}body:has(.updbar) .toast{bottom:150px}}
+/* What's new (8C): a small card at the bottom, above the Scan button on a phone (like the update bar); no movement. */
+.newscard{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;width:min(420px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:12px;padding:12px 16px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.newscard h2{margin:0 0 6px;font-size:16px}
+.newscard ul{margin:0 0 10px;padding-left:20px;font-size:14px;line-height:1.4}
+.newscard li+li{margin-top:4px}
+.newscard .newsmore{color:var(--mist);list-style:none;margin-left:-20px}
+.newscard #newsOk{min-height:44px;min-width:88px;justify-content:center}
+body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
+@media (max-width:700px){.newscard{bottom:calc(88px + env(safe-area-inset-bottom))}body.cust .newscard{bottom:calc(16px + env(safe-area-inset-bottom))}body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 96px)}}
 /* edit floor plan: the side panel for what's selected (src/editor.js) */
 .edpanel{display:grid;gap:8px}
 .edpanel h3{margin:0}
@@ -772,6 +781,7 @@ html.insetup{overflow:hidden}
 .pplist{display:grid;gap:6px;margin:6px 0 10px}
 .pprow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .pprow .btn,#peopleCard .chk,#ppAdd,#ppEmail{min-height:44px}
+.pprow a.btn{text-decoration:none}
 .ppnm{flex:1 1 200px;min-width:0;overflow-wrap:anywhere;display:grid;gap:2px;color:var(--ink)}
 .ppnm small{color:var(--mist);font-size:12px}
 .ppask{border-color:var(--brickT)}
@@ -810,7 +820,7 @@ html.insetup{overflow:hidden}
 .stu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.sttotal{font-weight:600;border-bottom:0}
 @media (max-width:700px){.strow.sthead,.strow .stnote{display:none}.strow{grid-template-columns:none;display:flex;flex-wrap:wrap;gap:2px 14px}.strow .stname{flex:1 0 100%;font-weight:600}.stitem .stname{font-weight:400}.strow .stc{text-align:left;color:var(--mist)}.stu{position:static;width:auto;height:auto;overflow:visible;clip-path:none}.stitem{padding-left:20px}.stcust .stname{font-weight:600}}
 /* A customer contact's page (CV, src/customer.js): only it shows; the map's parts stay hidden. */
-body.cust>*:not(#cust):not(.gate):not(.updbar):not(#printArea){display:none!important}
+body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){display:none!important}
 .cuwho{margin-left:auto;display:flex;align-items:center;gap:10px}
 .curo{font-size:12px;color:var(--mist);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
 .cuchip{display:flex;align-items:center;gap:8px;min-width:0}
@@ -819,6 +829,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(#printArea){display:none!impo
 .cuwrap{max-width:1100px}
 .cuhead{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.cuhead h1{font-size:24px;overflow-wrap:anywhere}.cuhead p{margin:2px 0 0;color:var(--mist);font-size:14px}
 .cuupd{margin:0 0 0 auto!important;font-size:13px}
+.cuhead p.cucontact{color:var(--ink);overflow-wrap:anywhere}
 .cutiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .cutile{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift);padding:12px 16px;min-width:0}
 .cutile small{display:block;color:var(--mist);font-size:12px}.cutile b{font:700 26px Oxanium}.cutile span{color:var(--mist);font-size:13px;margin-left:4px}
