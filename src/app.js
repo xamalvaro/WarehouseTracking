@@ -642,13 +642,23 @@ const leanAt = b => {
 };
 const tiltOn = () => document.documentElement.dataset.tilt !== "flat";
 const standH = levels => RISE * levels.reduce((n, l) => n + l.clear, 0);
+// A rack's level stacks along it: [{ a, b (inches), levels }], the bays with the rack's levels joined, then each bay
+// with its own (4A). It stands as tall as its tallest stack, as its posts do in the 3D view (src/scene3d.js).
+const rackStacks = r => {
+  const own = ownBays(r);
+  return [
+    ...baySpans(r, n => !own.includes(n)).map(sp => ({ ...sp, levels: r.levels })),
+    ...own.map(n => ({ ...sectionSpan(r, n), levels: levelsIn(r, n) })),
+  ];
+};
+const rackH = r => Math.max(...rackStacks(r).map(st => standH(st.levels)));
 // What stands near the back wall pokes above it in 3D: [{ x0, x1, H }] for each rack and shelf whose lifted top
 // reaches over the wall's line (its x-range lifted included), so the words above the wall rise only where needed.
 const overWall = W =>
   [
     ...Object.keys(RACKS)
       .filter(id => BY[id])
-      .map(id => ({ b: BY[id], H: standH(RK(id).levels) })),
+      .map(id => ({ b: BY[id], H: rackH(RK(id)) })),
     ...ITEMS_L.filter(o => o.kind === "shelf" && SHELVES[o.id]).map(o => ({ b: o, H: standH(SHELVES[o.id].levels) })),
   ]
     .filter(({ b, H }) => b.y - H < W.y)
@@ -659,23 +669,20 @@ const overWall = W =>
     }));
 // The most any rack or shelf is lifted.
 const maxLift = () =>
-  Math.max(
-    0,
-    ...Object.keys(RACKS).map(id => standH(RK(id).levels)),
-    ...Object.values(SHELVES).map(S => standH(S.levels)),
-  );
+  Math.max(0, ...Object.keys(RACKS).map(id => rackH(RK(id))), ...Object.values(SHELVES).map(S => standH(S.levels)));
 // Whether the plan is leaning back right now: 3D on, and not flat for editing or placing a pin.
 const raisedNow = () => tiltOn() && !Editor.editing() && !$("#planwrap").classList.contains("pinning");
-// The group a rack's or shelf's top is drawn in: lifted by CSS while 3D is on.
-const liftG = (levels, b) => {
-  const H = standH(levels);
-  return `<g class="lift" style="--lx:${(leanAt(b) * H).toFixed(1)}px;--ly:${(-H).toFixed(1)}px">`;
-};
-// One standing box: b its footprint on the plan, levels [{ clear }] from the floor up, runs [{ a, b, h, cls, fill }] per
-// level (a, b: 0 to 1 along the side you see; h: 0 to 1 of the level's height). long: the side you see is its left
-// side (its right side, left of the building's middle: leanAt), running down the plan; otherwise its front, running across.
-function raisedBox(id, b, levels, runs, long) {
-  const H = standH(levels),
+// The group a rack's or shelf's top is drawn in, H high: lifted by CSS while 3D is on.
+const liftG = (H, b) => `<g class="lift" style="--lx:${(leanAt(b) * H).toFixed(1)}px;--ly:${(-H).toFixed(1)}px">`;
+// One standing box: b its footprint on the plan; stacks [{ a, b, levels, runs }] along the side you see (a, b: 0 to 1),
+// each with its levels [{ clear }] from the floor up and runs [{ a, b, h, cls, fill }] per level (a, b: 0 to 1 along
+// the side you see; h: 0 to 1 of the level's height). A shelf has one stack; a rack one per stretch of bays with the
+// same levels (4A), each with its own beams, the box as tall as the tallest. long: the side you see is its left side
+// (its right side, left of the building's middle: leanAt), running down the plan; otherwise its front, running across.
+function raisedBox(id, b, stacks, long) {
+  const tall = st => st.levels.reduce((n, l) => n + l.clear, 0),
+    top = Math.max(...stacks.map(tall)) || 1,
+    H = RISE * top,
     ox = leanAt(b) * H,
     // A point on the side you see (left, or right when it leans left) or the front: u along it (0 to 1), t up from the
     // floor (0 to 1).
@@ -686,21 +693,22 @@ function raisedBox(id, b, levels, runs, long) {
       `<polygon class="${cls}" points="${pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}"${extra}/>`,
     quad = (S, u0, u1, t0, t1) => [S(u0, t0), S(u1, t0), S(u1, t1), S(u0, t1)];
   let g = `<g data-raised="${esc(id)}">` + poly(quad(L, 0, 1, 0, 1), "p-rside") + poly(quad(F, 0, 1, 0, 1), "p-rfront");
-  const total = levels.reduce((n, l) => n + l.clear, 0) || 1;
-  let t = 0;
-  levels.forEach((l, i) => {
-    const lh = l.clear / total;
-    (runs[i] || []).forEach(r => {
-      g += poly(
-        quad(P, r.a, r.b, t + 0.01, t + Math.max(0.05, lh * Math.min(0.92, r.h))),
-        `p-rload${r.cls}`,
-        ` style="fill:${r.fill}"`,
-      );
+  for (const st of stacks) {
+    let t = 0;
+    st.levels.forEach((l, i) => {
+      const lh = l.clear / top;
+      (st.runs[i] || []).forEach(r => {
+        g += poly(
+          quad(P, r.a, r.b, t + 0.01, t + Math.max(0.05, lh * Math.min(0.92, r.h))),
+          `p-rload${r.cls}`,
+          ` style="fill:${r.fill}"`,
+        );
+      });
+      t += lh;
+      // The beam the next level sits on; the top one is the top's edge, unless this stack is lower than the tallest.
+      if (i < st.levels.length - 1 || t < 0.999) g += poly(quad(P, st.a, st.b, t - 0.012, t + 0.012), "p-beam");
     });
-    t += lh;
-    // The beam the next level sits on (the top one is the top's edge).
-    if (i < levels.length - 1) g += poly(quad(P, 0, 1, t - 0.012, t + 0.012), "p-beam");
-  });
+  }
   return g + "</g>";
 }
 // A load in floor storage standing up in 3D: its left side (right side, left of the middle) and front from z0 (what it sits on) to z1 (its top), its
@@ -719,10 +727,14 @@ function loadSides(b, { z0, z1 }, fill) {
 function raisedSvg(shelves) {
   const on = {};
   for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);
-  const runsOf = (id, side, levels, len) =>
+  // Each level's runs: the items on it with their middle from a0 to b0 inches along (a rack's stack of bays).
+  const runsOf = (id, side, levels, len, a0 = 0, b0 = len) =>
     levels.map(l =>
       (on[id] || [])
-        .filter(i => (!side || i.side === side) && i.level === l.id && i.at + along(i) <= len)
+        .filter(i => {
+          const m = i.at + along(i) / 2;
+          return (!side || i.side === side) && i.level === l.id && i.at + along(i) <= len && m >= a0 && m < b0;
+        })
         .map(i => ({
           a: Math.max(0, i.at / len),
           b: Math.min(1, (i.at + along(i)) / len),
@@ -739,7 +751,14 @@ function raisedSvg(shelves) {
           // The side you see (leanAt): its items when it has an aisle, otherwise the other side's through the open rack.
           [near, far] = leanAt(BY[id]) < 0 ? ["e", "w"] : ["w", "e"],
           side = FC(id + near) ? near : far;
-        return { id, b: BY[id], levels: R0.levels, runs: runsOf(id, side, R0.levels, R0.len), long: true };
+        const stacks = rackStacks(R0).map(st => ({
+          a: st.a / R0.len,
+          b: st.b / R0.len,
+          levels: st.levels,
+          // The last stack takes the rack's end too (an item ending right at it has its middle inside).
+          runs: runsOf(id, side, st.levels, R0.len, st.a, st.b >= R0.len ? Infinity : st.b),
+        }));
+        return { id, b: BY[id], H: rackH(R0), stacks, long: true };
       }),
     ...shelves
       .filter(p => SHELVES[p.id])
@@ -748,18 +767,23 @@ function raisedSvg(shelves) {
           runs = runsOf(p.id, null, S.levels, S.len);
         // A shelf reached from the back runs the other way along (shelfRun): mirror its items on the side you see.
         if (S.reach === "b") runs.forEach(rs => rs.forEach(r => ([r.a, r.b] = [1 - r.b, 1 - r.a])));
-        return { id: p.id, b: p, levels: S.levels, runs, long: p.h > p.w };
+        return {
+          id: p.id,
+          b: p,
+          H: standH(S.levels),
+          stacks: [{ a: 0, b: 1, levels: S.levels, runs }],
+          long: p.h > p.w,
+        };
       }),
   ].sort((p, q) => p.b.y + p.b.h - (q.b.y + q.b.h));
   const shade = all
-    .map(({ b, levels }) => {
-      const H = standH(levels);
+    .map(({ b, H }) => {
       return `<rect x="${(b.x + H * 0.45).toFixed(1)}" y="${(b.y - H * 0.1).toFixed(1)}" width="${b.w.toFixed(1)}" height="${(b.h + H * 0.25).toFixed(1)}"/>`;
     })
     .join("");
   return (
     `<g class="p-raised" pointer-events="none"><g class="p-shade" filter="url(#rshade)">${shade}</g>` +
-    all.map(o => raisedBox(o.id, o.b, o.levels, o.runs, o.long)).join("") +
+    all.map(o => raisedBox(o.id, o.b, o.stacks, o.long)).join("") +
     `</g>`
   );
 }
@@ -1006,7 +1030,7 @@ function planSvg() {
       cy = p.y + p.h / 2,
       n = Math.max(2, Math.round((v ? p.h : p.w) / 14)),
       S = !edit && SHELVES[p.id],
-      lift = S ? liftG(S.levels, p) : "<g>";
+      lift = S ? liftG(standH(S.levels), p) : "<g>";
     s += lift;
     // A shelf that can hold items (BA:6) opens its shelf view when tapped; a little room around it makes it easier to hit.
     if (S) {
@@ -1060,7 +1084,7 @@ function planSvg() {
       n = ITEMS.filter(i => i.rack === id).length,
       cx = r.x + r.w / 2,
       cy = r.y + r.h / 2,
-      lift = edit ? "<g>" : liftG(R0.levels, r);
+      lift = edit ? "<g>" : liftG(rackH(R0), r);
     s += lift + `<rect class="p-rack" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`;
     // What is on each side, seen from above (all levels together: darker means more levels in use).
     ["w", "e"].forEach(sd => {
@@ -1078,7 +1102,7 @@ function planSvg() {
       });
       // Empty space: each level's free runs drawn see-through, so darker means free on more levels.
       if (spaceOn())
-        R0.levels.forEach(l =>
+        allLevels(R0).forEach(l =>
           gapsOn(id + sd, l.id).forEach(([a, b]) => {
             s += `<rect class="p-gap" x="${x0}" y="${(r.y + (a / R0.len) * r.h).toFixed(1)}" width="${ww}" height="${(((b - a) / R0.len) * r.h).toFixed(1)}"/>`;
           }),
@@ -1114,7 +1138,7 @@ function planSvg() {
       const hw = 150,
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
       s +=
-        liftG(RK(f.rack).levels, r) +
+        liftG(rackH(RK(f.rack)), r) +
         `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g></g>`;
     });
   if (!edit) s += pinsSvg(vb);

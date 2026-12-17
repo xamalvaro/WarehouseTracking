@@ -4803,6 +4803,16 @@ await sectionClean("bays (4A)");
   await step(() => P.click(`${F} button[type="submit"]`));
   const both = await until(async () => { const r = await R1(); return r?.bayLevels?.["3"]?.[3]?.name === "Spare" && r; });
   ok("bay levels: a form open before another admin saved bay 5's levels keeps them when it saves bay 3", !!both && both.bayLevels["5"]?.[0]?.clear === 120, JSON.stringify(both && both.bayLevels));
+  // The raised map (3D): rack 1 stands as tall as its tallest bay, bay 3 (bay 5 is lower), with the bays' own beams.
+  const r1 = await R1(), sum = l => l.reduce((n, x) => n + x.clear, 0), wantLy = -0.17 * Math.max(sum(r1.levels), ...Object.values(r1.bayLevels).map(sum));
+  if (await P.isVisible("#av")) await step(() => P.click("#back"));
+  const raised = await until(() => P.evaluate(() => {
+    // The side's corners: floor at the near end first, its top at the near end last; the drop between is its height.
+    const pts = document.querySelector('#planwrap [data-raised="R1"] .p-rside')?.getAttribute("points").split(" ").map(q => +q.split(",")[1]);
+    const beams = document.querySelectorAll('#planwrap [data-raised="R1"] .p-beam').length;
+    return pts && beams > 2 && { ly: pts[3] - pts[0], beams };
+  }));
+  ok("bay levels: the raised map stands rack 1 as tall as bay 3 and draws bay 3's own beams", !!raised && Math.abs(raised.ly - wantLy) < 0.2 && raised.beams > 2, JSON.stringify({ raised, wantLy }));
   // Put back: no bay length or bay levels; the boxes go.
   const end = (await get("meta/racks")).racks;
   await put("meta/racks", { racks: { ...end, R1: (({ bay, bayLevels, ...r }) => r)(end.R1) }, updatedBy: "Lee K.", updatedAt: Date.now() });
