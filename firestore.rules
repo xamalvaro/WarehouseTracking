@@ -30,7 +30,7 @@ service cloud.firestore {
     function validItem(d) {
       return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'c1', 'c2', 'c3', 'c4', 'c5', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
                                'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked', 'floorNote',
-                               'seenAt', 'pin', 'damage', 'ch'])
+                               'seenAt', 'pin', 'damage', 'hold', 'ch'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
         && (opt(d, 'unknown') || d.unknown is bool)
         && str(d.job, d.get('unknown', false) == true ? 0 : 1, 80) && str(d.po, 0, 40)
@@ -73,6 +73,8 @@ service cloud.firestore {
         // Damaged on arrival (7A): a few words of what was damaged, 1 to 100 characters (DAMAGE_MAX in src/model.js),
         // not only spaces; null once cleared.
         && (opt(d, 'damage') || d.damage == null || (str(d.damage, 1, 100) && d.damage.matches('(?s).*\\S.*')))
+        // Hold (6A): why an admin stopped it shipping, 1 to 100 characters (HOLD_MAX in src/model.js); null once released.
+        && (d.get('hold', null) == null || (str(d.hold, 1, 100) && d.hold.matches('(?s).*\\S.*')))
         // On a rack: side w or e (c from long ago); on a shelf (BA:6): the side it's reached from, f (front) or b (back).
         && (d.rack == null
               ? (d.status != 'stored' || onFloor(d))
@@ -135,6 +137,14 @@ service cloud.firestore {
     function keepsDamage(d, before) {
       return before.get('damage', null) == null || ('damage' in d);
     }
+    // Hold (6A), in one function to stay well under the rules' 1,000-step limit (a pin save with a long history came
+    // close): unchanged, or changed by an admin and still in the item (an app from before 6A drops it: refused, as
+    // keepsDamage); and an item on hold is never saved as shipped (every phone's Ship, an older app's too, is refused).
+    function keepsHold(d, before) {
+      let h = d.get('hold', null);
+      return (h == before.get('hold', null) || (admin() && 'hold' in d))
+        && (h == null || d.status != 'shipped' || before.get('status', '') == 'shipped');
+    }
     function keepsPin(d, before) {
       return before.get('pin', null) == null || ('pin' in d);
     }
@@ -148,12 +158,13 @@ service cloud.firestore {
         && request.resource.data.get('addedBy', '') == request.auth.token.email
         && request.resource.data.get('addedAt', null) is number
         && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000
-        && seenNow(request.resource.data, {});
+        && seenNow(request.resource.data, {}) && (request.resource.data.get('hold', null) == null || admin());
       allow update: if allowed() && validItem(request.resource.data) && stamped(request.resource.data) && sameAdded(request.resource.data, resource.data)
         && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data)
         && keepsFloorNote(request.resource.data, resource.data) && keepsSeenAt(request.resource.data, resource.data)
         && keepsPin(request.resource.data, resource.data) && keepsOwn(request.resource.data, resource.data)
-        && keepsDamage(request.resource.data, resource.data) && seenNow(request.resource.data, resource.data);
+        && keepsDamage(request.resource.data, resource.data) && seenNow(request.resource.data, resource.data)
+        && keepsHold(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot,
       // and only with its deleted note (below), so phones catching up take it off their map too.
       // A shipped item only once it shipped 59 days ago or more (the 60-day cleanup, a day for a phone clock running
@@ -251,18 +262,26 @@ service cloud.firestore {
     }
     // Label numbers handed out so far. They only ever go up, a few hundred at a time,
     // so two phones never print the same label.
+    // Packing slip numbers (6A, src/slip.js): slipDay, the day being counted (YYYYMMDD), and slip, the last count handed
+    // out that day. A phone takes a few at a time (anyone on the list: a worker ships), so slips can be numbered offline.
+    function slipSeq(d) {
+      return (opt(d, 'slipDay') || (d.slipDay is string && d.slipDay.matches('[0-9]{8}')))
+        && (opt(d, 'slip') || num(d.slip, 0, 899));
+    }
     match /meta/seq {
       allow read: if allowed();
-      allow create: if allowed() && request.resource.data.keys().hasOnly(['item', 'blank'])
+      allow create: if allowed() && request.resource.data.keys().hasOnly(['item', 'blank', 'slipDay', 'slip'])
         && (opt(request.resource.data, 'item') || num(request.resource.data.item, 0, 1048575))
-        && (opt(request.resource.data, 'blank') || num(request.resource.data.blank, 0, 1048575));
-      allow update: if allowed() && request.resource.data.keys().hasOnly(['item', 'blank'])
+        && (opt(request.resource.data, 'blank') || num(request.resource.data.blank, 0, 1048575))
+        && slipSeq(request.resource.data);
+      allow update: if allowed() && request.resource.data.keys().hasOnly(['item', 'blank', 'slipDay', 'slip'])
         && (opt(request.resource.data, 'item') || (request.resource.data.item is int
               && request.resource.data.item >= resource.data.get('item', 5000)
               && request.resource.data.item <= resource.data.get('item', 5000) + 1000))
         && (opt(request.resource.data, 'blank') || (request.resource.data.blank is int
               && request.resource.data.blank >= resource.data.get('blank', 600000)
-              && request.resource.data.blank <= resource.data.get('blank', 600000) + 1000));
+              && request.resource.data.blank <= resource.data.get('blank', 600000) + 1000))
+        && slipSeq(request.resource.data);
     }
     // Email alerts (ADR 0021): to, the emails ticked in Settings › Email alerts (admins only get them). Any admin ticks
     // or unticks one email at a time (arrayUnion / arrayRemove, so two admins' ticks both stay). emailAt, emailError,
@@ -413,7 +432,9 @@ service cloud.firestore {
     // the person who shipped within 8 days (Undo: it didn't ship), or by anyone on the list 2 years on (the cleanup).
     // Read by staff only for now; a customer's shipped history (wave 6) decides how a customer sees their own.
     function validShipment(d) {
-      return d.keys().hasOnly(['at', 'dock', 'by', 'email', 'customer', 'view', 'items', 'saved'])
+      return d.keys().hasOnly(['at', 'dock', 'by', 'email', 'customer', 'view', 'items', 'saved', 'slip'])
+        // Packing slip (6A): its number, PS-date-count (src/slip.js).
+        && (opt(d, 'slip') || (str(d.slip, 1, 40) && d.slip.matches('PS-[0-9]{8}-[0-9]{3,4}')))
         && d.at is number && d.at <= request.time.toMillis() + 5 * 60 * 1000 && d.at > request.time.toMillis() - 30 * 86400000
         && d.dock is int && d.dock >= 1 && d.dock <= 9
         && str(d.by, 1, 60) && d.email == request.auth.token.email

@@ -23,7 +23,7 @@ export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
 export const SLOTS = ["c1", "c2", "c3", "c4", "c5"];
 export const FIELDS = ["code", "customer", "job", "po", "itemNo", ...SLOTS, "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
   "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked", "floorNote",
-  "seenAt", "pin", "damage"];
+  "seenAt", "pin", "damage", "hold"];
 export const HIST_MAX = 50;
 // Not in FIELDS on purpose: `ch`, the database's time of an item's last change (catch-up sync, ADR 0016). Only
 // src/sync.js sets it (serverTimestamp) and takes it off what it reads, so the map never compares or sends it back.
@@ -83,6 +83,16 @@ export const DAMAGE_MAX = 100;
 // The damage as typed: spaces tidied, at most DAMAGE_MAX characters; "" when there is nothing to keep.
 export const cleanDamage = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, DAMAGE_MAX).trim() : "");
 
+// Hold (6A): `hold`, why an admin stopped an item from shipping ("Unpaid", "Customer asked"), 1 to HOLD_MAX
+// characters. Only admins put an item on hold or release it (firestore.rules, keepsHold); while it is set the pick
+// list can't tick it, Ship and a dock label leave it where it is, and the database refuses to save it as shipped.
+// Released to null, never deleted (keepsHold, as keepsDamage). Shown in the item's details, a load's pop-up, the pick
+// list, search ("on hold") and Export to Excel; its own history lines say who put it on hold and who released it.
+export const HOLD_MAX = 100;
+export const HOLD_REASONS = ["Unpaid", "Damaged", "Customer asked"];
+export const cleanHold = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, HOLD_MAX).trim() : "");
+export const onHold = it => !!it && typeof it.hold === "string" && !!it.hold && !it.shippedAt;
+
 // Stored (on a rack or on the floor), Needs a spot (has a label, not on a rack or the floor yet) or Shipped.
 export const statusOf = it => it.shippedAt ? "shipped" : onFloor(it) ? "stored" : !it.rack ? "needsSpot" : "stored";
 
@@ -103,6 +113,7 @@ export function toDoc(it) {
   if (here && goodPin(d.pin)) d.pin = { x: d.pin.x, y: d.pin.y };
   else if (d.pin !== undefined) d.pin = null;
   if (d.damage !== undefined) d.damage = cleanDamage(d.damage) || null;
+  if (d.hold !== undefined) d.hold = cleanHold(d.hold) || null;
   if (Array.isArray(d.hist)) d.hist = d.hist.slice(-HIST_MAX);
   d.status = statusOf(it);
   return d;

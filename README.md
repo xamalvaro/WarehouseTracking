@@ -51,6 +51,11 @@ Tests: `npm run test:functions` runs the emails against the emulators with a sta
 ## The old map's boxes
 The old map kept boxes in the `boxes` collection. They are real stock, but they are **not brought over**: the new map starts fresh (ADR 0009), and the Bring over button is gone. The `boxes` collection (and `meta/migrated`) stay in the database as they were; the map doesn't read them. Deleting them is a separate decision.
 
+## Hold, and packing slips
+An admin can put an item **on hold** (unpaid, damaged, the customer asked to wait): **Put on hold** in the item's details or a load's pop-up, with a reason. Until an admin taps **Release hold**, the pick list can't tick it, **Ship** and a dock label leave it where it is, and the database refuses to save it as shipped (ADR 0024).
+
+Every ship prints as **packing slips**, one per customer: right after **Ship** on the pick list (**Print packing slips**) or a dock label in the scanner (**Print packing slip**), and later by scanning a shipped item's label (**Print its packing slip**). A slip is a letter page with the company's logo, the slip number (PS-date-count, like PS-20261217-014, also on the shipping record), the items, and lines for the Shipper's, Consignee's and Driver's signatures and the Carrier / truck #.
+
 ## Items that need a spot
 Scanning a blank item label for the first time links it to a new item that **needs a spot** (it has a label but isn't on a rack yet). These are listed on the overview's **Needs a spot** card and found by search; tap one for **Find a spot**. Only the person who linked it (within 2 hours: Undo) or an admin can delete one. Before real items go in, run `docs/go-live-checklist.md`.
 

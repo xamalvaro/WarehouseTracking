@@ -129,7 +129,12 @@ import {
   TOO_LONG_MAX,
   searchWords,
   matchesWords,
+  HOLD_MAX,
+  HOLD_REASONS,
+  cleanHold,
+  onHold,
 } from "./model.js";
+import { slipHtml } from "./slip.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -2034,7 +2039,7 @@ function renderSide() {
     const it = ITEMS.find(i => i.id === st.sel),
       lv = levelOf(it),
       p = problems(it);
-    el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${damageBox(it)}${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
+    el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${holdHtml(it)}${damageBox(it)}${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
   <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
   <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
     return;
@@ -2992,6 +2997,7 @@ function search(q) {
         typeName(i),
         i.note,
         i.damage && `damaged ${i.damage}`,
+        onHold(i) && `on hold ${i.hold}`,
         (i.rack || onFloor(i)) && whereText(i),
         i.rack && !onFloor(i) && RK(i.rack)?.name,
       ]) ||
@@ -4384,7 +4390,13 @@ function redrawRemote() {
       st.sel = null;
     }
     drawElev();
-    if (st.mode !== "details" && (!(st.mode === "place" || st.mode === "rack") || !typing($("#side")))) renderSide();
+    // The hold form (6A) keeps its cursor and what is typed: not redrawn while someone types in it (standard 23).
+    if (
+      st.mode !== "details" &&
+      (!(st.mode === "place" || st.mode === "rack") || !typing($("#side"))) &&
+      !document.activeElement?.closest?.("#side [data-holdform]")
+    )
+      renderSide();
   } else if (st.view === "fv") renderFloorView();
   else renderOverview();
   renderInHand();
@@ -4583,13 +4595,15 @@ function placeItems(ids, L, lvId) {
   if (placed.length) LOG.push({ kind: "move", moves: placed, t: Date.now() });
   return { placed, left, misfits };
 }
+// Every way items ship comes here (the pick list's Ship, a dock label scanned with items in hand or while picking).
+// An item on hold (6A) is left where it is: the caller says so (heldOf).
 function shipItems(ids, dock) {
   const moves = [],
     left = [],
     at = Date.now();
   ids.forEach(id => {
     const it = findAny(id);
-    if (!it || it.shippedAt || (!it.rack && !onFloor(it))) return;
+    if (!it || it.shippedAt || (!it.rack && !onFloor(it)) || onHold(it)) return;
     const fw = whereText(it);
     moves.push({ id, from: snap(it) });
     restore(it, { where: "shipped", shippedAt: at, dock });
@@ -4598,10 +4612,28 @@ function shipItems(ids, dock) {
   });
   if (!moves.length) return moves;
   // The shipping record (5B, ADR 0023): kept 2 years, after the items themselves are deleted. Undo takes it back.
-  const shipments = Sync.recordShipments(shipmentsOf(left, { at, dock, by: ME(), email: Sync.email() }));
+  // Each record is one packing slip (6A): numbered here, at once (offline too), and the number goes in each item's
+  // Shipped history line, so its slip can be printed again from the item.
+  const recs = shipmentsOf(left, { at, dock, by: ME(), email: Sync.email() }),
+    nos = Sync.takeSlips(recs.length, at);
+  recs.forEach((r, k) => {
+    r.slip = nos[k];
+    for (const row of r.items) {
+      const h = findAny(row.id)?.hist?.at(-1);
+      if (h && h.how === "ship") h.slip = r.slip;
+    }
+  });
+  const shipments = Sync.recordShipments(recs);
   LOG.push({ kind: "ship", moves, shipments, t: at });
+  SLIPS = { recs, at };
   return moves;
 }
+// Items among ids that are on hold (6A), to say why they didn't ship.
+const heldOf = ids => ids.map(findAny).filter(onHold);
+const heldWords = held =>
+  held.length === 1
+    ? `${itemName(held[0])} is on hold (${held[0].hold}), so it stayed. An admin releases it before it can ship.`
+    : `${plural(held.length, "item is", "items are")} on hold, so they stayed. An admin releases them before they can ship.`;
 // Another spot for items that did not fit: the nearest section on a level it fits (height, weight and depth), with room for the first one.
 function altSpot(ids, L) {
   const it = findAny(ids[0]),
@@ -4653,7 +4685,10 @@ function undoLast() {
           it.note = f.note;
         }
       });
-  if (a.kind === "ship") Sync.dropShipments(a.shipments);
+  if (a.kind === "ship") {
+    Sync.dropShipments(a.shipments);
+    SLIPS = null;
+  }
   if (a.kind === "count") {
     (a.seen || []).forEach(x => {
       const it = findAny(x.id);
@@ -4969,13 +5004,23 @@ function onDock(n) {
     SC.view = { type: "info", text: `Dock ${n}. To ship something, scan the item first, then this label.` };
     return renderScan();
   }
-  const moved = shipItems(SC.carry, n);
+  const held = heldOf(SC.carry),
+    moved = shipItems(SC.carry, n);
   SC.carry = SC.carry.filter(id => !moved.some(m => m.id === id));
+  // On hold (6A): refused, and it stays in hand.
+  if (!moved.length) {
+    SC.view = held.length
+      ? { type: "bad", big: "On hold: not shipped", text: heldWords(held) }
+      : { type: "info", text: `Dock ${n}. Nothing in hand can ship.` };
+    return renderScan();
+  }
   SC.view = {
     type: "ok",
     big: `Shipped ${moved.length > 1 ? plural(moved.length, "item", "items") : itemName(findAny(moved[0].id))}`,
     text: `from Dock ${n}.`,
     undo: true,
+    slips: true,
+    held: held.map(i => i.id),
   };
   changed();
 }
@@ -5211,6 +5256,7 @@ function doFloor(ids, code, anyway, note) {
 // ---- the scanner sheet ----
 let scanOpener = null;
 function openScan(o = {}) {
+  Sync.refillSlips();
   const sh = $("#scan");
   if (sh.hidden) {
     scanOpener = document.activeElement;
@@ -5266,7 +5312,9 @@ function renderScan() {
           v.stack && v.stack.some(id => onFloor(findAny(id)))
             ? `<label class="chk"><input type="checkbox" data-sc="stack"${v.stack.every(id => findAny(id)?.stacked) ? " checked" : ""}> Stacked on another load</label>`
             : ""
-        }${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
+        }${v.undo || v.slips ? `<div class="btns">${v.slips && SLIPS ? `<button class="btn go" type="button" data-sc="slips">Print packing ${SLIPS.recs.length === 1 ? "slip" : `slips (${SLIPS.recs.length})`}</button>` : ""}${v.undo ? `<button class="btn" type="button" data-sc="undo">Undo</button>` : ""}</div>` : ""}</div>`;
+      if (v.held && v.held.length)
+        h += `<div class="scard bad pop"><b class="big">On hold: not shipped</b><p>${esc(heldWords(v.held.map(findAny).filter(Boolean)))}</p></div>`;
       const pr = v.problem;
       if (pr && findAny(pr.ids[0])) {
         const it = findAny(pr.ids[0]),
@@ -5308,7 +5356,7 @@ function renderScan() {
       h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} isn't on the pick list</b><p>${esc(whereText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`;
     } else if (v.type === "shipped") {
       const it = findAny(v.id);
-      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} was shipped</b><p>${esc(whereText(it))}, from Dock ${it.dock}. If it came back, pick it up and scan where it goes.</p><div class="btns"><button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`;
+      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} was shipped</b><p>${esc(whereText(it))}, from Dock ${it.dock}${slipOfItem(it) ? ` on packing slip ${esc(slipOfItem(it).slip)}` : ""}. If it came back, pick it up and scan where it goes.</p><div class="btns">${slipOfItem(it) ? `<button class="btn" type="button" data-sc="reslip">Print its packing slip</button>` : ""}<button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`;
     } else if (v.type === "loc") {
       const L = locInfo(parseCode(v.code));
       if (L.err) h += `<div class="scard bad"><p>${esc(L.err)}</p></div>`;
@@ -5571,6 +5619,11 @@ $("#scanbox").addEventListener("click", e => {
     const ids = v.ids.filter(id => findAny(id));
     closeScan();
     openFloor(ids, "choose");
+  }
+  if (a === "slips" && SLIPS) printSlips(SLIPS.recs);
+  if (a === "reslip" && v) {
+    const rec = slipOfItem(findAny(v.id));
+    if (rec) printSlips([rec]);
   }
   if (a === "unship") {
     carryAdd(v.id);
@@ -6055,7 +6108,9 @@ function histHtml(it) {
               ? `<li>${PIN_WORDS[h.what] || "Pin moved"}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
               : h.how === "damage"
                 ? `<li>${esc(damageWhat(h))}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
-                : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
+                : h.how === "hold"
+                  ? `<li>${esc(holdWhat(h))}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
+                  : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
     )
     .join(
       "",
@@ -6076,6 +6131,89 @@ document.addEventListener("change", e => {
 // In an item's details and a load's pop-up.
 const damageBox = it =>
   it && it.damage ? `<div class="dmgbox"><b>Damaged on arrival</b> ${esc(it.damage)}</div>` : "";
+// ---- hold (6A) ----
+// An admin puts an item on hold with a reason (Unpaid, Damaged, Customer asked, or their own words), from the item's
+// details or a load's pop-up; the pick list, Ship and dock labels leave it until an admin releases it. Everyone sees
+// the box saying why; only admins see the buttons (the database refuses anyone else: keepsHold).
+// HOLDF: the item whose hold form is open here, and what is typed in it (kept through a redraw from another phone).
+let HOLDF = null;
+const holdHist = what => ({ how: "hold", what: what || "", by: ME(), t: Date.now(), from: "", to: "" });
+const holdWhat = h => (h.what ? `Put on hold: ${h.what}` : "Hold released");
+function holdHtml(it) {
+  if (!it || it.shippedAt) return "";
+  const h = (it.hist || []).filter(x => x.how === "hold").pop(),
+    box = it.hold
+      ? `<div class="holdbox"><b>On hold</b> ${esc(it.hold)}${h && h.what ? `<small>${esc(h.by)}, ${when(h.t)}. It can't be picked or shipped until it is released.</small>` : ""}</div>`
+      : "";
+  if (!ADMIN) return box;
+  if (HOLDF && HOLDF.id === it.id) {
+    const reasons = [...HOLD_REASONS];
+    if (it.damage && !reasons.includes(`Damaged: ${it.damage}`)) reasons[1] = cleanHold(`Damaged: ${it.damage}`);
+    return `${box}<form class="form holdform" data-holdform="${esc(it.id)}" novalidate><label>Why is it on hold?<input name="hold" autocomplete="off" maxlength="${HOLD_MAX}" placeholder="Unpaid" value="${esc(HOLDF.draft)}"></label><div class="btns notes">${reasons.map(r => `<button class="btn" type="button" data-holdpick="${esc(r)}">${esc(r)}</button>`).join("")}</div><p class="msg bad" style="margin:0" aria-live="polite">${esc(HOLDF.err || "")}</p><div class="btns"><button class="btn go" type="submit">Put on hold</button><button class="btn" type="button" data-hold="cancel">Cancel</button></div></form>`;
+  }
+  return `${box}<div class="btns"><button class="btn${it.hold ? " go" : ""}" type="button" data-hold="${it.hold ? "release" : "open"}" data-id="${esc(it.id)}">${it.hold ? "Release hold" : "Put on hold"}</button></div>`;
+}
+// Draws the item's details and a load's pop-up again, wherever this item shows.
+function holdRedraw(id, focus) {
+  if (st.sel === id && st.mode === "item") renderSide();
+  if (!$("#floorDlg").hidden && FD.mode === "load") renderFloor();
+  if (!$("#pick").hidden && !typing($("#pickbox"))) renderPick();
+  if (focus) document.querySelector(focus)?.focus({ preventScroll: true });
+}
+function setHold(it, why) {
+  if (!ADMIN || !it || it.shippedAt) return;
+  it.hold = why || null; // released to null, never deleted (keepsHold)
+  it.hist = it.hist || [];
+  it.hist.push(holdHist(why));
+  if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
+  if (why) PL.picked = PL.picked.filter(x => x !== it.id);
+  HOLDF = null;
+  changed();
+  toast(why ? `${itemName(it)} is on hold: ${why}.` : `Released the hold on ${itemName(it)}.`);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-hold], [data-holdpick]");
+  if (!b) return;
+  if (b.dataset.holdpick !== undefined) {
+    const f = b.closest("form");
+    f.hold.value = b.dataset.holdpick;
+    HOLDF.draft = f.hold.value;
+    f.querySelector('button[type="submit"]').focus({ preventScroll: true });
+    return;
+  }
+  const id = b.dataset.id || b.closest("[data-holdform]")?.dataset.holdform || HOLDF?.id,
+    it = findAny(id);
+  if (b.dataset.hold === "open") HOLDF = { id, draft: "", err: "" };
+  else if (b.dataset.hold === "cancel") HOLDF = null;
+  else if (b.dataset.hold === "release") setHold(it, "");
+  holdRedraw(
+    id,
+    b.dataset.hold === "open" ? "[data-holdform] [data-holdpick]" : `[data-hold][data-id="${CSS.escape(id || "")}"]`,
+  );
+});
+document.addEventListener("input", e => {
+  if (e.target.name === "hold" && e.target.form?.dataset.holdform && HOLDF) HOLDF.draft = e.target.value;
+});
+document.addEventListener(
+  "submit",
+  e => {
+    const f = e.target.closest("[data-holdform]");
+    if (!f) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const it = findAny(f.dataset.holdform),
+      why = cleanHold(f.hold.value);
+    // A scanner gun types into the box with the cursor: a label's code isn't a reason (standard 22).
+    if (!why || parseCode(why)) {
+      HOLDF.err = why ? "That's a label, not a reason. Say why it's on hold." : "Say why it's on hold, like Unpaid.";
+      holdRedraw(it.id, '[data-holdform] [name="hold"]');
+      return;
+    }
+    setHold(it, why);
+    holdRedraw(it.id, `[data-hold][data-id="${CSS.escape(it.id)}"]`);
+  },
+  true,
+);
 // Its history line: "Marked damaged: Corner crushed", or "Damage mark cleared".
 const damageHist = what => ({ how: "damage", what: what || "", by: ME(), t: Date.now(), from: "", to: "" });
 const damageWhat = h => (h.what ? `Marked damaged: ${h.what}` : "Damage mark cleared");
@@ -6721,6 +6859,7 @@ function renderFloor() {
     if (stillHereDue(it) && !FD.moveIt)
       h += `<div class="scard bad stillq"><b class="big">Still here?</b><p>${esc(stillHereWords(it).replace(/^Still here\? /, ""))}. Is it still there?</p><div class="btns"><button class="btn go" type="button" data-fl="seen">Still here</button><button class="btn" type="button" data-fl="moveit">Move it</button>${it.flag && /^Not found /.test(it.note || "") ? "" : `<button class="btn" type="button" data-fl="notfound">Not found</button>`}</div></div>`;
     h +=
+      holdHtml(it) +
       damageBox(it) +
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
       `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button></div>` +
@@ -7692,6 +7831,15 @@ function taskItem(code) {
       SC.view = { type: "info", text: `${itemName(it)} was already shipped (${whereText(it)}).` };
       return true;
     }
+    // On hold (6A): not picked, so it can't ship.
+    if (onHold(it)) {
+      SC.view = {
+        type: "bad",
+        big: `${itemName(it)} is on hold`,
+        text: `${it.hold}. An admin releases it before it can ship.`,
+      };
+      return true;
+    }
     if (!PL.ids.includes(it.id)) {
       SC.view = { type: "pickadd", id: it.id };
       return true;
@@ -7730,10 +7878,17 @@ const taskPrompt = () =>
     : "Scan each item on the pick list, then a dock label to ship them.";
 
 /* ============ pick list ============ */
+// Items on hold (6A) aren't counted to pick: they can't ship until released.
 function pickStats() {
   const its = PL.ids.map(findAny).filter(Boolean),
-    sh = its.filter(i => i.shippedAt).length;
-  return { n: its.length - sh, picked: its.filter(i => !i.shippedAt && PL.picked.includes(i.id)).length, shipped: sh };
+    sh = its.filter(i => i.shippedAt).length,
+    held = its.filter(onHold).length;
+  return {
+    n: its.length - sh - held,
+    picked: its.filter(i => !i.shippedAt && !onHold(i) && PL.picked.includes(i.id)).length,
+    shipped: sh,
+    held,
+  };
 }
 // Walking order: walkway by walkway; down one and back up the next, so nobody doubles back.
 function pickOrder(ids) {
@@ -7890,6 +8045,7 @@ function togglePick(id) {
   if (!$("#pick").hidden) renderPick();
 }
 function openPick() {
+  Sync.refillSlips();
   openDlg("pick");
   renderPick();
 }
@@ -7903,6 +8059,7 @@ function renderPick() {
     onRq = document.activeElement?.closest?.("#pickBody [data-rq]"),
     rq = onRq && [onRq.dataset.rq, onRq.dataset.id];
   let h =
+    slipsHtml() +
     reqsHtml() +
     `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" placeholder="Add jobs, like 4102, 4217" aria-label="Jobs to add, separated by commas"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
   if (!its.length)
@@ -7917,15 +8074,18 @@ function renderPick() {
         .map(it => {
           const wk = pickGroup(it),
             head = wk !== w ? ((w = wk), `<li class="cthead">${esc(pickGroupName(it))}</li>`) : "",
-            pk = PL.picked.includes(it.id);
+            held = onHold(it),
+            pk = PL.picked.includes(it.id) && !held;
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
       `</ul>`;
-    const ready = its.filter(i => !i.shippedAt && PL.picked.includes(i.id)).length;
+    const ready = its.filter(i => !i.shippedAt && !onHold(i) && PL.picked.includes(i.id)).length;
+    if (t.held)
+      h += `<p class="msg bad">${plural(t.held, "item is", "items are")} on hold: ${t.held === 1 ? "it can't" : "they can't"} be picked or shipped until an admin releases ${t.held === 1 ? "it" : "them"}.</p>`;
     if (ready)
       h += `<div class="shipbar"><label>Ship from<select id="pickDock">${LAYOUT.filter(o => o.kind === "dock")
         .map((_, k) => `<option value="${k + 1}">Dock ${k + 1}</option>`)
@@ -7943,7 +8103,7 @@ function renderPick() {
 function pickDock(n) {
   const ids = PL.picked.filter(id => {
     const it = findAny(id);
-    return it && !it.shippedAt && (it.rack || onFloor(it));
+    return it && !it.shippedAt && (it.rack || onFloor(it)) && !onHold(it);
   });
   if (!ids.length || !BY["D" + n]) return false;
   const moved = shipItems(ids, n);
@@ -7952,6 +8112,7 @@ function pickDock(n) {
     big: `Shipped ${moved.length > 1 ? plural(moved.length, "picked item", "picked items") : itemName(findAny(moved[0].id))}`,
     text: `from Dock ${n}.`,
     undo: true,
+    slips: true,
   };
   changed();
   return true;
@@ -8036,17 +8197,55 @@ $("#pick").addEventListener("click", e => {
     const n = +$("#pickDock").value,
       ids = PL.picked.filter(x => {
         const it = findAny(x);
-        return it && !it.shippedAt;
+        return it && !it.shippedAt && !onHold(it);
       });
     const moved = shipItems(ids, n);
     changed();
     toast(`Shipped ${plural(moved.length, "item", "items")} from Dock ${n}.`, { undo: true });
+    // The packing slips are offered at the top of the list (slipsHtml).
+    renderPick();
+    $('#pickBody [data-pk="slips"]')?.focus({ preventScroll: true });
     return;
   }
+  if (a === "slips" && SLIPS) return printSlips(SLIPS.recs);
+  if (a === "slip" && SLIPS && SLIPS.recs[+b.dataset.k]) return printSlips([SLIPS.recs[+b.dataset.k]]);
+  if (a === "slipsdone") SLIPS = null;
   persist();
   renderInHand();
   renderPick();
 });
+// ---- packing slips (6A, src/slip.js) ----
+// One slip per shipping record (one per customer each time items ship). After a ship, the pick list and the scanner
+// offer them (SLIPS: that ship's records, on this phone only); later a shipped item's slip is printed again from the
+// scanner (scan its label: Print its packing slip), from the items this phone still keeps.
+let SLIPS = null;
+const printSlips = recs => printNow(recs.map(r => slipHtml(r, { name: COMPANY.name, logo: COMPANY.logo })).join(""));
+const lastShip = it => (it.hist || []).filter(h => h.how === "ship").pop() || {};
+function slipOfItem(it) {
+  const h = it && it.shippedAt ? lastShip(it) : {};
+  if (!h.slip) return null;
+  const its = SHIPPED.filter(i => i.shippedAt && lastShip(i).slip === h.slip),
+    rec = shipmentsOf(
+      its.map(i => ({ it: i, from: lastShip(i).from })),
+      { at: it.shippedAt, dock: it.dock, by: h.by || "", email: "" },
+    )[0];
+  return rec ? { ...rec, slip: h.slip } : null;
+}
+function slipsHtml() {
+  if (!SLIPS) return "";
+  const n = SLIPS.recs.reduce((s, r) => s + r.items.length, 0),
+    many = SLIPS.recs.length > 1;
+  return `<section class="slipsdone" aria-labelledby="slipsT"><p class="big" id="slipsT">✓ Shipped ${plural(n, "item", "items")} from Dock ${esc(SLIPS.recs[0].dock)}</p><small>${esc(clock(SLIPS.at))} · ${esc(SLIPS.recs[0].by)}</small><div class="btns"><button class="btn go" type="button" data-pk="slips">Print packing ${many ? `slips (${SLIPS.recs.length})` : "slip"}</button></div>${
+    many
+      ? `<p class="legend">One slip per customer:</p><ul class="sliplist">${SLIPS.recs
+          .map(
+            (r, k) =>
+              `<li><span><b>${esc(r.customer || "No customer")}</b><small>${plural(r.items.length, "item", "items")} · ${esc(r.slip)}</small></span><button class="btn" type="button" data-pk="slip" data-k="${k}">Print</button></li>`,
+          )
+          .join("")}</ul>`
+      : `<p class="legend">${esc(SLIPS.recs[0].slip)}. Print it again later by scanning one of its items.</p>`
+  }<div class="btns"><button class="btn" type="button" data-pk="slipsdone">Done</button></div></section>`;
+}
 function printPick() {
   const its = pickOrder(PL.ids).filter(i => !i.shippedAt);
   let w = null;
@@ -8164,8 +8363,10 @@ function trendData() {
     };
   [...ITEMS, ...FLOOR_LOADS, ...SHIPPED].forEach(it => {
     add(it.id, it.t);
-    // Not moves: details changed, imported, Still here (FP:1), pins (FP:2) and damage marks (7A).
-    (it.hist || []).forEach(h => !["details", "import", "seen", "pin", "damage"].includes(h.how) && add(it.id, h.t));
+    // Not moves: details changed, imported, Still here (FP:1), pins (FP:2), damage marks (7A) and holds (6A).
+    (it.hist || []).forEach(
+      h => !["details", "import", "seen", "pin", "damage", "hold"].includes(h.how) && add(it.id, h.t),
+    );
     if (it.shippedAt) add(it.id, it.shippedAt);
   });
   return days;
@@ -8318,6 +8519,7 @@ function exportRow(it) {
     onMap: !shipped && pinnedOf(it) ? "Yes" : "",
     attention: !shipped && needsAttn(it) ? "Yes" : "",
     damaged: it.damage || "",
+    hold: onHold(it) ? it.hold : "",
     notes: it.note || "",
     by: it.by || "",
     movedAt: it.t || null,
@@ -8370,6 +8572,7 @@ function historyWhat(h) {
   if (h.how === "seen") return `Still here, ${h.what || ""}`;
   if (h.how === "pin") return PIN_WORDS[h.what] || "Pin moved";
   if (h.how === "damage") return damageWhat(h);
+  if (h.how === "hold") return holdWhat(h);
   if (h.how === "ship") return "Shipped";
   return h.how === "scan" ? "Moved (scanned)" : "Moved";
 }

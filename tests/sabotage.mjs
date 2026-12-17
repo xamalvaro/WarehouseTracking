@@ -10,7 +10,7 @@ export const SABOTAGE = [
   {
     name: "Undo of a ship leaves its shipping record (5B)",
     file: "src/app.js",
-    find: "  if (a.kind === \"ship\") Sync.dropShipments(a.shipments);\n",
+    find: "    Sync.dropShipments(a.shipments);\n",
     put: "\n",
     fails: ["…and takes its shipping record back (it didn't ship)"],
   },

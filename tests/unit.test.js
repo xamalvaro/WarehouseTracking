@@ -554,10 +554,10 @@ test("excel: the Items sheet, cell by cell", () => {
   const s = readXlsx(toXlsx([itemsSheet(ITEM_ROWS())])).sheets[0], v = values(s);
   assert.equal(s.name, "Items");
   assert.deepEqual(v[0], ["Customer", "Job", "PO", "Item #", "Label", "Type", "Size", "Length (in)", "Width (in)", "Height (in)", "Weight (lbs)", "Aisle", "Level",
-    "Section", "Where", "Needs attention", "Damaged on arrival", "Notes", "Last moved by", "Last moved", "Added", "On the map"]);
+    "Section", "Where", "Needs attention", "Damaged on arrival", "Notes", "Last moved by", "Last moved", "Added", "On the map", "On hold"]);
   assert.ok(s.rows[0].every(c => c.bold), "header is bold");
   assert.ok(s.frozen, "header stays in view");
-  assert.equal(s.widths.length, 22);
+  assert.equal(s.widths.length, 23);
   assert.deepEqual(v[1].slice(0, 19), ["Test Builders", "Ridgeview Elementary", "00123", "7", "I-7KQ2", "Pallet", "Medium", 48, 40, 36, 350, "B", "Top", 3,
     "Aisle B · Rack 2, Top level", "Yes", "Corner crushed", "wet on one side", "Sam"]);
   assert.deepEqual(s.rows[1].slice(0, 14).map(c => c.t).join(""), "sssssssnnnnssn", "sizes, weight and section are numbers, the rest text");
@@ -1091,7 +1091,8 @@ const OLDER_APP_GUARD = {
   // What you track (wave 5): the company's own fields, all five added at once.
   ...Object.fromEntries(["c1", "c2", "c3", "c4", "c5"].map(k => [k, { rule: "keepsOwn", test: "an own field's value is removed only by an Edit details save that clears it; an older app's change is refused" }])),
   // Damaged on arrival (7A): cleared to null, never deleted.
-  damage: { rule: "keepsDamage", test: "damaged on arrival: a worker marks and clears it; an older app's change to a damaged item is refused" },
+  damage: { rule: "keepsDamage", test: "damaged on arrival: a worker marks and clears it; an older app's change to a damaged item is refused" },  // Hold (6A): released to null, never deleted.
+  hold: { rule: "keepsHold", test: "hold: an admin puts it on hold and releases it; a worker can't; a held item never ships" },
 };
 test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());
@@ -1116,6 +1117,7 @@ const CURSOR_BOXES = {
   '[name="n0"]': null, // the rack form's first level name, after Give Bay 3 its own levels (admins, 4A)
   "#side input": null, // Add item here
   "#detForm input": null, // Edit details
+  '[name="hold"]': "hold: a label scanned into the reason box is refused", // Put on hold's reason (admins, 6A)
   // Edit floor plan (src/editor.js; admins, never while scanning):
   '[name="edFill"]': null, // tenant area or zone
   '[name="edMeasured"]': null, // measured or sketch floor plan (BA:5a)
@@ -2637,4 +2639,39 @@ test("what you track: a saved choice is read safely, a field holding values can'
     { po: false, itemNo: false, own: [{ id: "c1", name: "BOL", on: false }, { id: "c3", name: "Seal", on: true }] });
   const r = readOwn("Length,Width,Height,B O L\n10,10,10,BOL-1\n10,10,10,\n10,10,10," + "x".repeat(101), [], [{ id: "c1", name: "BOL" }]);
   assert.deepEqual([r.ready[0].item.c1, "c1" in r.ready[1].item, String(r.refused[0].why), r.ignored], ["BOL-1", false, "BOL is over 100 characters", []]);
+});
+
+// Packing slips (6A): one page per shipping record, from the record alone (the customer page reprints from its copy).
+import { slipHtml, slipNo, slipDay, SLIP_RE } from "../src/slip.js";
+test("a packing slip lists the record's items, totals their weight and has the signature lines", () => {
+  assert.equal(slipNo("20261217", 14), "PS-20261217-014");
+  assert.ok(SLIP_RE.test(slipNo(slipDay(Date.UTC(2026, 11, 17, 12)), 905)));
+  const rec = { slip: "PS-20261217-014", at: Date.now(), dock: 2, by: "Ana T.", customer: "Test Builders", items: [
+    { id: "a", code: "I-0C1S", job: "Ridgeview Elementary", po: "PO-24731", itemNo: "43, 56C", type: "box", l: 22, w: 20, h: 19, weight: 300 },
+    { id: "b", code: "I-JVW1", job: "Ridgeview Elementary", po: "PO-24731", type: "unpal", l: 36, w: 32, h: 38, c1: "BOL-9" }] };
+  const h = slipHtml(rec, { name: "GK <Logistics>", logo: null });
+  for (const w of ["PS-20261217-014", "Test Builders", "Dock 2", "Ana T.", "0C1S", "Un-palletized", "22×20×19", "2 items", "300 lbs (1 not weighed)",
+    "Shipper signature", "Consignee signature", "Driver signature", "Carrier / truck #", "GK &lt;Logistics&gt;"]) assert.ok(h.includes(w), w);
+  assert.ok(!h.includes("I-0C1S") && !h.includes("BOL-9") && !h.includes("<img"), "no I-, no own fields, no logo when none");
+  // A customer's copy has no `by`: no Shipped by line.
+  assert.ok(!slipHtml({ ...rec, by: "" }).includes("Shipped by"));
+});
+
+// Retro (how-to clips, PR 80; Alvaro, 2026-12-17: "add the test to this PR"): an animation that loops forever has a
+// Pause. The browser check covers the five how-to clips; this covers any later loop. A CSS rule that loops (infinite)
+// needs a rule pausing it under its first class with .paused (".clip .a" → ".clip.paused …{animation-play-state:paused}"),
+// and a script's animate() never loops (iterations: Infinity) without one written for it.
+test("every looping animation has a Pause", () => {
+  const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
+  const loops = rules.filter(r => /\binfinite\b/.test(r.body));
+  assert.ok(loops.length >= 1, "found the how-to clips' loop");
+  const pausers = rules.filter(r => /animation-play-state\s*:\s*paused/.test(r.body)).map(r => r.sel).join(",");
+  for (const r of loops)
+    for (const s of r.sel.split(",")) {
+      const first = (s.trim().match(/^\.[\w-]+/) || [""])[0];
+      assert.ok(first && pausers.includes(`${first}.paused`), `"${s.trim()}" loops forever with no ${first || "class"}.paused rule pausing it`);
+    }
+  const js = ["app.js", "clips.js", "editor.js", "floor3d.js", "customer.js"].map(f => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")).join("\n");
+  assert.ok(!/iterations\s*:\s*Infinity/.test(js), "an animate() loops forever: give it a Pause and a browser check like the how-to clips'");
 });
