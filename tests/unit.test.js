@@ -665,7 +665,9 @@ import { unzip } from "./xlsx-read.mjs";
 test("download everything: reads every collection and meta document firestore.rules lets anyone read", () => {
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
     found = re => [...rules.matchAll(re)].map(m => m[1]).sort();
-  assert.deepEqual(found(/match \/(\w+)\/\{\w+\}/g).filter(c => c !== "databases"), [...BACKUP_COLLECTIONS].sort(), "collections");
+  // Top-level collections only: views/{key}/shipped (6B) is each shipping record's customer copy, made again from
+  // shipments (customerCopyOf), so the file leaves it out.
+  assert.deepEqual(found(/match \/(\w+)\/\{\w+\}\s*\{/g).filter(c => c !== "databases"), [...BACKUP_COLLECTIONS].sort(), "collections");
   assert.deepEqual(found(/match \/meta\/(\w+)\s*\{/g), [...BACKUP_META].sort(), "meta documents");
 });
 test("download everything: a zip of warehouse.xlsx (Items, Shipped, Shipping record, History, People, Space) and data.json, exactly as read", () => {
@@ -707,7 +709,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, Shipping rec
 });
 
 // ---------- The shipping record (5B, ADR 0023) ----------
-import { shipmentsOf, SHIPMENT_ROW, SHIPMENT_MAX } from "../src/shipments.js";
+import { shipmentsOf, customerCopyOf, SHIPMENT_ROW, SHIPMENT_MAX } from "../src/shipments.js";
 import { shipmentsSheet } from "../src/export.js";
 
 test("shipping record: one record per customer each time items ship, holding only a row's own fields", () => {
@@ -734,6 +736,14 @@ test("shipping record: one record per customer each time items ship, holding onl
   // Standard 25: a field the item doesn't have is left out, never "" or null; an older PO of "None" means none.
   assert.deepEqual(recs[1].items[0], { id: "5002", code: "I-5002", job: "Job 5002", type: "pallet", l: 40, w: 48, h: 50, from: "Floor B" });
   assert.ok(recs.flatMap(r => r.items).every(row => Object.keys(row).every(k => SHIPMENT_ROW.includes(k))));
+  // Shipped history (6B): the customer's copy drops who shipped, own fields and where from, and keeps a slip number
+  // (6A) when the record has one. No customer: no copy.
+  assert.deepEqual(customerCopyOf({ ...recs[0], slip: "PS-20261217-014" }), {
+    at, dock: 2, slip: "PS-20261217-014",
+    items: [{ code: "I-5001", job: "Job 5001", po: "PO-5001", type: "pallet", l: 40, w: 48, h: 50, weight: 300 }, { code: "I-5003", job: "Job 5003", po: "PO-5003", type: "pallet", l: 40, w: 48, h: 50, weight: 300 }],
+  });
+  assert.equal("slip" in customerCopyOf(recs[1]), false);
+  assert.equal(customerCopyOf(recs[2]), null);
   // More than SHIPMENT_MAX (the rules' limit) for one customer: more records, none over it.
   const many = shipmentsOf(Array.from({ length: SHIPMENT_MAX + 3 }, (_, i) => ({ it: it(String(6000 + i), { customer: "Test Builders" }), from: "Floor A" })), who);
   assert.deepEqual(many.map(r => r.items.length), [SHIPMENT_MAX, 3]);

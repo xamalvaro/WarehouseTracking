@@ -1017,7 +1017,7 @@ describe("warehouse map against the emulators", () => {
       items: [{ id: "a", code: "I-7F3K", job: "Job 4100", type: "pallet", l: 40, w: 48, h: 50, from: "Floor A" }], ...o });
     const raw = (c, o) => rawSet(doc(collection(c.db, "shipments")), { ...rec(o), saved: serverTimestamp() });
     test("a worker's ship saves a record anyone on the list reads; a stranger or signed-out visitor can't read or make one", async () => {
-      const [id] = ana.sync.recordShipments([rec()]);
+      const [{ id }] = ana.sync.recordShipments([rec()]);
       const got = await wait(async () => (await get("shipments/" + id)));
       assert.deepEqual([got.dock, got.by, got.email, got.customer, got.items.length], [2, "Ana T.", "ana@example.com", "Test Builders", 1]);
       assert.ok(got.saved instanceof Date && got.saved.getTime() > Date.now() - 60000, "saved: the database's time");
@@ -1044,13 +1044,13 @@ describe("warehouse map against the emulators", () => {
       ];
       for (const [why, o] of refused) await assert.rejects(raw(ana, o), DENIED, why);
       await assert.rejects(rawSet(doc(collection(ana.db, "shipments")), { ...rec(), saved: Date.now() }), DENIED, "saved not the database's time");
-      const [id] = ana.sync.recordShipments([rec()]);
+      const [{ id }] = ana.sync.recordShipments([rec()]);
       await wait(async () => !!(await get("shipments/" + id)));
       for (const c of [ana, alice]) await assert.rejects(rawUpdate(doc(c.db, "shipments", id), { dock: 3 }), DENIED);
     });
     // Standard 8: deleting is a one-way door.
     test("Undo deletes it, only by who shipped and within 8 days; the cleanup deletes it 2 years on, never sooner", async () => {
-      const [mine] = ana.sync.recordShipments([rec()]);
+      const [{ id: mine }] = ana.sync.recordShipments([rec()]);
       await wait(async () => !!(await get("shipments/" + mine)));
       for (const c of [alice, bob, nobody]) await assert.rejects(rawDelete(doc(c.db, "shipments", mine)), DENIED);
       ana.sync.dropShipments([mine]);
@@ -1061,6 +1061,57 @@ describe("warehouse map against the emulators", () => {
       for (const c of [bob, nobody]) await assert.rejects(rawDelete(doc(c.db, "shipments", "old")), DENIED);
       await ana.sync.cleanup();
       assert.deepEqual((await list("shipments")).map(r => r.id), ["week"]);
+    });
+  });
+
+  // Shipped history (6B): each record's customer copy. A customer contact reads only their own customer's; it is made
+  // only beside its record (standard 32: by a worker's ship) and goes only with it (standard 8).
+  describe("shipped history (6B)", () => {
+    const TB = viewKey("Test Builders"), CORTEZ = viewKey("Cortez Flooring");
+    const rec = (o = {}) => ({ at: Date.now(), dock: 2, by: "Ana T.", email: "ana@example.com", customer: "Test Builders", view: TB,
+      items: [{ id: "a", code: "I-7F3K", job: "Job 4100", c1: "BOL-9", type: "pallet", l: 40, w: 48, h: 50, from: "Floor A" }], ...o });
+    const copyPath = (key, id) => `views/${key}/shipped/${id}`;
+    let dana;
+    beforeEach(async () => {
+      await put("customers/dana@example.com", { view: TB, name: "Test Builders" });
+      dana = await client("dana", "dana@example.com");
+    });
+    afterEach(async () => { await terminate(dana.db); await deleteApp(dana.app); });
+    test("a worker's ship saves the customer's copy beside the record; only that customer's contact and staff read it", async () => {
+      const [mine, none] = ana.sync.recordShipments([rec(), rec({ customer: "", view: "" })]);
+      assert.equal(none.view, "", "no customer: no copy");
+      const got = await wait(async () => await get(copyPath(TB, mine.id)));
+      assert.deepEqual(Object.keys(got).sort(), ["at", "dock", "items", "saved"]);
+      assert.deepEqual(got.items, [{ code: "I-7F3K", job: "Job 4100", type: "pallet", l: 40, w: 48, h: 50 }], "never own fields or where from");
+      const q = c => getDocs(collection(c.db, "views", TB, "shipped"));
+      for (const c of [dana, ana]) assert.equal((await q(c)).size, 1);
+      // As their page reads it: newest first, at most n.
+      const seen = await new Promise(ok => { const off = dana.sync.listenShipped(TB, 30, l => { if (l && l.length) { off(); ok(l); } }); });
+      assert.deepEqual(seen.map(x => [x.id, x.dock, x.slip]), [[mine.id, 2, ""]]);
+      await assert.rejects(getDoc(doc(dana.db, "shipments", mine.id)), DENIED, "the record itself stays staff-only");
+      await assert.rejects(getDocs(collection(dana.db, "views", CORTEZ, "shipped")), DENIED);
+      for (const c of [bob, nobody]) await assert.rejects(q(c), DENIED);
+    });
+    test("a copy without its record, for another customer, or saying something else is refused; nobody changes one", async () => {
+      const [{ id }] = ana.sync.recordShipments([rec()]);
+      await wait(async () => !!(await get(copyPath(TB, id))));
+      const copy = (o = {}) => ({ at: 0, dock: 2, items: [{ code: "I-7F3K" }], saved: serverTimestamp(), ...o });
+      const real = await get("shipments/" + id);
+      await assert.rejects(rawSet(doc(ana.db, "views", TB, "shipped", "nope"), copy({ at: real.at })), DENIED, "no record");
+      await assert.rejects(rawSet(doc(ana.db, "views", CORTEZ, "shipped", id), copy({ at: real.at })), DENIED, "another customer");
+      await assert.rejects(rawUpdate(doc(ana.db, "views", TB, "shipped", id), { dock: 3 }), DENIED, "changed");
+      await assert.rejects(rawSet(doc(dana.db, "views", TB, "shipped", "x"), copy()), DENIED, "a customer");
+    });
+    test("Undo and the cleanup delete the copy with its record; nobody deletes a copy while its record stays", async () => {
+      const [mine] = ana.sync.recordShipments([rec()]);
+      await wait(async () => !!(await get(copyPath(TB, mine.id))));
+      for (const c of [alice, ana, dana, bob]) await assert.rejects(rawDelete(doc(c.db, "views", TB, "shipped", mine.id)), DENIED);
+      ana.sync.dropShipments([mine]);
+      await wait(async () => !(await get(copyPath(TB, mine.id))) && !(await get("shipments/" + mine.id)));
+      await put("shipments/old", { ...rec({ at: Date.now() - 731 * DAY }), saved: new Date() });
+      await put(copyPath(TB, "old"), { at: Date.now() - 731 * DAY, dock: 2, items: [{ code: "I-7F3K" }], saved: new Date() });
+      await ana.sync.cleanup();
+      assert.deepEqual([await get("shipments/old"), await get(copyPath(TB, "old"))], [null, null]);
     });
   });
 
