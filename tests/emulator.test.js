@@ -521,8 +521,8 @@ describe("warehouse map against the emulators", () => {
       // …even moving it onto a rack (the phone is told to reload; the new app's move keeps the field, as null).
       await assert.rejects(updateDoc(doc(ana.db, "items", "f"), { rack: "R2", side: "w", level: "top", at: 10, floor: deleteField(), stacked: deleteField() }), DENIED);
       assert.equal((await get("items/f")).floor, "A");
-      // A load on the floor is stored: nobody deletes it, admins neither.
-      await assert.rejects(deleteDoc(doc(alice.db, "items", "f")), DENIED);
+      // A load on the floor is stored: only an admin deletes it (Delete item, 9B, its own test).
+      await assert.rejects(deleteDoc(doc(ana.db, "items", "f")), DENIED);
       // The new app: unstacked, moved to Floor B, then back to Needs a spot (floor: null), all fine.
       await updateDoc(doc(ana.db, "items", "f"), { stacked: deleteField() });
       await updateDoc(doc(ana.db, "items", "f"), { floor: "B", stacked: true });
@@ -596,12 +596,23 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(deleteDoc(doc(ann.db, "items", "mine")), DENIED);
       await assert.rejects(deleteDoc(doc(ana.db, "items", "nobody")), DENIED);   // nobody known linked it
       await assert.rejects(deleteDoc(doc(ana.db, "items", "s")), DENIED);        // stored items: never, not even your own
-      await assert.rejects(deleteDoc(doc(alice.db, "items", "s")), DENIED);      // …nor by an admin
       await deleteDoc(doc(ana.db, "items", "mine"));
       await deleteDoc(doc(alice.db, "items", "late")); await deleteDoc(doc(alice.db, "items", "coworker")); await deleteDoc(doc(alice.db, "items", "nobody"));
       await deleteDoc(doc(ana.db, "items", "x"));                                // shipped: anyone (the 60-day cleanup)
       assert.deepEqual((await list("items")).map(i => i.id), ["s"]);
       await terminate(ann.db); await deleteApp(ann.app);
+    });
+    // Delete item (9B): an admin deletes a stored item (on a rack or the floor), with its deleted note. Nobody else.
+    test("a stored item: only an admin can delete it, never once shipped, always with its deleted note", async () => {
+      const now = Date.now();
+      await put("items/s", item({ addedBy: "ana@example.com" })); await put("items/f", onFloor());
+      await put("items/recent", item({ status: "shipped", shippedAt: now - 10 * DAY }));
+      for (const c of [bob, nobody, ana]) for (const id of ["s", "f"]) await assert.rejects(deleteDoc(doc(c.db, "items", id)), DENIED, id);
+      await assert.rejects(rawDelete(doc(alice.db, "items", "s")), DENIED);       // no deleted note
+      await assert.rejects(deleteDoc(doc(alice.db, "items", "recent")), DENIED);  // shipped: only the 60-day cleanup
+      await alice.sync.deleteItem("s"); await deleteDoc(doc(alice.db, "items", "f")); // from the screen (src/sync.js)
+      assert.deepEqual((await list("items")).map(i => i.id), ["recent"]);
+      assert.ok((await get("deleted/s")) && (await get("deleted/f")));
     });
   });
 
