@@ -25,6 +25,13 @@
   <p id="gateMsg">One moment.</p>
   <!-- Sign in (SU:5b): Google first, then email and password. Each view is shown by gate() in src/main.js. -->
   <div class="gview" id="gSignIn" hidden>
+   <!-- A demo copy for buyers only (9C, copies.json "demo": true): one tap signs in as the shared demo admin. -->
+   <div id="gDemo" hidden>
+    <div class="btns"><button class="btn go" id="gDemoBtn" type="button">Try the demo</button></div>
+    <p class="gdemonote">A sample warehouse with made-up items. You're an admin there, so you can try everything, Settings too. Everyone shares it, and it all goes back to the sample at 3 AM (Pacific time) each night.</p>
+    <p class="msg bad" id="gDemoMsg" role="status" aria-live="polite"></p>
+    <p class="gateor" aria-hidden="true"><span>or sign in</span></p>
+   </div>
    <div class="btns"><button class="btn go" id="gateBtn" type="button">Sign in with Google</button></div>
    <p class="gateor" aria-hidden="true"><span>or with email</span></p>
    <form class="form gateform" id="gSignInForm" novalidate>

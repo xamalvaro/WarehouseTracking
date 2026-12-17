@@ -48,6 +48,9 @@ GitHub publishes it, after the site, only to a copy whose secret **`RESEND_API_K
 
 Tests: `npm run test:functions` runs the emails against the emulators with a stand-in for Resend (the backup is Google's own export and can't run there).
 
+## The demo copy for buyers
+A copy marked `"demo": true` in `copies.json` is a **demo** (ADR 0026): its sign-in screen offers **Try the demo**, which signs anyone in as one shared admin (`demo@example.com`) on a sample warehouse of made-up items (`src/demo.js`). Every night at 3 its server part puts the sample back and deletes other sign-ins; it sends no emails. It needs Blaze, and no Resend key. Making one with the setup script (`--demo`) and its first-run checklist: `docs/demo.md`. Tests: `npm run test:demo` (emulators, with the Functions emulator).
+
 ## The old map's boxes
 The old map kept boxes in the `boxes` collection. They are real stock, but they are **not brought over**: the new map starts fresh (ADR 0009), and the Bring over button is gone. The `boxes` collection (and `meta/migrated`) stay in the database as they were; the map doesn't read them. Deleting them is a separate decision.
 

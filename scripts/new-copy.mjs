@@ -8,6 +8,7 @@
 // Run with:
 //   node scripts/new-copy.mjs --id=acme --project=acme-warehouse --name="Acme Storage" --admin=boss@acme.com --location=us-west2
 //   add --dry-run to see every step without calling anything.
+// A demo copy for buyers (9C, ADR 0026): add --demo (--admin is then optional: the sample's demo admin is the one used).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,6 +36,11 @@ export const PUBLISH_ROLES = [
 ];
 // The default compute service account's roles for the nightly export (step 4c.5). It exists only once Blaze is on.
 export const BACKUP_ROLES = ["roles/datastore.importExportAdmin", "roles/storage.admin"];
+// A demo copy's instead (9C): Try the demo makes a sign-in (signing it needs Token Creator and the IAM Credentials
+// API), and the nightly reset deletes visitors' sign-ins and rewrites the database.
+export const DEMO_ROLES = ["roles/iam.serviceAccountTokenCreator", "roles/firebaseauth.admin", "roles/datastore.user"];
+export const DEMO_APIS = ["iamcredentials.googleapis.com", "cloudfunctions.googleapis.com", "run.googleapis.com", "cloudbuild.googleapis.com",
+  "artifactregistry.googleapis.com", "cloudscheduler.googleapis.com", "eventarc.googleapis.com", "pubsub.googleapis.com"];
 
 const COPIES = fileURLToPath(new URL("../copies.json", import.meta.url));
 const USAGE = `Sets up a new customer's copy (docs/new-customer.md).
@@ -45,6 +51,8 @@ const USAGE = `Sets up a new customer's copy (docs/new-customer.md).
   --project   the Firebase project id, 6 to 30 small letters, digits and dashes. Also the address: acme-warehouse.web.app
   --name      the company's starting name, shown at the top of the map (an admin can change it on screen)
   --admin     the first admin's email (their Google account, or the email they'll make a password with)
+  --demo      a demo copy for buyers: Try the demo on its sign-in screen, the sample put back every night, no emails.
+              --admin is optional then (the nightly reset takes everyone off but the demo admin)
   --location  where the database lives; it can't be changed later. us-west2 (Los Angeles), us-central1 (Iowa),
               us-east1 (South Carolina), nam5 (several US places), europe-west2 (London)... the full list:
               https://firebase.google.com/docs/firestore/locations
@@ -62,13 +70,13 @@ export function readArgs(argv, copiesText) {
     const m = /^--([a-z-]+)(?:=(.*))?$/s.exec(a);
     if (!m) { problems.push(`"${a}" isn't an option (they look like --id=acme).`); continue; }
     const [, key, value] = m;
-    if (key === "dry-run" || key === "new-key" || key === "help") { opts[key === "dry-run" ? "dryRun" : key === "new-key" ? "newKey" : "help"] = true; continue; }
+    if (key === "dry-run" || key === "new-key" || key === "help" || key === "demo") { opts[key === "dry-run" ? "dryRun" : key === "new-key" ? "newKey" : key] = true; continue; }
     if (!["id", "project", "name", "admin", "location", "repo", "copies"].includes(key)) { problems.push(`--${key} isn't an option.`); continue; }
     if (value == null) { problems.push(`--${key} needs a value: --${key}=...`); continue; }
     opts[key] = value.trim();
   }
   if (opts.help) return { opts, problems: [] };
-  for (const k of ["id", "project", "name", "admin", "location"]) if (!opts[k]) problems.push(`--${k} is missing.`);
+  for (const k of ["id", "project", "name", ...(opts.demo ? [] : ["admin"]), "location"]) if (!opts[k]) problems.push(`--${k} is missing.`);
   if (opts.admin) {
     opts.admin = opts.admin.toLowerCase(); // the allowed list is in lower case (firestore.rules, goodEmail)
     if (opts.admin.length > 254 || !/^[^@\s/"]+@[^@\s/"]+\.[^@\s/".]+$/.test(opts.admin)) problems.push(`--admin "${opts.admin}" isn't an email.`);
@@ -80,16 +88,17 @@ export function readArgs(argv, copiesText) {
   // The new line must keep copies.json's rules (src/copy.js). The same line already there is fine: a re-run.
   let list;
   try { list = JSON.parse(copiesText).copies; } catch { return { opts, problems: ["copies.json has a mistake in it; fix it first."] }; }
-  const line = { id: opts.id, project: opts.project, name: opts.name, builtInPlan: false };
+  const line = { id: opts.id, project: opts.project, name: opts.name, builtInPlan: false, ...(opts.demo ? { demo: true } : {}) };
   const same = (list || []).find(c => c.id === line.id && c.project === line.project);
   if (same && same.name !== line.name) problems.push(`copies.json already has ${line.id} as "${same.name}"; use that --name, or change it in copies.json.`);
+  if (same && !!same.demo !== !!opts.demo) problems.push(`copies.json already has ${line.id} ${same.demo ? "as a demo copy: add --demo" : "as a real copy: leave --demo out"}.`);
   opts.listed = !!same;
   const bad = copyProblems(same ? list : [...(list || []), line]).map(p => p.replace(/^copies\.json, copy \d+(: )?/, "").replace(/is used twice\.$/, "is already another copy's in copies.json."));
   return { opts, problems: [...problems, ...bad.map(p => (p.startsWith(" ") ? "This copy" + p : p))] };
 }
 
 // The line added to copies.json, written like the ones there.
-export const copyLine = o => `{ "id": ${JSON.stringify(o.id)}, "project": ${JSON.stringify(o.project)}, "name": ${JSON.stringify(o.name)}, "builtInPlan": false }`;
+export const copyLine = o => `{ "id": ${JSON.stringify(o.id)}, "project": ${JSON.stringify(o.project)}, "name": ${JSON.stringify(o.name)}, "builtInPlan": false${o.demo ? ', "demo": true' : ""} }`;
 
 // The Google Cloud project's display name: 4 to 30 letters, digits, spaces, ' ! and -. The company name, or the id.
 export function cloudName(o) {
@@ -163,12 +172,24 @@ async function grant(project, member, roles) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+// The default compute service account (the server part runs as it), once it exists: it appears a little after the
+// Compute service is turned on, which needs Blaze.
+async function computeAccount(p) {
+  const number = sh("gcloud", ["projects", "describe", p, "--format=value(projectNumber)"]).out;
+  const compute = `${number}-compute@developer.gserviceaccount.com`;
+  for (let i = 0; !sh("gcloud", ["iam", "service-accounts", "describe", compute, `--project=${p}`, "--format=none"], { allowFail: true }).ok; i++) {
+    if (i > 12) stop("The default compute account hasn't appeared after 2 minutes; run the same command again later.");
+    await sleep(10000);
+  }
+  return compute;
+}
+
 // ---- the steps ----
 // Each step: what it does (shown by --dry-run), and run(ctx), which looks first and does only what isn't done.
 export function steps(o) {
   const p = o.project, secrets = copySecrets(o.id), sa = `${PUBLISHER}@${p}.iam.gserviceaccount.com`;
   const fb = `https://firebase.googleapis.com/v1beta1/projects/${p}`;
-  return [
+  const list = [
     {
       title: "Check gcloud and gh are signed in",
       does: ["gcloud auth list (your Google account)", `gh api repos/${o.repo || "<this repository>"} (you can set its secrets)`],
@@ -301,7 +322,7 @@ export function steps(o) {
         return "both set";
       },
     },
-    {
+    o.admin && {
       title: `Add ${o.admin} as the first admin`,
       does: [`allowed/${o.admin} = { admin: true } in the database`],
       async run(ctx) {
@@ -312,7 +333,22 @@ export function steps(o) {
         return "added";
       },
     },
-    {
+    o.demo && {
+      title: "Try the demo's sign-in and nightly reset (only once the project is on Blaze)",
+      does: [`gcloud services enable ${DEMO_APIS.join(" ")}`, `the default compute account gets ${DEMO_ROLES.map(r => r.slice(6)).join(", ")}`],
+      async run(ctx) {
+        const billing = sh("gcloud", ["billing", "projects", "describe", p, "--format=value(billingEnabled)"], { allowFail: true });
+        if (billing.out.toLowerCase() !== "true") {
+          ctx.noBlaze = true;
+          return billing.ok ? "skipped: not on Blaze yet" : `skipped: couldn't tell whether Blaze is on (${billing.err.split("\n")[0]})`;
+        }
+        sh("gcloud", ["services", "enable", ...DEMO_APIS, "compute.googleapis.com", `--project=${p}`]);
+        const compute = await computeAccount(p);
+        await grant(p, `serviceAccount:${compute}`, DEMO_ROLES);
+        return "services on, roles given";
+      },
+    },
+    !o.demo && {
       title: "Nightly backup (only once the project is on Blaze)",
       does: ["gcloud firestore backups schedules create --recurrence=daily --retention=30d", `the default compute account gets ${BACKUP_ROLES.map(r => r.slice(6)).join(" and ")} (for the server part's nightly export)`],
       async run(ctx) {
@@ -324,14 +360,8 @@ export function steps(o) {
         const db = ["--database=(default)", `--project=${p}`];
         const have = JSON.parse(sh("gcloud", ["firestore", "backups", "schedules", "list", ...db, "--format=json"]).out || "[]");
         if (!have.some(s => s.dailyRecurrence)) sh("gcloud", ["firestore", "backups", "schedules", "create", ...db, "--recurrence=daily", "--retention=30d", "--format=none"]);
-        // The default compute account appears a little after its service is turned on.
-        const number = sh("gcloud", ["projects", "describe", p, "--format=value(projectNumber)"]).out;
-        const compute = `${number}-compute@developer.gserviceaccount.com`;
         sh("gcloud", ["services", "enable", "compute.googleapis.com", `--project=${p}`]);
-        for (let i = 0; !sh("gcloud", ["iam", "service-accounts", "describe", compute, `--project=${p}`, "--format=none"], { allowFail: true }).ok; i++) {
-          if (i > 12) stop("The default compute account hasn't appeared after 2 minutes; run the same command again later.");
-          await sleep(10000);
-        }
+        const compute = await computeAccount(p);
         await grant(p, `serviceAccount:${compute}`, BACKUP_ROLES);
         return "daily backup kept 30 days, export roles given";
       },
@@ -350,13 +380,18 @@ export function steps(o) {
       },
     },
   ];
+  return list.filter(Boolean);
 }
 
 // What's left by hand, said at the end.
 export function after(o, ctx) {
   const out = [];
-  if (ctx.noBlaze) out.push(`Switch ${o.project} to Blaze, with a $1 budget alert (docs/new-customer.md, "By hand"), then run this same command again: it adds the nightly backup and skips the rest.`);
+  if (ctx.noBlaze) out.push(`Switch ${o.project} to Blaze, with a $1 budget alert (docs/new-customer.md, "By hand"), then run this same command again: it adds ${o.demo ? "what Try the demo needs" : "the nightly backup"} and skips the rest.`);
   out.push(`Commit copies.json (if it changed) on a branch and open a pull request; once it's merged and the tests pass, "Publish to ${o.name}" puts the site at https://${o.project}.web.app`);
+  if (o.demo) {
+    out.push(`Then open https://${o.project}.web.app and press Try the demo: the first press writes the sample warehouse (docs/demo.md).`);
+    return out;
+  }
   out.push(`Emails (optional): the Resend key as the secret ${copySecrets(o.id).resendKey} (docs/new-customer.md, "By hand").`);
   out.push(`Then sign in there as ${o.admin}: Set up your warehouse opens.`);
   return out;
@@ -372,7 +407,7 @@ async function main() {
   opts.copies ||= COPIES;
   const list = steps(opts);
   if (opts.dryRun) {
-    console.log(`Dry run for ${opts.name} (${opts.id}, ${opts.project}): nothing is called or changed.\n`);
+    console.log(`Dry run for ${opts.name} (${opts.id}, ${opts.project}${opts.demo ? ", a demo copy" : ""}): nothing is called or changed.\n`);
     list.forEach((s, n) => console.log(`${n + 1}. ${s.title}\n${s.does.map(d => `     ${d}`).join("\n")}`));
     console.log(`\nAfter it, by hand:\n${after(opts, { noBlaze: true }).map(a => `  - ${a}`).join("\n")}`);
     return;

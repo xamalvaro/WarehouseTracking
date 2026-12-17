@@ -79,6 +79,8 @@ jobs:
       - run: npm run test:e2e
       - name: A new customer's copy (no built-in plan)
         run: npm run test:copy
+      - name: The demo copy for buyers (Try the demo and the nightly reset, with the Functions emulator)
+        run: npm run test:demo
       - name: Keep the screenshots when it fails
         if: failure()
         uses: actions/upload-artifact@v4
@@ -187,7 +189,7 @@ jobs:
             const list = JSON.parse(readFileSync('copies.json', 'utf8')).copies;
             const bad = copyProblems(list);
             if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
-            const out = list.map(c => ({ id: c.id, name: c.name, project: c.project, ...copySecrets(c.id) }));
+            const out = list.map(c => ({ id: c.id, name: c.name, project: c.project, demo: c.demo === true, ...copySecrets(c.id) }));
             console.log('list=' + JSON.stringify(out));
           " >> "$GITHUB_OUTPUT"
 
@@ -251,15 +253,23 @@ jobs:
       # The server part (functions/, ADR 0021): emails and the nightly backup. Only for a copy whose RESEND_API_KEY
       # secret is set (README, Emails and nightly backup); any other copy skips it and works as before. Published after
       # the site, so a problem here never holds the site back. The key goes to Google's Secret Manager only when it
-      # changed.
-      - name: Publish the emails and nightly backup (once this copy is set up for them)
+      # changed. A demo copy (9C, ADR 0026) has no emails: it gets Try the demo's sign-in and the nightly reset instead,
+      # with no key (functions/index.js picks which by the project), once it is on Blaze.
+      - name: Publish the server part (emails and nightly backup, or a demo copy's reset)
         env:
           RESEND_KEY: ${{ secrets[matrix.copy.resendKey] }}
           SERVICE_ACCOUNT: ${{ secrets[matrix.copy.serviceAccount] }}
           COPY_PROJECT: ${{ matrix.copy.project }}
           COPY_NAME: ${{ matrix.copy.name }}
           KEY_NAME: ${{ matrix.copy.resendKey }}
+          DEMO: ${{ matrix.copy.demo }}
         run: |
+          if [ "$DEMO" = "true" ]; then
+            printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+            npx firebase deploy --only functions --project "$COPY_PROJECT" --non-interactive --force --message "GitHub ${GITHUB_SHA::7}"
+            exit 0
+          fi
           if [ -z "$RESEND_KEY" ]; then
             echo "::notice::$COPY_NAME has no emails or nightly backup: the secret $KEY_NAME isn't set (README, Emails and nightly backup)."
             exit 0

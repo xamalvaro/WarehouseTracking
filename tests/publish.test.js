@@ -141,3 +141,35 @@ test("new copy: the dry run names every step and both secrets and changes nothin
   assert.deepEqual(copyProblems(list), []); assert.deepEqual(list.at(-1), { id: "acme", project: "acme-warehouse", name: "Acme Storage", builtInPlan: false });
   assert.equal(readArgs([...ACME, "--copies=" + copies], readFileSync(copies, "utf8")).opts.listed, true); // a re-run adds nothing
 });
+
+// ---- the demo copy for buyers (9C, ADR 0026) ----
+import { isDemoCopy, demoData, demoPlan } from "../src/demo.js";
+import { buildRacks, EMPTY_RACK_SETUP } from "../src/racks.js";
+import { alongOf } from "../src/model.js";
+test("demo copy: only a line with demo: true is one, never GK's; the script's --demo adds that line and needs no admin", () => {
+  const gk = LIST.copies[0], demo = { id: "demo", project: "acme-demo", name: "Sample Storage Co", builtInPlan: false, demo: true };
+  assert.deepEqual(copyProblems([gk, demo]), []);
+  assert.ok(copyProblems([gk, { ...demo, demo: "yes" }]).some(m => /demo is true/.test(m)));
+  assert.ok(copyProblems([{ ...gk, demo: true }]).some(m => /GK's copy can't be a demo/.test(m)));
+  assert.equal(isDemoCopy([gk, demo], "acme-demo"), true);
+  assert.equal(isDemoCopy([gk, demo], gk.project), false);
+  assert.equal(isDemoCopy([gk, { ...demo, demo: undefined }], "acme-demo"), false);
+  const r = newCopy(["--id=demo", "--project=acme-demo", "--name=Sample Storage Co", "--location=us-west2", "--demo", "--dry-run"]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /"demo": true/); assert.match(r.out, /iam\.serviceAccountTokenCreator/); assert.doesNotMatch(r.out, /first admin|backups schedules/);
+});
+test("demo copy: the sample's items fit their racks: on a level and side that exist, under its height, none overlapping, every label different", () => {
+  const { docs } = demoData(Date.UTC(2026, 11, 17)),
+    plan = demoPlan(),
+    built = buildRacks(EMPTY_RACK_SETUP, plan.items, plan.racks),
+    items = docs.filter(([p]) => p.startsWith("items/")).map(([, d]) => d),
+    runs = {};
+  assert.equal(new Set(items.map(i => i.code)).size, items.length);
+  for (const it of items.filter(i => i.rack)) {
+    const r = built.racks[it.rack], lv = r && r.levels.find(l => l.id === it.level);
+    assert.ok(lv && built.faces[it.rack + it.side], `${it.code} isn't on a rack side and level that exist`);
+    assert.ok(it.h <= lv.clear && it.at + alongOf(it, r.depth) <= r.len, `${it.code} doesn't fit its level`);
+    (runs[it.rack + it.side + it.level] ||= []).push([it.at, it.at + alongOf(it, r.depth)]);
+  }
+  for (const [k, list] of Object.entries(runs)) list.sort((a, b) => a[0] - b[0]).forEach((x, i) => i && assert.ok(x[0] >= list[i - 1][1], `${k}: two items overlap`));
+});
