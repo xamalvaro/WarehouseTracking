@@ -106,3 +106,38 @@ test("publish: a copy's web config secret keeps only the settings, even pasted a
   assert.deepEqual(webConfig(JSON.stringify(want)), want);
   assert.equal(webConfig(""), null); assert.equal(webConfig('const firebaseConfig = { projectId: "demo-test" };'), null);
 });
+
+// ---- the setup script for a new copy (8B, scripts/new-copy.mjs) ----
+// Only what can run without Google or GitHub: its refusals, the dry run, and the copies.json line it adds.
+const NEW_COPY = fileURLToPath(new URL("../scripts/new-copy.mjs", import.meta.url));
+const ACME = ["--id=acme", "--project=acme-warehouse", "--name=Acme Storage", "--admin=Boss@Example.com", "--location=us-west2"];
+function newCopy(args) {
+  const copies = join(dir, `n${Math.random().toString(36).slice(2)}.json`);
+  writeFileSync(copies, JSON.stringify(LIST, null, 2));
+  const r = spawnSync(process.execPath, [NEW_COPY, ...args, "--copies=" + copies], { encoding: "utf8", env: { ...process.env, PATH: "" } });
+  return { code: r.status, out: r.stdout + r.stderr, copies: readFileSync(copies, "utf8") };
+}
+test("new copy: wrong or missing options are refused all together, saying why, before anything is called", () => {
+  const r = newCopy(["--id=Acme", "--project=demo-test", '--name=Acme "x"', "--admin=nope", "--location=US", "--colour=red"]);
+  assert.equal(r.code, 1); assert.match(r.out, /Nothing was changed/);
+  for (const re of [/--colour isn't an option/, /isn't an email/, /isn't a place name/, /id must be/, /"demo-test" is already another copy's/, /company's name/]) assert.match(r.out, re);
+  assert.match(newCopy(["--id=acme"]).out, /--project is missing[\s\S]*--location is missing/);
+  assert.match(newCopy([...ACME.slice(1), "--id=test"]).out, /id "test" is already another copy.s/);
+  assert.equal(r.copies, JSON.stringify(LIST, null, 2));
+});
+test("new copy: the dry run names every step and both secrets and changes nothing; the copies.json line keeps the list valid", async () => {
+  const r = newCopy([...ACME, "--dry-run"]);
+  assert.equal(r.code, 0, r.out); // PATH is empty, so it can't have called gcloud or gh
+  for (const re of [/gcloud projects create acme-warehouse/, /firestore databases create --location=us-west2/, /FIREBASE_WEB_CONFIG_ACME/, /FIREBASE_SERVICE_ACCOUNT_ACME/, /allowed\/boss@example\.com/, /Blaze/])
+    assert.match(r.out, re);
+  assert.equal(r.copies, JSON.stringify(LIST, null, 2));
+  const { steps, readArgs } = await import("../scripts/new-copy.mjs");
+  const copies = join(dir, "add.json");
+  writeFileSync(copies, readFileSync(new URL("../copies.json", import.meta.url), "utf8"));
+  const { opts, problems } = readArgs([...ACME, "--copies=" + copies], readFileSync(copies, "utf8"));
+  assert.deepEqual(problems, []);
+  await steps(opts).at(-1).run({});
+  const list = JSON.parse(readFileSync(copies, "utf8")).copies;
+  assert.deepEqual(copyProblems(list), []); assert.deepEqual(list.at(-1), { id: "acme", project: "acme-warehouse", name: "Acme Storage", builtInPlan: false });
+  assert.equal(readArgs([...ACME, "--copies=" + copies], readFileSync(copies, "utf8")).opts.listed, true); // a re-run adds nothing
+});
