@@ -18,7 +18,7 @@ import {
 } from "./layout.js";
 import { checklist } from "./checklist.js";
 import { shipmentsOf } from "./shipments.js";
-import { storageReport, dateWords } from "./storage.js";
+import { storageReport, dateWords, labelWords } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips } from "./clips.js";
 import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
@@ -2047,7 +2047,7 @@ function renderSide() {
       p = problems(it);
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${holdHtml(it)}${damageBox(it)}${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
   <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
-  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
+  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button>${delItemBtn(it)}<button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
     return;
   }
   if (st.mode === "details" && st.sel) {
@@ -2970,6 +2970,7 @@ function saveRack(form) {
 let toastT;
 function toast(t, o = {}) {
   const el = $("#toast");
+  delete el.dataset.del;
   el.innerHTML = esc(t) + (o.undo ? `<button class="btn tundo" type="button" data-undo>Undo</button>` : "");
   el.hidden = false;
   clearTimeout(toastT);
@@ -4082,6 +4083,8 @@ const faceByLetter = c => [...Object.values(FACES), ...Object.values(SHELF_FACES
 const locCode = (f, lvNo, n) => locCodeOf(FC(f).letter, lvNo, n, FC(f).shelf ? "L" : "R");
 // The items in the warehouse are in five lists: on a rack or shelf (ITEMS), on the floor (FLOOR_LOADS, BA:4b),
 // needing a spot, shipped in the last 8 days, and LOST: on a rack or shelf this app doesn't know (BA:6).
+// Items an admin is deleting (9B, adminDelete): id → { it, pl: what the pick list held for it, timer }.
+const DELETING = new Map();
 let SHIPPED = [],
   needsSpot = [],
   FLOOR_LOADS = [],
@@ -4096,9 +4099,19 @@ function sortItems(all = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SH
   needsSpot = [];
   SHIPPED = [];
   list.forEach(it =>
-    (it.shippedAt ? SHIPPED : onFloor(it) ? FLOOR_LOADS : !it.rack ? needsSpot : faceOfItem(it) ? ITEMS : LOST).push(
-      it,
-    ),
+    // Being deleted (9B): kept aside until it goes, its newest copy with it, so a change heard meanwhile can't bring it back.
+    DELETING.has(it.id)
+      ? (DELETING.get(it.id).it = it)
+      : (it.shippedAt
+          ? SHIPPED
+          : onFloor(it)
+            ? FLOOR_LOADS
+            : !it.rack
+              ? needsSpot
+              : faceOfItem(it)
+                ? ITEMS
+                : LOST
+        ).push(it),
   );
 }
 const findAny = id =>
@@ -4153,7 +4166,15 @@ function persist() {
 }
 function saveLocal() {
   try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify({ uid: Sync.uid(), log: LOG.slice(-40), carry: SC.carry, ct: CT }));
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({
+        uid: Sync.uid(),
+        log: LOG.filter(a => a.kind !== "delete").slice(-40),
+        carry: SC.carry,
+        ct: CT,
+      }),
+    );
   } catch (e) {}
 }
 function loadLocal() {
@@ -4202,6 +4223,7 @@ export function fromServer(d) {
     d.items.forEach((doc, id) => {
       if (!doc) {
         all.delete(id);
+        dropDeleting(id);
         return;
       }
       const cur = all.get(id);
@@ -4665,6 +4687,11 @@ function altSpot(ids, L) {
 function undoLast() {
   const a = LOG.pop();
   if (!a) return;
+  if (a.kind === "delete") {
+    undoDelete(a.id);
+    changed();
+    return;
+  }
   a.moves
     .slice()
     .reverse()
@@ -4736,6 +4763,84 @@ function deleteNeedsSpot(id, refused) {
 const LINK_UNDO_MS = 2 * 3600000;
 const mayDelete = it =>
   ADMIN || (!!it.addedBy && it.addedBy === Sync.email() && Date.now() - (it.addedAt || 0) < LINK_UNDO_MS);
+
+// Delete for admins (9B): an admin deletes any item that hasn't shipped (shipped ones go by themselves after 60 days),
+// from its details or its pop-up, asked once. It comes off this phone's map, the pick list and the customer's page at
+// once, with Undo; the database delete (with its deleted note, src/sync.js deleteItem) is sent when the Undo goes, or
+// at once if the page is hidden or closed first. The rules let only an admin delete a stored item; its shipping
+// records, if any, stay. Workers never see the button.
+const DEL_UNDO_MS = 8000;
+const delItemBtn = it =>
+  ADMIN && it && !it.shippedAt
+    ? `<button class="btn bad" type="button" data-delitem="${esc(it.id)}">Delete item</button>`
+    : "";
+function adminDelete(id) {
+  const it = findAny(id);
+  if (!ADMIN || !it || it.shippedAt || DELETING.has(id)) return;
+  if (
+    !confirm(
+      `Delete ${itemName(it)} (label ${labelWords(it.code)})? It comes off the map, the pick list and the customer's page, and its label becomes blank again.`,
+    )
+  )
+    return;
+  const pl = { on: PL.ids.includes(id), picked: PL.picked.includes(id), asked: PL.asked?.[id] };
+  PL.ids = PL.ids.filter(x => x !== id);
+  PL.picked = PL.picked.filter(x => x !== id);
+  if (PL.asked) delete PL.asked[id];
+  SC.carry = SC.carry.filter(x => x !== id);
+  DELETING.set(id, { it, pl, timer: setTimeout(() => sendDelete(id), DEL_UNDO_MS) });
+  LOG.push({ kind: "delete", id, moves: [], t: Date.now() });
+  sortItems();
+  if (st.sel === id) {
+    st.sel = null;
+    st.mode = "info";
+    renderSide();
+  }
+  if (!$("#floorDlg").hidden && FD.ids.includes(id)) closeFloor();
+  changed();
+  renderInHand();
+  if (!$("#pick").hidden) renderPick();
+  toast(`Deleted ${itemName(it)}.`, { undo: true });
+  $("#toast").dataset.del = id;
+}
+// Forgets a delete not sent yet: deleted on another phone meanwhile (nothing to send or put back).
+function dropDeleting(id) {
+  const d = DELETING.get(id);
+  if (!d) return null;
+  clearTimeout(d.timer);
+  DELETING.delete(id);
+  LOG = LOG.filter(a => !(a.kind === "delete" && a.id === id));
+  // Its Undo goes too: pressed now it would undo something else.
+  if ($("#toast").dataset.del === id) $("#toast").hidden = true;
+  return d;
+}
+function sendDelete(id) {
+  const d = dropDeleting(id);
+  if (!d) return;
+  // Refused (no longer an admin, or it shipped on another phone meanwhile): the database hands it back to the map.
+  Sync.deleteItem(id).catch(e =>
+    toast(
+      e && e.code === "permission-denied"
+        ? `${itemName(d.it)} wasn't deleted: only an admin can delete an item, and not once it has shipped.`
+        : "The item couldn't be deleted. Check the connection and try again.",
+    ),
+  );
+}
+function undoDelete(id) {
+  const d = dropDeleting(id);
+  if (!d) return;
+  if (d.pl.on && !PL.ids.includes(id)) PL.ids.push(id);
+  if (d.pl.picked && !PL.picked.includes(id)) PL.picked.push(id);
+  if (d.pl.asked && PL.asked) PL.asked[id] = d.pl.asked;
+  sortItems([...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED, d.it]);
+}
+const sendAllDeletes = () => [...DELETING.keys()].forEach(sendDelete);
+addEventListener("pagehide", sendAllDeletes);
+document.addEventListener("visibilitychange", () => document.hidden && sendAllDeletes());
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-delitem]");
+  if (b) adminDelete(b.dataset.delitem);
+});
 // How long ago, in plain words: "just now", "25 min ago", "3 hours ago", then a day and time.
 function ago(t) {
   const m = Math.floor((Date.now() - t) / 60000);
@@ -6868,7 +6973,7 @@ function renderFloor() {
       holdHtml(it) +
       damageBox(it) +
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
-      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button></div>` +
+      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button>${delItemBtn(it)}</div>` +
       (needsAttn(it)
         ? `<p class="legend">Needs attention: ${esc([...problems(it), it.flag ? it.note || "Flagged" : ""].filter(Boolean).join(". "))}.</p>`
         : "");
