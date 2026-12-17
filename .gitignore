@@ -8,3 +8,4 @@ dist-copy/
 test-results/
 dist-before/
 tests/.dbg/
+dist-demo/

@@ -4,7 +4,7 @@ import { initializeApp, getApps } from "firebase/app";
 import {
   getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut,
   connectAuthEmulator, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  sendEmailVerification, sendPasswordResetEmail, updateProfile
+  sendEmailVerification, sendPasswordResetEmail, updateProfile, signInWithCustomToken
 } from "firebase/auth";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, CACHE_SIZE_UNLIMITED,
@@ -34,13 +34,15 @@ function firebaseApp() {
 // The screen over the map until it opens. opts.view: "signin" (Google, email and password), "create" (Create a password),
 // "forgot" (Forgot password?) or "verify" (Confirm your email), SU:5b; opts.signOut: Use a different account.
 const VIEWS = { signin: "gSignIn", create: "gCreate", forgot: "gForgot", verify: "gVerify" };
+// What the sign-in screen says. A demo copy (9C) offers Try the demo first.
+const SIGN_IN_WORDS = COPY.demo ? "Try the demo, or sign in with the account your office added to the map." : "Sign in with the account your office added to the map.";
 let shownView = "";
 function gate(title, msg, opts = {}) {
   $("gate").hidden = false; document.body.classList.add("locked");
   $("gateTitle").textContent = title; $("gateMsg").textContent = msg;
   const view = opts.view || (opts.signIn ? "signin" : "");
   for (const [k, id] of Object.entries(VIEWS)) $(id).hidden = k !== view;
-  if (view !== shownView) for (const id of ["gSignInMsg", "gCreateMsg", "gForgotMsg", "gVerifyMsg"]) say(id, "");
+  if (view !== shownView) for (const id of ["gSignInMsg", "gCreateMsg", "gForgotMsg", "gVerifyMsg", "gDemoMsg"]) say(id, "");
   shownView = view;
   $("gateOut").hidden = !opts.signOut;
 }
@@ -85,6 +87,7 @@ function boot(app) {
     }
   });
   $("gateOut").addEventListener("click", () => signOut(auth));
+  if (COPY.demo) demoButton(app, auth);
 
   let started = false, startedUid = "";
   // Not on the allowed list (or taken off it): sign out and show the "not authorized" page.
@@ -116,7 +119,7 @@ function boot(app) {
   onAuthStateChanged(auth, async user => {
     // Signed out, or switched to another account: start again with the new one.
     if (started) { if (!user || user.uid !== startedUid) location.reload(); return; }
-    if (!user) return gate("Warehouse map", "Sign in with the account your office added to the map.", { signIn: true });
+    if (!user) return gate("Warehouse map", SIGN_IN_WORDS, { signIn: true });
     enter(user);
   });
   // Confirm your email (SU:5b): the database refuses an account whose email isn't confirmed, so it waits here. Pressing
@@ -213,6 +216,7 @@ function boot(app) {
     App.start();
     openUp();
     showNews("map", knownPhone);
+    if (COPY.demo) showDemoCard();
     if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists, uid: () => Sync.uid(), v3d: App._v3d };
     if (navigator.onLine) {
       Sync.cleanup().catch(() => {});
@@ -239,7 +243,7 @@ function passwordScreens(auth, recheck) {
     const from = shownView;
     const em = from && VIEWS[from] && $(VIEWS[from]).querySelector('input[name="email"]');
     if (em) typed = em.value;
-    if (view === "signin") gate("Warehouse map", "Sign in with the account your office added to the map.", { view });
+    if (view === "signin") gate("Warehouse map", SIGN_IN_WORDS, { view });
     else if (view === "create") gate("Create a password", "Use the email your office added to the map. Your name shows on the moves you make.", { view });
     else if (view === "forgot") gate("Forgot password?", "We'll email you a link to choose a new one.", { view });
     const to = $(VIEWS[view]).querySelector('input[name="email"]');
@@ -319,6 +323,45 @@ function passwordScreens(auth, recheck) {
     try { await sendConfirm(u); say("gVerifyMsg", `Sent again to ${u.email}.`, false); }
     catch (x) { say("gVerifyMsg", authWords(x && x.code, "confirm", navigator.onLine)); }
   }));
+}
+
+// ---- Try the demo (9C, ADR 0026): a demo copy only ----
+// The server part (functions/index.js, demoSignIn) answers with a sign-in as the shared demo admin; from there the map
+// opens as for anyone (the allowed list, then the map). Firebase's functions code is loaded only on the press.
+function demoButton(app, auth) {
+  $("gDemo").hidden = false;
+  $("gateBtn").classList.remove("go");
+  const b = $("gDemoBtn");
+  let fns = null;
+  b.addEventListener("click", async () => {
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = "Opening the demo…"; say("gDemoMsg", "");
+    try {
+      const F = await import("firebase/functions");
+      if (!fns) { fns = F.getFunctions(app); if (EMU) F.connectFunctionsEmulator(fns, "127.0.0.1", 5001); }
+      const r = await F.httpsCallable(fns, "demoSignIn", { timeout: 30000 })();
+      await signInWithCustomToken(auth, r.data.token);
+    } catch (e) {
+      say("gDemoMsg", navigator.onLine === false ? "You're offline. The demo needs a connection." : "The demo couldn't open. Try again in a minute.");
+    } finally { b.disabled = false; b.textContent = "Try the demo"; }
+  });
+}
+// Once the map opens on a demo copy: what the demo is, once per visit (a reload in the same tab doesn't show it again).
+function showDemoCard() {
+  try { if (sessionStorage.getItem("wm-demo-seen")) return; sessionStorage.setItem("wm-demo-seen", "1"); } catch (e) { /* private mode: shown each time */ }
+  if ($("newsCard")) return;
+  const card = document.createElement("aside");
+  card.id = "demoCard"; card.className = "newscard"; card.setAttribute("aria-labelledby", "demoTitle");
+  const h = Object.assign(document.createElement("h2"), { id: "demoTitle", textContent: "This is the demo" });
+  const ul = document.createElement("ul");
+  for (const l of ["Every item, customer and person here is made up.", "You're an admin: try scanning, the pick list, the 3D view and Settings.",
+    "Others may be trying it too. Everything goes back to the sample at 3 AM (Pacific time) each night."])
+    ul.append(Object.assign(document.createElement("li"), { textContent: l }));
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "btn", id: "demoOk", textContent: "Got it" });
+  b.onclick = () => { card.remove(); document.body.style.removeProperty("--newsH"); };
+  card.append(h, ul, b);
+  document.body.appendChild(card);
+  document.body.style.setProperty("--newsH", card.offsetHeight + "px");
 }
 
 // ---- connection pill: offline, back online, changes waiting, still connecting, or a save that failed ----

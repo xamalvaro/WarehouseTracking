@@ -6,21 +6,42 @@
 // - nightlyBackup: every night at 2, the whole database exported to the bucket <project>-backups, kept 30 days.
 // Each writes when it last ran (or why it failed) to meta/alerts, which Settings › Email alerts shows.
 // The words of each email are in alerts.js.
+// A demo copy (9C, ADR 0026: "demo": true in copies.json) gets none of these, and two of its own instead (demo.js):
+// - demoSignIn: Try the demo on the sign-in screen asks it for a sign-in as the shared demo admin.
+// - demoReset: every night at 3, the sample warehouse is put back.
+// Which set a copy gets is decided when firebase deploy reads this file for that project (GCLOUD_PROJECT), so the demo's
+// functions are never published to GK's or a customer's copy.
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import firestoreApi from "@google-cloud/firestore"; // CommonJS: its v1 admin client comes from the default export
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { getAuth } from "firebase-admin/auth";
+import { readFileSync } from "node:fs";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import { summaryEmail, requestEmail, recipients, sendEmail, companyName, bucketLocation, backupFolder, BACKUP_DAYS } from "./alerts.js";
+import { demoToken, resetDemo } from "./demo.js";
+import { isDemoCopy, DEMO_RESET } from "./shared/demo.js";
 
 initializeApp();
 const db = getFirestore();
 
-// The copy's Resend key (Google Secret Manager; set from GitHub by the publish job).
-const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
+const project = () => process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId;
+// copies.json (copied to shared/ by scripts/functions-shared.mjs). The emulator tests (functions/.env.local, never
+// published) add their own project as a demo copy, and keep the emails too, so both can be tried in one run.
+const EMU_DEMO = process.env.FUNCTIONS_EMULATOR === "true" && process.env.WM_DEMO_TEST === "1";
+const COPIES = [
+  ...JSON.parse(readFileSync(new URL("./shared/copies.json", import.meta.url), "utf8")).copies,
+  ...(EMU_DEMO ? [{ id: "emu", project: project(), name: "Test", builtInPlan: false, demo: true }] : []),
+];
+const DEMO = isDemoCopy(COPIES, project()),
+  EMAILS = !DEMO || EMU_DEMO;
+// The copy's Resend key (Google Secret Manager; set from GitHub by the publish job). Declared only where emails are
+// published: firebase deploy refuses to publish while a declared secret isn't set, and a demo copy has none.
+const RESEND_API_KEY = EMAILS ? defineSecret("RESEND_API_KEY") : null;
 // The address emails come from, on a domain verified in Resend. Until one is, Resend's own test address only reaches
 // the Resend account's owner. Set once for every copy in functions/.env.
 const ALERTS_FROM = defineString("ALERTS_FROM", { default: "onboarding@resend.dev" });
@@ -29,7 +50,6 @@ const ALERTS_TIME_ZONE = defineString("ALERTS_TIME_ZONE", { default: "America/Lo
 // Tests only (functions/.env.local, emulator): a stand-in for Resend.
 const RESEND_API = process.env.RESEND_API_URL || "https://api.resend.com";
 
-const project = () => process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId;
 const site = () => `https://${project()}.web.app`;
 const alertsDoc = () => db.doc("meta/alerts");
 const data = async path => ((await db.doc(path).get()).data() || {});
@@ -54,7 +74,7 @@ async function send(mail, to, company, replyTo) {
 }
 
 // A customer's request: read who asked for which items, and tell the ticked admins.
-export const requestAlert = onDocumentCreated({ document: "requests/{id}", secrets: [RESEND_API_KEY] }, async event => {
+export const requestAlert = !EMAILS ? undefined : onDocumentCreated({ document: "requests/{id}", secrets: [RESEND_API_KEY] }, async event => {
   const request = event.data && event.data.data();
   if (!request || !Array.isArray(request.codes) || !request.codes.length) return;
   const to = await whoGets();
@@ -82,14 +102,14 @@ export async function morning(now = Date.now()) {
   await send(mail, to, company);
   return "sent";
 }
-export const morningSummary = onSchedule(
+export const morningSummary = !EMAILS ? undefined : onSchedule(
   { schedule: "every day 07:00", timeZone: ALERTS_TIME_ZONE, secrets: [RESEND_API_KEY] },
   async () => logger.info(`Morning summary: ${await morning()}.`),
 );
 
 // The nightly backup: Firestore's own export of every collection to gs://<project>-backups/<date>/. The bucket is made
 // the first time, next to the database, with a rule that deletes anything older than 30 days.
-export const nightlyBackup = onSchedule({ schedule: "every day 02:00", timeZone: ALERTS_TIME_ZONE, timeoutSeconds: 540 }, async () => {
+export const nightlyBackup = !EMAILS ? undefined : onSchedule({ schedule: "every day 02:00", timeZone: ALERTS_TIME_ZONE, timeoutSeconds: 540 }, async () => {
   try {
     const admin = new firestoreApi.v1.FirestoreAdminClient(),
       name = admin.databasePath(project(), "(default)"),
@@ -109,3 +129,19 @@ export const nightlyBackup = onSchedule({ schedule: "every day 02:00", timeZone:
     throw e;
   }
 });
+
+// ---- the demo copy (9C, ADR 0026) ----
+// Try the demo: a sign-in as the shared demo admin, for anyone (no sign-in needed to ask). At most 3 at once, so a
+// flood of presses costs nothing much; each answer is a few reads.
+export const demoSignIn = !DEMO ? undefined : onCall({ invoker: "public", cors: true, maxInstances: 3 }, async () => {
+  try {
+    return await demoToken({ auth: getAuth(), db, copies: COPIES, project: project() });
+  } catch (e) {
+    logger.error(`Try the demo: ${e.message}`);
+    throw new HttpsError("unavailable", "The demo couldn't start. Try again in a minute.");
+  }
+});
+// Every night at 3: the sample put back, whatever visitors changed.
+export const demoReset = !DEMO ? undefined : onSchedule({ schedule: DEMO_RESET, timeZone: ALERTS_TIME_ZONE, timeoutSeconds: 300 }, async () =>
+  logger.info(`Demo reset: ${await resetDemo({ auth: getAuth(), db, copies: COPIES, project: project() })}.`),
+);
