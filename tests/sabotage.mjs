@@ -1048,7 +1048,7 @@ export const SABOTAGE = [
     find: "  if (r.top >= top - 1 && r.top <= innerHeight / 2) return;\n",
     put: "  return;\n",
     fails: [
-      "phone: an item tapped in the aisle or opened from search shows its details on screen",
+      "phone: an item tapped in the aisle or opened from search shows its details and Move button on screen",
       "sideways: an item tapped in the aisle or opened from search shows its details on screen",
     ],
   },
