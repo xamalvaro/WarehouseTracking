@@ -104,7 +104,7 @@ export function start(o) {
       // PO only while the company tracks it (What you track, src/fields.js).
       const po = S.company.fields.po,
         lbs = r => (r.lbs ? num(r.lbs) : "—"),
-        tag = r => (r.spot ? ` <span class="cutag">Not put away yet</span>` : "") + (req.has(r.code) ? ` <span class="cutag cureq">${esc(req.get(r.code))}</span>` : ""),
+        tag = r => (r.damage ? ` <span class="cutag cudmg">Damaged on arrival: ${esc(r.damage)}</span>` : "") + (r.spot ? ` <span class="cutag">Not put away yet</span>` : "") + (req.has(r.code) ? ` <span class="cutag cureq">${esc(req.get(r.code))}</span>` : ""),
         tick = r => (req.has(r.code) ? "" : `<label class="cutick"><input type="checkbox" data-tick="${esc(r.code)}"${S.tick.has(r.code) ? " checked" : ""} aria-label="Ask for ${esc(labelWords(r.code))} (${esc(r.job)}) to be sent"></label>`);
       L.innerHTML =
         `<table class="cutbl"><thead><tr><th class="cutk"><span class="sr">Ask to send</span></th><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th><th class="n">Sq ft</th><th>In since</th><th class="n">Stored</th></tr></thead><tbody>` +
@@ -207,12 +207,12 @@ export function start(o) {
     const F = S.company.fields,
       sheet = {
       name: "Storage",
-      widths: [12, 26, 14, 14, 16, 11, 11, 11, 10, 10, 12, 12],
+      widths: [12, 26, 14, 14, 16, 11, 11, 11, 10, 10, 12, 12, 28],
       rows: [
         [bold(o.link.name), `${num(v.count)} items · ${num(v.sqft, 1)} sq ft · ${num(v.lbs)} lbs`],
         [],
-        ["Label", "Job", ...(F.po ? ["PO"] : []), ...(F.itemNo ? ["Item #"] : []), "Type", "Length (in)", "Width (in)", "Height (in)", "Lbs", "Sq ft", "Came in", "Days stored"].map(bold),
-        ...rows().map(r => [r.code, r.job, ...(F.po ? [r.po] : []), ...(F.itemNo ? [r.itemNo] : []), TYPE_WORDS[r.type] || r.type, r.l, r.w, r.h, r.lbs || null, r.sqft, Number.isFinite(r.since) ? { v: r.since, f: "date" } : null, r.days]),
+        ["Label", "Job", ...(F.po ? ["PO"] : []), ...(F.itemNo ? ["Item #"] : []), "Type", "Length (in)", "Width (in)", "Height (in)", "Lbs", "Sq ft", "Came in", "Days stored", "Damaged on arrival"].map(bold),
+        ...rows().map(r => [r.code, r.job, ...(F.po ? [r.po] : []), ...(F.itemNo ? [r.itemNo] : []), TYPE_WORDS[r.type] || r.type, r.l, r.w, r.h, r.lbs || null, r.sqft, Number.isFinite(r.since) ? { v: r.since, f: "date" } : null, r.days, r.damage || ""]),
       ],
     };
     const a = document.createElement("a");

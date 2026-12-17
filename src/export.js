@@ -30,6 +30,8 @@ const ITEM_COLUMNS = [
   ["Section", "section", 9, "num"],
   ["Where", "where", 30],
   ["Needs attention", "attention", 15],
+  // Damaged on arrival (7A): what was damaged, empty when not.
+  ["Damaged on arrival", "damaged", 24],
   ["Notes", "notes", 40],
   ["Last moved by", "by", 18],
   ["Last moved", "movedAt", 17, "datetime"],

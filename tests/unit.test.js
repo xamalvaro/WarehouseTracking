@@ -545,7 +545,7 @@ test("excel: column letters, sheet names, frozen first row and column widths", (
 //   (no customer) | 2026-10-20 | (no PO) | | I-ABCD | Box | | 12 | 12 | 12 | | | | Needs a spot | | | | |
 const ITEM_ROWS = () => [
   { customer: "Test Builders", job: "Ridgeview Elementary", po: "00123", itemNo: "7", label: "I-7KQ2", type: "Pallet", size: "Medium",
-    l: 48, w: 40, h: 36, weight: 350, aisle: "B", level: "Top", section: 3, where: "Aisle B · Rack 2, Top level", attention: "Yes",
+    l: 48, w: 40, h: 36, weight: 350, aisle: "B", level: "Top", section: 3, where: "Aisle B · Rack 2, Top level", attention: "Yes", damaged: "Corner crushed",
     notes: "wet on one side", by: "Sam", movedAt: new Date(2026, 11, 8, 14, 5).getTime(), addedAt: new Date(2026, 11, 1, 9, 0).getTime() },
   { customer: "", job: "2026-10-20", po: undefined, itemNo: "", label: "I-ABCD", type: "Box", size: "", l: 12, w: 12, h: 12, weight: null,
     aisle: "", level: "", section: null, where: "Needs a spot", attention: "", notes: "", by: "", movedAt: null, addedAt: null }
@@ -554,16 +554,16 @@ test("excel: the Items sheet, cell by cell", () => {
   const s = readXlsx(toXlsx([itemsSheet(ITEM_ROWS())])).sheets[0], v = values(s);
   assert.equal(s.name, "Items");
   assert.deepEqual(v[0], ["Customer", "Job", "PO", "Item #", "Label", "Type", "Size", "Length (in)", "Width (in)", "Height (in)", "Weight (lbs)", "Aisle", "Level",
-    "Section", "Where", "Needs attention", "Notes", "Last moved by", "Last moved", "Added", "On the map"]);
+    "Section", "Where", "Needs attention", "Damaged on arrival", "Notes", "Last moved by", "Last moved", "Added", "On the map"]);
   assert.ok(s.rows[0].every(c => c.bold), "header is bold");
   assert.ok(s.frozen, "header stays in view");
-  assert.equal(s.widths.length, 21);
-  assert.deepEqual(v[1].slice(0, 18), ["Test Builders", "Ridgeview Elementary", "00123", "7", "I-7KQ2", "Pallet", "Medium", 48, 40, 36, 350, "B", "Top", 3,
-    "Aisle B · Rack 2, Top level", "Yes", "wet on one side", "Sam"]);
+  assert.equal(s.widths.length, 22);
+  assert.deepEqual(v[1].slice(0, 19), ["Test Builders", "Ridgeview Elementary", "00123", "7", "I-7KQ2", "Pallet", "Medium", 48, 40, 36, 350, "B", "Top", 3,
+    "Aisle B · Rack 2, Top level", "Yes", "Corner crushed", "wet on one side", "Sam"]);
   assert.deepEqual(s.rows[1].slice(0, 14).map(c => c.t).join(""), "sssssssnnnnssn", "sizes, weight and section are numbers, the rest text");
-  assert.deepEqual([s.rows[1][18].fmt, s.rows[1][19].fmt], [22, 14]);
-  assert.ok(Math.abs(s.rows[1][18].v - (46364 + (14 * 60 + 5) / 1440)) < 1e-9, "last moved: 8 Dec 2026 14:05");
-  assert.ok(Math.abs(s.rows[1][19].v - (46357 + 9 / 24)) < 1e-9, "added: 1 Dec 2026 9:00, shown as the date");
+  assert.deepEqual([s.rows[1][19].fmt, s.rows[1][20].fmt], [22, 14]);
+  assert.ok(Math.abs(s.rows[1][19].v - (46364 + (14 * 60 + 5) / 1440)) < 1e-9, "last moved: 8 Dec 2026 14:05");
+  assert.ok(Math.abs(s.rows[1][20].v - (46357 + 9 / 24)) < 1e-9, "added: 1 Dec 2026 9:00, shown as the date");
   assert.deepEqual(v[2], ["", "2026-10-20", "", "", "I-ABCD", "Box", "", 12, 12, 12, "", "", "", "", "Needs a spot"]);
   assert.equal(s.rows[2][1].t, "s", "a job that looks like a date stays text");
   assert.equal(v.length, 3);
@@ -698,8 +698,8 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, History, Peo
   assert.deepEqual(sheets.map(s => s.name), ["Items", "Shipped", "History", "People", "Space"]);
   const shipped = values(sheets[1]);
   assert.deepEqual(shipped[0].slice(-2), ["Shipped", "Dock"]);
-  assert.deepEqual([shipped[1][1], shipped[1][4], shipped[1][14], shipped[1][22]], ["Test Builders", "I-5003", "Aisle A", "2"]);
-  assert.equal(sheets[1].rows[1][21].fmt, 22, "shipped is a date and time");
+  assert.deepEqual([shipped[1][1], shipped[1][4], shipped[1][14], shipped[1][23]], ["Test Builders", "I-5003", "Aisle A", "2"]);
+  assert.equal(sheets[1].rows[1][22].fmt, 22, "shipped is a date and time");
   assert.deepEqual(values(sheets[2])[1].filter((v, i) => i !== 3), ["I-5001", "", "Ridgeview Elementary", "Sam R.", "Moved", "Needs a spot", "Aisle B"]);
   assert.deepEqual(values(sheets[3]), [["Email", "Role"], ["jo@example.com", "Worker"], ["sam@example.com", "Admin"]]);
   assert.equal(backupName(at), "warehouse-backup-2026-12-08.zip");
@@ -1042,6 +1042,8 @@ const OLDER_APP_GUARD = {
   pin: { rule: "keepsPin", test: "a load on the floor – other keeps its last seen and pin; an app from before FP:1 can't change it" },
   // What you track (wave 5): the company's own fields, all five added at once.
   ...Object.fromEntries(["c1", "c2", "c3", "c4", "c5"].map(k => [k, { rule: "keepsOwn", test: "an own field's value is removed only by an Edit details save that clears it; an older app's change is refused" }])),
+  // Damaged on arrival (7A): cleared to null, never deleted.
+  damage: { rule: "keepsDamage", test: "damaged on arrival: a worker marks and clears it; an older app's change to a damaged item is refused" },
 };
 test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());
@@ -2519,7 +2521,7 @@ test("customer views: each row holds only the customer's fields (no person, note
     staff = { by: "Ana P.", addedBy: "ana@example.com", hist: [{ t: now, by: "Ana P.", what: "Moved" }], note: "fragile", flag: true, rack: "R2", side: "w", level: "top", at: 10 };
   const V = viewsOf(
     [
-      { ...staff, code: "I-7F3K", customer: "Acme Steel", job: "Riverside Lofts", po: "PO-1", type: "pallet", l: 48, w: 40, h: 50, weight: 640, addedAt: now - 3 * 864e5, status: "stored" },
+      { ...staff, code: "I-7F3K", customer: "Acme Steel", job: "Riverside Lofts", po: "PO-1", damage: "Corner crushed", type: "pallet", l: 48, w: 40, h: 50, weight: 640, addedAt: now - 3 * 864e5, status: "stored" },
       { ...staff, code: "I-7F3M", customer: " acme  STEEL", job: "Harbor Point", po: "", type: "box", l: 24, w: 18, h: 18, addedAt: now, status: "needsSpot", rack: null, floor: "A", floorNote: "by the door", pin: { x: 1, y: 2 } },
       { ...staff, code: "I-7F3N", customer: "Cortez Flooring", job: "Oak St", po: "", type: "crate", l: 96, w: 48, h: 40, addedAt: now },
       { ...staff, code: "I-7F3P", customer: "Acme Steel", job: "Gone", po: "", type: "box", l: 10, w: 10, h: 10, addedAt: now, shippedAt: now, status: "shipped" },
@@ -2536,7 +2538,9 @@ test("customer views: each row holds only the customer's fields (no person, note
   const a = V.get(viewKey("Acme Steel"));
   assert.deepEqual({ name: a.name, count: a.count, lbs: a.lbs, noWeight: a.noWeight, sqft: a.sqft }, { name: "Acme Steel", count: 2, lbs: 640, noWeight: 1, sqft: 16.3 });
   assert.deepEqual(a.items.map(r => [r.code, r.lbs, r.spot, r.pick]), [["I-7F3K", 640, false, true], ["I-7F3M", null, true, false]]);
-  for (const v of V.values()) for (const r of v.items) assert.deepEqual(Object.keys(r).sort(), [...VIEW_FIELDS].sort());
+  // damage (7A) only on a damaged item's row.
+  for (const v of V.values()) for (const r of v.items) assert.deepEqual(Object.keys(r).sort(), VIEW_FIELDS.filter(k => k !== "damage" || r.code === "I-7F3K").sort());
+  assert.equal(a.items[0].damage, "Corner crushed");
   // codes (CR): the rows' labels, which the rules check a customer's request against.
   for (const v of V.values()) assert.deepEqual(v.codes, v.items.map(r => r.code));
   const text = JSON.stringify([...V.values()]);

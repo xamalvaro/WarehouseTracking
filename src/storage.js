@@ -80,7 +80,8 @@ export function storageReport(items, now = Date.now()) {
 // A customer contact signs in and reads one document: their customer's view, made here from the items a staff phone
 // already holds (src/sync.js saves it; firestore.rules, /views). Only the fields below go in: never who moved an item,
 // its notes, history, flag or where it is (rack, side, floor). tests/unit.test.js checks every row holds only these.
-export const VIEW_FIELDS = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "lbs", "sqft", "since", "spot", "pick"];
+// damage (7A) only on a row whose item was marked damaged on arrival: what was damaged.
+export const VIEW_FIELDS = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "lbs", "sqft", "since", "spot", "pick", "damage"];
 // A customer's request (CR, ADR 0020): at most this many labels, and a note this long (firestore.rules, /requests).
 export const REQUEST_MAX = 200, REQUEST_NOTE_MAX = 300;
 export const VIEW_MAX = 3000; // rows in one view (a document holds at most 1 MiB; a row is about 150 bytes)
@@ -115,6 +116,7 @@ function viewRow(r, onList) {
     since: r.since,
     spot: it.status === "needsSpot",
     pick: onList.has(it.code),
+    ...(it.damage ? { damage: it.damage } : {}),
   };
 }
 // Every customer's view, from the items in the warehouse now (as storageReport takes them). Returns a Map of key ->

@@ -480,6 +480,20 @@ describe("warehouse map against the emulators", () => {
       const all = ["c1", "c2", "c3", "c4", "c5"];
       await updateDoc(doc(ana.db, "items", "p"), { ...Object.fromEntries(all.map(k => [k, deleteField()])), hist: [...full.slice(1), { how: "details", what: "BOL", by: "Ana T.", t: 99, from: "", to: "", cleared: all }] });
     });
+    // Damaged on arrival (7A): anyone on the list, linking a blank label (create) or in Edit details (update).
+    test("damaged on arrival: a worker marks and clears it; an older app's change to a damaged item is refused", async () => {
+      const hist = [{ how: "damage", what: "Corner crushed", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(ana.db, "items", "d"), needsSpot({ damage: "Corner crushed", hist, addedBy: "ana@example.com" }));
+      // Empty, only spaces, over 100 or not text: refused.
+      for (const damage of ["", "   ", "x".repeat(101), 5]) await assert.rejects(updateDoc(doc(ana.db, "items", "d"), { damage }), DENIED);
+      // An older app doesn't know damage: every change it saves deletes it. Refused.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "d"), { flag: true, damage: deleteField() }), DENIED);
+      assert.equal((await get("items/d")).damage, "Corner crushed");
+      // The new app: changed, cleared to null, then an older app may change it again (the null going is harmless).
+      await updateDoc(doc(ana.db, "items", "d"), { damage: "x".repeat(100) });
+      await updateDoc(doc(ana.db, "items", "d"), { damage: null });
+      await updateDoc(doc(ana.db, "items", "d"), { flag: true, damage: deleteField() });
+    });
     test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
       const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
       await setDoc(doc(alice.db, "items", "f"), onFloor({ stacked: true, hist }));
@@ -918,7 +932,7 @@ describe("warehouse map against the emulators", () => {
       ana.sync.push({ items: [{ id: "w1", ...item({ customer: "Acme Steel", weight: 500, note: "fragile", addedBy: "ana@example.com" }) }] });
       const v = await wait(async () => { const d = await get("views/" + ACME); return d && d.count === 1 && d.items.length === 1 && d; });
       assert.equal(v.lbs, 500);
-      assert.deepEqual(Object.keys(v.items[0]).sort(), [...VIEW_FIELDS].sort());
+      assert.deepEqual(Object.keys(v.items[0]).sort(), VIEW_FIELDS.filter(k => k !== "damage").sort()); // damage only when damaged (7A)
       assert.ok(!JSON.stringify(v).includes("ana@example.com") && !JSON.stringify(v).includes("fragile"));
       await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ hist: [] })), DENIED);
       await assert.rejects(setDoc(doc(ana.db, "views", ACME), view({ at: Date.now() })), DENIED);

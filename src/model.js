@@ -23,7 +23,7 @@ export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
 export const SLOTS = ["c1", "c2", "c3", "c4", "c5"];
 export const FIELDS = ["code", "customer", "job", "po", "itemNo", ...SLOTS, "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
   "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked", "floorNote",
-  "seenAt", "pin"];
+  "seenAt", "pin", "damage"];
 export const HIST_MAX = 50;
 // Not in FIELDS on purpose: `ch`, the database's time of an item's last change (catch-up sync, ADR 0016). Only
 // src/sync.js sets it (serverTimestamp) and takes it off what it reads, so the map never compares or sends it back.
@@ -74,6 +74,15 @@ export const storedTooLong = (it, limit, now = Date.now()) =>
 export const storedTooLongWords = (it, limit, now = Date.now()) =>
   `Stored too long: ${daysIn(it, now)} days in the warehouse (limit ${limit})`;
 
+// Damaged on arrival (7A): `damage`, what was damaged when it came in, in a few words ("Corner crushed"), 1 to
+// DAMAGE_MAX characters. Set when a blank label is linked or in Edit details, shown in the item's details, its history
+// and on the customer's page. Cleared to null, never deleted: an older app drops fields it doesn't know from every
+// change it saves, and the database refuses that while it is set (keepsDamage in firestore.rules). A fact about how the
+// item came in, so it stays when the item is moved or shipped.
+export const DAMAGE_MAX = 100;
+// The damage as typed: spaces tidied, at most DAMAGE_MAX characters; "" when there is nothing to keep.
+export const cleanDamage = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, DAMAGE_MAX).trim() : "");
+
 // Stored (on a rack or on the floor), Needs a spot (has a label, not on a rack or the floor yet) or Shipped.
 export const statusOf = it => it.shippedAt ? "shipped" : onFloor(it) ? "stored" : !it.rack ? "needsSpot" : "stored";
 
@@ -93,6 +102,7 @@ export function toDoc(it) {
   else if (d.seenAt !== undefined) d.seenAt = null;
   if (here && goodPin(d.pin)) d.pin = { x: d.pin.x, y: d.pin.y };
   else if (d.pin !== undefined) d.pin = null;
+  if (d.damage !== undefined) d.damage = cleanDamage(d.damage) || null;
   if (Array.isArray(d.hist)) d.hist = d.hist.slice(-HIST_MAX);
   d.status = statusOf(it);
   return d;
