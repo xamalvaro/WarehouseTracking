@@ -211,8 +211,8 @@ export function start(o) {
       rows: [
         [bold(o.link.name), `${num(v.count)} items · ${num(v.sqft, 1)} sq ft · ${num(v.lbs)} lbs`],
         [],
-        ["Label", "Job", "PO", "Item #", "Type", "Length (in)", "Width (in)", "Height (in)", "Lbs", "Sq ft", "Came in", "Days stored"].map(bold),
-        ...rows().map(r => [r.code, r.job, F.po ? r.po : "", F.itemNo ? r.itemNo : "", TYPE_WORDS[r.type] || r.type, r.l, r.w, r.h, r.lbs || null, r.sqft, Number.isFinite(r.since) ? { v: r.since, f: "date" } : null, r.days]),
+        ["Label", "Job", ...(F.po ? ["PO"] : []), ...(F.itemNo ? ["Item #"] : []), "Type", "Length (in)", "Width (in)", "Height (in)", "Lbs", "Sq ft", "Came in", "Days stored"].map(bold),
+        ...rows().map(r => [r.code, r.job, ...(F.po ? [r.po] : []), ...(F.itemNo ? [r.itemNo] : []), TYPE_WORDS[r.type] || r.type, r.l, r.w, r.h, r.lbs || null, r.sqft, Number.isFinite(r.since) ? { v: r.since, f: "date" } : null, r.days]),
       ],
     };
     const a = document.createElement("a");

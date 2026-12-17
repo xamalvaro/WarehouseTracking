@@ -277,9 +277,12 @@ const fieldInputs = (vals = {}, idOf = null) => {
       ).join("")}</div>`
     : "";
 };
-// What a form with name= boxes holds for the fields shown (only those: one turned off is left as the item has it).
+// The field keys an item form can show.
+const FIELD_KEYS = ["po", "itemNo", ...SLOTS];
+// What a form with name= boxes holds, for the boxes it has (drawn before another admin turned a field on or off: its
+// own boxes count, so a field it never showed is left as the item has it, and what was typed is kept).
 const fieldsFrom = form =>
-  Object.fromEntries(fieldBoxes(COMPANY.fields).map(b => [b.key, form[b.key] ? form[b.key].value : ""]));
+  Object.fromEntries(FIELD_KEYS.filter(k => form[k] && form[k].tagName === "INPUT").map(k => [k, form[k].value]));
 // The item's details lines for the fields that are on: PO (None when empty), Item # and own fields when they have one.
 const fieldsDl = it =>
   fieldBoxes(COMPANY.fields)
@@ -2536,7 +2539,12 @@ function placeClick(e) {
     $("#pWt").focus();
     return;
   }
-  const v = itemFields(st.draft, { unknown: !!st.draft.unknown });
+  // The draft's fields only for the boxes shown now (one typed in before it was turned off isn't saved).
+  const on = fieldBoxes(COMPANY.fields).map(b => b.key),
+    v = itemFields(
+      Object.fromEntries(Object.entries(st.draft).filter(([k]) => !FIELD_KEYS.includes(k) || on.includes(k))),
+      { unknown: !!st.draft.unknown },
+    );
   if (v.err) {
     const m = $("#msg");
     m.className = "msg bad";
@@ -6061,7 +6069,7 @@ function saveDetails(form) {
     return;
   }
   // Only the fields the form showed: one turned off (What you track) keeps what the item has.
-  const shown = fieldBoxes(COMPANY.fields).map(b => b.key),
+  const shown = FIELD_KEYS.filter(k => form[k] && form[k].tagName === "INPUT"),
     keys = ["customer", "job", ...shown, "type", "l", "w", "h", "weight", "note", "unknown"],
     base = st.detBase && st.detBase.id === it.id ? st.detBase : it,
     changedKeys = keys.filter(
@@ -8736,7 +8744,12 @@ const ownOn = () => COMPANY.fields.own.filter(f => f.on).map(({ id, name }) => (
 const heldItems = () => [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED];
 // Checks the boxes: { fields } ready to save, or says what's wrong under them with the cursor in the row to fix.
 function trackChoice(box, msg) {
-  const r = checkFields(COMPANY.fields, readTrack(box), heldItems());
+  const r = checkFields(
+    COMPANY.fields,
+    readTrack(box),
+    heldItems(),
+    box.dataset.base ? JSON.parse(box.dataset.base) : undefined,
+  );
   if (r.problem) {
     msg.className = "msg bad";
     msg.textContent = r.problem;

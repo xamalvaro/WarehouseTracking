@@ -4841,9 +4841,12 @@ await sectionClean("levels per bay (4A)");
   ok("what you track: Edit details has a BOL box and no PO box", (await P.locator('#detForm [name="c1"]').count()) === 1 && !(await P.locator('#detForm [name="po"]').count()) && /BOL \(optional\)/.test(await P.textContent("#detForm").catch(() => "")));
   await step(() => P.locator('#detForm [name="c1"]').pressSequentially("BOL-5521"));
   await P.locator("#side").screenshot({ path: SHOTS + "what-you-track-edit-details.png" }).catch(() => {});
+  // Standard 7: another admin turns PO back on while this form (drawn without a PO box) is open: saving keeps the PO.
+  await put("meta/company", { ...(await get("meta/company")), fields: { po: true, itemNo: true, own: [{ id: "c1", name: "BOL", on: true }] } });
+  await until(() => P.evaluate(() => !!document.querySelector('#trackBox [data-tk="po"]')?.checked));
   await step(() => P.click('#detForm button[type="submit"]'));
   const withBol = await until(async () => { const d = await get("items/wyt"); return d?.c1 === "BOL-5521" && d; });
-  ok("what you track: a BOL typed in Edit details is saved, the PO it had kept", !!withBol && withBol.po === "PO-9" && withBol.hist?.at(-1)?.what === "BOL", JSON.stringify(withBol));
+  ok("what you track: a BOL typed in Edit details is saved, the PO it had kept though PO was turned on meanwhile", !!withBol && withBol.po === "PO-9" && withBol.hist?.at(-1)?.what === "BOL", JSON.stringify(withBol));
   ok("what you track: the other phone finds the item by its BOL", !!(await until(async () => /Track Job/.test(await search(A, "BOL-5521")))));
   await clearSearch(A);
   // Emptying it in Edit details removes it from the database (keepsOwn lets only that through).

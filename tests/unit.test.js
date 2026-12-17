@@ -1073,12 +1073,13 @@ const CURSOR_BOXES = {
   "#edLen": null, // a shape's real size (BA:5a)
   "#edRack": null, // Add › Rack: length and levels (SU:3a)
   "#ppEmail": null, // People's email box (SU:5a; admins, on Settings)
+  "[data-tkname]": null, // What you track's field names (wave 5; admins, setup screen and Settings)
 };
 test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
   // The editor gives boxes the cursor too (BA:5a): both files are read.
   const app = ["../src/app.js", "../src/editor.js"].map(f => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
   const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8");
-  const sels = [...app.matchAll(/(?:\$\(|querySelector\()\s*([`'"])(.*?)\1\s*\)\??\.focus\(/g)].map(m => m[2]).filter(s => /input|\[name=|^#ed/.test(s)); // #ed…: the editor's boxes
+  const sels = [...app.matchAll(/(?:\$\(|querySelector\()\s*([`'"])(.*?)\1\s*\)\??\.focus\(/g)].map(m => m[2]).filter(s => /input|\[name=|^#ed|\[data-tkname/.test(s)); // #ed…: the editor's boxes
   assert.ok(sels.length >= 8, "found the focus calls");
   for (const s of sels) {
     const k = Object.keys(CURSOR_BOXES).find(k => s.includes(k));
@@ -2577,6 +2578,11 @@ test("what you track: a saved choice is read safely, a field holding values can'
   // Seal # (empty everywhere) removed, BOL renamed, a new field takes c2 (the first slot no field still has).
   assert.deepEqual(checkFields(F, rows([{ id: "c1", name: "Bill of lading", on: false }, { id: "c3", name: "", on: true }, { id: "", name: "Seal", on: true }, { id: "", name: "", on: true }]), items).fields,
     { po: true, itemNo: false, own: [{ id: "c1", name: "Bill of lading", on: false }, { id: "c2", name: "Seal", on: true }] });
+  // A card drawn before another admin turned PO off and added Seal: saving only an untick of BOL keeps both of theirs.
+  const drawn = rows([{ id: "c1", name: "BOL", on: true }]);
+  const now = { po: false, itemNo: false, own: [{ id: "c1", name: "BOL", on: true }, { id: "c3", name: "Seal", on: true }] };
+  assert.deepEqual(checkFields(now, { ...drawn, own: [{ id: "c1", name: "BOL", on: false }] }, items, { ...drawn, po: true }).fields,
+    { po: false, itemNo: false, own: [{ id: "c1", name: "BOL", on: false }, { id: "c3", name: "Seal", on: true }] });
   const r = readOwn("Length,Width,Height,B O L\n10,10,10,BOL-1\n10,10,10,\n10,10,10," + "x".repeat(101), [], [{ id: "c1", name: "BOL" }]);
   assert.deepEqual([r.ready[0].item.c1, "c1" in r.ready[1].item, String(r.refused[0].why), r.ignored], ["BOL-1", false, "BOL is over 100 characters", []]);
 });

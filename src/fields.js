@@ -51,12 +51,27 @@ export const fieldValue = (it, key) => {
 export const holding = (items, id) => items.filter(it => fieldValue(it, id) !== "").length;
 
 // Names an own field can't take: the details every item already has.
-const TAKEN = ["customer", "job", "po", "item #", "type", "notes", "weight", "label", "size"];
+// Import's own words for them too ("Order #" is read as the PO), so an own field's column is never taken for another.
+const TAKEN = ["customer", "job", "po", "item #", "item", "type", "notes", "note", "weight", "label", "size", "order #", "where", "location", "dimensions"];
 
 // An admin's edited list (the What you track boxes) checked and made ready to save. rows: { po, itemNo, own: [{ id,
 // name, on }] } with id "" for a field added in the editor. items: every item this phone holds (a field holding values
-// can't be removed: turn it off). Returns { fields } or { problem, at } (at: the own row to fix, by its place).
-export function checkFields(F, rows, items) {
+// can't be removed: turn it off). base: the rows as the boxes were drawn: only what this admin changed since is taken
+// (standard 7), so a card opened before another admin's save keeps their newer choice; a field they added that has no
+// row here is kept. Returns { fields } or { problem, at } (at: the own row to fix, by its place).
+export function checkFields(F, rows, items, base = F) {
+  const same = (a, b) => !!a && !!b && tidy(a.name) === tidy(b.name) && !!a.on === !!b.on;
+  rows = {
+    po: rows.po === base.po ? F.po : rows.po,
+    itemNo: rows.itemNo === base.itemNo ? F.itemNo : rows.itemNo,
+    own: [
+      ...rows.own.map(r => {
+        const was = F.own.find(f => f.id === r.id);
+        return r.id && was && same(r, base.own.find(b => b.id === r.id)) ? was : r;
+      }),
+      ...F.own.filter(f => !rows.own.some(r => r.id === f.id) && !base.own.some(b => b.id === f.id)),
+    ],
+  };
   const own = [],
     seen = new Set();
   for (const [at, r] of rows.own.entries()) {
