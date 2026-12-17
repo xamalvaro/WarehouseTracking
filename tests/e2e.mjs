@@ -1840,6 +1840,32 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   await P.click('#side [data-hold="release"]');
   ok("hold: Release hold clears it to null, with a history line", !!(await until(async () => { const d = await get(seeded[10][0]); return d && "hold" in d && d.hold === null && d.hist.at(-1).how === "hold"; })) && /Hold released/.test(await P.textContent("#side .hist")) && !(await P.isVisible("#side .holdbox")));
   await P.click('#side [data-act="close"]').catch(() => {}); await P.click("#back"); await P.waitForSelector("#ov:not([hidden])"); await clearSearch(P);
+  // Shipped (9A): Ana, a worker, finds those shipments under Account menu › Shipped, for any customer, and reprints a slip.
+  const r0 = (recs || [])[0] || { slip: "no slip", customer: "none", by: "none", items: [] };
+  await A.click("#acct"); await A.click("#acctShip");
+  ok("Shipped: Ana, a worker, opens Account menu › Shipped and sees the shipments, each with its customer, slip and who shipped",
+    !!(await until(async () => { const t = await A.textContent("#shipList").catch(() => ""); return (recs || []).every(r => t.includes(r.slip) && t.includes(r.customer || "No customer")) && t.includes(r0.by); })) && (await A.isVisible("#shipPage").catch(() => false)),
+    await A.textContent("#shipList").catch(() => "none"));
+  await A.locator("#shipQ").pressSequentially(r0.slip.toLowerCase());
+  ok("Shipped: a slip number keeps only its shipment", !!(await until(async () => (await A.locator("#shipList .cushp").count()) === 1 && (await A.textContent("#shipList")).includes(r0.slip))));
+  { const ts = await tapSizes(A, "#shipPage .cutools input, #shipList button"); ok("…its search box and Reprint slip are at least 44 px tall", ts.length >= 2 && tall44(ts), JSON.stringify(ts)); }
+  await A.screenshot({ path: SHOTS + "shipped-staff-phone.png" }).catch(() => {});
+  { const vp = A.viewportSize(); await A.setViewportSize({ width: 1280, height: 900 }); await A.screenshot({ path: SHOTS + "shipped-staff-desktop.png" }).catch(() => {}); await A.setViewportSize(vp); }
+  const pr3 = await A.evaluate(() => window.__printed || 0);
+  await A.click("#shipList [data-reprint]");
+  ok("…and Reprint slip prints that slip, with who shipped it",
+    !!(await until(async () => (await A.evaluate(() => window.__printed || 0)) > pr3 && (await A.evaluate(() => window.__printedHtml)).includes(r0.slip))) && (await A.evaluate(() => window.__printedHtml)).includes("Shipped by"));
+  // Older than the 30 loaded: 30 newer shipments, then a whole slip number from a year ago is still found.
+  const newer = Array.from({ length: 30 }, (_, k) => [`shipments/sx${k}`, { at: Date.now() + 1000 + k, dock: 2, by: "Kim L.", email: "kim@example.com", customer: "Oak Co", view: "", items: [{ id: "z" + k, code: codeFor(BLANK_START + 200 + k), job: "Filler Job", type: "box", l: 10, w: 10, h: 10 }], saved: new Date() }]);
+  await putMany([...newer, ["shipments/sxOld", { at: Date.now() - 365 * 864e5, dock: 4, by: "Jo K.", email: "jo@example.com", customer: "Test Builders", view: "", slip: "PS-20251112-003", items: [{ id: "old", code: codeFor(BLANK_START + 240), job: "Last Year Job", type: "crate", l: 20, w: 20, h: 20 }], saved: new Date() }]]);
+  await A.fill("#shipQ", "last year");
+  ok("Shipped: a search with nothing among the latest 30 says so and offers Show older", !!(await until(async () => /No shipment shown has/.test(await A.textContent("#shipList")) && (await A.isVisible("#shipMore").catch(() => false)))));
+  await A.fill("#shipQ", "");
+  await A.locator("#shipQ").pressSequentially("PS-20251112-003");
+  ok("…while a whole packing slip number is found however old", !!(await until(async () => /Last Year Job/.test(await A.textContent("#shipList")))));
+  await toMap(A);
+  ok("…and ‹ Map goes back to the map", await A.isHidden("#settings"));
+  await Promise.all([...newer.map(([k]) => k), "shipments/sxOld"].map(k => remove(k)));
   // Tidy up: the items and the pick list as they were, the records gone.
   await Promise.all(Object.entries(was).map(([k, v]) => put(k, v)));
   await Promise.all(recs.map(r => remove("shipments/" + r.id)));
@@ -4697,7 +4723,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
-  ok("settings: the account menu has Settings, Scanning info, Storage report, Help, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Storage report","Help","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
+  ok("settings: the account menu has Settings, Scanning info, Storage report, Shipped, Help, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Storage report","Shipped","Help","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
   await step(() => P.click("#acctSettings"));
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));

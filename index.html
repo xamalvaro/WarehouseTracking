@@ -73,7 +73,7 @@
  <div class="lights" id="theme" role="radiogroup" aria-label="Lights"><span class="lthumb" aria-hidden="true"></span><button type="button" role="radio" data-stop="day" aria-checked="false"></button><button type="button" role="radio" data-stop="auto" aria-checked="true"></button><button type="button" role="radio" data-stop="night" aria-checked="false"></button></div>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
-<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
+<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctShip">Shipped</button><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
 
 <div class="wrap">
  <!-- Set up your warehouse (SU:3b): an admin's first visit to a copy with no saved floor plan; it covers the map like
@@ -128,7 +128,7 @@
    </form>
   </div>
  </section>
- <!-- Settings (ST:1), Scanning info, Storage report and Help: opened from the account menu; one layer showing either page, covering the map,
+ <!-- Settings (ST:1), Scanning info, Storage report, Shipped (9A) and Help: opened from the account menu; one layer showing either page, covering the map,
       which stays as it was underneath. -->
  <section class="setpage" id="settings" aria-labelledby="setTitle" hidden>
   <div class="setin" id="setMain">
@@ -272,6 +272,12 @@
    <div class="avtop"><button class="btn" id="storeBack" type="button">‹ Map</button><div class="ttl"><h2 id="storeTitle" tabindex="-1">Storage report</h2><p>What each customer has in the warehouse now</p></div></div>
    <div class="card" id="store"></div>
    <p class="legend">Square feet are each item's length × width, wherever it is, stacked loads too. Days stored are whole days since it came in (0 the first day), as Stored too long counts them. Lbs adds up the weights entered; items without one are counted under it. Shipped items aren't counted. Tap a customer to see their items; Export to Excel (Settings) has every item on its Storage sheet.</p>
+  </div>
+  <!-- Shipped (9A): every customer's shipments, from the shipping record (src/shippedlist.js, as the customer page lists them). -->
+  <div class="setin" id="shipPage" hidden>
+   <div class="avtop"><button class="btn" id="shipBack" type="button">‹ Map</button><div class="ttl"><h2 id="shipTitle" tabindex="-1">Shipped</h2><p>What left, for every customer, with its packing slip</p></div></div>
+   <div class="card"><div class="cutools"><input id="shipQ" type="search" autocomplete="off" placeholder="Find a label, job, PO, customer or slip number" aria-label="Find a shipped label, job, PO, customer or packing slip number"></div>
+    <div id="shipList"></div><button class="btn" id="shipMore" type="button" hidden>Show older</button><p class="legend cufoot" id="shipFoot"></p></div>
   </div>
   <div class="setin" id="scanPage" hidden>
    <div class="avtop"><button class="btn" id="scanBack" type="button">‹ Map</button><div class="ttl"><h2 id="scanInfoTitle" tabindex="-1">Scanning info</h2><p>How scanning works, and printing labels</p></div></div>

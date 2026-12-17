@@ -7,8 +7,8 @@
 import { companyOf } from "./company.js";
 import { daysStored, dateWords as day, labelWords, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
 import { toXlsx } from "./xlsx.js";
+import { SHIPPED_PAGE, TYPE_WORDS, shippedMatches, shippedHtml } from "./shippedlist.js";
 
-const TYPE_WORDS = { pallet: "Pallet", crate: "Crate", box: "Box", unpal: "Un-palletized", stock: "Stock items" };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const num = (n, d = 0) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const daysWords = d => (d === null ? "" : d === 0 ? "Today" : d === 1 ? "1 day" : `${num(d)} days`);
@@ -19,8 +19,6 @@ const initials = s => (String(s).trim().split(/[\s@.]+/).filter(Boolean).slice(0
 // A request's answer as the customer reads it. Accepted, not "On the pick list": staff may take an item off the list
 // later, so each item says that from its own row instead (pick, below).
 const REQ_WORDS = { open: "Requested", added: "Accepted", shipped: "Already shipped", dismissed: "Not taken" };
-// Shipped history: how many shipments are asked for at first, and how many more each Show older adds.
-export const SHIPPED_PAGE = 30;
 // A packing slip's reprint (6A's src/slip.js): there once that work is in this build, else no Reprint button.
 const SLIP = import.meta.glob ? import.meta.glob("./slip.js") : {};
 export function start(o) {
@@ -138,37 +136,18 @@ export function start(o) {
     // A live redraw keeps the cursor on the tick it was on (one per row: the table's, or the phone list's).
     if (focus) [...box.querySelectorAll(`[data-tick="${CSS.escape(focus)}"]`)].find(x => x.offsetParent)?.focus({ preventScroll: true });
   }
-  // Shipped history: each shipment newest first (when, dock, how many, its slip), its items under it. A search keeps
-  // the shipments with a matching item and shows only those items.
+  // Shipped history: each shipment newest first (when, dock, how many, its slip), its items under it (src/shippedlist.js,
+  // shared with staff's Shipped page). A search keeps the shipments with a matching item and shows only those items.
   function drawShipped() {
     const L = $("cuShipList"),
-      q = S.shipQ.trim().toLowerCase(),
       F = S.company.fields,
-      hit = r => !q || [r.code, labelWords(r.code || ""), r.job, F.po && r.po, F.itemNo && r.itemNo, TYPE_WORDS[r.type]].some(x => String(x || "").toLowerCase().includes(q));
-    const list = (S.ships || []).map(sh => ({ ...sh, rows: sh.items.filter(hit) })).filter(sh => sh.rows.length);
+      list = shippedMatches(S.ships, S.shipQ, F);
     const more = S.ships && S.ships.length >= S.shipN;
     $("cuMore").hidden = !more;
     if (S.ships === null) L.innerHTML = `<p class="legend">${S.shipOff === false ? "Couldn't load what shipped. Reload to try again." : "Loading…"}</p>`;
     else if (!S.ships.length) L.innerHTML = `<p class="legend" id="cuShipNone">Nothing has shipped yet. Each time ${esc(S.company.name)} ships your items, they're listed here for 2 years.</p>`;
     else if (!list.length) L.innerHTML = `<p class="legend" id="cuShipNone">No shipment ${more ? "shown " : ""}has “${esc(S.shipQ.trim())}”.${more ? " Tap Show older to look further back." : ""}</p>`;
-    else {
-      const po = F.po,
-        size = r => (r.l ? `${r.l}×${r.w}×${r.h}` : ""),
-        lbs = r => (r.weight ? num(r.weight) : "—"),
-        reprint = Object.keys(SLIP).length > 0;
-      L.innerHTML = list
-        .map(sh => {
-          const n = sh.items.length;
-          return `<article class="cushp" data-ship="${esc(sh.id)}"><header class="cushh"><div><b>${when(sh.at)}</b><span>Dock ${num(sh.dock)} · ${num(n)} ${n === 1 ? "item" : "items"}${q && sh.rows.length < n ? ` (${num(sh.rows.length)} match)` : ""}</span></div>` +
-            (sh.slip ? `<div class="cuslip"><span>Packing slip <b>${esc(sh.slip)}</b></span>${reprint ? `<button class="btn" type="button" data-reprint="${esc(sh.id)}">Reprint slip</button>` : ""}</div>` : "") +
-            `</header><table class="cutbl"><thead><tr><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th></tr></thead><tbody>` +
-            sh.rows.map(r => `<tr><td class="cucode">${esc(labelWords(r.code || ""))}</td><td>${esc(r.job)}</td>${po ? `<td>${esc(r.po)}</td>` : ""}<td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${size(r)}</td><td class="n">${lbs(r)}</td></tr>`).join("") +
-            `</tbody></table><ul class="culist">` +
-            sh.rows.map(r => `<li><div class="curb"><div class="cur1"><b>${esc(r.job)}</b></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code || ""))}</span>${po && r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}</div><div class="cur3">${size(r) ? `<span>${size(r)} in</span>` : ""}<span>${r.weight ? `${num(r.weight)} lbs` : "—"}</span></div></div></li>`).join("") +
-            `</ul></article>`;
-        })
-        .join("");
-    }
+    else L.innerHTML = shippedHtml(list, { q: S.shipQ, po: F.po, reprint: Object.keys(SLIP).length > 0 });
     $("cuShipFoot").textContent = S.ships && S.ships.length
       ? `Shipments from the last 2 years${more ? `, the latest ${num(S.ships.length)} shown` : ""}. Questions about a shipment? Call ${S.company.name} with its packing slip or label number.`
       : "";

@@ -763,6 +763,22 @@ test("shipping record: Download everything's Shipping record sheet, one row per 
   assert.equal(read.rows[1][0].fmt, 22, "shipped is a date and time");
 });
 
+import { shippedMatches } from "../src/shippedlist.js";
+test("Shipped (9A): every word must be found; staff also search whose it is, its slip and who shipped it", () => {
+  const ships = [
+    { id: "a", customer: "Test Builders", slip: "PS-20261217-014", by: "Ana T.", items: [{ code: "I-0C1S", job: "Ridgeview Elementary", type: "pallet" }, { code: "I-0C1T", job: "Riverside Lofts", type: "box", po: "PO-77" }] },
+    { id: "b", customer: "Oak Co", slip: "", by: "Sam R.", items: [{ code: "I-0C2A", job: "Ridgeview Elementary", type: "crate" }] },
+  ];
+  const ids = (q, staff = true, f = { po: true }) => shippedMatches(ships, q, f, staff).map(s => `${s.id}:${s.rows.length}`);
+  assert.deepEqual(ids(""), ["a:2", "b:1"]);
+  assert.deepEqual(ids("ridgeview elementary"), ["a:1", "b:1"], "words, not one phrase");
+  assert.deepEqual(ids("oak ridgeview"), ["b:1"], "a customer word counts for each of its items");
+  assert.deepEqual(ids("ps-20261217-014"), ["a:2"], "a slip number lists the whole shipment");
+  assert.deepEqual(ids("0c1t po-77"), ["a:1"]);
+  assert.deepEqual(ids("po-77", true, { po: false }), [], "PO only when the company tracks it");
+  assert.deepEqual(ids("ana", false), [], "the customer page never searches who shipped");
+});
+
 // ---------- Floor storage (BA:3) ----------
 import { MAX_FLOOR } from "../src/layout.js";
 
