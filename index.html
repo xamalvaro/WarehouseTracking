@@ -359,6 +359,11 @@
      <div class="edbar" id="edbar" role="region" aria-label="Edit floor plan" hidden></div>
      <div class="edbar pinbar" id="pinbar" role="region" aria-label="Pin on the floor plan" hidden></div>
      <div id="planwrap"></div>
+     <div class="v3d" id="v3d" role="region" aria-labelledby="v3dTitle" hidden>
+      <div class="v3dbar"><h2 id="v3dTitle">3D view</h2><p class="v3dhint">Drag to turn, pinch or scroll to zoom, tap a rack, shelf or load.</p><button class="btn" id="v3dHome" type="button">Reset view</button><button class="btn" id="v3dDown" type="button">Look down</button><button class="btn" id="v3dFull" type="button" aria-pressed="false">Full screen</button><button class="btn" id="v3dClose" type="button">Close</button></div>
+      <div class="v3dstage" id="v3dStage"><p class="v3dmsg" id="v3dMsg" role="status"></p></div>
+      <div class="v3dchip" id="v3dChip" hidden><span class="v3dwhat" id="v3dWhat"></span><button class="btn go" id="v3dOpen" type="button">Open it</button><button class="btn" id="v3dDel" type="button" hidden>Delete in Edit floor plan</button></div>
+     </div>
     </div>
     <div class="two">
      <div class="card"><h3>Recently moved</h3><ul class="list" id="recent"></ul><button class="btn todaybtn" id="todayOpen" type="button">Today's activity</button></div>
@@ -419,11 +424,7 @@
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="qmenu" id="qmenu" role="menu" hidden></div>
-<div class="v3d" id="v3d" role="dialog" aria-modal="true" aria-labelledby="v3dTitle" hidden>
- <div class="v3dbar"><h2 id="v3dTitle">3D view</h2><p class="v3dhint">Drag to turn, pinch or scroll to zoom, tap a rack, shelf or load.</p><button class="btn" id="v3dHome" type="button">Reset view</button><button class="btn" id="v3dDown" type="button">Look down</button><button class="btn" id="v3dClose" type="button">Close</button></div>
- <div class="v3dstage" id="v3dStage"><p class="v3dmsg" id="v3dMsg" role="status"></p></div>
- <div class="v3dchip" id="v3dChip" hidden><span class="v3dwhat" id="v3dWhat"></span><button class="btn go" id="v3dOpen" type="button">Open it</button><button class="btn" id="v3dDel" type="button" hidden>Delete in Edit floor plan</button></div>
-</div>
+
 <div class="scan" id="spot" hidden role="dialog" aria-modal="true" aria-labelledby="spotTitle">
  <div class="scanbox" id="spotbox">
   <div class="scanhead"><h2 id="spotTitle">Find a spot</h2><button class="btn" id="spotClose" type="button">Close</button></div>

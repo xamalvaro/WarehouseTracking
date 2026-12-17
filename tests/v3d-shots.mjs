@@ -38,8 +38,8 @@ const floor = Array.from({ length: 10 }, (_, k) => [`items/fl${k}`, { code: code
 const pins = [[0, 230, 560], [1, 820, 480]].map(([k, x, y]) => [`items/pin${k}`, { code: codeFor(9600 + k), customer: "Test Builders", job: "Pinned " + k, po: "", type: k ? "crate" : "pallet", l: 48, w: 40, h: 50, rack: null, floor: "OTHER", floorNote: "in the walkway", pin: { x, y }, flag: false, by: "Lee K.", note: "", t: now, addedAt: now, addedBy: "sam@example.com", status: "stored" }]);
 await putMany([...warehouse(), ...shelf, ...floor, ...pins]);
 const browser = await chromium.launch();
-for (const [lights, kind, opts] of [["night", "desktop", { viewport: { width: 1280, height: 860 } }], ["day", "phone", { ...devices["Pixel 7"] }], ["night", "phone", { ...devices["Pixel 7"] }]]) {
-  const ctx = await browser.newContext({ ...opts, serviceWorkers: "block" });
+for (const [lights, kind, opts] of [["night", "desktop", { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }], ["day", "phone", { ...devices["Pixel 7"] }], ["night", "phone", { ...devices["Pixel 7"] }], ["day", "sideways", { ...devices["Pixel 7 landscape"] }]]) {
+  const ctx = await browser.newContext(opts);
   await ctx.addInitScript(l => localStorage.setItem("ns-theme", l), lights);
   const page = await ctx.newPage();
   page.on("pageerror", e => console.log("ERROR", e.message));
@@ -63,6 +63,11 @@ for (const [lights, kind, opts] of [["night", "desktop", { viewport: { width: 12
   }
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}${lights}-${kind}-picked.png` });
+  // Full screen, one tap away (2026-12-17): the 3D view opens in the floor plan's place.
+  await page.click("#v3dFull");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}${lights}-${kind}-full.png` });
+  await page.click("#v3dFull");
   console.log("shot", lights, kind, "calls", await page.evaluate(() => window.__app.v3d().calls()), "ratio", await page.evaluate(() => window.__app.v3d().ratio()));
   await ctx.close();
 }

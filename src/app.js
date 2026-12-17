@@ -3669,6 +3669,7 @@ Editor.setup({
 // Edit floor plan, for admins; pick: a shape to select at once (from the 3D view).
 function editPlan(pick) {
   if (!ADMIN || !SAVED || st.view !== "ov" || st.busy) return;
+  close3dView(true); // the editor has the flat map
   beforeEdit = ITEMS_L;
   // Placing a pin or looking at one (FP:2) ends: the editor has the whole plan, and its own taps.
   if (PN.on || PN.look || PZ) endPin();
@@ -3760,6 +3761,10 @@ applyLights();
 
 /* ============ the 3D view (2026-12-16) ============ */
 // A model of the floor you can turn, tilt and zoom (src/floor3d.js), opened from the floor plan's "3D view" button.
+// It opens in the floor plan's place (2026-12-17, Alvaro: full screen "limits the user on what they can do"): search,
+// Scan, the tiles and the fill list stay in reach around it. Its Full screen button moves it over the whole page (the
+// first version), and Esc or the button again brings it back. Anything that shows something on the flat map (a search
+// result, an aisle, a pin, Edit floor plan) closes it first, through leaveSettings() (standard 31) or editPlan().
 // Its code (three.js) is fetched only the first time someone opens it on a phone, so the map's own download stays as it
 // was; the service worker keeps it after that. The button is left off a phone that can't draw 3D or has under 4 GB
 // (what Chrome reports; Safari reports nothing and gets it): those keep the raised map. Live, like the rest of the map:
@@ -3777,6 +3782,7 @@ const can3d = (() => {
 })();
 $("#open3d").hidden = !can3d;
 const v3dOpen = () => !$("#v3d").hidden;
+const v3dFull = () => $("#v3d").classList.contains("full");
 // The model's colours: the page's own, so it follows the Lights and the theme.
 const v3dColors = () => {
   const cs = getComputedStyle(html),
@@ -3880,13 +3886,12 @@ async function open3dView() {
   leaveSettings();
   V3D.picked = null;
   $("#v3d").hidden = false;
+  $(".plancard").classList.add("v3d-in");
+  $("#open3d").setAttribute("aria-pressed", "true");
   $("#v3dChip").hidden = true;
   $("#v3dMsg").hidden = false;
   $("#v3dMsg").textContent = "Loading the 3D view…";
-  html.classList.add("v3d-on");
-  // Everything under it is out of reach (Tab, a screen reader) while it is open; put back as it was on close.
-  V3D.inert = [...document.body.children].filter(e => e !== $("#v3d") && e !== $("#toast") && !e.inert);
-  V3D.inert.forEach(e => (e.inert = true));
+  $("#v3d").scrollIntoView({ block: "nearest", behavior: RM.matches ? "auto" : "smooth" });
   $("#v3dClose").focus({ preventScroll: true });
   try {
     const mod = await (V3D.loading = V3D.loading || import("./floor3d.js"));
@@ -3928,6 +3933,19 @@ async function leave3dTo(P, open) {
   V3D.leaving = true;
   const v = $("#v3d");
   v.style.pointerEvents = "none";
+  v.classList.add("leaving");
+  // In the floor plan's place, the view it opens takes the whole map area: the camera glides in first, then the 3D
+  // view closes and that view fades in (as from the flat map).
+  if (!v3dFull()) {
+    await V3D.view.glideTo(V3D.picked);
+    v.style.pointerEvents = "";
+    v.classList.remove("leaving");
+    V3D.leaving = false;
+    if (!v3dOpen()) return; // closed while it glided: nothing more
+    close3dView(true);
+    open(P);
+    return;
+  }
   open(P);
   await V3D.view.glideTo(V3D.picked);
   if (v3dOpen())
@@ -3937,18 +3955,49 @@ async function leave3dTo(P, open) {
   close3dView(true);
   v.getAnimations().forEach(a => a.cancel());
   v.style.pointerEvents = "";
+  v.classList.remove("leaving");
   V3D.leaving = false;
 }
 function close3dView(opened) {
   if (!v3dOpen()) return;
+  if (v3dFull()) fullscreen3d(false, true);
   if (V3D.view) V3D.view.close();
   V3D.view = null;
   V3D.picked = null;
   $("#v3d").hidden = true;
-  html.classList.remove("v3d-on");
-  (V3D.inert || []).forEach(e => (e.inert = false));
-  V3D.inert = null;
+  $(".plancard").classList.remove("v3d-in");
+  $("#open3d").setAttribute("aria-pressed", "false");
   if (opened !== true) $("#open3d").focus({ preventScroll: true });
+}
+// Full screen (on) or back in the floor plan's place. Full screen is the first version's: over the whole page, a dialog,
+// everything under it out of reach (Tab, a screen reader) and the page not scrolling; all put back as it was. It moves
+// to the end of the page while full, so nothing the floor plan's card is inside of can clip it or draw over it. The
+// model keeps its view and what was picked; it only takes the new size (src/floor3d.js watches its size).
+function fullscreen3d(on, quiet) {
+  const v = $("#v3d");
+  if (on === v3dFull() || !v3dOpen()) return;
+  if (on) {
+    V3D.inert = [...document.body.children].filter(e => e !== v && e !== $("#toast") && !e.inert);
+    V3D.inert.forEach(e => (e.inert = true));
+    document.body.appendChild(v);
+    v.classList.add("full");
+    v.setAttribute("role", "dialog");
+    v.setAttribute("aria-modal", "true");
+    html.classList.add("v3d-on");
+  } else {
+    $("#planwrap").after(v);
+    v.classList.remove("full");
+    v.setAttribute("role", "region");
+    v.removeAttribute("aria-modal");
+    html.classList.remove("v3d-on");
+    (V3D.inert || []).forEach(e => (e.inert = false));
+    V3D.inert = null;
+  }
+  $("#v3dFull").textContent = on ? "Exit full screen" : "Full screen";
+  $("#v3dFull").setAttribute("aria-pressed", String(on));
+  if (quiet) return;
+  $("#v3dFull").focus({ preventScroll: true });
+  if (!on) v.scrollIntoView({ block: "nearest" });
 }
 // Called after the overview redraws (an item moved on any phone, the plan saved) and when the Lights change.
 function refresh3d() {
@@ -3958,8 +4007,10 @@ function refresh3d() {
   if (V3D.picked !== V3D.view.picked()) V3D.view.select(V3D.picked);
   v3dChip();
 }
-$("#open3d").addEventListener("click", open3dView);
+// The button is on and off: pressed again, the flat map is back.
+$("#open3d").addEventListener("click", () => (v3dOpen() ? close3dView() : open3dView()));
 $("#v3dClose").addEventListener("click", close3dView);
+$("#v3dFull").addEventListener("click", () => fullscreen3d(!v3dFull()));
 $("#v3dHome").addEventListener("click", () => V3D.view && V3D.view.home());
 $("#v3dDown").addEventListener("click", () => V3D.view && V3D.view.lookDown());
 $("#v3dDel").addEventListener("click", () => {
@@ -3976,15 +4027,23 @@ $("#v3dOpen").addEventListener("click", () => {
     else openFloorView(P.floor.code);
   });
 });
-// Esc closes the 3D view, before anything under it hears it.
+// Esc, before anything under it hears it: full screen goes back to the floor plan's place. In the floor plan's place it
+// closes the 3D view only when the cursor is in it (or nowhere): a pop-up or menu open beside it hears its own Esc.
 addEventListener(
   "keydown",
   e => {
-    if (e.key === "Escape" && v3dOpen()) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      close3dView();
+    if (e.key !== "Escape" || !v3dOpen()) return;
+    const a = document.activeElement,
+      v = $("#v3d");
+    if (!v3dFull() && !v.contains(a)) {
+      // The cursor is nowhere: only when nothing covers it (Settings, the setup screen, a pop-up).
+      if (a && a !== document.body) return;
+      if (v.closest("[inert]") || modalOpen()) return;
     }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (v3dFull()) fullscreen3d(false);
+    else close3dView();
   },
   true,
 );
@@ -9971,6 +10030,11 @@ function showLabels() {
 // over (so the next Back doesn't land on the same map), with the page left where it is now.
 function leaveSettings(how) {
   const s = $("#settings");
+  // Something is being shown on the flat map, or a view opens in its place: the 3D view closes (not while it glides
+  // into what was picked: it closes itself after). Read from the page, so this works before the 3D view's code has run.
+  // ‹ Map, Esc and Back only uncover the map as it was: an open 3D view stays.
+  if (how !== "button" && how !== "popstate" && !$("#v3d").hidden && !$("#v3d").classList.contains("leaving"))
+    close3dView(true);
   // Something is being shown on the map: the setup screen steps aside too (SU:3b). ‹ Map, Esc and Back go back to it.
   if (how !== "button" && how !== "popstate") setupAside();
   if (s.hidden) return;

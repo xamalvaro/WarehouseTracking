@@ -152,8 +152,7 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
       out.boards.push({ x: b.x + b.w / 2, z: b.y + b.h / 2, w: b.w, d: b.h, y: l.y, h: t * 0.6 });
     for (const i of byRack[s.id] || []) {
       if (i.at + along(i) > s.len) continue;
-      const bn = bayAt(r, i.at, along(i)),
-        l = (bayLv[bn] ? bayLv[bn].lv : lv).find(o => o.id === i.level);
+      const l = lv.find(o => o.id === i.level); // a shelf has no bays: its own levels
       if (!l) continue;
       const f = shelfRun(b, s.reach, s.len, i.at, i.at + along(i)),
         h = Math.min(i.h * k, l.h * 0.88);

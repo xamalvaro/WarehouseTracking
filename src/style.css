@@ -109,12 +109,17 @@ button{cursor:pointer}
 html[data-motion=calm] #planwrap svg,html[data-motion=calm] .lift,html[data-motion=calm] .p-raised{transition:none} /* motion off (src/motion.js) */
 /* The 3D view (2026-12-16): a layer over the whole page, the model filling what the bar and the chip leave. Shown with
    opacity only (standard 11); the page under it doesn't scroll. */
-.v3d{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--bg);animation:v3din .25s ease}
+/* The 3D view sits in the floor plan's place (the flat map kept underneath, out of sight, as it was), with the rest of the
+   page in reach; Full screen moves it over the whole page. Shorter on a phone, so the page around it can be scrolled to. */
+.v3d{position:relative;display:flex;flex-direction:column;height:min(72vh,760px);min-height:320px;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;animation:v3din .25s ease}
+.v3d.full{position:fixed;inset:0;z-index:70;height:auto;min-height:0;border:0;border-radius:0}
+.plancard.v3d-in #planwrap{position:absolute;left:10px;right:10px;top:0;visibility:hidden;pointer-events:none}
 @keyframes v3din{from{opacity:0}}
 html.v3d-on,html.v3d-on body{overflow:hidden}
 .v3dbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 .v3dbar h2{font-size:18px;margin-right:4px}
 .v3dhint{margin:0 auto 0 0;color:var(--mist);font-size:13px}
+.v3d:not(.full) .v3dbar h2{font-size:16px}
 .v3dbar .btn,.v3dchip .btn{min-height:44px}
 .v3dstage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}
 .v3dcanvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
@@ -122,7 +127,8 @@ html.v3d-on,html.v3d-on body{overflow:hidden}
 .v3dmsg[hidden]{display:none}
 .v3dchip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;background:var(--panel);border-top:2px solid var(--accent)}
 .v3dwhat{flex:1 1 200px;min-width:0}.v3dwhat small{display:block;color:var(--mist)}
-@media (max-width:700px){.v3dhint{flex-basis:100%;order:9}.v3dbar h2{margin-right:auto}}
+@media (max-width:700px){.v3dhint{flex-basis:100%;order:9}.v3dbar h2{margin-right:auto}.v3d:not(.full){height:min(64vh,560px)}.v3d:not(.full) .v3dhint{display:none}}
+@media (max-height:500px) and (orientation:landscape){.v3d:not(.full){height:calc(100vh - 70px);min-height:260px}.v3d:not(.full) .v3dhint{display:none}}
 html[data-motion=calm] .v3d{animation:none}
 /* edit floor plan (src/editor.js) */
 .edbar{display:grid;gap:8px;padding:2px 6px 10px}
