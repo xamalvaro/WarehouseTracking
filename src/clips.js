@@ -5,6 +5,7 @@
 // Coding standard 11: every movement is transform or opacity only; tests/fps.mjs times them playing ("the how-to
 // clips playing"), and the browser test reads every running keyframe's properties.
 // Made-up names only (coding standard 2).
+import { onMotion } from "./motion.js";
 
 const LOOP = 6; // seconds; every clip's timings below are percent of it
 
@@ -322,10 +323,10 @@ export function wireClips(box) {
     b.textContent = on ? "Play" : "Pause";
     b.setAttribute("aria-label", `${on ? "Play" : "Pause"} ${t}`);
   });
-  // Motion turned off while the page is open: each clip goes to its still frame (its CSS is paused, and delayed by
+  // Motion turned off while the page is open (Follow device in Settings, and the phone's Reduce motion): each clip goes to its still frame (its CSS is paused, and delayed by
   // --still, so the frame at the start of the clock is the still one).
-  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", e => {
-    if (e.matches) box.getAnimations({ subtree: true }).forEach(a => (a.currentTime = 0));
+  onMotion(c => {
+    if (c) box.getAnimations({ subtree: true }).forEach(a => (a.currentTime = 0));
   });
   if (typeof IntersectionObserver === "undefined") return;
   const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("off", !e.isIntersecting)));
