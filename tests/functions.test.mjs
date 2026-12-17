@@ -4,6 +4,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { put, get, clearAll, allow } from "./seed.mjs";
 
 const DAY = 86400000,
@@ -55,7 +56,9 @@ test("a customer's request emails the ticked admins only, from the company, with
   assert.ok(m, "no email was sent");
   assert.deepEqual(m.to, ["sam@example.com"]);
   assert.equal(m.auth, "Bearer test-key");
-  assert.equal(m.from, "Test Storage <onboarding@resend.dev>");
+  // The address set for every copy in functions/.env, with the company's name.
+  const FROM = readFileSync(new URL("../functions/.env", import.meta.url), "utf8").match(/^ALERTS_FROM=(.+)$/m)[1].trim();
+  assert.equal(m.from, `Test Storage <${FROM}>`);
   assert.equal(m.reply_to, "jo@example.com");
   assert.equal(m.subject, "Test Builders asked for 2 items · Test Storage");
   assert.match(m.text, /- 5001 · Ridgeview Elementary · PO PO-7\n- 9999 \(not in the warehouse now\)/);
