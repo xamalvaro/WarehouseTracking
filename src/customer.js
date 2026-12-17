@@ -32,7 +32,7 @@ export function start(o) {
   const who = o.name ? esc(o.name) : esc(o.email);
   box.innerHTML = `<header class="top"><div class="brand"><img class="brandlogo" id="cuLogo" alt="" hidden><div class="brandtx"><b id="cuCo"></b><span>Your goods in storage</span></div></div>
 <div class="cuwho"><span class="curo">View only</span><div class="cuchip"><span class="cuav" aria-hidden="true">${esc(initials(o.name || o.email))}</span><span class="cuid"><b>${who}</b><small>${esc(o.link.name)}</small></span></div><button class="btn" type="button" data-acct="out">Sign out</button></div></header>
-<main class="wrap cuwrap"><div class="cuhead"><div><h1 id="cuName">${esc(o.link.name)}</h1><p id="cuSub"></p></div><p class="cuupd" id="cuUpd" aria-live="polite"></p></div>
+<main class="wrap cuwrap"><div class="cuhead"><div><h1 id="cuName">${esc(o.link.name)}</h1><p id="cuSub"></p><p class="cucontact" id="cuContact" hidden></p></div><p class="cuupd" id="cuUpd" aria-live="polite"></p></div>
 <div class="cutiles" id="cuTiles"></div>
 <section class="card cureqs" id="cuReqs" hidden aria-labelledby="cuReqsT"><h2 id="cuReqsT">Your requests</h2><ul id="cuReqList"></ul></section>
 <div class="cutabs" role="tablist" aria-label="Show"><button type="button" class="btn" role="tab" id="cuTabNow" aria-controls="cuNow" data-tab="now" aria-selected="true">In storage</button><button type="button" class="btn" role="tab" id="cuTabShip" aria-controls="cuShip" data-tab="shipped" aria-selected="false" tabindex="-1">Shipped</button></div>
@@ -199,6 +199,10 @@ export function start(o) {
     const c = S.company,
       img = $("cuLogo");
     $("cuCo").textContent = c.name;
+    // Who to contact (8A): the same Settings › Company line as the not-authorized page, and nothing when none is saved.
+    const k = $("cuContact");
+    k.hidden = !c.contact;
+    k.textContent = c.contact ? `Questions? Contact ${c.contact.replace(/\.$/, "")}.` : "";
     if (c.logo) { img.src = c.logo; img.hidden = false; } else img.hidden = true;
     let mine = null;
     try { mine = localStorage.getItem("ns-mytheme"); } catch (e) { /* private mode */ }

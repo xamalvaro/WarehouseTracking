@@ -3982,6 +3982,14 @@ await sectionClean("company name and logo (SU:2b)");
   ok("people: Add person saves the email in lower case, with Admin as ticked", !!(await until(async () => (await get("allowed/jo.park@acme.com"))?.admin === true)), JSON.stringify(await list("allowed")));
   ok("…says to tell them, empties the box and the tick, and lists them as an admin", /Added jo\.park@acme\.com as an admin\. Tell them/.test(await msg()) && (await P.inputValue("#ppEmail")) === "" && !(await P.isChecked("#ppAdmin"))
     && !!(await until(async () => (await rows(P)).some(r => r.email === "jo.park@acme.com" && r.role === "Admin" && r.btns.join() === "Make worker,Remove"))), JSON.stringify(await rows(P)));
+  {
+    // Send invite (8A): a link to the admin's own email app on each row but their own, written to that person.
+    const inv = await P.$$eval("#ppList [data-pp]", rs => rs.map(r => ({ email: r.dataset.pp, href: r.querySelector("a[data-inv]")?.href || "" }))).catch(() => []);
+    const jo = inv.find(r => r.email === "jo.park@acme.com"), u = jo?.href ? new URL(jo.href) : null, body = u?.searchParams.get("body") || "";
+    ok("people: Send invite by each person but you opens an email to them: the map's address, as an admin, how to sign in (8A)",
+      !!u && u.protocol === "mailto:" && u.pathname === "jo.park@acme.com" && /GK Logistics/.test(u.searchParams.get("subject")) && body.includes(new URL(P.url()).origin + "/") && /as an admin/.test(body) && /Sign in with Google/.test(body) && /First time\? Create a password/.test(body)
+        && inv.find(r => r.email === "sam@example.com")?.href === "" && inv.filter(r => r.href).length === inv.length - 1, JSON.stringify(inv).slice(0, 400));
+  }
   // Jo can now open the map on a phone, as an admin, and sees Sam's row with buttons but not their own.
   let J = null;
   try { J = await person("jo.park@acme.com", "Jo Park", { ...devices["iPhone 13"] }); } catch (e) { console.log("    people step: Jo couldn't open the map: " + String(e.message).split("\n")[0]); }
@@ -4217,13 +4225,22 @@ await sectionClean("password sign-in (SU:5b)");
   const view = await until(async () => { const v = link && (await get("views/" + link.view)); return v && v.count > 0 && v; });
   ok("…and that customer's list is saved for them", !!view && view.name === chosen);
   ok("…which holds the item rows only, no one who moved them and no place", !!view && view.items.every(r => !("by" in r) && !("rack" in r) && !("hist" in r)) && !/@example\.com/.test(JSON.stringify(view)));
-  { const ts = await tapSizes(sam.page, "#custCard button"); ok("customer access: its buttons are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  { const ts = await tapSizes(sam.page, "#custCard button, #custCard a.btn"); ok("customer access: its buttons are at least 44 px tall", tall44(ts) && ts.length >= 3, JSON.stringify(ts)); }
+  {
+    // Send invite (8A): by each contact, an email to them saying which customer's goods they can see.
+    const h = await until(() => sam.page.getAttribute('#cuRows [data-cu="dana@example.com"] a[data-inv]', "href").catch(() => "")), u = h ? new URL(h) : null;
+    ok("customer access: Send invite by the contact opens an email to them about their customer's goods, with the map's address (8A)",
+      !!u && u.pathname === "dana@example.com" && (u.searchParams.get("body") || "").includes(`see ${chosen}'s goods`) && (u.searchParams.get("body") || "").includes(new URL(sam.page.url()).origin + "/"), h);
+  }
   await toMap(sam.page);
 
   // The contact signs in on a phone: their page, not the map.
   const all = await list("items"), fold = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
   const mine = all.filter(i => fold(i.customer) === fold(chosen) && !i.shippedAt),
     theirsOnly = [...new Set(all.filter(i => fold(i.customer) !== fold(chosen)).map(i => i.job))].filter(j => j && !mine.some(m => m.job === j));
+  // Who to contact (8A): the same Settings › Company line as the not-authorized page.
+  const coWas = await get("meta/company");
+  await put("meta/company", { ...coWas, contact: "Maria L., maria@example.com" });
   const cu = await person(null, null, { ...devices["iPhone 13"] }, { signIn: false });
   await cu.page.evaluate(() => window.__testSignIn("dana@example.com", "Dana Ruiz"));
   const opened = await cu.page.waitForFunction(() => window.__customer && window.__customer.ready && document.querySelector("#cuList li, #cuNone"), null, { timeout: 20000 }).then(() => true).catch(() => false);
@@ -4237,6 +4254,8 @@ await sectionClean("password sign-in (SU:5b)");
   ok("…an item damaged on arrival says so, with what was damaged (7A)", /Damaged on arrival: Corner crushed/.test(pg.text));
   { const ts = await tapSizes(cu.page, "#cuNow .cutools button, #cuNow .cutools input, #cust .cuwho button"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
   ok("customer access: the customer page fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+  ok("customer access: the page says who to contact, as an admin saved it in Settings › Company (8A)", !!(await until(async () => (await shown(cu.page, "#cuContact")) && (await cu.page.textContent("#cuContact")) === "Questions? Contact Maria L., maria@example.com.")), await cu.page.textContent("#cuContact").catch(() => ""));
+  if (coWas) await put("meta/company", coWas); else await remove("meta/company");
   await cu.page.screenshot({ path: SHOTS + "customer-phone.png" });
   // Search: finds by job; nothing of anyone else even when searched for.
   if (mine[0]) await cu.page.fill("#cuQ", mine[0].job);

@@ -9,6 +9,11 @@
 // "Added a delete rule"). tests/unit.test.js checks the shape.
 export const WHATS_NEW = [
   {
+    n: 2,
+    map: ["Admins: Send invite (Settings › People, Customer access) emails how to sign in."],
+    customer: ["Your page now says who to contact with questions."],
+  },
+  {
     n: 1,
     map: ["After an update, a short card like this one says what changed."],
   },

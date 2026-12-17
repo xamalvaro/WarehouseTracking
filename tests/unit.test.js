@@ -2101,7 +2101,7 @@ test("every colour name the app uses (var(--name)) is set in src/style.css", () 
   assert.deepEqual([...new Set(missing)], []);
 });
 
-import { cleanEmail, emailProblem, peopleInOrder, roleWords, EMAIL_MAX } from "../src/people.js";
+import { cleanEmail, emailProblem, inviteLink, peopleInOrder, roleWords, EMAIL_MAX } from "../src/people.js";
 test("people (SU:5a): a typed email is checked like the database rules check it", () => {
   // The rules' own pattern and length (firestore.rules, goodEmail), so the screen and the rules can't drift apart.
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"),
@@ -2122,6 +2122,21 @@ test("people (SU:5a): you first, then admins, then workers, each A to Z", () => 
   assert.deepEqual(peopleInOrder(l, "me@x.com").map(p => p.email), ["me@x.com", "ann@x.com", "kim@x.com", "abe@x.com", "zed@x.com"]);
   assert.equal(roleWords(l[2], "me@x.com"), "Admin · You");
   assert.equal(roleWords(l[0], "me@x.com"), "Worker");
+});
+test("Send invite (8A): an email to the person with the map's address and how to sign in, every part encoded", () => {
+  const open = h => { const u = new URL(h); return { to: decodeURIComponent(u.pathname), raw: u.pathname, subject: u.searchParams.get("subject"), body: u.searchParams.get("body") }; };
+  const w = open(inviteLink({ to: "jo+yard&co@example.com", company: "Cedar & Sons", site: "https://map.example.com/", admin: true, from: "Sam R." }));
+  assert.equal(w.raw, "jo%2Byard%26co@example.com", "the @ stays readable, the rest is encoded");
+  assert.equal(w.to, "jo+yard&co@example.com");
+  assert.equal(w.subject, "You're on the Cedar & Sons warehouse map");
+  assert.match(w.body, /added you to the Cedar & Sons warehouse map as an admin\./);
+  assert.match(w.body, /Open it here: https:\/\/map\.example\.com\/\n/);
+  assert.match(w.body, /Sign in with this email, jo\+yard&co@example\.com:\n- If it's a Google account, press Sign in with Google\.\n- If not, press "First time\? Create a password"/);
+  assert.match(w.body, /\n\nSam R\.$/);
+  const c = open(inviteLink({ to: "dana@example.com", company: "Cedar", site: "https://m.example.com/", customer: "Acme Steel" }));
+  assert.equal(c.subject, "See your goods stored at Cedar");
+  assert.match(c.body, /see Acme Steel's goods stored at Cedar/);
+  assert.doesNotMatch(c.body, /as an admin/);
 });
 
 // SU:5b: the sign-in screen's checks and words (src/signin.js); src/main.js does the signing in.
