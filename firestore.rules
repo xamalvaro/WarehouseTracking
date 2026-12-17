@@ -28,7 +28,7 @@ service cloud.firestore {
     // Customer and item number are optional: items from before they existed have none, and an unknown item (unknown: true)
     // is saved before anyone knows them. Only an unknown item may have an empty job.
     function validItem(d) {
-      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
+      return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'c1', 'c2', 'c3', 'c4', 'c5', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
                                'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked', 'floorNote',
                                'seenAt', 'pin', 'ch'])
         && d.code is string && d.code.matches('I-[0-9A-Z]{4}')
@@ -37,6 +37,9 @@ service cloud.firestore {
         && (opt(d, 'customer') || str(d.customer, 1, 80))
         // Item number: one or several codes, "43, 56C" (MAX_ITEM_NO in src/model.js; 40 before 2026-12-16).
         && (opt(d, 'itemNo') || str(d.itemNo, 0, 100))
+        // The company's own fields (What you track, src/fields.js): optional text, up to 100 characters (OWN_VALUE_MAX).
+        && (opt(d, 'c1') || str(d.c1, 1, 100)) && (opt(d, 'c2') || str(d.c2, 1, 100)) && (opt(d, 'c3') || str(d.c3, 1, 100))
+        && (opt(d, 'c4') || str(d.c4, 1, 100)) && (opt(d, 'c5') || str(d.c5, 1, 100))
         && d.type in ['pallet', 'crate', 'box', 'unpal', 'stock']
         // Sizes: whole inches 1 to 1,200 (MAX_SIZE in src/model.js; 400 before II).
         && num(d.l, 1, 1200) && num(d.w, 1, 1200) && num(d.h, 1, 1200)
@@ -116,6 +119,14 @@ service cloud.firestore {
       return d.get('seenAt', null) == null || d.seenAt == before.get('seenAt', null)
         || d.seenAt <= request.time.toMillis() + 5 * 60 * 1000;
     }
+    // The company's own fields (What you track): an own field's value is removed only by an Edit details save that
+    // lists it in its new history entry's `cleared`. An older app doesn't know c1 to c5 and drops them from every change
+    // it saves: refused (the phone is told to reload).
+    function keepsOwn(d, before) {
+      let gone = d.diff(before).removedKeys().intersection(['c1', 'c2', 'c3', 'c4', 'c5'].toSet());
+      return gone.size() == 0
+        || (lastHist(d) != lastHist(before) && lastHist(d).get('cleared', null) is list && gone.hasOnly(lastHist(d).cleared));
+    }
     function keepsPin(d, before) {
       return before.get('pin', null) == null || ('pin' in d);
     }
@@ -133,7 +144,7 @@ service cloud.firestore {
       allow update: if allowed() && validItem(request.resource.data) && stamped(request.resource.data) && sameAdded(request.resource.data, resource.data)
         && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data)
         && keepsFloorNote(request.resource.data, resource.data) && keepsSeenAt(request.resource.data, resource.data)
-        && keepsPin(request.resource.data, resource.data) && seenNow(request.resource.data, resource.data);
+        && keepsPin(request.resource.data, resource.data) && keepsOwn(request.resource.data, resource.data) && seenNow(request.resource.data, resource.data);
       // Stored items are never deleted. Shipped items: anyone (the 60-day cleanup). Needs a spot: see mayDeleteNeedsSpot,
       // and only with its deleted note (below), so phones catching up take it off their map too.
       // A shipped item only once it shipped 59 days ago or more (the 60-day cleanup, a day for a phone clock running
@@ -296,8 +307,22 @@ service cloud.firestore {
     // theme (SU:2c): one of THEMES in src/company.js (the unit test checks the two lists agree).
     // contact: who to contact on the not-authorized page, 1 to 100 characters, not only spaces (CONTACT_MAX in
     // src/company.js); removing it leaves it out.
+    // fields (What you track, src/fields.js): { po, itemNo: on or off, own: up to 5 of the company's own fields, each
+    // { id: its slot c1 to c5, name: 1 to 30 characters, on } }. Strangers read only the names (like "BOL").
+    function ownField(f) {
+      return f is map && f.keys().hasOnly(['id', 'name', 'on']) && f.id in ['c1', 'c2', 'c3', 'c4', 'c5']
+        && str(f.name, 1, 30) && f.name.matches('(?s).*\\S.*') && f.on is bool;
+    }
+    function validFields(f) {
+      return f is map && f.keys().hasOnly(['po', 'itemNo', 'own']) && f.po is bool && f.itemNo is bool
+        && f.own is list && f.own.size() <= 5
+        && (f.own.size() < 1 || ownField(f.own[0])) && (f.own.size() < 2 || ownField(f.own[1]))
+        && (f.own.size() < 3 || ownField(f.own[2])) && (f.own.size() < 4 || ownField(f.own[3]))
+        && (f.own.size() < 5 || ownField(f.own[4]));
+    }
     function validCompany(d) {
-      return d.keys().hasOnly(['name', 'logo', 'theme', 'tooLongDays', 'contact'])
+      return d.keys().hasOnly(['name', 'logo', 'theme', 'tooLongDays', 'contact', 'fields'])
+        && (opt(d, 'fields') || validFields(d.fields))
         && (opt(d, 'contact') || (str(d.contact, 1, 100) && d.contact.matches('(?s).*\\S.*')))
         && (opt(d, 'tooLongDays') || (d.tooLongDays is int && d.tooLongDays >= 0 && d.tooLongDays <= 3650))
         && (opt(d, 'theme') || d.theme in ['amber', 'blue', 'teal', 'purple', 'indigo', 'pink', 'yellow'])

@@ -819,3 +819,15 @@ body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
 @media (max-width:760px){.cutbl{display:none}.culist{display:block}.cutiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cutile{padding:10px}.cutile b{font-size:20px}.cutile span{display:block;margin:0}
  .cuask .btn{flex:1;justify-content:center}.cuask b,.cuask input{flex:1 1 100%;min-width:0}
  .curo,.cuid{display:none}.cuhead h1{font-size:21px}.cuupd{margin:0!important}.cuseg,#cuXlsx{flex:1 1 100%}.cuseg .btn,#cuXlsx{flex:1;justify-content:center;white-space:nowrap}}
+/* What you track (wave 5): PO and Item # ticks, then each own field's tick and name. */
+.track{display:flex;flex-direction:column;gap:4px;max-width:420px}
+.track .chk{display:flex;align-items:flex-start;min-height:44px;margin:0;font-size:15px;color:var(--ink)}
+.track .chk input{margin-top:2px;flex:none}
+.track .tkown{display:flex;flex-direction:column;gap:6px}
+.track .tkrow{display:flex;align-items:center;gap:8px}
+.track .tkrow .tkon{min-width:44px;justify-content:center;align-items:center}
+.track .tkrow .tkon input{margin:0}
+.track .tkrow [data-tkname]{flex:1;min-width:0;min-height:44px}
+.track .btns{margin:4px 0 0}
+.track [data-tkname]{box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;width:auto}
+.track input[type=checkbox]{width:auto;min-height:0}

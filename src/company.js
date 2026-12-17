@@ -3,6 +3,7 @@
 // picture on the phone, src/sync.js saves it, src/app.js shows it.
 
 import { goodTooLong, TOO_LONG_DAYS } from "./model.js";
+import { fieldsOf } from "./fields.js";
 
 // The company's name: 1 to 60 characters, not only spaces.
 export const NAME_MAX = 60;
@@ -60,7 +61,7 @@ export const themeName = id => (THEMES.find(t => t.id === id) || THEMES[0]).name
 // The theme a phone shows: its own choice (Settings › Theme on this phone), or else the company's.
 export const shownTheme = (mine, company) => (goodTheme(mine) ? mine : goodTheme(company) ? company : START_THEME);
 
-// The company as the app uses it, from meta/company as read (or nothing saved yet): { name, logo, theme, contact, tooLongDays }. A name,
+// The company as the app uses it, from meta/company as read (or nothing saved yet): { name, logo, theme, contact, tooLongDays, fields }. A name,
 // logo or theme that isn't right is left out (the starting name, no logo, Amber), never shown.
 export function companyOf(d, startName) {
   const name = d && typeof d.name === "string" && !nameProblem(d.name) ? cleanName(d.name) : startName;
@@ -71,6 +72,8 @@ export function companyOf(d, startName) {
     contact: d && goodContact(d.contact) ? cleanName(d.contact) : "",
     // Stored too long's limit in days (src/model.js): 0 is off; none saved, or one that isn't right, is the 90 days.
     tooLongDays: d && goodTooLong(d.tooLongDays) ? d.tooLongDays : TOO_LONG_DAYS,
+    // What you track (src/fields.js): PO and Item # on, no own fields until an admin saves a choice.
+    fields: fieldsOf(d && d.fields),
   };
 }
 // The browser tab: "Warehouse map · Acme Storage".

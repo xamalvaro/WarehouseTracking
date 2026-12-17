@@ -74,6 +74,17 @@ import * as Editor from "./editor.js";
 import * as Sync from "./sync.js";
 import { COPY } from "./copy.js";
 import { setupPlan, setupSizes } from "./setup.js";
+import {
+  SLOTS,
+  OWN_MAX,
+  OWN_NAME_MAX,
+  OWN_VALUE_MAX,
+  fieldsOf,
+  fieldBoxes,
+  fieldValue,
+  checkFields,
+  sameFields,
+} from "./fields.js";
 import { cleanEmail, emailProblem, peopleInOrder, roleWords } from "./people.js";
 import {
   companyOf,
@@ -252,6 +263,32 @@ function weightIn(input) {
 }
 const SIZE_ERR = `Sizes must be between 1 and ${MAX_SIZE.toLocaleString()} in (${MAX_SIZE / 12} ft).`;
 const WEIGHT_ERR = `Weight must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
+// What you track (src/fields.js): the optional boxes an item form shows, PO, Item # and the company's own fields that
+// are on, in a two-column grid. vals: what they start with. idOf: for a form whose boxes have ids (Add item here),
+// a box's id from its key; otherwise each box has its key as its name.
+const PLACE_IDS = { po: "pPO", itemNo: "pItem" };
+const placeId = k => PLACE_IDS[k] || `p${k}`;
+const fieldInputs = (vals = {}, idOf = null) => {
+  const B = fieldBoxes(COMPANY.fields);
+  return B.length
+    ? `<div class="g2">${B.map(
+        b =>
+          `<label>${esc(b.name)} (optional)<input ${idOf ? `id="${idOf(b.key)}" data-pd="${b.key}"` : `name="${b.key}"`} autocomplete="off" maxlength="${b.max}" value="${esc(fieldValue(vals, b.key))}"></label>`,
+      ).join("")}</div>`
+    : "";
+};
+// The field keys an item form can show.
+const FIELD_KEYS = ["po", "itemNo", ...SLOTS];
+// What a form with name= boxes holds, for the boxes it has (drawn before another admin turned a field on or off: its
+// own boxes count, so a field it never showed is left as the item has it, and what was typed is kept).
+const fieldsFrom = form =>
+  Object.fromEntries(FIELD_KEYS.filter(k => form[k] && form[k].tagName === "INPUT").map(k => [k, form[k].value]));
+// The item's details lines for the fields that are on: PO (None when empty), Item # and own fields when they have one.
+const fieldsDl = it =>
+  fieldBoxes(COMPANY.fields)
+    .filter(b => b.key === "po" || fieldValue(it, b.key))
+    .map(b => `<dt>${esc(b.name)}</dt><dd>${esc(fieldValue(it, b.key) || "None")}</dd>`)
+    .join("");
 const weightBox = (name, v, id) =>
   `<label>Weight (lbs, optional)<input ${id ? `id="${id}"` : `name="${name}"`} type="number" min="1" max="${MAX_LBS}" step="1" value="${v ?? ""}" inputmode="numeric" placeholder="Not entered"></label>`;
 // An item's level: the one with its id among the levels of the bay it is in (4A: a bay can have its own levels).
@@ -275,8 +312,9 @@ const itemName = it =>
     : it.customer
       ? `${it.customer} · ${it.job}`
       : it.job;
-// Customer and job are required (customer not for an old item that never had one); PO and item number are optional.
-// An item number may hold several codes separated by commas, saved tidied ("43, 56C").
+// Customer and job are required (customer not for an old item that never had one); PO, item number and the company's
+// own fields (What you track) are optional. An item number may hold several codes separated by commas, saved tidied
+// ("43, 56C"). An own field is taken only when the form had its box (in v), and left out when empty.
 // An unknown item needs none of them. Returns the cleaned fields, or a message and the first missing one.
 function itemFields(v, { unknown = false, needCustomer = true } = {}) {
   const t = (x, n) =>
@@ -294,6 +332,8 @@ function itemFields(v, { unknown = false, needCustomer = true } = {}) {
   if (miss.length) return { err: `Fill in the ${miss.join(" and ")} first.`, miss };
   if (!f.customer) delete f.customer;
   if (!f.itemNo) delete f.itemNo;
+  for (const k of SLOTS)
+    if (k in v && String(v[k] ?? "").trim()) f[k] = t(String(v[k]).replace(/\s+/g, " "), OWN_VALUE_MAX);
   if (unknown) f.unknown = true;
   return { f };
 }
@@ -1992,7 +2032,7 @@ function renderSide() {
       lv = levelOf(it),
       p = problems(it);
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
-  <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd><dt>PO</dt><dd>${esc(it.po || "None")}${it.itemNo ? ` · item ${esc(it.itemNo)}` : ""}</dd><dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
+  <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
   <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
     return;
   }
@@ -2000,7 +2040,7 @@ function renderSide() {
     const it = ITEMS.find(i => i.id === st.sel),
       inp = (n, label, v, max, extra = "") =>
         `<label>${label}<input name="${n}" autocomplete="off" maxlength="${max}" value="${esc(v ?? "")}"${extra}></label>`;
-    el.innerHTML = `<h3>Edit details</h3><p style="margin:0 0 8px;color:var(--mist)">${esc(itemName(it))} · label ${esc(it.code.slice(2))}</p><form class="form" id="detForm" novalidate>${inp("customer", "Customer", it.customer, 80)}${inp("job", "Job", it.job, 80)}<div class="g2">${inp("po", "PO (optional)", it.po === "None" ? "" : it.po, 40)}${inp("itemNo", "Item # (optional)", it.itemNo, MAX_ITEM_NO)}</div><label>Type<select name="type">${Object.entries(
+    el.innerHTML = `<h3>Edit details</h3><p style="margin:0 0 8px;color:var(--mist)">${esc(itemName(it))} · label ${esc(it.code.slice(2))}</p><form class="form" id="detForm" novalidate>${inp("customer", "Customer", it.customer, 80)}${inp("job", "Job", it.job, 80)}${fieldInputs(it)}<label>Type<select name="type">${Object.entries(
       TYPES,
     )
       .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v.name}</option>`)
@@ -2018,7 +2058,7 @@ function renderSide() {
   }
   if (st.mode === "place") {
     const d = st.draft;
-    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label><div class="g2"><label>PO (optional)<input id="pPO" autocomplete="off" maxlength="40" value="${esc(d.po || "")}"></label><label>Item # (optional)<input id="pItem" autocomplete="off" maxlength="${MAX_ITEM_NO}" value="${esc(d.itemNo || "")}"></label></div><label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
+    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label>${fieldInputs(d, placeId)}<label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
       TYPES,
     )
       .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
@@ -2523,7 +2563,12 @@ function placeClick(e) {
     $("#pWt").focus();
     return;
   }
-  const v = itemFields(st.draft, { unknown: !!st.draft.unknown });
+  // The draft's fields only for the boxes shown now (one typed in before it was turned off isn't saved).
+  const on = fieldBoxes(COMPANY.fields).map(b => b.key),
+    v = itemFields(
+      Object.fromEntries(Object.entries(st.draft).filter(([k]) => !FIELD_KEYS.includes(k) || on.includes(k))),
+      { unknown: !!st.draft.unknown },
+    );
   if (v.err) {
     const m = $("#msg");
     m.className = "msg bad";
@@ -2554,6 +2599,7 @@ function placeClick(e) {
   st.draft.job = "";
   st.draft.po = "";
   st.draft.itemNo = "";
+  for (const k of SLOTS) delete st.draft[k];
   st.draft.customer = "";
   st.draft.unknown = false;
   it.code = nextItemCode();
@@ -2938,9 +2984,8 @@ function search(q) {
         i.job && `job ${i.job}`,
         i.job && `job${i.job}`,
         i.code,
-        i.po,
+        ...fieldBoxes(COMPANY.fields).map(b => fieldValue(i, b.key)),
         itemName(i),
-        i.itemNo,
         typeName(i),
         i.note,
         (i.rack || onFloor(i)) && whereText(i),
@@ -3459,12 +3504,11 @@ $("#scroller").addEventListener(
   true,
 );
 document.addEventListener("input", e => {
-  if (st.mode === "place" && ["pCust", "pJob", "pPO", "pItem", "pUnk"].includes(e.target.id)) {
+  if (st.mode === "place" && (["pCust", "pJob", "pUnk"].includes(e.target.id) || e.target.dataset.pd)) {
     st.draft.unknown = $("#pUnk").checked;
     st.draft.customer = $("#pCust").value;
     st.draft.job = $("#pJob").value;
-    st.draft.po = $("#pPO").value;
-    st.draft.itemNo = $("#pItem").value;
+    document.querySelectorAll("#side [data-pd]").forEach(b => (st.draft[b.dataset.pd] = b.value));
     return;
   }
   if (st.mode === "place" && ["pType", "pL", "pW", "pH", "pWt"].includes(e.target.id)) {
@@ -4125,6 +4169,7 @@ export function fromServer(d) {
     $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#longCard").hidden = !ADMIN;
+    $("#trackCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#alertCard").hidden = !ADMIN;
     $("#custCard").hidden = !ADMIN;
@@ -5264,11 +5309,11 @@ function renderScan() {
       }
     } else if (v.type === "blank") {
       h += `<div class="scard info pop"><b class="big">Blank label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
-   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label><div class="g3"><label>PO (optional)<input name="po" autocomplete="off" maxlength="40"></label><label>Item # (optional)<input name="itemNo" autocomplete="off" maxlength="${MAX_ITEM_NO}"></label><label>Type<select name="type">${Object.entries(
+   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
      TYPES,
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
-     .join("")}</select></label></div>
+     .join("")}</select></label>
    <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="${MAX_SIZE}" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label></div>
    ${weightBox("weight", null)}
    <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button></div></form></div>`;
@@ -5544,10 +5589,7 @@ $("#scanbox").addEventListener("submit", e => {
   if (e.target.id !== "newForm") return;
   e.preventDefault();
   const f = e.target,
-    v = itemFields(
-      { customer: f.customer.value, job: f.job.value, po: f.po.value, itemNo: f.itemNo.value },
-      { unknown: f.unknown.checked },
-    ),
+    v = itemFields({ customer: f.customer.value, job: f.job.value, ...fieldsFrom(f) }, { unknown: f.unknown.checked }),
     msg = $("#newMsg");
   if (v.err) {
     msg.textContent = v.err;
@@ -6010,12 +6052,14 @@ const DETAIL_NAMES = {
   note: "notes",
   unknown: "unknown",
 };
+// A detail's name in the history: an own field by its name now ("BOL").
+const detailName = k => DETAIL_NAMES[k] || (COMPANY.fields.own.find(f => f.id === k) || { name: "details" }).name;
 function saveDetails(form) {
   const it = ITEMS.find(i => i.id === st.sel),
     msg = $("#detMsg");
   if (!it) return;
   const v = itemFields(
-    { customer: form.customer.value, job: form.job.value, po: form.po.value, itemNo: form.itemNo.value },
+    { customer: form.customer.value, job: form.job.value, ...fieldsFrom(form) },
     { unknown: !!it.unknown, needCustomer: !!it.customer },
   );
   if (v.err) {
@@ -6048,7 +6092,9 @@ function saveDetails(form) {
     msg.textContent = `At ${wd} in along the ${RK(it.rack)?.shelf ? "shelf" : "rack"} it would overlap the next item or run past the end. Move it first, then change the size.`;
     return;
   }
-  const keys = ["customer", "job", "po", "itemNo", "type", "l", "w", "h", "weight", "note", "unknown"],
+  // Only the fields the form showed: one turned off (What you track) keeps what the item has.
+  const shown = FIELD_KEYS.filter(k => form[k] && form[k].tagName === "INPUT"),
+    keys = ["customer", "job", ...shown, "type", "l", "w", "h", "weight", "note", "unknown"],
     base = st.detBase && st.detBase.id === it.id ? st.detBase : it,
     changedKeys = keys.filter(
       k => (d[k] ?? "") !== (base[k] ?? "") && !(k === "po" && d.po === "" && base.po === "None"),
@@ -6065,8 +6111,18 @@ function saveDetails(form) {
       else delete it[k];
     } else it[k] = d[k];
   }
-  const what = [...new Set(changedKeys.map(k => DETAIL_NAMES[k]))].join(", ");
-  (it.hist = it.hist || []).push({ how: "details", what, by: ME(), t: Date.now(), from: "", to: "" });
+  const what = [...new Set(changedKeys.map(detailName))].join(", ");
+  // An own field emptied is named in `cleared`: the database lets it go only then (keepsOwn in firestore.rules).
+  const cleared = changedKeys.filter(k => SLOTS.includes(k) && !(k in it));
+  (it.hist = it.hist || []).push({
+    how: "details",
+    what,
+    by: ME(),
+    t: Date.now(),
+    from: "",
+    to: "",
+    ...(cleared.length ? { cleared } : {}),
+  });
   if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
   st.mode = "item";
   changed();
@@ -8186,6 +8242,7 @@ function exportRow(it) {
     job: it.job,
     po: it.po === "None" ? "" : it.po, // older items may have the word saved; it means no PO
     itemNo: it.itemNo || "",
+    ...Object.fromEntries(SLOTS.map(k => [k, fieldValue(it, k)])), // the company's own fields (What you track)
     label: it.code,
     type: t.name,
     size: t.sized ? SIZEN[sizeOf(it)] : "",
@@ -8230,7 +8287,7 @@ async function excelExport() {
     const d = new Date(),
       p = n => String(n).padStart(2, "0");
     saveFile(
-      workbook(items, spaceNow(), storageRows()),
+      workbook(items, spaceNow(), storageRows(), fieldBoxes(COMPANY.fields)),
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       `warehouse-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`,
     );
@@ -8292,6 +8349,7 @@ async function downloadEverything() {
         history,
         people,
         space: spaceNow(),
+        boxes: fieldBoxes(COMPANY.fields),
       }),
       now = Date.now(),
       json = B.backupJson(data, { project: Sync.projectId(), madeAt: now, madeBy: Sync.email() });
@@ -8489,7 +8547,7 @@ $("#importFile").addEventListener("change", async e => {
       });
     } else IM.text = decodeCsv(new Uint8Array(await f.arrayBuffer()));
     if (IM.text) {
-      const r = readItems(IM.text, onMapNow());
+      const r = readItems(IM.text, onMapNow(), ownOn());
       if (r.err) IM.err = r.err;
       else IM.res = r;
     }
@@ -8547,7 +8605,7 @@ $("#importBox").addEventListener("click", async e => {
   const { readItems, readWhere } = await import("./importcsv.js"),
     anyway = !!$("#impAnyway")?.checked,
     shown = IM.res,
-    now = readItems(IM.text, onMapNow()),
+    now = readItems(IM.text, onMapNow(), ownOn()),
     rows = now.err ? [] : importRows(now, anyway),
     // Where each goes, worked out again on the map as it is now (another phone may have filled a section).
     plan = !now.err && now.hasWhere ? planWhere(rows, readWhere) : [];
@@ -8640,6 +8698,7 @@ let COMPANY = {
     theme: goodTheme(store.get("ns-cotheme")) ? store.get("ns-cotheme") : START_THEME,
     tooLongDays: TOO_LONG_DAYS,
     contact: "",
+    fields: fieldsOf(null),
   },
   MY_THEME = goodTheme(store.get("ns-mytheme")) ? store.get("ns-mytheme") : null;
 // The two pickers are made once; another phone's change only moves which one is pressed and the "Company's theme
@@ -8661,6 +8720,67 @@ function showTheme() {
   document
     .querySelectorAll("#coTheme [data-cotheme]")
     .forEach(b => b.setAttribute("aria-pressed", String(b.dataset.cotheme === COMPANY.theme)));
+}
+// ---- What you track (wave 5, src/fields.js): PO and Item # ticks, then the company's own fields, each a tick and a
+// name, and Add a field (up to OWN_MAX). The same boxes on the setup screen and in Settings (admins).
+const ownRow = f =>
+  `<div class="tkrow" data-tid="${f.id}"><label class="chk tkon"><input type="checkbox" data-tkon${f.on ? " checked" : ""}><span class="sr">Show this field</span></label><input data-tkname maxlength="${OWN_NAME_MAX}" autocomplete="off" value="${esc(f.name)}" placeholder="Field name, like BOL" aria-label="Field name"></div>`;
+function trackHtml(F) {
+  return `<label class="chk"><input type="checkbox" data-tk="po"${F.po ? " checked" : ""}><span><b>PO</b>: the purchase order number</span></label><label class="chk"><input type="checkbox" data-tk="itemNo"${F.itemNo ? " checked" : ""}><span><b>Item #</b>: one or more codes for the item</span></label><div class="tkown">${F.own.map(ownRow).join("")}</div><div class="btns"><button class="btn" type="button" data-tkadd${F.own.length >= OWN_MAX ? " hidden" : ""}>Add a field</button></div>`;
+}
+const readTrack = box => ({
+  po: !!box.querySelector('[data-tk="po"]')?.checked,
+  itemNo: !!box.querySelector('[data-tk="itemNo"]')?.checked,
+  own: [...box.querySelectorAll(".tkrow")].map(r => ({
+    id: r.dataset.tid,
+    name: r.querySelector("[data-tkname]").value,
+    on: r.querySelector("[data-tkon]").checked,
+  })),
+});
+// Draws the boxes for F unless this person has changed them (standards 7 and 23): the cursor stays in its box.
+function showTrack(box, F) {
+  if (box.dataset.base !== undefined && JSON.stringify(readTrack(box)) !== box.dataset.base) return;
+  const a = document.activeElement,
+    at = box.contains(a)
+      ? a.dataset.tk
+        ? `[data-tk="${a.dataset.tk}"]`
+        : a.closest(".tkrow")
+          ? `.tkrow[data-tid="${a.closest(".tkrow").dataset.tid}"] [${"tkname" in a.dataset ? "data-tkname" : "data-tkon"}]`
+          : null
+      : null;
+  box.innerHTML = trackHtml(F);
+  box.dataset.base = JSON.stringify(readTrack(box));
+  if (at && box.querySelector(at)) box.querySelector(at).focus({ preventScroll: true });
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-tkadd]");
+  if (!b) return;
+  const box = b.closest(".track"),
+    list = box.querySelector(".tkown");
+  if (list.children.length >= OWN_MAX) return;
+  list.insertAdjacentHTML("beforeend", ownRow({ id: "", name: "", on: true }));
+  b.hidden = list.children.length >= OWN_MAX;
+  list.lastElementChild.querySelector("[data-tkname]").focus();
+});
+// The company's own fields that are on, for Import items: each read from a column headed with its name.
+const ownOn = () => COMPANY.fields.own.filter(f => f.on).map(({ id, name }) => ({ id, name }));
+// Every item this phone holds: a field holding values can't be removed (checkFields).
+const heldItems = () => [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED];
+// Checks the boxes: { fields } ready to save, or says what's wrong under them with the cursor in the row to fix.
+function trackChoice(box, msg) {
+  const r = checkFields(
+    COMPANY.fields,
+    readTrack(box),
+    heldItems(),
+    box.dataset.base ? JSON.parse(box.dataset.base) : undefined,
+  );
+  if (r.problem) {
+    msg.className = "msg bad";
+    msg.textContent = r.problem;
+    const row = box.querySelectorAll(".tkrow")[r.at];
+    if (row) row.querySelector("[data-tkname]").focus();
+  }
+  return r.fields || null;
 }
 function showCompany(c) {
   const was = COMPANY;
@@ -8697,6 +8817,11 @@ function showCompany(c) {
   if (days.value === (days.dataset.base ?? "") || days.dataset.base === undefined) days.value = shown;
   days.dataset.base = shown;
   if (was.tooLongDays !== c.tooLongDays && $("#longMsg").classList.contains("ok")) $("#longMsg").textContent = "";
+  // What you track: the boxes follow another admin's save while unchanged here; open forms and lists show the change.
+  showTrack($("#trackBox"), c.fields);
+  showTrack($("#suTrack"), c.fields);
+  if (!sameFields(was.fields, c.fields) && $("#trackMsg").classList.contains("ok")) $("#trackMsg").textContent = "";
+  if (started && !sameFields(was.fields, c.fields)) redrawRemote();
   // The setup screen (SU:3b) follows another admin's name and theme too, while its own box hasn't been changed.
   if (started) setupFollows();
 }
@@ -8782,6 +8907,30 @@ $("#longForm").addEventListener("submit", e => {
   msg.textContent = days
     ? `Saved. Items in for more than ${plural(days, "day", "days")} are listed under Needs attention.`
     : "Saved. Nothing is flagged for being stored too long.";
+});
+// What you track (admins): saved whole, then shown on every phone's forms, details, search and Export.
+$("#trackForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const box = $("#trackBox"),
+    msg = $("#trackMsg");
+  if (!ADMIN) {
+    msg.className = "msg bad";
+    msg.textContent = "Only an admin can change what everyone tracks.";
+    return;
+  }
+  const fields = trackChoice(box, msg);
+  if (!fields) return;
+  delete box.dataset.base; // drawn again as saved (a new field's id, an emptied one gone)
+  if (!sameFields(fields, COMPANY.fields)) {
+    Sync.saveCompany({ fields });
+    showCompany({ ...COMPANY, fields });
+  } else showTrack(box, COMPANY.fields);
+  msg.className = "msg ok";
+  const on = fieldBoxes(fields).map(b => b.name);
+  msg.textContent = `Saved. Items have a customer, a job${on.length ? `, ${on.join(", ")}` : ""}, a type, a size and notes.`;
+});
+$("#trackForm").addEventListener("input", () => {
+  if ($("#trackMsg").classList.contains("bad")) $("#trackMsg").textContent = "";
 });
 $("#longDays").addEventListener("input", () => {
   if ($("#longMsg").classList.contains("bad")) $("#longMsg").textContent = "";
@@ -9549,6 +9698,8 @@ $("#suForm").addEventListener("submit", async e => {
   const sz = setupSizes($("#suLen").value, $("#suWid").value, measured);
   if (sz.problem)
     return setupProblem(sz.problem, $("#suLen").value.trim() && !$("#suWid").value.trim() ? $("#suWid") : $("#suLen"));
+  const fields = trackChoice($("#suTrack"), $("#suMsg"));
+  if (!fields) return;
   if (!ADMIN) return setupProblem("Only an admin can set up the map.");
   if (!setupDue()) return checkSetup();
   SU.busy = true;
@@ -9578,6 +9729,9 @@ $("#suForm").addEventListener("submit", async e => {
     if (SU.theme && SU.theme !== COMPANY.theme) ch.theme = SU.theme;
     if (SU.logo && SU.logo !== COMPANY.logo) ch.logo = SU.logo;
     if (SU.noLogo && COMPANY.logo) ch.logo = null;
+    // What you track: only when the boxes were changed here (they follow another admin's save until then).
+    if ($("#suTrack").dataset.base !== JSON.stringify(readTrack($("#suTrack"))) && !sameFields(fields, COMPANY.fields))
+      ch.fields = fields;
     if (Object.keys(ch).length) {
       Sync.saveCompany(ch);
       showCompany({ ...COMPANY, ...ch });

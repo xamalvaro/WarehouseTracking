@@ -12,6 +12,8 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 
 **Company name and logo:** an admin sets them in Settings › Company (tap your account at the top right › Settings; saved in `meta/company`, readable by anyone signed in; the logo is shrunk on the phone to at most 100 KB). Until then the copy's starting name from `copies.json` shows. **Themes:** the company's theme (Amber, Blue, Teal, Purple, Indigo, Pink or Yellow) is set there too; anyone may pick another for their own phone in Settings › Theme on this phone. Lights (night or day) stays each phone's own.
 
+**What you track:** every item has a customer and a job. An admin chooses the rest when setting up the warehouse (5. What you track) or later in Settings › **What you track**: PO and Item # each on or off, and up to 5 fields of the company's own, like BOL (optional text on every item form, its details, search, Export and Import). Unticking hides a field and keeps what items hold; a field is removed only while no item has a value for it (ADR 0022).
+
 **Not on the list:** anyone who signs in with an account that isn't on the allowed list (or is taken off it while using the map) is signed out and sent to `/not-authorized.html`, which shows the company's name and who to contact. An admin types the contact (a name, and a phone or email if they like) in Settings › Company › **Who to contact if someone isn't on the list**; until then the page says to ask whoever runs the map.
 
 ## Run and deploy

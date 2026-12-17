@@ -19,7 +19,9 @@ export const ITEM_START = 5000, BLANK_START = 600000, FALLBACK_START = 400000;
 
 // ---- items in the database ----
 export const TYPES = ["pallet", "crate", "box", "unpal", "stock"];
-export const FIELDS = ["code", "customer", "job", "po", "itemNo", "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
+// The company's own fields' values (What you track, src/fields.js): optional text, one per field, by its slot.
+export const SLOTS = ["c1", "c2", "c3", "c4", "c5"];
+export const FIELDS = ["code", "customer", "job", "po", "itemNo", ...SLOTS, "unknown", "note", "type", "l", "w", "h", "weight", "rack", "side", "level", "at", "flag",
   "by", "t", "hist", "addedAt", "addedBy", "shippedAt", "dock", "status", "floor", "stacked", "floorNote",
   "seenAt", "pin"];
 export const HIST_MAX = 50;

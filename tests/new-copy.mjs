@@ -79,7 +79,7 @@ try {
     setupShown = () => P.isVisible("#setup");
   ok("SU:3b: an admin's first visit shows Set up your warehouse over the map, the company's name filled in", !!(await until(setupShown, 8000)) && (await P.inputValue("#suName").catch(() => "")) === NAME && (await P.evaluate(() => document.activeElement.id)) === "suTitle");
   ok("SU:3b: …the map underneath can't take the cursor", await P.evaluate(() => !document.querySelector("#setup").hidden && document.querySelector("#stage").inert === true));
-  const suSizes = await tapSizes(P, "#setup input:not([type=radio]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
+  const suSizes = await tapSizes(P, "#setup input:not([type=radio]):not([type=checkbox]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
   ok("SU:3b: …its boxes, choices and buttons are at least 44 px tall on a computer", tall44(suSizes), JSON.stringify(suSizes.filter(x => x.h < 43.5)));
   const lg = await logoGap(P);
   ok("SU:3b: …Choose logo sits under the Company name box, clear of it, on a computer", lg !== null && lg >= 8, String(lg));
@@ -107,6 +107,11 @@ try {
   await sCheck('[name="suPlan"][value="sketch"]');
   await sFill("#suLen", "200");
   await sFill("#suWid", "150");
+  // What you track (wave 5): Item # off, BOL added.
+  await sClick("#suTrack [data-tkadd]");
+  await sFill("#suTrack .tkrow [data-tkname]", "BOL");
+  await P.uncheck('#suTrack [data-tk="itemNo"]').catch(() => {});
+  await P.locator("#suTrack").locator("xpath=..").screenshot({ path: SHOTS + "setup-what-you-track.png" }).catch(() => {});
   await sClick("#suGo");
   const L1 = await until(async () => { const l = await get("meta/layout"); return l && l.rev === 1 ? l : null; }, 8000);
   ok("SU:3b: Set up the map (an empty sketch) saves the walls only with the size typed, and opens Edit floor plan", !!L1 && L1.items.length === 1 && L1.items[0].lengthFt === 200 && L1.items[0].widthFt === 150 && !L1.items[0].measured && !!(await until(() => P.isVisible("#edbar"), 5000)) && !(await setupShown()), JSON.stringify(L1 && L1.items));
@@ -114,6 +119,7 @@ try {
   await until(async () => !(await P.isVisible("#edbar")), 5000);
   ok("SU:3b: …it doesn't come back once the map is set up (the floor plan shows, with no way back to it)", (await P.isVisible("#planwrap svg")) && !(await setupShown()) && !(await P.isVisible("#setupOpen")));
   ok("SU:3b: …another admin's newer company name isn't put back by Set up the map (standard 7)", (await get("meta/company"))?.name === "Example Storage East" && (await P.textContent(".brand span")) === "Example Storage East");
+  ok("wave 5: …and saves what you track: PO on, Item # off, BOL", (f => f?.po === true && f.itemNo === false && JSON.stringify(f.own?.map(o => [o.id, o.name, o.on])) === JSON.stringify([["c1", "BOL", true]]))((await get("meta/company"))?.fields), JSON.stringify((await get("meta/company"))?.fields));
   await put("meta/company", { name: NAME });
   await until(async () => (await P.textContent(".brand span")) === NAME, 5000);
   // The setup checklist (SU:4) on this empty sketch: 9 steps (no Measure every shape), Draw your racks and shelves next.
@@ -421,7 +427,7 @@ try {
     rClick = rSoft((sel, o) => R.click(sel, { timeout: 3000, ...o })),
     rFill = rSoft((sel, v) => R.fill(sel, v, { timeout: 3000 }));
   await until(() => R.isVisible("#setup"), 8000);
-  const rs2 = await tapSizes(R, "#setup input:not([type=radio]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
+  const rs2 = await tapSizes(R, "#setup input:not([type=radio]):not([type=checkbox]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
   ok("SU:3b: on a phone: the setup screen shows, at least 44 px tall to tap, nothing past the screen's edge", (await R.isVisible("#setup")) && tall44(rs2) && (await R.evaluate(() => [...document.querySelectorAll("#setup *")].every(e => e.getBoundingClientRect().right <= innerWidth + 1))), JSON.stringify(rs2.filter(x => x.h < 43.5)));
   const rlg = await logoGap(R);
   ok("SU:3b: on a phone: Choose logo sits under the Company name box, clear of it", rlg !== null && rlg >= 8, String(rlg));
