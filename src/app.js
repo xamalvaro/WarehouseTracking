@@ -55,6 +55,13 @@ import {
   crossesUpright,
   BAY_MIN,
   BAY_MAX,
+  ownBays,
+  levelsIn,
+  bayAt,
+  allLevels,
+  baySpans,
+  levelSpans,
+  levelRoom,
   labelLetters,
   rankSpots,
   shelfRun,
@@ -246,7 +253,9 @@ const SIZE_ERR = `Sizes must be between 1 and ${MAX_SIZE.toLocaleString()} in ($
 const WEIGHT_ERR = `Weight must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 const weightBox = (name, v, id) =>
   `<label>Weight (lbs, optional)<input ${id ? `id="${id}"` : `name="${name}"`} type="number" min="1" max="${MAX_LBS}" step="1" value="${v ?? ""}" inputmode="numeric" placeholder="Not entered"></label>`;
-const levelOf = it => RK(it.rack)?.levels.find(l => l.id === it.level);
+// An item's level: the one with its id among the levels of the bay it is in (4A: a bay can have its own levels).
+const levelsAt = it => levelsIn(RK(it.rack), bayAt(RK(it.rack), it.at, along(it)));
+const levelOf = it => RK(it.rack) && levelsAt(it).find(l => l.id === it.level);
 // A level in words: "Middle level" on a rack, "level 2" on a shelf (BA:6: its levels are "Level 1" up); "? level"
 // for a level that's gone. the: "the Middle level" (a shelf's stays "level 2").
 const lvWords = (lv, the) =>
@@ -345,7 +354,16 @@ const needsAttn = it => it.flag || problems(it).length > 0;
 let ITEMS = [],
   LOST = [];
 const onFace = (f, lv) => ITEMS.filter(i => i.rack === FC(f).rack && i.side === FC(f).side && (!lv || i.level === lv));
-const fillOf = (f, lv) => Math.min(1, onFace(f, lv).reduce((a, i) => a + along(i), 0) / RK(FC(f).rack).len);
+// How full one level of a rack side is, against the bays that have it (4A).
+const fillOf = (f, lv) =>
+  Math.min(
+    1,
+    onFace(f, lv).reduce((a, i) => a + along(i), 0) /
+      Math.max(
+        1,
+        levelSpans(RK(FC(f).rack), lv).reduce((t, s) => t + s.b - s.a, 0),
+      ),
+  );
 // The rack side or shelf an item is on (its face id), or undefined when this app doesn't know it.
 const faceOfItem = it => (FC(it.rack + it.side) ? it.rack + it.side : undefined);
 // Where an item on a rack or shelf is, in words: "Aisle B, Middle level, near the front", "Shelf 1, level 2" (BA:6).
@@ -1128,7 +1146,7 @@ function renderOverview() {
   // Racks only in the tiles; shelves have their rows on the fill card and their table on the Space card (BA:6c).
   const racked = ITEMS.filter(i => RACKS[i.rack]),
     all = racked.length,
-    cap = Object.values(FACES).reduce((a, f) => a + RK(f.rack).len * RK(f.rack).levels.length, 0),
+    cap = Object.values(FACES).reduce((a, f) => a + levelRoom(RK(f.rack)), 0),
     used = racked.reduce((a, i) => a + along(i), 0),
     // Loads on the floor too (BA:4b): tap one for its pop-up. And items on a rack or shelf this app doesn't know (BA:6).
     // Those only stored too long go last, so they never push a problem to fix off the first 8.
@@ -1149,7 +1167,7 @@ function renderOverview() {
     Object.values(FACES)
       .map(f => {
         const all = onFace(f.id),
-          p = all.reduce((a, i) => a + along(i), 0) / (RK(f.rack).len * RK(f.rack).levels.length);
+          p = all.reduce((a, i) => a + along(i), 0) / levelRoom(RK(f.rack));
         return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RK(f.rack).name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
       })
       .join("") +
@@ -1206,9 +1224,11 @@ const rackInputs = () =>
       name: r.name,
       len: r.len,
       depth: r.depth,
-      levels: r.levels.map(l => ({
+      // Every level, each over the bays that have it (4A).
+      levels: allLevels(r).map(l => ({
         id: l.id,
         name: l.name,
+        ...(ownBays(r).length ? { len: levelSpans(r, l.id).reduce((t, sp) => t + sp.b - sp.a, 0) } : {}),
         used: faces.map(f => onFace(f.id, l.id).reduce((a, i) => a + along(i), 0)),
       })),
     };
@@ -1413,7 +1433,8 @@ function itemLi(i, why) {
 /* ============ aisle view ============ */
 // Search filters. Several can be on at once; an item must pass all of them.
 // Filters in the same group widen the list (Bottom or Top); filters in different groups narrow it (Oversize and Bottom).
-const lvIdx = i => RK(i.rack).levels.findIndex(l => l.id === i.level),
+// Bottom, Middle and Top go by the levels of the bay the item is in (4A).
+const lvIdx = i => levelsAt(i).findIndex(l => l.id === i.level),
   DAY = 864e5,
   today0 = () => new Date().setHours(0, 0, 0, 0);
 const FILTERS = {
@@ -1428,10 +1449,10 @@ const FILTERS = {
     g: "Level",
     test: i => {
       const k = lvIdx(i);
-      return k > 0 && k < RK(i.rack).levels.length - 1;
+      return k > 0 && k < levelsAt(i).length - 1;
     },
   },
-  lt: { name: "Top level", g: "Level", test: i => lvIdx(i) === RK(i.rack).levels.length - 1 },
+  lt: { name: "Top level", g: "Level", test: i => lvIdx(i) === levelsAt(i).length - 1 },
   space: { name: "Empty space", g: "Space", space: true },
 };
 const FGROUPS = ["Status", "Items", "Moved", "Level", "Space"];
@@ -1467,7 +1488,11 @@ function gapsOn(f, lvId) {
   }
   const a = first ? 0 : x + 2;
   if (r.len - a >= GAPMIN) out.push([a, r.len]);
-  return byBay(r, out).filter(([a, b]) => b - a >= GAPMIN);
+  // Only in the bays that have this level (4A).
+  const own = ownBays(r).length;
+  return byBay(r, out).filter(
+    ([a, b]) => b - a >= GAPMIN && (!own || levelsIn(r, sectionAt(r, a)).some(l => l.id === lvId)),
+  );
 }
 // Runs [a, b] cut where a rack's uprights stand (4A), when its bay length is set: nothing stands across one.
 function byBay(r, runs) {
@@ -1484,8 +1509,11 @@ function byBay(r, runs) {
 function gaps() {
   const out = [];
   Object.values(FACES).forEach(F =>
-    RK(F.rack).levels.forEach((lv, li) =>
-      gapsOn(F.id, lv.id).forEach(([a, b]) => out.push({ f: F.id, lv, li, a, b, w: b - a })),
+    allLevels(RK(F.rack)).forEach(lv =>
+      gapsOn(F.id, lv.id).forEach(([a, b]) => {
+        const l = levelsIn(RK(F.rack), sectionAt(RK(F.rack), a)).find(x => x.id === lv.id);
+        out.push({ f: F.id, lv: l, a, b, w: b - a });
+      }),
     ),
   );
   return out;
@@ -1516,28 +1544,40 @@ const pastOf = (rack, side) =>
 // How a rack side is drawn in the aisle view. padL is where the rack starts; past is its past-the-end stretch, drawn
 // after the end post (west side: on the right, the front end; east side: on the left, so the rack moves right).
 // A shelf (BA:6) is drawn 2.5 times larger: its levels are low, and each level's words must fit beside it.
+// A bay with its own levels (4A) has its own beam heights: at(n) gives bay n's { lv, base, lim }; base and lim are the
+// rack's levels'. Every bay stands on the same floor, as high as the tallest stack of levels needs.
 function geo(rack, side) {
   const s = scale() * (rack.shelf ? 2.5 : 1),
-    lv = rack.levels,
-    base = [],
-    lim = [];
+    own = ownBays(rack),
+    stack = lv => lv.reduce((a, l) => a + l.clear, 0) + BEAM * (lv.length - 1);
   const topItem = Math.max(
     0,
-    ...ITEMS.filter(i => i.rack === rack.id && i.level === lv[lv.length - 1].id).map(
-      i => i.h - lv[lv.length - 1].clear,
-    ),
+    ...ITEMS.filter(i => i.rack === rack.id).map(i => {
+      const lv = levelsAt(i);
+      return i.level === lv[lv.length - 1].id ? i.h - lv[lv.length - 1].clear : 0;
+    }),
   );
   const top = 34 + topItem * s,
-    floorY = top + (lv.reduce((a, l) => a + l.clear, 0) + BEAM * (lv.length - 1)) * s;
-  lv.forEach((l, i) => {
-    base[i] = i ? lim[i - 1] - BEAM * s : floorY;
-    lim[i] = base[i] - l.clear * s;
-  });
+    floorY = top + Math.max(...[rack.levels, ...own.map(n => levelsIn(rack, n))].map(stack)) * s;
+  const lay = lv => {
+    const base = [],
+      lim = [];
+    lv.forEach((l, i) => {
+      base[i] = i ? lim[i - 1] - BEAM * s : floorY;
+      lim[i] = base[i] - l.clear * s;
+    });
+    return { lv, base, lim };
+  };
+  const std = lay(rack.levels),
+    bays = Object.fromEntries(own.map(n => [n, lay(levelsIn(rack, n))]));
   const past = side ? pastOf(rack, side) : 0;
   return {
     s,
-    base,
-    lim,
+    lv: std.lv,
+    base: std.base,
+    lim: std.lim,
+    at: n => bays[n] || std,
+    bays,
     floorY,
     H: floorY + 40,
     past,
@@ -1578,12 +1618,17 @@ function lampSvg(r, g, win) {
   }
   return s;
 }
-function itemOne(f, it, i, l, g) {
+// An item, at the beam heights of the bay it is in (4A); null when that bay has no level with its id (removed).
+function itemOne(f, it, g) {
+  const L = g.at(bayAt(RK(it.rack), it.at, along(it))),
+    i = L.lv.findIndex(l => l.id === it.level),
+    l = L.lv[i];
+  if (!l) return "";
   const p = problems(it),
     cls = [it.id === st.sel ? "sel" : "", it.id === st.found ? "found" : "", filtering() && matchF(it) ? "match" : ""]
       .filter(Boolean)
       .join(" ");
-  return drawItem(it, xOf(f, it, g), g.base[i], g.s, { probs: p, limitY: it.h > l.clear ? g.lim[i] : null, cls });
+  return drawItem(it, xOf(f, it, g), L.base[i], g.s, { probs: p, limitY: it.h > l.clear ? L.lim[i] : null, cls });
 }
 const inWin = (win, x, w) => x + w >= win.x0 && x <= win.x1;
 function gapSvg(f, g, win) {
@@ -1591,15 +1636,17 @@ function gapSvg(f, g, win) {
     r = RK(F.rack);
   let s = "";
   if (spaceOn())
-    r.levels.forEach((l, i) =>
+    allLevels(r).forEach(l =>
       gapsOn(f, l.id).forEach(([a, b]) => {
-        const d = F.side !== "e" ? a : r.len - b,
+        const L = g.at(sectionAt(r, a)),
+          i = L.lv.findIndex(v => v.id === l.id),
+          d = F.side !== "e" ? a : r.len - b,
           x = g.padL + d * g.s,
           w = (b - a) * g.s,
-          y = g.lim[i] + 4,
-          h = g.base[i] - g.lim[i] - 4;
+          y = L.lim[i] + 4,
+          h = L.base[i] - L.lim[i] - 4;
         if (!inWin(win, x, w)) return;
-        s += `<g class="gap" pointer-events="none"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4"/>${w > 70 ? `<text x="${(x + w / 2).toFixed(1)}" y="${(g.base[i] - 10).toFixed(1)}" text-anchor="middle">${b - a} in free</text>` : ""}</g>`;
+        s += `<g class="gap" pointer-events="none"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4"/>${w > 70 ? `<text x="${(x + w / 2).toFixed(1)}" y="${(L.base[i] - 10).toFixed(1)}" text-anchor="middle">${b - a} in free</text>` : ""}</g>`;
       }),
     );
   return s;
@@ -1607,12 +1654,12 @@ function gapSvg(f, g, win) {
 function itemSvg(f, g, win) {
   const r = RK(FC(f).rack);
   let s = "";
-  r.levels.forEach((l, i) => {
+  allLevels(r).forEach(l => {
     s +=
       `<g class="lvl" data-level="${l.id}">` +
       onFace(f, l.id)
         .filter(it => it.id === st.sel || inWin(win, xOf(f, it, g), along(it) * g.s))
-        .map(it => itemOne(f, it, i, l, g))
+        .map(it => itemOne(f, it, g))
         .join("") +
       `</g>`;
   });
@@ -1634,7 +1681,7 @@ function ensureWin() {
     win = winAround(l),
     r = RK(FC(f).rack),
     g = geo(r, FC(f).side);
-  r.levels.forEach((lv, i) => {
+  allLevels(r).forEach(lv => {
     const grp = B.querySelector(`.lvl[data-level="${lv.id}"]`);
     if (!grp) return;
     const have = new Set();
@@ -1645,7 +1692,7 @@ function ensureWin() {
     }
     const add = onFace(f, lv.id)
       .filter(it => !have.has(it.id) && inWin(win, xOf(f, it, g), along(it) * g.s))
-      .map(it => itemOne(f, it, i, lv, g))
+      .map(it => itemOne(f, it, g))
       .join("");
     if (add) grp.insertAdjacentHTML("beforeend", add);
   });
@@ -1723,17 +1770,34 @@ function elevSvg(f, win) {
   s += `<rect class="e-bg" width="${g.W}" height="${g.H}"/>`;
   s += `<g id="winA">${lampSvg(r, g, win)}</g>`;
   s += `<rect class="e-floor" x="0" y="${g.floorY}" width="${g.W}" height="${g.H - g.floorY}"/>`;
-  const topY = g.lim[g.lim.length - 1] - BEAM * g.s;
+  const topY = Math.min(...[g, ...Object.values(g.bays)].map(L => L.lim[L.lim.length - 1])) - BEAM * g.s;
   // Posts: where each section starts, every 8 ft on a rack, every 72.5 in unit on a shelf (BA:6); then the end post.
   for (let k = 1; k <= secCount(r); k++) {
     const x = g.padL + sectionSpan(r, k).a * g.s;
     s += R(x - 1.5 * g.s, topY, 3 * g.s, g.floorY - topY, "", ` class="e-post"`);
   }
   s += R(g.padL + r.len * g.s - 1.5 * g.s, topY, 3 * g.s, g.floorY - topY, "", ` class="e-post"`);
-  r.levels.forEach((l, i) => {
-    if (i) s += R(g.padL - 2 * g.s, g.base[i], r.len * g.s + 4 * g.s, BEAM * g.s, "", ` class="e-beam"`);
-  });
-  s += `<line class="e-limit" x1="${g.padL}" x2="${g.padL + r.len * g.s}" y1="${g.lim[g.lim.length - 1]}" y2="${g.lim[g.lim.length - 1]}"/>`;
+  // Beams: the rack's levels' along every bay that uses them, a bay with its own levels its own (4A), named inside it.
+  const own = ownBays(r),
+    stretches = [
+      ...baySpans(r, n => !own.includes(n)).map(sp => ({ sp, L: g })),
+      ...own.map(n => ({ sp: sectionSpan(r, n), L: g.bays[n], n })),
+    ];
+  let ownWords = "";
+  for (const { sp, L, n } of stretches) {
+    const x0 = g.padL + (flip ? r.len - sp.b : sp.a) * g.s,
+      w = (sp.b - sp.a) * g.s,
+      top = L.lim[L.lim.length - 1];
+    if (n) s += R(x0, topY, w, g.floorY - topY, "", ` class="e-ownbay" data-bay="${n}"`);
+    L.lv.forEach((l, i) => {
+      if (i) s += R(x0 - g.s, L.base[i], w + 2 * g.s, BEAM * g.s, "", ` class="e-beam"`);
+      // Its levels' names, when the bay is wide enough for them (the column on the left names the rack's), drawn
+      // after the items so none hides them.
+      if (n && w >= 96)
+        ownWords += `<text class="e-ownlv" pointer-events="none" x="${(x0 + w / 2).toFixed(1)}" y="${(L.base[i] - 8).toFixed(1)}" text-anchor="middle">${esc(l.name)} ≤${l.clear} in</text>`;
+    });
+    s += `<line class="e-limit" x1="${x0}" x2="${x0 + w}" y1="${top}" y2="${top}"/>`;
+  }
   const wallX = flip ? g.padL + r.len * g.s + 8 : 0;
   if (!shelf) s += R(wallX, 0, 20, g.floorY, "", ` class="e-wallbar"`);
   // Past the end of the rack (P6): items left beyond the end once it was shortened stand on a dashed stretch of floor.
@@ -1748,7 +1812,7 @@ function elevSvg(f, win) {
   }
   if (!shelf)
     s += `<text class="e-end" x="${flip ? g.W - 34 : 34}" y="${g.floorY + 24}" text-anchor="${flip ? "end" : "start"}">Back wall</text><text class="e-end" x="${flip ? 34 : g.W - 34}" y="${g.floorY + 24}" text-anchor="${flip ? "start" : "end"}">Front · docks</text>`;
-  s += `<g id="winB">${itemSvg(f, g, win)}</g>${pastWords}`;
+  s += `<g id="winB">${itemSvg(f, g, win)}</g>${pastWords}${ownWords}`;
   s += `<g id="ghost" pointer-events="none"></g>`;
   return s + `</svg>`;
 }
@@ -1767,17 +1831,18 @@ function lvlColSvg(f) {
 function renderMini(f) {
   const F = FC(f),
     r = RK(F.rack),
-    n = r.levels.length,
-    rh = 24 / n,
     past = pastOf(r, F.side),
     all = r.len + past; // the strip is the whole picture: the rack and its past-the-end stretch (P6)
   let s = "";
-  r.levels.forEach((l, i) =>
-    onFace(f, l.id).forEach(it => {
-      const d = F.side !== "e" ? it.at : past + r.len - it.at - along(it);
-      s += `<rect class="${needsAttn(it) ? "m-bad" : "m-it"}${filtering() && matchF(it) ? " match" : ""}" x="${((d / all) * 1000).toFixed(1)}" y="${(3 + (n - 1 - i) * rh).toFixed(1)}" width="${Math.max(2, (along(it) / all) * 1000 - 2).toFixed(1)}" height="${(rh - 2).toFixed(1)}"/>`;
-    }),
-  );
+  // A row per level, bottom up, of the bay each item is in (4A: a bay may have its own, as many or fewer).
+  onFace(f).forEach(it => {
+    const lv = levelsAt(it),
+      i = lv.findIndex(l => l.id === it.level),
+      rh = 24 / lv.length,
+      d = F.side !== "e" ? it.at : past + r.len - it.at - along(it);
+    if (i >= 0)
+      s += `<rect class="${needsAttn(it) ? "m-bad" : "m-it"}${filtering() && matchF(it) ? " match" : ""}" x="${((d / all) * 1000).toFixed(1)}" y="${(3 + (lv.length - 1 - i) * rh).toFixed(1)}" width="${Math.max(2, (along(it) / all) * 1000 - 2).toFixed(1)}" height="${(rh - 2).toFixed(1)}"/>`;
+  });
   const m = $("#miniSvg");
   m.setAttribute("viewBox", "0 0 1000 30");
   m.innerHTML = s;
@@ -1936,7 +2001,7 @@ function renderSide() {
   const items = onFace(f),
     bad = items.filter(needsAttn);
   el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${r.letter}` : `${faceName(f)} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin saves them (${r.shelf ? "Edit shelf" : "Edit rack"}).</p>` : ""}
- <table><thead><tr><th>Level</th><th>Fits up to</th><th>Weight limit</th><th>Full</th></tr></thead><tbody>${r.levels
+ <table><thead><tr><th>Level</th><th>Fits up to</th><th>Weight limit</th><th>Full</th></tr></thead><tbody>${allLevels(r)
    .slice()
    .reverse()
    .map(
@@ -2364,10 +2429,6 @@ function placeAt(e) {
     p = svgPt(e),
     d = st.draft,
     wd = along(d, r);
-  let li = r.levels.findIndex(
-    (l, i) => p.y <= g.base[i] && p.y >= g.lim[i] - (i === r.levels.length - 1 ? 40 : BEAM * g.s),
-  );
-  if (li < 0) return null;
   // Pointing at the past-the-end stretch (P6): nothing goes there, so it is like pointing off the rack.
   const raw = (p.x - g.padL) / g.s;
   if (g.past && (F.side !== "e" ? raw > r.len : raw < 0)) return null;
@@ -2381,10 +2442,14 @@ function placeAt(e) {
     at = Math.max(bay.a, Math.min(bay.b - wd, at));
     dIn = F.side !== "e" ? at : r.len - at - wd;
   }
-  const lv = r.levels[li];
+  // The level pointed at, among the levels of that bay (4A).
+  const L = g.at(bayAt(r, at, wd)),
+    li = L.lv.findIndex((l, i) => p.y <= L.base[i] && p.y >= L.lim[i] - (i === L.lv.length - 1 ? 40 : BEAM * g.s));
+  if (li < 0) return null;
+  const lv = L.lv[li];
   const hit = onFace(f, lv.id).find(i => i.id !== st.moving && at < i.at + along(i) && i.at < at + wd);
   const bad = long ? `Longer than bay ${sectionAt(r, at + wd / 2)} (${bay.b - bay.a} in).` : misfitWords(d, lv, r);
-  return { lv, li, at, dIn, hit, bad, long, g };
+  return { lv, li, at, dIn, hit, bad, long, g, L };
 }
 function showGhost(e) {
   const q = placeAt(e),
@@ -2398,7 +2463,7 @@ function showGhost(e) {
     return q;
   }
   const it = { ...st.draft, rack: FC(st.face).rack, id: "ghost", job: "New" };
-  gh.innerHTML = `<g opacity=".75">${drawItem(it, q.g.padL + q.dIn * q.g.s, q.g.base[q.li], q.g.s, { bare: 1, label: false, probs: q.hit || q.bad ? ["x"] : [] })}</g>`;
+  gh.innerHTML = `<g opacity=".75">${drawItem(it, q.g.padL + q.dIn * q.g.s, q.L.base[q.li], q.g.s, { bare: 1, label: false, probs: q.hit || q.bad ? ["x"] : [] })}</g>`;
   m.className = "msg " + (q.hit || q.bad ? "bad" : "ok");
   m.textContent = q.hit
     ? `Overlaps ${itemName(q.hit)} on ${lvWords(q.lv, true)}. Pick another spot.`
@@ -2476,13 +2541,46 @@ function placeClick(e) {
 const SHELF_LEN_MIN = 24,
   SHELF_CLEAR_MIN = 6;
 const rackFormHtml = (D, cancel) => {
-  const lv = D.levels,
+  const lv = draftList(D),
     sh = D.shelf,
     side = v => shelfSideWords(v, BY[D.id]);
   return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : RACK_LEN_MIN}" max="${RACK_LEN_MAX}" value="${D.len}" inputmode="numeric" data-infeet><small class="infeet">${inFeet(D.len)}</small></label>${sh ? "" : `<label>Bay length (in)<input name="bay" type="number" min="${BAY_MIN}" max="${BAY_MAX}" value="${D.bay ?? ""}" inputmode="numeric" placeholder="Not set (8 ft sections)" data-infeet><small class="infeet">${inFeet(D.bay)}</small><small class="bayw">${bayLine(D.len, D.bay)}</small></label>`}<label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered" data-infeet><small class="infeet">${inFeet(D.depth)}</small></label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
-  <div class="lvbox" style="display:grid;gap:6px"><span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)</span>${lv.map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
-  <div class="btns"><button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button></div><p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
+  ${sh ? "" : levelsForHtml(D)}<div class="lvbox" style="display:grid;gap:6px">${
+    lv
+      ? `<span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}${D.pick === "all" ? "Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)" : `Bay ${D.pick}'s levels, bottom first`}</span>`
+      : `<span class="legend" style="margin:0">Bay ${D.pick} uses every bay's levels.</span>`
+  }${(lv || []).map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  <div class="btns">${lv ? `<button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button>` : `<button class="btn" type="button" data-rk="ownlv">Give Bay ${D.pick} its own levels</button>`}${lv && D.pick !== "all" ? `<button class="btn" type="button" data-rk="stdlv">Use every bay's levels</button>` : ""}</div>${
+    D.pick === "all" && Object.keys(D.bays || {}).length
+      ? `<div class="ownbays"><span class="legend" style="margin:0">Bays with their own levels</span><div class="btns">${Object.keys(
+          D.bays,
+        )
+          .map(n => `<button class="btn" type="button" data-rk="pickbay" data-n="${n}">Bay ${n}</button>`)
+          .join("")}</div></div>`
+      : ""
+  }<p class="msg bad rackmsg" style="margin:0">${D.warn || ""}</p><div class="btns"><button class="btn go" type="submit">${sh ? "Save shelf" : "Save rack"}</button>${cancel ? `<button class="btn" type="button" data-act="cancel">Cancel</button>` : ""}</div></form>`;
 };
+// Levels per bay (4A): which levels the form shows, "Every bay" (the rack's) or one bay. Only once a bay length is saved.
+// D.bays: the bays with their own levels in this form; D.pick: "all" or a bay number.
+const draftList = D => (D.pick === "all" ? D.levels : D.bays[D.pick] || null);
+function levelsForHtml(D) {
+  if (!D.bay0) return "";
+  const n = sectionCount({ len: RK(D.id).len, bay: D.bay0 });
+  return `<label>Levels for<select name="lvfor"><option value="all">Every bay</option>${Array.from(
+    { length: n },
+    (_, k) => k + 1,
+  )
+    .map(
+      k =>
+        `<option value="${k}"${D.pick === k ? " selected" : ""}>Bay ${k}${D.bays[k] ? " (its own levels)" : ""}</option>`,
+    )
+    .join("")}</select></label>`;
+}
+// A bay's levels as saved, to tell whether this form changed them (standard 7).
+const bayKey = l =>
+  JSON.stringify(
+    (l || []).map(({ id, name, clear, maxWeight }) => ({ id, name, clear, maxWeight: maxWeight ?? undefined })),
+  );
 // Under the bay length box (4A): what it makes of the rack's length, as typed.
 const bayLine = (len, bay) => (goodBay(bay) && len >= bay ? bayWords(len, bay) : "");
 // An open Edit shelf form whose shelf was turned around on another phone (standard 27): unless its side was changed
@@ -2507,6 +2605,9 @@ const rackDraftOf = id => ({
   bay: bayOf(RK(id)),
   bay0: bayOf(RK(id)),
   levels: RK(id).levels.map(l => ({ ...l, w0: l.maxWeight ?? null })),
+  pick: "all",
+  bays: Object.fromEntries(ownBays(RK(id)).map(n => [n, RK(id).bayLevels[n].map(l => ({ ...l }))])),
+  bays0: Object.fromEntries(ownBays(RK(id)).map(n => [n, bayKey(RK(id).bayLevels[n])])),
   ...(RK(id).shelf ? { shelf: true, reach: RK(id).reach, reach0: RK(id).reach, guess: RK(id).levelsGuess } : {}),
   ...(RK(id).added && RK(id).levelsGuess ? { guess: true } : {}), // a rack added on screen (SU:3a)
 });
@@ -2527,7 +2628,35 @@ function rackAct(form, b) {
   if (Number.isNaN(D.depth))
     return (form.querySelector(".rackmsg").textContent =
       `Rack depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
-  if (D.levels.some(l => Number.isNaN(l.maxWeight))) return (form.querySelector(".rackmsg").textContent = LIMIT_ERR);
+  if ((draftList(D) || []).some(l => Number.isNaN(l.maxWeight)))
+    return (form.querySelector(".rackmsg").textContent = LIMIT_ERR);
+  // Levels per bay (4A): a bay from the list of bays with their own; a bay given its own levels starts from the rack's
+  // (same ids, so its items stay on them); Use every bay's levels only when no item is on a level the rack doesn't have.
+  if (b.dataset.rk === "pickbay") {
+    D.pick = +b.dataset.n;
+    redrawRackForm(form)?.querySelector(`[name="lvfor"]`)?.focus();
+    return;
+  }
+  if (b.dataset.rk === "ownlv") {
+    D.bays[D.pick] = D.levels.map(({ w0, ...l }) => ({ ...l }));
+    redrawRackForm(form)?.querySelector(`[name="n0"]`)?.focus();
+    return;
+  }
+  if (b.dataset.rk === "stdlv") {
+    const n = D.pick,
+      off = ITEMS.filter(
+        i => i.rack === D.id && bayAt(RK(D.id), i.at, along(i)) === n && !D.levels.some(l => l.id === i.level),
+      );
+    if (off.length) {
+      const names = [...new Set(off.map(i => D.bays[n].find(l => l.id === i.level)?.name).filter(Boolean))];
+      form.querySelector(".rackmsg").textContent =
+        `Move the ${plural(off.length, "item", "items")} off Bay ${n}'s ${listWords(names)} ${names.length > 1 ? "levels" : "level"} first: every bay's levels don't have ${names.length > 1 ? "them" : "it"}.`;
+      return;
+    }
+    delete D.bays[n];
+    redrawRackForm(form)?.querySelector(`[data-rk="ownlv"]`)?.focus();
+    return;
+  }
   // The shortening warning (P6): Shorten anyway saves this length; Keep the old length puts the saved one back.
   if (b.dataset.rk === "shorten") {
     D.okLen = D.warnLen; // only the length the warning was about: a length typed since is checked again
@@ -2560,22 +2689,28 @@ function rackAct(form, b) {
     form.len.focus();
     return;
   }
+  const list = draftList(D);
   if (b.dataset.rk === "addlvl") {
-    D.levels.push({ id: "l" + Date.now(), name: "Level " + (D.levels.length + 1), clear: 60, w0: null });
+    list.push({ id: "l" + Date.now(), name: "Level " + (list.length + 1), clear: 60, w0: null });
     redrawRackForm(form)
-      ?.querySelector(`[name="n${D.levels.length - 1}"]`)
+      ?.querySelector(`[name="n${list.length - 1}"]`)
       ?.focus();
   }
   if (b.dataset.rk === "rmlvl") {
+    // Only the items in the bays these levels are for (4A).
     const i = +b.dataset.i,
-      lv = D.levels[i],
-      n = ITEMS.filter(x => x.rack === D.id && x.level === lv.id).length;
+      lv = list[i],
+      inBay = x => {
+        const k = bayAt(RK(D.id), x.at, along(x));
+        return D.pick === "all" ? !D.bays[k] : k === D.pick;
+      },
+      n = ITEMS.filter(x => x.rack === D.id && x.level === lv.id && inBay(x)).length;
     if (n) {
       form.querySelector(".rackmsg").textContent =
-        `Move the ${plural(n, "item", "items")} off the ${lv.name || "this"} level first.`;
+        `Move the ${plural(n, "item", "items")} off the ${lv.name || "this"} level${D.pick === "all" ? "" : ` of Bay ${D.pick}`} first.`;
       return;
     }
-    D.levels.splice(i, 1);
+    list.splice(i, 1);
     redrawRackForm(form)?.querySelector(`[name="len"]`)?.focus();
   }
 }
@@ -2588,7 +2723,7 @@ function syncDraft(form) {
   // Empty: not entered. Text the number box can't read (like "1e") is kept as NaN, so Save says what's wrong.
   const dp = form.depth;
   D.depth = dp.validity.badInput ? NaN : dp.value.trim() === "" ? null : +dp.value;
-  D.levels.forEach((l, i) => {
+  (draftList(D) || []).forEach((l, i) => {
     l.name = form["n" + i].value.trim();
     l.clear = Math.round(+form["c" + i].value);
     l.maxWeight = weightIn(form["m" + i]);
@@ -2600,7 +2735,9 @@ function saveRack(form) {
     r = RK(D.id),
     msg = form.querySelector(".rackmsg"),
     len = D.len,
-    lv = D.levels;
+    lv = D.levels,
+    // Every list of levels in the form, each with where it is for (4A: the rack's, then each bay's own).
+    lists = [{ lv, at: "" }, ...Object.entries(D.bays || {}).map(([n, l]) => ({ lv: l, at: ` (Bay ${n})` }))];
   const sh = !!r.shelf,
     word = sh ? "Shelf" : "Rack",
     lenMin = sh ? SHELF_LEN_MIN : RACK_LEN_MIN,
@@ -2611,16 +2748,23 @@ function saveRack(form) {
     return (msg.textContent = `${word} depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
   if (!sh && D.bay !== null && !goodBay(D.bay))
     return (msg.textContent = `Bay length must be whole inches between ${BAY_MIN} and ${BAY_MAX}, or left empty.`);
-  if (lv.some(l => !l.name)) return (msg.textContent = "Every level needs a name.");
-  if (lv.some(l => !(l.clear >= clearMin && l.clear <= 200)))
-    return (msg.textContent = `Level heights must be between ${clearMin} and 200 in.`);
+  for (const L of lists) {
+    if (L.lv.some(l => !l.name)) return (msg.textContent = `Every level needs a name${L.at}.`);
+    if (L.lv.some(l => !(l.clear >= clearMin && l.clear <= 200)))
+      return (msg.textContent = `Level heights must be between ${clearMin} and 200 in${L.at}.`);
+  }
   // A shelf's items are stored on the side it's reached from, so that can't change under them (BA:6): refused only
   // when changed in this form (another phone may have turned it while the form was open, standard 27).
   if (sh && D.reach !== D.reach0 && D.reach !== r.reach) {
     const n = ITEMS.filter(i => i.rack === r.id).length;
     if (n) return (msg.textContent = `Move the ${plural(n, "item", "items")} off ${r.name} first.`);
   }
-  if (lv.some(l => Number.isNaN(l.maxWeight))) return (msg.textContent = LIMIT_ERR);
+  if (lists.some(L => L.lv.some(l => Number.isNaN(l.maxWeight)))) return (msg.textContent = LIMIT_ERR);
+  // A bay's own levels go by its number (4A), so the bay length stays while any bay has them.
+  if (!sh && !Object.is(D.bay, D.bay0) && Object.keys(D.bays).length) {
+    const ns = Object.keys(D.bays).map(n => `Bay ${n}`);
+    return (msg.textContent = `${listWords(ns)} ${ns.length > 1 ? "have their" : "has its"} own levels. Set ${ns.length > 1 ? "them" : "it"} back to every bay's levels before changing the bay length.`);
+  }
   // Shortening under items (P6): said once, with the items, before it saves. Items already past the old end aren't news.
   const cut = ITEMS.filter(i => i.rack === D.id && i.at + along(i) > len && i.at + along(i) <= r.len);
   if (cut.length && D.okLen !== len) {
@@ -2668,6 +2812,19 @@ function saveRack(form) {
     else l.maxWeight = mw;
     return l;
   });
+  // Levels per bay (4A): only the bays changed in this form, so another admin's bay saved meanwhile stays (standard 7).
+  // A bay past a shortened rack's end loses its own levels.
+  if (!sh) {
+    const now = { ...(r.bayLevels || {}) };
+    for (const n of new Set([...Object.keys(D.bays), ...Object.keys(D.bays0)]))
+      if (bayKey(D.bays[n]) !== (D.bays0[n] ?? bayKey())) {
+        if (D.bays[n]) now[n] = D.bays[n].map(({ w0, ...l }) => (l.maxWeight == null ? (delete l.maxWeight, l) : l));
+        else delete now[n];
+      }
+    for (const n of Object.keys(now)) if (+n > sectionCount(r)) delete now[n];
+    if (Object.keys(now).length) r.bayLevels = now;
+    else delete r.bayLevels;
+  }
   // A shelf: its levels are no longer a guess, and its setup is kept for when shelves are built again (BA:6).
   if (sh) {
     if (D.reach !== D.reach0) r.reach = D.reach;
@@ -2683,6 +2840,7 @@ function saveRack(form) {
       len: r.len,
       depth: r.depth,
       ...(r.bay ? { bay: r.bay } : {}),
+      ...(r.bayLevels ? { bayLevels: r.bayLevels } : {}),
       levels: r.levels,
       ...(r.printed ? { printed: true } : {}),
     };
@@ -2998,7 +3156,10 @@ document.addEventListener("click", e => {
       r = RK(F.rack);
     $("#res").hidden = true;
     $("#q").blur();
-    showSection({ F, r, lv: r.levels.find(l => l.id === lv), a: +a, b: +b, sec: sectionAt(r, +a) }, false);
+    showSection(
+      { F, r, lv: levelsIn(r, sectionAt(r, +a)).find(l => l.id === lv), a: +a, b: +b, sec: sectionAt(r, +a) },
+      false,
+    );
     return;
   }
   if (t.closest("#back,#fvBack")) {
@@ -3133,6 +3294,18 @@ document.addEventListener("input", e => {
   const rf = e.target.closest?.(".rackform");
   if (rf && rf.bay && (e.target === rf.bay || e.target === rf.len))
     rf.querySelector(".bayw").textContent = bayLine(Math.round(+rf.len.value), +rf.bay.value);
+});
+// Levels for (4A): the form shows the levels of every bay or of the bay picked; what was typed is kept in the draft.
+document.addEventListener("change", e => {
+  const form = e.target.name === "lvfor" && e.target.closest(".rackform");
+  if (!form || !st.rackDraft) return;
+  const D = syncDraft(form);
+  if ((draftList(D) || []).some(l => Number.isNaN(l.maxWeight))) {
+    e.target.value = String(D.pick);
+    return (form.querySelector(".rackmsg").textContent = LIMIT_ERR);
+  }
+  D.pick = e.target.value === "all" ? "all" : +e.target.value;
+  redrawRackForm(form)?.querySelector(`[name="lvfor"]`)?.focus();
 });
 document.addEventListener("submit", e => {
   if (e.target.classList.contains("rackform")) {
@@ -3537,6 +3710,7 @@ function v3dScene() {
         b: BY[r.id],
         len: r.len,
         ...(bayOf(r) ? { bay: r.bay } : {}),
+        ...(ownBays(r).length ? { bayLevels: r.bayLevels } : {}),
         levels: r.levels,
         sides: ["w", "e"].filter(sd => FC(r.id + sd)),
       })),
@@ -3783,7 +3957,13 @@ function check() {
     t = TYPES[it.type];
   // Level names (on any rack) it fits (height and the rack's depth), lowest first; then the shelves it fits.
   const fits = [
-    ...new Set(Object.values(RACKS).flatMap(r => r.levels.filter(l => !misfit(it, l, r.depth)).map(l => l.name))),
+    ...new Set(
+      Object.values(RACKS).flatMap(r =>
+        allLevels(r)
+          .filter(l => !misfit(it, l, r.depth))
+          .map(l => l.name),
+      ),
+    ),
     ...Object.values(SHELVES)
       .filter(r => r.levels.some(l => !misfit(it, l, r.depth)))
       .map(r => r.name),
@@ -3948,6 +4128,8 @@ export function fromServer(d) {
         RACKS[id].depth = r.depth ?? null;
         if (r.bay) RACKS[id].bay = r.bay;
         else delete RACKS[id].bay;
+        if (r.bayLevels) RACKS[id].bayLevels = r.bayLevels;
+        else delete RACKS[id].bayLevels;
         RACKS[id].levels = r.levels;
       }
     });
@@ -4156,14 +4338,18 @@ function locInfo(p) {
         : { err: `There is no aisle ${p.letter}.` };
   const r = RK(F.rack),
     shelf = !!r.shelf,
-    lv = r.levels[p.lvl - 1],
+    lv = levelsIn(r, p.sec)[p.lvl - 1], // that bay's level (4A: a bay may have its own)
     n = secCount(r),
     w = secWord(r);
   // A rack's 8 ft section label (L-A2-03) scanned once its bay length is set (4A): its numbers mean other places now.
   // Typed, a code is what the label there says now.
   if (!shelf && p.pre === "L" && !p.typed && bayOf(r))
     return { err: `This label is out of date: ${faceName(F.id)} has bays now. Print new labels for it.` };
-  if (!lv) return { shelf, err: `${r.name} no longer has a level ${p.lvl}. Print new labels for ${faceName(F.id)}.` };
+  if (!lv)
+    return {
+      shelf,
+      err: `${ownBays(r).includes(p.sec) ? `Bay ${p.sec} of ${r.name}` : r.name} no longer has a level ${p.lvl}. Print new labels for ${faceName(F.id)}.`,
+    };
   if (p.sec < 1 || p.sec > n)
     return {
       shelf,
@@ -4287,7 +4473,9 @@ function placeItems(ids, L, lvId) {
     left = [],
     misfits = [],
     r = RK(L.r.id) || L.r,
-    lv = r.levels.find(l => l.id === lvId) || L.r.levels.find(l => l.id === lvId);
+    lv =
+      levelsIn(r, sectionAt(r, L.a)).find(l => l.id === lvId) ||
+      levelsIn(L.r, sectionAt(L.r, L.a)).find(l => l.id === lvId);
   ids.forEach(id => {
     const it = findAny(id);
     if (!it) return;
@@ -4327,12 +4515,14 @@ function altSpot(ids, L) {
   const it = findAny(ids[0]),
     r = L.r,
     n = secCount(r),
-    lvs = r.levels
-      .filter(l => !misfit(it, l, r.depth))
-      .sort((p, q) => (p.id === L.lv.id ? -1 : 0) - (q.id === L.lv.id ? -1 : 0));
+    // The levels of each bay (4A), the one it was meant for first.
+    lvs = k =>
+      levelsIn(r, k)
+        .filter(l => !misfit(it, l, r.depth))
+        .sort((p, q) => (p.id === L.lv.id ? -1 : 0) - (q.id === L.lv.id ? -1 : 0));
   for (let d = 0; d < n; d++)
     for (const sg of d ? [1, -1] : [1])
-      for (const lv of lvs) {
+      for (const lv of lvs(L.sec + d * sg)) {
         const sec = L.sec + d * sg;
         if (sec < 1 || sec > n) continue;
         if (!d && lv.id === L.lv.id) continue;
@@ -4656,7 +4846,7 @@ function onLoc(p) {
 }
 function doPlace(ids, L, lvId) {
   const res = placeItems(ids, L, lvId),
-    Lv = { ...L, lv: L.r.levels.find(l => l.id === lvId) };
+    Lv = { ...L, lv: levelsIn(L.r, sectionAt(L.r, L.a)).find(l => l.id === lvId) };
   SC.carry = SC.carry.filter(id => !res.placed.some(m => m.id === id));
   const done = res.placed.map(m => itemName(findAny(m.id))),
     rest = res.misfits.concat(res.left);
@@ -5372,12 +5562,13 @@ async function showSection(L, place) {
     x0 = g.padL + (F.side !== "e" ? L.a : L.r.len - L.b) * g.s,
     w = (L.b - L.a) * g.s,
     sc = $("#scroller"),
-    li = L.r.levels.findIndex(l => l.id === L.lv.id);
+    G = g.at(sectionAt(L.r, L.a)), // that bay's beam heights (4A)
+    li = G.lv.findIndex(l => l.id === L.lv.id);
   sc.scrollTo({ left: x0 + w / 2 - sc.clientWidth / 2 });
   syncWin();
   sc.querySelector("svg").insertAdjacentHTML(
     "beforeend",
-    `<rect class="secmark" x="${x0}" y="${g.lim[li]}" width="${w}" height="${g.base[li] - g.lim[li]}" fill="var(--accent)" fill-opacity=".18" stroke="var(--accent)" stroke-width="3" pointer-events="none"/>`,
+    `<rect class="secmark" x="${x0}" y="${G.lim[li]}" width="${w}" height="${G.base[li] - G.lim[li]}" fill="var(--accent)" fill-opacity=".18" stroke="var(--accent)" stroke-width="3" pointer-events="none"/>`,
   );
   setTimeout(() => sc.querySelectorAll(".secmark").forEach(e => e.parentNode.removeChild(e)), 4000);
   if (place) {
@@ -5483,8 +5674,9 @@ function qrSvg(text) {
   QRC.set(text, svg);
   return svg;
 }
-const lvBars = (r, no) =>
-  `<span class="lvbars" aria-hidden="true">${r.levels.map((_, i) => `<i class="${r.levels.length - i === no ? "on" : ""}"></i>`).join("")}</span>`;
+// lv: the levels of the bay the label is for (4A).
+const lvBars = (lv, no) =>
+  `<span class="lvbars" aria-hidden="true">${lv.map((_, i) => `<i class="${lv.length - i === no ? "on" : ""}"></i>`).join("")}</span>`;
 function labelList() {
   if (LB.one) {
     const it = findAny(LB.one);
@@ -5496,13 +5688,14 @@ function labelList() {
     const r = RK(F.rack),
       n = secCount(r),
       out = [];
+    // One per bay and level, of that bay's levels (4A: a bay may have its own).
     for (let s = 1; s <= n; s++)
-      for (let li = r.levels.length; li >= 1; li--)
+      for (let lv = levelsIn(r, s), li = lv.length; li >= 1; li--)
         out.push({
           code: locCode(F.id, li, s),
           k: `Aisle ${F.letter} · ${r.name}`,
-          big: r.levels[li - 1].name,
-          bars: lvBars(r, li),
+          big: lv[li - 1].name,
+          bars: lvBars(lv, li),
           sub: `Bay ${s} of ${n}`,
           sm: locCode(F.id, li, s),
         });
@@ -5521,7 +5714,7 @@ function labelList() {
           code: locCode(F.id, li, s),
           k: `${r.name} · ${F.letter}`,
           big: r.levels[li - 1].name,
-          bars: lvBars(r, li),
+          bars: lvBars(r.levels, li),
           sub: `Unit ${s} of ${n}`,
           sm: locCode(F.id, li, s),
         });
@@ -6116,18 +6309,18 @@ function findSpots(d, o = {}) {
   for (const F of [...Object.values(SHELF_FACES), ...Object.values(FACES)]) {
     const r = RK(F.rack),
       n = secCount(r);
-    r.levels.forEach((lv, li) => {
-      if (misfit(d, lv, r.depth)) return;
-      const wd = along(d, r);
-      for (let k = 1; k <= n; k++) {
+    const wd = along(d, r);
+    // Each bay's own levels (4A).
+    for (let k = 1; k <= n; k++)
+      levelsIn(r, k).forEach((lv, li) => {
+        if (misfit(d, lv, r.depth)) return;
         const { a, b } = sectionSpan(r, k),
           x = freeAt(F.id, lv.id, a, b, wd, o.skip || []);
-        if (x == null) continue;
+        if (x == null) return;
         const front = r.len - b,
           head = lv.clear - d.h;
         all.push({ F, r, lv, li, sec: k, a, b, x, head, front, score: head + (r.shelf ? a / 1e4 : front / 24) });
-      }
-    });
+      });
   }
   return { list: rankSpots(all, o.n || 6), total: all.length };
 }
@@ -7053,7 +7246,7 @@ function startCount(f, lv) {
   renderCount();
 }
 const ctName = () =>
-  `${placeName(CT.face)}${CT.lv === "all" || ctFloor(CT.face) ? "" : `, ${lvWords(RK(FC(CT.face).rack).levels.find(l => l.id === CT.lv))}`}`;
+  `${placeName(CT.face)}${CT.lv === "all" || ctFloor(CT.face) ? "" : `, ${lvWords(allLevels(RK(FC(CT.face).rack)).find(l => l.id === CT.lv))}`}`;
 function ctStats() {
   const n = CT.ids.length,
     seen = CT.seen.length,
@@ -7072,7 +7265,7 @@ function fillCtLv() {
   const r = RK(FC(f).rack);
   $("#ctForm [name=lv]").innerHTML =
     `<option value="all">All levels</option>` +
-    r.levels
+    allLevels(r)
       .slice()
       .reverse()
       .map(l => `<option value="${l.id}">${esc(cap1(lvWords(l)))}</option>`)
@@ -7860,7 +8053,9 @@ function trendSvg(days) {
 function renderTrends() {
   const days = trendData(),
     all = [];
-  Object.values(FACES).forEach(F => RK(F.rack).levels.forEach(l => all.push({ f: F.id, l, p: fillOf(F.id, l.id) })));
+  Object.values(FACES).forEach(F =>
+    allLevels(RK(F.rack)).forEach(l => all.push({ f: F.id, l, p: fillOf(F.id, l.id) })),
+  );
   const full = all.sort((a, b) => b.p - a.p).slice(0, 3),
     old = ITEMS.slice()
       .sort((a, b) => a.t - b.t)
@@ -8136,7 +8331,7 @@ function planWhere(rows, readWhere) {
       let p = w;
       if (w.kind === "aisle") {
         const F = faceByLetter(w.letter),
-          lvs = F ? RK(F.rack).levels : [],
+          lvs = F ? levelsIn(RK(F.rack), w.sec) : [], // that bay's levels (4A)
           k = lvs.findIndex(l => [l.name.toLowerCase(), lvWords(l).toLowerCase()].includes(w.level));
         if (F && k < 0)
           return { why: `${faceName(F.id)} has no ${/^level \d/.test(w.level) ? w.level : `${w.level} level`}.` };

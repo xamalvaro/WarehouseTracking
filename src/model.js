@@ -177,6 +177,17 @@ export function cleanRack(r) {
   const out = goodDepth(r.depth) ? { len: Math.round(r.len), depth: r.depth, levels } : { len: Math.round(r.len), levels };
   // A rack's bay length (4A): kept when good, missing or broken means not set (8 ft sections).
   if (!shelf && goodBay(r.bay)) out.bay = r.bay;
+  // Levels per bay (4A): bayLevels { "3": [{ id, name, clear, maxWeight? }] }, kept only with a bay length. A bay whose
+  // levels are broken is left out (it uses the rack's); its weight limits are kept on its levels.
+  const bl = out.bay && r.bayLevels && typeof r.bayLevels === "object" && !Array.isArray(r.bayLevels) ? r.bayLevels : {},
+    bays = {};
+  for (const [n, list] of Object.entries(bl)) {
+    if (!/^[1-9]\d{0,3}$/.test(n) || !Array.isArray(list) || list.length < 1 || list.length > 6) continue;
+    const ok = list.every(l => l && typeof l.id === "string" && l.id && typeof l.name === "string" && num(l.clear, 12, 200));
+    if (ok && new Set(list.map(l => l.id)).size === list.length)
+      bays[n] = list.map(l => ({ id: l.id.slice(0, 20), name: l.name.slice(0, 20), clear: Math.round(l.clear), ...(goodWeight(l.maxWeight) ? { maxWeight: l.maxWeight } : {}) }));
+  }
+  if (Object.keys(bays).length) out.bayLevels = bays;
   if (shelf) return { kind: "shelf", letter: r.letter, reach: r.reach, ...out, ...(r.levelsGuess === true ? { levelsGuess: true } : {}) };
   // A rack added on screen (SU:3a): its aisle letters, one per side it has, and whether its labels were printed.
   if (r.kind === "rack") {

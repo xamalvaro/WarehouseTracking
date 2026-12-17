@@ -25,9 +25,11 @@ export function rackSpace(racks) {
       out.racks.push({ id: r.id, name: r.name, depth: null, total: null, used: null, free: null, levels: [] });
       continue;
     }
+    // A level only some bays have (4A, levels per bay) gives its own length (len); others run the whole rack.
     const levels = r.levels.map(l => {
-      const total = (r.len * r.depth * l.used.length) / SQIN,
-        used = (l.used.reduce((t, u) => t + Math.min(r.len, Math.max(0, u)), 0) * r.depth) / SQIN;
+      const len = l.len ?? r.len,
+        total = (len * r.depth * l.used.length) / SQIN,
+        used = (l.used.reduce((t, u) => t + Math.min(len, Math.max(0, u)), 0) * r.depth) / SQIN;
       return { id: l.id, name: l.name, total, used, free: total - used };
     });
     const row = { id: r.id, name: r.name, depth: r.depth, levels, ...sums(levels), ...(r.guess ? { guess: true } : {}) };

@@ -4676,6 +4676,77 @@ await sectionClean("settings (ST:1)");
   await put("items/bayX", toDoc({ ...(await get("items/bayX")), shippedAt: Date.now(), dock: 1 }));
 }
 await sectionClean("bays (4A)");
+// ================= levels per bay (4A, part 2): one bay of a rack gets its own levels =================
+{
+  const P = sam.page, T0 = Date.now(), F = "#side .rackform";
+  const step = f => f().catch(e => console.log("    bay levels step: " + String(e.message).split("\n")[0]));
+  const rackMsg = () => P.textContent(`${F} .rackmsg`).catch(() => "");
+  const R1 = async () => (await get("meta/racks"))?.racks?.R1;
+  // Rack 1 in 142 in bays; bay 3 is 284 to 426 in. A box on its Bottom level, and one needing a spot.
+  const rk = (await get("meta/racks")).racks;
+  await put("meta/racks", { racks: { ...rk, R1: { ...rk.R1, bay: 142 } }, updatedBy: "Lee K.", updatedAt: Date.now() });
+  const box = { customer: "Test Builders", po: "", type: "box", l: 40, w: 40, h: 30, flag: false, by: "Lee K.", t: T0, note: "", addedAt: T0, addedBy: "sam@example.com" };
+  await putMany([
+    ["items/blvBottom", toDoc({ ...box, job: "Bay Bottom", rack: "R1", side: "e", level: "bottom", at: 290, code: codeFor(9790) })],
+    ["items/blvNew", { ...box, job: "Bay Spare", rack: null, status: "needsSpot", code: codeFor(9791) }],
+  ]);
+  await until(() => P.evaluate(() => !!window.__app?.peek?.("blvNew") && !!window.__app?.peek?.("blvBottom")));
+  await step(() => P.evaluate(() => document.querySelector('#fill [data-face="R1e"]').click()));
+  await step(() => P.waitForSelector("#av:not([hidden])"));
+  await step(() => P.click("#editRack"));
+  await step(() => P.selectOption(`${F} [name="lvfor"]`, "3"));
+  await step(() => P.click(`${F} [data-rk="ownlv"]`));
+  ok("bay levels: Give Bay 3 its own levels starts from the rack's", (await P.inputValue(`${F} [name="n0"]`).catch(() => "")) === "Bottom" && /Bay 3's levels/.test(await P.textContent(F)));
+  await step(() => P.fill(`${F} [name="c0"]`, "140"));
+  await step(() => P.click(`${F} [data-rk="addlvl"]`));
+  await step(() => P.click(`${F} [data-rk="rmlvl"][data-i="0"]`));
+  ok("bay levels: removing a bay's level with an item on it is refused", /Move the \d+ items? off the Bottom level of Bay 3 first/.test(await rackMsg()) && (await P.inputValue(`${F} [name="n0"]`)) === "Bottom", await rackMsg());
+  await step(() => P.click(`${F} button[type="submit"]`));
+  const b3 = await until(async () => (await R1())?.bayLevels?.["3"]);
+  const newId = b3 && b3[3]?.id;
+  ok("bay levels: saved in meta/racks as bay 3's own, the rack's own levels unchanged", !!b3 && b3.length === 4 && b3[0].clear === 140 && b3[0].id === "bottom" && b3[3].name === "Level 4" && (await R1()).levels.length === 3 && (await R1()).levels[0].clear !== 140, JSON.stringify(await R1()));
+  // Drawn with its own beams, its levels named inside it and seen (standard 21).
+  const drawn = await P.evaluate(() => {
+    const bay = document.querySelector('#scroller .e-ownbay[data-bay="3"]')?.getBoundingClientRect(),
+      words = [...document.querySelectorAll("#scroller .e-ownlv")].map(t => ({ t: t.textContent, r: t.getBoundingClientRect() }));
+    return { bay: !!bay, words: words.map(w => w.t), inside: !!bay && words.length > 0 && words.every(({ r }) => r.left >= bay.left && r.right <= bay.right && r.top >= bay.top && r.bottom <= bay.bottom) };
+  });
+  ok("bay levels: the aisle draws bay 3 with its own levels, named inside it", drawn.bay && drawn.inside && drawn.words.includes("Bottom ≤140 in") && drawn.words.includes("Level 4 ≤60 in"), JSON.stringify(drawn));
+  // Labels: bay 3 has a level 4, bay 4 doesn't.
+  await step(() => toScanInfo(P));
+  await step(() => P.selectOption("#labWhat", "rack"));
+  await step(() => P.selectOption("#labFace", "R1e"));
+  const labs = await P.evaluate(() => Object.fromEntries([...document.querySelectorAll("#pgwrap .lab")].map(l => [l.dataset.code, l.querySelector(".big").textContent])));
+  ok("bay levels: labels name each bay's own levels (R-A4-03 is bay 3's Level 4; bay 2 has no level 4)", labs["R-A4-03"] === "Level 4" && labs["R-A3-02"] === "Top" && !labs["R-A4-02"], JSON.stringify([labs["R-A4-03"], labs["R-A3-02"], labs["R-A4-02"]]));
+  // An item put on bay 3's Level 4 through the scan screen.
+  await step(() => toMap(P));
+  await step(() => openScan(P));
+  await step(() => typeCode(P, codeFor(9791)));
+  await step(() => typeCode(P, "R-A4-03"));
+  const placed = await until(async () => { const d = await get("items/blvNew"); return d?.status === "stored" && d; });
+  ok("bay levels: an item scanned onto bay 3's own level is stored on it, in bay 3", !!placed && placed.level === newId && placed.at >= 284 && placed.at + 40 <= 426, JSON.stringify(placed));
+  await step(() => closeScan(P));
+  // Use every bay's levels is refused while an item is on a level only bay 3 has.
+  await step(() => P.evaluate(() => document.querySelector('#fill [data-face="R1e"]').click()));
+  await step(() => P.waitForSelector("#av:not([hidden])"));
+  await step(() => P.click("#editRack"));
+  await step(() => P.click(`${F} [data-rk="pickbay"][data-n="3"]`));
+  await step(() => P.click(`${F} [data-rk="stdlv"]`));
+  ok("bay levels: Use every bay's levels is refused while an item is on a level only that bay has", /Move the 1 item off Bay 3's Level 4 level first/.test(await rackMsg()) && !!(await P.$(`${F} [name="n3"]`)), await rackMsg());
+  // Standard 7: another admin gives bay 5 its own levels while this form is open; saving bay 3 keeps theirs.
+  const now = (await get("meta/racks")).racks;
+  await put("meta/racks", { racks: { ...now, R1: { ...now.R1, bayLevels: { ...now.R1.bayLevels, 5: [{ id: "bottom", name: "Bottom", clear: 120 }] } } }, updatedBy: "Lee K.", updatedAt: Date.now() });
+  await until(() => P.evaluate(() => !!document.querySelector('#scroller .e-ownbay[data-bay="5"]')));
+  await step(() => P.fill(`${F} [name="n3"]`, "Spare"));
+  await step(() => P.click(`${F} button[type="submit"]`));
+  const both = await until(async () => { const r = await R1(); return r?.bayLevels?.["3"]?.[3]?.name === "Spare" && r; });
+  ok("bay levels: a form open before another admin saved bay 5's levels keeps them when it saves bay 3", !!both && both.bayLevels["5"]?.[0]?.clear === 120, JSON.stringify(both && both.bayLevels));
+  // Put back: no bay length or bay levels; the boxes go.
+  const end = (await get("meta/racks")).racks;
+  await put("meta/racks", { racks: { ...end, R1: (({ bay, bayLevels, ...r }) => r)(end.R1) }, updatedBy: "Lee K.", updatedAt: Date.now() });
+  for (const id of ["blvBottom", "blvNew"]) await put("items/" + id, toDoc({ ...(await get("items/" + id)), shippedAt: Date.now(), dock: 1 }));
+}
+await sectionClean("levels per bay (4A)");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");

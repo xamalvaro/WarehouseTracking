@@ -264,6 +264,8 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height
 .e-past rect{fill:var(--brick);fill-opacity:.07;stroke:var(--brickT);stroke-width:2;stroke-dasharray:8 6}
 .e-pastw{fill:var(--brickT);font:500 12px "IBM Plex Sans";paint-order:stroke;stroke:var(--elev);stroke-width:3px}
 .e-wallbar{fill:var(--line)}
+.e-ownbay{fill:var(--accent);fill-opacity:.06;pointer-events:none}
+.e-ownlv{fill:var(--mist);font:500 11px "IBM Plex Sans";paint-order:stroke;stroke:var(--elev);stroke-width:3px}
 .e-lvl{fill:var(--ink);font:700 14px Oxanium}
 .e-lvlsub{fill:var(--mist);font:500 11px "IBM Plex Sans"}
 .e-fix{fill:#ffd28a}

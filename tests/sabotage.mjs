@@ -959,8 +959,8 @@ export const SABOTAGE = [
   {
     name: "the other spot offered after a refusal ignores depth (too deep, review)",
     file: "src/app.js",
-    find: "      .filter(l => !misfit(it, l, r.depth))\n      .sort(",
-    put: "      .filter(l => !misfit(it, l, null))\n      .sort(",
+    find: "        .filter(l => !misfit(it, l, r.depth))\n        .sort(",
+    put: "        .filter(l => !misfit(it, l, null))\n        .sort(",
     fails: ["…its card offers Find a spot, not another level of the same shelf"],
   },
   {
@@ -1059,6 +1059,20 @@ export const SABOTAGE = [
     find: "  $(\"#torch\").hidden = !SC.camOn || !Cam.torch;\n",
     put: "  $(\"#torch\").hidden = false;\n",
     fails: ["phone: with no camera, the scanner says so and shows no Light button"],
+  },
+  {
+    name: "saving one bay's own levels wipes a bay another admin saved meanwhile (4A, standard 7)",
+    file: "src/app.js",
+    find: "const now = { ...(r.bayLevels || {}) };",
+    put: "const now = { ...D.bays };",
+    fails: ["bay levels: a form open before another admin saved bay 5's levels keeps them when it saves bay 3"],
+  },
+  {
+    name: "rack labels use the rack's levels in a bay with its own (4A)",
+    file: "src/app.js",
+    find: "for (let lv = levelsIn(r, s), li = lv.length; li >= 1; li--)",
+    put: "for (let lv = r.levels, li = lv.length; li >= 1; li--)",
+    fails: ["bay levels: labels name each bay's own levels (R-A4-03 is bay 3's Level 4; bay 2 has no level 4)"],
   },
 ];
 

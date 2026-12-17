@@ -7,7 +7,7 @@
 // A box: { x, z, w, d, y, h, c?, id? }: x, z its middle on the floor plan, w across, d down the plan, y its bottom, h tall.
 // spots: what can be tapped besides a load (never drawn): a rack side ("face:R2w"), a shelf ("face:S1f"), a floor
 // storage ("fv:A").
-import { shelfRun } from "./racks.js";
+import { shelfRun, ownBays, levelsIn, baySpans, sectionSpan, bayAt } from "./racks.js";
 import { pinBox } from "./pin.js";
 
 export const SECTION = 96; // a rack's uprights stand every 8 ft until its bay length is set (RACK_SECTION, bayOf)
@@ -68,8 +68,12 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
   };
 
   for (const r of racks) {
+    // A bay with its own levels (4A) has its own beams; the posts stand as tall as the tallest bay.
     const { b } = r,
-      { lv, H } = levelsOf(r.levels),
+      own = ownBays(r),
+      bayLv = Object.fromEntries(own.map(n => [n, levelsOf(levelsIn(r, n))])),
+      { lv, H: H0 } = levelsOf(r.levels),
+      H = Math.max(H0, ...Object.values(bayLv).map(o => o.H)),
       ky = b.h / r.len,
       t = Math.max(0.8, SECTION * ky * POST * 2),
       two = r.sides.length === 2,
@@ -81,11 +85,25 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
     ys.push(b.y + b.h);
     for (const z of ys) for (const x of xs) out.posts.push({ x, z, w: t, d: t, y: 0, h: H + t });
     // A beam under every level but the bottom one, and the top, along each long edge (and the middle).
-    for (const l of lv.slice(1).concat([{ y: H }]))
-      for (const x of xs) out.beams.push({ x, z: b.y + b.h / 2, w: t * 0.8, d: b.h, y: l.y - t, h: t * 1.2 });
+    const stretches = [
+      ...baySpans(r, n => !own.includes(n)).map(sp => ({ sp, L: { lv, H: H0 } })),
+      ...own.map(n => ({ sp: sectionSpan(r, n), L: bayLv[n] })),
+    ];
+    for (const { sp, L } of stretches)
+      for (const l of L.lv.slice(1).concat([{ y: L.H }]))
+        for (const x of xs)
+          out.beams.push({
+            x,
+            z: b.y + ((sp.a + sp.b) / 2) * ky,
+            w: t * 0.8,
+            d: (sp.b - sp.a) * ky,
+            y: l.y - t,
+            h: t * 1.2,
+          });
     for (const i of byRack[r.id] || []) {
       if (!r.sides.includes(i.side) || i.at + along(i) > r.len) continue;
-      const l = lv.find(o => o.id === i.level);
+      const bn = bayAt(r, i.at, along(i)),
+        l = (bayLv[bn] ? bayLv[bn].lv : lv).find(o => o.id === i.level);
       if (!l) continue;
       const [x0, x1] = strip(i.side),
         a = i.at * ky,
@@ -134,7 +152,8 @@ export function sceneOf({ plan, racks, shelves, items, floor, pinned, fpu, tone 
       out.boards.push({ x: b.x + b.w / 2, z: b.y + b.h / 2, w: b.w, d: b.h, y: l.y, h: t * 0.6 });
     for (const i of byRack[s.id] || []) {
       if (i.at + along(i) > s.len) continue;
-      const l = lv.find(o => o.id === i.level);
+      const bn = bayAt(r, i.at, along(i)),
+        l = (bayLv[bn] ? bayLv[bn].lv : lv).find(o => o.id === i.level);
       if (!l) continue;
       const f = shelfRun(b, s.reach, s.len, i.at, i.at + along(i)),
         h = Math.min(i.h * k, l.h * 0.88);
