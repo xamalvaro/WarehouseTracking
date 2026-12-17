@@ -4175,7 +4175,8 @@ await sectionClean("email alerts (ADR 0021)");
   await step(() => O.waitForSelector("#gSignInForm [name=email]", { timeout: 10000 }));
   ok("password: the sign-in screen shows Sign in with Google, then Email, Password, Sign in, Forgot password? and First time? Create a password",
     await shown(O, "gateBtn") && await shown(O, "gSignInForm") && /or with email/.test(await words(O, "gSignIn")) && /Forgot password\?/.test(await words(O, "gSignIn")) && /First time\? Create a password/.test(await words(O, "gSignIn")) && await locked(O));
-  { const ts = await tapSizes(O, "#gSignIn button, #gSignIn input"); ok("password: its buttons, links and boxes are at least 44 px tall on a computer", tall44(ts), JSON.stringify(ts)); }
+  // Try the demo shows on a demo copy only: tests/demo.mjs measures it there.
+  { const ts = await tapSizes(O, "#gSignIn button:not(#gDemoBtn), #gSignIn input"); ok("password: its buttons, links and boxes are at least 44 px tall on a computer", tall44(ts), JSON.stringify(ts)); }
   await O.screenshot({ path: SHOTS + "signin-desktop.png" });
 
   // Create a password, refused until it's right: nothing is created.
@@ -4241,7 +4242,7 @@ await sectionClean("email alerts (ADR 0021)");
   const ph = await person(null, null, { ...devices["iPhone 13"] }, { signIn: false });
   const F = ph.page;
   await step(() => F.waitForSelector("#gSignInForm [name=email]", { timeout: 10000 }));
-  { const ts = await tapSizes(F, "#gSignIn button, #gSignIn input"); ok("password: on a phone the sign-in screen's buttons, links and boxes are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  { const ts = await tapSizes(F, "#gSignIn button:not(#gDemoBtn), #gSignIn input"); ok("password: on a phone the sign-in screen's buttons, links and boxes are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
   ok("password: on a phone the sign-in screen fits the width", await F.evaluate(() => { const b = document.querySelector(".gatebox").getBoundingClientRect(); return b.left >= 0 && b.right <= document.documentElement.clientWidth + 1; }));
   await F.screenshot({ path: SHOTS + "signin-phone.png" });
   // Offline: says so, nothing else happens.

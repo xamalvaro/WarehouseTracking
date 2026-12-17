@@ -235,11 +235,12 @@ export function listen(dataFn, statusFn) {
       prints: { faces: only(d.faces), shelves: only(d.shelves), floors: only(d.floors), docks: num(d.docks), importAt: num(d.importAt) },
     });
   }, () => {}));
+  // While this phone's own pick list saves are on their way, nothing heard is applied (as items, sendItem): the
+  // database's answer to the first of two quick ticks can arrive before the second is in the phone's copy, without
+  // "pending writes", and would untick the second (9C's CI run: Ship then left it behind).
   unsubs.push(onSnapshot(doc(db, "meta", "picklist"), { includeMetadataChanges: true }, s => {
-    if (s.metadata.hasPendingWrites && knownPl) return;
-    const d = s.exists() ? s.data() : {}, ids = Array.isArray(d.ids) ? d.ids.filter(x => typeof x === "string") : [];
-    knownPl = { ids, picked: (Array.isArray(d.picked) ? d.picked : []).filter(x => ids.includes(x)), asked: askedOf(d.asked, null) };
-    onData({ pl: { ids: knownPl.ids.slice(), picked: knownPl.picked.slice(), asked: askedOf(d.asked, ids) } });
+    if ((s.metadata.hasPendingWrites || plInFlight) && knownPl) return;
+    hearPl(s);
   }, () => {}));
   // Customer requests not yet answered (CR, ADR 0020): shown at the top of the pick list.
   unsubs.push(onSnapshot(query(collection(db, "requests"), where("status", "==", "open")), s => {
@@ -328,6 +329,24 @@ async function dropDeleted(id) {
 }
 
 // ---- sending ----
+// The pick list as heard from the database (meta/picklist).
+let plInFlight = 0;
+function hearPl(s) {
+  const d = s.exists() ? s.data() : {}, ids = Array.isArray(d.ids) ? d.ids.filter(x => typeof x === "string") : [];
+  knownPl = { ids, picked: (Array.isArray(d.picked) ? d.picked : []).filter(x => ids.includes(x)), asked: askedOf(d.asked, null) };
+  onData({ pl: { ids: knownPl.ids.slice(), picked: knownPl.picked.slice(), asked: askedOf(d.asked, ids) } });
+}
+// A pick list save: once the last one on its way is done, the phone's copy (with any change from another phone heard
+// meanwhile) is applied.
+function sendPl(p) {
+  plInFlight++;
+  p.catch(failed).finally(async () => {
+    if (--plInFlight) return;
+    let c = null;
+    try { c = await getDocFromCache(doc(db, "meta", "picklist")); } catch (e) { return; /* not in the phone's copy: the listener brings it */ }
+    if (!plInFlight) hearPl(c); // another save started meanwhile: its own end applies it
+  });
+}
 function sendItem(ref, p) {
   const id = ref.id;
   inFlight.set(id, (inFlight.get(id) || 0) + 1);
@@ -424,7 +443,7 @@ export function push({ items, racks, pl, counts }) {
       if (Object.keys(up).length) b.set(ref, up, { merge: true });
       if (Object.keys(down).length) b.set(ref, down, { merge: true });
       knownPl = { ids: pl.ids.slice(), picked: pl.picked.slice(), asked };
-      send(b.commit());
+      sendPl(b.commit());
       // Their customers' views say which items are on the list.
       if (add.length + rem.length) touchViews([...add, ...rem].map(id => known.get(id) && known.get(id).customer), PICK_WAIT);
     }
