@@ -25,9 +25,16 @@ export const SABOTAGE = [
   {
     name: "Leaving the 3D view jumps: no glide in (QA 20)",
     file: "src/app.js",
-    find: "  await V3D.view.glideTo(V3D.picked);\n",
-    put: "\n",
+    find: "  open(P);\n  await V3D.view.glideTo(V3D.picked);\n",
+    put: "  open(P);\n",
     fails: ["…the camera glides in to it first, then the 3D view fades away over its aisle (no jump)"],
+  },
+  {
+    name: "Leaving the 3D view in the floor plan's place jumps: no glide in (3D in place)",
+    file: "src/app.js",
+    find: "    await V3D.view.glideTo(V3D.picked);\n",
+    put: "\n",
+    fails: ["…in the floor plan's place, the camera glides in to it before its view opens"],
   },
   // Show all under Needs attention (QA 2, 2026-12-16): the card lists every item the tile counts, not only the first 8.
   {
@@ -138,6 +145,29 @@ export const SABOTAGE = [
     find: "  $(\"#v3dDel\").hidden = !(ADMIN && SAVED && !P.it);\n",
     put: "  $(\"#v3dDel\").hidden = !!P.it;\n",
     fails: ["…someone who isn't an admin gets the shelf's bar without it"],
+  },
+  // The 3D view in the floor plan's place (2026-12-17): anything shown on the flat map closes it; ‹ Map and Esc out of
+  // Settings leave it open; leaving full screen puts the page back in reach.
+  {
+    name: "A search result opened under the 3D view in the floor plan's place (3D in place)",
+    file: "src/app.js",
+    find: "    close3dView(true);\n  // Something is being shown on the map: the setup screen",
+    put: "    void 0;\n  // Something is being shown on the map: the setup screen",
+    fails: ["3D view: searching while it's open opens the result as from the flat map, the 3D view closed and freed"],
+  },
+  {
+    name: "Esc out of Settings closes the 3D view too (3D in place)",
+    file: "src/app.js",
+    find: '  if (how !== "button" && how !== "popstate" && !$("#v3d").hidden && !$("#v3d").classList.contains("leaving"))\n',
+    put: '  if (!$("#v3d").hidden && !$("#v3d").classList.contains("leaving"))\n',
+    fails: ["3D view: Esc with Settings open over it closes only Settings, the 3D view still open"],
+  },
+  {
+    name: "The page left out of reach after full screen (3D in place)",
+    file: "src/app.js",
+    find: "    (V3D.inert || []).forEach(e => (e.inert = false));\n    V3D.inert = null;\n",
+    put: "    V3D.inert = null;\n",
+    fails: ["…Esc puts it back in the floor plan's place, still open, the view kept, the page in reach again, the cursor on Full screen", "…full screen ended too: back in the floor plan's card, the page in reach again"],
   },
   // Retro 2026-12-16 (3D fixes): what stands up lies flat while the floor plan is edited.
   {

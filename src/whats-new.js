@@ -9,6 +9,10 @@
 // "Added a delete rule"). tests/unit.test.js checks the shape.
 export const WHATS_NEW = [
   {
+    n: 7,
+    map: ["The 3D view opens in the floor plan's box, with Full screen one tap away."],
+  },
+  {
     n: 6,
     map: ["Account menu › Shipped: find what shipped, for any customer, and reprint its slip."],
   },

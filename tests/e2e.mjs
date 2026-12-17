@@ -784,9 +784,29 @@ await sectionClean("raised map (3D) and the Lights slider");
   for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
     await step(() => p.click("#open3d"));
     const ready = await until(async () => (await v3d(p, () => window.__app.v3d()?.count())) > 0, 20000);
-    ok(`3D view (${what}): opens over the map with every load drawn`, !!ready && (await p.isVisible("#v3d canvas")), JSON.stringify(await v3d(p, () => document.querySelector("#v3dMsg")?.textContent)));
+    ok(`3D view (${what}): opens with every load drawn`, !!ready && (await p.isVisible("#v3d canvas")), JSON.stringify(await v3d(p, () => document.querySelector("#v3dMsg")?.textContent)));
+    // 2026-12-17 (Alvaro: full screen "limits the user on what they can do"): it opens in the floor plan's place, the
+    // flat map out of sight under it, and search, Scan and the fill list stay in reach (nothing made inert, the page scrolls).
+    const inPlace = await v3d(p, () => {
+      const v = document.querySelector("#v3d"), q = s => document.querySelector(s), r = v.getBoundingClientRect(), c = q(".plancard").getBoundingClientRect();
+      return { inCard: !!v.closest(".plancard") && !v.classList.contains("full"), inside: r.left >= c.left - 1 && r.right <= c.right + 1 && r.top >= c.top - 1 && r.bottom <= c.bottom + 1, flat: getComputedStyle(q("#planwrap")).visibility, reach: ["#q", "#scanTop", "#fill"].map(s => q(s) && !q(s).closest("[inert]")), locked: document.documentElement.classList.contains("v3d-on"), pressed: q("#open3d").getAttribute("aria-pressed") };
+    });
+    ok(`…(${what}) in the floor plan's place, the flat map out of sight, search, Scan and the fill list still in reach`, inPlace.inCard && inPlace.inside && inPlace.flat === "hidden" && inPlace.reach.every(Boolean) && !inPlace.locked && inPlace.pressed === "true" && (await p.isVisible("#q")) && (await p.isVisible("#fill")), JSON.stringify(inPlace));
   }
-  ok("3D view: its buttons are 44 px tall on a phone", tall44(await tapSizes(A, "#v3dHome, #v3dDown, #v3dClose")), JSON.stringify(await tapSizes(A, "#v3dHome, #v3dDown, #v3dClose")));
+  ok("3D view: its buttons are 44 px tall on a phone", tall44(await tapSizes(A, "#v3dHome, #v3dDown, #v3dFull, #v3dClose")), JSON.stringify(await tapSizes(A, "#v3dHome, #v3dDown, #v3dFull, #v3dClose")));
+  { const h = await v3d(A, () => [document.querySelector("#v3d").getBoundingClientRect().height, innerHeight]);
+    ok("…and on a phone it's shorter than the screen, so the page around it can still be scrolled to", h[0] >= 300 && h[0] < h[1] * 0.75, JSON.stringify(h)); }
+  // Full screen (the first version) is one tap away: over the whole page, everything under it out of reach, the view
+  // kept as it was. Esc (or the button again) puts it back in the floor plan's place, still open, the view still kept.
+  {
+    const aim0 = await v3d(P, () => JSON.stringify(window.__app.v3d().aim()));
+    await step(() => P.click("#v3dFull"));
+    const full = await v3d(P, () => { const v = document.querySelector("#v3d"), r = v.getBoundingClientRect(); return { full: v.classList.contains("full"), cover: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight, under: !!document.querySelector("#q").closest("[inert]"), dialog: v.getAttribute("role") === "dialog" && v.getAttribute("aria-modal") === "true", said: document.querySelector("#v3dFull").textContent, aim: JSON.stringify(window.__app.v3d().aim()) }; });
+    ok("3D view: Full screen covers the whole page, everything under it out of reach, the view kept as it was", full.full && full.cover && full.under && full.dialog && full.said === "Exit full screen" && full.aim === aim0, JSON.stringify(full));
+    await step(() => P.keyboard.press("Escape"));
+    const back = await until(async () => { const b = await v3d(P, () => ({ full: document.querySelector("#v3d").classList.contains("full"), inCard: !!document.querySelector("#v3d").closest(".plancard"), open: !document.querySelector("#v3d").hidden, under: !!document.querySelector("#q").closest("[inert]"), locked: document.documentElement.classList.contains("v3d-on"), focus: document.activeElement?.id, aim: JSON.stringify(window.__app.v3d()?.aim()) })); return !b.full && b.open ? b : null; });
+    ok("…Esc puts it back in the floor plan's place, still open, the view kept, the page in reach again, the cursor on Full screen", !!back && back.inCard && !back.under && !back.locked && back.focus === "v3dFull" && back.aim === aim0, JSON.stringify(back));
+  }
   // Speed: a phone's 3x screen is drawn at 1.5; all the loads in one batch, not one draw each; nothing drawn while it sits still.
   const perf = await v3d(A, async () => { const v = window.__app.v3d(), f0 = v.frames(); await new Promise(r => setTimeout(r, 1200)); return { ratio: v.ratio(), calls: v.calls(), loads: v.count(), idle: v.frames() - f0 }; });
   ok("3D view: kept fast on a phone: drawn at 1.5 pixels, a few batches for every load, nothing drawn while it sits still", perf.ratio === 1.5 && perf.calls <= 25 && perf.loads > 50 && perf.idle === 0, JSON.stringify(perf));
@@ -802,7 +822,9 @@ await sectionClean("raised map (3D) and the Lights slider");
   { let end = 0; for (const [a, b] of [...onF, [568, 568]]) { if (freeAt === null && a - end >= 30) freeAt = end + 3; end = Math.max(end, b); } }
   await step(() => put("items/v3d1", { code: codeFor(9711), job: "Job Turned", po: "PO-9711", type: "crate", l: 20, w: 20, h: 14, rack: "R4", side: "w", level: "top", at: freeAt ?? 2, flag: false, by: "Lee K.", t: Date.now(), addedAt: Date.now(), note: "", status: "stored" }));
   ok("3D view: an item put on a rack on another phone is drawn within seconds", !!(await until(async () => (await v3d(P, () => window.__app.v3d().count())) === n0 + 1)), String(await v3d(P, () => window.__app.v3d().count())));
-  // Tap it (through the screen, where it shows): the pin moves to it and the chip says what and where it is.
+  // Tap it (through the screen, where it shows): the pin moves to it and the chip says what and where it is. In full
+  // screen, where the 3D view fades away over its aisle (QA item 20, below); in the floor plan's place, under tapIn3d.
+  await step(() => P.click("#v3dFull"));
   await step(() => P.click("#v3dDown"));
   await P.waitForTimeout(300);
   const at = await v3d(P, () => window.__app.v3d().screenOf("v3d1"));
@@ -824,6 +846,7 @@ await sectionClean("raised map (3D) and the Lights slider");
     ok("…the camera glides in to it first, then the 3D view fades away over its aisle (no jump)", glided && blended, JSON.stringify({ far0, glided, blended, frames: log.length, at: log[firstFade] }));
   }
   ok("…Open it closes the 3D view and walks into its aisle, the item found", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#av")) && (await P.locator('#av [data-id="v3d1"].found').count()) > 0)) && (await P.locator("#v3d canvas").count()) === 0);
+  ok("…full screen ended too: back in the floor plan's card, the page in reach again", await v3d(P, () => { const v = document.querySelector("#v3d"); return !v.classList.contains("full") && !!v.closest(".plancard") && !document.querySelector("#q").closest("[inert]") && !document.documentElement.classList.contains("v3d-on"); }));
   await step(() => P.click("#back"));
   await P.waitForSelector("#ov:not([hidden])").catch(() => {});
   // A shelf and a floor storage can be tapped too (Alvaro, 2026-12-16: "I click on the rack or shelf or floor storage and
@@ -837,15 +860,24 @@ await sectionClean("raised map (3D) and the Lights slider");
     await step(() => P.mouse.click(pt.x, pt.y));
     const said = !!(await until(async () => (await P.isVisible("#v3dChip")) && words.test(await P.textContent("#v3dWhat")) && (await P.textContent("#v3dOpen")) === button)),
       shown = JSON.stringify([pt, await P.textContent("#v3dChip").catch(() => "")]);
+    // In the floor plan's place: every frame until it closes, how far back the camera is and whether its view is showing.
+    const far0 = await v3d(P, view => {
+      const log = (window.__leave = []), q = s => document.querySelector(s);
+      const tick = () => { const on = !q("#v3d").hidden; log.push({ on, view: !q(view).hidden, far: window.__app.v3d()?.aim().far ?? null }); if (on) requestAnimationFrame(tick); };
+      tick();
+      return window.__app.v3d().aim().far;
+    }, view);
     await step(() => P.click("#v3dOpen"));
     const opened = !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible(view))));
+    const log = (await v3d(P, () => window.__leave)) || [], glided = log.some(f => f.on && !f.view && f.far < far0 * 0.6);
     await step(() => P.click(back));
     await P.waitForSelector("#ov:not([hidden])").catch(() => {});
-    return { said, opened, shown };
+    return { said, opened, shown, glided, far0, frames: log.length };
   };
   let tap = await tapIn3d("face:S5f", /Shelf 5/, "Open Shelf 5", "#av", "#back");
   ok("3D view: tapping a shelf says which, with a button to open it", tap.said, tap.shown);
   ok("…which opens its shelf view", tap.opened);
+  ok("…in the floor plan's place, the camera glides in to it before its view opens", tap.glided, JSON.stringify(tap));
   // Admins (Alvaro, 2026-12-16: "a delete button for admin use"): a tapped shelf's bar has Delete in Edit floor plan,
   // which opens the editor with that shelf picked and the cursor on its Delete. Someone who isn't an admin has no such button.
   await step(() => P.click("#open3d"));
@@ -859,6 +891,22 @@ await sectionClean("raised map (3D) and the Lights slider");
   ok("3D view (admin): Delete in Edit floor plan opens the editor with that shelf picked, the cursor on its Delete", !!picked, JSON.stringify(await P.evaluate(() => [document.activeElement?.outerHTML.slice(0, 80), document.querySelector('#planwrap [aria-pressed="true"]')?.dataset.ed]).catch(() => "")));
   await step(() => P.click('#edbar [data-ed-act="cancel"]'));
   await until(async () => P.isHidden("#edbar"));
+  // With it in the floor plan's place, search is in reach: a result opens as from the flat map, the 3D view closed
+  // first (anything shown on the map goes through leaveSettings, standard 31).
+  await step(() => P.click("#open3d"));
+  await until(async () => (await v3d(P, () => window.__app.v3d()?.count())) > 0, 20000);
+  await step(() => P.fill("#q", ""));
+  await step(() => P.locator("#q").pressSequentially("Job Turned", { delay: 30 }));
+  await step(() => P.click('#res [data-item="v3d1"]', { timeout: 5000 }));
+  ok("3D view: searching while it's open opens the result as from the flat map, the 3D view closed and freed", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#av")) && (await P.locator('#av [data-id="v3d1"].found').count()) > 0)) && (await P.locator("#v3d canvas").count()) === 0 && (await P.evaluate(() => !document.querySelector(".plancard").classList.contains("v3d-in"))));
+  await step(() => P.click("#back"));
+  await P.waitForSelector("#ov:not([hidden])").catch(() => {});
+  await step(() => clearSearch(P));
+  // The 3D view button is on and off: pressed again, the flat map is back.
+  await step(() => P.click("#open3d"));
+  await until(async () => (await v3d(P, () => window.__app.v3d()?.count())) > 0, 20000);
+  await step(() => P.click("#open3d"));
+  ok("3D view: its button pressed again closes it, the flat map back", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#planwrap svg")))) && (await P.getAttribute("#open3d", "aria-pressed")) === "false" && (await P.locator("#v3d canvas").count()) === 0);
   // (Ana's 3D view is still open from above, and stays open for the checks after this.)
   await step(() => A.click("#v3dDown"));
   await A.waitForTimeout(300);
@@ -873,6 +921,15 @@ await sectionClean("raised map (3D) and the Lights slider");
   await step(() => A.keyboard.press("Escape"));
   ok("3D view: Esc closes it, everything it drew freed, the cursor back on its button", !!(await until(async () => (await A.isHidden("#v3d")) && (await A.locator("#v3d canvas").count()) === 0)) && (await A.evaluate(() => document.activeElement?.id)) === "open3d");
   ok("…and the map's own page scrolls again", (await A.evaluate(() => document.documentElement.classList.contains("v3d-on"))) === false);
+  // Standard 31: with Settings open over it, Esc closes only Settings; the 3D view stays open in the floor plan's place.
+  await step(() => A.click("#open3d"));
+  await until(async () => (await v3d(A, () => window.__app.v3d()?.count())) > 0, 20000);
+  await step(() => toSettings(A));
+  const setOpen = await A.isVisible("#setMain");
+  await step(() => A.keyboard.press("Escape"));
+  ok("3D view: Esc with Settings open over it closes only Settings, the 3D view still open", setOpen && !!(await until(async () => A.isHidden("#settings"))) && (await A.isVisible("#v3d canvas")), JSON.stringify({ setOpen }));
+  await step(() => A.click("#v3dClose"));
+  ok("…and Close closes it, the cursor back on its button", !!(await until(async () => A.isHidden("#v3d"))) && (await A.evaluate(() => document.activeElement?.id)) === "open3d");
 }
 await sectionClean("3D view");
 // ================= racks refuse what doesn't fit; weight (BA:4a) =================

@@ -2744,3 +2744,22 @@ test("what's new: a new phone shows nothing; a phone shows what it hasn't seen, 
   const many = Array.from({ length: 6 }, (_, k) => ({ n: 6 - k, map: ["L" + (6 - k) + "."] }));
   assert.deepEqual(newsToShow(0, "map", false, many), { lines: ["L6.", "L5.", "L4.", "L3."].slice(0, NEWS_SHOWN_MAX), more: 6 - NEWS_SHOWN_MAX, mark: 6 });
 });
+
+// ---- 3D view (2026-12-17): an item on a shelf stopped the whole 3D view from opening ("r is not defined": the
+// shelf loop used the rack loop's bay levels). Shelves have no bays.
+import { sceneOf } from "../src/scene3d.js";
+test("3D view: an item on a shelf is drawn on its level, and the scene builds", () => {
+  const sc = sceneOf({
+    plan: [{ kind: "building", x: 0, y: 0, w: 400, h: 300 }],
+    racks: [],
+    shelves: [{ id: "S1", name: "Shelf 1", b: { x: 10, y: 10, w: 73, h: 24 }, len: 73, reach: "f", levels: [{ id: "l1", clear: 20 }, { id: "l2", clear: 20 }] }],
+    items: [{ id: "a", rack: "S1", side: "f", level: "l2", at: 0, l: 20, w: 20, h: 10, type: "box" }],
+    floor: [],
+    pinned: [],
+    fpu: 0.1,
+    tone: { pallet: "#a00", box: "#0a0" },
+  });
+  const a = sc.loads.find(o => o.id === "a");
+  assert.ok(a, "the shelf item is drawn");
+  assert.ok(a.y > 0, "on the upper level, not the floor");
+});
