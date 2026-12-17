@@ -10033,7 +10033,7 @@ function leaveSettings(how) {
   // Something is being shown on the flat map, or a view opens in its place: the 3D view closes (not while it glides
   // into what was picked: it closes itself after). Read from the page, so this works before the 3D view's code has run.
   // ‹ Map, Esc and Back only uncover the map as it was: an open 3D view stays.
-  if (!$("#v3d").hidden && !$("#v3d").classList.contains("leaving"))
+  if (how !== "button" && how !== "popstate" && !$("#v3d").hidden && !$("#v3d").classList.contains("leaving"))
     close3dView(true);
   // Something is being shown on the map: the setup screen steps aside too (SU:3b). ‹ Map, Esc and Back go back to it.
   if (how !== "button" && how !== "popstate") setupAside();
