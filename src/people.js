@@ -24,3 +24,20 @@ export function peopleInOrder(entries, me) {
 
 // The small line under each email: "Admin · You", "Admin", "Worker".
 export const roleWords = (p, me) => (p.admin ? "Admin" : "Worker") + (p.email === me ? " · You" : "");
+
+// Send invite (8A): an email the admin sends from their own email app (a mailto: link; the map sends nothing itself),
+// with the map's address and how to sign in. o: { to, company, site, admin, customer, from }. customer: the customer
+// a customer contact sees (Customer access); without it, a person on People (admin as ticked).
+export function inviteLink(o) {
+  const signIn =
+    `Sign in with this email, ${o.to}:\n` +
+    `- If it's a Google account, press Sign in with Google.\n` +
+    `- If not, press "First time? Create a password", then open the link in the email it sends you.`;
+  const subject = o.customer ? `See your goods stored at ${o.company}` : `You're on the ${o.company} warehouse map`;
+  const what = o.customer
+    ? `You can now see ${o.customer}'s goods stored at ${o.company} online: what's in the warehouse, how long each has been stored and what has shipped. You can also tick items and send a request for them.`
+    : `I've added you to the ${o.company} warehouse map${o.admin ? " as an admin" : ""}.`;
+  const body = `Hi,\n\n${what}\n\nOpen it here: ${o.site}\n\n${signIn}${o.from ? `\n\n${o.from}` : ""}`;
+  // The address stays readable (some email apps don't turn %40 back into @); everything else is encoded.
+  return `mailto:${encodeURIComponent(o.to).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}

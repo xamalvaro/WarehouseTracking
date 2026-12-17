@@ -86,7 +86,7 @@ import {
   checkFields,
   sameFields,
 } from "./fields.js";
-import { cleanEmail, emailProblem, peopleInOrder, roleWords } from "./people.js";
+import { cleanEmail, emailProblem, inviteLink, peopleInOrder, roleWords } from "./people.js";
 import {
   companyOf,
   contactProblem,
@@ -9088,6 +9088,25 @@ $("#coRemove").addEventListener("click", () => {
 let PEOPLE = null, // { list: [{ email, admin }], unknown } or null: not an admin, or not heard yet
   ppAsk = ""; // the email whose Remove is being asked
 const ppMe = () => cleanEmail(Sync.email());
+// Send invite (8A): a link by each person (People) and each customer contact (Customer access) that opens the admin's
+// own email app. Its text is written again on each tap from the company's name then, so a row kept while the name
+// changes never sends the old one. a: <a data-inv="email" data-admin or data-cust="customer">.
+function inviteHref(a) {
+  const d = a.dataset;
+  a.href = inviteLink({
+    to: d.inv,
+    company: COMPANY.name,
+    site: location.origin + "/",
+    from: Sync.me(),
+    admin: "admin" in d,
+    customer: d.cust,
+  });
+}
+for (const ev of ["click", "contextmenu"])
+  document.addEventListener(ev, e => {
+    const a = e.target.closest && e.target.closest("a[data-inv]");
+    if (a) inviteHref(a);
+  });
 function showPeople(p) {
   PEOPLE = p;
   renderChecklist();
@@ -9128,7 +9147,7 @@ function showPeople(p) {
           : `<span class="ppnm">${e}<small>${roleWords(x, me)}</small></span>` +
             (look === "me"
               ? ""
-              : `<button class="btn" type="button" data-ppact="role">${x.admin ? "Make worker" : "Make admin"}</button><button class="btn" type="button" data-ppact="remove">Remove</button>`);
+              : `<a class="btn" data-inv="${e}"${x.admin ? " data-admin" : ""}>Send invite</a><button class="btn" type="button" data-ppact="role">${x.admin ? "Make worker" : "Make admin"}</button><button class="btn" type="button" data-ppact="remove">Remove</button>`);
       return d;
     });
   [...box.children].forEach(c => want.includes(c) || c.remove());
@@ -9136,6 +9155,7 @@ function showPeople(p) {
   want.forEach((r, i) => {
     if (box.children[i] !== r) box.insertBefore(r, box.children[i] || null);
   });
+  box.querySelectorAll("a[data-inv]").forEach(inviteHref);
   if (keep && !box.contains(document.activeElement)) {
     const row = want.find(r => r.dataset.pp === keep[0]);
     const b = row && (row.querySelector(`[data-ppact="${keep[1]}"]`) || row.querySelector("[data-ppact]"));
@@ -9174,7 +9194,7 @@ $("#ppForm").addEventListener("submit", e => {
   Sync.addPerson(email, admin);
   box.value = "";
   $("#ppAdmin").checked = false;
-  say("ok", `Added ${email}${admin ? " as an admin" : ""}. Tell them to open the map and sign in with that email.`);
+  say("ok", `Added ${email}${admin ? " as an admin" : ""}. Tell them how to sign in with Send invite on their row.`);
   $("#ppEmail").focus();
 });
 $("#ppEmail").addEventListener("input", () => {
@@ -9324,10 +9344,11 @@ function showCustomers(c) {
             none = have.has(x.name.toLowerCase()) ? "" : " · no items now";
           return x.email === cuAsk
             ? `<div class="pprow ppask" data-cu="${e}"><span class="ppnm">${e}<small>Remove ${e}? They can't see ${esc(x.name)}'s items from now on.</small></span><button class="btn bad" type="button" data-cuact="yes">Remove</button><button class="btn" type="button" data-cuact="no">Cancel</button></div>`
-            : `<div class="pprow" data-cu="${e}"><span class="ppnm">${e}<small>${esc(x.name)}${none}</small></span><button class="btn" type="button" data-cuact="remove">Remove</button></div>`;
+            : `<div class="pprow" data-cu="${e}"><span class="ppnm">${e}<small>${esc(x.name)}${none}</small></span><a class="btn" data-inv="${e}" data-cust="${esc(x.name)}">Send invite</a><button class="btn" type="button" data-cuact="remove">Remove</button></div>`;
         })
         .join("")
     : `<p class="legend">No customers have access yet.</p>`;
+  box.querySelectorAll("a[data-inv]").forEach(inviteHref);
   if (keep) {
     const row = [...box.querySelectorAll("[data-cu]")].find(r => r.dataset.cu === keep[0]);
     const b = row && (row.querySelector(`[data-cuact="${keep[1]}"]`) || row.querySelector("[data-cuact]"));
@@ -9376,7 +9397,7 @@ $("#cuForm").addEventListener("submit", e => {
     "ok",
     there
       ? `${email} sees ${name} now, instead of ${there.name}.`
-      : `${email} can see ${name}'s items now. Tell them to open the map and sign in with that email.`,
+      : `${email} can see ${name}'s items now. Tell them how to sign in with Send invite on their row.`,
   );
   box.focus();
 });

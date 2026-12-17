@@ -744,6 +744,7 @@ html.insetup{overflow:hidden}
 .pplist{display:grid;gap:6px;margin:6px 0 10px}
 .pprow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .pprow .btn,#peopleCard .chk,#ppAdd,#ppEmail{min-height:44px}
+.pprow a.btn{text-decoration:none}
 .ppnm{flex:1 1 200px;min-width:0;overflow-wrap:anywhere;display:grid;gap:2px;color:var(--ink)}
 .ppnm small{color:var(--mist);font-size:12px}
 .ppask{border-color:var(--brickT)}
@@ -791,6 +792,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(#printArea){display:none!impo
 .cuwrap{max-width:1100px}
 .cuhead{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.cuhead h1{font-size:24px;overflow-wrap:anywhere}.cuhead p{margin:2px 0 0;color:var(--mist);font-size:14px}
 .cuupd{margin:0 0 0 auto!important;font-size:13px}
+.cuhead p.cucontact{color:var(--ink);overflow-wrap:anywhere}
 .cutiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .cutile{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift);padding:12px 16px;min-width:0}
 .cutile small{display:block;color:var(--mist);font-size:12px}.cutile b{font:700 26px Oxanium}.cutile span{color:var(--mist);font-size:13px;margin-left:4px}
