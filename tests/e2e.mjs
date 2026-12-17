@@ -4479,13 +4479,14 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await p.waitForSelector("#av:not([hidden])"); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(300);
   await p.screenshot({ path: SHOTS + `aisle-${name}.png` });
   // QA item 5: on a phone the item's details sit under the aisle drawing. An item tapped in the aisle, or opened from
-  // search, brings them up under the header: its name and where it is on screen, clear of the Scan bar. A desktop doesn't scroll.
+  // search, brings them up under the header: its name, where it is and (phone) its Move button on screen, clear of the Scan
+  // bar; the buttons sit above History so Move doesn't end up below it. A desktop doesn't scroll.
   const sideShown = () => p.evaluate(() => {
     const h = document.querySelector("#side h3"), mv = document.querySelector('#side [data-act="move"]'), dd = document.querySelector("#side .dl dd"), fab = document.querySelector(".fabbar");
     if (!h || !mv || !dd) return { title: null };
     const top = Math.max(0, document.querySelector("header.top").getBoundingClientRect().bottom), bot = fab.getClientRects().length ? fab.getBoundingClientRect().top : innerHeight;
     const on = e => { const r = e.getBoundingClientRect(); return r.top >= top - 1 && r.bottom <= bot + 1; };
-    return { title: h.textContent, y: Math.round(scrollY), onScreen: on(h) && on(dd) };
+    return { title: h.textContent, y: Math.round(scrollY), onScreen: on(h) && on(dd), move: on(mv) };
   });
   // An item on screen, not under a word or the Scan bar: tapped where a finger would be.
   const tapAt = await p.evaluate(() => { const sc = document.getElementById("scroller").getBoundingClientRect(); for (const g of document.querySelectorAll("#scroller .it")) { let r = g.getBoundingClientRect(); if (r.left < sc.left + 4 || r.right > sc.right - 4) continue; if (r.top < 0 || r.bottom > innerHeight - 80) { scrollBy(0, r.top + r.height / 2 - innerHeight * 0.4); r = g.getBoundingClientRect(); } const x = r.left + r.width / 2, y = r.top + r.height / 2; if (document.elementFromPoint(x, y)?.closest(".it") === g) return { id: g.dataset.id, x, y }; } return null; });
@@ -4500,8 +4501,8 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
   await p.click(`#rlist [data-item="${found.id}"]`, { timeout: 5000 }).catch(() => {});
   await p.waitForSelector("#av:not([hidden])", { timeout: 8000 }).catch(() => {}); await p.waitForFunction(() => !document.querySelector("#skip").offsetParent); await p.waitForTimeout(900);
   const searched = await sideShown();
-  const details = [tapped.title && tapped.onScreen && searched.title === found.job && searched.onScreen && (name !== "desktop" || (tapped.y === tapped.y0 && searched.y === 0)), JSON.stringify({ tapped, searched, want: found.job })];
-  if (name === "phone") ok("phone: an item tapped in the aisle or opened from search shows its details on screen", ...details);
+  const details = [tapped.title && tapped.onScreen && searched.title === found.job && searched.onScreen && (name !== "desktop" || (tapped.y === tapped.y0 && searched.y === 0)) && (name !== "phone" || (tapped.move && searched.move)), JSON.stringify({ tapped, searched, want: found.job })];
+  if (name === "phone") ok("phone: an item tapped in the aisle or opened from search shows its details and Move button on screen", ...details);
   else if (name === "sideways") ok("sideways: an item tapped in the aisle or opened from search shows its details on screen", ...details);
   else ok("desktop: an item tapped in the aisle or opened from search shows its details beside it, with no scrolling", ...details);
   if (name === "phone") await p.screenshot({ path: SHOTS + "item-details-phone.png" });
