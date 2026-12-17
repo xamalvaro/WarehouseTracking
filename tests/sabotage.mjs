@@ -6,6 +6,21 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // The shipping record (5B, 2026-12-17): Undo of a ship takes its record back, and a record holds only a row's fields.
+  {
+    name: "Undo of a ship leaves its shipping record (5B)",
+    file: "src/app.js",
+    find: "  if (a.kind === \"ship\") Sync.dropShipments(a.shipments);\n",
+    put: "\n",
+    fails: ["…and takes its shipping record back (it didn't ship)"],
+  },
+  {
+    name: "A shipping record copies the whole item, notes and history too (5B)",
+    file: "src/shipments.js",
+    find: "  const r = {};\n",
+    put: "  const r = { ...it };\n",
+    fails: ["…and keeps a shipping record of it: when, which dock, who, and the item as it left"],
+  },
   // Leaving the 3D view for what was picked (QA item 20, 2026-12-16): a glide in, then a fade, not a jump.
   {
     name: "Leaving the 3D view jumps: no glide in (QA 20)",

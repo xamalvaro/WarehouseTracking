@@ -1,5 +1,5 @@
-// Export to Excel (BA:2b): the two sheets of the file, Items and Space; Download everything adds Shipped, History and
-// People. Loaded only when Export to Excel or Download everything is pressed (src/app.js), and kept by the service worker like every built file, so it works offline.
+// Export to Excel (BA:2b): the two sheets of the file, Items and Space; Download everything adds Shipped, Shipping
+// record, History and People. Loaded only when Export to Excel or Download everything is pressed (src/app.js), and kept by the service worker like every built file, so it works offline.
 // No page and no Firebase here, so it is unit-tested (tests/unit.test.js opens the file and checks it cell by cell).
 import { toXlsx } from "./xlsx.js";
 import { MEASURE_WORDS } from "./space.js";
@@ -93,6 +93,44 @@ export function historySheet(rows) {
         ),
       ),
     ],
+  };
+}
+
+// Download everything: the shipping record (5B, ADR 0023), one row per item shipped, newest first, kept 2 years (the
+// Shipped sheet has only the last 60 days, from the items). rows: { at (ms), dock, by, customer, job, the tracked
+// fields by key, label, type (its name), l, w, h, weight, from }, as src/app.js hands them over.
+const SHIPMENT_COLUMNS = [
+  ["Shipped", "at", 17, "datetime"],
+  ["Dock", "dock", 8, "num"],
+  ["Shipped by", "by", 18],
+];
+const SHIPMENT_ITEM_COLUMNS = [
+  ["Label", "label", 10],
+  ["Type", "type", 15],
+  ["Length (in)", "l", 11, "num"],
+  ["Width (in)", "w", 11, "num"],
+  ["Height (in)", "h", 11, "num"],
+  ["Weight (lbs)", "weight", 12, "num"],
+  ["Left from", "from", 30],
+];
+export function shipmentsSheet(rows, boxes = START_BOXES) {
+  const cols = [
+    ...SHIPMENT_COLUMNS,
+    ...FIRST_COLUMNS,
+    ...boxes.map(b => [b.name, b.key, b.key === "itemNo" ? 12 : 14]),
+    ...SHIPMENT_ITEM_COLUMNS,
+  ];
+  const cell = (r, [, key, , how]) => {
+    const v = r[key];
+    if (how === "num") return Number.isFinite(v) ? v : null;
+    if (how) return Number.isFinite(v) ? { v, f: how } : null;
+    return v == null ? "" : String(v);
+  };
+  return {
+    name: "Shipping record",
+    freeze: true,
+    widths: cols.map(c => c[2]),
+    rows: [cols.map(c => bold(c[0])), ...rows.map(r => cols.map(c => cell(r, c)))],
   };
 }
 
@@ -278,11 +316,12 @@ export const workbook = (items, space, storage, boxes) =>
   toXlsx([itemsSheet(items, "Items", boxes), spaceSheet(space), ...(storage ? [storageSheet(storage)] : [])]);
 
 // Download everything's Excel file (src/backup.js puts it in the .zip): the same Items and Space sheets, and Shipped,
-// History and People.
-export const everythingWorkbook = ({ items, shipped, history, people, space, boxes }) =>
+// Shipping record, History and People.
+export const everythingWorkbook = ({ items, shipped, shipments = [], history, people, space, boxes }) =>
   toXlsx([
     itemsSheet(items, "Items", boxes),
     itemsSheet(shipped, "Shipped", boxes),
+    shipmentsSheet(shipments, boxes),
     historySheet(history),
     peopleSheet(people),
     spaceSheet(space),
