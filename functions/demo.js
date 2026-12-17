@@ -47,6 +47,9 @@ export async function resetDemo({ auth, db, copies, project, now = Date.now() })
   for (const name of DEMO_COLLECTIONS) {
     const snap = await db.collection(name).get();
     for (const d of snap.docs) {
+      // The demo admin's own entry stays throughout: without it, a visitor using the demo at 3 AM would be refused for
+      // a moment, and the map signs out anyone refused.
+      if (d.ref.path === `allowed/${DEMO_EMAIL}`) continue;
       if (name === "items" && !keep.has(d.ref.path)) gone.push(d.id);
       if (name === "views") for (const sub of await d.ref.listCollections()) for (const x of (await sub.get()).docs) { writer.delete(x.ref); deleted++; }
       writer.delete(d.ref);

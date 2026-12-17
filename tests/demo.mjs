@@ -108,7 +108,7 @@ try {
   const back = !!(await until(async () => !(await P.evaluate(() => window.__app.peek("visitor1"))) && (await rackTile(P)) === ON_RACKS, 10000));
   if (!back) await P.screenshot({ path: SHOTS + "demo-after-reset.png" });
   ok("9C: …a phone that had it open shows the sample again after a reload: the visitor's item gone, every rack item there", back,
-    JSON.stringify(await P.evaluate(() => ({ gate: !document.getElementById("gate").hidden && document.getElementById("gateTitle").textContent + ": " + document.getElementById("gateMsg").textContent, ready: !!(window.__app && window.__app.ready), visitor: !!(window.__app && window.__app.peek("visitor1")), tile: (document.querySelector("#tiles .tile b") || {}).textContent }))) + ` want ${ON_RACKS}`);
+    JSON.stringify(await P.evaluate(() => ({ page: location.pathname, gate: !!document.getElementById("gate") && !document.getElementById("gate").hidden && document.getElementById("gateTitle").textContent + ": " + document.getElementById("gateMsg").textContent, ready: !!(window.__app && window.__app.ready), visitor: !!(window.__app && window.__app.peek("visitor1")), tile: (document.querySelector("#tiles .tile b") || {}).textContent }))) + ` want ${ON_RACKS}`);
   ok("no errors on the first visitor's computer", A.errors.length === 0, A.errors.slice(0, 3).join(" | "));
   await A.ctx.close();
 
