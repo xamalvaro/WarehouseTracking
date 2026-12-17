@@ -10,6 +10,9 @@ the website, the publishing key, the copy's two GitHub secrets, the first admin,
 `copies.json` line. Billing (Blaze and its $1 budget alert) and the emails' Resend key stay hand steps, below. If the
 script stops on something it can't do, "By hand, without the script" at the end has the same steps in the consoles.
 
+A **demo copy for buyers** (Try the demo, the sample put back every night) is made the same way with `--demo`:
+see `docs/demo.md`.
+
 ## Before you start (once, 10 minutes)
 On your own computer, in this repository's folder:
 1. **Node** (nodejs.org, version 22) and `npm ci`.

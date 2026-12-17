@@ -1,0 +1,133 @@
+// The demo copy for buyers (9C, ADR 0026): built as a made-up demo copy, against the Auth, Firestore and Functions
+// emulators, in a real browser. Try the demo signs in as the shared demo admin on the sample warehouse; the nightly
+// reset puts it back; nothing is done on a copy that isn't a demo. Short on purpose: the map itself is checked by
+// tests/e2e.mjs and tests/new-copy.mjs.
+// Run with:  npm run test:demo      (builds dist-demo and readies the server part first)
+import http from "node:http";
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { clearAll, clearAuth, put, get, list, PROJECT } from "./seed.mjs";
+import { demoData, DEMO_EMAIL, DEMO_UID } from "../src/demo.js";
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require("playwright");
+// The server part's own firebase-admin (functions/node_modules), pointed at the emulators by emulators:exec.
+const fnRequire = createRequire(new URL("../functions/package.json", import.meta.url));
+fnRequire("firebase-admin/app").initializeApp({ projectId: PROJECT });
+const auth = fnRequire("firebase-admin/auth").getAuth(),
+  db = fnRequire("firebase-admin/firestore").getFirestore();
+const { resetDemo } = await import("../functions/demo.js");
+const DEMO_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false, demo: true }],
+  REAL_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false }];
+
+const DIST = fileURLToPath(new URL("../dist-demo/", import.meta.url)), PORT = 4332, BASE = `http://localhost:${PORT}/`;
+const SHOTS = process.env.SHOTS || fileURLToPath(new URL("../test-results/", import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const server = http.createServer((q, r) => {
+  let p = decodeURIComponent(new URL(q.url, BASE).pathname);
+  if (p === "/") p = "/index.html";
+  const f = join(DIST, p);
+  if (!f.startsWith(DIST) || !existsSync(f)) { r.writeHead(404); return r.end("not found"); }
+  r.writeHead(200, { "content-type": TYPES[extname(p)] || "application/octet-stream", "cache-control": "no-cache" });
+  r.end(readFileSync(f));
+});
+await new Promise(ok => server.listen(PORT, ok));
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra = "") => { if (cond) { pass++; console.log("ok   " + name); } else { fail++; console.log("FAIL " + name + (extra ? "  -> " + extra : "")); } };
+const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 100)); } };
+const tapSizes = (p, sel) => p.evaluate(async sel => {
+  const ends = document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}));
+  await Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, 2000))]);
+  return [...document.querySelectorAll(sel)].map(e => { const b = e.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), what: e.id }; });
+}, sel);
+
+// What the sample puts on racks (the first tile on the overview), worked out from the sample itself.
+const SAMPLE = demoData(),
+  ON_RACKS = SAMPLE.docs.filter(([p, d]) => p.startsWith("items/") && d.rack && !d.shippedAt).length;
+const rackTile = p => p.evaluate(() => Number((document.querySelector("#tiles .tile b") || {}).textContent));
+
+const browser = await chromium.launch();
+// A visitor opens the site and presses Try the demo.
+async function visitor(ctxOpts = { viewport: { width: 1280, height: 800 } }) {
+  const ctx = await browser.newContext(ctxOpts);
+  const page = await ctx.newPage(), errors = [];
+  // Firestore's channel cut by a reload, and its network check (www.google.com), aren't the page's errors.
+  page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com|www\.google\.com|Firestore\/Listen\/channel/.test(url)) errors.push(m.text()); });
+  page.on("pageerror", e => errors.push("page error: " + e.message));
+  if (process.env.DEMO_DEBUG) page.on("response", r => { if (r.status() >= 400) console.log("DEBUG", r.status(), r.url().slice(0, 160)); });
+  if (process.env.DEMO_DEBUG) page.on("requestfailed", r => console.log("DEBUG failed", r.url().slice(0, 160)));
+  await page.goto(BASE);
+  await page.waitForSelector("#gDemoBtn", { state: "visible", timeout: 15000 }).catch(() => {});
+  return { ctx, page, errors };
+}
+const tryIt = async p => {
+  await p.click("#gDemoBtn", { timeout: 5000 }).catch(() => {});
+  return !!(await p.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 30000 }).catch(() => null));
+};
+
+try {
+  await clearAll();
+  await clearAuth();
+
+  // ---- Try the demo, the first press on a copy just published ----
+  const A = await visitor(), P = A.page;
+  const shown = await P.evaluate(() => ({ demo: !document.getElementById("gDemo").hidden, googleGo: document.getElementById("gateBtn").classList.contains("go"), words: document.getElementById("gateMsg").textContent }));
+  ok("9C: the demo's sign-in screen offers Try the demo first, Sign in with Google below it as a plain button", shown.demo && !shown.googleGo && /^Try the demo/.test(shown.words), JSON.stringify(shown));
+  const sz = await tapSizes(P, "#gDemoBtn, #gateBtn");
+  ok("9C: …both buttons are at least 44 px tall", sz.length === 2 && sz.every(s => s.h >= 43.5), JSON.stringify(sz));
+  await P.screenshot({ path: SHOTS + "demo-signin-desktop.png" });
+  const opened = await tryIt(P);
+  ok("9C: Try the demo opens the map as the demo admin, the sample written on the first press", opened && (await P.evaluate(() => document.getElementById("acctFull").textContent)).includes(DEMO_EMAIL) && (await until(async () => (await rackTile(P)) === ON_RACKS, 10000)), `${await rackTile(P)} on racks, want ${ON_RACKS}`);
+  ok("9C: …no setup screen (the sample is set up), and the demo card says what this is", !(await P.isVisible("#setup")) && (await P.isVisible("#demoCard")) && /made up/.test(await P.textContent("#demoCard")));
+  await P.screenshot({ path: SHOTS + "demo-map-desktop.png" });
+  await P.click("#demoOk");
+  await P.click("#acct"); await P.click("#acctSettings");
+  ok("9C: …the visitor is an admin: Settings shows People, with the made-up staff", !!(await until(async () => (await P.isVisible("#peopleCard")) && /sam@example\.com/.test(await P.textContent("#peopleCard")), 8000)));
+  await P.click("#setBack").catch(() => {});
+
+  // ---- the nightly reset ----
+  // A visitor's changes: a new item, the company renamed, someone added to the list, a password sign-in of their own.
+  await put("items/visitor1", { code: "I-ZZZZ", customer: "Visitor Co", job: "Test job", po: "", type: "box", l: 20, w: 20, h: 20, rack: null, flag: false, by: "Demo", t: Date.now(), status: "needsSpot", addedAt: Date.now(), addedBy: DEMO_EMAIL });
+  await put("meta/company", { name: "Renamed By A Visitor" });
+  await put("allowed/someone@example.com", { admin: true });
+  await auth.createUser({ email: "visitor@example.com", password: "visitor-pass-1" });
+  await until(() => P.evaluate(() => !!window.__app.peek("visitor1")), 5000);
+  let refused = "";
+  try { await resetDemo({ auth, db, copies: REAL_COPIES, project: PROJECT }); } catch (e) { refused = e.message; }
+  ok("9C: the reset refuses a copy that isn't marked demo in copies.json, deleting nothing", /isn't a demo copy/.test(refused) && !!(await get("items/visitor1")) && (await get("meta/company")).name === "Renamed By A Visitor", refused);
+  const said = await resetDemo({ auth, db, copies: DEMO_COPIES, project: PROJECT });
+  const users = (await auth.listUsers()).users.map(u => u.uid);
+  ok("9C: the reset puts the sample back: the visitor's item gone (with a deleted note), the company and the list as the sample has them, only the demo sign-in left", !(await get("items/visitor1")) && !!(await get("deleted/visitor1")) && !(await get("meta/company")).name && !(await get("allowed/someone@example.com")) && (await get(`allowed/${DEMO_EMAIL}`)).admin === true && users.length === 1 && users[0] === DEMO_UID, said + " " + JSON.stringify(users));
+  // The phone that had the demo open comes back to it (a reload: its saved copy catches up).
+  await P.reload();
+  await P.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 30000 }).catch(() => {});
+  const back = !!(await until(async () => !(await P.evaluate(() => window.__app.peek("visitor1"))) && (await rackTile(P)) === ON_RACKS, 10000));
+  if (!back) await P.screenshot({ path: SHOTS + "demo-after-reset.png" });
+  ok("9C: …a phone that had it open shows the sample again after a reload: the visitor's item gone, every rack item there", back,
+    JSON.stringify(await P.evaluate(() => ({ page: location.pathname, gate: !!document.getElementById("gate") && !document.getElementById("gate").hidden && document.getElementById("gateTitle").textContent + ": " + document.getElementById("gateMsg").textContent, ready: !!(window.__app && window.__app.ready), visitor: !!(window.__app && window.__app.peek("visitor1")), tile: (document.querySelector("#tiles .tile b") || {}).textContent }))) + ` want ${ON_RACKS}`);
+  ok("no errors on the first visitor's computer", A.errors.length === 0, A.errors.slice(0, 3).join(" | "));
+  await A.ctx.close();
+
+  // ---- a visitor changed the demo account itself: the next press puts it right ----
+  await auth.updateUser(DEMO_UID, { email: "taken@example.com", displayName: "Not the demo" });
+  const B = await visitor({ ...devices["Pixel 7"] });
+  await B.page.screenshot({ path: SHOTS + "demo-signin-phone.png" });
+  ok("9C: on a phone, after a visitor changed the demo account's email, Try the demo still opens the map as the demo admin", (await tryIt(B.page)) && (await auth.getUser(DEMO_UID)).email === DEMO_EMAIL);
+  const card = await B.page.evaluate(() => { const c = document.getElementById("demoCard"); if (!c) return null; const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
+  ok("9C: …the demo card fits the phone's screen", card === true);
+  await B.page.screenshot({ path: SHOTS + "demo-map-phone.png" });
+  ok("no errors on the phone", B.errors.length === 0, B.errors.slice(0, 3).join(" | "));
+  await B.ctx.close();
+  // Nothing the visitors did reached a collection the sample doesn't write.
+  ok("9C: the sample's requests and shipping record are there for the pick list and Shipped", (await list("requests")).length === 1 && (await list("shipments")).length === 1);
+} catch (e) {
+  fail++; console.log("FAIL the test stopped: " + (e && e.stack || e));
+} finally {
+  await browser.close(); server.close();
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}

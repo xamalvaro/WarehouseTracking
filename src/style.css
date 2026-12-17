@@ -674,6 +674,9 @@ body.locked{overflow:hidden}
 .gateor::before,.gateor::after{content:"";flex:1;border-top:1px solid var(--line)}
 .gatelinks{display:flex;flex-direction:column;align-items:flex-start;margin:6px 0 0!important}
 .gatelinks .linkbtn{min-height:44px;font-size:15px;text-align:left}
+.gdemonote{margin:10px 0 0!important;font-size:14px}
+#gDemoMsg{margin:10px 0 0}
+#gDemoMsg:empty{display:none}
 #gVerify .msg{margin:10px 0 0}
 #gVerify .msg:empty{display:none}
 .netpill{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 13px "IBM Plex Sans",sans-serif;white-space:nowrap;cursor:pointer;min-height:36px}

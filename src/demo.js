@@ -1,0 +1,209 @@
+// The demo copy for buyers (9C, ADR 0026): a copy marked "demo": true in copies.json, whose sign-in screen offers Try
+// the demo. Everyone who presses it signs in as the same admin (demo@example.com), on a sample warehouse of made-up
+// items that the server part puts back every night. Emails are off there.
+// This file is the sample itself, and who the demo visitor is. Pure (no Firebase, no page): the server part
+// (functions/demo.js) writes what demoData() returns, and the unit tests check it. Everything here is made up
+// (standard 2): no real customer, job or person.
+import { setupPlan } from "./setup.js";
+import { EMPTY_LAYOUT, PLAN_VERSION } from "./layout.js";
+import { EMPTY_RACK_SETUP, nextLetters, buildRacks } from "./racks.js";
+import { codeFor, ITEM_START, alongOf, toDoc } from "./model.js";
+import { viewKey } from "./storage.js";
+import { shipmentsOf, customerCopyOf } from "./shipments.js";
+import { slipDay, slipNo } from "./slip.js";
+
+// The one account every demo visitor signs in as: an admin, so buyers see Settings too (9C, agreed with Alvaro).
+export const DEMO_EMAIL = "demo@example.com",
+  DEMO_UID = "demo-visitor",
+  DEMO_NAME = "Demo visitor";
+// When the sample is put back each night, in the copy's time zone (ALERTS_TIME_ZONE, Los Angeles unless set). The
+// sign-in screen (index.html, #gDemo) and the demo card (src/main.js) say it in words: change them together.
+export const DEMO_RESET = "every day 03:00";
+
+// Is this project a demo copy? copies: copies.json's list. Only a line with demo: true is one, never GK's (copyProblems
+// refuses that too). The server part checks this before it signs anyone in or deletes anything.
+export const isDemoCopy = (copies, project) =>
+  Array.isArray(copies) && copies.some(c => c && c.project === project && c.demo === true && c.id !== "gk");
+
+// The collections the nightly reset empties before writing the sample (every one the map writes: anything a visitor
+// added goes). The allowed list too: the demo visitor's entry is written again with the sample. Not deleted/ (catch-up
+// sync's deleted notes, ADR 0016): a phone that last opened the demo days ago still needs them; the 30-day cleanup
+// takes them.
+export const DEMO_COLLECTIONS = ["items", "allowed", "customers", "views", "requests", "shipments"];
+// meta documents written whole each night. meta/seq (label and slip numbers) is never lowered: a phone may still hold
+// numbers it took yesterday, so the reset only raises it past the sample's labels. meta/alerts is left alone (emails
+// are off on a demo copy).
+export const DEMO_META = ["layout", "racks", "company", "picklist", "counts", "printed", "cleanup"];
+
+// The building: 200 by 180 ft, a sketch with its real size (Set up your warehouse's sample warehouse inside it).
+const SIZE = { lengthFt: 200, widthFt: 180 };
+// Every demo rack's levels, from the floor up, and its depth (in): checked, so the setup checklist shows them done.
+const LEVELS = [
+  { id: "l1", name: "Level 1", clear: 90 },
+  { id: "l2", name: "Level 2", clear: 60 },
+  { id: "l3", name: "Level 3", clear: 72 },
+];
+const DEPTH = 48;
+
+const CUSTOMERS = [
+  { name: "Harbor Glass Co", jobs: ["Ridgeview Elementary", "Lakeside Clinic", "Oak Street Lofts"], contact: "jo@example.com" },
+  { name: "Summit Millwork", jobs: ["Pine Valley Library", "Westgate Offices"], contact: "lee@example.com" },
+  { name: "Northline Steel", jobs: ["Riverside Hospital Wing B", "Maple Court Apartments"] },
+  { name: "Cedar Ridge Cabinets", jobs: ["Hillcrest Middle School", "Oak Street Lofts"] },
+  { name: "Bluewater Fixtures", jobs: ["Lakeside Clinic", "Granite Bay Hotel"] },
+];
+// Made-up staff: who moved what ("Moved by"), and the People list besides the demo visitor.
+const PEOPLE = [
+  { email: "sam@example.com", short: "Sam R.", admin: true },
+  { email: "ana@example.com", short: "Ana T.", admin: false },
+  { email: "max@example.com", short: "Max P.", admin: false },
+];
+const DAY = 864e5,
+  HOUR = 36e5;
+
+// The sample's floor plan and racks: { items, racks } as Set up your warehouse saves them, with each rack's aisle
+// letters given in plan order as giveRackLetters does (Rack 1: A; Rack 2: B, C; Rack 3: D, E; Rack 4: F), its depth
+// and checked levels.
+export function demoPlan() {
+  const walls = EMPTY_LAYOUT.items.find(i => i.kind === "building"),
+    { items, racks: pending } = setupPlan(walls, { ...SIZE, sample: true }),
+    racks = {},
+    onPlan = new Set(items.map(i => i.id));
+  for (const p of items.filter(i => i.kind === "rack")) {
+    const a = pending[p.id],
+      want = a.sides === "both" ? ["w", "e"] : [a.sides],
+      letters = nextLetters(EMPTY_RACK_SETUP, racks, want.length, onPlan);
+    racks[p.id] = {
+      kind: "rack",
+      sides: Object.fromEntries(want.map((s, i) => [s, letters[i]])),
+      len: a.len,
+      depth: DEPTH,
+      levels: LEVELS.map(l => ({ ...l })),
+      maxWeight: { l3: 1500 },
+      printed: true,
+    };
+  }
+  return { items, racks };
+}
+
+// The whole sample, written by the nightly reset: [[path, data], ...] with times counted back from now (ms). Database
+// times (an item's ch, a request's at, a record's saved) are left for the writer to stamp: see DEMO_STAMPS.
+export function demoData(now = Date.now()) {
+  let seed = 20261217;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647,
+    between = (a, b) => Math.round(a + rnd() * (b - a)),
+    pick = list => list[Math.floor(rnd() * list.length)];
+  const plan = demoPlan(),
+    built = buildRacks(EMPTY_RACK_SETUP, plan.items, plan.racks),
+    docs = [],
+    items = [];
+  let n = 0;
+  // One made-up item: a customer, a job, a PO, a type and its size. Item # and BOL on some.
+  const make = (o = {}) => {
+    const c = o.c || pick(CUSTOMERS),
+      r = rnd(),
+      type = o.type || (r < 0.55 ? "pallet" : r < 0.7 ? "crate" : r < 0.82 ? "box" : r < 0.92 ? "unpal" : "stock"),
+      size =
+        type === "pallet" ? { l: 48, w: 40, h: between(30, 56) }
+        : type === "crate" ? { l: 44, w: 36, h: between(24, 46) }
+        : type === "box" ? { l: between(14, 24), w: between(12, 20), h: between(10, 20) }
+        : type === "unpal" ? { l: 36, w: 32, h: between(20, 40) }
+        : { l: 36, w: 22, h: between(12, 30) },
+      who = PEOPLE[n % PEOPLE.length],
+      addedAt = o.addedAt ?? now - between(2, 70) * DAY - between(0, 9) * HOUR,
+      it = {
+        id: "demo" + String(n).padStart(4, "0"),
+        code: codeFor(ITEM_START + n),
+        customer: c.name,
+        job: o.job || pick(c.jobs),
+        po: "PO-" + between(10000, 99999),
+        type,
+        ...size,
+        flag: false,
+        note: "",
+        by: who.short,
+        t: o.t ?? addedAt + between(0, 2) * DAY,
+        addedAt,
+        addedBy: who.email,
+      };
+    if (it.t > now - HOUR) it.t = now - between(1, 6) * HOUR;
+    if (rnd() < 0.4) it.itemNo = String(between(100, 999)) + (rnd() < 0.3 ? "B" : "");
+    if (rnd() < 0.5) it.c1 = "BOL " + between(400000, 499999);
+    if (type === "pallet" || type === "crate") it.weight = between(250, 1400);
+    n++;
+    items.push(it);
+    return it;
+  };
+  // Racks: every level of every aisle side filled 35% to 80%, items side by side from the rack's start.
+  for (const f of Object.values(built.faces)) {
+    const rack = built.racks[f.rack];
+    for (const lv of rack.levels) {
+      const target = rack.len * (0.35 + rnd() * 0.45);
+      for (let at = 6; ; ) {
+        const it = make();
+        it.h = Math.min(it.h, lv.clear - 4);
+        const run = alongOf(it, rack.depth);
+        if (at + run > target) { items.pop(); n--; break; }
+        Object.assign(it, { rack: f.rack, side: f.side, level: lv.id, at });
+        if (lv.id === "l3" && it.weight > 1400) it.weight = 1400;
+        at += run + 4 + (rnd() < 0.15 ? between(20, 90) : 0);
+      }
+    }
+  }
+  const onRacks = items.slice();
+  // What Needs attention shows: a few Stored too long (over 90 days), two flagged, one damaged on arrival, one on hold.
+  onRacks.filter((_, k) => k % 37 === 5).slice(0, 6).forEach((it, k) => { it.addedAt = now - (95 + k * 23) * DAY; it.t = it.addedAt; });
+  Object.assign(onRacks[11], { flag: true, note: "Wrap torn on one corner" });
+  Object.assign(onRacks[48], { flag: true, note: "Label hard to read" });
+  onRacks[23].damage = "Corner crushed";
+  onRacks[64].hold = "Unpaid";
+  // Floor A: six loads, one stacked on the one before it.
+  for (let k = 0; k < 6; k++) Object.assign(make({ type: k % 3 ? "pallet" : "crate" }), { rack: null, floor: "A", ...(k === 3 ? { stacked: true } : {}) });
+  // On the floor – other, by Dock 2, not seen for 3 days: Still here? asks about it.
+  Object.assign(make({ type: "pallet", t: now - 3 * DAY, addedAt: now - 3 * DAY }), { rack: null, floor: "OTHER", floorNote: "by Dock 2", seenAt: now - 3 * DAY });
+  // Needs a spot: three just labelled, not put away yet.
+  for (let k = 0; k < 3; k++) Object.assign(make({ addedAt: now - (k + 2) * HOUR, t: now - (k + 2) * HOUR }), { rack: null });
+  // Shipped two days ago from Dock 1: four of Harbor Glass Co's, with their shipping record and packing slip.
+  const shipAt = now - 2 * DAY,
+    shipped = [];
+  for (let k = 0; k < 4; k++) {
+    const it = make({ c: CUSTOMERS[0], job: "Ridgeview Elementary", type: "pallet", addedAt: now - (20 + k) * DAY });
+    shipped.push({ it: { ...it }, from: "Aisle B, Level 1" });
+    Object.assign(it, { rack: null, shippedAt: shipAt, dock: 1, t: shipAt, by: PEOPLE[1].short });
+  }
+  const slip = slipNo(slipDay(shipAt), 1),
+    [rec] = shipmentsOf(shipped, { at: shipAt, dock: 1, by: PEOPLE[1].short, email: PEOPLE[1].email });
+  rec.slip = slip;
+  for (const { it } of shipped) items.find(x => x.id === it.id).hist = [{ how: "ship", from: "Aisle B, Level 1", to: "", by: PEOPLE[1].short, t: shipAt, slip }];
+
+  for (const it of items) {
+    const { id, ...rest } = it;
+    docs.push([`items/${id}`, toDoc(rest)]);
+  }
+  docs.push([`shipments/demo-ship-1`, rec]);
+  docs.push([`views/${rec.view}/shipped/demo-ship-1`, customerCopyOf(rec)]);
+
+  // The pick list: four items, one picked; one of them asked for by a customer.
+  const pickIds = [onRacks[3].id, onRacks[30].id, onRacks[71].id, onRacks[90].id];
+  docs.push(["meta/picklist", { ids: pickIds, picked: [pickIds[0]], asked: { [pickIds[1]]: onRacks[30].customer } }]);
+  // One request from a customer contact, not answered yet: two of their items.
+  const asks = onRacks.filter(it => it.customer === CUSTOMERS[1].name && !it.hold).slice(0, 2);
+  docs.push(["requests/demo-request-1", { view: viewKey(CUSTOMERS[1].name), name: CUSTOMERS[1].name, by: CUSTOMERS[1].contact, codes: asks.map(it => it.code), note: "Can these go out Thursday morning?", status: "open" }]);
+
+  // The floor plan, racks, company, people and customer contacts.
+  docs.push(["meta/layout", { v: PLAN_VERSION, items: plan.items, rev: 1, updatedBy: PEOPLE[0].short, updatedAt: now - 30 * DAY }]);
+  docs.push(["meta/racks", { racks: plan.racks, updatedBy: PEOPLE[0].short, updatedAt: now - 30 * DAY }]);
+  docs.push(["meta/company", { theme: "teal", tooLongDays: 90, fields: { po: true, itemNo: true, own: [{ id: "c1", name: "BOL", on: true }] } }]);
+  // Every place's labels printed, so the setup checklist has only "Scan a first item" left: a buyer can try it.
+  docs.push(["meta/printed", { faces: Object.fromEntries(Object.keys(built.faces).map(f => [f, true])), floors: { A: true }, docks: 2 }]);
+  docs.push(["meta/counts", { faces: {} }]);
+  docs.push(["meta/cleanup", { at: now }]);
+  docs.push([`allowed/${DEMO_EMAIL}`, { admin: true }]);
+  for (const p of PEOPLE) docs.push([`allowed/${p.email}`, { admin: p.admin }]);
+  for (const c of CUSTOMERS.filter(c => c.contact)) docs.push([`customers/${c.contact}`, { view: viewKey(c.name), name: c.name }]);
+  return { docs, labels: n };
+}
+
+// The fields the writer sets to the database's time when it writes the sample, by collection (firestore.rules wants
+// them so: an item's ch for catch-up sync, ADR 0016; a request's at; a shipping record's and its copy's saved).
+export const DEMO_STAMPS = { items: ["ch"], requests: ["at"], shipments: ["saved"], shipped: ["saved"] };
