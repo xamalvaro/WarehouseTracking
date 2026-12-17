@@ -2663,3 +2663,31 @@ test("what you track: a saved choice is read safely, a field holding values can'
   const r = readOwn("Length,Width,Height,B O L\n10,10,10,BOL-1\n10,10,10,\n10,10,10," + "x".repeat(101), [], [{ id: "c1", name: "BOL" }]);
   assert.deepEqual([r.ready[0].item.c1, "c1" in r.ready[1].item, String(r.refused[0].why), r.ignored], ["BOL-1", false, "BOL is over 100 characters", []]);
 });
+
+// ---------- What's new (8C) ----------
+import { WHATS_NEW, newsToShow, NEWS_LINE_MAX, NEWS_SHOWN_MAX } from "../src/whats-new.js";
+
+test("what's new: each entry has the next number at the top, one to three plain lines, nothing else", () => {
+  WHATS_NEW.forEach((e, k) => {
+    assert.deepEqual(Object.keys(e).filter(x => !["n", "map", "customer"].includes(x)), [], `entry ${e.n}: unknown key`);
+    assert.equal(e.n, WHATS_NEW.length - k, "numbers run down from the top to 1, with no gap: a new entry goes at the top");
+    const lines = [...(e.map || []), ...(e.customer || [])];
+    assert.ok(lines.length >= 1 && lines.length <= 3, `entry ${e.n}: one to three lines`);
+    for (const l of lines) {
+      assert.ok(typeof l === "string" && l.length <= NEWS_LINE_MAX && /^[A-Z0-9“"]/.test(l) && /[.!?]$/.test(l), `entry ${e.n}: "${l}" is a sentence of at most ${NEWS_LINE_MAX} characters`);
+      assert.doesNotMatch(l, /\b(sync|firestore|firebase|cache|PR|commit|deploy|bug fix)\b/i, "no technical words on screen (standard 9)");
+    }
+  });
+});
+
+test("what's new: a new phone shows nothing; a phone shows what it hasn't seen, for its own page, newest first", () => {
+  const L = [{ n: 3, map: ["C."], customer: ["Cc."] }, { n: 2, map: ["B."] }, { n: 1, map: ["A."] }];
+  assert.deepEqual(newsToShow(null, "map", false, L), { lines: [], more: 0, mark: 3 });
+  assert.deepEqual(newsToShow(null, "map", true, L), { lines: ["C.", "B.", "A."], more: 0, mark: 3 });
+  assert.deepEqual(newsToShow(1, "map", false, L), { lines: ["C.", "B."], more: 0, mark: 3 });
+  assert.deepEqual(newsToShow(2, "customer", false, L).lines, ["Cc."]);
+  assert.deepEqual(newsToShow(3, "map", true, L).lines, []);
+  assert.deepEqual(newsToShow(1, "customer", false, [{ n: 2, map: ["B."] }, { n: 1, map: ["A."] }]), { lines: [], more: 0, mark: 2 });
+  const many = Array.from({ length: 6 }, (_, k) => ({ n: 6 - k, map: ["L" + (6 - k) + "."] }));
+  assert.deepEqual(newsToShow(0, "map", false, many), { lines: ["L6.", "L5.", "L4.", "L3."].slice(0, NEWS_SHOWN_MAX), more: 6 - NEWS_SHOWN_MAX, mark: 6 });
+});

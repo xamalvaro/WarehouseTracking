@@ -14,6 +14,7 @@ import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
 import { THEMES } from "../src/company.js";
+import { WHATS_NEW } from "../src/whats-new.js";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
 // of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
 const SKETCH = normalize(SKETCH_LAYOUT).items;
@@ -4407,6 +4408,9 @@ await sectionClean("offline");
   const man = await (await fetch(BASE + "manifest.webmanifest")).json();
   ok("the manifest has a name, a start page and 192 and 512 px icons", man.name && man.start_url === "/" && man.display === "standalone" && ["192x192", "512x512"].every(s => man.icons.some(i => i.sizes === s)));
   for (const i of man.icons) ok(`icon ${i.src} is served`, (await fetch(BASE + i.src.slice(1))).ok);
+  // What's new (8C): a phone that started on this version saw no card; pretend the new version adds the newest entry.
+  ok("what's new: a phone opening the map for the first time shows no What's new card", (await sam.page.isVisible("#ov")) && !(await sam.page.locator("#newsCard").count()) && (await sam.page.evaluate(() => localStorage.getItem("wm-news"))) === String(WHATS_NEW[0].n));
+  await ana.page.evaluate(n => localStorage.setItem("wm-news", String(n)), WHATS_NEW[0].n - 1);
   // A new deploy: the phone offers the update, and taking it reloads into the new version.
   swExtra = "\n// deploy 2\n";
   await ana.page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
@@ -4417,6 +4421,17 @@ await sectionClean("offline");
   ok("tapping it reloads into the new version", !!(await nav) && !!(await until(async () => (await ana.page.evaluate(async () => { const r = await fetch("/sw.js"); return r.text(); })).includes("deploy 2"))));
   await ana.page.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {});
   ok("the map works after the update", await ana.page.evaluate(() => !!(window.__app && window.__app.ready)));
+  {
+    const A = ana.page, card = await until(async () => await A.isVisible("#newsCard"), 5000);
+    const lines = await A.locator("#newsCard li").allTextContents();
+    ok("what's new: after the update, a What's new card lists the new version's lines", !!card && JSON.stringify(lines) === JSON.stringify(WHATS_NEW[0].map), JSON.stringify(lines));
+    const [cb, fb] = await A.evaluate(() => ["newsCard", "scanFab"].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
+    ok("what's new: on a phone it sits above the Scan button, and Got it is at least 44 px tall", cb.bottom <= fb.top + 1 && big44(await tapSizes(A, "#newsOk")), JSON.stringify([cb, fb]));
+    if (card) await A.click("#newsOk");
+    ok("what's new: Got it closes it", !!card && !(await A.locator("#newsCard").count()));
+    await A.reload(); await A.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {});
+    ok("what's new: it is shown once per phone: not again after a reload", !!card && (await A.isVisible("#ov")) && !(await A.locator("#newsCard").count()));
+  }
   const sw = await (await fetch(BASE + "sw.js")).text();
   ok("the service worker never caches database or sign-in traffic", !/firestore|googleapis\.com\/identity|securetoken/.test(sw) && /u\.origin === location\.origin/.test(sw));
   ok("the page itself is always fetched fresh when online", /r\.mode === "navigate"\) \{ e\.respondWith\(page\(r\)\)/.test(sw) && /async function page\(r\) \{\s*try \{\s*const res = await fetch\(r\)/.test(sw));
