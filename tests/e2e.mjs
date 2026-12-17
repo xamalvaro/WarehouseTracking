@@ -514,7 +514,8 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
     return { id: c.id, n: as.length, running: as.filter(a => a.playState === "running").length, props: [...new Set(as.flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))))].filter(k => !["offset", "computedOffset", "easing", "composite"].includes(k)).sort().join() };
   })).catch(() => []);
   await toScanInfo(P); await P.click("#scanClips");
-  const c0 = await clips(), mv = c0[0] || {};
+  // A clip starts once it is seen on screen (a moment after Help shows).
+  const c0 = (await until(async () => { const c = await clips(); return c[0]?.running > 0 && c; })) || (await clips()), mv = c0[0] || {};
   ok("how-to clips: Watch how it's done opens Help at five clips, the first one playing, each moving only by transform and opacity", (await P.evaluate(() => location.hash)) === "#help" && c0.map(c => c.id).join() === "clip-move,clip-ship,clip-floor,clip-count,clip-spot" && mv.n > 10 && mv.running === mv.n && c0.every(c => c.n > 10 && c.props === "opacity,transform") && (await P.evaluate(() => Math.abs(document.getElementById("howto").getBoundingClientRect().top - document.querySelector(".top").getBoundingClientRect().bottom) < 40)), JSON.stringify(c0));
   ok("how-to clips: Pause and Full steps are at least 44 px tall", tall44(await tapSizes(P, "#clips .btn")));
   await P.click("#clip-move .clippause");
