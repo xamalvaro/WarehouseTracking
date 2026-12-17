@@ -44,7 +44,7 @@ After a publish, phones show "A new version is ready" as with a hand publish. To
 ## Emails and nightly backup
 The **server part** (`functions/`, ADR 0021) runs on Google's servers, one per copy: an email to the admins ticked in Settings › **Email alerts** when a customer asks for items, a **morning summary** at 7 (what needs attention, what needs a spot, requests not answered yet; no email on a day with nothing to say), and a **nightly backup** at 2 (the whole database exported to the bucket `<project>-backups`, kept 30 days). Emails are sent through Resend, from `ALERTS_FROM` in `functions/.env`, with the company's name.
 
-GitHub publishes it, after the site, only to a copy whose secret **`RESEND_API_KEY`** (GK) or **`RESEND_API_KEY_<ID>`** is set. A copy without it is published as before and has no emails or nightly backup; its publish job says so in a note. The hand steps for each copy (Blaze with a $1 budget alert, the Resend key, the publishing and backup roles) are in `docs/new-customer.md` step 4c; GK's copy needs steps 3 to 7 of it once too.
+GitHub publishes it, after the site, only to a copy whose secret **`RESEND_API_KEY`** (GK) or **`RESEND_API_KEY_<ID>`** is set. A copy without it is published as before and has no emails or nightly backup; its publish job says so in a note. The hand steps for each copy (Blaze with a $1 budget alert, the Resend key) are in `docs/new-customer.md` steps 3 and 4; the setup script gives a new copy the publishing and backup roles. GK's copy, set up before the script, needs those two steps and the email roles from "By hand" steps 5 and 6 once too.
 
 Tests: `npm run test:functions` runs the emails against the emulators with a stand-in for Resend (the backup is Google's own export and can't run there).
 
