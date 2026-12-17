@@ -9,8 +9,12 @@
 // "Added a delete rule"). tests/unit.test.js checks the shape.
 export const WHATS_NEW = [
   {
-    n: 5,
+    n: 6,
     map: ["Account menu › Shipped: find what shipped, for any customer, and reprint its slip."],
+  },
+  {
+    n: 5,
+    map: ["Admins can delete an item that hasn't shipped, from its details. Undo brings it back."],
   },
   {
     n: 4,

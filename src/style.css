@@ -344,6 +344,7 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .holdbox{border:2px solid var(--brick);border-radius:8px;padding:8px 10px;font-size:13.5px;margin:8px 0;overflow-wrap:anywhere}
 .holdbox b{color:var(--brickT);margin-right:4px}.holdbox small{display:block;color:var(--mist);font-size:12px;margin-top:2px}
 .holdform{margin:8px 0}.holdform .btn,.btn[data-hold]{min-height:44px}
+.btn[data-delitem]{min-height:44px}
 .holdtag{display:inline-block;font-size:12px;border:1px solid var(--brick);color:var(--brickT);border-radius:999px;padding:0 8px;overflow-wrap:anywhere}
 .ctlist li.held{opacity:.85}
 /* Packing slips (6A): the pick list's "Shipped" box with its Print buttons. */

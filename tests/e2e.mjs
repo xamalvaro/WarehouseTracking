@@ -1884,6 +1884,37 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   await until(async () => (await get("items/" + others[0]))?.status !== "shipped");
 }
 
+// Delete item (9B): Sam (an admin) deletes an item on a rack from its details; Ana (a worker) never sees Delete item.
+// Undo puts it back; once the Undo has gone it is deleted, with its deleted note, and leaves the pick list and Ana's map.
+{
+  const P = sam.page, A = ana.page, did = seeded[10][0].split("/")[1], djob = seeded[10][1].job.replace("Job ", "");
+  const was = Object.fromEntries(await Promise.all([seeded[10][0], "meta/picklist"].map(async k => [k, await get(k)])));
+  await put("meta/picklist", { ids: [did], picked: [] });
+  await search(A, djob); await A.click(`#res [data-item="${did}"]`);
+  ok("delete: Ana, a worker, has the item's details open…", !!(await until(() => A.isVisible('#side [data-act="details"]'))));
+  ok("…and no Delete item (admins only)", (await A.locator("#side [data-delitem]").count()) === 0);
+  await search(P, djob); await P.click(`#res [data-item="${did}"]`);
+  await until(() => P.isVisible("#side [data-delitem]"));
+  { const ts = await tapSizes(P, "#side [data-delitem]"); ok("delete: Sam sees Delete item, at least 44 px tall", ts.length === 1 && tall44(ts), JSON.stringify(ts)); }
+  await P.click("#side [data-delitem]");
+  ok("delete: it leaves Sam's map and details at once", !(await P.evaluate(id => !!window.__app.peek(id), did)) && !(await P.isVisible('#side [data-act="details"]')));
+  await P.click("#toast [data-undo]");
+  ok("…Undo puts it back on his map and the pick list", (await P.evaluate(id => !!window.__app.peek(id), did)) && !!(await until(async () => ((await get("meta/picklist"))?.ids || []).includes(did))));
+  ok("…and nothing was deleted", !!(await get(seeded[10][0])) && !(await get("deleted/" + did)));
+  await search(P, djob); await P.click(`#res [data-item="${did}"]`);
+  await P.click("#side [data-delitem]");
+  ok("delete: once the Undo has gone it is deleted, with its deleted note", !!(await until(async () => !(await get(seeded[10][0])) && !!(await get("deleted/" + did)), 15000)));
+  ok("…off the pick list", !((await get("meta/picklist"))?.ids || []).includes(did));
+  ok("…and off Ana's map", !!(await until(() => A.evaluate(id => !window.__app.peek(id), did))));
+  await clearSearch(A); await clearSearch(P);
+  if (await P.isVisible("#av")) { await P.click("#back"); await P.waitForSelector("#ov:not([hidden])"); }
+  if (await A.isVisible("#av")) { await A.click("#back"); await A.waitForSelector("#ov:not([hidden])"); }
+  // Tidy up: the item and the pick list as they were.
+  await remove("deleted/" + did);
+  await Promise.all(Object.entries(was).map(([k, v]) => put(k, v)));
+  await until(() => A.evaluate(id => !!window.__app.peek(id), did));
+}
+
 // Today's activity: everything moved, added or shipped today, by person, from what the items already carry.
 {
   const P = sam.page, day = new Date(); day.setHours(0, 0, 0, 0);

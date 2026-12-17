@@ -439,12 +439,12 @@ export function push({ items, racks, pl, counts }) {
   }
 }
 
-// Deletes one item that needs a spot (Undo of a link, or Delete on the Needs a spot card). Items are never deleted
-// just because they dropped out of a phone's list. If the database refuses (linked over 2 hours ago, by someone else),
+// Deletes one item: one that needs a spot (Undo of a link, or Delete on the Needs a spot card), or any item that hasn't
+// shipped (Delete item, 9B, an admin only). Items are never deleted just because they dropped out of a phone's list. If the database refuses (linked over 2 hours ago, by someone else),
 // the promise fails so the screen can say why, and Firestore hands the item back to the listener, which puts it back
 // on the map (checked in tests/emulator.test.js).
 // A deleted note (deleted/<id>, its time) goes with it, so phones catching up take it off their map too (ADR 0016).
-// Written by anyone on the list (a worker's Undo of a link) or an admin (Delete on the Needs a spot card).
+// Written by anyone on the list (a worker's Undo of a link) or an admin (Delete on the Needs a spot card, Delete item).
 export function deleteItem(id) {
   const k = known.get(id);
   known.delete(id);
