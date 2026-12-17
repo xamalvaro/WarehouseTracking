@@ -41,3 +41,19 @@ export function shipmentsOf(shipped, { at, dock, by, email }) {
       out.push({ at, dock, by, email, customer: name, view: viewKey(name), items: rows.slice(i, i + SHIPMENT_MAX) });
   return out;
 }
+
+// Shipped history (6B): the part of a record its customer may read, saved beside it at views/{view}/shipped/{same id}
+// (src/sync.js). The record itself stays staff-only: rules can't hide some of a document's fields, and a record names
+// who shipped (by, email), the company's own fields (ADR 0022) and where each item left from, which a customer never
+// sees (ADR 0018). A copy keeps when, the dock, the packing slip number (6A, when the record has one) and each row's
+// label, job, PO, item #, type, size and weight. null for a record with no customer (no view).
+export const SHIPPED_ROW = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "weight"];
+export function customerCopyOf(rec) {
+  if (!rec || !rec.view) return null;
+  const items = (Array.isArray(rec.items) ? rec.items : []).map(r => {
+    const o = {};
+    for (const k of SHIPPED_ROW) if (r && r[k] !== undefined) o[k] = r[k];
+    return o;
+  });
+  return { at: rec.at, dock: rec.dock, ...(rec.slip ? { slip: rec.slip } : {}), items };
+}

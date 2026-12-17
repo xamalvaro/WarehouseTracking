@@ -84,6 +84,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Looks full**: floor storage whose free square feet are less than what a load needs. A warning, never a refusal: **Put it there anyway**.
 - **Shipped**: has left the building. Deleted automatically 60 days after shipping.
 - **Shipping record**: what shipped, when, from which dock and who shipped it, kept 2 years (the items themselves are deleted after 60 days): one record per customer each time items ship, taken back by Undo. On Download everything's **Shipping record** sheet. *Database:* `shipments` (5B, ADR 0023). *Code:* `shipmentsOf` in `src/shipments.js`, `recordShipments` in `src/sync.js`.
+- **Shipped history** (6B): the **Shipped** tab on a customer contact's page: each shipment of their customer's items in the last 2 years, newest first (when, which dock, how many, the packing slip number and its items: label, job, PO, type, size, weight), with a search and **Show older**, and **Reprint slip** once packing slips are in. Never who shipped or where from. Read from the **customer copy** of each shipping record, saved beside it. *Database:* `views/{key}/shipped/{record id}` (ADR 0025). *Code:* `customerCopyOf` in `src/shipments.js`, `listenShipped` in `src/sync.js`, `drawShipped` in `src/customer.js`.
 
 ## Working together
 - **Account menu**: what opens when you tap your account at the top right: who is signed in, **Settings**, **Scanning info**, **Storage report**, **Switch account**, **Sign out**. It scrolls on a short screen (a phone sideways).
