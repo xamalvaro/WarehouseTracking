@@ -115,7 +115,7 @@ async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
       }
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: SIZES });
   });
-  await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; dispatchEvent(new Event("afterprint")); /* like a real browser once its print dialog closes */ }; window.confirm = () => true; });
+  await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; window.__printedHtml = document.getElementById("printArea")?.innerHTML || ""; dispatchEvent(new Event("afterprint")); /* like a real browser once its print dialog closes */ }; window.confirm = () => true; });
   const page = await ctx.newPage();
   const errors = [];
   // Sign-in preloads Google's script from apis.google.com; this test machine can't reach it (the live site can).
@@ -1778,6 +1778,73 @@ ok("the pick list is saved, with jobs found by number or by name", !!(await unti
 await ana.page.click("#pickOv");
 ok("the other phone sees the same pick list", !!(await until(async () => (await ana.page.textContent("#pickBody")).includes(seeded[10][1].job))));
 await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [data-close="pick"]');
+
+// Hold and packing slips (6A): Sam (an admin) puts an item on the pick list on hold; Ana (a worker) sees why but can't
+// change it; the pick list can't tick it, Ship and a dock label leave it; the items that ship get a numbered slip.
+{
+  const P = sam.page, A = ana.page, hid = seeded[10][0].split("/")[1], hjob = seeded[10][1].job.replace("Job ", "");
+  // On the pick list with two others on racks, which ship.
+  const others = [seeded[20][0], seeded[30][0]].map(k => k.split("/")[1]), oc = seeded[20][1].code;
+  const was = Object.fromEntries(await Promise.all([seeded[10][0], ...others.map(x => "items/" + x), "meta/picklist"].map(async k => [k, await get(k)])));
+  await put("meta/picklist", { ids: [hid, ...others], picked: [] });
+  await search(A, hjob); await A.click(`#res [data-item="${hid}"]`);
+  ok("hold: Ana, a worker, has the item's details open…", !!(await until(() => A.isVisible('#side [data-act="details"]'))));
+  ok("…and no Put on hold (admins only)", (await A.locator("#side [data-hold]").count()) === 0);
+  await search(P, hjob); await P.click(`#res [data-item="${hid}"]`);
+  await P.click('#side [data-hold="open"]');
+  await P.click('#side [data-holdform] button[type="submit"]');
+  ok("hold: putting it on hold with no reason is refused", /Say why/.test(await P.textContent("#side [data-holdform]")) && !(await get(seeded[10][0])).hold);
+  { const ts = await tapSizes(P, "#side [data-holdform] button"); ok("…its buttons are at least 44 px tall", ts.length >= 5 && tall44(ts), JSON.stringify(ts)); }
+  // Standard 22: the reason box can have the cursor (after a refusal), so a label scanned into it is refused.
+  await P.fill('#side [data-holdform] [name="hold"]', seeded[10][1].code); await P.press('#side [data-holdform] [name="hold"]', "Enter");
+  ok("hold: a label scanned into the reason box is refused", /That's a label, not a reason/.test(await P.textContent("#side [data-holdform]")) && !(await get(seeded[10][0])).hold);
+  await P.click('#side [data-holdpick="Unpaid"]'); await P.click('#side [data-holdform] button[type="submit"]');
+  ok("hold: Sam puts it on hold as Unpaid, with its own history line", !!(await until(async () => { const d = await get(seeded[10][0]); return d?.hold === "Unpaid" && d.hist.at(-1).how === "hold"; })));
+  ok("…its details say On hold and Put on hold: Unpaid in its history", /On hold Unpaid/.test(await P.textContent("#side")) && /Put on hold: Unpaid/.test(await P.textContent("#side .hist")));
+  ok("…and Ana's phone shows it on hold too", !!(await until(async () => /On hold Unpaid/.test(await A.textContent("#side")))));
+  for (const p of [A, P]) { await p.click('#side [data-act="close"]').catch(() => {}); await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); await clearSearch(p); }
+  await P.click("#pickOv");
+  await until(async () => (await P.locator('#pickBody [data-pk="tick"]').count()) === 3);
+  const heldRow = `#pickBody li:has([data-pk="tick"][data-id="${hid}"])`;
+  ok("pick list: the held item says On hold: Unpaid and can't be ticked", /On hold: Unpaid/.test(await P.textContent(heldRow)) && (await P.isDisabled(`${heldRow} [data-pk="tick"]`)));
+  for (const c of await P.locator('#pickBody [data-pk="tick"]:not([disabled])').all()) await c.check();
+  await P.click('#pickBody [data-pk="ship"]');
+  ok("…Ship ships the picked items and leaves the held one where it is", others.length === 2 && !!(await until(async () => (await Promise.all(others.map(x => get("items/" + x)))).every(d => d?.status === "shipped"))) && (await get(seeded[10][0])).status === "stored",
+    JSON.stringify([others, ...(await Promise.all(others.map(x => get("items/" + x)))).map(d => [d?.job, d?.status, d?.rack, d?.floor])]));
+  const day = (() => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`; })();
+  const recs = await until(async () => { const r = (await list("shipments")).filter(x => x.items.some(i => others.includes(i.id))); return r.length && r.every(x => x.slip) && r; });
+  ok("packing slips: each shipping record has its own slip number, PS-date-count", !!recs && recs.every(r => new RegExp(`^PS-${day}-\\d{3}$`).test(r.slip)) && new Set(recs.map(r => r.slip)).size === recs.length, JSON.stringify(recs && recs.map(r => r.slip)));
+  ok("…and the pick list offers to print them", /Shipped 2 items from Dock 1/.test(await P.textContent("#pickBody .slipsdone").catch(() => "")) && /Print packing slip/.test(await P.textContent("#pickBody .slipsdone")), await P.textContent("#pickBody .slipsdone").catch(() => "none"));
+  { const ts = await tapSizes(P, "#pickBody .slipsdone button"); ok("…its buttons are at least 44 px tall", ts.length >= 2 && tall44(ts), JSON.stringify(ts)); }
+  const pr = await P.evaluate(() => window.__printed || 0);
+  await P.click('#pickBody [data-pk="slips"]');
+  const slipHtml = await until(async () => (await P.evaluate(() => window.__printed || 0)) > pr && P.evaluate(() => window.__printedHtml));
+  ok("…printed, a slip names the customer, its number, each item's label and the Shipper, Consignee and Driver signatures and Carrier / truck #",
+    !!slipHtml && /Packing slip/.test(slipHtml) && recs.every(r => slipHtml.includes(r.slip)) && slipHtml.includes(oc.slice(2)) && ["Shipper signature", "Consignee signature", "Driver signature", "Carrier / truck #"].every(w => slipHtml.includes(w)), (slipHtml || "").slice(0, 300));
+  await P.click('#pick [data-close="pick"]');
+  // A dock label: the held item stays in hand.
+  await openScan(P); await typeCode(P, seeded[10][1].code); await typeCode(P, "D-1");
+  ok("hold: scanning a dock label refuses an item on hold, and it stays", /On hold: not shipped/.test(await P.textContent("#sstate")) && (await get(seeded[10][0])).status === "stored");
+  // Its slip again, from a shipped item's label.
+  await typeCode(P, oc);
+  const slip = (recs || []).find(r => r.items.some(i => i.id === others[0]))?.slip || "no slip";
+  ok("packing slips: scanning a shipped item names its slip and prints it again", new RegExp(slip).test(await P.textContent("#sstate")));
+  const pr2 = await P.evaluate(() => window.__printed || 0);
+  await P.click('#sstate [data-sc="reslip"]');
+  ok("…the same slip", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > pr2 && (await P.evaluate(() => window.__printedHtml)).includes(slip))));
+  await P.click(`#sstate [data-putdown="${hid}"]`).catch(() => {}); // the held item, still in hand
+  await closeScan(P);
+  // Released, it can ship again.
+  await search(P, hjob); await P.click(`#res [data-item="${hid}"]`);
+  { const ts = await tapSizes(P, '#side [data-hold="release"]'); ok("hold: Release hold is at least 44 px tall", ts.length === 1 && tall44(ts), JSON.stringify(ts)); }
+  await P.click('#side [data-hold="release"]');
+  ok("hold: Release hold clears it to null, with a history line", !!(await until(async () => { const d = await get(seeded[10][0]); return d && "hold" in d && d.hold === null && d.hist.at(-1).how === "hold"; })) && /Hold released/.test(await P.textContent("#side .hist")) && !(await P.isVisible("#side .holdbox")));
+  await P.click('#side [data-act="close"]').catch(() => {}); await P.click("#back"); await P.waitForSelector("#ov:not([hidden])"); await clearSearch(P);
+  // Tidy up: the items and the pick list as they were, the records gone.
+  await Promise.all(Object.entries(was).map(([k, v]) => put(k, v)));
+  await Promise.all(recs.map(r => remove("shipments/" + r.id)));
+  await until(async () => (await get("items/" + others[0]))?.status !== "shipped");
+}
 
 // Today's activity: everything moved, added or shipped today, by person, from what the items already carry.
 {

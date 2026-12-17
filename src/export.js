@@ -38,6 +38,8 @@ const ITEM_COLUMNS = [
   ["Added", "addedAt", 12, "date"],
   // On the floor – other with a pin (FP:2): Yes.
   ["On the map", "onMap", 11],
+  // Hold (6A): why it can't ship, empty when it can. Last, so every column before it stays where it was.
+  ["On hold", "hold", 18],
 ];
 const bold = v => ({ v, b: true });
 // "Rack 1", "Rack 1 and Rack 2", "Rack 1, Rack 2 and Rack 3": as the Space card says it.
@@ -55,7 +57,8 @@ export function itemsSheet(items, name = "Items", boxes = START_BOXES) {
   const cols = [
     ...FIRST_COLUMNS,
     ...boxes.map(b => [b.name, b.key, b.key === "itemNo" ? 12 : 14]),
-    ...ITEM_COLUMNS,
+    // A shipped item is never on hold (6A): the Shipped sheet leaves that column out.
+    ...ITEM_COLUMNS.filter(c => name !== "Shipped" || c[1] !== "hold"),
     ...(name === "Shipped" ? SHIPPED_COLUMNS : []),
   ];
   return {

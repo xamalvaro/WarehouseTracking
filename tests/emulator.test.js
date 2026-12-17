@@ -12,6 +12,7 @@ import {
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
 import { viewKey, VIEW_FIELDS } from "../src/storage.js";
+import { slipDay } from "../src/slip.js";
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const AU = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -493,6 +494,22 @@ describe("warehouse map against the emulators", () => {
       await updateDoc(doc(ana.db, "items", "d"), { damage: "x".repeat(100) });
       await updateDoc(doc(ana.db, "items", "d"), { damage: null });
       await updateDoc(doc(ana.db, "items", "d"), { flag: true, damage: deleteField() });
+    });
+    // Hold (6A): only an admin puts an item on hold or releases it (standard 32: alice, an admin, from the item's details);
+    // while it is set nobody saves it as shipped, and an older app's change is refused.
+    test("hold: an admin puts it on hold and releases it; a worker can't; a held item never ships", async () => {
+      await setDoc(doc(alice.db, "items", "h"), item());
+      await assert.rejects(updateDoc(doc(ana.db, "items", "h"), { hold: "Unpaid" }), DENIED, "a worker puts it on hold");
+      await assert.rejects(setDoc(doc(ana.db, "items", "h2"), item({ hold: "Unpaid", addedBy: "ana@example.com" })), DENIED, "a worker's new item on hold");
+      for (const hold of ["", "   ", "x".repeat(101), 5]) await assert.rejects(updateDoc(doc(alice.db, "items", "h"), { hold }), DENIED);
+      await updateDoc(doc(alice.db, "items", "h"), { hold: "Unpaid" });
+      for (const c of [ana, alice]) await assert.rejects(updateDoc(doc(c.db, "items", "h"), { status: "shipped", shippedAt: Date.now(), dock: 1 }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "h"), { hold: null }), DENIED, "a worker releases it");
+      await assert.rejects(updateDoc(doc(ana.db, "items", "h"), { flag: true, hold: deleteField() }), DENIED, "an older app drops it");
+      await updateDoc(doc(ana.db, "items", "h"), { flag: true }); // a worker's other changes still go
+      await updateDoc(doc(alice.db, "items", "h"), { hold: null });
+      await updateDoc(doc(ana.db, "items", "h"), { status: "shipped", shippedAt: Date.now(), dock: 1 });
+      assert.equal((await get("items/h")).status, "shipped");
     });
     test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
       const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
@@ -1047,6 +1064,16 @@ describe("warehouse map against the emulators", () => {
       const [{ id }] = ana.sync.recordShipments([rec()]);
       await wait(async () => !!(await get("shipments/" + id)));
       for (const c of [ana, alice]) await assert.rejects(rawUpdate(doc(c.db, "shipments", id), { dock: 3 }), DENIED);
+    });
+    // Packing slips (6A): a worker's ship numbers its records from meta/seq, a few at a time (standard 32: ana).
+    test("packing slips: a worker takes today's numbers and saves them on the record; a bad number is refused", async () => {
+      await ana.sync.refillSlips();
+      const day = slipDay(), nos = ana.sync.takeSlips(2);
+      assert.deepEqual(nos, [`PS-${day}-001`, `PS-${day}-002`]);
+      const [{ id }] = ana.sync.recordShipments([rec({ slip: nos[0] })]);
+      assert.equal((await wait(async () => await get("shipments/" + id))).slip, nos[0]);
+      for (const slip of ["", "PS-1-1", "14", "PS-20261217-01"]) await assert.rejects(raw(ana, { slip }), DENIED, slip);
+      for (const o of [{ slipDay: day, slip: 900 }, { slipDay: "2026-12-17", slip: 4 }]) await assert.rejects(setDoc(doc(ana.db, "meta", "seq"), o, { merge: true }), DENIED);
     });
     // Standard 8: deleting is a one-way door.
     test("Undo deletes it, only by who shipped and within 8 days; the cleanup deletes it 2 years on, never sooner", async () => {

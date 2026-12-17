@@ -10,6 +10,7 @@ import {
 import { PLAN_VERSION } from "./layout.js";
 import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
 import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
+import { slipDay, slipNo } from "./slip.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -736,6 +737,47 @@ export const blankNext = () => seq.blank;
 export async function reserveBlank(n) {
   try { const at = await reserve("blank", n, BLANK_START); seq.blank = Math.max(seq.blank, at + n); return at; }
   catch (e) { throw new Error("Connect to the internet to print blank labels, so no two sheets get the same numbers."); }
+}
+
+// ---- packing slip numbers (6A, src/slip.js) ----
+// PS-date-count: each phone keeps a few of today's counts, taken from meta/seq (slipDay, slip) a few at a time, so a
+// ship offline still gets a number at once. Counts another phone took are skipped, so a day's slips may jump (001,
+// 002, 004). Offline with none left for today: a count from 900 to 999, which the database never hands out.
+const SLIP_BLOCK = 3;
+const slipsKey = () => "wm-slips-" + (db && db.app && db.app.options.projectId || "") + "-" + uid();
+function loadSlips(day) {
+  try { const s = JSON.parse(localStorage.getItem(slipsKey()) || "{}"); return s.day === day && Array.isArray(s.n) ? s.n.filter(Number.isInteger) : []; }
+  catch (e) { return []; }
+}
+function saveSlips(day, n) { try { localStorage.setItem(slipsKey(), JSON.stringify({ day, n })); } catch (e) { /* private mode: taken again next time */ } }
+let slipRefill = null;
+// Takes SLIP_BLOCK more of today's counts when fewer than SLIP_BLOCK are kept. Called when the pick list or the
+// scanner opens, and after a ship.
+export function refillSlips(day = slipDay()) {
+  if (slipRefill || !db || loadSlips(day).length >= SLIP_BLOCK) return slipRefill;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+  const ref = doc(db, "meta", "seq");
+  const go = runTransaction(db, async tx => {
+    const s = await tx.get(ref), d = s.exists() ? s.data() : {};
+    const at = d.slipDay === day && Number.isInteger(d.slip) ? d.slip : 0;
+    if (at + SLIP_BLOCK > 899) return [];
+    tx.set(ref, { slipDay: day, slip: at + SLIP_BLOCK }, { merge: true });
+    return Array.from({ length: SLIP_BLOCK }, (_, k) => at + k + 1);
+  });
+  const timeout = new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 12000));
+  slipRefill = Promise.race([go, timeout])
+    .then(n => { if (slipDay() === day) saveSlips(day, [...loadSlips(day), ...n]); })
+    .catch(() => {}).finally(() => { slipRefill = null; });
+  return slipRefill;
+}
+// n slip numbers for items shipping now, at once (never waits).
+export function takeSlips(n, now = Date.now()) {
+  const day = slipDay(now), kept = loadSlips(day), out = [];
+  while (out.length < n && kept.length) out.push(slipNo(day, kept.shift()));
+  saveSlips(day, kept);
+  while (out.length < n) { const no = slipNo(day, 900 + Math.floor(Math.random() * 100)); if (!out.includes(no)) out.push(no); }
+  refillSlips(day);
+  return out;
 }
 
 // ---- Download everything (admins, Settings) ----
