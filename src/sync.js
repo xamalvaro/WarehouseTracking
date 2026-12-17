@@ -53,10 +53,12 @@ const rackDoc = x => {
     ...(x.kind === "shelf" || x.shelf ? { kind: "shelf", letter: x.letter, reach: x.reach, ...(x.levelsGuess ? { levelsGuess: true } : {}) } : {}),
     // A rack added on screen (SU:3a): its letters, levelsGuess until its levels are saved, printed once its labels are.
     ...(x.kind === "rack" || x.added ? { kind: "rack", sides: { ...x.sides }, ...(x.levelsGuess ? { levelsGuess: true } : {}), ...(x.gone ? { gone: true } : {}) } : {}),
-    len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), ...(x.bay ? { bay: x.bay } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
+    len: x.len, ...(x.depth != null ? { depth: x.depth } : {}), ...(x.bay ? { bay: x.bay } : {}), ...(x.bayLevels && Object.keys(x.bayLevels).length ? { bayLevels: bayLevelsDoc(x.bayLevels) } : {}), levels: x.levels.map(l => ({ id: l.id, name: l.name, clear: l.clear })),
     ...(Object.keys(mw).length ? { maxWeight: mw } : {})
   };
 };
+// Levels per bay (4A): each bay's levels with their weight limits on them (bayLevels is new, so no older app saves it).
+const bayLevelsDoc = b => Object.fromEntries(Object.entries(b).map(([n, l]) => [n, l.map(v => ({ id: v.id, name: v.name, clear: v.clear, ...(v.maxWeight != null ? { maxWeight: v.maxWeight } : {}) }))]));
 const pickRacks = r => Object.fromEntries(Object.values(r).map(x => [x.id, rackDoc(x)]));
 // The map gets its own copy of every record, so changing an item on screen never changes what we last sent.
 const copy = v => v == null ? v : JSON.parse(JSON.stringify(v));
@@ -387,6 +389,12 @@ export function push({ items, racks, pl, counts }) {
       if (r.depth !== k.depth) out.depth = r.depth == null ? deleteField() : r.depth;
       // Bay length (4A, admins in Edit rack): only when changed here, like depth.
       if (r.bay !== k.bay) out.bay = r.bay == null ? deleteField() : r.bay;
+      // Levels per bay (4A, admins in Edit rack): only the bays changed here, each whole, so a bay another admin saved
+      // meanwhile stays as they saved it (standard 7).
+      const wasB = k.bayLevels || {}, nowB = r.bayLevels || {}, bl = {};
+      for (const n of new Set([...Object.keys(wasB), ...Object.keys(nowB)]))
+        if (!same(wasB[n], nowB[n])) bl[n] = nowB[n] || deleteField();
+      if (Object.keys(bl).length) out.bayLevels = bl;
       const was = k.maxWeight || {}, nowW = r.maxWeight || {}, mw = {};
       for (const l of new Set([...Object.keys(was), ...Object.keys(nowW)]))
         if (was[l] !== nowW[l]) mw[l] = nowW[l] == null ? deleteField() : nowW[l];

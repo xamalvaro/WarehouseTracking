@@ -221,7 +221,57 @@ export function buildRacks(setup, planItems, shelves = {}) {
   return { racks, faces, walks, letters, ...buildShelves(shelfSetup(setup, shelves), plan, letters) };
 }
 
-const bayField = r => (bayOf(r) ? { bay: r.bay } : {});
+const bayField = r => ({
+  ...(bayOf(r) ? { bay: r.bay } : {}),
+  ...(r.bayLevels ? { bayLevels: Object.fromEntries(Object.entries(r.bayLevels).map(([n, l]) => [n, l.map(x => ({ ...x }))])) } : {}),
+});
+
+// ---- levels per bay (4A, part 2) ----
+// An admin can give one bay of a rack its own levels (Edit rack, Levels for). They are kept beside the rack's levels as
+// bayLevels: { "3": [{ id, name, clear, maxWeight? }] }, keyed by bay number, only on a rack whose bay length is set.
+// Giving a bay its own levels starts from the rack's, with the same ids, so the items on them stay on them; a level
+// added in a bay gets a new id. So a level's id is unique within one bay's levels, and an item's level is the one with
+// its id in the bay its middle is in. Labels name a bay's own levels (R-A2-03 = level 2 of bay 3's levels).
+// The bays with their own levels, in order: only those the rack has now (a bay past a shortened rack's end is left out).
+export const ownBays = r =>
+  !bayOf(r) || !r.bayLevels
+    ? []
+    : Object.keys(r.bayLevels)
+        .map(Number)
+        .filter(n => n <= sectionCount(r) && r.bayLevels[n]?.length)
+        .sort((a, b) => a - b);
+// Bay n's levels, bottom first: its own, or the rack's.
+export const levelsIn = (r, n) => (ownBays(r).includes(n) ? r.bayLevels[n] : r.levels);
+// The bay an item from at to at + run is in: the one its middle is in.
+export const bayAt = (r, at, run) => sectionAt(r, at + run / 2);
+// Every level the rack has, each id once: the rack's levels first, then the bays' own (for lists of a rack's levels).
+export const allLevels = r => {
+  const seen = new Set();
+  return [r.levels, ...ownBays(r).map(n => r.bayLevels[n])].flat().filter(l => !seen.has(l.id) && seen.add(l.id));
+};
+// The stretches of the rack, [{ a, b }] in inches, over the bays where test(n) holds, side by side bays joined.
+export function baySpans(r, test) {
+  const out = [];
+  for (let n = 1; n <= sectionCount(r); n++) {
+    if (!test(n)) continue;
+    const s = sectionSpan(r, n),
+      last = out[out.length - 1];
+    if (last && last.b === s.a) last.b = s.b;
+    else out.push(s);
+  }
+  return out;
+}
+// Where a level is: the stretches of the bays whose levels have its id.
+export const levelSpans = (r, id) => baySpans(r, n => levelsIn(r, n).some(l => l.id === id));
+// Inches of level along the rack, all levels together (a rack 100 in long with 3 levels: 300); how full counts against it.
+export const levelRoom = r => {
+  let t = 0;
+  for (let n = 1; n <= sectionCount(r); n++) {
+    const s = sectionSpan(r, n);
+    t += (s.b - s.a) * levelsIn(r, n).length;
+  }
+  return t;
+};
 // Whether an item from at to at + run crosses an upright (4A): only on a rack whose bay length is set (8 ft sections
 // were never real uprights). Past the rack's end is "past the end", not this.
 export function crossesUpright(r, at, run) {

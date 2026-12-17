@@ -1060,6 +1060,8 @@ test("item fields: each new field has a guard against older apps wiping it, and 
 const CURSOR_BOXES = {
   '[name="floorNote"]': "…a label scanned into the note box isn't taken as the note (standard 22)", // after F-OTHER; a count; a pop-up
   '[name="len"]': null, // the rack form (admins, Edit rack)
+  '[name="lvfor"]': null, // the rack form's Levels for (admins, Edit rack, 4A)
+  '[name="n0"]': null, // the rack form's first level name, after Give Bay 3 its own levels (admins, 4A)
   "#side input": null, // Add item here
   "#detForm input": null, // Edit details
   // Edit floor plan (src/editor.js; admins, never while scanning):
@@ -1547,7 +1549,7 @@ test("shelves: a new shelf never takes the id of a deleted one (its letter stays
 });
 
 // ---------- Shelf labels: sections, letters and reading codes (BA:6b) ----------
-import { sectionCount, sectionSpan, sectionAt, labelLetters, RACK_SECTION, crossesUpright, bayWords } from "../src/racks.js";
+import { sectionCount, sectionSpan, sectionAt, labelLetters, RACK_SECTION, crossesUpright, bayWords, levelsIn, levelSpans, levelRoom, ownBays } from "../src/racks.js";
 import { readCode, readTyped, locCode } from "../src/labels.js";
 
 test("sections: a rack's are 8 ft; a shelf's are 72.5 in units, as many as its length holds, edges in whole inches", () => {
@@ -1608,6 +1610,24 @@ test("bays (4A): a rack's bay length sets its sections and uprights; R- labels; 
   assert.equal(readCode("L-A2-03", letters).pre, "L", "an old section label is read, so the screen can say it's out of date");
   assert.ok(readTyped("A2-3", letters).typed, "typed: what the label there says now");
   assert.ok(!readTyped("L-A2-03", letters).typed, "a whole code is what a scanner gun types: read as the label says");
+});
+
+test("levels per bay (4A): a bay's own levels, where each level is, and what cleanRack keeps", () => {
+  // Worked out by hand: 1,440 in in 142 in bays (11 bays); bay 3 (284 to 426) has its own Bottom and Top, no Middle.
+  const std = [{ id: "bottom", name: "Bottom", clear: 97 }, { id: "middle", name: "Middle", clear: 56 }, { id: "top", name: "Top", clear: 84 }],
+    b3 = [{ id: "bottom", name: "Bottom", clear: 140, maxWeight: 2000 }, { id: "top", name: "Top", clear: 84 }],
+    r = { len: 1440, bay: 142, levels: std, bayLevels: { 3: b3 } };
+  assert.equal(levelsIn(r, 3), b3);
+  assert.equal(levelsIn(r, 4), std);
+  assert.deepEqual(levelSpans(r, "middle"), [{ a: 0, b: 284 }, { a: 426, b: 1440 }], "not in bay 3");
+  assert.deepEqual(levelSpans(r, "top"), [{ a: 0, b: 1440 }], "side by side bays joined");
+  assert.equal(levelRoom(r), 1440 * 3 - 142);
+  assert.deepEqual(ownBays({ ...r, bay: undefined }), [], "only with a bay length");
+  assert.deepEqual(ownBays({ ...r, len: 200 }), [], "a bay past the rack's end is left out");
+  // Read back from the database: good bays kept (weight limits on their levels), broken ones dropped.
+  const doc = { len: 1440, bay: 142, levels: std, bayLevels: { 3: b3, 5: [{ id: "x", name: "X", clear: 5 }], 0: b3, 7: [b3[0], b3[0]] } };
+  assert.deepEqual(cleanRack(doc).bayLevels, { 3: b3 });
+  assert.equal(cleanRack({ ...doc, bay: undefined }).bayLevels, undefined, "no bay length, no bay levels");
 });
 
 test("shelf labels: their letters are read, a deleted shelf's too; a letter nobody has is not", () => {
