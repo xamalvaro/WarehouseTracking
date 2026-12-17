@@ -458,6 +458,28 @@ describe("warehouse map against the emulators", () => {
       await updateDoc(doc(ana.db, "items", "w"), { weight: 200 });
       await assert.rejects(updateDoc(doc(ana.db, "items", "w"), { flag: true, weight: deleteField() }), DENIED);
     });
+    test("an own field's value is removed only by an Edit details save that clears it; an older app's change is refused", async () => {
+      const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
+      await setDoc(doc(alice.db, "items", "o"), item({ c1: "BOL-123", c3: "Seal 9", hist }));
+      // An older app's move or Edit details drops c1 and c3: refused.
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { level: "middle", c1: deleteField(), c3: deleteField() }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { job: "Job 9", c1: deleteField(), hist: [...hist, { how: "details", what: "job", by: "Ana T.", t: 2, from: "", to: "" }] }), DENIED);
+      // Too long, or empty, is refused; changing it is fine (a worker, from Edit details).
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { c1: "x".repeat(101) }), DENIED);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { c2: "" }), DENIED);
+      await updateDoc(doc(ana.db, "items", "o"), { c1: "BOL-124" });
+      // The new app's Edit details emptying BOL lists c1 in the new history entry: only c1 goes.
+      const cleared = [...hist, { how: "details", what: "BOL", by: "Ana T.", t: 3, from: "", to: "", cleared: ["c1"] }];
+      await assert.rejects(updateDoc(doc(ana.db, "items", "o"), { c1: deleteField(), c3: deleteField(), hist: cleared }), DENIED);
+      await updateDoc(doc(ana.db, "items", "o"), { c1: deleteField(), hist: cleared });
+      const d = await get("items/o");
+      assert.ok(!("c1" in d) && d.c3 === "Seal 9");
+      // The most an item holds: all five, a weight and a full history, all five cleared at once.
+      const full = Array.from({ length: 50 }, (_, t) => ({ how: "scan", what: "", by: "Ana T.", t, from: "Rack 1", to: "Rack 2" }));
+      await setDoc(doc(alice.db, "items", "p"), item({ c1: "a", c2: "b", c3: "c", c4: "d", c5: "e", weight: 50, hist: full }));
+      const all = ["c1", "c2", "c3", "c4", "c5"];
+      await updateDoc(doc(ana.db, "items", "p"), { ...Object.fromEntries(all.map(k => [k, deleteField()])), hist: [...full.slice(1), { how: "details", what: "BOL", by: "Ana T.", t: 99, from: "", to: "", cleared: all }] });
+    });
     test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
       const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
       await setDoc(doc(alice.db, "items", "f"), onFloor({ stacked: true, hist }));
@@ -803,6 +825,23 @@ describe("warehouse map against the emulators", () => {
       for (const v of ["", "   ", "x".repeat(101), 5, null]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { contact: v }, { merge: true }), DENIED, JSON.stringify(v));
       alice.sync.saveCompany({ contact: "" });
       await wait(async () => { const d = await get("meta/company"); return d && !("contact" in d) && d.name === "Acme Storage"; });
+    });
+    test("what you track: an admin's save goes through keeping the name, a later one replaces the own fields; anything else, or anyone else, is refused", async () => {
+      await put("meta/company", co());
+      const F = own => ({ po: false, itemNo: true, own });
+      alice.sync.saveCompany({ fields: F([{ id: "c1", name: "BOL", on: true }, { id: "c2", name: "Seal #", on: false }]) });
+      await wait(async () => (await get("meta/company"))?.fields?.own?.length === 2);
+      alice.sync.saveCompany({ fields: F([{ id: "c2", name: "Seal #", on: true }]) });
+      await wait(async () => (await get("meta/company"))?.fields?.own?.length === 1);
+      assert.deepEqual((await get("meta/company")).fields, F([{ id: "c2", name: "Seal #", on: true }]));
+      assert.equal((await get("meta/company")).name, "Acme Storage");
+      for (const c of [ana, bob, nobody]) await assert.rejects(setDoc(doc(c.db, "meta", "company"), { fields: F([]) }, { merge: true }), DENIED);
+      const f = (id, name, on = true) => ({ id, name, on });
+      for (const v of [
+        { po: true, itemNo: true }, { ...F([]), other: 1 }, { ...F([]), po: "yes" },
+        F([f("c6", "BOL")]), F([f("c1", "")]), F([f("c1", "   ")]), F([f("c1", "x".repeat(31))]), F([{ ...f("c1", "BOL"), by: "x" }]), F([f("c1", "BOL", "on")]),
+        F(["c1", "c2", "c3", "c4", "c5", "c1"].map(id => f(id, "X"))), F([f("c1", "BOL"), f("c2", 5)]),
+      ]) await assert.rejects(setDoc(doc(alice.db, "meta", "company"), { fields: v }), DENIED, JSON.stringify(v).slice(0, 80));
     });
   });
 

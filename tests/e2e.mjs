@@ -410,7 +410,7 @@ await sam.page.screenshot({ path: SHOTS + "added-desktop.png" });
 const reservedCodes = new Set(Array.from({ length: 80 }, (_, k) => codeFor(5000 + k)));
 ok("its label number was handed out by the database", added && reservedCodes.has(added.code), added && added.code);
 ok("…and the other phone sees it", !!(await until(async () => /Test Builders · Ridgeview Elementary/.test(await search(ana.page, "Ridgeview")))));
-ok("its details show customer, job, PO and item number", await sam.page.evaluate(() => { const t = document.querySelector("#side").innerText; return /Customer\s+Test Builders/.test(t) && /Job\s+Ridgeview Elementary\n/.test(t) && /PO-77 · item 12/.test(t); }));
+ok("its details show customer, job, PO and item number", await sam.page.evaluate(() => { const t = document.querySelector("#side").innerText; return /Customer\s+Test Builders/.test(t) && /Job\s+Ridgeview Elementary\n/.test(t) && /PO\s+PO-77\n/.test(t) && /Item #\s+12/.test(t); }));
 ok("a search finds it by customer too", /Ridgeview Elementary/.test(await search(ana.page, "test builders")));
 await clearSearch(ana.page);
 
@@ -4809,6 +4809,64 @@ await sectionClean("bays (4A)");
   for (const id of ["blvBottom", "blvNew"]) await put("items/" + id, toDoc({ ...(await get("items/" + id)), shippedAt: Date.now(), dock: 1 }));
 }
 await sectionClean("levels per bay (4A)");
+// ================= what you track (wave 5): PO and Item # on or off, and the company's own fields =================
+{
+  const P = sam.page, A = ana.page, T0 = Date.now();
+  const step = f => f().catch(e => console.log("    what you track step: " + String(e.message).split("\n")[0]));
+  const msg = () => P.textContent("#trackMsg").catch(() => "");
+  await put("items/wyt", toDoc({ customer: "Test Builders", job: "Track Job", po: "PO-9", itemNo: "77", type: "box", l: 30, w: 30, h: 30, flag: false, by: "Lee K.", t: T0, note: "", addedAt: T0, addedBy: "sam@example.com", rack: "R2", side: "w", level: "bottom", at: 400, code: codeFor(9795) }));
+  await until(() => P.evaluate(() => !!window.__app?.peek?.("wyt")));
+  await step(() => toSettings(P));
+  ok("what you track: the card shows on Settings for an admin, PO and Item # ticked", (await P.isVisible("#setMain")) && (await P.isVisible("#trackCard")) && (await P.isChecked('#trackBox [data-tk="po"]').catch(() => false)) && (await P.isChecked('#trackBox [data-tk="itemNo"]').catch(() => false)));
+  // PO off, BOL added: the name box is typed into a letter at a time (standard 16).
+  await step(() => P.uncheck('#trackBox [data-tk="po"]'));
+  await step(() => P.click("#trackBox [data-tkadd]"));
+  await step(() => P.locator("#trackBox .tkrow [data-tkname]").last().pressSequentially("Job"));
+  await step(() => P.click("#trackSave"));
+  ok("what you track: a field named Job is refused, nothing saved", /Every item already has a Job/.test(await msg()) && !(await get("meta/company"))?.fields, await msg());
+  await step(() => P.locator("#trackBox .tkrow [data-tkname]").last().fill(""));
+  await step(() => P.locator("#trackBox .tkrow [data-tkname]").last().pressSequentially("BOL"));
+  await P.locator("#trackCard").screenshot({ path: SHOTS + "what-you-track-card.png" }).catch(() => {});
+  await step(() => P.click("#trackSave"));
+  const saved = await until(async () => (await get("meta/company"))?.fields);
+  ok("what you track: Save saves PO off and BOL as the first own field", saved?.po === false && saved.itemNo === true && JSON.stringify(saved.own?.map(f => [f.id, f.name, f.on])) === JSON.stringify([["c1", "BOL", true]]) && /Saved/.test(await msg()), JSON.stringify(saved) + " " + await msg());
+  await P.screenshot({ path: SHOTS + "what-you-track-desktop.png" });
+  // Edit details shows BOL, not PO; a BOL saved there is found by search on the other phone.
+  await step(() => toMap(P));
+  await step(() => search(P, "Track Job"));
+  await step(() => P.click('#res [data-item="wyt"]'));
+  await step(() => P.waitForSelector('#side [data-act="details"]'));
+  ok("what you track: the item's details show Item # but no PO once it is off", await P.evaluate(() => { const t = document.querySelector("#side").innerText; return /Item #\s+77/.test(t) && !/\bPO\b/.test(t); }), await P.innerText("#side").catch(() => ""));
+  await step(() => P.click('#side [data-act="details"]'));
+  ok("what you track: Edit details has a BOL box and no PO box", (await P.locator('#detForm [name="c1"]').count()) === 1 && !(await P.locator('#detForm [name="po"]').count()) && /BOL \(optional\)/.test(await P.textContent("#detForm").catch(() => "")));
+  await step(() => P.locator('#detForm [name="c1"]').pressSequentially("BOL-5521"));
+  await P.locator("#side").screenshot({ path: SHOTS + "what-you-track-edit-details.png" }).catch(() => {});
+  await step(() => P.click('#detForm button[type="submit"]'));
+  const withBol = await until(async () => { const d = await get("items/wyt"); return d?.c1 === "BOL-5521" && d; });
+  ok("what you track: a BOL typed in Edit details is saved, the PO it had kept", !!withBol && withBol.po === "PO-9" && withBol.hist?.at(-1)?.what === "BOL", JSON.stringify(withBol));
+  ok("what you track: the other phone finds the item by its BOL", !!(await until(async () => /Track Job/.test(await search(A, "BOL-5521")))));
+  await clearSearch(A);
+  // Emptying it in Edit details removes it from the database (keepsOwn lets only that through).
+  await step(() => P.click('#side [data-act="details"]'));
+  await step(() => P.fill('#detForm [name="c1"]', ""));
+  await step(() => P.click('#detForm button[type="submit"]'));
+  ok("what you track: emptying BOL in Edit details removes it", !!(await until(async () => { const d = await get("items/wyt"); return d && !("c1" in d) && d.hist?.at(-1)?.cleared?.[0] === "c1"; })), JSON.stringify(await get("items/wyt")));
+  // A field an item holds can't be removed in Settings, only unticked.
+  await put("items/wyt", { ...(await get("items/wyt")), c1: "BOL-7" });
+  await until(() => P.evaluate(() => window.__app?.peek?.("wyt")?.c1 === "BOL-7"));
+  await step(() => toSettings(P));
+  await step(() => P.locator("#trackBox .tkrow [data-tkname]").first().fill(""));
+  await step(() => P.click("#trackSave"));
+  ok("what you track: a field an item holds can't be removed; it says to untick it", /1 item has a BOL, so it can't be removed\. Untick it/.test(await msg()) && (await get("meta/company")).fields.own.length === 1, await msg());
+  // Standard 7 and 23: another admin's save while this card is unchanged redraws it; once changed here it stays.
+  await step(() => P.locator("#trackBox .tkrow [data-tkname]").first().fill("BOL"));
+  await put("meta/company", { ...(await get("meta/company")), fields: { po: false, itemNo: true, own: [{ id: "c1", name: "BOL", on: true }, { id: "c2", name: "Seal #", on: true }] } });
+  ok("what you track: another admin's save shows on the card while it is unchanged here", !!(await until(async () => (await P.locator("#trackBox .tkrow").count()) === 2)));
+  // Put back: PO and Item # on, no own fields; the item shipped.
+  await put("meta/company", (({ fields, ...c }) => c)(await get("meta/company")));
+  await put("items/wyt", toDoc({ ...(await get("items/wyt")), shippedAt: Date.now(), dock: 1 }));
+}
+await sectionClean("what you track (wave 5)");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");

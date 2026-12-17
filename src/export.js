@@ -7,11 +7,17 @@ import { MEASURE_WORDS } from "./space.js";
 // One column per item field: heading, the field in the row app.js hands over, width, and how it's written.
 // Text stays text exactly as typed (a PO of "00123" keeps its zeros); sizes and the section are numbers; the two
 // times are real Excel dates.
-const ITEM_COLUMNS = [
+// After Job come the fields the company tracks (What you track, fieldBoxes in src/fields.js): PO, Item # and its own
+// fields that are on, each as text; until a choice is saved, PO and Item #.
+const START_BOXES = [
+  { key: "po", name: "PO" },
+  { key: "itemNo", name: "Item #" },
+];
+const FIRST_COLUMNS = [
   ["Customer", "customer", 22],
   ["Job", "job", 26],
-  ["PO", "po", 14],
-  ["Item #", "itemNo", 12],
+];
+const ITEM_COLUMNS = [
   ["Label", "label", 10],
   ["Type", "type", 15],
   ["Size", "size", 10],
@@ -36,14 +42,20 @@ const bold = v => ({ v, b: true });
 const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
 // name: "Items", or "Shipped" for Download everything's shipped items, which adds the Shipped and Dock columns.
-export function itemsSheet(items, name = "Items") {
+// boxes: the tracked fields' columns, [{ key, name }].
+export function itemsSheet(items, name = "Items", boxes = START_BOXES) {
   const cell = (it, [, key, , how]) => {
     const v = it[key];
     if (how === "num") return Number.isFinite(v) ? v : null;
     if (how) return Number.isFinite(v) ? { v, f: how } : null;
     return v == null ? "" : String(v);
   };
-  const cols = name === "Shipped" ? [...ITEM_COLUMNS, ...SHIPPED_COLUMNS] : ITEM_COLUMNS;
+  const cols = [
+    ...FIRST_COLUMNS,
+    ...boxes.map(b => [b.name, b.key, b.key === "itemNo" ? 12 : 14]),
+    ...ITEM_COLUMNS,
+    ...(name === "Shipped" ? SHIPPED_COLUMNS : []),
+  ];
   return {
     name,
     freeze: true,
@@ -262,15 +274,15 @@ export function storageSheet(R) {
 
 // The file: items (rows handed over by app.js, see ITEM_COLUMNS), the Space card (shownSpace's numbers) and the Storage
 // report (storageSheet).
-export const workbook = (items, space, storage) =>
-  toXlsx([itemsSheet(items), spaceSheet(space), ...(storage ? [storageSheet(storage)] : [])]);
+export const workbook = (items, space, storage, boxes) =>
+  toXlsx([itemsSheet(items, "Items", boxes), spaceSheet(space), ...(storage ? [storageSheet(storage)] : [])]);
 
 // Download everything's Excel file (src/backup.js puts it in the .zip): the same Items and Space sheets, and Shipped,
 // History and People.
-export const everythingWorkbook = ({ items, shipped, history, people, space }) =>
+export const everythingWorkbook = ({ items, shipped, history, people, space, boxes }) =>
   toXlsx([
-    itemsSheet(items),
-    itemsSheet(shipped, "Shipped"),
+    itemsSheet(items, "Items", boxes),
+    itemsSheet(shipped, "Shipped", boxes),
     historySheet(history),
     peopleSheet(people),
     spaceSheet(space),

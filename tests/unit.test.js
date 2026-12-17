@@ -1040,6 +1040,8 @@ const OLDER_APP_GUARD = {
   // FP:1 (ADR 0014): last seen and the pin, both added at once so phones reload only once.
   seenAt: { rule: "keepsSeenAt", test: "a load on the floor – other keeps its last seen and pin; an app from before FP:1 can't change it" },
   pin: { rule: "keepsPin", test: "a load on the floor – other keeps its last seen and pin; an app from before FP:1 can't change it" },
+  // What you track (wave 5): the company's own fields, all five added at once.
+  ...Object.fromEntries(["c1", "c2", "c3", "c4", "c5"].map(k => [k, { rule: "keepsOwn", test: "an own field's value is removed only by an Edit details save that clears it; an older app's change is refused" }])),
 };
 test("item fields: each new field has a guard against older apps wiping it, and a test of it", () => {
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());
@@ -1956,9 +1958,9 @@ test("company (SU:2b): a name is 1 to 60 characters, not only spaces; a bad save
   assert.equal(nameProblem("x".repeat(NAME_MAX)), "");
   assert.match(nameProblem("x".repeat(NAME_MAX + 1)), /at most 60/);
   const png = "data:image/png;base64,iVBORw0KGgo=";
-  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png, theme: "blue" }, "Start Co"), { name: "Acme Storage", logo: png, theme: "blue", tooLongDays: 90, contact: "" });
-  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90, contact: "" });
-  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=", theme: "red" }, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90, contact: "" });
+  assert.deepEqual(companyOf({ name: " Acme  Storage ", logo: png, theme: "blue" }, "Start Co"), { name: "Acme Storage", logo: png, theme: "blue", tooLongDays: 90, contact: "", fields: { po: true, itemNo: true, own: [] } });
+  assert.deepEqual(companyOf(null, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90, contact: "", fields: { po: true, itemNo: true, own: [] } });
+  assert.deepEqual(companyOf({ name: "  ", logo: "data:image/svg+xml;base64,PHN2Zz4=", theme: "red" }, "Start Co"), { name: "Start Co", logo: null, theme: "amber", tooLongDays: 90, contact: "", fields: { po: true, itemNo: true, own: [] } });
   assert.equal(companyOf({ logo: "javascript:alert(1)" }, "S").logo, null);
   assert.equal(companyOf({ logo: "https://example.com/a.png" }, "S").logo, null);
   assert.equal(companyOf({ logo: "data:image/png;base64," + "A".repeat(LOGO_MAX_CHARS) }, "S").logo, null);
@@ -2004,7 +2006,7 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
     block = rules.slice(rules.indexOf("function validCompany"), rules.indexOf("match /meta/company")),
     listed = (block.match(/d\.theme in \[([^\]]*)\]/) || [, ""])[1].match(/'([a-z]+)'/g)?.map(x => x.slice(1, -1));
   assert.deepEqual(listed, ids, "firestore.rules' theme list");
-  assert.match(block, /hasOnly\(\['name', 'logo', 'theme', 'tooLongDays', 'contact'\]\)/);
+  assert.match(block, /hasOnly\(\['name', 'logo', 'theme', 'tooLongDays', 'contact', 'fields'\]\)/);
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   for (const id of ids) {
     const night = css.match(new RegExp(`\\[data-theme=${id}\\]\\{([^}]*)\\}`)), day = css.match(new RegExp(`\\[data-theme=${id}\\]\\[data-lights=day\\]\\{([^}]*)\\}`));
@@ -2556,4 +2558,25 @@ test("search: every word must match, and a place keeps its letter or number (QA 
   const it = ["Acme Builders · 4100", "Pallet · Large", "Aisle A, Top level, section 2", "Rack 1"];
   for (const q of ["acme 4100", "pallet large", "Aisle A", "rack 1", "large aisle a"]) assert.ok(matchesWords(searchWords(q), it), q);
   for (const q of ["acme 4200", "Aisle B", "rack 2", ""]) assert.ok(!matchesWords(searchWords(q), it), q);
+});
+
+// ---- What you track (wave 5) ----
+import { fieldsOf, fieldBoxes, checkFields } from "../src/fields.js";
+import { readItems as readOwn } from "../src/importcsv.js";
+test("what you track: a saved choice is read safely, a field holding values can't be removed, new ones take a free slot; Import reads an own column", () => {
+  assert.deepEqual(fieldsOf(null), { po: true, itemNo: true, own: [] });
+  // Bad entries left out: a slot that doesn't exist, an empty name, a second c1.
+  const F = fieldsOf({ po: false, own: [{ id: "c1", name: " BOL ", on: true }, { id: "c9", name: "X", on: true }, { id: "c2", name: " ", on: true }, { id: "c1", name: "Again", on: true }, { id: "c3", name: "Seal #", on: false }] });
+  assert.deepEqual(F, { po: false, itemNo: true, own: [{ id: "c1", name: "BOL", on: true }, { id: "c3", name: "Seal #", on: false }] });
+  assert.deepEqual(fieldBoxes(F).map(b => b.key), ["itemNo", "c1"]);
+  const items = [{ c1: "B-1" }, { c3: "" }];
+  const rows = own => ({ po: true, itemNo: false, own });
+  assert.match(checkFields(F, rows([{ id: "c1", name: "", on: true }]), items).problem, /1 item has a BOL, so it can't be removed/);
+  assert.match(checkFields(F, rows([{ id: "", name: "item#", on: true }]), items).problem, /already has/);
+  assert.match(checkFields(F, rows([{ id: "", name: "Seal", on: true }, { id: "", name: " seal ", on: true }]), items).problem, /can't both be called/);
+  // Seal # (empty everywhere) removed, BOL renamed, a new field takes c2 (the first slot no field still has).
+  assert.deepEqual(checkFields(F, rows([{ id: "c1", name: "Bill of lading", on: false }, { id: "c3", name: "", on: true }, { id: "", name: "Seal", on: true }, { id: "", name: "", on: true }]), items).fields,
+    { po: true, itemNo: false, own: [{ id: "c1", name: "Bill of lading", on: false }, { id: "c2", name: "Seal", on: true }] });
+  const r = readOwn("Length,Width,Height,B O L\n10,10,10,BOL-1\n10,10,10,\n10,10,10," + "x".repeat(101), [], [{ id: "c1", name: "BOL" }]);
+  assert.deepEqual([r.ready[0].item.c1, "c1" in r.ready[1].item, String(r.refused[0].why), r.ignored], ["BOL-1", false, "BOL is over 100 characters", []]);
 });

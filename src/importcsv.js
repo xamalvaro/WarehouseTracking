@@ -12,6 +12,7 @@
 
 import { readTyped } from "./labels.js";
 import { MAX_ITEM_NO, MAX_LBS, MAX_SIZE, itemCodes, tidyItemNo } from "./model.js";
+import { OWN_VALUE_MAX } from "./fields.js";
 const ALL_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
 export const MAX_ROWS = 1000;
@@ -170,7 +171,7 @@ export const sameKey = it => [it.customer, it.job, tidy(it.po) === "none" ? "" :
 
 // One row's values: { item, where, warn: [...] } when it can be imported (warn: what was read leniently), or
 // { why: ["Length is missing", ...] }. `unit`: each size or weight column's unit, from its heading.
-function readRow(cells, at, unit) {
+function readRow(cells, at, unit, own) {
   const v = k => (at[k] === undefined ? "" : String(cells[at[k]] ?? "").trim()),
     why = [],
     warn = [],
@@ -191,6 +192,12 @@ function readRow(cells, at, unit) {
     else item[k] = t;
   }
   if (!item.itemNo) delete item.itemNo;
+  // The company's own fields (What you track): a column headed with the field's name ("BOL"), optional text.
+  for (const f of own) {
+    const t = v(f.id).replace(/\s+/g, " ");
+    if (t.length > OWN_VALUE_MAX) why.push(`${f.name} is over ${OWN_VALUE_MAX} characters`);
+    else if (t) item[f.id] = t;
+  }
   // No customer or job: an unknown item, filled in later (as Add item's "Unknown item: fill in later").
   const lacking = ["customer", "job"].filter(k => item[k] === "");
   if (lacking.length) {
@@ -242,7 +249,8 @@ function readRow(cells, at, unit) {
 // Returns { err } when the file can't be read at all, otherwise
 // { ready: [{ line, item, where, warn }], refused: [{ line, why }], skipped: [{ line, item, where, warn }],
 //   ignored: ["Label", ...], hasWhere }. warn: what was read leniently in that row ([] when nothing). where: the row's Where cell as typed ("" when empty or when the file has no Where column).
-export function readItems(text, onMap = []) {
+// own: the company's own fields that are on ([{ id, name }], What you track): each read from a column headed with its name.
+export function readItems(text, onMap = [], own = []) {
   if (String(text || "").length > MAX_BYTES) return { err: "This file is over 2 MB. Split it into smaller files." };
   const rows = parseCsv(text).filter(r => r.cells.some(c => c.trim()));
   if (!rows.length) return { err: "This file is empty." };
@@ -259,6 +267,11 @@ export function readItems(text, onMap = []) {
         break;
       }
     }
+  own = own.filter(f => {
+    const i = keys.findIndex((h, j) => h === headKey(f.name) && !Object.values(at).includes(j));
+    if (i >= 0) at[f.id] = i;
+    return i >= 0;
+  });
   const ignored = head.cells.filter((h, i) => h.trim() && !Object.values(at).includes(i)).map(h => h.trim());
   // Only the sizes are needed: in Length, Width and Height columns, or all three in a Dimensions column.
   const missing = at.dims === undefined ? ["l", "w", "h"].filter(k => at[k] === undefined) : [];
@@ -273,7 +286,7 @@ export function readItems(text, onMap = []) {
     refused = [],
     skipped = [];
   for (const r of body) {
-    const x = readRow(r.cells, at, unit);
+    const x = readRow(r.cells, at, unit, own);
     if (x.why) refused.push({ line: r.line, why: x.why.join("; ") });
     else if (have.get(sameKey(x.item))) {
       have.set(sameKey(x.item), have.get(sameKey(x.item)) - 1);

@@ -116,6 +116,11 @@
        <label class="chk"><input type="radio" name="suPlan" value="measured"><span><b>Measured</b>: type every shape's real size in feet. Square feet everywhere are exact. Needs the building's real length and width.</span></label>
        <p class="legend">A sketch can be made measured later; not the other way.</p>
       </fieldset>
+      <fieldset class="card datacard suchoice">
+       <legend><h3>5. What you track</h3></legend>
+       <p class="legend">Every item has a customer and a job. Tick what else you write down for an item, and add up to 5 of your own, like BOL.</p>
+       <div class="track" id="suTrack"></div>
+      </fieldset>
       <div class="btns"><button class="btn go" id="suGo" type="submit">Set up the map</button></div>
       <p class="msg" id="suMsg" aria-live="polite"></p>
      </div>
@@ -240,6 +245,15 @@
        </form>
        <h4 class="coh" id="cuHead" tabindex="-1">Customers with access</h4>
        <div class="pplist" id="cuRows"></div>
+      </div>
+      <div class="card datacard" id="trackCard" hidden>
+       <h3>What you track</h3>
+       <p class="legend">Every item has a customer and a job. Tick what else everyone fills in on an item's forms, and add up to 5 of your own, like BOL. Unticked ones are hidden, but items keep what they have; renaming one keeps it too.</p>
+       <form class="form coform" id="trackForm" novalidate>
+        <div class="track" id="trackBox"></div>
+        <div class="btns"><button class="btn go" id="trackSave" type="submit">Save what you track</button></div>
+        <p class="msg" id="trackMsg" aria-live="polite"></p>
+       </form>
       </div>
       <div class="card datacard" id="longCard" hidden>
        <h3>Stored too long</h3>

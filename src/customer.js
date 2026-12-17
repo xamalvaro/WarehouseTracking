@@ -44,7 +44,7 @@ export function start(o) {
       q = S.q.trim().toLowerCase(),
       now = Date.now();
     let list = (v && Array.isArray(v.items) ? v.items : []).map(r => ({ ...r, days: Number.isFinite(r.since) ? daysStored(r.since, now) : null }));
-    if (q) list = list.filter(r => [r.code, r.job, r.po, r.itemNo, TYPE_WORDS[r.type]].some(x => String(x || "").toLowerCase().includes(q)));
+    if (q) list = list.filter(r => [r.code, r.job, S.company.fields.po && r.po, S.company.fields.itemNo && r.itemNo, TYPE_WORDS[r.type]].some(x => String(x || "").toLowerCase().includes(q)));
     if (S.sort === "job") list.sort((a, b) => a.job.localeCompare(b.job, undefined, { sensitivity: "base" }) || (b.days ?? -1) - (a.days ?? -1));
     return list;
   };
@@ -101,17 +101,19 @@ export function start(o) {
     else if (!v.items.length) L.innerHTML = `<p class="legend" id="cuNone">Nothing in the warehouse now.</p>`;
     else if (!list.length) L.innerHTML = `<p class="legend" id="cuNone">Nothing matches “${esc(S.q.trim())}”.</p>`;
     else {
-      const lbs = r => (r.lbs ? num(r.lbs) : "—"),
+      // PO only while the company tracks it (What you track, src/fields.js).
+      const po = S.company.fields.po,
+        lbs = r => (r.lbs ? num(r.lbs) : "—"),
         tag = r => (r.spot ? ` <span class="cutag">Not put away yet</span>` : "") + (req.has(r.code) ? ` <span class="cutag cureq">${esc(req.get(r.code))}</span>` : ""),
         tick = r => (req.has(r.code) ? "" : `<label class="cutick"><input type="checkbox" data-tick="${esc(r.code)}"${S.tick.has(r.code) ? " checked" : ""} aria-label="Ask for ${esc(labelWords(r.code))} (${esc(r.job)}) to be sent"></label>`);
       L.innerHTML =
-        `<table class="cutbl"><thead><tr><th class="cutk"><span class="sr">Ask to send</span></th><th>Label</th><th>Job</th><th>PO</th><th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th><th class="n">Sq ft</th><th>In since</th><th class="n">Stored</th></tr></thead><tbody>` +
+        `<table class="cutbl"><thead><tr><th class="cutk"><span class="sr">Ask to send</span></th><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th><th class="n">Sq ft</th><th>In since</th><th class="n">Stored</th></tr></thead><tbody>` +
         list
-          .map(r => `<tr data-code="${esc(r.code)}"><td class="cutk">${tick(r)}</td><td class="cucode">${esc(labelWords(r.code))}</td><td>${esc(r.job)}${tag(r)}</td><td>${esc(r.po)}</td><td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${r.l}×${r.w}×${r.h}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
+          .map(r => `<tr data-code="${esc(r.code)}"><td class="cutk">${tick(r)}</td><td class="cucode">${esc(labelWords(r.code))}</td><td>${esc(r.job)}${tag(r)}</td>${po ? `<td>${esc(r.po)}</td>` : ""}<td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${r.l}×${r.w}×${r.h}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
           .join("") +
         `</tbody></table><ul class="culist">` +
         list
-          .map(r => `<li data-code="${esc(r.code)}">${tick(r)}<div class="curb"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code))}</span>${r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${r.l}×${r.w}×${r.h} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></div></li>`)
+          .map(r => `<li data-code="${esc(r.code)}">${tick(r)}<div class="curb"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code))}</span>${po && r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${r.l}×${r.w}×${r.h} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></div></li>`)
           .join("") +
         `</ul>`;
     }
@@ -202,14 +204,15 @@ export function start(o) {
     const v = S.view;
     if (!v) return;
     const bold = t => ({ v: t, b: true });
-    const sheet = {
+    const F = S.company.fields,
+      sheet = {
       name: "Storage",
       widths: [12, 26, 14, 14, 16, 11, 11, 11, 10, 10, 12, 12],
       rows: [
         [bold(o.link.name), `${num(v.count)} items · ${num(v.sqft, 1)} sq ft · ${num(v.lbs)} lbs`],
         [],
         ["Label", "Job", "PO", "Item #", "Type", "Length (in)", "Width (in)", "Height (in)", "Lbs", "Sq ft", "Came in", "Days stored"].map(bold),
-        ...rows().map(r => [r.code, r.job, r.po, r.itemNo, TYPE_WORDS[r.type] || r.type, r.l, r.w, r.h, r.lbs || null, r.sqft, Number.isFinite(r.since) ? { v: r.since, f: "date" } : null, r.days]),
+        ...rows().map(r => [r.code, r.job, F.po ? r.po : "", F.itemNo ? r.itemNo : "", TYPE_WORDS[r.type] || r.type, r.l, r.w, r.h, r.lbs || null, r.sqft, Number.isFinite(r.since) ? { v: r.since, f: "date" } : null, r.days]),
       ],
     };
     const a = document.createElement("a");
