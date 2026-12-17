@@ -82,6 +82,11 @@ async function run(name, ctxOpts, throttle) {
     }
   };
   const vp = p.viewportSize();
+  // A real tap: the finger (or mouse button) stays down about 100 ms.
+  const tap = async (x, y) => {
+    if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+    else { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up(); }
+  };
 
   await measure("sitting still", () => p.waitForTimeout(1500));
   const pageY = () => p.evaluate(() => scrollY), rackX = () => p.evaluate(() => document.querySelector("#scroller").scrollLeft);
@@ -90,11 +95,9 @@ async function run(name, ctxOpts, throttle) {
   for (const face of ["R2w", "R4e"]) {
     const strip = p.locator(`#planwrap .face[data-face="${face}"] rect`).first();   // the tappable strip beside the rack
     await strip.scrollIntoViewIfNeeded(); const box = await strip.boundingBox();
-    // A real tap: the finger (or mouse button) stays down about 100 ms.
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await measure(`walking into rack side ${face}`, async () => {
-      if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
-      else { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up(); }
+      await tap(x, y);
       await p.waitForSelector("#av:not([hidden])");
     }, 1500);
     const sc = await p.locator("#scroller").boundingBox();
@@ -109,8 +112,7 @@ async function run(name, ctxOpts, throttle) {
       const it = await p.evaluate(() => { const sc = document.getElementById("scroller").getBoundingClientRect(); return [...document.querySelectorAll("#scroller .it")].map(g => [g, g.getBoundingClientRect()]).filter(([, r]) => r.left > sc.left + 4 && r.right < sc.right - 4 && r.top > 0).sort((a, b) => a[1].top - b[1].top).map(([g, r]) => ({ g, x: r.x + r.width / 2, y: r.y + r.height / 2 })).filter(o => document.elementFromPoint(o.x, o.y)?.closest(".it") === o.g).map(({ x, y }) => ({ x, y }))[0]; });
       if (it) await measure("tapping an item (details glide up)", async () => {
         const y0 = await pageY();
-        if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [it] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
-        else await p.mouse.click(it.x, it.y);
+        await tap(it.x, it.y);
         if (touch) await p.waitForFunction(y0 => Math.abs(scrollY - y0) > 50, y0, { timeout: 3000 }).catch(() => {}); // a slower runner starts it later
         await p.waitForTimeout(700);
         return touch ? (await pageY()) - y0 : undefined; // a desktop shows them beside the aisle: nothing to scroll
@@ -125,8 +127,7 @@ async function run(name, ctxOpts, throttle) {
     await fa.scrollIntoViewIfNeeded(); const box = await fa.boundingBox();
     const x = box.x + 8, y = box.y + box.height - 8;
     await measure("zooming into Floor A (30 loads)", async () => {
-      if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
-      else { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up(); }
+      await tap(x, y);
       await p.waitForSelector("#fv:not([hidden])");
     }, 1500);
     await p.evaluate(() => scrollTo(0, 0));
@@ -138,8 +139,7 @@ async function run(name, ctxOpts, throttle) {
     await sh.scrollIntoViewIfNeeded(); const box = await sh.boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await measure("zooming into Shelf 1", async () => {
-      if (touch) { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await p.waitForTimeout(100); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
-      else { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up(); }
+      await tap(x, y);
       await p.waitForSelector("#av:not([hidden])");
     }, 1500);
     await p.evaluate(() => scrollTo(0, 0));
@@ -158,6 +158,11 @@ async function run(name, ctxOpts, throttle) {
     await p.click("#scanClose");
   }, 900);
   await measure("switching the lights", async () => { await p.click('#theme [data-stop="day"]'); await p.waitForTimeout(500); await p.click('#theme [data-stop="auto"]'); }, 900);
+  // How-to clips on Help (QA wave 4, 4B): five drawings playing on a loop (SVG, drawn on the main thread), the page
+  // still. Its last column is how many of their movements were running, so a clip that stopped measures nothing.
+  await p.click("#acct"); await p.click("#acctHelp"); await p.waitForSelector("#helpPage:not([hidden])");
+  await measure("the how-to clips playing", async () => { await p.waitForTimeout(2500); return p.evaluate(() => document.getElementById("clips").getAnimations({ subtree: true }).filter(a => a.playState === "running").length); });
+  await p.click("#helpBack"); await p.waitForSelector("#settings", { state: "hidden" });
   {
     // The 3D view (2026-12-16): opened (its code fetched, not measured), then turned by a finger or mouse drag.
     await p.evaluate(() => scrollTo(0, 0));
