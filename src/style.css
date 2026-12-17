@@ -810,7 +810,7 @@ html.insetup{overflow:hidden}
 .stu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.sttotal{font-weight:600;border-bottom:0}
 @media (max-width:700px){.strow.sthead,.strow .stnote{display:none}.strow{grid-template-columns:none;display:flex;flex-wrap:wrap;gap:2px 14px}.strow .stname{flex:1 0 100%;font-weight:600}.stitem .stname{font-weight:400}.strow .stc{text-align:left;color:var(--mist)}.stu{position:static;width:auto;height:auto;overflow:visible;clip-path:none}.stitem{padding-left:20px}.stcust .stname{font-weight:600}}
 /* A customer contact's page (CV, src/customer.js): only it shows; the map's parts stay hidden. */
-body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
+body.cust>*:not(#cust):not(.gate):not(.updbar):not(#printArea){display:none!important}
 .cuwho{margin-left:auto;display:flex;align-items:center;gap:10px}
 .curo{font-size:12px;color:var(--mist);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
 .cuchip{display:flex;align-items:center;gap:8px;min-width:0}
@@ -837,6 +837,12 @@ body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
 .cur1{display:flex;justify-content:space-between;gap:8px}.cur1 b{font-weight:600;overflow-wrap:anywhere}.cur1 span{white-space:nowrap}
 .cur2{color:var(--mist);font-size:13px;margin-top:2px}.cur3{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px}
 .cufoot{margin:14px 0 0!important}
+.cutabs{display:flex;margin:0 0 10px}.cutabs .btn{min-height:44px;border-radius:0;flex:0 0 auto}.cutabs .btn:first-child{border-radius:8px 0 0 8px}.cutabs .btn:last-child{border-radius:0 8px 8px 0;border-left:0}
+.cutabs .btn[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-weight:600}
+.cushp{border-top:1px solid var(--line);padding:12px 0 4px}.cushp:first-child{border-top:0;padding-top:0}
+.cushh{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-bottom:4px}.cushh>div:first-child{display:flex;flex-direction:column}.cushh span{color:var(--mist);font-size:13px}
+.cuslip{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cuslip b{font:600 14px Oxanium;color:var(--ink)}.cuslip .btn,#cuMore{min-height:44px}#cuMore{margin-top:12px}
+.cushp .cutbl td,.cushp .cutbl th{padding-left:0}.cushp .culist li:last-child{border-bottom:0}
 /* Customer requests (CR): a tick per row, the send bar, and the customer's own requests. */
 .cutk{width:44px;padding:0!important}.cutick{display:grid;place-items:center;width:44px;height:44px;cursor:pointer}.cutick input{width:20px;height:20px;accent-color:var(--accent);margin:0}
 .culist li{display:flex;gap:6px;align-items:flex-start}.culist .curb{flex:1;min-width:0}.culist .cutick{flex:none;margin:-6px 0 0 -10px}
@@ -848,7 +854,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar){display:none!important}
 .cureqs{margin-bottom:16px}.cureqs h2{font-size:16px;margin:0 0 6px}.cureqs ul{list-style:none;margin:0;padding:0}
 .cureqs li{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.cureqs li span:first-child{overflow-wrap:anywhere}
 .cust-open,.cust-added{color:var(--accentT);font-weight:600}.cust-dismissed{color:var(--brickT);font-weight:600}.cust-shipped{font-weight:600}
-@media (max-width:760px){.cutbl{display:none}.culist{display:block}.cutiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cutile{padding:10px}.cutile b{font-size:20px}.cutile span{display:block;margin:0}
+@media (max-width:760px){.cutbl{display:none}.cutabs .btn{flex:1;justify-content:center}.culist{display:block}.cutiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cutile{padding:10px}.cutile b{font-size:20px}.cutile span{display:block;margin:0}
  .cuask .btn{flex:1;justify-content:center}.cuask b,.cuask input{flex:1 1 100%;min-width:0}
  .curo,.cuid{display:none}.cuhead h1{font-size:21px}.cuupd{margin:0!important}.cuseg,#cuXlsx{flex:1 1 100%}.cuseg .btn,#cuXlsx{flex:1;justify-content:center;white-space:nowrap}}
 /* What you track (wave 5): PO and Item # ticks, then each own field's tick and name. */

@@ -2,6 +2,8 @@
 // someone on the customer list (src/main.js), never with the map. It reads one document, the customer's view, which
 // staff phones save from their items (viewsOf in src/storage.js; src/sync.js). The one thing it writes is a request
 // (CR, ADR 0020): the customer ticks items and sends them as one request, which staff see on the pick list.
+// Shipped history (6B, ADR 0025): a Shipped tab lists what left, when and from which dock, with its packing slip
+// number, from the customer's copies of the shipping record (views/{key}/shipped, src/sync.js listenShipped).
 import { companyOf } from "./company.js";
 import { daysStored, dateWords as day, labelWords, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
 import { toXlsx } from "./xlsx.js";
@@ -13,12 +15,17 @@ const daysWords = d => (d === null ? "" : d === 0 ? "Today" : d === 1 ? "1 day" 
 const initials = s => (String(s).trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?");
 
 // o: { email, name (their sign-in name), link: { view, name }, listen (src/sync.js listenView), readCompany, fallbackName,
-//      listenRequests, sendRequest (src/sync.js) }
+//      listenRequests, sendRequest, listenShipped (src/sync.js) }
 // A request's answer as the customer reads it. Accepted, not "On the pick list": staff may take an item off the list
 // later, so each item says that from its own row instead (pick, below).
 const REQ_WORDS = { open: "Requested", added: "Accepted", shipped: "Already shipped", dismissed: "Not taken" };
+// Shipped history: how many shipments are asked for at first, and how many more each Show older adds.
+export const SHIPPED_PAGE = 30;
+// A packing slip's reprint (6A's src/slip.js): there once that work is in this build, else no Reprint button.
+const SLIP = import.meta.glob ? import.meta.glob("./slip.js") : {};
 export function start(o) {
-  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false };
+  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false,
+    tab: "now", ships: null, shipN: SHIPPED_PAGE, shipQ: "", shipOff: null };
   const box = document.createElement("div");
   box.id = "cust";
   box.className = "cust";
@@ -28,7 +35,10 @@ export function start(o) {
 <main class="wrap cuwrap"><div class="cuhead"><div><h1 id="cuName">${esc(o.link.name)}</h1><p id="cuSub"></p></div><p class="cuupd" id="cuUpd" aria-live="polite"></p></div>
 <div class="cutiles" id="cuTiles"></div>
 <section class="card cureqs" id="cuReqs" hidden aria-labelledby="cuReqsT"><h2 id="cuReqsT">Your requests</h2><ul id="cuReqList"></ul></section>
-<section class="card cucard"><div class="cutools"><input id="cuQ" type="search" autocomplete="off" placeholder="Find a job, PO or label" aria-label="Find a job, PO or label">
+<div class="cutabs" role="tablist" aria-label="Show"><button type="button" class="btn" role="tab" id="cuTabNow" aria-controls="cuNow" data-tab="now" aria-selected="true">In storage</button><button type="button" class="btn" role="tab" id="cuTabShip" aria-controls="cuShip" data-tab="shipped" aria-selected="false" tabindex="-1">Shipped</button></div>
+<section class="card cucard" id="cuShip" role="tabpanel" aria-labelledby="cuTabShip" hidden><div class="cutools"><input id="cuSQ" type="search" autocomplete="off" placeholder="Did it ship? Find a job, PO or label" aria-label="Find a shipped job, PO or label"></div>
+<div id="cuShipList"></div><button class="btn" id="cuMore" type="button" hidden>Show older</button><p class="legend cufoot" id="cuShipFoot"></p></section>
+<section class="card cucard" id="cuNow" role="tabpanel" aria-labelledby="cuTabNow"><div class="cutools"><input id="cuQ" type="search" autocomplete="off" placeholder="Find a job, PO or label" aria-label="Find a job, PO or label">
 <div class="cuseg" role="group" aria-label="Order"><button type="button" class="btn" data-sort="long" aria-pressed="true">Longest first</button><button type="button" class="btn" data-sort="job" aria-pressed="false">By job</button></div>
 <button class="btn" id="cuXlsx" type="button">Download Excel</button></div>
 <div class="cuaskhint" id="cuHint" hidden><p>Need something sent? Tick the items, then <b>Send request</b>.</p><button class="btn" id="cuAll" type="button">Tick all shown</button></div>
@@ -128,6 +138,63 @@ export function start(o) {
     // A live redraw keeps the cursor on the tick it was on (one per row: the table's, or the phone list's).
     if (focus) [...box.querySelectorAll(`[data-tick="${CSS.escape(focus)}"]`)].find(x => x.offsetParent)?.focus({ preventScroll: true });
   }
+  // Shipped history: each shipment newest first (when, dock, how many, its slip), its items under it. A search keeps
+  // the shipments with a matching item and shows only those items.
+  function drawShipped() {
+    const L = $("cuShipList"),
+      q = S.shipQ.trim().toLowerCase(),
+      F = S.company.fields,
+      hit = r => !q || [r.code, labelWords(r.code || ""), r.job, F.po && r.po, F.itemNo && r.itemNo, TYPE_WORDS[r.type]].some(x => String(x || "").toLowerCase().includes(q));
+    const list = (S.ships || []).map(sh => ({ ...sh, rows: sh.items.filter(hit) })).filter(sh => sh.rows.length);
+    const more = S.ships && S.ships.length >= S.shipN;
+    $("cuMore").hidden = !more;
+    if (S.ships === null) L.innerHTML = `<p class="legend">${S.shipOff === false ? "Couldn't load what shipped. Reload to try again." : "Loading…"}</p>`;
+    else if (!S.ships.length) L.innerHTML = `<p class="legend" id="cuShipNone">Nothing has shipped yet. Each time ${esc(S.company.name)} ships your items, they're listed here for 2 years.</p>`;
+    else if (!list.length) L.innerHTML = `<p class="legend" id="cuShipNone">No shipment ${more ? "shown " : ""}has “${esc(S.shipQ.trim())}”.${more ? " Tap Show older to look further back." : ""}</p>`;
+    else {
+      const po = F.po,
+        size = r => (r.l ? `${r.l}×${r.w}×${r.h}` : ""),
+        lbs = r => (r.weight ? num(r.weight) : "—"),
+        reprint = Object.keys(SLIP).length > 0;
+      L.innerHTML = list
+        .map(sh => {
+          const n = sh.items.length;
+          return `<article class="cushp" data-ship="${esc(sh.id)}"><header class="cushh"><div><b>${when(sh.at)}</b><span>Dock ${num(sh.dock)} · ${num(n)} ${n === 1 ? "item" : "items"}${q && sh.rows.length < n ? ` (${num(sh.rows.length)} match)` : ""}</span></div>` +
+            (sh.slip ? `<div class="cuslip"><span>Packing slip <b>${esc(sh.slip)}</b></span>${reprint ? `<button class="btn" type="button" data-reprint="${esc(sh.id)}">Reprint slip</button>` : ""}</div>` : "") +
+            `</header><table class="cutbl"><thead><tr><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th></tr></thead><tbody>` +
+            sh.rows.map(r => `<tr><td class="cucode">${esc(labelWords(r.code || ""))}</td><td>${esc(r.job)}</td>${po ? `<td>${esc(r.po)}</td>` : ""}<td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${size(r)}</td><td class="n">${lbs(r)}</td></tr>`).join("") +
+            `</tbody></table><ul class="culist">` +
+            sh.rows.map(r => `<li><div class="curb"><div class="cur1"><b>${esc(r.job)}</b></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code || ""))}</span>${po && r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}</div><div class="cur3">${size(r) ? `<span>${size(r)} in</span>` : ""}<span>${r.weight ? `${num(r.weight)} lbs` : "—"}</span></div></div></li>`).join("") +
+            `</ul></article>`;
+        })
+        .join("");
+    }
+    $("cuShipFoot").textContent = S.ships && S.ships.length
+      ? `Shipments from the last 2 years${more ? `, the latest ${num(S.ships.length)} shown` : ""}. Questions about a shipment? Call ${S.company.name} with its packing slip or label number.`
+      : "";
+  }
+  function listenShipped() {
+    if (S.shipStop) S.shipStop();
+    S.shipStop = o.listenShipped(o.link.view, S.shipN, list => {
+      if (list === null) { S.shipOff = false; if (!S.ships) drawShipped(); return; }
+      S.ships = list;
+      drawShipped();
+    });
+  }
+  function showTab(t, focus) {
+    S.tab = t;
+    box.querySelectorAll("[data-tab]").forEach(b => {
+      const on = b.dataset.tab === t;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+    });
+    $("cuNow").hidden = t !== "now";
+    $("cuShip").hidden = t !== "shipped";
+    // Shipped history is read only once someone opens it (a visit that never does costs no reads).
+    if (t === "shipped" && !S.shipStop) listenShipped();
+    if (t === "shipped") drawShipped();
+  }
   function showCompany() {
     const c = S.company,
       img = $("cuLogo");
@@ -140,6 +207,32 @@ export function start(o) {
   }
 
   $("cuQ").addEventListener("input", e => { S.q = e.target.value; draw(); });
+  const tabs = box.querySelector(".cutabs");
+  tabs.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); });
+  // Arrow keys move between the two tabs, as tabs do.
+  tabs.addEventListener("keydown", e => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    showTab(S.tab === "now" ? "shipped" : "now", true);
+  });
+  $("cuSQ").addEventListener("input", e => { S.shipQ = e.target.value; drawShipped(); });
+  $("cuMore").addEventListener("click", () => {
+    S.shipN += SHIPPED_PAGE;
+    listenShipped();
+  });
+  $("cuShipList").addEventListener("click", async e => {
+    const b = e.target.closest("[data-reprint]");
+    const sh = b && (S.ships || []).find(x => x.id === b.dataset.reprint);
+    if (!sh) return;
+    const { slipHtml } = await Object.values(SLIP)[0]();
+    let area = document.getElementById("printArea");
+    if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
+    // The customer's copy names nobody who shipped it (ADR 0018), so the slip's shipper line is left to fill by hand.
+    area.innerHTML = slipHtml({ ...sh, by: "", customer: o.link.name }, { name: S.company.name, logo: S.company.logo, printedAt: Date.now() });
+    document.body.classList.add("printing");
+    window.addEventListener("afterprint", () => document.body.classList.remove("printing"), { once: true });
+    window.print();
+  });
   box.querySelector(".cuseg").addEventListener("click", e => {
     const b = e.target.closest("[data-sort]");
     if (!b) return;
@@ -225,7 +318,7 @@ export function start(o) {
 
   showCompany();
   draw();
-  o.readCompany().then(d => { S.company = companyOf(d, o.fallbackName); showCompany(); draw(); }, () => {});
+  o.readCompany().then(d => { S.company = companyOf(d, o.fallbackName); showCompany(); draw(); if (S.tab === "shipped") drawShipped(); }, () => {});
   o.listen(o.email, o.link.view, m => {
     if (m.gone) return location.reload();
     if ("error" in m) S.error = m.error || "";
@@ -234,5 +327,5 @@ export function start(o) {
   });
   o.listenRequests(o.link.view, list => { S.reqs = list; draw(); });
   // Days stored go up at midnight without a new save: draw again every few minutes while the page is open.
-  setInterval(draw, 5 * 60000);
+  setInterval(() => { draw(); if (S.tab === "shipped") drawShipped(); }, 5 * 60000);
 }

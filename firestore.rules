@@ -430,7 +430,7 @@ service cloud.firestore {
     // (src/shipments.js holds a row's fields: a list's rows can't be checked here), saved: the database's time }.
     // Made by anyone on the list (a worker ships from the pick list or a dock label). Nobody changes one. Deleted by
     // the person who shipped within 8 days (Undo: it didn't ship), or by anyone on the list 2 years on (the cleanup).
-    // Read by staff only for now; a customer's shipped history (wave 6) decides how a customer sees their own.
+    // Read by staff only: a customer reads their customer's copy instead (shipped history, below).
     function validShipment(d) {
       return d.keys().hasOnly(['at', 'dock', 'by', 'email', 'customer', 'view', 'items', 'saved', 'slip'])
         // Packing slip (6A): its number, PS-date-count (src/slip.js).
@@ -448,6 +448,25 @@ service cloud.firestore {
       allow delete: if allowed()
         && ((resource.data.email == request.auth.token.email && resource.data.at > request.time.toMillis() - 8 * 86400000)
             || resource.data.at < request.time.toMillis() - 729 * 86400000);
+    }
+    // Shipped history (6B): a customer's copy of each shipping record that has a customer, same id, saved in the same
+    // batch (customerCopyOf in src/shipments.js): { at, dock, slip (6A, optional), items: 1 to 500 rows of label, job,
+    // PO, item #, type, size and weight, saved: the database's time }. Never who shipped, own fields or where from.
+    // A customer contact reads only their own customer's; staff read them. Made by anyone on the list, only beside its
+    // record (same customer, time and dock). Nobody changes one. Deleted only with its record (Undo, the cleanup).
+    function validShipped(d, key, id) {
+      let rec = getAfter(/databases/$(database)/documents/shipments/$(id)).data;
+      return d.keys().hasOnly(['at', 'dock', 'slip', 'items', 'saved'])
+        && rec.view == key && rec.at == d.at && rec.dock == d.dock && rec.get('slip', '') == d.get('slip', '')
+        && (opt(d, 'slip') || str(d.slip, 1, 40))
+        && d.items is list && d.items.size() >= 1 && d.items.size() <= 500
+        && d.saved == request.time;
+    }
+    match /views/{key}/shipped/{id} {
+      allow read: if allowed() || (verified() && custKey() == key);
+      allow create: if allowed() && existsAfter(/databases/$(database)/documents/shipments/$(id))
+        && validShipped(request.resource.data, key, id);
+      allow delete: if allowed() && !existsAfter(/databases/$(database)/documents/shipments/$(id));
     }
     match /{other=**} { allow read, write: if false; }
   }

@@ -4,12 +4,12 @@
 // - Works offline: Firestore keeps a copy on the phone and queues changes until the connection is back.
 // - Catch-up sync: a visit reads only the items changed since this phone last heard, the rest from its copy (ADR 0016).
 import {
-  collection, doc, query, where, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
+  collection, doc, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
   getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
 import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
-import { SHIPMENT_KEEP_DAYS } from "./shipments.js";
+import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
@@ -457,26 +457,34 @@ export function deleteItem(id) {
 
 // ---- the shipping record (5B, ADR 0023) ----
 // Saves the records src/shipments.js made for items just shipped, in one batch (queued while offline, like every
-// change). Made by anyone on the list (a worker ships from the pick list or a dock label). Returns their ids, for Undo.
+// change). Made by anyone on the list (a worker ships from the pick list or a dock label). A record with a customer
+// also gets its customer's copy (shipped history, 6B: customerCopyOf), same id, in the same batch, so there is never
+// one without the other. Returns [{ id, view }] for Undo (view "" for no customer: no copy).
 export function recordShipments(list) {
   if (!db || !list.length) return [];
-  const b = writeBatch(db), ids = [];
+  const b = writeBatch(db), out = [];
   for (const s of list) {
-    const ref = doc(collection(db, "shipments"));
+    const ref = doc(collection(db, "shipments")), copy = customerCopyOf(s);
     // saved: the database's time, as against at (the phone's time when it shipped, which may be offline a while).
     b.set(ref, { ...s, saved: serverTimestamp() });
-    ids.push(ref.id);
+    if (copy) b.set(doc(db, "views", s.view, "shipped", ref.id), { ...copy, saved: serverTimestamp() });
+    out.push({ id: ref.id, view: copy ? s.view : "" });
   }
   send(b.commit());
-  return ids;
+  return out;
 }
-// Undo of a ship: it didn't ship, so its records go. Only by the person who shipped, within 8 days (firestore.rules,
-// as long as a phone keeps shipped items). Refused later than that, the record stays and nothing is said: the item's
-// own history shows it back.
-export function dropShipments(ids) {
-  if (!db || !ids || !ids.length) return;
+// A record and its customer's copy, deleted together (firestore.rules refuses a copy's delete while its record stays).
+function dropBoth(b, id, view) {
+  b.delete(doc(db, "shipments", id));
+  if (view) b.delete(doc(db, "views", view, "shipped", id));
+}
+// Undo of a ship: it didn't ship, so its records and their copies go. Only by the person who shipped, within 8 days
+// (firestore.rules, as long as a phone keeps shipped items). Refused later than that, the record stays and nothing is
+// said: the item's own history shows it back. list: what recordShipments returned (an older app saved bare ids).
+export function dropShipments(list) {
+  if (!db || !list || !list.length) return;
   const b = writeBatch(db);
-  for (const id of ids) b.delete(doc(db, "shipments", id));
+  for (const x of list) typeof x === "string" ? dropBoth(b, x, "") : dropBoth(b, x.id, x.view);
   b.commit().catch(e => { if (!(e && e.code === "permission-denied")) failed(e); });
 }
 
@@ -636,6 +644,18 @@ export function listenView(email, key, fn) {
     }, e => fn({ error: e && e.code })),
   ];
   return () => offs.forEach(o => o());
+}
+
+// Shipped history (6B): a customer contact's own customer's shipments, newest first, at most n of them (their page
+// asks for more with Show older). fn(list) on each change, list: [{ id, at, dock, slip, items }]; fn(null) when the
+// database refuses.
+export function listenShipped(key, n, fn) {
+  return onSnapshot(query(collection(db, "views", key, "shipped"), orderBy("at", "desc"), limit(n)), s => {
+    fn(s.docs.map(d => {
+      const x = d.data();
+      return { id: d.id, at: Number(x.at) || 0, dock: Number(x.dock) || 0, slip: String(x.slip || ""), items: Array.isArray(x.items) ? x.items : [] };
+    }));
+  }, () => fn(null));
 }
 
 // ---- customer requests (CR, ADR 0020) ----
@@ -805,7 +825,12 @@ export async function cleanup(days = RETENTION_DAYS) {
   const reqs = await getDocs(query(collection(db, "requests"), where("at", "<", Timestamp.fromMillis(Date.now() - REQUEST_KEEP_DAYS * 864e5))));
   for (const d of reqs.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   // The shipping record (5B): records of shipments over 2 years ago.
+  // Each with its customer's copy (6B), in one batch.
   const ships = await getDocs(query(collection(db, "shipments"), where("at", "<", Date.now() - SHIPMENT_KEEP_DAYS * 864e5)));
-  for (const d of ships.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
+  for (const d of ships.docs) {
+    const b = writeBatch(db);
+    dropBoth(b, d.id, String(d.data().view || ""));
+    try { await b.commit(); } catch (e) { /* next run */ }
+  }
   return n;
 }

@@ -4301,7 +4301,7 @@ await sectionClean("password sign-in (SU:5b)");
   ok("…and nobody's email or name from the warehouse, and no notes", !/sam@example|ana@example|Sam R|Ana T|Call Sam/.test(pg.text));
   ok("…an item still needing a spot shows Not put away yet", /Not put away yet/.test(pg.text));
   ok("…an item damaged on arrival says so, with what was damaged (7A)", /Damaged on arrival: Corner crushed/.test(pg.text));
-  { const ts = await tapSizes(cu.page, "#cust .cutools button, #cust .cutools input, #cust .cuwho button"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
+  { const ts = await tapSizes(cu.page, "#cuNow .cutools button, #cuNow .cutools input, #cust .cuwho button"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
   ok("customer access: the customer page fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
   await cu.page.screenshot({ path: SHOTS + "customer-phone.png" });
   // Search: finds by job; nothing of anyone else even when searched for.
@@ -4366,6 +4366,27 @@ await sectionClean("password sign-in (SU:5b)");
     asked && !!(await until(async () => (await get("requests/crDis"))?.status === "dismissed")) && !!(await until(async () => /Not taken/.test(await cu.page.textContent("#cuReqs")))));
   await ana.page.click('#pick [data-close="pick"]');
   await put("meta/picklist", plWas || { ids: [], picked: [] });
+  // Shipped history (6B): the Shipped tab lists their customer's copies of the shipping record, newest first: when,
+  // dock, packing slip, the items; never who shipped or where from. (The emulator test saves them through a worker's ship.)
+  const leftCode = codeFor(BLANK_START + 45);
+  await put("shipments/csOld", { at: Date.now() - 40 * 864e5, dock: 1, by: "Sam R.", email: "sam@example.com", customer: chosen, view: link.view, items: [{ id: "x", code: gone, job: "Shipped Job", type: "box", l: 10, w: 10, h: 10, from: "Floor A" }], saved: new Date() });
+  await put(`views/${link.view}/shipped/csOld`, { at: Date.now() - 40 * 864e5, dock: 1, slip: "PS-20261107-002", items: [{ code: gone, job: "Shipped Job", type: "box", l: 10, w: 10, h: 10 }], saved: new Date() });
+  await cu.page.click("#cuTabShip");
+  ok("shipped history: the Shipped tab lists a shipment: when, which dock, how many and its packing slip number",
+    !!(await until(async () => { const t = await cu.page.textContent("#cuShipList").catch(() => ""); return /Dock 1 · 1 item/.test(t) && t.includes("PS-20261107-002") && t.includes("Shipped Job") && t.includes(gone.slice(2)); })) && (await shown(cu.page, "#cuShip")) && !(await shown(cu.page, "#cuNow")));
+  await put("shipments/csNew", { at: Date.now(), dock: 3, by: "Ana T.", email: "ana@example.com", customer: chosen, view: link.view, items: [{ id: "y", code: leftCode, job: "Riverside Lofts", type: "pallet", l: 48, w: 40, h: 50, weight: 640, c1: "BOL-9", from: "Aisle A" }], saved: new Date() });
+  await put(`views/${link.view}/shipped/csNew`, { at: Date.now(), dock: 3, items: [{ code: leftCode, job: "Riverside Lofts", type: "pallet", l: 48, w: 40, h: 50, weight: 640 }], saved: new Date() });
+  ok("…a new shipment shows at the top while the page is open, and nothing says who shipped it or where from",
+    !!(await until(async () => /Dock 3/.test(await cu.page.textContent("#cuShipList .cushp:first-child").catch(() => "")))) && !/Sam R|Ana T|@example|Aisle A|Floor A|BOL-9/.test(await cu.page.textContent("#cuShip")));
+  await cu.page.fill("#cuSQ", gone.slice(2));
+  ok("shipped history: searching a label keeps only the shipment it left in", (await cu.page.locator("#cuShipList .cushp").count()) === 1 && /Dock 1/.test(await cu.page.textContent("#cuShipList")));
+  await cu.page.fill("#cuSQ", "");
+  { const ts = await tapSizes(cu.page, "#cust .cutabs button, #cuShip input"); ok("shipped history: the tabs and the search box are at least 44 px tall on a phone", ts.length >= 3 && tall44(ts), JSON.stringify(ts)); }
+  ok("shipped history: the Shipped tab fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+  await cu.page.screenshot({ path: SHOTS + "customer-shipped-phone.png", fullPage: true }).catch(() => {});
+  { const vp = cu.page.viewportSize(); await cu.page.setViewportSize({ width: 1280, height: 900 }); await cu.page.locator("#cuShip").screenshot({ path: SHOTS + "customer-shipped-desktop.png" }).catch(() => {}); await cu.page.setViewportSize(vp); }
+  await cu.page.click("#cuTabNow");
+  ok("…and In storage brings their list back", (await shown(cu.page, "#cuNow")) && !(await shown(cu.page, "#cuShip")));
   // Access taken away while the page is open: it goes, and they land on the not-authorized page.
   await toSettings(sam.page);
   await until(() => sam.page.$('#cuRows [data-cu="dana@example.com"] [data-cuact="remove"]'));
@@ -4374,6 +4395,7 @@ await sectionClean("password sign-in (SU:5b)");
   ok("customer access: Remove takes the contact off", !!(await until(async () => (await get("customers/dana@example.com")) === null)));
   ok("…and their open page goes to the not-authorized page", !!(await cu.page.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)));
   for (const id of ["cv1", "cv2", "cv3", "cv4"]) await remove("items/" + id).catch(() => {});
+  for (const id of ["csOld", "csNew"]) { await remove(`views/${link.view}/shipped/${id}`).catch(() => {}); await remove("shipments/" + id).catch(() => {}); }
   ok("customer access: no errors on the customer's phone", !cu.errors.filter(e => !/status of 403 .* @ http:\/\/127\.0\.0\.1:8080\/|permission-denied|Missing or insufficient permissions/.test(e)).length, cu.errors.slice(0, 3).join(" | "));
   await cu.ctx.close();
 }
