@@ -16,6 +16,7 @@ import { COPY } from "./copy.js";
 import { companyOf } from "./company.js";
 import { cleanEmail } from "./people.js";
 import { signInEmailProblem, passwordProblem, cleanName, nameProblem, needsConfirming, hasGoogle, authWords } from "./signin.js";
+import { newsToShow } from "./whats-new.js";
 
 // Test builds (npm run build:emu) talk to the Firebase emulators on this computer, never to the live project.
 const EMU = import.meta.env.VITE_EMULATORS === "1";
@@ -154,6 +155,7 @@ function boot(app) {
     const C = await import("./customer.js");
     C.start({ email: cleanEmail(user.email), name: user.displayName || "", link, listen: Sync.listenView, readCompany: () => getDoc(doc(db, "meta", "company")).then(s => s.data()), fallbackName: COPY.name, listenRequests: Sync.listenRequests, sendRequest: Sync.sendRequest, listenShipped: Sync.listenShipped });
     openUp();
+    showNews("customer", false);
     if (EMU) window.__customer = { ready: true };
   }
   async function check(user) {
@@ -175,6 +177,7 @@ function boot(app) {
     if (pending) try { sessionStorage.removeItem("wm-name-" + user.uid); } catch (x) { /* ignore */ }
     gate("Checking access…", "Signed in as " + (user.email || "you") + ".");
     const okKey = "wm-ok-" + user.uid;
+    let knownPhone = false; try { knownPhone = localStorage.getItem(okKey) === "1"; } catch (x) { /* private mode */ }
     let layout = null;
     try {
       // Reading the floor plan doubles as the allowed-list check: the rules refuse anyone not on the list.
@@ -209,6 +212,7 @@ function boot(app) {
     App.account(Sync.me(), user.email || "");
     App.start();
     openUp();
+    showNews("map", knownPhone);
     if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists, uid: () => Sync.uid(), v3d: App._v3d };
     if (navigator.onLine) {
       Sync.cleanup().catch(() => {});
@@ -353,6 +357,30 @@ function showNet(s) {
   if (next > 0) NET.timer = setTimeout(() => showNet(), next + 20);
   const n = $("syncNote");
   if (n) n.textContent = s.error ? s.error : s.offline ? "Offline. The map shows what this phone last saw; your changes are kept and sent when the connection is back." : "Live: changes from other phones show up within a second or two.";
+}
+
+// ---- What's new (8C): a short card, once per phone, listing what the version it just took changed ----
+// Lines come from src/whats-new.js. The number seen is saved as soon as the card shows, so a reload never shows it again.
+// No cursor goes to it (a scanner gun types into whatever has the cursor), and it never covers the gate.
+const NEWS_KEY = "wm-news";
+function showNews(who, knownPhone) {
+  let seen = null;
+  try { const v = localStorage.getItem(NEWS_KEY); if (v != null && /^\d+$/.test(v)) seen = Number(v); } catch (e) { return; /* private mode: no card */ }
+  const { lines, more, mark } = newsToShow(seen, who, knownPhone);
+  try { localStorage.setItem(NEWS_KEY, String(mark)); } catch (e) { /* private mode */ }
+  const old = $("newsCard"); if (old) old.remove();
+  if (!lines.length) return;
+  const card = document.createElement("aside");
+  card.id = "newsCard"; card.className = "newscard"; card.setAttribute("aria-labelledby", "newsTitle");
+  const h = Object.assign(document.createElement("h2"), { id: "newsTitle", textContent: "What's new" });
+  const ul = document.createElement("ul");
+  for (const l of lines) ul.append(Object.assign(document.createElement("li"), { textContent: l }));
+  if (more) ul.append(Object.assign(document.createElement("li"), { className: "newsmore", textContent: more === 1 ? "And 1 more change." : `And ${more} more changes.` }));
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "btn", id: "newsOk", textContent: "Got it" });
+  b.onclick = () => { card.remove(); document.body.style.removeProperty("--newsH"); };
+  card.append(h, ul, b);
+  document.body.appendChild(card);
+  document.body.style.setProperty("--newsH", card.offsetHeight + "px"); // a toast goes above the card
 }
 
 // ---- installable app and updates ----
