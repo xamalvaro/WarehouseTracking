@@ -83,6 +83,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Stacked**: a load on the floor sitting on another load ("Stacked on another load"). It takes no floor space. *Database:* `stacked: true`, only on the floor.
 - **Looks full**: floor storage whose free square feet are less than what a load needs. A warning, never a refusal: **Put it there anyway**.
 - **Shipped**: has left the building. Deleted automatically 60 days after shipping.
+- **Shipping record**: what shipped, when, from which dock and who shipped it, kept 2 years (the items themselves are deleted after 60 days): one record per customer each time items ship, taken back by Undo. On Download everything's **Shipping record** sheet. *Database:* `shipments` (5B, ADR 0023). *Code:* `shipmentsOf` in `src/shipments.js`, `recordShipments` in `src/sync.js`.
 
 ## Working together
 - **Account menu**: what opens when you tap your account at the top right: who is signed in, **Settings**, **Scanning info**, **Storage report**, **Switch account**, **Sign out**. It scrolls on a short screen (a phone sideways).

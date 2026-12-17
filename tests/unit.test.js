@@ -668,7 +668,7 @@ test("download everything: reads every collection and meta document firestore.ru
   assert.deepEqual(found(/match \/(\w+)\/\{\w+\}/g).filter(c => c !== "databases"), [...BACKUP_COLLECTIONS].sort(), "collections");
   assert.deepEqual(found(/match \/meta\/(\w+)\s*\{/g), [...BACKUP_META].sort(), "meta documents");
 });
-test("download everything: a zip of warehouse.xlsx (Items, Shipped, History, People, Space) and data.json, exactly as read", () => {
+test("download everything: a zip of warehouse.xlsx (Items, Shipped, Shipping record, History, People, Space) and data.json, exactly as read", () => {
   const S = shownSpace(spaceReport(sketch(), sketchRacks(null).slice(0, 2))),
     at = new Date(2026, 11, 8, 14, 5).getTime(),
     data = {
@@ -679,6 +679,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, History, Peo
       customers: { "dana@example.com": { view: "c-test-builders-1", name: "Test Builders" } },
       views: { "c-test-builders-1": { name: "Test Builders", count: 0, sqft: 0, lbs: 0, noWeight: 0, items: [], at: { $timestamp: "2026-12-08T22:05:00.000Z" } } },
       requests: { r1: { view: "c-test-builders-1", name: "Test Builders", by: "dana@example.com", codes: ["I-5001"], note: "", status: "open", at: { $timestamp: "2026-12-08T22:06:00.000Z" } } },
+      shipments: { s1: { at, dock: 2, by: "Sam R.", email: "sam@example.com", customer: "Test Builders", view: "c-test-builders-1", items: [{ id: "a3", code: "I-5003", job: "Test Builders", type: "pallet", from: "Aisle A" }], saved: { $timestamp: "2026-12-08T22:05:00.000Z" } } },
       meta: { layout: { rev: 3, items: [{ id: "R1", kind: "rack" }] }, seq: { item: 5002 } },
     },
     xlsx = everythingWorkbook({
@@ -693,16 +694,63 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, History, Peo
   const j = JSON.parse(files["data.json"].toString("utf8"));
   assert.deepEqual([j.format, j.version, j.project, j.madeBy], ["warehouse-backup", 1, "demo-warehouse", "sam@example.com"]);
   assert.deepEqual(j.collections, data, "every document, field for field");
-  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, requests: 1, meta: 2 });
+  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, requests: 1, shipments: 1, meta: 2 });
   const { sheets } = readXlsx(files["warehouse.xlsx"]);
-  assert.deepEqual(sheets.map(s => s.name), ["Items", "Shipped", "History", "People", "Space"]);
+  assert.deepEqual(sheets.map(s => s.name), ["Items", "Shipped", "Shipping record", "History", "People", "Space"]);
   const shipped = values(sheets[1]);
   assert.deepEqual(shipped[0].slice(-2), ["Shipped", "Dock"]);
   assert.deepEqual([shipped[1][1], shipped[1][4], shipped[1][14], shipped[1][23]], ["Test Builders", "I-5003", "Aisle A", "2"]);
   assert.equal(sheets[1].rows[1][22].fmt, 22, "shipped is a date and time");
-  assert.deepEqual(values(sheets[2])[1].filter((v, i) => i !== 3), ["I-5001", "", "Ridgeview Elementary", "Sam R.", "Moved", "Needs a spot", "Aisle B"]);
-  assert.deepEqual(values(sheets[3]), [["Email", "Role"], ["jo@example.com", "Worker"], ["sam@example.com", "Admin"]]);
+  assert.deepEqual(values(sheets[3])[1].filter((v, i) => i !== 3), ["I-5001", "", "Ridgeview Elementary", "Sam R.", "Moved", "Needs a spot", "Aisle B"]);
+  assert.deepEqual(values(sheets[4]), [["Email", "Role"], ["jo@example.com", "Worker"], ["sam@example.com", "Admin"]]);
   assert.equal(backupName(at), "warehouse-backup-2026-12-08.zip");
+});
+
+// ---------- The shipping record (5B, ADR 0023) ----------
+import { shipmentsOf, SHIPMENT_ROW, SHIPMENT_MAX } from "../src/shipments.js";
+import { shipmentsSheet } from "../src/export.js";
+
+test("shipping record: one record per customer each time items ship, holding only a row's own fields", () => {
+  const at = new Date(2026, 11, 17, 9, 30).getTime(),
+    who = { at, dock: 2, by: "Ana T.", email: "ana@example.com" },
+    it = (id, o) => ({ id, code: "I-" + id, job: "Job " + id, po: "PO-" + id, type: "pallet", l: 40, w: 48, h: 50, weight: 300, rack: "R1", side: "w", level: "top", at: 10, by: "Jo K.", note: "Fragile", hist: [{ how: "move" }], addedBy: "jo@example.com", ...o }),
+    recs = shipmentsOf(
+      [
+        { it: it("5001", { customer: "Test Builders", c2: "BOL-9" }), from: "Aisle A, Top level, section 2" },
+        { it: it("5002", { customer: "Cortez Flooring", po: "None", weight: undefined, itemNo: "" }), from: "Floor B" },
+        { it: it("5003", { customer: " test  builders " }), from: "Aisle B, Middle level, section 1" },
+        { it: it("5004", { customer: "" }), from: "Floor A" },
+      ],
+      who,
+    );
+  assert.deepEqual(recs.map(r => [r.customer, r.view, r.items.map(i => i.code)]), [
+    ["Test Builders", viewKey("Test Builders"), ["I-5001", "I-5003"]],
+    ["Cortez Flooring", viewKey("Cortez Flooring"), ["I-5002"]],
+    ["", "", ["I-5004"]],
+  ]);
+  assert.ok(recs.every(r => r.at === at && r.dock === 2 && r.by === "Ana T." && r.email === "ana@example.com"));
+  // A row: what the item was and where it left from. Never its notes, history, who moved it or its spot on the rack.
+  assert.deepEqual(recs[0].items[0], { id: "5001", code: "I-5001", job: "Job 5001", po: "PO-5001", c2: "BOL-9", type: "pallet", l: 40, w: 48, h: 50, weight: 300, from: "Aisle A, Top level, section 2" });
+  // Standard 25: a field the item doesn't have is left out, never "" or null; an older PO of "None" means none.
+  assert.deepEqual(recs[1].items[0], { id: "5002", code: "I-5002", job: "Job 5002", type: "pallet", l: 40, w: 48, h: 50, from: "Floor B" });
+  assert.ok(recs.flatMap(r => r.items).every(row => Object.keys(row).every(k => SHIPMENT_ROW.includes(k))));
+  // More than SHIPMENT_MAX (the rules' limit) for one customer: more records, none over it.
+  const many = shipmentsOf(Array.from({ length: SHIPMENT_MAX + 3 }, (_, i) => ({ it: it(String(6000 + i), { customer: "Test Builders" }), from: "Floor A" })), who);
+  assert.deepEqual(many.map(r => r.items.length), [SHIPMENT_MAX, 3]);
+  assert.deepEqual(shipmentsOf([], who), []);
+});
+test("shipping record: Download everything's Shipping record sheet, one row per item, the tracked fields after Job", () => {
+  const at = new Date(2026, 11, 17, 9, 30).getTime(),
+    sh = shipmentsSheet(
+      [{ at, dock: 2, by: "Ana T.", customer: "Test Builders", job: "Job 5001", po: "PO-1", c2: "BOL-9", label: "I-5001", type: "Pallet", l: 40, w: 48, h: 50, from: "Floor B" }],
+      [{ key: "po", name: "PO" }, { key: "c2", name: "BOL" }],
+    ),
+    read = readXlsx(toXlsx([sh])).sheets[0],
+    v = values(read);
+  assert.equal(read.name, "Shipping record");
+  assert.deepEqual(v[0], ["Shipped", "Dock", "Shipped by", "Customer", "Job", "PO", "BOL", "Label", "Type", "Length (in)", "Width (in)", "Height (in)", "Weight (lbs)", "Left from"]);
+  assert.deepEqual(v[1].slice(1), [2, "Ana T.", "Test Builders", "Job 5001", "PO-1", "BOL-9", "I-5001", "Pallet", 40, 48, 50, "", "Floor B"]);
+  assert.equal(read.rows[1][0].fmt, 22, "shipped is a date and time");
 });
 
 // ---------- Floor storage (BA:3) ----------

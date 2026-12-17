@@ -405,6 +405,29 @@ service cloud.firestore {
         && request.resource.data.status in ['added', 'shipped', 'dismissed'];
       allow delete: if allowed() && resource.data.at < request.time - duration.value(60, 'd');
     }
+    // The shipping record (5B, ADR 0023): one record per customer each time items ship, kept 2 years after the items
+    // themselves are deleted (60 days). { at: when it shipped (the phone's time, ms), dock, by: who shipped (as History
+    // says it), email: theirs, customer: the customer's name ('' for none), view: its view key, items: 1 to 500 rows
+    // (src/shipments.js holds a row's fields: a list's rows can't be checked here), saved: the database's time }.
+    // Made by anyone on the list (a worker ships from the pick list or a dock label). Nobody changes one. Deleted by
+    // the person who shipped within 8 days (Undo: it didn't ship), or by anyone on the list 2 years on (the cleanup).
+    // Read by staff only for now; a customer's shipped history (wave 6) decides how a customer sees their own.
+    function validShipment(d) {
+      return d.keys().hasOnly(['at', 'dock', 'by', 'email', 'customer', 'view', 'items', 'saved'])
+        && d.at is number && d.at <= request.time.toMillis() + 5 * 60 * 1000 && d.at > request.time.toMillis() - 30 * 86400000
+        && d.dock is int && d.dock >= 1 && d.dock <= 9
+        && str(d.by, 1, 60) && d.email == request.auth.token.email
+        && str(d.customer, 0, 80) && str(d.view, 0, 100)
+        && d.items is list && d.items.size() >= 1 && d.items.size() <= 500
+        && d.saved == request.time;
+    }
+    match /shipments/{id} {
+      allow read: if allowed();
+      allow create: if allowed() && validShipment(request.resource.data);
+      allow delete: if allowed()
+        && ((resource.data.email == request.auth.token.email && resource.data.at > request.time.toMillis() - 8 * 86400000)
+            || resource.data.at < request.time.toMillis() - 729 * 86400000);
+    }
     match /{other=**} { allow read, write: if false; }
   }
 }

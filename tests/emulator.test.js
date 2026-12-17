@@ -1011,6 +1011,59 @@ describe("warehouse map against the emulators", () => {
     });
   });
 
+  // The shipping record (5B, ADR 0023). Standard 32: made by a worker (anyone on the list ships), as the app makes it.
+  describe("shipping record", () => {
+    const rec = (o = {}) => ({ at: Date.now(), dock: 2, by: "Ana T.", email: "ana@example.com", customer: "Test Builders", view: viewKey("Test Builders"),
+      items: [{ id: "a", code: "I-7F3K", job: "Job 4100", type: "pallet", l: 40, w: 48, h: 50, from: "Floor A" }], ...o });
+    const raw = (c, o) => rawSet(doc(collection(c.db, "shipments")), { ...rec(o), saved: serverTimestamp() });
+    test("a worker's ship saves a record anyone on the list reads; a stranger or signed-out visitor can't read or make one", async () => {
+      const [id] = ana.sync.recordShipments([rec()]);
+      const got = await wait(async () => (await get("shipments/" + id)));
+      assert.deepEqual([got.dock, got.by, got.email, got.customer, got.items.length], [2, "Ana T.", "ana@example.com", "Test Builders", 1]);
+      assert.ok(got.saved instanceof Date && got.saved.getTime() > Date.now() - 60000, "saved: the database's time");
+      assert.equal((await getDocs(collection(alice.db, "shipments"))).size, 1);
+      for (const c of [bob, nobody]) {
+        await assert.rejects(getDocs(collection(c.db, "shipments")), DENIED);
+        await assert.rejects(getDoc(doc(c.db, "shipments", id)), DENIED);
+        await assert.rejects(raw(c, { email: "bob@example.com" }), DENIED);
+      }
+    });
+    test("a broken record is refused, and nobody changes one", async () => {
+      const refused = [
+        ["as someone else", { email: "alice@example.com" }],
+        ["no items", { items: [] }],
+        ["too many items", { items: Array(501).fill({ code: "I-7F3K" }) }],
+        ["dock 0", { dock: 0 }],
+        ["dock 10", { dock: 10 }],
+        ["dock as text", { dock: "2" }],
+        ["no one", { by: "" }],
+        ["a long customer", { customer: "x".repeat(81) }],
+        ["in the future", { at: Date.now() + 3600000 }],
+        ["over 30 days ago", { at: Date.now() - 31 * DAY }],
+        ["another field", { note: "x" }],
+      ];
+      for (const [why, o] of refused) await assert.rejects(raw(ana, o), DENIED, why);
+      await assert.rejects(rawSet(doc(collection(ana.db, "shipments")), { ...rec(), saved: Date.now() }), DENIED, "saved not the database's time");
+      const [id] = ana.sync.recordShipments([rec()]);
+      await wait(async () => !!(await get("shipments/" + id)));
+      for (const c of [ana, alice]) await assert.rejects(rawUpdate(doc(c.db, "shipments", id), { dock: 3 }), DENIED);
+    });
+    // Standard 8: deleting is a one-way door.
+    test("Undo deletes it, only by who shipped and within 8 days; the cleanup deletes it 2 years on, never sooner", async () => {
+      const [mine] = ana.sync.recordShipments([rec()]);
+      await wait(async () => !!(await get("shipments/" + mine)));
+      for (const c of [alice, bob, nobody]) await assert.rejects(rawDelete(doc(c.db, "shipments", mine)), DENIED);
+      ana.sync.dropShipments([mine]);
+      await wait(async () => !(await get("shipments/" + mine)));
+      await put("shipments/week", { ...rec({ at: Date.now() - 9 * DAY }), saved: new Date() });
+      await assert.rejects(rawDelete(doc(ana.db, "shipments", "week")), DENIED, "Undo after 8 days");
+      await put("shipments/old", { ...rec({ at: Date.now() - 731 * DAY }), saved: new Date() });
+      for (const c of [bob, nobody]) await assert.rejects(rawDelete(doc(c.db, "shipments", "old")), DENIED);
+      await ana.sync.cleanup();
+      assert.deepEqual((await list("shipments")).map(r => r.id), ["week"]);
+    });
+  });
+
   describe("60-day cleanup", () => {
     test("cleanup deletes only items shipped more than 60 days ago, at most once a day", async () => {
       const now = Date.now();

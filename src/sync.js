@@ -9,6 +9,7 @@ import {
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
 import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
+import { SHIPMENT_KEEP_DAYS } from "./shipments.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -453,6 +454,31 @@ export function deleteItem(id) {
   return b.commit();
 }
 
+// ---- the shipping record (5B, ADR 0023) ----
+// Saves the records src/shipments.js made for items just shipped, in one batch (queued while offline, like every
+// change). Made by anyone on the list (a worker ships from the pick list or a dock label). Returns their ids, for Undo.
+export function recordShipments(list) {
+  if (!db || !list.length) return [];
+  const b = writeBatch(db), ids = [];
+  for (const s of list) {
+    const ref = doc(collection(db, "shipments"));
+    // saved: the database's time, as against at (the phone's time when it shipped, which may be offline a while).
+    b.set(ref, { ...s, saved: serverTimestamp() });
+    ids.push(ref.id);
+  }
+  send(b.commit());
+  return ids;
+}
+// Undo of a ship: it didn't ship, so its records go. Only by the person who shipped, within 8 days (firestore.rules,
+// as long as a phone keeps shipped items). Refused later than that, the record stays and nothing is said: the item's
+// own history shows it back.
+export function dropShipments(ids) {
+  if (!db || !ids || !ids.length) return;
+  const b = writeBatch(db);
+  for (const id of ids) b.delete(doc(db, "shipments", id));
+  b.commit().catch(e => { if (!(e && e.code === "permission-denied")) failed(e); });
+}
+
 // ---- the floor plan (meta/layout): saved whole, with a revision number (ADR 0008) ----
 // items: null means nothing saved yet (the built-in plan). prev: the version before the last save, if any.
 function planOf(d) {
@@ -736,5 +762,8 @@ export async function cleanup(days = RETENTION_DAYS) {
   // Customer requests (CR) made over 60 days ago, answered or not.
   const reqs = await getDocs(query(collection(db, "requests"), where("at", "<", Timestamp.fromMillis(Date.now() - REQUEST_KEEP_DAYS * 864e5))));
   for (const d of reqs.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
+  // The shipping record (5B): records of shipments over 2 years ago.
+  const ships = await getDocs(query(collection(db, "shipments"), where("at", "<", Date.now() - SHIPMENT_KEEP_DAYS * 864e5)));
+  for (const d of ships.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   return n;
 }

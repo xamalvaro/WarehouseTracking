@@ -17,6 +17,7 @@ import {
   inFeet,
 } from "./layout.js";
 import { checklist } from "./checklist.js";
+import { shipmentsOf } from "./shipments.js";
 import { storageReport, dateWords } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips } from "./clips.js";
@@ -4583,16 +4584,22 @@ function placeItems(ids, L, lvId) {
   return { placed, left, misfits };
 }
 function shipItems(ids, dock) {
-  const moves = [];
+  const moves = [],
+    left = [],
+    at = Date.now();
   ids.forEach(id => {
     const it = findAny(id);
     if (!it || it.shippedAt || (!it.rack && !onFloor(it))) return;
     const fw = whereText(it);
     moves.push({ id, from: snap(it) });
-    restore(it, { where: "shipped", shippedAt: Date.now(), dock });
+    restore(it, { where: "shipped", shippedAt: at, dock });
     addHist(it, fw, "ship");
+    left.push({ it, from: fw });
   });
-  if (moves.length) LOG.push({ kind: "ship", moves, t: Date.now() });
+  if (!moves.length) return moves;
+  // The shipping record (5B, ADR 0023): kept 2 years, after the items themselves are deleted. Undo takes it back.
+  const shipments = Sync.recordShipments(shipmentsOf(left, { at, dock, by: ME(), email: Sync.email() }));
+  LOG.push({ kind: "ship", moves, shipments, t: at });
   return moves;
 }
 // Another spot for items that did not fit: the nearest section on a level it fits (height, weight and depth), with room for the first one.
@@ -4646,6 +4653,7 @@ function undoLast() {
           it.note = f.note;
         }
       });
+  if (a.kind === "ship") Sync.dropShipments(a.shipments);
   if (a.kind === "count") {
     (a.seen || []).forEach(x => {
       const it = findAny(x.id);
@@ -8393,12 +8401,27 @@ async function downloadEverything() {
           to: h.to || "",
         })),
       ),
+      // The shipping record (5B): one row per item shipped, newest first.
+      shipments = Object.values(data.shipments || {})
+        .sort((a, b) => b.at - a.at)
+        .flatMap(sh =>
+          (Array.isArray(sh.items) ? sh.items : []).map(r => ({
+            ...r,
+            at: sh.at,
+            dock: sh.dock,
+            by: sh.by,
+            customer: sh.customer,
+            label: r.code,
+            type: (TYPES[r.type] || {}).name || r.type || "",
+          })),
+        ),
       people = Object.entries(data.allowed)
         .map(([email, p]) => ({ email, admin: !!p.admin }))
         .sort((a, b) => (a.email < b.email ? -1 : 1)),
       xlsx = everythingWorkbook({
         items: onMap.map(exportRow),
         shipped: shipped.map(exportRow),
+        shipments,
         history,
         people,
         space: spaceNow(),
