@@ -1070,7 +1070,7 @@ describe("warehouse map against the emulators", () => {
       await ana.sync.refillSlips();
       const day = slipDay(), nos = ana.sync.takeSlips(2);
       assert.deepEqual(nos, [`PS-${day}-001`, `PS-${day}-002`]);
-      const [id] = ana.sync.recordShipments([rec({ slip: nos[0] })]);
+      const [{ id }] = ana.sync.recordShipments([rec({ slip: nos[0] })]);
       assert.equal((await wait(async () => await get("shipments/" + id))).slip, nos[0]);
       for (const slip of ["", "PS-1-1", "14", "PS-20261217-01"]) await assert.rejects(raw(ana, { slip }), DENIED, slip);
       for (const o of [{ slipDay: day, slip: 900 }, { slipDay: "2026-12-17", slip: 4 }]) await assert.rejects(setDoc(doc(ana.db, "meta", "seq"), o, { merge: true }), DENIED);
