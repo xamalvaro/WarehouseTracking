@@ -7,6 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:rules": "firebase emulators:exec --only auth,firestore --project demo-warehouse \"node --test tests/emulator.test.js\"",
+    "test:functions": "node scripts/functions-shared.mjs --test && firebase emulators:exec --only firestore,functions --project demo-warehouse \"node --test tests/functions.test.mjs\"",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-warehouse",
     "test:unit": "node --test tests/unit.test.js tests/publish.test.js",
     "build:emu": "vite build --mode emu --outDir dist-emu",

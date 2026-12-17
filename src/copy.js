@@ -43,8 +43,9 @@ export function copyProblems(list) {
 // The company's name as written into a page (index.html, %COPY_NAME%): vite.config.js and scripts/build-live.mjs.
 export const escHtml = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-// The GitHub secrets that publish a copy: GK's keep their first names, every other copy's end in its id.
+// The GitHub secrets that publish a copy: GK's keep their first names, every other copy's end in its id. resendKey is
+// optional: once it is set, the copy's server part (emails and the nightly backup, ADR 0021) is published too.
 export const copySecrets = id => {
   const end = id === "gk" ? "" : "_" + id.toUpperCase();
-  return { webConfig: "FIREBASE_WEB_CONFIG" + end, serviceAccount: "FIREBASE_SERVICE_ACCOUNT" + end };
+  return { webConfig: "FIREBASE_WEB_CONFIG" + end, serviceAccount: "FIREBASE_SERVICE_ACCOUNT" + end, resendKey: "RESEND_API_KEY" + end };
 };

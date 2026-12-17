@@ -3986,6 +3986,34 @@ await sectionClean("company name and logo (SU:2b)");
   await until(async () => (await rows(P)).length === 2);
 }
 await sectionClean("people (SU:5a)");
+// ================= email alerts (ADR 0021) =================
+// Settings › Email alerts: an admin ticks which admins get the server part's emails. The emails themselves are tested in
+// tests/functions.test.mjs; here the ticks are made through the screen, and another admin's change arrives while open.
+{
+  const P = sam.page, A = ana.page;
+  const step = f => f().catch(e => console.log("    email alerts step: " + String(e.message).split("\n")[0]));
+  const rows = () => P.$$eval("#alList [data-al]", rs => rs.map(r => r.dataset.al + (r.querySelector("input").checked ? " on" : " off"))).catch(() => []);
+  await remove("meta/alerts");
+  await allow("dee@example.com", { admin: true });
+  await step(() => toSettings(A));
+  ok("email alerts: someone who isn't an admin doesn't see Email alerts", (await A.isVisible("#settings")) && (await A.isHidden("#alertCard")));
+  await step(() => toSettings(P));
+  ok("email alerts: an admin sees each admin unticked, themselves first, and that emails aren't turned on yet",
+    !!(await until(async () => (await rows()).join() === "sam@example.com off,dee@example.com off")) && /aren't turned on for this map yet/.test(await P.textContent("#alState")), JSON.stringify(await rows()));
+  { const ts = await tapSizes(P, "#alList .chk"); ok("email alerts: each tick is at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  await step(() => P.locator('#alList [data-al="sam@example.com"] input').check());
+  ok("email alerts: ticking yourself saves your email and says so", !!(await until(async () => (await get("meta/alerts"))?.to?.join() === "sam@example.com")) && /sam@example\.com gets the emails/.test(await P.textContent("#alMsg")));
+  // Standard 23: another admin's tick and the server's note arrive; the ticks follow, the cursor stays on Sam's box.
+  await put("meta/alerts", { to: ["sam@example.com", "dee@example.com"], emailAt: Date.now() });
+  ok("email alerts: another admin's tick and the last email show within seconds, the cursor staying on your tick",
+    !!(await until(async () => (await rows()).join() === "sam@example.com on,dee@example.com on")) && /Last email: today/.test(await P.textContent("#alState"))
+      && (await P.evaluate(() => document.activeElement?.closest("[data-al]")?.dataset.al)) === "sam@example.com", JSON.stringify(await rows()));
+  await step(() => P.locator('#alList [data-al="dee@example.com"] input').uncheck());
+  ok("email alerts: unticking another admin keeps your own tick", !!(await until(async () => (await get("meta/alerts"))?.to?.join() === "sam@example.com")));
+  await disallow("dee@example.com");
+  await remove("meta/alerts");
+}
+await sectionClean("email alerts (ADR 0021)");
 // ================= password sign-in (SU:5b) =================
 // Sign in with an email and password: Create a password (with a name), Confirm your email, Sign in, Forgot password?,
 // Switch account. Done through the screen; the confirmation and reset links are read from the auth emulator's outbox.

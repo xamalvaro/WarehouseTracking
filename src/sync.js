@@ -250,8 +250,8 @@ export function listen(dataFn, statusFn) {
   // Your own allowed-list entry: { admin: true } lets you change rack sizes, the floor plan and the allowed list.
   // While you're an admin, the whole list is heard too (Settings › People, SU:5a); it stops when that ends,
   // since the database would refuse it.
-  let people = null, custs = null;
-  const stopPeople = () => { if (people) { people(); people = null; } if (custs) { custs(); custs = null; } };
+  let people = null, custs = null, alerts = null;
+  const stopPeople = () => { if (people) { people(); people = null; } if (custs) { custs(); custs = null; } if (alerts) { alerts(); alerts = null; } };
   unsubs.push(stopPeople);
   if (user && user.email) unsubs.push(onSnapshot(doc(db, "allowed", user.email), s => {
     // Taken off the list (an admin's Remove, SU:5a): the database says so at once, so the phone needn't wait for the
@@ -260,7 +260,7 @@ export function listen(dataFn, statusFn) {
     const admin = s.exists() && s.data().admin === true;
     onData({ admin });
     isAdmin = admin;
-    if (!admin) { stopPeople(); onData({ people: null, customers: null }); return; }
+    if (!admin) { stopPeople(); onData({ people: null, customers: null, alerts: null }); return; }
     firstIn.then(() => { if (isAdmin) viewsHourly(); });
     if (people) return;
     // Until the database itself has answered once, this phone's copy may hold only some entries (your own, at least):
@@ -278,6 +278,11 @@ export function listen(dataFn, statusFn) {
       const list = cs.docs.map(d => ({ email: d.id, view: String(d.data().view || ""), name: String(d.data().name || "") }));
       onData({ customers: { list, unknown: !custHeard } });
     }, () => { custs = null; onData({ customers: null }); });
+    // Settings › Email alerts (ADR 0021): who is ticked, and when the server part last sent an email or made a backup.
+    alerts = onSnapshot(doc(db, "meta", "alerts"), a => {
+      const d = a.exists() ? a.data() : {}, num = v => (typeof v === "number" ? v : 0), txt = v => (typeof v === "string" ? v : "");
+      onData({ alerts: { to: Array.isArray(d.to) ? d.to.filter(e => typeof e === "string") : [], emailAt: num(d.emailAt), backupAt: num(d.backupAt), emailError: txt(d.emailError), backupError: txt(d.backupError) } });
+    }, () => { alerts = null; onData({ alerts: null }); });
   }, () => { stopPeople(); onData({ admin: false, people: null }); }));
   // The floor plan: every phone redraws within seconds of an admin saving it.
   unsubs.push(onSnapshot(doc(db, "meta", "layout"), s => {
@@ -495,6 +500,8 @@ export function saveCompany(ch) {
 export const addPerson = (email, admin) => send(setDoc(doc(db, "allowed", email), { admin: !!admin }, { merge: true }));
 export const setAdmin = (email, admin) => send(updateDoc(doc(db, "allowed", email), { admin: !!admin }));
 export const removePerson = email => send(deleteDoc(doc(db, "allowed", email)));
+// Settings › Email alerts (ADR 0021), admins: tick or untick one email, keeping any other admin's tick made meanwhile.
+export const setAlert = (email, on) => send(setDoc(doc(db, "meta", "alerts"), { to: on ? arrayUnion(email) : arrayRemove(email) }, { merge: true }));
 
 // ---- customer access (CV, ADR 0018) ----
 // Customer contacts (Settings › Customer access, admins only; the rules refuse anyone else, and an email on the

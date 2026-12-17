@@ -6,8 +6,9 @@
 // - Every box of one kind (uprights, beams, boards, loads, docks, walls) is drawn in one batch (an InstancedMesh).
 // - Plain boxes and flat colours with simple light; no live shadows: the soft shadow under each rack is painted once
 //   onto the floor, with the zones, floor storage and their names (one picture for the whole floor).
-// - At most 1.5 screen pixels per CSS pixel (a 3x phone screen draws a quarter of the pixels), and two thirds of
-//   that while it is being turned (sharp again the moment it stops).
+// - At most 1.5 screen pixels per CSS pixel (a 3x phone screen draws a quarter of the pixels), and half of that (at
+//   least 0.75) while it is being turned or glides (sharp again the moment it stops). Two thirds wasn't enough: a phone
+//   drawing 3D without a graphics chip (the frame-rate check on GitHub) kept only 88 to 92% of frames on time.
 // - Closing it frees everything it put on the graphics chip.
 // - Glide in (glideTo): drawn every frame for its 0.7 s only, at the lighter pixel count, then still again.
 // sceneOf (src/scene3d.js) works out the boxes; this file only draws them.
@@ -93,9 +94,9 @@ export function open3d(host, scene, opts) {
     if (closed) return;
     let moving = ctl.update();
     if (glide) moving = glide.step(performance.now()) || moving;
-    // While a finger or the mouse turns it, and while it glides to a stop, it is drawn at two thirds of the pixels;
-    // the frame where it comes to rest is drawn sharp again.
-    const want = held || moving || parting ? Math.max(0.75, ratio * 0.67) : ratio;
+    // While a finger or the mouse turns it, and while it glides to a stop, it is drawn at half the pixel ratio (at least
+    // 0.75); the frame where it comes to rest is drawn sharp again.
+    const want = held || moving || parting ? Math.max(0.75, ratio * 0.5) : ratio;
     if (gl.getPixelRatio() !== want) gl.setPixelRatio(want);
     gl.render(S, cam);
     if (moving) draw();

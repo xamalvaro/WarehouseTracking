@@ -1,0 +1,4 @@
+node_modules/
+shared/
+.env.local
+.secret.local

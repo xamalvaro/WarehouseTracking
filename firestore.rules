@@ -244,6 +244,16 @@ service cloud.firestore {
               && request.resource.data.blank >= resource.data.get('blank', 600000)
               && request.resource.data.blank <= resource.data.get('blank', 600000) + 1000));
     }
+    // Email alerts (ADR 0021): to, the emails ticked in Settings › Email alerts (admins only get them). Any admin ticks
+    // or unticks one email at a time (arrayUnion / arrayRemove, so two admins' ticks both stay). emailAt, emailError,
+    // backupAt and backupError are written by the server part only (these rules don't hold it), so admins only read them.
+    match /meta/alerts {
+      allow read: if admin();
+      allow create: if admin() && request.resource.data.keys().hasOnly(['to'])
+        && request.resource.data.to is list && request.resource.data.to.size() <= 20;
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['to'])
+        && request.resource.data.to is list && request.resource.data.to.size() <= 20;
+    }
     // Set by the old Bring over button. Kept as it was; the map no longer reads it.
     match /meta/migrated {
       allow read: if allowed();
