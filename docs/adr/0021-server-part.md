@@ -14,7 +14,7 @@ text, from `<company name> <ALERTS_FROM>`, to the emails in `meta/alerts.to` tha
 them in Settings › Email alerts; the functions note when they last sent or backed up (or why not) in the same document,
 which that card shows. The summary reuses `src/model.js` (copied into `functions/shared/` before each deploy and test by
 `scripts/functions-shared.mjs`), so it words Stored too long and Still here? exactly as the map does.
-Consequences: Easy: a new warehouse needs no script of its own, only the hand steps in docs/new-customer.md step 4c;
+Consequences: Easy: a new warehouse needs no script of its own, only the hand steps in docs/new-customer.md steps 3 and 4;
 every merge updates every copy's server part; a backup can be put back into the same database
 (`gcloud firestore import`). Hard: each copy must be on Blaze (a $1 budget alert is part of the setup) and its
 `github-publish` key needs more roles (deploying functions, schedules and secrets); one Resend account shared by many
