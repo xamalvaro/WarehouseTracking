@@ -588,21 +588,24 @@ html[data-motion=calm] .lthumb{transition:none}
 .helpsec>h3{font-size:20px;margin:0 0 4px}
 .helpsec h4{font-size:16px;margin:18px 0 8px}
 .helpsizes{margin-top:16px;max-width:640px}.helpsizes h4{margin-top:0}
-/* How-to clips on Help (QA wave 4, 4B, src/clips.js): 6 s loops; only transform and opacity move (standard 11). Each step's
+/* How-to clips (QA wave 4, 4B, src/clips.js): 12 s loops (--loop, set by clips.js); only transform and opacity move (standard 11). Each step's
    words sit in one spot and take turns; with motion turned off the clip stops at its still frame (--still) and the
-   steps show as a list. A clip that is paused, or scrolled out of sight (.off), stops where it is. */
+   steps show as a list. A clip that is paused, or out of sight (.off), stops; seen again, it starts from step 1.
+   A .clipslot holds one clip where its task is explained (Scanning info, a guide topic, Find a spot). */
 .clip{--cwall:#161c2b;--cdoor:#232c42;--cskin:#d9a77c;--cpants:#3a4766;--at:0s;display:grid;gap:8px;align-content:start}
 [data-lights=day] .clip{--cwall:#e6eaf0;--cdoor:#cfd6e0;--cpants:#4a5878}
 .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
 .clip h4{margin:0}
 .clip svg{display:block;width:100%;height:auto;border-radius:8px}
-.clip .a{animation-duration:6s;animation-iteration-count:infinite;animation-fill-mode:both;animation-delay:calc(0s - var(--at))}
+.clip .a{animation-duration:var(--loop,12s);animation-iteration-count:infinite;animation-fill-mode:both;animation-delay:calc(0s - var(--at))}
 .clip .pop{transform-box:fill-box;transform-origin:center}
 .clip.paused .a,.clip.off .a{animation-play-state:paused}
 .clipsteps{display:grid;list-style:none;margin:0;padding:0;font:600 15px/1.35 Oxanium,system-ui,sans-serif}
 .clipsteps li{grid-area:1/1}
 .clipsteps b{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:4px;border-radius:50%;background:var(--accent);color:var(--onAccent);font-size:13px}
 .clip .btns{display:flex;flex-wrap:wrap;gap:8px}.clip .btn{min-height:44px}
+.clipslot .clip{max-width:480px;margin:4px 0 12px}.gsec .clipsteps{padding:0;margin:0}.gsec .clipsteps li{margin:0;line-height:1.35}
+.cliphow{margin-top:12px}.cliphow summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--accentT)}
 html[data-motion=calm] .clip{--at:var(--still,0s)}html[data-motion=calm] .clip svg .a{animation-play-state:paused}
 html[data-motion=calm] .clipsteps{gap:6px}html[data-motion=calm] .clipsteps li{grid-area:auto;animation-name:none!important;opacity:1}html[data-motion=calm] .clippause{display:none!important}
 .helpsec>p,.scansec>p{margin:0 0 14px;color:var(--mist);max-width:70ch}

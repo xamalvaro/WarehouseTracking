@@ -333,7 +333,8 @@
    <div class="avtop"><button class="btn" id="scanBack" type="button">‹ Map</button><div class="ttl"><h2 id="scanInfoTitle" tabindex="-1">Scanning info</h2><p>How scanning works, and printing labels</p></div></div>
    <section class="scansec" id="labels" aria-label="Labels and scanning">
     <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
-    <p class="btns"><button class="btn go" type="button" data-guide="print">Step-by-step guide</button><button class="btn" id="scanClips" type="button">Watch how it's done</button></p>
+    <div class="clipslot" data-clip="move"></div>
+    <p class="btns"><button class="btn go" type="button" data-guide="print">Step-by-step guide</button><button class="btn" id="scanClips" type="button">All how-to clips</button></p>
     <ol class="steps"><li>Stick a <b>rack label</b> for each section (each bay, or every 8 ft until the rack's bay length is set). Each level has its own label; stick a section's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
     <div class="card">
      <div class="labform">
@@ -356,7 +357,7 @@
    <div class="avtop"><button class="btn" id="helpBack" type="button">‹ Map</button><div class="ttl"><h2 id="helpTitle" tabindex="-1">Help</h2><p>Short how-to clips, what the map shows, and how sizes are worked out</p></div></div>
    <section class="helpsec" id="howto" aria-labelledby="howtoTitle">
     <h3 id="howtoTitle" tabindex="-1">How-to clips</h3>
-    <p>Each one plays for a few seconds and starts again. Full steps opens the step-by-step guide at that task.</p>
+    <p>Each one plays its steps slowly and starts again. Each is also in the step-by-step guide, at its task; Full steps opens it there.</p>
     <div class="clips" id="clips"></div>
    </section>
    <section class="helpsec" id="looks" aria-labelledby="looksTitle">
@@ -465,6 +466,7 @@
  <div class="scanbox" id="spotbox">
   <div class="scanhead"><h2 id="spotTitle">Find a spot</h2><button class="btn" id="spotClose" type="button">Close</button></div>
   <div id="spotBody"></div>
+  <details class="cliphow"><summary>Watch how Find a spot works</summary><div class="clipslot" data-clip="spot"></div></details>
  </div>
 </div>
 <div class="scan" id="floorDlg" hidden role="dialog" aria-modal="true" aria-labelledby="floorTitle">
@@ -509,6 +511,7 @@
   <nav class="gnav" aria-label="Guide topics" id="gnav"></nav>
 
   <details class="gsec" id="g-print"><summary>1. Print the labels</summary>
+   <div class="clipslot" data-clip="labels"></div>
    <p>You need these kinds of labels: <b>rack labels</b> (one for every level of every section), <b>shelf labels</b> (one for every level of every unit of a shelf), <b>dock labels</b> (one per dock door), <b>floor storage labels</b> (one per floor storage, like Floor A) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
    <ol>
     <li>Tap your name or picture at the top of the map, then <b>Scanning info</b>.</li>
@@ -576,6 +579,7 @@
   </details>
 
   <details class="gsec" id="g-move"><summary>4. Move an item (every day)</summary>
+   <div class="clipslot" data-clip="move"></div>
    <ol>
     <li>Tap <b>Scan</b>: the orange bar along the bottom on a phone, or the button at the top right on a computer. The camera opens.</li>
     <li>Point the phone at the <b>item's label</b>, about 6 to 12 in (15 to 30 cm) away, so the square code sits inside the orange frame. Hold still for a moment.</li>
@@ -591,6 +595,7 @@
   </details>
 
   <details class="gsec" id="g-new"><summary>5. Put away a new arrival</summary>
+   <div class="clipslot" data-clip="new"></div>
    <ol>
     <li>Stick a <b>blank item label</b> on it, facing out.</li>
     <li>Tap <b>Scan</b> and scan that label. The screen says <b>Blank label</b> and asks what it's on.</li>
@@ -612,6 +617,7 @@
   </details>
 
   <details class="gsec" id="g-floor"><summary>7. Put a load on the floor</summary>
+   <div class="clipslot" data-clip="floor"></div>
    <p>Loads that don't go on a rack are set down in <b>floor storage</b>, drawn on the floor plan (Floor A in the top right). Each has one label, like <b>Floor A</b>.</p>
    <ol>
     <li>Tap <b>Scan</b> and scan the <b>item</b>.</li>
@@ -626,6 +632,7 @@
   </details>
 
   <details class="gsec" id="g-several"><summary>8. Move several items at once</summary>
+   <div class="clipslot" data-clip="several"></div>
    <ol>
     <li>In the scanner, tick <b>Move several at once</b>.</li>
     <li>Scan each item's label. They all show under <b>In hand</b>.</li>
@@ -647,6 +654,7 @@
   </details>
 
   <details class="gsec" id="g-lookup"><summary>10. See what's in a section</summary>
+   <div class="clipslot" data-clip="lookup"></div>
    <ol>
     <li>With nothing in hand, scan a <b>rack label</b>.</li>
     <li>The scanner lists everything on that level of that section.</li>
@@ -655,6 +663,7 @@
   </details>
 
   <details class="gsec" id="g-count"><summary>11. Count an aisle or floor storage</summary>
+   <div class="clipslot" data-clip="count"></div>
    <ol>
     <li>Tap <b>Count</b> on the map (or <b>Count this side</b> inside an aisle, <b>Count this shelf</b> on a shelf).</li>
     <li>Pick the aisle side and the levels (all, or one level), or a floor storage, or On the floor – other, then tap <b>Start count</b>.</li>
@@ -667,6 +676,7 @@
   </details>
 
   <details class="gsec" id="g-pick"><summary>12. Pick for shipping</summary>
+   <div class="clipslot" data-clip="ship"></div>
    <ol>
     <li>Build the list: open an item and tap <b>Add to pick list</b>, or tap <b>Pick list</b> on the map and type job numbers (like 4102, 4217).</li>
     <li>The list is sorted in walking order, walkway by walkway, so you don't double back.</li>
