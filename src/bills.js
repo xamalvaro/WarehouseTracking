@@ -186,8 +186,8 @@ function section(R, b, x, st) {
           .sort((a, c) => a.at - c.at)
           .map(
             l =>
-              `<li class="bcharge"><span class="bname">${esc(l.desc)}${l.qty !== 1 ? ` × ${l.qty}` : ""}<small>${l.at ? H.dateWords(l.at) : ""}${l.by ? ` · ${esc(l.by)}` : ""}${l.item ? ` · on ${esc(H.labelWords(l.item))}` : ""}</small></span>${
-                st === "closed" || x.charges !== "manual" ? "<span></span>" : `<button type="button" class="btn bremove" data-billremove="${esc(l.id)}" data-billfocus="r:${esc(l.id)}" aria-label="Remove ${esc(l.desc)}">Remove</button>`
+              `<li class="bcharge"><span class="bname">${esc(l.desc)}${l.qty !== 1 ? ` × ${l.qty}` : ""}<small>${l.at ? H.dateWords(l.at) : ""}${l.by ? ` · ${esc(l.by)}` : ""}${B.usedOn(l) ? ` · ${esc(B.usedOn(l))}` : ""}</small></span>${
+                st === "closed" ? "<span></span>" : `<button type="button" class="btn bremove" data-billremove="${esc(l.id)}" data-billfocus="r:${esc(l.id)}" aria-label="Remove ${esc(l.desc)}">Remove</button>`
               }<b class="bc">${B.money(l.cents)}</b></li>`,
           )
           .join("")}</ul>`
@@ -395,7 +395,7 @@ function saveBilling(e) {
   if (first) ch.method = "lb";
   if (Object.keys(ch).length) {
     Sync.saveBilling(ch);
-    const now = { method: SETTINGS.method, rates: { ...SETTINGS.rates }, divisor: SETTINGS.divisor, partial: SETTINGS.partial };
+    const now = { method: SETTINGS.method, rates: { ...SETTINGS.rates }, divisor: SETTINGS.divisor, partial: SETTINGS.partial, supplies: SETTINGS.supplies };
     if (ch.rates) now.rates.lb = rate;
     if (ch.divisor) now.divisor = div;
     if (ch.partial) now.partial = partial;

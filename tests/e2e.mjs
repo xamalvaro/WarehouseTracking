@@ -90,6 +90,12 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v;
 // The emulator answers 400 to a phone closing its write stream (TYPE=terminate) when it has already dropped that stream;
 // nothing is lost, the phone is leaving it anyway. It made "no page errors" checks fail now and then (BA:1 to PR 65).
 const CLOSED_STREAM = /Firestore\/Write\/channel\?[^ ]*TYPE=terminate/;
+// A transaction (label numbers, meta/seq) sent while another phone's changed the same document is answered 400
+// FAILED_PRECONDITION (its currentDocument no longer matches) and the phone runs it again: nothing is refused or lost.
+// Two phones opening at once both reserve label numbers, so "no page errors" failed now and then (P5, ticket 3; found
+// 2026-12-18, billing wave 2A). Every other 400 on a commit is still reported, by the response listener below.
+const COMMIT = /\/documents:commit/;
+const RETRIED = (body, sent) => /FAILED_PRECONDITION/.test(body) && /"currentDocument"/.test(sent);
 const OFFLINE_NOISE = /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED|Failed to fetch|net::ERR|WebChannelConnection|transport errored|Failed to load resource/i;
 
 const browser = await chromium.launch();
@@ -120,11 +126,15 @@ async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
   const errors = [];
   // Sign-in preloads Google's script from apis.google.com; this test machine can't reach it (the live site can).
   page.on("console", m => { const url = (m.location() && m.location().url) || ""; // An invalid SVG attribute is only a console warning in some browsers: counted as an error (retro 2026-12-09).
-  if ((m.type() === "error" || (m.type() === "warning" && /attribute|<(svg|rect|path|text|line|circle|polygon|g)\b/i.test(m.text()))) && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url)) errors.push(m.text() + " @ " + url); });
+  if ((m.type() === "error" || (m.type() === "warning" && /attribute|<(svg|rect|path|text|line|circle|polygon|g)\b/i.test(m.text()))) && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url) && !(COMMIT.test(url) && /status of 400/.test(m.text()))) errors.push(m.text() + " @ " + url); });
   page.on("pageerror", e => errors.push("page error: " + e.message));
   // A write the database emulator refuses as malformed (400 on :commit) has shown up now and then (P5, ticket 3):
   // say which write it was, so the cause can be found when it happens again.
-  page.on("response", r => { if (r.status() === 400 && /:commit/.test(r.url())) errors.push("refused write: " + String(r.request().postData() || "").slice(0, 600)); });
+  page.on("response", async r => {
+    if (r.status() !== 400 || !COMMIT.test(r.url())) return;
+    const sent = String(r.request().postData() || ""), body = await r.text().catch(() => "");
+    if (!RETRIED(body, sent)) errors.push("refused write: " + sent.slice(0, 600) + " -> " + body.slice(0, 200));
+  });
   await page.goto(BASE);
   await page.waitForFunction(() => window.__testSignIn);
   if (signIn) {
@@ -5231,6 +5241,42 @@ await sectionClean("what you track (wave 5)");
     JSON.stringify(sh.slice(0, 8)));
   await step(() => P.click(`#billBody [data-billremove="${ch?.id}"]`));
   ok("bills: Remove takes the charge off", !!(await until(async () => !(await list("charges")).length && /\$87\.10/.test(await P.textContent("#billCustTotal")))));
+  // Supplies (wave 2A): Sam puts a blanket on the price list; Ana, a worker, adds 2 to a load from its pop-up; the bill
+  // lists them under Supplies; Ana's Undo takes them off.
+  await step(() => P.click("#billPlaceholder [data-billgo]"));
+  await step(() => P.click("#supNew"));
+  await step(() => P.fill("#supRows .suprow:last-child [data-supname]", "Blanket"));
+  await step(() => P.fill("#supRows .suprow:last-child [data-supprice]", "15"));
+  await step(() => P.click("#supSave"));
+  const sl = await until(async () => (await get("meta/billing"))?.supplies);
+  ok("bills: Sam adds Blanket at $15.00 to Settings › Billing's supplies list (and storage stays on the placeholder rates)",
+    JSON.stringify(sl) === JSON.stringify([{ name: "Blanket", cents: 1500 }]) && !("divisor" in ((await get("meta/billing")) || {})), JSON.stringify(sl));
+  // The loads above were written with no ch (the database's time of the change), so a phone already open never hears
+  // them (catch-up sync, ADR 0016): this one is saved again with one, as the app saves.
+  await put("items/bl3", { ...(await get("items/bl3")), ch: new Date() });
+  await until(() => A.evaluate(() => !!window.__app?.peek?.("bl3")));
+  await until(async () => { await search(A, "Bill Job"); return A.isVisible('#rlist [data-item="bl3"]'); });
+  await step(async () => { await A.click('#rlist [data-item="bl3"]'); await A.waitForSelector('#floorDlg [data-supitem="bl3"]', { timeout: 5000 }); });
+  await step(() => A.click('#floorDlg [data-supitem="bl3"]'));
+  ok("bills: Ana's Add supplies says whose bill it goes on", !!(await until(() => A.isVisible("#supply"))) && /Billtest Co's bill/.test(await A.textContent("#supFor")), await A.textContent("#supFor").catch(() => ""));
+  { const ts = await tapSizes(A, "#supply button, #supply select, #supply input"); ok("…its buttons and boxes are at least 44 px tall", ts.length >= 3 && tall44(ts), JSON.stringify(ts)); }
+  await A.screenshot({ path: SHOTS + "supplies-add-phone.png" }).catch(() => {});
+  await step(() => A.fill("#supQty", "2"));
+  await step(() => A.click("#supAdd"));
+  const sc = await until(async () => (await list("charges")).find(c => c.kind === "supplies"));
+  ok("bills: Add to bill saves Blanket × 2, $30.00, on Billtest Co's bill for this month, with the load's label and who added it",
+    sc && sc.cents === 3000 && sc.qty === 2 && sc.unit === 1500 && sc.item === codeFor(9703) && sc.by === "Ana T." && sc.customer === cust, JSON.stringify(sc));
+  await step(async () => { await P.click("#acct"); await P.click("#acctBills"); await row().click(); });
+  ok("bills: Sam's bill lists it under Supplies, with the label, and the total grows to $117.10",
+    !!(await until(async () => /Blanket × 2/.test(await P.textContent('#billBody [data-billsec="supplies"]').catch(() => "")) && /\$117\.10/.test(await P.textContent("#billCustTotal")))) &&
+      (await P.textContent('#billBody [data-billsec="supplies"]')).includes("on " + codeFor(9703).slice(2)),
+    await P.textContent('#billBody [data-billsec="supplies"]').catch(() => ""));
+  await P.screenshot({ path: SHOTS + "supplies-bill-desktop.png" }).catch(() => {});
+  await step(() => A.click('#floorDlg [data-supitem="bl3"]'));
+  await A.screenshot({ path: SHOTS + "supplies-undo-phone.png" }).catch(() => {});
+  await step(() => A.click("#supRecent [data-supundo]"));
+  ok("bills: Ana's Undo takes it off the bill", !!(await until(async () => !(await list("charges")).length && /\$87\.10/.test(await P.textContent("#billCustTotal")))));
+  await step(async () => { await A.keyboard.press("Escape"); await A.keyboard.press("Escape"); await clearSearch(A); await toMap(A); });
   // Settings › Billing held open while another admin changes the divisor: saving the rate leaves their divisor (standard 7).
   await step(() => P.click("#billPlaceholder [data-billgo]"));
   await step(() => P.waitForSelector("#billCard", { timeout: 5000 }));

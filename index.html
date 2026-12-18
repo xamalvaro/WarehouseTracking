@@ -282,6 +282,15 @@
         <div class="btns"><button class="btn go" id="billSave" type="submit">Save billing</button></div>
         <p class="msg" id="billMsg" aria-live="polite"></p>
        </form>
+       <!-- Supplies (billing wave 2A, src/supplies.js): the price list Add supplies picks from. -->
+       <form class="form coform supform" id="supListForm" novalidate>
+        <h4>Supplies</h4>
+        <p class="legend">Staff tap Add supplies on an item or a shipment and pick one of these: it goes on that customer's bill for the month.</p>
+        <p class="legend" id="supNone">No supplies yet. Add blankets, pallets, strapping or shrink wrap, each with its price.</p>
+        <ul class="suprows" id="supRows"></ul>
+        <div class="btns"><button class="btn" id="supNew" type="button">Add a supply</button><button class="btn go" id="supSave" type="submit">Save supplies</button></div>
+        <p class="msg" id="supListMsg" aria-live="polite"></p>
+       </form>
       </div>
       <div class="card datacard" id="longCard" hidden>
        <h3>Stored too long</h3>
@@ -691,6 +700,21 @@
     <li><b>Scanned the wrong thing:</b> tap ✕ under In hand, or Undo after a move.</li>
    </ul>
   </details>
+ </div>
+</div>
+<!-- Add supplies (billing wave 2A, src/supplies.js): on an item's details or a shipment; last, so it opens over them. -->
+<div class="scan" id="supply" hidden role="dialog" aria-modal="true" aria-labelledby="supTitle">
+ <div class="scanbox supbox">
+  <div class="scanhead"><h2 id="supTitle">Add supplies</h2><button class="btn dclose" type="button" data-close="supply">Close</button></div>
+  <form class="form" id="supForm" novalidate>
+   <p id="supFor"></p>
+   <p class="legend" id="supEmpty">No supplies on the price list yet. An admin adds them in Settings › Billing.</p>
+   <div class="supadd" id="supPickRow"><label>Supply<select id="supPick"></select></label><label>How many<input id="supQty" type="number" min="1" max="1000" step="1" inputmode="numeric" value="1"></label></div>
+   <p class="billex" id="supSum" aria-live="polite"></p>
+   <p class="msg" id="supMsg" aria-live="polite"></p>
+   <div class="btns"><button class="btn go" id="supAdd" type="submit">Add to bill</button></div>
+  </form>
+  <div id="supRecent"></div>
  </div>
 </div>
 <div id="printArea" aria-hidden="true"></div>

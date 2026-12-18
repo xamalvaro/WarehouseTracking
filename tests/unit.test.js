@@ -2854,9 +2854,10 @@ import * as Bill from "../src/billing.js";
   });
   test("billing: Settings › Billing's starting values and what a box takes", () => {
     const none = Object.fromEntries(["pallet", "crate", "box", "unpal", "stock"].map(t => [t, { in: 0, out: 0 }]));
-    assert.deepEqual(S, { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", handling: none, placeholder: true });
-    assert.deepEqual(Bill.billingOf({ rates: { lb: 0.035 }, divisor: 166, partial: "days" }), { method: "lb", rates: { lb: 0.035 }, divisor: 166, partial: "days", handling: none, placeholder: false });
+    assert.deepEqual(S, { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", handling: none, supplies: [], placeholder: true });
+    assert.deepEqual(Bill.billingOf({ rates: { lb: 0.035 }, divisor: 166, partial: "days" }), { method: "lb", rates: { lb: 0.035 }, divisor: 166, partial: "days", handling: none, supplies: [], placeholder: false });
     assert.deepEqual(Bill.billingOf({ handling: { box: { in: 2.5, out: -1 } } }).handling.box, { in: 2.5, out: 0 }, "a broken price is $0");
+    assert.equal(Bill.billingOf({ supplies: [] }).placeholder, true, "only the supplies list saved: storage still on the starting values");
     assert.equal(Bill.billingOf({ divisor: 0, partial: "x", rates: { lb: -1 } }).divisor, 194, "a broken field takes the starting value");
     assert.deepEqual(["$0.05", ".05", "0.0350", "1,000", "0.12345", "abc", "", "-1"].map(Bill.readRate), [0.05, 0.05, 0.035, 1000, null, null, null, null]);
     assert.deepEqual(["85", "$1,200.50", "-20", "0", "1.234", "x", "100000.01"].map(Bill.readCents), [8500, 120050, -2000, null, null, null, null]);
@@ -2864,6 +2865,18 @@ import * as Bill from "../src/billing.js";
     assert.deepEqual([Bill.monthBefore("2026-01"), Bill.monthAfter("2026-12"), Bill.daysInMonth("2028-02")], ["2025-12", "2027-01", 29]);
     const by = new Date(Bill.closeBy("2026-12"));
     assert.deepEqual([by.getMonth(), by.getDate()], [0, 29], "close December by Jan 29: an item shipped Dec 1 is deleted 60 days later");
+  });
+  // Supplies (wave 2A): the price list as read, and the charge Add supplies saves.
+  test("billing: the supplies price list leaves out broken or repeated entries; Add supplies charges quantity × price on this month's bill, with the label or slip", () => {
+    assert.deepEqual(Bill.billingOf({ supplies: [{ name: " Blanket ", cents: 1500 }, { name: "blanket", cents: 900 }, { name: "", cents: 100 }, { name: "Wrap", cents: 2.5 }, { name: "Pallet", cents: 1200 }, null] }).supplies, [{ name: "Blanket", cents: 1500 }, { name: "Pallet", cents: 1200 }]);
+    assert.deepEqual(["2", " 1000 ", "0", "1001", "1.5", "x"].map(Bill.readQty), [2, 1000, null, null, null, null]);
+    assert.deepEqual(["15", "2.50", "0", "-3", "1000.01"].map(Bill.readPrice), [1500, 250, null, null, null]);
+    const c = Bill.supplyCharge({ customer: "Test  Builders", supply: { name: "Blanket", cents: 1500 }, qty: 2, item: "I-7Z8Y", now: day(12, 18) });
+    assert.deepEqual(c, { month: "2026-12", key: Bill.customerOf("Test Builders").key, customer: "Test Builders", kind: "supplies", desc: "Blanket", qty: 2, unit: 1500, cents: 3000, item: "I-7Z8Y" });
+    assert.equal(Bill.supplyCharge({ customer: "", supply: { name: "Blanket", cents: 1500 }, qty: 1 }), null, "no customer: no bill");
+    const R = Bill.billsFor({ items: [], charges: [{ id: "s1", ...c, at: day(12, 18), by: "Ana" }, { id: "s2", ...c, item: undefined, slip: "PS-20261218-001", at: day(12, 18), by: "Ana" }], settings: S, month: "2026-12", now: day(12, 18) });
+    assert.deepEqual([R.customers[0].sections.supplies.cents, R.customers[0].cents], [6000, 6000]);
+    assert.deepEqual(R.customers[0].sections.supplies.lines.map(Bill.usedOn), ["on 7Z8Y", "on packing slip PS-20261218-001"]);
   });
   test("billing: Download Excel has a summary sheet and a sheet per customer, money in dollars and cents", () => {
     const now = day(12, 18),
