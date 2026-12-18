@@ -1,0 +1,6 @@
+# 2026-12-18: First-time tours for workers and admins (TR)
+
+- Asked (Alvaro: "include a worker and admin tutorial, so when they get dropped in for the first time they know what they can do"; plan and mockups OKed, `role-tours/` in the project files; seen kept on each phone, his pick). Lean tests.
+- Done: `src/tour.js`. The first time someone opens the map on a phone or computer (once the map is set up, and nothing else open), a card walks through the real screen with the Show me ring: a worker's 7 stops, an admin's 7 then the admin part (5). Next, Back, End tour, Esc; Watch opens Help at the clip with "Back to the tour". Help › Tours replays it. What's new 13. `__testSignIn` marks it seen unless `{ tour: true }`, so other checks aren't covered by it. Also took the merge markers out of this file.
+- Evidence: unit **210/210** (1 new, shown failing on a wrong clip id), browser GK **1,170 passed, 1 failed**: the 3 new tour checks pass; the failure is "no errors in the console (old boxes)", a 409 save clash on two phones opening at once (P5, unrelated). New copy **129/129**.
+- Merge danger: **two-way door** (no data, no rules; one localStorage key per person). Blast radius: a card over the map on first visit; Help gets a Tours section.

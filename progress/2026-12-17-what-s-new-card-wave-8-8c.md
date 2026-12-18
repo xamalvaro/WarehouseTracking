@@ -1,0 +1,6 @@
+# 2026-12-17: What's new card (wave 8, 8C)
+
+- Asked (Alvaro picked "What's new card" from the feature ideas; wave 8 runs beside 6A, 8A and 8B). Lean tests (project rule). Kept to `src/main.js`, one new file, the CSS and the PR template.
+- Done: after a phone takes a new version, a small **What's new** card at the bottom of the map or the customer page lists the new lines (up to 4, then "And N more changes.") with **Got it**; shown once per phone (`localStorage` `wm-news`). A phone opening the map for the first time shows none; a phone that had opened the map before (staff) sees the first entry. Lines live in `src/whats-new.js` (`map` and `customer` kept apart); each PR that changes what people see adds one entry at the top, and the new `.github/pull_request_template.md` asks.
+- Evidence: unit **2 new** (file shape; which lines show), browser GK's copy **1082/1083** (5 new checks in "installable app and updates"; the 1 fail is this machine not reaching google.com). Removing the "seen" save was shown to fail 2 of the new checks. Layout, new copy and `test:prove` not run locally (CI runs them).
+- Merge danger: **two-way door** (nothing in the database). Blast radius: every page load reads one phone setting. **Other wave 8 PRs:** add your entry at the top of `src/whats-new.js` with the next number when you merge after this one.

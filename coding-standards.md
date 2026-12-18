@@ -63,3 +63,5 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
+39. A pull request's progress note is a new file in `progress/` (`YYYY-MM-DD-short-title.md`, the same headings as the others), never an edit to another entry or a log in `PROGRESS.md`; it edits **Now** in `PROGRESS.md` only when the state of the work changes. (Added 2026-12-18: every PR adding to the end of one shared log made any two open PRs clash there.)
+40. A pull request's What's new entry is a new file `src/whats-new/YYYYMMDDHHMM.json`, named by the date and time it was written, never an edit to another entry. (Added 2026-12-18 with 39: every PR taking the next number at the top of one list made any two open PRs clash there.)

@@ -1,0 +1,8 @@
+# 2026-12-11: Go-live readiness pass
+
+- Tested on the code of `main` (PR 26, Too deep): format check, unit **124/124**, rules **25/25**, browser **643 passed, 0 failed**, production build. GitHub's run on `main` passed all five jobs, Publish included: the live site (warehousepackagetracking.web.app) runs this code. Not reachable from the session (host not allowed), so nothing was checked on the live site itself.
+- **`docs/go-live-checklist.md` rewritten**: every open step for Alvaro in one ordered list (sign-in, every phone updated, floor plan and depths, shelves' levels, labels, first live checks, housekeeping), gathered from the "Blocked / waiting on" line here.
+- Found (rules, not changed): `allowed()` in `firestore.rules` doesn't check `email_verified`. Only Google sign-in is used today (verified emails), but if Email/Password were turned on in Firebase, an account made with a listed person's address would get in. Proposed fix: add `request.auth.token.email_verified == true` to `allowed()` with an emulator test (two-way; the tests already sign in verified). Checklist step 1 asks Alvaro to confirm only Google is on.
+- Found (dependencies, not changed): `npm audit` reports 4 high, all through `@grpc/grpc-js` in `firebase` 12; grpc is the Node (server) path, not what the browser app uses, so low real risk. The fix is `firebase` 13 (a major update): a ticket of its own if wanted.
+- Also noticed: `meta/cleanup` and `meta/migrated` accept any shape from any allowed person; items' `by` can be any name (not tied to the signed-in person). Low; not changed.
+- Merge danger: none (documents only).

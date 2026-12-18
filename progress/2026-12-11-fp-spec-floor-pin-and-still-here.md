@@ -1,0 +1,6 @@
+# 2026-12-11: FP spec: floor pin and Still here?
+
+- Asked (Alvaro): has a load set down outside floor storage a place on the map? (No: On the floor – other is a floor note only, "not on the map".) Then a trade-offs page (`design/floor-pin-tradeoffs.html`, published privately), then: "Add the pin feature as optional but notes required and the followup after a couple of days of 'still here'".
+- Grilled (Alvaro's answers): Still here? after **2 days**; shown **under Needs attention** (Still here / Move it / Not found); pins **not in Not usable zones**. Claude's defaults, agreed: covers every load On the floor – other, pinned or not; two-tap placing on a phone, click and drag on a computer; refused on racks, shelves, tenant areas, zones, floor storage (offers it instead) and outside the walls; no notifications (the app has none).
+- Done: spec and tickets **FP:1** (Still here? and both new fields, so phones reload once) and **FP:2** (the pin) in `docs/specs/floor-pin.md`; **ADR 0014** (`seenAt`, `pin`, never deleted, `keepsSeenAt` / `keepsPin`); glossary: Pin, Still here?, Last seen (marked planned). No code changed.
+- Merge danger: two-way (docs only). FP:1 itself will be a one-way door for older phones (go-live: every phone reloads first).

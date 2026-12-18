@@ -1,0 +1,6 @@
+# 2026-12-07: PR 1 merged; P4 who is signed in
+
+- PR 1 (customer/job/PO, P1–P3, publishing from `main`) merged by Alvaro after GitHub's tests went green; secrets added. **First automatic publish worked** (run 47898555032): all four test jobs green, then "Deploy complete!": site files uploaded and released, `firestore.rules` released. No extra service-account role was needed.
+- P4 done: an **account button** at the right of the header: initials circle plus name and email on a wide screen, name only below 1180 px wide, initials only on an upright phone (44 px tall). It opens a menu with the full email, **Switch account** (Google's account chooser straight from the tap; if the popup is blocked it signs out so the sign-in screen offers the chooser) and **Sign out**. The map restarts when a different account signs in. "Signed in as" in Data and account now includes the email.
+- Evidence: unit 18/18, rules 17/17, browser 111/111, format check. New checks shown failing: with the phone rule turned off (name shown, menu off screen) and with Sign out doing nothing. Screenshots of the desktop header and the phone menu looked at. Not tested: Switch account's real Google popup (the test sign-in has no popup).
+- Merge danger: two-way door; header only.

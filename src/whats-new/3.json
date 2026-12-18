@@ -1,0 +1,9 @@
+{
+  "map": [
+    "Admins can put an item on hold (Unpaid, Customer asked): it can't be picked or shipped.",
+    "After Ship, print a packing slip per customer, with signature lines for the driver."
+  ],
+  "customer": [
+    "You can now reprint the packing slip of anything that shipped."
+  ]
+}

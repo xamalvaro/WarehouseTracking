@@ -1,0 +1,6 @@
+# 2026-12-10: BA:6 grilled and specced; split into BA:6a, BA:6b, BA:6c
+
+- Grilled (seven questions, each the recommended choice): shelf levels **typed by admins** in an Edit shelf form, starting as a guess (4 × 18 in, check this); **one side**, Reached from front or back, chosen by an admin; labels in the **same shape with the shelf's own letter** (Shelf 1 = J, 2 = K, 3 = M, 4 = N, 5 = P; skipping I and O); **tap a shelf to zoom into a shelf view**; shelves on the Space card (Shelf space), fill card, Empty space view and Excel Space sheet; **Find a spot offers shelves first** to items that fit; **Delete refused while a shelf holds items**, a deleted shelf's letter never given again.
+- Spec: BA:6a Shelf setup and shelf view, BA:6b Shelf labels, scanning and counting, BA:6c Shelf space, fill, empty space and Find a spot (`docs/specs/boss-additions.md`). ADR 0013. Glossary: Shelf (widened), Shelf view, Shelf space.
+- Found: an app from before BA:6 breaks on an item whose rack it doesn't know (`RACKS[it.rack]` is read without a check), so every phone must update before the first item goes on a shelf; BA:6a also makes the app list such an item under Needs attention instead.
+- Merge danger: docs only (two-way).

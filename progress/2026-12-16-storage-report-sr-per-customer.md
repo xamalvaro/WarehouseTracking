@@ -1,0 +1,8 @@
+# 2026-12-16: Storage report (SR) per customer
+
+- Asked (Alvaro, via the project chat: the storage report per customer, 6/10; picked on a card: **each item's own footprint**, "and the wgt as well"; screenshots of the real page OKed: "It looks good to me").
+- Days stored count whole 24-hour days, as Stored too long (merged meanwhile) does, so the two agree.
+- Done: account menu **Storage report** (`#storePage`, `#storage`, the Settings layer's third page): per customer items, sq ft, lbs (with how many have no weight) and longest stored; tap for the items (size, sq ft, lbs, came in, days stored). `src/storage.js` (pure). Export to Excel gains a **Storage** sheet. The account menu scrolls on a short screen (the fifth entry ran off a sideways phone). Glossary: Storage report.
+- Evidence: unit **176/176** (2 new: the numbers, the Storage sheet), browser GK's copy **926/926** (2 new: every item not shipped once, a live item's sq ft, lbs and days; the Excel and account-menu checks updated), layout **320/320** (a "storage report" look at every size), new copy **127/127**. A seeded shipped write in the Settings section now carries `ch`, so a phone that catches up later hears it.
+- Fresh-context review, fixed: not redrawn live from an aisle or floor view; the cursor lost on a live redraw; a customer typed "Not set" merged with no customer; screen-reader words for an unknown longest stored; an unused helper and a stray screenshot script.
+- Merge danger: **two-way door** (reads only what the phone has; no rules or data change). Blast radius: the account menu and Export to Excel on every copy.
