@@ -6,6 +6,22 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Errors on phones reach Alvaro (pre-sale, 2026-12-18): an error the app didn't catch is sent to reportError, once,
+  // and one that happens offline waits on the phone until it's back online.
+  {
+    name: "Errors on phones are never sent",
+    file: "src/main.js",
+    find: "  reportErrors(app, auth);\n",
+    put: "",
+    fails: ["errors: an error the app didn't catch is sent to the server once, with what it says and where, and no email", "errors: one that happens offline is kept on the phone and sent once it's back online"],
+  },
+  {
+    name: "An error that happens offline isn't sent once the phone is back online",
+    file: "src/main.js",
+    find: '  addEventListener("online", send);\n',
+    put: "",
+    fails: ["errors: one that happens offline is kept on the phone and sent once it's back online"],
+  },
   // How-to clips where they're needed (HC, 2026-12-18): each clip plays where its task is explained, slowed to 12 s.
   {
     name: "HC: the clips are only on Help, not where their tasks are explained",

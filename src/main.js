@@ -17,6 +17,7 @@ import { companyOf } from "./company.js";
 import { cleanEmail } from "./people.js";
 import { signInEmailProblem, passwordProblem, cleanName, nameProblem, needsConfirming, hasGoogle, authWords } from "./signin.js";
 import { newsToShow, newsEntries } from "./whats-new.js";
+import { errorReport, sameError, KEEP_MAX, VISIT_MAX } from "./errors.js";
 const WHATS_NEW = newsEntries(import.meta.glob("./whats-new/*.json", { eager: true, import: "default" }));
 
 // Test builds (npm run build:emu) talk to the Firebase emulators on this computer, never to the live project.
@@ -65,6 +66,7 @@ else {
 
 function boot(app) {
   const auth = getAuth(app);
+  reportErrors(app, auth);
   let db, keepsCopy = false;
   // Keeps a copy of the map on this phone, so it opens and works without signal. Never trimmed by size: catch-up sync
   // (ADR 0016) reads the warehouse from it and asks the database only for what changed.
@@ -328,6 +330,45 @@ function passwordScreens(auth, recheck) {
     try { await sendConfirm(u); say("gVerifyMsg", `Sent again to ${u.email}.`, false); }
     catch (x) { say("gVerifyMsg", authWords(x && x.code, "confirm", navigator.onLine)); }
   }));
+}
+
+// ---- errors on phones reach Alvaro (src/errors.js, docs/error-alerts.md) ----
+// An error the app didn't catch is kept on this phone (at most KEEP_MAX) and sent to the server part's reportError
+// once someone is signed in and online, at most VISIT_MAX a visit. Firebase's functions code is loaded only when there
+// is something to send. One the server refuses (a copy without the server part, a stranger) is dropped, not retried.
+function reportErrors(app, auth) {
+  const KEY = "wm-errors", AGAIN = ["functions/unavailable", "functions/internal", "functions/deadline-exceeded"];
+  let kept = [];
+  try { kept = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { /* private mode or spoilt: none kept */ }
+  if (!Array.isArray(kept)) kept = [];
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch (e) { /* private mode: this visit only */ } };
+  const seen = [];
+  let sent = 0, sending = false, fns = null;
+  async function send() {
+    if (sending || !kept.length || sent >= VISIT_MAX || !auth.currentUser || navigator.onLine === false) return;
+    sending = true;
+    try {
+      const F = await import("firebase/functions");
+      if (!fns) { fns = F.getFunctions(app); if (EMU) F.connectFunctionsEmulator(fns, "127.0.0.1", 5001); }
+      while (kept.length && sent < VISIT_MAX) {
+        try { await F.httpsCallable(fns, "reportError", { timeout: 15000 })(kept[0]); }
+        catch (e) { if (AGAIN.includes(e && e.code)) return; /* offline or busy: kept for later */ }
+        sent++; kept.shift(); save();
+      }
+    } catch (e) { /* the functions code couldn't load (offline): kept for later */ }
+    finally { sending = false; }
+  }
+  const note = ev => {
+    const r = errorReport(ev, { origin: location.origin, page: location.pathname, agent: navigator.userAgent, online: navigator.onLine !== false });
+    if (!r || seen.length >= 50 || seen.some(s => sameError(s, r))) return;
+    seen.push(r);
+    kept = [...kept, r].slice(-KEEP_MAX);
+    save(); send();
+  };
+  addEventListener("error", note);
+  addEventListener("unhandledrejection", note);
+  addEventListener("online", send);
+  onAuthStateChanged(auth, send);
 }
 
 // ---- Try the demo (9C, ADR 0026): a demo copy only ----

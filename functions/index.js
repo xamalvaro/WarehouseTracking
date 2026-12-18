@@ -4,6 +4,9 @@
 // - requestEmail: a customer sends a request (requests/{id}, ADR 0020): one email to the ticked admins.
 // - morningSummary: every morning at 7, what Needs attention, Needs a spot and open requests (none when there's nothing).
 // - nightlyBackup: every night at 2, the whole database exported to the bucket <project>-backups, kept 30 days.
+// - reportError: an error a phone didn't catch (src/errors.js), written to the copy's Cloud Logging as an error. Every
+//   copy with a server part has it, a demo copy too. Errors there, and any function that fails, are emailed to Alvaro
+//   by one Cloud Monitoring alert per copy (docs/error-alerts.md).
 // Each writes when it last ran (or why it failed) to meta/alerts, which Settings › Email alerts shows.
 // The words of each email are in alerts.js.
 // A demo copy (9C, ADR 0026: "demo": true in copies.json) gets none of these, and two of its own instead (demo.js):
@@ -25,6 +28,7 @@ import { logger } from "firebase-functions";
 import { summaryEmail, requestEmail, recipients, sendEmail, companyName, bucketLocation, backupFolder, BACKUP_DAYS } from "./alerts.js";
 import { demoToken, resetDemo } from "./demo.js";
 import { isDemoCopy, DEMO_RESET } from "./shared/demo.js";
+import { cleanReport } from "./shared/errors.js";
 
 initializeApp();
 const db = getFirestore();
@@ -128,6 +132,21 @@ export const nightlyBackup = !EMAILS ? undefined : onSchedule({ schedule: "every
     await alertsDoc().set({ backupError: String(e.message).slice(0, 300) }, { merge: true });
     throw e;
   }
+});
+
+// ---- errors on phones (src/errors.js, docs/error-alerts.md) ----
+// Made by anyone on the allowed list or a customer contact (the customer page), signed in. A stranger's is refused, so
+// nobody outside can fill the log or set off the alert. At most 2 at once; a phone sends at most 5 a visit.
+export const reportError = onCall({ invoker: "public", cors: true, maxInstances: 2 }, async req => {
+  const email = req.auth && req.auth.token.email;
+  if (!email) throw new HttpsError("unauthenticated", "Sign in first.");
+  const [a, c] = await Promise.all([db.doc(`allowed/${email}`).get(), db.doc(`customers/${email.toLowerCase()}`).get()]);
+  if (!a.exists && !c.exists) throw new HttpsError("permission-denied", "Not on this map's list.");
+  const r = cleanReport(req.data);
+  if (!r) throw new HttpsError("invalid-argument", "Nothing to report.");
+  // Written as it is (logger.error would put the server's own stack in place of the phone's message).
+  logger.write({ severity: "ERROR", ...r, message: `Phone error: ${r.message}`, phoneError: true, uid: req.auth.uid });
+  return { ok: true };
 });
 
 // ---- the demo copy (9C, ADR 0026) ----

@@ -2923,3 +2923,24 @@ test("first-time tours (TR): a worker gets no admin stop, each ring has a place 
   assert.equal(tourDue("admin", true), null);
   assert.equal(tourDue("admin", false), null);
 });
+
+// ---------- Errors on phones reach Alvaro (src/errors.js, docs/error-alerts.md) ----------
+import { errorReport, cleanReport, sameError, ERROR_MAX } from "../src/errors.js";
+test("error reports: only the app's own errors, only what they say, each cut to size", () => {
+  const at = { origin: "https://x.web.app", page: "/", agent: "Phone", now: 5 };
+  const e = new TypeError("Cannot read properties of undefined (reading 'rack')");
+  const r = errorReport({ error: e, message: e.message, filename: "https://x.web.app/assets/app.js" }, at);
+  assert.equal(r.message, "TypeError: Cannot read properties of undefined (reading 'rack')");
+  assert.ok(r.stack.includes("unit.test.js") && r.page === "/" && r.at === 5);
+  assert.equal(errorReport({ reason: new Error("Save failed") }, at).message, "Save failed", "a promise nobody caught");
+  assert.equal(errorReport({ error: e, message: e.message, filename: "chrome-extension://abc/x.js" }, at), null, "an extension's error isn't ours");
+  assert.equal(errorReport({ message: "Script error.", filename: "" }, at), null);
+  assert.equal(errorReport({ message: "ResizeObserver loop completed with undelivered notifications." }, at), null);
+  const big = cleanReport({ message: "m".repeat(999), stack: "s".repeat(9999), page: "/", email: "jo@example.com", name: "Jo" });
+  assert.equal(big.message.length, ERROR_MAX.message);
+  assert.equal(big.stack.length, ERROR_MAX.stack);
+  assert.deepEqual(Object.keys(big).sort(), ["agent", "at", "message", "online", "page", "stack"], "nothing it doesn't know, like an email");
+  assert.equal(cleanReport({ message: "  " }), null);
+  assert.equal(cleanReport("boom"), null);
+  assert.ok(sameError(r, { ...r, at: 9 }) && !sameError(r, { ...r, message: "other" }));
+});

@@ -46,6 +46,8 @@ The **server part** (`functions/`, ADR 0021) runs on Google's servers, one per c
 
 GitHub publishes it, after the site, only to a copy whose secret **`RESEND_API_KEY`** (GK) or **`RESEND_API_KEY_<ID>`** is set. A copy without it is published as before and has no emails or nightly backup; its publish job says so in a note. The hand steps for each copy (Blaze with a $1 budget alert, the Resend key) are in `docs/new-customer.md` steps 3 and 4; the setup script gives a new copy the publishing and backup roles. GK's copy, set up before the script, needs those two steps and the email roles from "By hand" steps 5 and 6 once too.
 
+When the app breaks: errors on phones are sent to the server part (`reportError`) and written to the copy's logs; one log alert per copy emails you about those and about any function that fails (`docs/error-alerts.md`, ADR 0028).
+
 Tests: `npm run test:functions` runs the emails against the emulators with a stand-in for Resend (the backup is Google's own export and can't run there).
 
 ## The demo copy for buyers

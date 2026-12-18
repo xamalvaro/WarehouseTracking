@@ -5409,6 +5409,36 @@ await sectionClean("bills (ADR 0027)");
 }
 
 await sectionClean("first-time tours (TR)");
+// ================= errors on phones reach Alvaro (src/errors.js, docs/error-alerts.md) =================
+// The server part isn't running here: its reportError is answered by the test, which keeps what each call sent.
+{
+  await allow("eve@example.com");
+  const v = await person("eve@example.com", "Eve Test");
+  const got = [];
+  const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" };
+  await v.page.route("**/reportError", r => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
+    got.push(JSON.parse(r.request().postData() || "{}").data);
+    r.fulfill({ status: 200, headers: CORS, contentType: "application/json", body: '{"result":{"ok":true}}' });
+  });
+  // Thrown twice from the same place in the page's own script, as an app bug in a loop would.
+  const boom = msg => v.page.evaluate(m => { const s = document.createElement("script"); s.textContent = `for (let i = 0; i < 2; i++) setTimeout(() => { throw new Error(${JSON.stringify(m)}); });`; document.body.append(s); }, msg);
+  await boom("Test error one");
+  await until(() => got.length, 5000);
+  await v.page.waitForTimeout(500);
+  ok("errors: an error the app didn't catch is sent to the server once, with what it says and where, and no email", got.length === 1 && got[0].message === "Test error one" && got[0].page === "/" && /Test error one/.test(got[0].stack) && !JSON.stringify(got).includes("example.com"), JSON.stringify(got).slice(0, 300));
+  await v.ctx.setOffline(true);
+  await boom("Test error two");
+  await v.page.waitForTimeout(800);
+  const whileOff = got.length;
+  await v.ctx.setOffline(false);
+  await until(() => got.length > 1, 5000);
+  ok("errors: one that happens offline is kept on the phone and sent once it's back online", whileOff === 1 && got.length === 2 && got[1].message === "Test error two" && got[1].online === false, `${whileOff} then ${JSON.stringify(got.slice(1)).slice(0, 200)}`);
+  await v.ctx.close();
+  await disallow("eve@example.com");
+}
+
+await sectionClean("errors on phones");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");
