@@ -9,6 +9,10 @@
 // "Added a delete rule"). tests/unit.test.js checks the shape.
 export const WHATS_NEW = [
   {
+    n: 9,
+    map: ["Admins: Settings › Billing has in and out handling prices per item type."],
+  },
+  {
     n: 8,
     map: ["Admins: Account menu › Bills shows each customer's monthly bill, line by line."],
   },

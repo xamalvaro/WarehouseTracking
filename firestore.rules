@@ -473,8 +473,18 @@ service cloud.firestore {
     // Settings › Billing: how storage is charged. Saved by admins, a field at a time (merged), so every field is
     // optional. Read by admins only for now (wave 2's supplies price list will need workers to read it). Money is in
     // dollars here (a rate may be $0.035 per lb); bills are in whole cents.
+    // Handling: a price in and out (dollars) for an item type; every type and price optional.
+    function fee(h, t) {
+      return !(t in h) || (h[t] is map && h[t].keys().hasOnly(['in', 'out'])
+        && num(h[t].get('in', 0), 0, 1000) && num(h[t].get('out', 0), 0, 1000));
+    }
+    function validHandling(h) {
+      return h is map && h.keys().hasOnly(['pallet', 'crate', 'box', 'unpal', 'stock'])
+        && fee(h, 'pallet') && fee(h, 'crate') && fee(h, 'box') && fee(h, 'unpal') && fee(h, 'stock');
+    }
     function validBilling(d) {
-      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial'])
+      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'handling'])
+        && (opt(d, 'handling') || validHandling(d.handling))
         && d.get('method', 'lb') in ['lb']
         && d.get('rates', {}) is map && d.get('rates', {}).keys().hasOnly(['lb'])
         && (!('lb' in d.get('rates', {})) || num(d.rates.lb, 0, 1000))
