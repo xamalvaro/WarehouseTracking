@@ -100,7 +100,7 @@ const OFFLINE_NOISE = /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED
 
 const browser = await chromium.launch();
 // One person on one device: signs in through the emulator and waits for the map.
-async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
+async function person(email, name, ctxOpts = {}, { signIn = true, tour = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...ctxOpts });
   // Retro 2026-12-09 (BA:5a): an SVG size that goes negative or isn't a number, even for a moment (the walls were
   // drawn at a negative height while "200" was typed), is noted and fails the section's check.
@@ -138,7 +138,7 @@ async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
   await page.goto(BASE);
   await page.waitForFunction(() => window.__testSignIn);
   if (signIn) {
-    await page.evaluate(([e, n]) => window.__testSignIn(e, n), [email, name]);
+    await page.evaluate(([e, n, tour]) => window.__testSignIn(e, n, { tour }), [email, name, tour]);
     await page.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
   }
   return { ctx, page, errors };
@@ -5330,6 +5330,85 @@ await sectionClean("what you track (wave 5)");
   for (const id of ["bl1", "bl2", "bl3", "bl6"]) await put("items/" + id, { ...(await get("items/" + id)), status: "shipped", floor: null, shippedAt: Date.now(), dock: 1 });
 }
 await sectionClean("bills (ADR 0027)");
+// ================= first-time tours (TR, src/tour.js) =================
+// The first time someone opens the map on a phone or computer, a tour: a worker's daily work, an admin's then the admin
+// part. Seen is kept on that phone (Alvaro's pick), so a reload doesn't show it again; Help › Tours plays it again.
+{
+  const step = f => f().catch(e => console.log("    tour step: " + String(e.message).split("\n")[0]));
+  const card = p => p.waitForSelector("#tourCard:not([hidden])", { timeout: 8000 }).then(() => true).catch(() => false);
+  const title = p => p.evaluate(() => document.getElementById("tourTitle")?.textContent || "");
+  // The ring is showing and sits on the first showing element of sel.
+  const ringOn = (p, sel) => p.evaluate(sel => {
+    const r = document.querySelector(".tourring"), el = [...document.querySelectorAll(sel)].find(e => e.getClientRects().length);
+    if (!r || r.hidden || !el) return false;
+    const a = r.getBoundingClientRect(), b = el.getBoundingClientRect();
+    return Math.abs(a.left - b.left) < 2 && Math.abs(a.top - b.top) < 2 && Math.abs(a.width - b.width) < 2 && b.width > 0;
+  }, sel);
+  const press = (p, what) => p.click(`#tourCard [data-tour="${what}"]`);
+  await allow("tia@example.com");
+  await allow("ada@example.com", { admin: true });
+
+  // A worker, on a phone: the tour shows by itself, seven stops with no admin one, the ring on Scan at stop 2.
+  const W = await person("tia@example.com", "Tia Worker", { ...devices["Pixel 7"] }, { tour: true });
+  let shown = false, scanRing = false, stops = [], tags = 0, sizes = [];
+  await step(async () => {
+    shown = (await card(W.page)) && /^Hi Tia, welcome/.test(await title(W.page));
+    sizes = await tapSizes(W.page, "#tourCard .btn");
+    await press(W.page, "next");
+    scanRing = await ringOn(W.page, "#scanFab");
+    stops.push(await title(W.page));
+    for (let k = 0; k < 10 && (await W.page.locator('#tourCard [data-tour="next"]').count()); k++) {
+      tags += await W.page.locator("#tourCard .ttag").count();
+      await press(W.page, "next");
+      stops.push(await title(W.page));
+    }
+    tags += await W.page.locator("#tourCard .ttag").count();
+    await press(W.page, "end");
+  });
+  ok("tours: a worker's first visit shows the tour by itself: 7 stops, none for admins, the ring on Scan, buttons 44 px", shown && scanRing && stops.length === 6 && stops[5] === "Your menu" && tags === 0 && sizes.length >= 2 && sizes.every(b => b.h >= 44), JSON.stringify({ shown, scanRing, stops, tags, sizes }));
+  // Seen on this phone: a reload shows no tour. Help › Tours (Help showing, standard 30): no admin part for a worker,
+  // and Take the tour plays it again over the map.
+  let again = true, helpOk = false, replay = false;
+  await step(async () => {
+    await W.page.reload();
+    await W.page.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
+    await W.page.waitForTimeout(3500);
+    again = await W.page.isVisible("#tourCard");
+    await W.page.click("#acct"); await W.page.click("#acctHelp");
+    helpOk = (await W.page.isVisible("#tourAll")) && !(await W.page.isVisible("#tourAdmin"));
+    await W.page.click("#tourAll");
+    replay = (await card(W.page)) && (await W.page.isHidden("#settings")) && /^Hi Tia/.test(await title(W.page));
+  });
+  ok("tours: …not again after a reload; Help › Take the tour plays it again over the map, with no admin part for a worker", !again && helpOk && replay, JSON.stringify({ again, helpOk, replay }));
+  ok("no errors in the console (tours, worker)", W.errors.length === 0, W.errors.slice(0, 3).join(" | "));
+  await W.ctx.close();
+
+  // An admin, on a computer: Just the admin part, Edit floor plan, Bills in the account menu, then People on Settings.
+  // Esc there ends only the tour: Settings stays (standard 31).
+  const A = await person("ada@example.com", "Ada Admin", {}, { tour: true });
+  let a = {};
+  await step(async () => {
+    a.shown = await card(A.page);
+    await press(A.page, "adminpart");
+    a.intro = await title(A.page);
+    await press(A.page, "next");
+    a.edit = await ringOn(A.page, "#editPlan");
+    await press(A.page, "next");
+    a.bills = (await A.page.isVisible("#acctMenu")) && (await ringOn(A.page, "#acctBills"));
+    await press(A.page, "next");
+    a.people = (await A.page.isVisible("#setMain")) && (await A.page.isHidden("#acctMenu")) && (await ringOn(A.page, "#peopleCard"));
+    await A.page.keyboard.press("Escape");
+    await A.page.waitForTimeout(300);
+    a.esc = (await A.page.locator("#tourCard").count()) === 0 && (await A.page.isVisible("#setMain"));
+  });
+  ok("tours: an admin's Just the admin part rings Edit floor plan, Bills in the menu and People on Settings; Esc ends only the tour", a.shown && a.intro === "Now what only admins can do" && a.edit && a.bills && a.people && a.esc, JSON.stringify(a));
+  ok("no errors in the console (tours, admin)", A.errors.length === 0, A.errors.slice(0, 3).join(" | "));
+  await A.ctx.close();
+  await disallow("tia@example.com");
+  await disallow("ada@example.com");
+}
+
+await sectionClean("first-time tours (TR)");
 // ================= taken off the allowed list while using the map =================
 {
   await allow("carl@example.com");

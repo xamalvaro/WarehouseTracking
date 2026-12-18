@@ -2893,3 +2893,32 @@ import * as Bill from "../src/billing.js";
     assert.deepEqual(cust[cust.length - 1].filter(v => v !== null && v !== ""), ["Total for December 2026", 109.75]);
   });
 }
+
+// ---------- First-time tours (TR, src/tour.js) ----------
+import { tourStops, tourDue, WORKER_STOPS, ADMIN_STOPS } from "../src/tour.js";
+test("first-time tours (TR): a worker gets no admin stop, each ring has a place and each Watch a clip", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  // src/clips.js needs a page to load: its clip ids are read from its text.
+  const clips = [...readFileSync(new URL("../src/clips.js", import.meta.url), "utf8").matchAll(/^ {4}id: "(\w+)",$/gm)].map(m => m[1]);
+  assert.ok(clips.length >= 5, "the how-to clips' ids were read");
+  assert.ok(!tourStops(false).some(s => s.admin), "a worker's tour has no admin stop");
+  assert.deepEqual(tourStops(false, "admin"), [], "a worker has no admin part");
+  assert.deepEqual(tourStops(true).map(s => s.id), [...WORKER_STOPS, ...ADMIN_STOPS].map(s => s.id), "an admin's tour: the worker's, then the admin part");
+  assert.deepEqual(tourStops(true, "admin").map(s => s.id), ADMIN_STOPS.map(s => s.id));
+  for (const s of [...WORKER_STOPS, ...ADMIN_STOPS]) {
+    for (const sel of s.at || []) {
+      const m = /^([#.])([\w-]+)$/.exec(sel);
+      assert.ok(m, `${s.id}: "${sel}" is one id or class`);
+      const there = m[1] === "#" ? html.includes(`id="${m[2]}"`) : new RegExp(`class="([^"]* )?${m[2]}[ "]`).test(html);
+      assert.ok(there, `${s.id}: "${sel}" isn't in index.html`);
+    }
+    if (s.clip) assert.ok(clips.includes(s.clip), `${s.id}: no how-to clip "${s.clip}"`);
+  }
+  assert.equal(tourDue(null, false), "all");
+  assert.equal(tourDue(null, true), "all");
+  assert.equal(tourDue("worker", false), null);
+  assert.equal(tourDue("worker", true), "admin", "made an admin since: the admin part once");
+  assert.equal(tourDue("admin", true), null);
+  assert.equal(tourDue("admin", false), null);
+});

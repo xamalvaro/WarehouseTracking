@@ -54,6 +54,8 @@ const browser = await chromium.launch();
 // A visitor opens the site and presses Try the demo.
 async function visitor(ctxOpts = { viewport: { width: 1280, height: 800 } }) {
   const ctx = await browser.newContext(ctxOpts);
+  // The first-time tour (src/tour.js) marked seen, so it doesn't cover what a check taps.
+  await ctx.addInitScript(() => localStorage.setItem("wm-tour:demo@example.com", "admin"));
   const page = await ctx.newPage(), errors = [];
   // Firestore's channel cut by a reload, and its network check (www.google.com), aren't the page's errors.
   page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com|www\.google\.com|Firestore\/Listen\/channel/.test(url)) errors.push(m.text()); });

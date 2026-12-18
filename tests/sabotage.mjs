@@ -378,8 +378,8 @@ export const SABOTAGE = [
     name: "Esc during Show me also leaves Settings (SU:4 review)",
     suite: "copy",
     file: "src/app.js",
-    find: '    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || CO.ring) return;',
-    put: '    if (e.key !== "Escape" || $("#settings").hidden || modalOpen()) return;',
+    find: '    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || CO.ring || touring()) return;',
+    put: '    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || touring()) return;',
     fails: ["SU:4: …Esc ends Show me and leaves Settings open"],
   },
   {

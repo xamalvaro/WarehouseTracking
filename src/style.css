@@ -825,6 +825,18 @@ body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 .coachtip{position:fixed;z-index:61;max-width:min(320px,calc(100vw - 16px));background:var(--panel);color:var(--ink);border:2px solid var(--accent);border-radius:12px;padding:12px 14px;box-shadow:var(--lift)}
 .coachtip p{margin:0 0 8px}
 .coachtip .btn{min-height:44px}
+/* First-time tours (TR, src/tour.js): a card beside the ring (the Show me ring), Next / Back / End tour. On a phone it
+   spans the screen. Taps still reach the page; the dim behind a stop with no ring ignores them too. */
+.tourcard{position:fixed;z-index:62;background:var(--panel);color:var(--ink);border:2px solid var(--accent);border-radius:14px;padding:14px 16px 12px;box-shadow:var(--lift);line-height:1.4;max-height:calc(100vh - 16px);overflow:auto}
+.tourcard .tstep{color:var(--mist);font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.tourcard h2{margin:0 0 6px;font-size:19px}.tourcard h2:focus{outline:none}
+.tourcard p{margin:0 0 8px}.tourcard ul{margin:0 0 10px;padding-left:20px}.tourcard li{margin:2px 0}
+.tdots{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.tdots i{width:7px;height:7px;border-radius:50%;background:var(--line)}.tdots i.on{background:var(--accent)}.tdots i.adm{box-shadow:0 0 0 1px var(--accent)}
+.ttag{display:inline-block;font-size:12px;font-weight:700;line-height:1.6;padding:0 8px;border-radius:99px;border:1px solid var(--accent);color:var(--accentT);vertical-align:3px}
+.twatch{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:0 0 6px;padding:0;background:none;border:0;color:var(--accentT);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.tourcard .tbtns{display:flex;gap:8px;flex-wrap:wrap}.tourcard .btn{min-height:44px}
+.tourdim{position:fixed;inset:0;z-index:59;background:rgba(8,12,20,.5);pointer-events:none}
+.tourring{z-index:61}
 /* Storage report (SR): a row per customer (a button: tap to see its items), the numbers in columns on a wide screen and
    wrapped under the name, each with its unit, on a phone. */
 .stsum{margin:0 0 8px}.stlist,.stitems{list-style:none;margin:0;padding:0}
