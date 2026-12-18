@@ -16,11 +16,11 @@ import {
   unmeasured,
   inFeet,
 } from "./layout.js";
-import { checklist } from "./checklist.js";
+import { checklist, WATCH } from "./checklist.js";
 import { shipmentsOf } from "./shipments.js";
 import { storageReport, dateWords, labelWords } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
-import { howtoClips, wireClips } from "./clips.js";
+import { howtoClips, wireClips, CLIP_IDS, CLIP_LOOP } from "./clips.js";
 import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
@@ -670,14 +670,18 @@ function drawItem(it, x, yb, s, o = {}) {
 const DEFS = `<defs><filter id="rshade" x="-30%" y="-10%" width="160%" height="120%"><feGaussianBlur stdDeviation="5"/></filter><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#d0573f" fill-opacity=".18"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d0573f" stroke-width="2.5"/></pattern><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><pattern id="slab" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0V64H0" fill="none" style="stroke:var(--line)" stroke-opacity=".45"/></pattern><pattern id="lease" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--line)" stroke-width="1.5"/></pattern><pattern id="dockstripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--elev)"/><rect width="4" height="8" style="fill:var(--mist)"/></pattern><pattern id="storegrid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" style="fill:var(--floor)"/><rect x="2" y="2" width="12" height="12" rx="1" fill="none" style="stroke:var(--line)" stroke-width="1"/></pattern><pattern id="stagedots" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--floor)"/><circle cx="3.5" cy="3.5" r="1" style="fill:var(--steel2)"/></pattern><radialGradient id="lamp"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".2"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></radialGradient></defs>`;
 
 $("#defs").innerHTML = DEFS;
-// The how-to clips on Help (QA wave 4, 4B), their loads drawn as the map draws them.
+// The how-to clips (QA wave 4, 4B), their loads drawn as the map draws them: every one on Help, and each where its task
+// is explained (a .clipslot in index.html names its clip; its ids start with the id of the box it is in).
 {
   const c = howtoClips((it, x, yb, s) => drawItem(it, x, yb, s, { bare: 1 })),
     st = document.createElement("style");
   st.textContent = c.css;
   document.head.append(st);
   $("#clips").innerHTML = c.html;
-  wireClips($("#clips"));
+  document.querySelectorAll(".clipslot").forEach(b => {
+    b.innerHTML = c.clip(b.dataset.clip, b.parentElement.closest("[id]").id + "-");
+  });
+  wireClips(document.body);
 }
 /* ============ drawing: the raised map (3D, 2026-12-15) ============ */
 // With 3D on (each phone's own, "ns-tilt"), the floor plan leans back and racks and shelves stand up off it, like a 3D
@@ -10069,7 +10073,7 @@ function showSettings(push, page = "settings") {
 // Scanning info opened to show its Print labels box (an item's Print label, Print labels for an import, Show me).
 function showLabels() {
   showSettings(true, "scan");
-  $("#labels .card").scrollIntoView({ behavior: "auto", block: "start" });
+  $("#labels > .card").scrollIntoView({ behavior: "auto", block: "start" });
 }
 // how: "button" (‹ Map or Esc) or "popstate" (the phone's Back): the cursor goes to the account button. Otherwise
 // something else is showing the map and Settings just gets out of the way. Either way its history step is gone back
@@ -10143,7 +10147,7 @@ $("#acctHelp").addEventListener("click", e => {
   showSettings(true, "help");
 });
 $("#helpBack").addEventListener("click", () => leaveSettings("button"));
-// Scanning info's Watch how it's done: Help, at the how-to clips.
+// Scanning info's All how-to clips: Help, at the how-to clips.
 $("#scanClips").addEventListener("click", () => {
   showSettings(true, "help");
   $("#howto").scrollIntoView({ block: "start", behavior: "auto" });
@@ -10592,15 +10596,25 @@ function renderChecklist() {
   SCK.was = c.finished;
   const short = NARROW.matches && !SCK.all,
     pct = Math.round((c.done / c.total) * 100),
+    // Where a step is easiest done (Computer, Printer, Any), and its how-to clip on Help when there is one.
+    where = st => `<span class="sckwhere">${st.where}</span>`,
+    watch = st =>
+      CLIP_IDS.includes(WATCH[st.id])
+        ? `<button class="sckwatch" type="button" data-sck-watch="${WATCH[st.id]}" aria-label="Watch how: ${esc(st.title)}"><span aria-hidden="true">▶</span> Watch (${CLIP_LOOP} s)</button>`
+        : "",
     row = (st, label) =>
-      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small></span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
+      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label} ${where(st)}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small>${st.done ? "" : watch(st)}</span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
+    // A stage's name and its "n of m"; its steps follow in their own list.
+    stageHead = g =>
+      `<h4 class="sckstage"><span>${g.n} · ${esc(g.title)}</span><span class="sckn">${g.done} of ${g.total}</span></h4>`,
+    nextStage = c.next && c.stages.find(g => g.steps.includes(c.next)),
     hideBtn = `<button class="btn" type="button" data-sck="hide">Hide for now</button>`,
     html =
       `<div class="sckh"><h3 id="sckTitle" tabindex="-1">Setup checklist</h3><span class="legend">${c.done} of ${c.total} done</span>${short || NARROW.matches ? "" : hideBtn}</div>` +
       `<div class="sckbar" role="progressbar" aria-label="Setup checklist" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><i style="width:${pct}%"></i></div>` +
       (short
-        ? `<ol>${c.next ? row(c.next, `Next: ${esc(c.next.title)}`) : `<li class="done"><span class="tk" aria-hidden="true">✓</span><span class="nm">Every step is done</span></li>`}</ol><div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="false">All ${c.total} steps</button>${hideBtn}</div>`
-        : `<ol>${c.steps.map(st => row(st, esc(st.title))).join("")}</ol>` +
+        ? `${nextStage ? stageHead(nextStage) : ""}<ol>${c.next ? row(c.next, `Next: ${esc(c.next.title)}`) : `<li class="done"><span class="tk" aria-hidden="true">✓</span><span class="nm">Every step is done</span></li>`}</ol><div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="false">All ${c.total} steps</button>${hideBtn}</div>`
+        : c.stages.map(g => `${stageHead(g)}<ol>${g.steps.map(st => row(st, esc(st.title))).join("")}</ol>`).join("") +
           (NARROW.matches
             ? `<div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="true">Only the next step</button>${hideBtn}</div>`
             : `<p class="legend" style="margin:8px 0 0">Each step ticks itself when it's done. Once every step is ticked it goes away; Settings › Setup checklist shows it again.</p>`));
@@ -10608,19 +10622,30 @@ function renderChecklist() {
   if (box.innerHTML === html) return;
   // Redrawn as the data changes: the cursor stays on the button it was on.
   const f = document.activeElement,
-    keep = f && box.contains(f) ? f.dataset.sckShow || f.dataset.sck : null;
+    keep = f && box.contains(f) ? f.dataset.sckShow || f.dataset.sck || f.dataset.sckWatch : null;
   box.innerHTML = html;
   if (keep) {
-    const b = box.querySelector(`[data-sck-show="${keep}"], [data-sck="${keep}"]`);
+    const b = box.querySelector(`[data-sck-show="${keep}"], [data-sck="${keep}"], [data-sck-watch="${keep}"]`);
     (b || box.querySelector("h3")).focus({ preventScroll: true });
   }
 }
 $("#sck").setAttribute("tabindex", "-1");
 NARROW.addEventListener("change", renderChecklist);
 $("#sck").addEventListener("click", e => {
-  const b = e.target.closest("[data-sck], [data-sck-show]");
+  const b = e.target.closest("[data-sck], [data-sck-show], [data-sck-watch]");
   if (!b) return;
   if (b.dataset.sckShow) return showMe(b.dataset.sckShow);
+  // Watch: Help, at that step's how-to clip, the cursor on its name.
+  if (b.dataset.sckWatch) {
+    coachEnd();
+    showSettings(true, "help");
+    const h = $(`#clip-${b.dataset.sckWatch}-t`);
+    if (!h) return;
+    h.setAttribute("tabindex", "-1");
+    h.closest(".clip").scrollIntoView({ block: "start", behavior: "auto" });
+    h.focus({ preventScroll: true });
+    return;
+  }
   if (b.dataset.sck === "all") {
     SCK.all = !SCK.all;
     renderChecklist();
