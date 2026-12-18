@@ -1,0 +1,8 @@
+# 2026-12-16: Flaky label-number check fixed; progress notes tidied
+
+- Asked (Alvaro: ideas 5 and 6 from "Suggest next features for the site"; 1 parked for his boss, 3 a maybe).
+- Found: the rules check "two phones never get the same item or blank label numbers" waited until the database showed both phones' blocks of 20 handed out, then took codes; the database can show a block a moment before the phone has saved it, and a phone with none gives out a fallback code, so "codes come from the reserved numbers" failed now and then (CI run 49673407141). The app was right; the check was early.
+- Done: the check waits until both phones hold their 20 numbers; its listeners stop even when it fails (a failure used to hang the run). "Now" rewritten: merged work in one line, PR 63 in progress, parked ideas listed.
+- Evidence: with a 400 ms delay put into the phone's save on purpose, the old check failed with CI's exact error and the new one passed; with a 7 s delay the new one fails ("timed out") and the run ends in 18 s instead of hanging. Rules **51/51** in 8 runs out of 8, each on a fresh emulator. No new tests.
+- Also (seen on this PR's CI): "no page errors" checks in the browser tests failed now and then on the emulator's 400 when a phone closes a write stream it has already dropped (`TYPE=terminate`; seen since BA:1). That one request is no longer counted as a page error (`CLOSED_STREAM` in `tests/e2e.mjs`); every other 400, the write channel's own included, still is. Browser **982/982** locally.
+- Merge danger: **two-way door** (tests and this file only). Blast radius: none on the site.

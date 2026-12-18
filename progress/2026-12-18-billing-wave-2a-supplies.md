@@ -1,0 +1,6 @@
+# 2026-12-18: Billing wave 2A: Supplies
+
+- Asked (Alvaro: build the Billing System Plan in parallel waves; this is wave 2A, beside handling fees). Lean tests.
+- Done: **Settings › Billing › Supplies** (admins): a price list, a name and a price each (`meta/billing.supplies`). **Add supplies** (anyone on the list) on an item's details, a load's pop-up and a shipment on the Shipped page: a supply and how many make a charge of kind `supplies` on the customer's bill for this month, with the label or packing slip; **Undo** for 10 minutes (the toast, or Add supplies opened again). Bills list them under **Supplies**; Excel too. Workers now read `meta/billing`.
+- Evidence: unit **208/208** (1 new), rules billing **5/5** (1 new; the 10-minute Undo limit shown caught when removed), browser GK's copy **1,156 passed** with 5 new supplies checks all passing; 4 failures outside billing (3D Full screen ×2, a refused `meta/seq` write ×2), which also came and went between local runs.
+- Merge danger: **two-way door** (wider read of `meta/billing`, one new charge kind; no item fields). Blast radius: item details, the Shipped page, Settings › Billing, the Bills page. Merges beside the handling thread: both touch the Billing card, `validBilling` and `SECTIONS`.

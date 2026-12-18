@@ -1,0 +1,5 @@
+# 2026-12-11: Selling grilling brought back (SU:2 to SU:5)
+
+- The grilling of SU:2 to SU:5 (commit 2c73dbc on `claude/eager-faraday-t7ze8e`) was pushed after PR 29 merged and never reached `main`. Brought in: `docs/specs/selling.md`, the glossary lines (Copy, Sample warehouse, Theme, Setup checklist; Sketch floor plan widened), and the ADR, **renumbered 0015** (`docs/adr/0015-one-copy-per-customer.md`) because 0014 is the floor pin. Issue 30 still says ADR 0014 for it.
+- Decided then with Alvaro: **one copy per customer** (own website and database, same code), created by Alvaro from a guide; new copies start with **an empty plan or a made-up sample warehouse**; **Sketch or Measured** at setup; **a sketch map shows no building, tenant or floor square feet**; **company name, logo and ready-made themes**; **admins add people on screen**; sign in with **Google or email and password**; the tutorial is a **setup checklist with Show me** (SU:6 merged into SU:4). Order: SU:2, SU:5, SU:3, SU:4.
+- Merge danger: docs only (two-way).

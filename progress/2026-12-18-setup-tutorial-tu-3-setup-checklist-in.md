@@ -1,0 +1,6 @@
+# 2026-12-18: Setup tutorial TU:3: Setup checklist in 3 stages (changes 5, 8)
+
+- Asked (Alvaro approved the setup tutorial plan, changes 1 to 8; TU:3 runs beside TU:1 and TU:2). Lean tests.
+- Done: the setup checklist is grouped into **1 Build your map** (draw, depth, measure, levels), **2 Invite your team** (people) and **3 Bring items in** (items, places, itemlabels, away, scan), each with "n of m". Each step has a tag for where it's done (Computer, Printer, Any). Plain hints replace menu paths ("From Excel, or one at a time", "Who may use the map, and who's an admin"). On a phone the next step shows under its stage name. **Watch (12 s)** opens Help at that step's how-to clip, only for clips that exist (`WATCH` in `src/checklist.js`: places → Print and stick rack labels, away → Put away a new arrival, scan → Move by scanning; add a step as a clip lands). Steps, how they tick and `meta/*` writes are unchanged; GK's copy has no checklist.
+- Evidence: unit 194/194 (one hint's words updated), new-copy browser **129 passed, 0 failed** (1 new: stage counts). Watch checked by hand in the browser: Help opens with the cursor on the clip's name.
+- Merge danger: **two-way door** (drawing and words only). Blast radius: the setup checklist card.

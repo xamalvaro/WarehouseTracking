@@ -1,0 +1,5 @@
+# 2026-12-18: How-to clips slower, where they're needed, and four more (HC)
+
+- Asked (Alvaro: "the videos need slowing down a bit more and added to the sections where its needed, i.e. scanning video goes into the scanning prompt of 'how scanning works' and … add more videos"). The setup tutorial is another thread's.
+- Done: clips loop in **12 s** (was 6 s: each step 2.4 s). Each plays where its task is explained: Scanning info (Move by scanning), the top of its step-by-step guide topic (Print, Move, New arrival, Floor, Several, What's in a section, Count, Pick), and Find a spot's **Watch how Find a spot works**. Help still lists all nine; Scanning info's button is now **All how-to clips**. New clips: **Put away a new arrival**, **Move several at once**, **See what's in a section**, **Print and stick rack labels**. A clip out of sight stops and starts again from step 1 when seen. A `.clipslot` in index.html names its clip (no list in app.js). What's new entry 11.
+- Merge danger: **two-way door**, look only (no data). Blast radius: Help, Scanning info, the guide, Find a spot.

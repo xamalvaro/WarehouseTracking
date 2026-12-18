@@ -1,0 +1,5 @@
+# 2026-12-08: Batch 4 step 3 (add/remove racks) on hold
+
+- Decided with Alvaro: step 3 was meant for other warehouses setting up for the first time, not for a change at GK. On hold until a buyer is real. Reasons: (1) the map serves one warehouse; how warehouses are kept apart (a site and database each, or one shared database) is a one-way door to settle first, with an ADR; (2) setting up a new, empty warehouse (no items, no labels printed) is a different and simpler job than adding or removing racks in a live one; (3) with no buyer, their building (one-sided racks, over 26 aisle sides, several buildings) would be guesswork; (4) until then a new warehouse's racks are one edit to `DEFAULT_RACK_SETUP` (racks are data since step 1), and everything else is drawn in Edit floor plan.
+- When it comes back: grill with the buyer's real building; decide how warehouses are kept apart first; build "set up a new warehouse" (freer until the first label is printed); add/remove in a live warehouse only if asked. A rack change at GK would also bring it back.
+- Merge danger: none (documents only).
