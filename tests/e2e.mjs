@@ -90,6 +90,12 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v;
 // The emulator answers 400 to a phone closing its write stream (TYPE=terminate) when it has already dropped that stream;
 // nothing is lost, the phone is leaving it anyway. It made "no page errors" checks fail now and then (BA:1 to PR 65).
 const CLOSED_STREAM = /Firestore\/Write\/channel\?[^ ]*TYPE=terminate/;
+// A transaction (label numbers, meta/seq) sent while another phone's changed the same document is answered 400
+// FAILED_PRECONDITION (its currentDocument no longer matches) and the phone runs it again: nothing is refused or lost.
+// Two phones opening at once both reserve label numbers, so "no page errors" failed now and then (P5, ticket 3; found
+// 2026-12-18, billing wave 2A). Every other 400 on a commit is still reported, by the response listener below.
+const COMMIT = /\/documents:commit/;
+const RETRIED = (body, sent) => /FAILED_PRECONDITION/.test(body) && /"currentDocument"/.test(sent);
 const OFFLINE_NOISE = /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED|Failed to fetch|net::ERR|WebChannelConnection|transport errored|Failed to load resource/i;
 
 const browser = await chromium.launch();
@@ -120,11 +126,15 @@ async function person(email, name, ctxOpts = {}, { signIn = true } = {}) {
   const errors = [];
   // Sign-in preloads Google's script from apis.google.com; this test machine can't reach it (the live site can).
   page.on("console", m => { const url = (m.location() && m.location().url) || ""; // An invalid SVG attribute is only a console warning in some browsers: counted as an error (retro 2026-12-09).
-  if ((m.type() === "error" || (m.type() === "warning" && /attribute|<(svg|rect|path|text|line|circle|polygon|g)\b/i.test(m.text()))) && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url)) errors.push(m.text() + " @ " + url); });
+  if ((m.type() === "error" || (m.type() === "warning" && /attribute|<(svg|rect|path|text|line|circle|polygon|g)\b/i.test(m.text()))) && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url) && !(COMMIT.test(url) && /status of 400/.test(m.text()))) errors.push(m.text() + " @ " + url); });
   page.on("pageerror", e => errors.push("page error: " + e.message));
   // A write the database emulator refuses as malformed (400 on :commit) has shown up now and then (P5, ticket 3):
   // say which write it was, so the cause can be found when it happens again.
-  page.on("response", r => { if (r.status() === 400 && /:commit/.test(r.url())) errors.push("refused write: " + String(r.request().postData() || "").slice(0, 600)); });
+  page.on("response", async r => {
+    if (r.status() !== 400 || !COMMIT.test(r.url())) return;
+    const sent = String(r.request().postData() || ""), body = await r.text().catch(() => "");
+    if (!RETRIED(body, sent)) errors.push("refused write: " + sent.slice(0, 600) + " -> " + body.slice(0, 200));
+  });
   await page.goto(BASE);
   await page.waitForFunction(() => window.__testSignIn);
   if (signIn) {
