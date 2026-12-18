@@ -81,17 +81,17 @@ without them. Steps 1 and 2 are once for all copies; step 3 needs Blaze (step 3 
 3. **The key:** Resend › **API Keys › Create API key** › name `acme-warehouse`, permission **Sending access** › copy
    it. On GitHub: the repository › **Settings › Secrets and variables › Actions › New repository secret**:
    **`RESEND_API_KEY_ACME`**, the key. (GK's is `RESEND_API_KEY`.)
-4. The next publish (any merge, or re-run the last Tests run on GitHub's Actions tab) publishes the server part too.
+4. The next **Publish to clients** (README, Publishing by itself) publishes the server part too.
    Then on the map: Settings › **Email alerts** › tick the admins who get the emails. The card says when the last
    email and nightly backup were made, or why one didn't work.
 
-Putting a nightly backup back: Google Cloud console › Firestore › **Import/Export › Import**, pick the night's folder
-in the `acme-warehouse-backups` bucket. It writes over documents with the same names and leaves the rest.
+Putting a nightly backup back: see **Put a backup back** below.
 
 ## 5. Publish it (2 minutes)
-Commit the changed `copies.json` on a branch and open a pull request (the tests check the list). Once it's merged and
-every test passes, GitHub publishes to every copy on the list, this one too: the **Publish to Acme Storage** job turns
-green. (`builtInPlan` is **false** for every copy but GK's.)
+Commit the changed `copies.json` on a branch and open a pull request (the tests check the list), and merge it. A new
+client's copy isn't early, so it waits for the next **Publish to clients**: GitHub › **Actions › Tests › Run workflow**,
+branch **main**, tick **Publish to clients**. Once every test passes, the **Publish to Acme Storage** job turns green.
+(`builtInPlan` is **false** for every copy but GK's; leave `early` out for a client.)
 
 ## 6. Check it (2 minutes)
 Open `https://acme-warehouse.web.app` and sign in with the admin's Google account (or First time? Create a password with
@@ -128,10 +128,58 @@ company's name.
 - One copy's publish failing never stops the others; fix it and push again (or re-run the job on GitHub).
 
 ## Every copy, from now on
-- Every merge into `main` publishes to **every copy** together, so a change that needs every phone updated first (the
-  go-live checklist's "every phone reloads") now concerns every customer.
-- A database change (new rules, a one-way data step) is published to every copy; a data step run by hand must be run
-  on each copy.
+- A merge into `main` reaches the early copies (Test and the demo) straight away and every client with the next
+  **Publish to clients**, so a change that needs every phone updated first (the go-live checklist's "every phone
+  reloads") concerns every customer from that publish on. Tell clients before a Publish to clients that needs it.
+- A database change (new rules, a one-way data step) reaches every copy the same way; a data step run by hand must be
+  run on each copy.
+
+## Put a backup back (about 30 minutes)
+Each copy has two backups, both kept 30 days: Firestore's own **daily backup** (Disaster Recovery) and the **nightly
+export** to the `acme-warehouse-backups` bucket. Try it once on the **Test** copy before you need it on a client's.
+
+1. Tell the client's admin first: changes made since the backup are lost for the documents it puts back, and phones
+   working offline send their changes again afterwards.
+2. **The whole database, from the daily backup** (the usual choice after a bad mistake): Google Cloud console › the
+   project › **Firestore › Disaster Recovery** › pick the day › **Restore** › restore into a **new** database id
+   (like `restore-1218`). Check it in Firestore's data viewer. To make it the live one, copy what you need back, or
+   export it (Import/Export › Export to the backups bucket) and import that export into `(default)` (step 3).
+3. **From a nightly export** (a few collections, or the daily backup is off): **Firestore › Import/Export ›
+   Import**, browse to the bucket and the night's folder (`2026-12-16`), **Import**. It writes over documents with the
+   same names and leaves the rest, so an item added since stays, and an item deleted since comes back.
+4. Open the map on a phone: the items show where they were that night. Ask everyone to reload.
+5. Write down in `progress/` how long it took and anything that surprised you, so these steps can be fixed.
+
+## Give a client their own web address (about 30 minutes, plus waiting for DNS)
+A copy's address is `acme-warehouse.web.app`. A client may want `map.acmestorage.com` instead.
+
+1. Firebase console › the client's project › **Hosting › Add custom domain** › type `map.acmestorage.com` › Continue.
+   Leave "Redirect" unticked.
+2. Firebase shows one or two DNS records (usually a **TXT** to prove it's theirs and an **A** or **CNAME**). The client
+   (or whoever runs their domain) adds them at their domain registrar. You can send them the records as shown.
+3. Wait for Firebase to show **Connected** (minutes to a day). It sets up the HTTPS certificate by itself.
+4. Sign-in on the new address: Firebase console › **Authentication › Settings › Authorized domains › Add domain** ›
+   `map.acmestorage.com`. Without it, Google sign-in on the new address says the domain isn't authorized.
+5. The `web.app` address keeps working, so nothing breaks: the alert emails still link to it
+   (`functions/index.js`, `site`), and so do labels printed from it. Invites and labels printed from the new address
+   use the new one. Ask people to install the map again from the new address when convenient.
+
+## When a client leaves (offboarding)
+What the service agreement promises: they get all their data, and their copy is deleted a set number of days later
+(30 days unless agreed otherwise).
+
+1. **Their data:** an admin of theirs presses **Settings › Download everything** (or you do, signed in as an admin)
+   and keeps the zip: every item, shipment and bill, with `warehouse.xlsx`.
+2. **Stop publishing to it:** delete its line from `copies.json` (a pull request, merged), then delete its three
+   GitHub secrets (`FIREBASE_WEB_CONFIG_ACME`, `FIREBASE_SERVICE_ACCOUNT_ACME`, `RESEND_API_KEY_ACME`).
+3. **Wait the agreed days**, in case they change their mind. Their site keeps working, but gets no new versions.
+4. **Delete the copy:** Google Cloud console › IAM & Admin › **Settings** › **Shut down** the project
+   (`acme-warehouse`). Google deletes it for good 30 days later; its backups and bucket go with it. Write the date in
+   `progress/` and tell the client it's done.
+
+**A buyout client** keeps their copy instead: in Google Cloud console › the project › IAM, add their Google account as
+**Owner**, move the project's billing to their billing account, and remove yourself once they confirm. Keep its line
+in `copies.json` only while they pay for updates.
 
 ## By hand, without the script
 The same setup in the consoles, for when the script can't do a step (or for GK's copy, set up before it).

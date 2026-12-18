@@ -26,7 +26,12 @@ Plain JavaScript and SVG, built with Vite, hosted on Firebase (Firestore, Google
 After a deploy, phones that already have the map show **"A new version is ready. Tap to update."** at the bottom. Tapping it reloads into the new version. Nobody is pulled out mid-scan.
 
 ## Publishing by itself
-Every push to `main` runs all the tests on GitHub; when **all four pass**, the last job (**Publish to …**, once per copy in `copies.json`) builds the site and publishes it together with the database rules, to **every customer's copy** side by side (ADR 0015; a new copy: `docs/new-customer.md`). GK's copy uses the two secrets below; every other copy has its own two, named after its id (`FIREBASE_WEB_CONFIG_ACME`). Pushes to other branches never publish. If any test fails, nothing is published. Publishing by hand (above) still works.
+Pull requests and every push to `main` run the tests on GitHub (the frame-rate check runs on `main` only). Publishing comes in **two stages**, so a mistake the tests miss never reaches every client at once (ADR 0015):
+
+1. **Early copies, by themselves.** When every test passes on a push to `main`, the **Publish to …** job publishes the site and the database rules to the **early copies** only: Test Storage and the demo (`"early": true`, or `"demo": true`, in `copies.json`).
+2. **Clients, when you say so.** Look over the Test copy (`https://test-2faf8.web.app`), then on GitHub: **Actions › Tests › Run workflow**, branch **main**, tick **Publish to clients**, **Run workflow**. Every test runs again on `main` (about 15 minutes), then every copy on the list is published: GK and each client. Once a week on a fixed day is a good habit; a fix a client is waiting for can go any time.
+
+A new client's line in `copies.json` has no `early`, so it waits for step 2 like GK. Pushes to other branches never publish. If any test fails, nothing is published. GK's copy uses the two secrets below; every other copy has its own two, named after its id (`FIREBASE_WEB_CONFIG_ACME`). Publishing by hand (above) still works.
 
 It needs two secrets, set once on GitHub: the repository > **Settings > Secrets and variables > Actions > New repository secret**.
 
@@ -116,7 +121,7 @@ The **Space** card on the overview splits the building into **Floor space**, rac
 - If two people change the same item while one is offline, each field keeps whichever change reached the database last. Changes to different fields of the same item are both kept.
 
 ## Testing
-**GitHub runs every test on every push** (`.github/workflows/tests.yml`): quick checks (format, unit, build), database rules, browser and frame rate. A red ✗ next to a commit on GitHub names the part that failed; for the browser tests the screenshots are attached to that run for 7 days. Merging into `main` publishes the site by itself once every test is green (see Publishing by itself).
+**GitHub runs every test on every pull request and every push to `main`** (`.github/workflows/tests.yml`): quick checks (format, unit, build), database rules, browser and frame rate. A red ✗ next to a commit on GitHub names the part that failed; for the browser tests the screenshots are attached to that run for 7 days. Merging into `main` publishes to the early copies once every test is green, and to clients with Publish to clients (see Publishing by itself).
 
 To run them on your own computer:
 Needs Java 21 or newer for the Firebase emulators (a pretend Firebase on your computer; project `demo-warehouse`, never your live data).
