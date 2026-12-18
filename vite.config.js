@@ -34,11 +34,15 @@ function serviceWorker() {
     name: "warehouse-service-worker",
     apply: "build",
     generateBundle(_, bundle) {
-      const files = Object.keys(bundle).filter(f => !f.endsWith(".map")).sort();
+      // A page with no script of its own (terms.html, privacy.html) gets an empty chunk that Vite never writes: left out,
+      // or the worker's install would fetch a file that isn't there and fail.
+      const files = Object.keys(bundle)
+        .filter(f => !f.endsWith(".map") && !(bundle[f].type === "chunk" && !bundle[f].code.trim()))
+        .sort();
       const hash = createHash("sha256");
       for (const f of files) { const b = bundle[f]; hash.update(f); hash.update(b.type === "chunk" ? b.code : b.source); }
       // The 3D view's code (three.js) is left out: only a phone that opens it fetches it, and keeps it then (saved()).
-      const precache = ["/", ...files.filter(f => f !== "index.html" && !/^assets\/floor3d-/.test(f)).map(f => "/" + f), "/manifest.webmanifest",
+      const precache = ["/", ...files.filter(f => !f.endsWith(".html") && !/^assets\/floor3d-/.test(f)).map(f => "/" + f), "/manifest.webmanifest",
         "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
       const src = readFileSync(new URL("./src/sw-template.js", import.meta.url), "utf8")
         .replace("__VERSION__", hash.digest("hex").slice(0, 12))
@@ -54,6 +58,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [copyName(COPY), serviceWorker()],
     define: { __COPY__: JSON.stringify(COPY) },
-    build: { chunkSizeWarningLimit: 800 }
+    // terms.html and privacy.html (linked from the sign-in screen and the customer page) are pages of their own, built
+    // like index.html so %COPY_NAME% is the copy's name.
+    build: {
+      chunkSizeWarningLimit: 800,
+      rollupOptions: { input: { main: "index.html", terms: "terms.html", privacy: "privacy.html" } }
+    }
   };
 });

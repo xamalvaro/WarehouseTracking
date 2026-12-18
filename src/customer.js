@@ -48,7 +48,8 @@ export function start(o) {
 <div class="cuaskhint" id="cuHint" hidden><p>Need something sent? Tick the items, then <b>Send request</b>.</p><button class="btn" id="cuAll" type="button">Tick all shown</button></div>
 <div id="cuList"></div>
 <div class="cuask" id="cuAsk" hidden><b id="cuAskN" aria-live="polite"></b><input id="cuNote" maxlength="${NOTE_MAX}" autocomplete="off" placeholder="Note (optional): when or where" aria-label="Note for your request (optional)"><button class="btn" id="cuClear" type="button">Clear</button><button class="btn go" id="cuSend" type="button">Send request</button></div>
-<p class="msg" id="cuMsg" aria-live="polite"></p><p class="legend cufoot" id="cuFoot"></p></section></main>`;
+<p class="msg" id="cuMsg" aria-live="polite"></p><p class="legend cufoot" id="cuFoot"></p></section>
+<p class="legallinks" id="cuLegal"><a href="/terms.html">Terms of service</a><a href="/privacy.html">Privacy policy</a></p></main>`;
   document.body.appendChild(box);
   document.body.classList.add("cust");
   const $ = id => box.querySelector("#" + id);

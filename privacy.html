@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · %COPY_NAME%</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/legal.css">
+</head>
+<body>
+<!-- Linked from the sign-in screen and the customer page (terms.html is its pair). A template: words in [brackets]
+     are filled in, and the whole page checked by a lawyer, before a copy is sold. Keep it true to the code: Firebase
+     (src/sync.js, functions/), Resend (functions/index.js), the nightly backup kept 30 days (ADR 0017). -->
+<main>
+ <p class="co">%COPY_NAME%</p>
+ <h1>Privacy policy</h1>
+ <p class="when">Last updated: [date]</p>
+ <p class="draft" id="draft"><b>Template.</b> This text is a starting point to be reviewed by a lawyer before it is relied on. Words in [brackets] are still to be filled in.</p>
+
+ <p>This warehouse map is run by <b>%COPY_NAME%</b> ("the company", "we") and built and looked after for it by <b>Alvaro's Custom Software</b> ("the provider"). This page says what the map saves, why, where it is kept and who can see it.</p>
+
+ <h2>What we save</h2>
+ <ul>
+  <li><b>Your sign-in:</b> your email address, your name if you typed one, and, if you sign in with Google, the name Google gives. Passwords are kept by Google's sign-in service, never by us, and nobody at the company can see them.</li>
+  <li><b>Warehouse records:</b> items and their customer, job, PO, item number, sizes, weight, notes, where they are and when they came in and shipped; shipments and packing slips; the floor plan; bills worked out from them.</li>
+  <li><b>Who did what:</b> each move, change and shipment is saved with the short name of the person who made it ("Jo P.") and the time.</li>
+  <li><b>Customers' requests:</b> the items a customer's contact asks for and the note they add.</li>
+  <li><b>On your phone or computer:</b> a copy of the map so it works offline, and your own choices like day or night look. These stay on the device and are removed when you clear the site's data.</li>
+ </ul>
+ <p>We don't save home addresses, phone numbers or photos, and we don't sell or rent anyone's data or use it for advertising.</p>
+
+ <h2>Why</h2>
+ <p>To run the warehouse: to know where goods are, show customers their own goods, send requested items, and work out storage bills. Your email is how you sign in and how the company reaches you about the map.</p>
+
+ <h2>Services the map runs on</h2>
+ <ul>
+  <li><b>Google Firebase</b> (Google LLC): sign-in, the database, the website and the code that sends emails. [If turned on: Google Analytics, which counts visits to pages.]</li>
+  <li><b>Resend</b> (Resend, Inc.): sends the map's emails, such as a customer's request to the company's admins and the morning list of what needs attention. It receives the email address and the email's words.</li>
+  <li><b>Google Fonts</b>: the map's lettering is loaded from Google, which sees your device's internet address when it does.</li>
+ </ul>
+ <p>Each of them handles data only to provide its service, under its own privacy terms.</p>
+
+ <h2>Where it is kept</h2>
+ <p>The database is stored in the United States, in Google Cloud's [region, like Los Angeles (us-west2)]. Data is sent there and back encrypted.</p>
+
+ <h2>How long</h2>
+ <ul>
+  <li>Warehouse records are kept while the company uses the map, so history stays complete. Shipped items stay in the shipping record.</li>
+  <li>A backup of the whole database is made every night and each backup is kept for 30 days, then deleted.</li>
+  <li>When the company removes someone's access, their sign-in can no longer open anything; their name stays on the moves they made. [How a person asks for their sign-in to be deleted, and how long that takes.]</li>
+  <li>If the company stops using the map, its data is [exported for it and then deleted within [n] days].</li>
+ </ul>
+
+ <h2>Who can see it</h2>
+ <ul>
+  <li>The company's staff on the allowed list see the warehouse; only its admins see Settings, People and Bills.</li>
+  <li>A customer's contacts see only their own company's goods, shipments and bills: never another customer, a rack or spot, notes or who moved what.</li>
+  <li>The provider can reach the data to look after the map and fix problems, and only for that.</li>
+  <li>We share data with others only when the law requires it.</li>
+ </ul>
+
+ <h2>Your choices</h2>
+ <p>You can ask the company to see, correct or delete what it holds about you. [Rights under state laws such as California's CCPA, and how to use them.]</p>
+
+ <h2>Children</h2>
+ <p>The map is for businesses and isn't meant for anyone under 16.</p>
+
+ <h2>Changes</h2>
+ <p>We may update this policy. The date at the top shows when it last changed.</p>
+
+ <h2>Questions</h2>
+ <p>Ask the company that gave you access. For the software itself, contact Alvaro's Custom Software at <a href="https://alvaroscustomsoftware.com" target="_blank" rel="noopener">alvaroscustomsoftware.com</a>.</p>
+
+ <nav class="back" aria-label="Other pages"><a href="/">Back to the map</a><a href="/terms.html">Terms of service</a></nav>
+</main>
+</body>
+</html>

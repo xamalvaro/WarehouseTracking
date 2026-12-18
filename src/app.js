@@ -4295,6 +4295,7 @@ export function fromServer(d) {
     $("#billCard").hidden = !ADMIN;
     $("#acctBills").hidden = !ADMIN;
     $("#tourAdmin").hidden = !ADMIN;
+    $("#support").hidden = !ADMIN;
     renderBills();
     $("#trackCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;

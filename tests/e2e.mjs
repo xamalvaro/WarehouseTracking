@@ -514,6 +514,7 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   // The size check is on Help (QA 3C), opened from the account menu; the map itself ends at Needs attention.
   await sam.page.click("#acct"); await sam.page.click("#acctHelp");
   ok("Help: opens from the account menu with the item looks and the size check, and they're no longer under the map", (await sam.page.isVisible("#helpPage #sheet .obj")) && (await sam.page.isVisible("#helpPage #ckH")) && (await sam.page.evaluate(() => location.hash)) === "#help" && (await sam.page.evaluate(() => !document.querySelector("#stage ~ *:not(script)"))));
+ok("Help: an admin sees Contact support, pointing to alvaroscustomsoftware.com", (await sam.page.isVisible("#support")) && (await sam.page.getAttribute("#support .legallinks a", "href")) === "https://alvaroscustomsoftware.com");
   ok("the size check finds a level on any rack", !!(await until(async () => { await sam.page.fill("#ckH", "120"); return /Fits on: Tall\./.test(await sam.page.textContent("#ckOut")); })));
   await sam.page.fill("#ckH", "48");
   await toMap(sam.page);
@@ -4324,7 +4325,17 @@ await sectionClean("email alerts (ADR 0021)");
   ok("password: the sign-in screen shows Sign in with Google, then Email, Password, Sign in, Forgot password? and First time? Create a password",
     await shown(O, "gateBtn") && await shown(O, "gSignInForm") && /or with email/.test(await words(O, "gSignIn")) && /Forgot password\?/.test(await words(O, "gSignIn")) && /First time\? Create a password/.test(await words(O, "gSignIn")) && await locked(O));
   // Try the demo shows on a demo copy only: tests/demo.mjs measures it there.
-  { const ts = await tapSizes(O, "#gSignIn button:not(#gDemoBtn), #gSignIn input"); ok("password: its buttons, links and boxes are at least 44 px tall on a computer", tall44(ts), JSON.stringify(ts)); }
+  // Terms of service and Privacy policy: linked under it, readable before signing in, each a template for a lawyer.
+  {
+    const L = await O.context().newPage();
+    const read = async href => { await L.goto(BASE); await L.click(`#gateLegal a[href="${href}"]`); await L.waitForURL("**" + href); return L.textContent("main"); };
+    const terms = await read("/terms.html").catch(() => ""), priv = await read("/privacy.html").catch(() => "");
+    const tmpl = t => /Template\..*reviewed by a lawyer/.test(t) && !/%COPY_NAME%/.test(t);
+    ok("terms and privacy: the sign-in screen links to both; each is marked a template for a lawyer, and the privacy policy names Firebase, Resend, the US and 30-day backups",
+      /Terms of service/.test(terms) && tmpl(terms) && /Privacy policy/.test(priv) && tmpl(priv) && /Firebase/.test(priv) && /Resend/.test(priv) && /United States/.test(priv) && /kept for 30 days/.test(priv), (terms + priv).slice(0, 200));
+    await L.close();
+  }
+  { const ts = await tapSizes(O, "#gSignIn button:not(#gDemoBtn), #gSignIn input, #gateLegal a"); ok("password: its buttons, links and boxes are at least 44 px tall on a computer", tall44(ts), JSON.stringify(ts)); }
   await O.screenshot({ path: SHOTS + "signin-desktop.png" });
 
   // Create a password, refused until it's right: nothing is created.
@@ -4468,7 +4479,8 @@ await sectionClean("password sign-in (SU:5b)");
   ok("…and nobody's email or name from the warehouse, and no notes", !/sam@example|ana@example|Sam R|Ana T|Call Sam/.test(pg.text));
   ok("…an item still needing a spot shows Not put away yet", /Not put away yet/.test(pg.text));
   ok("…an item damaged on arrival says so, with what was damaged (7A)", /Damaged on arrival: Corner crushed/.test(pg.text));
-  { const ts = await tapSizes(cu.page, "#cuNow .cutools button, #cuNow .cutools input, #cust .cuwho button"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
+  { const ts = await tapSizes(cu.page, "#cuNow .cutools button, #cuNow .cutools input, #cust .cuwho button, #cuLegal a"); ok("customer access: the customer page's buttons and box are at least 44 px tall on a phone", tall44(ts), JSON.stringify(ts)); }
+  ok("customer access: the customer page links to the Terms of service and Privacy policy", (await shown(cu.page, '#cuLegal a[href="/terms.html"]')) && (await shown(cu.page, '#cuLegal a[href="/privacy.html"]')));
   ok("customer access: the customer page fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
   ok("customer access: the page says who to contact, as an admin saved it in Settings › Company (8A)", !!(await until(async () => (await shown(cu.page, "#cuContact")) && (await cu.page.textContent("#cuContact")) === "Questions? Contact Maria L., maria@example.com.")), await cu.page.textContent("#cuContact").catch(() => ""));
   if (coWas) await put("meta/company", coWas); else await remove("meta/company");
@@ -5375,11 +5387,11 @@ await sectionClean("bills (ADR 0027)");
     await W.page.waitForTimeout(3500);
     again = await W.page.isVisible("#tourCard");
     await W.page.click("#acct"); await W.page.click("#acctHelp");
-    helpOk = (await W.page.isVisible("#tourAll")) && !(await W.page.isVisible("#tourAdmin"));
+    helpOk = (await W.page.isVisible("#tourAll")) && !(await W.page.isVisible("#tourAdmin")) && !(await W.page.isVisible("#support"));
     await W.page.click("#tourAll");
     replay = (await card(W.page)) && (await W.page.isHidden("#settings")) && /^Hi Tia/.test(await title(W.page));
   });
-  ok("tours: …not again after a reload; Help › Take the tour plays it again over the map, with no admin part for a worker", !again && helpOk && replay, JSON.stringify({ again, helpOk, replay }));
+  ok("tours: …not again after a reload; Help › Take the tour plays it again over the map, with no admin part and no Contact support for a worker", !again && helpOk && replay, JSON.stringify({ again, helpOk, replay }));
   ok("no errors in the console (tours, worker)", W.errors.length === 0, W.errors.slice(0, 3).join(" | "));
   await W.ctx.close();
 
