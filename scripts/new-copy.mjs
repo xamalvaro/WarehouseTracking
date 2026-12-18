@@ -34,11 +34,15 @@ export const PUBLISH_ROLES = [
   "roles/secretmanager.admin", "roles/iam.serviceAccountUser", "roles/artifactregistry.admin",
   "roles/serviceusage.serviceUsageAdmin",
 ];
+// The server part is built by the default compute service account. Google gives it the Cloud Build role on its own,
+// except under a company Google Workspace that turns that off (first real run, 2026-12-17: "missing permission on the
+// build service account"), so the script gives it, alongside each server part's roles below.
+const BUILD_ROLE = "roles/cloudbuild.builds.builder";
 // The default compute service account's roles for the nightly export (step 4c.5). It exists only once Blaze is on.
-export const BACKUP_ROLES = ["roles/datastore.importExportAdmin", "roles/storage.admin"];
+export const BACKUP_ROLES = ["roles/datastore.importExportAdmin", "roles/storage.admin", BUILD_ROLE];
 // A demo copy's instead (9C): Try the demo makes a sign-in (signing it needs Token Creator and the IAM Credentials
 // API), and the nightly reset deletes visitors' sign-ins and rewrites the database.
-export const DEMO_ROLES = ["roles/iam.serviceAccountTokenCreator", "roles/firebaseauth.admin", "roles/datastore.user"];
+export const DEMO_ROLES = ["roles/iam.serviceAccountTokenCreator", "roles/firebaseauth.admin", "roles/datastore.user", BUILD_ROLE];
 export const DEMO_APIS = ["iamcredentials.googleapis.com", "cloudfunctions.googleapis.com", "run.googleapis.com", "cloudbuild.googleapis.com",
   "artifactregistry.googleapis.com", "cloudscheduler.googleapis.com", "eventarc.googleapis.com", "pubsub.googleapis.com"];
 
@@ -316,7 +320,7 @@ export function steps(o) {
         const dir = mkdtempSync(join(tmpdir(), "wm-key-")), file = join(dir, "key.json");
         try {
           const r = sh("gcloud", ["iam", "service-accounts", "keys", "create", file, `--iam-account=${sa}`, `--project=${p}`], { allowFail: true });
-          if (!r.ok) stop(/disableServiceAccountKeyCreation|Key creation is not allowed/i.test(r.err) ? 'Google refused to make a key ("Key creation is disabled"): a company Google account may be blocked from it. Use your own Google account (gcloud auth login), then run this again.' : `Couldn't make a key:\n${r.err}`);
+          if (!r.ok) stop(/disableServiceAccountKeyCreation|Key creation is not allowed/i.test(r.err) ? 'Google refused to make a key ("Key creation is disabled"): a company Google Workspace blocks it. In Google Cloud console › IAM & Admin › Organization Policies (this project), override "Disable service account key creation" to Off (docs/demo.md, "Under a company Google Workspace"), or use your own Google account (gcloud auth login), then run this again.' : `Couldn't make a key:\n${r.err}`);
           sh("gh", ["secret", "set", secrets.serviceAccount, `--repo=${ctx.repo}`], { input: readFileSync(file, "utf8") });
         } finally { rmSync(dir, { recursive: true, force: true }); }
         return "both set";
