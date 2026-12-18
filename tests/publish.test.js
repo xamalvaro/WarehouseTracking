@@ -60,7 +60,7 @@ test("publish: `firebase deploy` builds the site with the check first", () => {
 });
 
 // ---- copies (SU:2a, ADR 0015) ----
-import { copyProblems, copySecrets, escHtml } from "../src/copy.js";
+import { copyProblems, copySecrets, escHtml, copiesToPublish } from "../src/copy.js";
 const COPIES = JSON.parse(readFileSync(new URL("../copies.json", import.meta.url), "utf8")).copies;
 test("copies: copies.json is well-formed, keeps GK's copy, and only GK's has the built-in plan", () => {
   assert.deepEqual(copyProblems(COPIES), []);
@@ -81,9 +81,18 @@ test("copies: a broken list is refused, saying why", () => {
   said([gk, { ...acme, project: "Acme" }], /Firebase project id/);
   said([gk, { ...acme, name: "" }], /company's name/);
   said([gk, { ...acme, plan: true }], /isn't read/);
+  said([gk, { ...acme, early: "yes" }], /early is true/);
+  said([{ ...gk, early: true }], /GK's copy can't be early/);
   said([gk, { ...acme, name: 'Acme "$(curl x)"' }], /company's name/); // never pasted into a shell or page as code
   assert.deepEqual(copyProblems([gk, { ...acme, name: "O'Neil & Sons (West), Inc." }]), []);
   assert.equal(escHtml("O'Neil & Sons <b>"), "O&#39;Neil &amp; Sons &lt;b&gt;");
+});
+test("copies: a push to main publishes the early copies (and demos) only; Publish to clients publishes every copy", () => {
+  const ids = (list, clients) => copiesToPublish(list, clients).map(c => c.id);
+  assert.deepEqual(ids(COPIES, false), ["test", "demo"]);
+  assert.deepEqual(ids(COPIES, true), ["gk", "test", "demo"]);
+  const acme = { id: "acme", project: "acme-warehouse", name: "Acme Storage", builtInPlan: false };
+  assert.deepEqual(ids([...COPIES, acme, { ...acme, id: "demo2", demo: true }], false), ["test", "demo", "demo2"]); // a new client waits
 });
 test("copies: each copy's GitHub secrets are named after it; GK's keep their first names", () => {
   assert.deepEqual(copySecrets("gk"), { webConfig: "FIREBASE_WEB_CONFIG", serviceAccount: "FIREBASE_SERVICE_ACCOUNT", resendKey: "RESEND_API_KEY" });

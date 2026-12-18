@@ -12,6 +12,9 @@ export const GK_COPY = Object.freeze({ id: "gk", project: "warehousepackagetrack
 //                no racks or shelves, and is set up on screen.
 //   demo         optional, true only on a demo copy for buyers (9C, ADR 0026): the sign-in screen offers Try the demo,
 //                and the server part puts the sample warehouse back every night instead of sending emails.
+//   early        optional, true on a copy that takes every new version first (Test and the demo): GitHub publishes it on
+//                every green push to main. Every other copy (GK and each paying client) waits for Publish to clients
+//                (README, Publishing by itself), so a mistake the tests miss reaches the early copies only.
 export const COPY = Object.freeze(typeof __COPY__ === "object" && __COPY__ ? { ...__COPY__ } : { ...GK_COPY });
 
 // The rules every line in copies.json keeps; refused lines say why. Used by vite.config.js, scripts/build-live.mjs and
@@ -23,8 +26,11 @@ export function copyProblems(list) {
   list.forEach((c, n) => {
     const at = `copies.json, copy ${n + 1}`;
     if (!c || typeof c !== "object") return out.push(`${at} isn't a { } line.`);
-    const extra = Object.keys(c).filter(k => !["id", "project", "name", "builtInPlan", "demo"].includes(k));
-    if (extra.length) out.push(`${at} has ${extra.join(", ")}, which isn't read (id, project, name, builtInPlan, demo).`);
+    const extra = Object.keys(c).filter(k => !["id", "project", "name", "builtInPlan", "demo", "early"].includes(k));
+    if (extra.length) out.push(`${at} has ${extra.join(", ")}, which isn't read (id, project, name, builtInPlan, demo, early).`);
+    // GK is a paying client: it takes a new version only with Publish to clients, never first.
+    if ("early" in c && c.early !== true) out.push(`${at}: early is true on a copy that takes new versions first, or left out.`);
+    else if (c.early === true && c.id === "gk") out.push(`${at}: GK's copy can't be early (it takes new versions with Publish to clients).`);
     // A demo copy's database is emptied every night (functions/demo.js): never GK's, never by a typo like "demo": "no".
     if ("demo" in c && c.demo !== true) out.push(`${at}: demo is true on a demo copy, or left out.`);
     else if (c.demo === true && c.id === "gk") out.push(`${at}: GK's copy can't be a demo copy (a demo's data is put back every night).`);
@@ -44,6 +50,10 @@ export function copyProblems(list) {
   if (!ids.has("gk")) out.push("copies.json must keep GK's copy (id gk).");
   return out;
 }
+
+// The copies one publish goes to (.github/workflows/tests.yml): a push to main reaches the early copies and every demo
+// copy only; Publish to clients (clients true) reaches every copy on the list.
+export const copiesToPublish = (list, clients) => list.filter(c => clients || c.early === true || c.demo === true);
 
 // The company's name as written into a page (index.html, %COPY_NAME%): vite.config.js and scripts/build-live.mjs.
 export const escHtml = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
