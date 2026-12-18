@@ -2637,7 +2637,7 @@ function placeClick(e) {
 // ones allowed), marked "check this" while they're still the guess; Save shelf saves it.
 const SHELF_LEN_MIN = 24,
   SHELF_CLEAR_MIN = 6;
-// Small pictures in the form (ST:2): where one side's depth is measured, seen from above, and what a level's "fits up to"
+// Small pictures in the form (TU:2): where one side's depth is measured, seen from above, and what a level's "fits up to"
 // is, seen from the front. Words beside each, so the picture is never the only way to tell.
 const DEPTH_PIC = `<span class="rfpic"><svg viewBox="0 0 120 64" aria-hidden="true" focusable="false"><text x="56" y="9">seen from above</text><rect x="6" y="14" width="100" height="44" rx="2"/><line class="dash" x1="6" y1="36" x2="106" y2="36"/><text x="56" y="29">one side</text><text x="56" y="51">other side</text><path class="mark" d="M112 14v22M109 14h6M109 36h6"/></svg><span>Front of the beam to the back of one side. A typical pallet rack side is 42 to 48 in.</span></span>`,
   LEVELS_PIC = `<span class="rfpic"><svg viewBox="0 0 120 64" aria-hidden="true" focusable="false"><path d="M8 4v58M100 4v58"/><path class="beam" d="M8 58h92M8 34h92M8 10h92"/><text x="54" y="50">Level 1</text><text x="54" y="26">Level 2</text><path class="mark" d="M110 34v24M107 34h6M107 58h6"/></svg><span>Bottom level first. "Fits up to" is the tallest item that fits between a level and the beam above it.</span></span>`;
@@ -2962,7 +2962,7 @@ function saveRack(form) {
     host.innerHTML = rackFormHtml(st.rackDraft, false);
     host.querySelector('[name="len"]').focus({ preventScroll: true });
     renderOverview();
-    chainSaved(r.id); // Show me rack by rack (ST:2): on to the next rack or shelf still to do
+    chainSaved(r.id); // Show me rack by rack (TU:2): on to the next rack or shelf still to do
   }
   const bad = ITEMS.filter(i => i.rack === r.id && problems(i).length).length,
     reprint = newBay
@@ -3620,8 +3620,8 @@ Editor.setup({
   },
   // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
   end: (items, newRacks) => {
-    chainStop(); // Show me rack by rack (ST:2) ends with the editor
-    if (items) sckSet("task", true); // the first task (ST:2) goes on the first Save
+    chainStop(); // Show me rack by rack (TU:2) ends with the editor
+    if (items) sckSet("task", true); // the first task (TU:2) goes on the first Save
     const ok = items ? useSaved({ items }) : showSaved();
     if (ok && items) {
       giveRackLetters(LAYOUT, newRacks); // first: a deleted rack's letters may go to a new one (SU:3a)
@@ -3679,7 +3679,7 @@ Editor.setup({
   loadsOn: code => loadsOn(code).length,
   // A measured floor plan draws racks at their length and depth as saved now (BA:5a).
   racks: sizesNow,
-  // The first task (ST:2): on a new copy whose floor plan is as Set up the map saved it (its first save), for admins,
+  // The first task (TU:2): on a new copy whose floor plan is as Set up the map saved it (its first save), for admins,
   // until "I've got it" on this phone. Its Show me step 1 is in the Show me section.
   firstTask: () => !COPY.builtInPlan && ADMIN && !!SAVED && SAVED.rev === 1 && !sckFlag("task"),
   firstTaskDone: () => sckSet("task", true),
@@ -10667,7 +10667,7 @@ function coachPlace() {
     width: b.width + "px",
     height: b.height + "px",
   });
-  // Below the box, or above it; where neither fits, on the roomier side, scrolling inside: never over the box (ST:2).
+  // Below the box, or above it; where neither fits, on the roomier side, scrolling inside: never over the box (TU:2).
   CO.tip.style.maxHeight = "";
   const t = CO.tip.getBoundingClientRect(),
     under = innerHeight - b.bottom - 22,
@@ -10678,7 +10678,7 @@ function coachPlace() {
   CO.tip.style.top = (below ? b.bottom + 14 : b.top - 14 - h) + "px";
   CO.tip.style.left = Math.max(8, Math.min(b.left, innerWidth - t.width - 8)) + "px";
 }
-// head: Show me rack by rack (ST:2), { title: "Rack 1 of 4", skip: "Rack 1" }: said above the note, with Skip and Stop.
+// head: Show me rack by rack (TU:2), { title: "Rack 1 of 4", skip: "Rack 1" }: said above the note, with Skip and Stop.
 // focus: false leaves the cursor where it is (a rack on the plan: focusing it would select it).
 async function coach(sel, html, wrap, head, focus = true) {
   coachEnd();
@@ -10757,7 +10757,7 @@ async function openEditorAt(id) {
   }
   return true;
 }
-// Show me rack by rack (ST:2): depth, levels and measure carry on from one rack, shelf or shape to the next still to
+// Show me rack by rack (TU:2): depth, levels and measure carry on from one rack, shelf or shape to the next still to
 // do. Save rack (or, for measure, both sizes typed or The size is right) moves on; Skip goes past one; Stop or Esc ends
 // it, as does the editor closing. Got it or a tap elsewhere ends only the ring: the next one still comes after Save rack.
 const CH = { step: null, list: [], at: 0, typed: new Set() };
@@ -10849,7 +10849,7 @@ document.addEventListener("change", e => {
 document.addEventListener("click", e => {
   if (e.target.closest && e.target.closest('#edpanel [data-ed-act="sizeok"]')) chainMeasured();
 });
-// The first task's Show me step 1 (ST:2): the first rack on the plan ringed (not selected, so it can be dragged), or
+// The first task's Show me step 1 (TU:2): the first rack on the plan ringed (not selected, so it can be dragged), or
 // Add on an empty plan.
 function taskShow(racks) {
   chainStop();

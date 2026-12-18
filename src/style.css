@@ -307,7 +307,7 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height
 .form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
 .form input,.form select{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
 .rackform select{min-height:44px}
-/* Small pictures in the rack form (ST:2): one side's depth seen from above, a level's "fits up to". */
+/* Small pictures in the rack form (TU:2): one side's depth seen from above, a level's "fits up to". */
 .rfpic{display:flex;gap:10px;align-items:center;margin-top:4px;font-size:12px;color:var(--mist);line-height:1.35}
 .rfpic svg{flex:none;width:120px;height:64px;fill:none;stroke:var(--mist);stroke-width:1.5}
 .rfpic svg text{fill:var(--mist);stroke:none;font-size:9px;text-anchor:middle}
@@ -765,7 +765,7 @@ body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 .edsize{padding-top:2px;gap:6px}
 .edsize input,.edsize .btn{min-height:44px}
 .edguess,.edover{margin:0}
-/* The first task (ST:2): numbered steps in Edit floor plan's side panel until the first Save. */
+/* The first task (TU:2): numbered steps in Edit floor plan's side panel until the first Save. */
 .edtask h3{margin:0 0 6px}
 .edsteps{list-style:none;counter-reset:ed;margin:10px 0;padding:0;display:grid;gap:10px}
 .edsteps li{counter-increment:ed;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}

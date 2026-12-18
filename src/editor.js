@@ -150,7 +150,7 @@ export const box = () => (E.drag ? E.vb : null);
 //   racks(): each rack's length, depth and sides now (rackSizes): a measured plan draws racks at them (BA:5a), and
 //     each shelf's length and depth (shelfSizes, BA:6): a measured plan draws a shelf with its setup at them
 //   shelfIds(): every id a shelf ever had (BA:6): a new shelf never takes one
-//   firstTask(): whether to show the first task in place of "Nothing selected" (ST:2); firstTaskDone(): "I've got it";
+//   firstTask(): whether to show the first task in place of "Nothing selected" (TU:2); firstTaskDone(): "I've got it";
 //     firstTaskShow(racks): its Show me step 1, given the racks drawn now
 //   shelf(id): a shelf's setup as { letter, items } (BA:6), or { next } (the letter it gets once the plan is saved, or
 //     null when they've run out): one holding items can't be deleted
@@ -427,7 +427,7 @@ function bar() {
   if (again) again.focus({ preventScroll: true });
 }
 
-// The first task (ST:2), on a new copy just set up, until its first Save or "I've got it": what to do to make the map
+// The first task (TU:2), on a new copy just set up, until its first Save or "I've got it": what to do to make the map
 // look like the warehouse, in place of "Nothing selected". An empty floor plan is told to add its racks instead.
 function firstTaskHtml() {
   const empty = !E.draft.some(i => i.kind === "rack"),
