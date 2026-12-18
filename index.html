@@ -60,6 +60,9 @@
    <p class="gatelinks"><button class="linkbtn" type="button" data-gate="out">Use a different account</button></p>
   </div>
   <div class="btns"><button class="btn" id="gateOut" type="button" hidden>Use a different account</button></div>
+  <!-- Terms of service and Privacy policy: pages of their own (terms.html, privacy.html), readable before signing in. -->
+  <p class="gatelegal">By signing in, you agree to the Terms of service.</p>
+  <p class="legallinks" id="gateLegal"><a href="/terms.html">Terms of service</a><a href="/privacy.html">Privacy policy</a></p>
  </div>
 </div>
 <noscript><p style="padding:20px">The warehouse map needs JavaScript turned on.</p></noscript>
@@ -366,6 +369,12 @@
     <h3 id="toursTitle">Tours</h3>
     <p>The tour you got the first time you opened the map. Take it again any time.</p>
     <div class="btns"><button class="btn go" id="tourAll" type="button">Take the tour</button><button class="btn" id="tourAdmin" type="button" hidden>Just the admin part</button></div>
+   </section>
+   <!-- Contact support (admins): who to ask about the map itself. Shown by App.account() like Just the admin part. -->
+   <section class="helpsec" id="support" aria-labelledby="supportTitle" hidden>
+    <h3 id="supportTitle">Contact support</h3>
+    <p>Something not working, or a question about the map? Contact Alvaro's Custom Software at alvaroscustomsoftware.com.</p>
+    <p class="legallinks"><a href="https://alvaroscustomsoftware.com" target="_blank" rel="noopener">Contact support</a><a href="/terms.html">Terms of service</a><a href="/privacy.html">Privacy policy</a></p>
    </section>
    <section class="helpsec" id="howto" aria-labelledby="howtoTitle">
     <h3 id="howtoTitle" tabindex="-1">How-to clips</h3>
