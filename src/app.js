@@ -136,7 +136,9 @@ import {
   onHold,
 } from "./model.js";
 import { slipHtml, SLIP_RE } from "./slip.js";
-import { SHIPPED_PAGE, shippedMatches, shippedHtml } from "./shippedlist.js";
+import { SHIPPED_PAGE, shippedMatches, shippedHtml, shippedWhen } from "./shippedlist.js";
+import { initBills, openBills, stopBills, renderBills, billsShown, setBilling } from "./bills.js";
+import { initSupplies, setSupplyList, openSupplies, supplyButton } from "./supplies.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -2048,7 +2050,7 @@ function renderSide() {
       p = problems(it);
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${holdHtml(it)}${damageBox(it)}${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
   <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
-  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button>${delItemBtn(it)}<button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
+  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}<button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
     return;
   }
   if (st.mode === "details" && st.sel) {
@@ -2973,14 +2975,19 @@ function saveRack(form) {
   );
 }
 
-let toastT;
+let toastT,
+  toastUndo = null;
+// o.undo: its Undo takes back the last thing on this phone's Undo list; o.onUndo: its Undo runs that instead (Add
+// supplies, src/supplies.js).
 function toast(t, o = {}) {
-  const el = $("#toast");
+  const el = $("#toast"),
+    undo = o.undo || !!o.onUndo;
   delete el.dataset.del;
-  el.innerHTML = esc(t) + (o.undo ? `<button class="btn tundo" type="button" data-undo>Undo</button>` : "");
+  toastUndo = o.onUndo || null;
+  el.innerHTML = esc(t) + (undo ? `<button class="btn tundo" type="button" data-undo>Undo</button>` : "");
   el.hidden = false;
   clearTimeout(toastT);
-  toastT = setTimeout(() => (el.hidden = true), o.undo ? 8000 : 3800);
+  toastT = setTimeout(() => (el.hidden = true), undo ? 8000 : 3800);
 }
 
 /* ============ search ============ */
@@ -4278,6 +4285,9 @@ export function fromServer(d) {
     $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#longCard").hidden = !ADMIN;
+    $("#billCard").hidden = !ADMIN;
+    $("#acctBills").hidden = !ADMIN;
+    renderBills();
     $("#trackCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#alertCard").hidden = !ADMIN;
@@ -4342,6 +4352,11 @@ export function fromServer(d) {
   if (d.company) showCompany(companyOf(d.company, COPY.name));
   if ("people" in d) showPeople(d.people);
   if ("alerts" in d) ALERTS = d.alerts;
+  if ("billing" in d) {
+    setBilling(d.billing);
+    setSupplyList(d.billing);
+    suppliesChanged();
+  }
   if ("people" in d || "alerts" in d) showAlerts();
   if ("customers" in d) showCustomers(d.customers);
   if (d.layout) {
@@ -4501,6 +4516,7 @@ function redrawRemote() {
   else renderOverview();
   renderInHand();
   if (storageShown()) renderStorage();
+  if (billsShown()) renderBills();
   if (!$("#scan").hidden && !typing($("#scanbox"))) renderScan();
   if (!$("#res").hidden) showRes();
   renderLabels();
@@ -4912,7 +4928,18 @@ document.addEventListener("visibilitychange", () => document.hidden && sendAllDe
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-delitem]");
   if (b) adminDelete(b.dataset.delitem);
+  // Add supplies (billing wave 2A) on an item's details: on its customer's bill, with its label.
+  const s = e.target.closest("[data-supitem]"),
+    it = s && findAny(s.dataset.supitem);
+  if (it)
+    openSupplies({ on: "item:" + it.id, customer: it.customer, item: it.code, what: "label " + labelWords(it.code) });
 });
+// The supplies price list changed (or was first heard): the Add supplies buttons come and go with it.
+function suppliesChanged() {
+  if (st.view === "av" && st.mode === "item") renderSide();
+  if (!$("#floorDlg").hidden) renderFloor();
+  if (SHIP.stop) renderShipped();
+}
 // How long ago, in plain words: "just now", "25 min ago", "3 hours ago", then a day and time.
 function ago(t) {
   const m = Math.floor((Date.now() - t) / 60000);
@@ -4971,7 +4998,8 @@ function renderShipped() {
     L.innerHTML = `<p class="legend" id="shipNone">Nothing has shipped yet. Each time items ship (the pick list's Ship, or a dock label scanned), they're listed here for 2 years.</p>`;
   else if (!list.length)
     L.innerHTML = `<p class="legend" id="shipNone">No shipment ${more ? "shown " : ""}has “${esc(q)}”.${more ? " Tap Show older to look further back, or type a whole packing slip number." : ""}</p>`;
-  else L.innerHTML = shippedHtml(list, { q, po: COMPANY.fields.po, reprint: true, staff: true });
+  else
+    L.innerHTML = shippedHtml(list, { q, po: COMPANY.fields.po, reprint: true, staff: true, supplies: supplyButton });
   $("#shipFoot").textContent = all.length
     ? `Shipments from the last 2 years${more ? `, the latest ${SHIP.list.length.toLocaleString("en-US")} shown` : ""}. Shipped items leave the map after 60 days; they stay here.`
     : "";
@@ -4991,6 +5019,16 @@ $("#shipList").addEventListener("click", e => {
   const b = e.target.closest("[data-reprint]"),
     rec = b && [...(SHIP.list || []), ...SHIP.found].find(x => x.id === b.dataset.reprint);
   if (rec) printSlips([rec]);
+  // Add supplies (billing wave 2A) on a shipment: on its customer's bill, with its packing slip number.
+  const s = e.target.closest("[data-supship]"),
+    sh = s && [...(SHIP.list || []), ...SHIP.found].find(x => x.id === s.dataset.supship);
+  if (sh)
+    openSupplies({
+      on: "ship:" + sh.id,
+      customer: sh.customer,
+      slip: sh.slip || "",
+      what: sh.slip ? `packing slip ${sh.slip}` : `the shipment of ${shippedWhen(sh.at)}`,
+    });
 });
 
 /* ============ the Storage report (SR) ============ */
@@ -5113,6 +5151,7 @@ function changed() {
   else renderOverview();
   renderInHand();
   if (storageShown()) renderStorage();
+  if (billsShown()) renderBills();
   if (!$("#scan").hidden) renderScan();
   if (!$("#res").hidden) showRes();
   renderLabels();
@@ -6623,7 +6662,11 @@ function endMove() {
   $("#msg").textContent = "";
 }
 $("#toast").addEventListener("click", e => {
-  if (e.target.closest("[data-undo]")) {
+  if (e.target.closest("[data-undo]") && toastUndo) {
+    const f = toastUndo;
+    toastUndo = null;
+    f();
+  } else if (e.target.closest("[data-undo]")) {
     const k = LOG.length && LOG[LOG.length - 1].kind;
     undoLast();
     SC.view = null;
@@ -7116,7 +7159,7 @@ function renderFloor() {
       holdHtml(it) +
       damageBox(it) +
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
-      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button>${delItemBtn(it)}</div>` +
+      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}</div>` +
       (needsAttn(it)
         ? `<p class="legend">Needs attention: ${esc([...problems(it), it.flag ? it.note || "Flagged" : ""].filter(Boolean).join(". "))}.</p>`
         : "");
@@ -7665,7 +7708,7 @@ addEventListener("resize", () => {
 });
 
 /* ============ dialogs ============ */
-const DLGS = ["guide", "count", "pick", "today"],
+const DLGS = ["guide", "count", "pick", "today", "supply"],
   dlgOpener = {};
 function openDlg(id) {
   const d = $("#" + id);
@@ -9998,6 +10041,7 @@ const SET_PAGES = {
   store: { box: "#storePage", title: "storeTitle", hash: "#storage" },
   ship: { box: "#shipPage", title: "shipTitle", hash: "#shipped" },
   help: { box: "#helpPage", title: "helpTitle", hash: "#help" },
+  bills: { box: "#billPage", title: "billTitle", hash: "#bills" },
 };
 const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
 function showSettings(push, page = "settings") {
@@ -10009,6 +10053,8 @@ function showSettings(push, page = "settings") {
   if (page === "store") renderStorage();
   if (page === "ship") openShipped();
   else stopShipped();
+  if (page === "bills") openBills();
+  else stopBills();
   s.setAttribute("aria-labelledby", P.title);
   if (s.hidden) {
     // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
@@ -10052,6 +10098,7 @@ function leaveSettings(how) {
   if (s.hidden) return;
   s.hidden = true;
   stopShipped();
+  stopBills();
   document.documentElement.classList.remove("insettings");
   coverMap();
   if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
@@ -10083,6 +10130,26 @@ $("#acctShip").addEventListener("click", e => {
   showSettings(true, "ship");
 });
 $("#shipBack").addEventListener("click", () => leaveSettings("button"));
+// Bills (ADR 0027, admins): every customer's bill for a month (src/bills.js).
+$("#acctBills").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true, "bills");
+});
+$("#billBack").addEventListener("click", () => leaveSettings("button"));
+initSupplies({ $, esc, toast, openDlg, closeDlg, admin: () => ADMIN });
+initBills({
+  $,
+  esc,
+  plural,
+  toast,
+  saveFile,
+  dateWords,
+  labelWords,
+  typeWord: typeName,
+  items: inWarehouse,
+  admin: () => ADMIN,
+  showSettings: page => showSettings(true, page),
+});
 $("#acctHelp").addEventListener("click", e => {
   e.stopPropagation();
   showSettings(true, "help");

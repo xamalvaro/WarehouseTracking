@@ -10,11 +10,14 @@
 //   - null, undefined or "": an empty cell.
 //   - { v, f, b }: v a number (or text), f its format: "int" (1,234), "pct" (60%), "date" (12/8/2026),
 //     "datetime" (12/8/2026 14:05, v in milliseconds since 1970, shown in this phone's time), b: true for bold.
+//     "usd" ($1,284.10, v in dollars).
 //     Dates and times use Excel's own formats, so they show the way the computer opening the file writes dates.
 
-const FMT = { int: 3, pct: 9, date: 14, datetime: 22 }; // Excel's built-in number formats
+// Excel's built-in number formats, and our own (numFmts below): usd, dollars and cents ($1,284.10; v in dollars).
+const FMT = { int: 3, pct: 9, date: 14, datetime: 22, usd: 164 };
+const OWN_FMT = { 164: '"$"#,##0.00' };
 // Styles (cellXfs below): every format, plain and bold. Index = style number in the sheet.
-const STYLES = [null, "int", "pct", "date", "datetime"].flatMap(f => [
+const STYLES = [null, "int", "pct", "date", "datetime", "usd"].flatMap(f => [
   { f, b: false },
   { f, b: true },
 ]);
@@ -88,6 +91,9 @@ function sheetXml({ rows, widths = [], freeze = false }) {
 const stylesXml = () =>
   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
   `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+  `<numFmts count="${Object.keys(OWN_FMT).length}">${Object.entries(OWN_FMT)
+    .map(([id, code]) => `<numFmt numFmtId="${id}" formatCode="${xmlText(code)}"/>`)
+    .join("")}</numFmts>` +
   `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>` +
   `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
   `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +

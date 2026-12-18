@@ -17,7 +17,7 @@ Before you start: the three tools in `docs/new-customer.md` › "Before you star
    against real Google and GitHub accounts.
 4. Blaze with a $1 budget alert: `docs/new-customer.md` step 3, items 1 and 2. Then **run the same command again**: it
    turns on what Try the demo needs (Functions, Scheduler, the IAM Credentials API) and gives the server's account its
-   three roles.
+   roles.
 5. Commit the changed `copies.json` on a branch, open a pull request, merge it. The **Publish to Sample Storage Co** job
    publishes the site and the demo's server part.
 6. Open `https://gk-warehouse-demo.web.app` and press **Try the demo**. The first press writes the sample (a few seconds).
@@ -30,6 +30,19 @@ Google Cloud console › the demo project › **Logging › Logs Explorer**, sea
   Blaze wasn't on yet. Re-run the job on GitHub's Actions tab.
 - "403 … not allowed to invoke": an organization policy blocks public functions. Use a personal Google account's
   project (no organization).
+
+## Under a company Google Workspace (found on the first real run, 2026-12-17)
+A project made with a Workspace account (not a plain Gmail one) has organization policies that a personal project
+doesn't. In Google Cloud console, pick the organization, give yourself **Organization Policy Administrator** (IAM &
+Admin › IAM), then pick the demo project › IAM & Admin › **Organization Policies** and override, for this project only:
+- **Disable service account key creation** (and its "(managed)" twin if shown): Enforcement **Off**. Otherwise step 10
+  stops with "Key creation is disabled".
+- **Domain restricted sharing**: **Allow All**. Otherwise Try the demo is refused ("403 … not allowed to invoke").
+
+The publish job's "Could not build the function due to a missing permission on the build service account" is the same
+cause; the script now gives that account **Cloud Build Builder**, so run it again (or give the role by hand:
+`gcloud projects add-iam-policy-binding <project> --member=serviceAccount:<project number>-compute@developer.gserviceaccount.com --role=roles/cloudbuild.builds.builder`)
+and re-run the publish job.
 
 ## First real run of the setup script (PR 88, never run against real accounts)
 Tick each as it goes; note anything that differs in the PR or the progress notes, so the script and

@@ -1153,6 +1153,105 @@ describe("warehouse map against the emulators", () => {
     });
   });
 
+  describe("billing (ADR 0027)", () => {
+    const KEY = viewKey("Test Builders");
+    const charge = (o = {}) => ({ month: "2026-12", key: KEY, customer: "Test Builders", kind: "manual", desc: "Forklift and two people for an hour", qty: 1, unit: 8500, cents: 8500, at: Date.now(), by: "Alice T.", email: "alice@example.com", ...o });
+    const bill = (o = {}) => ({ month: "2026-11", key: KEY, customer: "Test Builders", sections: { storage: { lines: [], cents: 2475, rate: 0.05 } }, cents: 2475, by: "Alice T.", email: "alice@example.com", ...o });
+    // Made by admins in Settings › Billing; read by everyone on the list (Add supplies picks from its price list, 2A).
+    test("an admin saves Settings › Billing a field at a time; a worker reads it but can't change it; a stranger or a signed-out visitor can't read it", async () => {
+      alice.sync.saveBilling({ method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full" });
+      await wait(async () => (await get("meta/billing"))?.divisor === 194);
+      alice.sync.saveBilling({ rates: { lb: 0.035 } });
+      const got = await wait(async () => { const d = await get("meta/billing"); return d?.rates?.lb === 0.035 && d; });
+      assert.deepEqual([got.divisor, got.partial, got.method], [194, "full", "lb"], "one field saved leaves the others");
+      alice.sync.saveBilling({ handling: { crate: { in: 5, out: 7.5 } } });
+      await wait(async () => (await get("meta/billing"))?.handling?.crate?.out === 7.5);
+      await assert.rejects(rawSet(doc(ana.db, "meta", "billing"), { divisor: 139 }, { merge: true }), DENIED, "a worker");
+      alice.sync.saveBilling({ supplies: [{ name: "Blanket", cents: 1500 }] });
+      assert.deepEqual((await wait(async () => { const d = (await getDoc(doc(ana.db, "meta", "billing"))).data(); return d?.supplies && d; })).supplies, [{ name: "Blanket", cents: 1500 }], "a worker reads the price list");
+      await assert.rejects(rawSet(doc(ana.db, "meta", "billing"), { supplies: [] }, { merge: true }), DENIED, "a worker can't change it");
+      for (const c of [bob, nobody]) await assert.rejects(getDoc(doc(c.db, "meta", "billing")), DENIED);
+      for (const [why, d] of [["divisor 0", { divisor: 0 }], ["divisor 1.5", { divisor: 1.5 }], ["a minus rate", { rates: { lb: -1 } }], ["another method", { method: "pallet" }], ["another rule", { partial: "week" }], ["another field", { note: "x" }], ["a minus handling price", { handling: { crate: { in: -1 } } }], ["another type", { handling: { truck: { in: 5 } } }], ["41 supplies", { supplies: Array.from({ length: 41 }, (_, i) => ({ name: "S" + i, cents: 100 })) }]])
+        await assert.rejects(rawSet(doc(alice.db, "meta", "billing"), d, { merge: true }), DENIED, why);
+    });
+    // Supplies (wave 2A): Add supplies on an item or a shipment, by anyone on the list (a worker here); Undo by who
+    // added it, within 10 minutes.
+    test("a worker adds a supplies charge and takes it back; not someone else's, not a late one, not another kind; a stranger can't add one", async () => {
+      const sup = (o = {}) => charge({ kind: "supplies", desc: "Blanket", qty: 2, unit: 1500, cents: 3000, item: "I-7Z8Y", by: "Ana", email: "ana@example.com", ...o });
+      const p = ana.sync.addCharge({ month: "2026-12", key: KEY, customer: "Test Builders", kind: "supplies", desc: "Blanket", qty: 2, unit: 1500, cents: 3000, item: "I-7Z8Y" });
+      await p;
+      assert.equal((await get("charges/" + p.id)).cents, 3000);
+      await assert.rejects(getDocs(collection(ana.db, "charges")), DENIED, "a worker doesn't read the ledger");
+      for (const [why, o] of [["another kind", { kind: "manual" }], ["cents not quantity × price", { cents: 2900 }], ["half a blanket", { qty: 1.5, cents: 2250 }], ["a minus price", { unit: -1500, cents: -3000 }], ["as someone else", { email: "alice@example.com" }]])
+        await assert.rejects(rawSet(doc(collection(ana.db, "charges")), sup(o)), DENIED, why);
+      await assert.rejects(rawSet(doc(collection(bob.db, "charges")), sup({ email: "bob@example.com" })), DENIED, "a stranger");
+      await rawSet(doc(ana.db, "charges", "old"), sup({ at: Date.now() - 11 * 60000 }));
+      await rawSet(doc(alice.db, "charges", "alices"), sup({ by: "Alice T.", email: "alice@example.com" }));
+      for (const id of ["old", "alices"]) await assert.rejects(rawDelete(doc(ana.db, "charges", id)), DENIED, id);
+      await rawSet(doc(alice.db, "charges", "man"), charge());
+      await assert.rejects(rawDelete(doc(ana.db, "charges", "man")), DENIED, "Other charges");
+      ana.sync.removeCharge(p.id);
+      await wait(async () => !(await get("charges/" + p.id)));
+    });
+    // Other charges: made and removed by admins on the Bills page.
+    test("an admin adds and removes a charge; a worker, a stranger or a signed-out visitor can't read or add one; a broken one is refused", async () => {
+      alice.sync.addCharge({ month: "2026-12", key: KEY, customer: "Test Builders", kind: "manual", desc: "Forklift", qty: 1, unit: 8500, cents: 8500 });
+      const [d] = await wait(async () => { const q = await getDocs(collection(alice.db, "charges")); return q.size && q.docs; });
+      assert.deepEqual([d.data().cents, d.data().by, d.data().email], [8500, "Alice T.", "alice@example.com"]);
+      for (const c of [ana, bob, nobody]) {
+        await assert.rejects(getDocs(collection(c.db, "charges")), DENIED);
+        await assert.rejects(rawSet(doc(collection(c.db, "charges")), charge({ email: c === ana ? "ana@example.com" : "bob@example.com" })), DENIED);
+        await assert.rejects(rawDelete(doc(c.db, "charges", d.id)), DENIED);
+      }
+      for (const [why, o] of [["no amount", { cents: 0 }], ["cents with a fraction", { cents: 85.5 }], ["no words", { desc: "" }], ["long words", { desc: "x".repeat(121) }], ["a kind the ledger has no section for", { kind: "storage" }], ["a bad month", { month: "2026-13" }], ["as someone else", { email: "ana@example.com" }], ["over 30 days ago", { at: Date.now() - 31 * DAY }], ["another field", { note: "x" }]])
+        await assert.rejects(rawSet(doc(collection(alice.db, "charges")), charge(o)), DENIED, why);
+      await rawSet(doc(collection(alice.db, "charges")), charge({ cents: -1000, unit: -1000, desc: "Credit" }));
+      alice.sync.removeCharge(d.id);
+      await wait(async () => !(await get("charges/" + d.id)));
+    });
+    test("Close month saves each customer's bill and the month's mark, after which no charge of that month can be added or removed (any customer); Reopen month deletes them; only admins, and nobody changes one", async () => {
+      await rawSet(doc(alice.db, "charges", "k1"), charge({ month: "2026-11" }));
+      await alice.sync.closeMonth("2026-11", [{ month: "2026-11", key: KEY, customer: "Test Builders", sections: { storage: { lines: [{ code: "I-7Z8Y", billed: 495, lbs: null, cents: 2475 }], cents: 2475, rate: 0.05, divisor: 194 } }, cents: 2475 }]);
+      const got = await get(`bills/2026-11_${KEY}`);
+      assert.deepEqual([got.cents, got.by, got.sections.storage.lines[0].billed], [2475, "Alice T.", 495]);
+      assert.equal((await get("bills/2026-11")).by, "Alice T.", "the month's mark");
+      await assert.rejects(rawSet(doc(collection(alice.db, "charges")), charge({ month: "2026-11" })), DENIED, "no new charge on a closed month");
+      await assert.rejects(rawSet(doc(collection(alice.db, "charges")), charge({ month: "2026-11", key: viewKey("Other Co"), customer: "Other Co" })), DENIED, "nor for a customer with no bill that month");
+      await assert.rejects(rawDelete(doc(alice.db, "charges", "k1")), DENIED, "nor taking one off");
+      await rawSet(doc(collection(alice.db, "charges")), charge({ month: "2026-12" })); // another month still takes them
+      await assert.rejects(rawSet(doc(alice.db, "bills", `2026-11_${KEY}`), { ...bill(), closedAt: serverTimestamp() }), DENIED, "nobody changes one");
+      for (const c of [ana, bob, nobody]) {
+        await assert.rejects(getDocs(collection(c.db, "bills")), DENIED);
+        await assert.rejects(rawDelete(doc(c.db, "bills", `2026-11_${KEY}`)), DENIED);
+        await assert.rejects(rawSet(doc(c.db, "bills", `2026-10_${KEY}`), { ...bill({ month: "2026-10", email: "ana@example.com" }), closedAt: serverTimestamp() }), DENIED);
+      }
+      await assert.rejects(rawSet(doc(alice.db, "bills", `2026-09_${KEY}`), { ...bill(), closedAt: serverTimestamp() }), DENIED, "its id is its month and customer");
+      await assert.rejects(rawSet(doc(alice.db, "bills", `2026-10_${KEY}`), { ...bill({ month: "2026-10" }), closedAt: Date.now() }), DENIED, "closed at the database's time");
+      await alice.sync.reopenMonth("2026-11", [KEY]);
+      assert.equal(await get(`bills/2026-11_${KEY}`), null);
+      assert.equal(await get("bills/2026-11"), null);
+      await rawDelete(doc(alice.db, "charges", "k1"));
+    });
+    test("the Bills page hears the items shipped since the month began, the month's charges and its closed bills", async () => {
+      const from = new Date(2026, 11, 1).getTime();
+      await put("items/s1", item({ code: "I-5001", status: "shipped", rack: null, shippedAt: from + DAY, customer: "Test Builders" }));
+      await put("items/s0", item({ code: "I-5000", status: "shipped", rack: null, shippedAt: from - DAY, customer: "Test Builders" }));
+      await put("charges/k1", charge());
+      await put("charges/k0", charge({ month: "2026-11" }));
+      await put(`bills/2026-12_${KEY}`, bill({ month: "2026-12" })); // a customer's bill without the month's mark: not closed
+      const heard = {};
+      const stop = alice.sync.listenBills("2026-12", from, d => Object.assign(heard, d));
+      await wait(() => heard.shipped && heard.charges && heard.closed);
+      stop();
+      assert.deepEqual([heard.shipped.map(x => x.code), heard.charges.map(x => x.id), heard.closed.size], [["I-5001"], ["k1"], 0]);
+      await put("bills/2026-12", { month: "2026-12", by: "Alice T.", email: "alice@example.com" });
+      const again = {};
+      const stop2 = alice.sync.listenBills("2026-12", from, d => Object.assign(again, d));
+      await wait(() => again.closed && again.closed.size === 1);
+      stop2();
+    });
+  });
+
   describe("60-day cleanup", () => {
     test("cleanup deletes only items shipped more than 60 days ago, at most once a day", async () => {
       const now = Date.now();

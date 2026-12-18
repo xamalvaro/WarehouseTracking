@@ -6,6 +6,29 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Bills (ADR 0027, 2026-12-18): billed weight is the higher of the actual and the dimensional weight; a month's bill
+  // counts the items shipped since it began; Settings › Billing sends only what was changed in it (standard 7).
+  {
+    name: "Bills bill the actual weight whenever there is one, even under the dimensional weight (ADR 0027)",
+    file: "src/billing.js",
+    find: "return lbs !== null && lbs >= dim ?",
+    put: "return lbs !== null ?",
+    fails: ["bills: the customer's bill shows each item's actual, dimensional and billed weight, and which was used"],
+  },
+  {
+    name: "A month's bills leave out items shipped since it began (ADR 0027)",
+    file: "src/bills.js",
+    find: "    items: [...(BILL.shipped || []), ...H.items()],\n",
+    put: "    items: H.items(),\n",
+    fails: ["bills: Account menu › Bills opens this month, says the rates are placeholders, and bills Billtest Co $87.10 (24.75 + 35.00 + 24.75 dimensional + 2.60 shipped this month, nothing for the item shipped last month)"],
+  },
+  {
+    name: "Settings › Billing's divisor box keeps the value it opened with after another admin's save (ADR 0027, standard 7)",
+    file: "src/bills.js",
+    find: "  follow($(\"#billDivisor\"), String(SETTINGS.divisor));\n",
+    put: "\n",
+    fails: ["bills: saving the rate keeps another admin's newer divisor, and the box followed it while unchanged here (standard 7)"],
+  },
   // The shipping record (5B, 2026-12-17): Undo of a ship takes its record back, and a record holds only a row's fields.
   {
     name: "Undo of a ship leaves its shipping record (5B)",
