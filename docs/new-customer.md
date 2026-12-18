@@ -96,8 +96,9 @@ green. (`builtInPlan` is **false** for every copy but GK's.)
 ## 6. Check it (2 minutes)
 Open `https://acme-warehouse.web.app` and sign in with the admin's Google account (or First time? Create a password with
 the admin's email, then open the link in the email it sends). The top says **Acme Storage**, and
-**Set up your warehouse** covers the map: the company's name, logo and theme, the building's real size (optional),
-a sample warehouse or an empty plan, and a sketch or measured floor plan. **Set up the map** saves it and opens Edit
+**Set up your warehouse** covers the map and asks four questions, one at a time: the company's name, logo and theme;
+a sample warehouse or an empty plan; the building's real size (Yes makes a measured floor plan, Not yet a sketch); and
+what you track. **Set up the map** saves it and opens Edit
 floor plan (nothing of GK's anywhere). Until then everyone else sees the walls only. A Google account not on the
 allowed list lands on the "not authorized" page. Everyone else is added on screen by that admin: tap your account at
 the top right › **Settings** › **People**.

@@ -2305,7 +2305,7 @@ const WALLS = EMPTY_LAYOUT.items.find(i => i.kind === "building");
 test("setup (SU:3b): the sizes typed: both, neither (not for a measured plan), or say what's wrong", () => {
   assert.deepEqual(setupSizes(" 200 ", "150.5", true), { lengthFt: 200, widthFt: 150.5 });
   assert.deepEqual(setupSizes("", "", false), { lengthFt: null, widthFt: null });
-  assert.match(setupSizes("", "", true).problem, /measured floor plan needs the building's real length and width/);
+  assert.match(setupSizes("", "", true).problem, /real length and width, or choose Not yet/);
   assert.match(setupSizes("200", "", false).problem, /both/);
   for (const bad of ["0", "-5", "5001", "abc"]) assert.match(setupSizes(bad, "100", false).problem, /between 1 and 5,000/, bad);
 });

@@ -89,50 +89,57 @@
  <section class="setpage" id="setup" aria-labelledby="suTitle" hidden>
   <div class="setin">
    <div class="sutop"><h2 id="suTitle" tabindex="-1">Set up your warehouse</h2><p id="suWho"></p></div>
-   <p class="legend sulead">A few things before the map is ready. Everything here can be changed later, in Settings and Edit floor plan.</p>
+   <p class="legend sulead" id="suLead">Four quick questions, about 3 minutes. You can change every answer later, in Settings and Edit floor plan.</p>
    <form id="suForm" novalidate>
-    <div class="setgrid">
-     <div class="setcol">
-      <div class="card datacard">
-       <h3>1. Company</h3>
-       <div class="form"><label>Company name<input id="suName" maxlength="60" autocomplete="organization"></label></div>
-       <div class="cologo" id="suLogoBox" hidden><img id="suLogo" alt="Your logo"></div>
-       <div class="btns"><button class="btn" id="suChoose" type="button">Choose logo</button><button class="btn" id="suNoLogo" type="button" hidden>Remove logo</button></div>
-       <input type="file" id="suFile" accept="image/*" hidden>
-       <p class="legend" id="suLogoMsg" aria-live="polite">Shown at the top of the map. Any picture; it's made small on this phone.</p>
-       <p class="legend"><b>Theme</b>: the colour of buttons and marks for everyone.</p>
-       <div class="thpick" id="suTheme" role="group" aria-label="Theme for everyone"></div>
-      </div>
-      <div class="card datacard">
-       <h3>2. Your building</h3>
-       <div class="form">
-        <label>Real length (ft), along the back wall<input id="suLen" type="number" inputmode="decimal" min="1" max="5000" step="any" autocomplete="off"></label>
-        <label>Real width (ft), back wall to the front<input id="suWid" type="number" inputmode="decimal" min="1" max="5000" step="any" autocomplete="off"></label>
+    <p class="sucount" id="suCount">Step 1 of 4</p>
+    <ol class="susteps" aria-hidden="true"><li>Company</li><li>Start with</li><li>Building size</li><li>What you track</li></ol>
+    <section class="card datacard sustep" data-sustep="1" aria-labelledby="suQ1">
+     <h3 class="suq" id="suQ1" tabindex="-1">What's your company called?</h3>
+     <p class="legend suwhy">Shown at the top of the map and in the browser tab.</p>
+     <div class="form"><label>Company name<input id="suName" maxlength="60" autocomplete="organization"></label></div>
+     <div class="cologo" id="suLogoBox" hidden><img id="suLogo" alt="Your logo"></div>
+     <div class="btns"><button class="btn" id="suChoose" type="button">Choose logo (optional)</button><button class="btn" id="suNoLogo" type="button" hidden>Remove logo</button></div>
+     <input type="file" id="suFile" accept="image/*" hidden>
+     <p class="legend" id="suLogoMsg" aria-live="polite">Any picture; it's made small on this phone.</p>
+     <p class="legend"><b>Theme</b>: the colour of buttons and marks, for everyone.</p>
+     <div class="thpick" id="suTheme" role="group" aria-label="Theme for everyone"></div>
+    </section>
+    <fieldset class="card datacard sustep" data-sustep="2" hidden>
+     <legend><h3 class="suq" tabindex="-1">How do you want to start?</h3></legend>
+     <p class="legend suwhy">Either way, you make it match your building right after, in Edit floor plan.</p>
+     <div class="supick">
+      <label class="supk"><span class="supkh"><input type="radio" name="suStart" value="sample" checked><b>A sample warehouse</b><span class="sutag">Easiest</span></span>
+       <svg viewBox="0 0 200 110" aria-hidden="true"><rect x="4" y="4" width="192" height="102" fill="none" stroke="var(--steel)" stroke-width="3"/><g fill="var(--panel)" stroke="var(--steel)"><rect x="8" y="10" width="7" height="62"/><rect x="38" y="10" width="12" height="62"/><rect x="70" y="10" width="12" height="62"/><rect x="185" y="40" width="7" height="42"/></g><rect x="144" y="8" width="50" height="26" fill="none" stroke="var(--steel)" stroke-dasharray="3 2"/><text x="169" y="24" font-size="8" fill="var(--mist)" text-anchor="middle">Floor A</text><rect x="7" y="83" width="48" height="20" fill="none" stroke="var(--steel)" stroke-dasharray="3 2"/><text x="31" y="96" font-size="8" fill="var(--mist)" text-anchor="middle">Office</text><g fill="var(--accent)"><rect x="108" y="102" width="14" height="4"/><rect x="148" y="102" width="14" height="4"/></g></svg>
+       <span class="legend">Rack 1 to 4, Dock 1 and 2, Floor A and an Office zone. Drag them where yours are, change their sizes, delete what you don't have.</span></label>
+      <label class="supk"><span class="supkh"><input type="radio" name="suStart" value="empty"><b>An empty floor plan</b></span>
+       <svg viewBox="0 0 200 110" aria-hidden="true"><rect x="4" y="4" width="192" height="102" fill="none" stroke="var(--steel)" stroke-width="3"/><text x="100" y="60" font-size="9" fill="var(--mist)" text-anchor="middle">Only the walls</text></svg>
+       <span class="legend">Just the walls. You add each rack, shelf and dock. Good if your layout is nothing like the sample.</span></label>
+     </div>
+    </fieldset>
+    <fieldset class="card datacard sustep" data-sustep="3" hidden>
+     <legend><h3 class="suq" tabindex="-1">Do you know your building's size?</h3></legend>
+     <p class="legend suwhy">With it, every square foot on the map is exact. Without it, the map still works: you drag shapes until they look right.</p>
+     <div class="supick">
+      <div class="supk"><label class="supkh"><input type="radio" name="suSize" value="yes"><b>Yes, I'll type it</b></label>
+       <span class="legend">Measured inside the walls, in feet.</span>
+       <svg viewBox="0 0 200 90" aria-hidden="true"><rect x="30" y="16" width="140" height="56" fill="none" stroke="var(--steel)" stroke-width="3"/><text x="100" y="11" font-size="9" fill="var(--mist)" text-anchor="middle">Back wall</text><g stroke="var(--accentT)" stroke-width="1.5" fill="none"><path d="M30 82H170M30 78v8M170 78v8"/><path d="M180 16V72M176 16h8M176 72h8"/></g><text x="100" y="48" font-size="9" fill="var(--accentT)" text-anchor="middle">length along the back wall</text><text x="188" y="47" font-size="9" fill="var(--accentT)" transform="rotate(90 188 47)" text-anchor="middle">width</text></svg>
+       <div class="form g2" id="suSizes" hidden>
+        <label>Real length (ft)<input id="suLen" type="number" inputmode="decimal" min="1" max="5000" step="any" autocomplete="off"></label>
+        <label>Real width (ft)<input id="suWid" type="number" inputmode="decimal" min="1" max="5000" step="any" autocomplete="off"></label>
        </div>
-       <p class="legend">Measured inside the walls. Leave them empty if you don't know yet: the map works without them.</p>
+      </div>
+      <div class="supk"><label class="supkh"><input type="radio" name="suSize" value="no" checked><b>Not yet</b></label>
+       <span class="legend">Sketch it now: drag shapes to look right. Rack and shelf space show; the building's square feet wait until it's measured in Edit floor plan.</span>
       </div>
      </div>
-     <div class="setcol">
-      <fieldset class="card datacard suchoice">
-       <legend><h3>3. Start with</h3></legend>
-       <label class="chk"><input type="radio" name="suStart" value="sample" checked><span><b>A sample warehouse</b>: Rack 1 to 4, Dock 1 and 2, Floor A and an Office zone, to move, change or delete.</span></label>
-       <label class="chk"><input type="radio" name="suStart" value="empty"><span><b>An empty plan</b>: only the walls. You add racks, shelves and docks in Edit floor plan.</span></label>
-      </fieldset>
-      <fieldset class="card datacard suchoice">
-       <legend><h3>4. Floor plan</h3></legend>
-       <label class="chk"><input type="radio" name="suPlan" value="sketch" checked><span><b>Sketch</b>: drag shapes to look right. Shows rack and shelf space, not the building's square feet.</span></label>
-       <label class="chk"><input type="radio" name="suPlan" value="measured"><span><b>Measured</b>: type every shape's real size in feet. Square feet everywhere are exact. Needs the building's real length and width.</span></label>
-       <p class="legend">A sketch can be made measured later; not the other way.</p>
-      </fieldset>
-      <fieldset class="card datacard suchoice">
-       <legend><h3>5. What you track</h3></legend>
-       <p class="legend">Every item has a customer and a job. Tick what else you write down for an item, and add up to 5 of your own, like BOL.</p>
-       <div class="track" id="suTrack"></div>
-      </fieldset>
-      <div class="btns"><button class="btn go" id="suGo" type="submit">Set up the map</button></div>
-      <p class="msg" id="suMsg" aria-live="polite"></p>
-     </div>
-    </div>
+    </fieldset>
+    <fieldset class="card datacard sustep" data-sustep="4" hidden>
+     <legend><h3 class="suq" tabindex="-1">What do you write down for each item?</h3></legend>
+     <p class="legend suwhy">Every item has a <b>customer</b> and a <b>job</b>. Tick what else you write down for an item, and add up to 5 of your own, like BOL.</p>
+     <div class="track" id="suTrack"></div>
+    </fieldset>
+    <p class="msg" id="suMsg" aria-live="polite"></p>
+    <div class="btns sufoot"><button class="btn" id="suBack" type="button" hidden>‹ Back</button><button class="btn go" id="suGo" type="submit">Next ›</button></div>
    </form>
   </div>
  </section>
