@@ -13,7 +13,7 @@ let HEARD = false;
 // The Settings form: the list it was drawn from (JSON), so another admin's save redraws it only while it is unchanged.
 let BASE = "[]";
 // What Add supplies is open for: { on, customer, item?, slip?, what }. on: "item:{id}" or "ship:{id}" (its Undo list);
-// what: "0C1S" or "packing slip PS-…".
+// what: "label 0C1S" or "packing slip PS-…".
 let FOR = null;
 // Supplies this phone added, for Undo: [{ id, key: what it was added on, customer, desc, qty, cents, at }].
 const RECENT = [];

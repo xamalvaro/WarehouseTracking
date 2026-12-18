@@ -5241,13 +5241,16 @@ await sectionClean("what you track (wave 5)");
   const sl = await until(async () => (await get("meta/billing"))?.supplies);
   ok("bills: Sam adds Blanket at $15.00 to Settings › Billing's supplies list (and storage stays on the placeholder rates)",
     JSON.stringify(sl) === JSON.stringify([{ name: "Blanket", cents: 1500 }]) && !("divisor" in ((await get("meta/billing")) || {})), JSON.stringify(sl));
-  const found = await until(async () => { await search(A, "Bill Job"); return A.isVisible('#rlist [data-item="bl3"]'); });
-  if (!found) console.log("    bills step: Ana's search: " + JSON.stringify(await A.evaluate(() => ({ q: document.querySelector("#q")?.value, res: document.querySelector("#res")?.hidden, settings: !document.querySelector("#settings")?.hidden, text: document.querySelector("#res")?.textContent.slice(0, 200) })).catch(e => e.message)));
+  // The loads above were written with no ch (the database's time of the change), so a phone already open never hears
+  // them (catch-up sync, ADR 0016): this one is saved again with one, as the app saves.
+  await put("items/bl3", { ...(await get("items/bl3")), ch: new Date() });
+  await until(() => A.evaluate(() => !!window.__app?.peek?.("bl3")));
+  await until(async () => { await search(A, "Bill Job"); return A.isVisible('#rlist [data-item="bl3"]'); });
   await step(async () => { await A.click('#rlist [data-item="bl3"]'); await A.waitForSelector('#floorDlg [data-supitem="bl3"]', { timeout: 5000 }); });
   await step(() => A.click('#floorDlg [data-supitem="bl3"]'));
   ok("bills: Ana's Add supplies says whose bill it goes on", !!(await until(() => A.isVisible("#supply"))) && /Billtest Co's bill/.test(await A.textContent("#supFor")), await A.textContent("#supFor").catch(() => ""));
   { const ts = await tapSizes(A, "#supply button, #supply select, #supply input"); ok("…its buttons and boxes are at least 44 px tall", ts.length >= 3 && tall44(ts), JSON.stringify(ts)); }
-  await A.screenshot({ path: SHOTS + "supplies-add-desktop.png" }).catch(() => {});
+  await A.screenshot({ path: SHOTS + "supplies-add-phone.png" }).catch(() => {});
   await step(() => A.fill("#supQty", "2"));
   await step(() => A.click("#supAdd"));
   const sc = await until(async () => (await list("charges")).find(c => c.kind === "supplies"));
@@ -5260,7 +5263,7 @@ await sectionClean("what you track (wave 5)");
     await P.textContent('#billBody [data-billsec="supplies"]').catch(() => ""));
   await P.screenshot({ path: SHOTS + "supplies-bill-desktop.png" }).catch(() => {});
   await step(() => A.click('#floorDlg [data-supitem="bl3"]'));
-  await A.screenshot({ path: SHOTS + "supplies-undo-desktop.png" }).catch(() => {});
+  await A.screenshot({ path: SHOTS + "supplies-undo-phone.png" }).catch(() => {});
   await step(() => A.click("#supRecent [data-supundo]"));
   ok("bills: Ana's Undo takes it off the bill", !!(await until(async () => !(await list("charges")).length && /\$87\.10/.test(await P.textContent("#billCustTotal")))));
   await step(async () => { await A.keyboard.press("Escape"); await A.keyboard.press("Escape"); await clearSearch(A); await toMap(A); });

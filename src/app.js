@@ -4919,7 +4919,8 @@ document.addEventListener("click", e => {
   // Add supplies (billing wave 2A) on an item's details: on its customer's bill, with its label.
   const s = e.target.closest("[data-supitem]"),
     it = s && findAny(s.dataset.supitem);
-  if (it) openSupplies({ on: "item:" + it.id, customer: it.customer, item: it.code, what: labelWords(it.code) });
+  if (it)
+    openSupplies({ on: "item:" + it.id, customer: it.customer, item: it.code, what: "label " + labelWords(it.code) });
 });
 // The supplies price list changed (or was first heard): the Add supplies buttons come and go with it.
 function suppliesChanged() {
