@@ -10,7 +10,7 @@
 <body>
 <!-- Linked from the sign-in screen and the customer page (terms.html is its pair). A template: words in [brackets]
      are filled in, and the whole page checked by a lawyer, before a copy is sold. Keep it true to the code: Firebase
-     (src/sync.js, functions/), Resend (functions/index.js), the nightly backup kept 30 days (ADR 0017). -->
+     (src/sync.js, functions/), Resend (functions/index.js), the nightly backup kept 30 days (ADR 0017), error reports (src/errors.js). -->
 <main>
  <p class="co">%COPY_NAME%</p>
  <h1>Privacy policy</h1>
@@ -25,6 +25,7 @@
   <li><b>Warehouse records:</b> items and their customer, job, PO, item number, sizes, weight, notes, where they are and when they came in and shipped; shipments and packing slips; the floor plan; bills worked out from them.</li>
   <li><b>Who did what:</b> each move, change and shipment is saved with the short name of the person who made it ("Jo P.") and the time.</li>
   <li><b>Customers' requests:</b> the items a customer's contact asks for and the note they add.</li>
+  <li><b>Error reports:</b> when something goes wrong in the map, what the error says, where in the map's code it happened, the browser's name and your account's id are sent to the provider so it can be fixed. Never what is on your screen, and no email address.</li>
   <li><b>On your phone or computer:</b> a copy of the map so it works offline, and your own choices like day or night look. These stay on the device and are removed when you clear the site's data.</li>
  </ul>
  <p>We don't save home addresses, phone numbers or photos, and we don't sell or rent anyone's data or use it for advertising.</p>
@@ -34,7 +35,7 @@
 
  <h2>Services the map runs on</h2>
  <ul>
-  <li><b>Google Firebase</b> (Google LLC): sign-in, the database, the website and the code that sends emails. [If turned on: Google Analytics, which counts visits to pages.]</li>
+  <li><b>Google Firebase</b> (Google LLC): sign-in, the database, the website, the code that sends emails, and the log the error reports go to (Google Cloud Logging). [If turned on: Google Analytics, which counts visits to pages.]</li>
   <li><b>Resend</b> (Resend, Inc.): sends the map's emails, such as a customer's request to the company's admins and the morning list of what needs attention. It receives the email address and the email's words.</li>
   <li><b>Google Fonts</b>: the map's lettering is loaded from Google, which sees your device's internet address when it does.</li>
  </ul>
