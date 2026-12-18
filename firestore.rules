@@ -470,13 +470,23 @@ service cloud.firestore {
       allow delete: if allowed() && !existsAfter(/databases/$(database)/documents/shipments/$(id));
     }
     // ---- Billing (ADR 0027) ----
-    // Settings › Billing: how storage is charged, and the supplies price list. Saved by admins, a field at a time
-    // (merged), so every field is optional. Read by everyone on the list (Add supplies picks from the price list,
-    // wave 2A). Rates are in dollars here (a rate may be $0.035 per lb); bills and supplies' prices are in whole cents.
-    // supplies: [{ name, cents }], at most 40 (SUPPLIES_MAX in src/billing.js); rules can't look inside each entry, so
-    // the phones tidy what they read (suppliesOf), and every supplies charge is checked on its own.
+    // Settings › Billing: how storage is charged, handling prices and the supplies price list. Saved by admins, a field
+    // at a time (merged), so every field is optional. Read by everyone on the list (Add supplies picks from the price
+    // list, wave 2A). Rates and handling are in dollars here (a rate may be $0.035 per lb); bills and supplies' prices
+    // are in whole cents. supplies: [{ name, cents }], at most 40 (SUPPLIES_MAX in src/billing.js); rules can't look
+    // inside each entry, so the phones tidy what they read (suppliesOf), and every supplies charge is checked on its own.
+    // Handling: a price in and out (dollars) for an item type; every type and price optional.
+    function fee(h, t) {
+      return !(t in h) || (h[t] is map && h[t].keys().hasOnly(['in', 'out'])
+        && num(h[t].get('in', 0), 0, 1000) && num(h[t].get('out', 0), 0, 1000));
+    }
+    function validHandling(h) {
+      return h is map && h.keys().hasOnly(['pallet', 'crate', 'box', 'unpal', 'stock'])
+        && fee(h, 'pallet') && fee(h, 'crate') && fee(h, 'box') && fee(h, 'unpal') && fee(h, 'stock');
+    }
     function validBilling(d) {
-      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'supplies'])
+      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'handling', 'supplies'])
+        && (opt(d, 'handling') || validHandling(d.handling))
         && (opt(d, 'supplies') || (d.supplies is list && d.supplies.size() <= 40))
         && d.get('method', 'lb') in ['lb']
         && d.get('rates', {}) is map && d.get('rates', {}).keys().hasOnly(['lb'])

@@ -1164,12 +1164,14 @@ describe("warehouse map against the emulators", () => {
       alice.sync.saveBilling({ rates: { lb: 0.035 } });
       const got = await wait(async () => { const d = await get("meta/billing"); return d?.rates?.lb === 0.035 && d; });
       assert.deepEqual([got.divisor, got.partial, got.method], [194, "full", "lb"], "one field saved leaves the others");
+      alice.sync.saveBilling({ handling: { crate: { in: 5, out: 7.5 } } });
+      await wait(async () => (await get("meta/billing"))?.handling?.crate?.out === 7.5);
       await assert.rejects(rawSet(doc(ana.db, "meta", "billing"), { divisor: 139 }, { merge: true }), DENIED, "a worker");
       alice.sync.saveBilling({ supplies: [{ name: "Blanket", cents: 1500 }] });
       assert.deepEqual((await wait(async () => { const d = (await getDoc(doc(ana.db, "meta", "billing"))).data(); return d?.supplies && d; })).supplies, [{ name: "Blanket", cents: 1500 }], "a worker reads the price list");
       await assert.rejects(rawSet(doc(ana.db, "meta", "billing"), { supplies: [] }, { merge: true }), DENIED, "a worker can't change it");
       for (const c of [bob, nobody]) await assert.rejects(getDoc(doc(c.db, "meta", "billing")), DENIED);
-      for (const [why, d] of [["divisor 0", { divisor: 0 }], ["divisor 1.5", { divisor: 1.5 }], ["a minus rate", { rates: { lb: -1 } }], ["another method", { method: "pallet" }], ["another rule", { partial: "week" }], ["another field", { note: "x" }], ["41 supplies", { supplies: Array.from({ length: 41 }, (_, i) => ({ name: "S" + i, cents: 100 })) }]])
+      for (const [why, d] of [["divisor 0", { divisor: 0 }], ["divisor 1.5", { divisor: 1.5 }], ["a minus rate", { rates: { lb: -1 } }], ["another method", { method: "pallet" }], ["another rule", { partial: "week" }], ["another field", { note: "x" }], ["a minus handling price", { handling: { crate: { in: -1 } } }], ["another type", { handling: { truck: { in: 5 } } }], ["41 supplies", { supplies: Array.from({ length: 41 }, (_, i) => ({ name: "S" + i, cents: 100 })) }]])
         await assert.rejects(rawSet(doc(alice.db, "meta", "billing"), d, { merge: true }), DENIED, why);
     });
     // Supplies (wave 2A): Add supplies on an item or a shipment, by anyone on the list (a worker here); Undo by who

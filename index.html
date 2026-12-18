@@ -277,6 +277,7 @@
         <label>Rate, $ per lb a month<input id="billRate" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
         <label>Dimensional weight divisor<input id="billDivisor" type="number" min="1" max="1000" step="1" inputmode="numeric"><small class="legend">Length × width × height in inches ÷ this = pounds. 139 and 166 are also common.</small></label>
         <fieldset class="billseg"><legend>An item stored part of a month</legend><label class="chk"><input type="radio" name="billPartial" value="full"><span><b>Charge the full month</b>, for any day in it</span></label><label class="chk"><input type="radio" name="billPartial" value="days"><span><b>Charge only the days stored</b> (the day in and the day out both count)</span></label></fieldset>
+        <fieldset class="billseg"><legend>Handling, $ an item</legend><small class="legend">Charged once when an item comes in and once when it ships, by its type. Leave a box empty for no fee.</small><div class="bhgrid" id="billHandlingGrid"><span></span><b>In</b><b>Out</b><div class="bhrows" id="billHandling"></div></div></fieldset>
         <p class="billex" id="billEx"></p>
         <div class="btns"><button class="btn go" id="billSave" type="submit">Save billing</button></div>
         <p class="msg" id="billMsg" aria-live="polite"></p>
@@ -320,7 +321,7 @@
      <p class="msg" id="billAddMsg" aria-live="polite"></p>
     </form>
     <div id="billTotal"></div></div>
-   <p class="legend" id="billLegend">Storage by the pound bills each item's actual weight or its dimensional weight (length × width × height in inches ÷ the divisor, rounded up to a whole pound), whichever is higher; the dimensional weight when no weight was entered. Items with no customer are on no bill. Rates are set in Settings › Billing.</p>
+   <p class="legend" id="billLegend">Storage by the pound bills each item's actual weight or its dimensional weight (length × width × height in inches ÷ the divisor, rounded up to a whole pound), whichever is higher; the dimensional weight when no weight was entered. Handling charges an item's type its in price the month it came in and its out price the month it shipped. Items with no customer are on no bill. Rates are set in Settings › Billing.</p>
   </div>
   <!-- Shipped (9A): every customer's shipments, from the shipping record (src/shippedlist.js, as the customer page lists them). -->
   <div class="setin" id="shipPage" hidden>

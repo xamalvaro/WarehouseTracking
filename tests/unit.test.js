@@ -2823,6 +2823,25 @@ import * as Bill from "../src/billing.js";
     assert.equal(R.cents, 260 + 13475);
     assert.equal(R.customers[1].sections.storage.rate, 0.05, "the terms it was worked out with");
   });
+  test("billing: handling charges a type's in price the month an item came in and its out price the month it shipped; Close month saves it", () => {
+    const now = day(12, 18),
+      h = { ...S, handling: { ...S.handling, crate: { in: 5, out: 7.5 }, box: { in: 1.25, out: 0 } } },
+      items = [
+        crate({ id: "a", addedAt: day(12, 3) }), // in this month: $5
+        crate({ id: "b", addedAt: day(12, 2), shippedAt: day(12, 9), status: "shipped" }), // in and out: $12.50
+        crate({ id: "c", addedAt: day(11, 20), shippedAt: day(12, 10), status: "shipped" }), // out only: $7.50
+        crate({ id: "d" }), // came in Nov 2, still here: storage only
+        crate({ id: "e", type: "box", addedAt: day(12, 4) }), // box in: $1.25; no out price
+        crate({ id: "f", type: "pallet", addedAt: day(12, 4) }), // no pallet prices: no line
+      ],
+      R = Bill.billsFor({ items, settings: h, month: "2026-12", now }),
+      hs = R.customers[0].sections.handling;
+    assert.deepEqual(hs.lines.map(l => [l.id, l.dir, l.cents]), [["b", "in", 500], ["a", "in", 500], ["e", "in", 125], ["b", "out", 750], ["c", "out", 750]]);
+    assert.equal(hs.cents, 2625);
+    assert.equal(R.customers[0].cents, R.customers[0].sections.storage.cents + 2625);
+    assert.equal(Bill.billsFor({ items, settings: h, month: "2026-11", now }).customers[0].sections.handling.cents, 1000, "November: c and d came in");
+    assert.deepEqual(Object.keys(Bill.closedBills(R)[0].sections), ["storage", "handling"]);
+  });
   test("billing: a closed month is the saved bills, whatever the items or rates are now; Close month saves each customer's worked-out sections", () => {
     const now = day(12, 18),
       R = Bill.billsFor({ items: [crate({ weight: 300 })], settings: S, month: "2026-11", now }),
@@ -2834,8 +2853,10 @@ import * as Bill from "../src/billing.js";
     assert.deepEqual(later.customers.map(c => [c.name, c.cents, c.sections.storage.lines.length, c.sections.storage.rate]), [["Test Builders", 2475, 1, 0.05]]);
   });
   test("billing: Settings › Billing's starting values and what a box takes", () => {
-    assert.deepEqual(S, { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", supplies: [], placeholder: true });
-    assert.deepEqual(Bill.billingOf({ rates: { lb: 0.035 }, divisor: 166, partial: "days" }), { method: "lb", rates: { lb: 0.035 }, divisor: 166, partial: "days", supplies: [], placeholder: false });
+    const none = Object.fromEntries(["pallet", "crate", "box", "unpal", "stock"].map(t => [t, { in: 0, out: 0 }]));
+    assert.deepEqual(S, { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", handling: none, supplies: [], placeholder: true });
+    assert.deepEqual(Bill.billingOf({ rates: { lb: 0.035 }, divisor: 166, partial: "days" }), { method: "lb", rates: { lb: 0.035 }, divisor: 166, partial: "days", handling: none, supplies: [], placeholder: false });
+    assert.deepEqual(Bill.billingOf({ handling: { box: { in: 2.5, out: -1 } } }).handling.box, { in: 2.5, out: 0 }, "a broken price is $0");
     assert.equal(Bill.billingOf({ supplies: [] }).placeholder, true, "only the supplies list saved: storage still on the starting values");
     assert.equal(Bill.billingOf({ divisor: 0, partial: "x", rates: { lb: -1 } }).divisor, 194, "a broken field takes the starting value");
     assert.deepEqual(["$0.05", ".05", "0.0350", "1,000", "0.12345", "abc", "", "-1"].map(Bill.readRate), [0.05, 0.05, 0.035, 1000, null, null, null, null]);

@@ -169,6 +169,15 @@ function section(R, b, x, st) {
         : `<p class="legend">No items stored this month.</p>`
     }</section>`;
   }
+  if (x.id === "handling") {
+    if (!s) return "";
+    return `<section class="bsec" data-billsec="handling"><div class="bsechead"><h4>Handling <span class="legend">· each item's type, in and out</span></h4><b class="bamt">${B.money(s.cents)}</b></div><ul class="blines">${s.lines
+      .map(
+        l =>
+          `<li class="bcharge" data-billline="${esc(l.code)}"><span class="bname"><b>${esc(H.labelWords(l.code))}</b> · ${esc(typeWord(l))}<small>${l.dir === "out" ? "Out" : "In"} ${l.at ? H.dateWords(l.at) : ""} · ${esc(l.job || "No job")}</small></span><span></span><b class="bc">${B.money(Number(l.cents) || 0)}</b></li>`,
+      )
+      .join("")}</ul></section>`;
+  }
   if (!s && x.id !== "manual") return "";
   const lines = s ? s.lines : [];
   return `<section class="bsec" data-billsec="${x.id}"><div class="bsechead"><h4>${x.title}</h4><b class="bamt">${B.money(s ? s.cents : 0)}</b></div>${
@@ -309,6 +318,8 @@ function showBillingForm() {
     f = $("#billForm");
   follow($("#billRate"), String(SETTINGS.rates.lb));
   follow($("#billDivisor"), String(SETTINGS.divisor));
+  for (const t of Object.keys(B.TYPE_NAMES))
+    for (const d of ["in", "out"]) follow($(`#bill-${d}-${t}`), SETTINGS.handling[t][d] ? String(SETTINGS.handling[t][d]) : "");
   const was = f.dataset.partial,
     picked = f.querySelector('input[name="billPartial"]:checked')?.value;
   if (!picked || picked === was) f.querySelector(`input[name="billPartial"][value="${SETTINGS.partial}"]`).checked = true;
@@ -350,6 +361,22 @@ function saveBilling(e) {
     msg.textContent = `Type the divisor as a whole number from 1 to ${B.DIVISOR_MAX.toLocaleString()}, like 194.`;
     return divBox.focus();
   }
+  // Handling: an empty box is $0 (no fee).
+  const handling = {};
+  let hChanged = false;
+  for (const t of Object.keys(B.TYPE_NAMES)) {
+    handling[t] = {};
+    for (const d of ["in", "out"]) {
+      const box = $(`#bill-${d}-${t}`),
+        v = box.value.trim() === "" ? 0 : B.readRate(box.value);
+      if (v === null) {
+        msg.textContent = `Type the ${B.TYPE_NAMES[t].toLowerCase()} ${d} price in dollars, like 5 or 7.50 (leave it empty for none).`;
+        return box.focus();
+      }
+      handling[t][d] = v;
+      if (v !== (box.dataset.base === "" ? 0 : Number(box.dataset.base))) hChanged = true;
+    }
+  }
   if (!H.admin()) {
     msg.textContent = "Only an admin can change billing.";
     return;
@@ -364,6 +391,7 @@ function saveBilling(e) {
   if (first || rate !== Number($("#billRate").dataset.base)) ch.rates = { lb: rate };
   if (first || div !== Number(divBox.dataset.base)) ch.divisor = div;
   if (first || partial !== f.dataset.partial) ch.partial = partial;
+  if (first || hChanged) ch.handling = handling;
   if (first) ch.method = "lb";
   if (Object.keys(ch).length) {
     Sync.saveBilling(ch);
@@ -371,18 +399,23 @@ function saveBilling(e) {
     if (ch.rates) now.rates.lb = rate;
     if (ch.divisor) now.divisor = div;
     if (ch.partial) now.partial = partial;
+    now.handling = ch.handling || SETTINGS.handling;
+    for (const t of Object.keys(handling)) for (const d of ["in", "out"]) $(`#bill-${d}-${t}`).value = handling[t][d] ? String(handling[t][d]) : "";
     $("#billRate").value = String(rate);
     divBox.value = String(div);
     setBilling(now);
   }
   msg.className = "msg ok";
-  msg.textContent = `Saved. Storage is ${B.rateWords(rate)} per lb a month, divisor ${div}, ${partial === "days" ? "only the days stored" : "the full month"}.`;
+  msg.textContent = `Saved. Storage is ${B.rateWords(rate)} per lb a month, divisor ${div}, ${partial === "days" ? "only the days stored" : "the full month"}.${ch.handling && !first ? " Handling prices saved." : ""}`;
 }
 
 // ---- wiring (once) ----
 export function initBills(h) {
   H = h;
   const { $ } = H;
+  $("#billHandling").innerHTML = Object.entries(B.TYPE_NAMES)
+    .map(([t, n]) => `<span class="bhtype">${n}</span><input id="bill-in-${t}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0.00" aria-label="${n}, in, $"><input id="bill-out-${t}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0.00" aria-label="${n}, out, $">`)
+    .join("");
   $("#billPage").addEventListener("click", e => {
     const t = e.target.closest("button");
     if (!t) return;
