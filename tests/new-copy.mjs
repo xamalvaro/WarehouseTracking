@@ -473,17 +473,35 @@ try {
   ok("SU:4: …measured: Measure every shape names the shapes still to check", /Check this: .*Floor A/.test((await rowOf("Measure every shape")).text), (await rowOf("Measure every shape")).text);
   const sckSizes = await tapSizes(D, "#sck .btn");
   ok("SU:4: …its buttons are at least 44 px tall on a computer", tall44(sckSizes), JSON.stringify(sckSizes.filter(x => x.h < 43.5)));
+  // The first task (TU:2): Edit floor plan opens with it in place of "Nothing selected"; the first Save ends it.
+  await dClick("#editPlan");
+  await until(() => D.isVisible("#edpanel .edtask"), 5000);
+  const ftOn = /Make the map look like your warehouse/.test(await dTxt("#edpanel")) && (await D.isVisible('#edpanel [data-ed-act="ftshow"]'));
+  await D.focus('#planwrap [data-ed="R4"]').catch(() => {});
+  await D.keyboard.press("ArrowLeft");
+  await dClick('#edbar [data-ed-act="save"]');
+  await until(async () => (await get("meta/layout"))?.rev === 2, 5000);
+  await dClick("#editPlan");
+  await until(() => D.isVisible("#edpanel h3"), 5000);
+  ok("TU:2: Edit floor plan first shows Make the map look like your warehouse, and the first Save ends it", ftOn && (await get("meta/layout"))?.rev === 2 && /Nothing selected/.test(await dTxt("#edpanel h3")), await dTxt("#edpanel h3"));
+  await dClick('#edbar [data-ed-act="cancel"]');
+  await until(() => D.isVisible("#sck"), 5000);
   // Show me (depth): Edit floor plan opens, Rack 1 selected, its depth box ringed with the cursor in it.
   await dClick('#sck [data-sck-show="depth"]');
   await until(() => D.isVisible(".coach"), 5000);
-  ok("SU:4: Show me (depth) opens Edit floor plan on Rack 1 and rings its depth box, with the cursor in it", (await D.isVisible("#edbar")) && /Rack 1/.test(await dTxt("#edpanel h3")) && (await ringOn('#edpanel .rackform input[name="depth"]')) && (await D.evaluate(() => document.activeElement && document.activeElement.name === "depth")) && /Rack 1/.test(await dTxt(".coachtip")));
+  ok("SU:4: Show me (depth) opens Edit floor plan on Rack 1 and rings its depth box, with the cursor in it", (await D.isVisible("#edbar")) && /Rack 1/.test(await dTxt("#edpanel h3")) && (await ringOn('#edpanel .rackform input[name="depth"]')) && (await D.evaluate(() => document.activeElement && document.activeElement.name === "depth")) && /Rack 1 of 4/.test(await dTxt(".coachtip")));
   ok("SU:4: …the checklist steps aside while the floor plan is being edited", !(await D.isVisible("#sck")));
-  await D.keyboard.press("Escape");
-  ok("SU:4: …Esc ends Show me (the ring and its note go), and leaves the editor open", (await coachGone()) && (await D.isVisible("#edbar")));
-  // Rack 1's depth typed and saved through the form: the step names Rack 2 next.
+  // Rack 1's depth typed and saved through the form: Show me carries on to Rack 2 (TU:2), and the step names it next.
   await D.fill('#edpanel .rackform input[name="depth"]', "50").catch(() => {});
   await dClick('#edpanel .rackform button[type="submit"]');
   await until(async () => ((await get("meta/racks"))?.racks?.R1?.depth) === 50, 5000);
+  await until(async () => /Rack 2 of 4/.test(await dTxt(".coachtip")), 5000);
+  ok("TU:2: after Save rack, Show me moves to Rack 2 and rings its depth box (Rack 2 of 4)", /Rack 2/.test(await dTxt("#edpanel h3")) && (await ringOn('#edpanel .rackform input[name="depth"]')) && /Rack 2 of 4/.test(await dTxt(".coachtip")), await dTxt(".coachtip"));
+  await dClick(".coachtip [data-coach=skip]");
+  await until(async () => /Rack 3 of 4/.test(await dTxt(".coachtip")), 5000);
+  const skipped = /Rack 3/.test(await dTxt("#edpanel h3")) && (await ringOn('#edpanel .rackform input[name="depth"]'));
+  await dClick(".coachtip [data-coach=stop]");
+  ok("TU:2: Skip Rack 2 goes on to Rack 3; Stop ends Show me and leaves the editor open", skipped && (await coachGone()) && (await D.isVisible("#edbar")));
   await dClick('#edbar [data-ed-act="cancel"]');
   await until(() => D.isVisible("#sck"), 5000);
   // Show me for the other steps: each opens its screen and rings its box.
@@ -492,6 +510,7 @@ try {
   // Rack 1's levels were saved with its depth (Save rack saves the form): Rack 2 is the first still to check.
   ok("SU:4: Show me (levels) rings the first rack still to check (Rack 2), the cursor in its first level's name", /Rack 2/.test(await dTxt("#edpanel h3")) && (await ringOn("#edpanel .rackform .lvbox")) && (await D.evaluate(() => document.activeElement && document.activeElement.name === "n0")), `${await dTxt("#edpanel h3")} ${await D.evaluate(() => document.activeElement && (document.activeElement.name || document.activeElement.id))}`);
   await D.keyboard.press("Escape");
+  ok("SU:4: …Esc ends Show me (the ring and its note go), and leaves the editor open", (await coachGone()) && (await D.isVisible("#edbar")));
   await dClick('#edbar [data-ed-act="cancel"]');
   await until(() => D.isVisible("#sck"), 5000);
   await dClick('#sck [data-sck-show="measure"]');
