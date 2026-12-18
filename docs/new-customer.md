@@ -84,6 +84,8 @@ without them. Steps 1 and 2 are once for all copies; step 3 needs Blaze (step 3 
 4. The next **Publish to clients** (README, Publishing by itself) publishes the server part too.
    Then on the map: Settings › **Email alerts** › tick the admins who get the emails. The card says when the last
    email and nightly backup were made, or why one didn't work.
+5. **An email to you when it breaks** (5 minutes): the copy's log alert, `docs/error-alerts.md`. Then errors on its
+   phones and any of its functions failing reach you.
 
 Putting a nightly backup back: see **Put a backup back** below.
 
