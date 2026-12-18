@@ -41,7 +41,7 @@ async function toScanInfo(page) {
     await page.click("#acctScan");
     await page.waitForSelector("#scanPage:not([hidden])", { timeout: 5000 });
   }
-  await page.locator("#labels .card").scrollIntoViewIfNeeded();
+  await page.locator("#labels > .card").scrollIntoViewIfNeeded();
 }
 async function toMap(page) {
   if (!(await page.isVisible("#settings").catch(() => false))) return;
@@ -519,29 +519,41 @@ await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])
   await toMap(sam.page);
   await put("meta/racks", { racks: { R2, R4: { len: SETUP.racks.R4.len, levels: lv } } });
 }
-// How-to clips (QA wave 4, 4B): Scanning info's Watch how it's done opens Help at five clips playing on a loop, moving
+// How-to clips (QA wave 4, 4B): Scanning info's All how-to clips opens Help at nine clips playing on a 12 s loop, moving
 // only by transform and opacity (standard 11); Pause stops one, Play starts it again; with motion turned off each stops
-// at its still frame with every step listed; Full steps opens the step-by-step guide at that task.
+// at its still frame with every step listed; Full steps opens the step-by-step guide at that task. Each clip also plays
+// where its task is explained (2026-12-18): the scanning one on Scanning info, each guide topic's at its top.
 {
   const P = sam.page;
   const clips = () => P.evaluate(() => [...document.querySelectorAll("#clips .clip")].map(c => {
     const as = c.getAnimations({ subtree: true });
     return { id: c.id, n: as.length, running: as.filter(a => a.playState === "running").length, props: [...new Set(as.flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))))].filter(k => !["offset", "computedOffset", "easing", "composite"].includes(k)).sort().join() };
   })).catch(() => []);
+  const playsOf = sel => P.evaluate(sel => { const c = document.querySelector(sel), as = c ? c.getAnimations({ subtree: true }) : []; return { n: as.length, running: as.filter(a => a.playState === "running").length, loop: as[0]?.effect.getComputedTiming().duration }; }, sel).catch(() => ({}));
+  const runs = r => r.n > 10 && r.running === r.n;
+  await toScanInfo(P);
+  await P.locator("#labels-clip-move").scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+  const onScan = (await until(async () => { const r = await playsOf("#labels-clip-move"); return runs(r) && r; })) || (await playsOf("#labels-clip-move"));
+  ok("how-to clips: the scanning clip plays on Scanning info itself, on a 12 s loop", runs(onScan) && onScan.loop === 12000, JSON.stringify(onScan));
+  await toMap(P); await P.click('#ov [data-guide="move"]');
+  const inGuide = (await until(async () => { const r = await playsOf("#g-move-clip-move"); return runs(r) && r; })) || (await playsOf("#g-move-clip-move"));
+  ok("how-to clips: How to scan opens the guide with Move an item's clip playing, and every guide topic with a clip has its own", runs(inGuide) && (await P.evaluate(() => { const s = [...document.querySelectorAll("#guide .clipslot")]; return s.length === 8 && s.every(b => b.querySelector(":scope > .clip h4")); })), JSON.stringify(inGuide));
+  await P.click('#guide [data-close="guide"]');
   await toScanInfo(P); await P.click("#scanClips");
   // A clip starts once it is seen on screen (a moment after Help shows).
   const c0 = (await until(async () => { const c = await clips(); return c[0]?.running > 0 && c; })) || (await clips()), mv = c0[0] || {};
-  ok("how-to clips: Watch how it's done opens Help at five clips, the first one playing, each moving only by transform and opacity", (await P.evaluate(() => location.hash)) === "#help" && c0.map(c => c.id).join() === "clip-move,clip-ship,clip-floor,clip-count,clip-spot" && mv.n > 10 && mv.running === mv.n && c0.every(c => c.n > 10 && c.props === "opacity,transform") && (await P.evaluate(() => Math.abs(document.getElementById("howto").getBoundingClientRect().top - document.querySelector(".top").getBoundingClientRect().bottom) < 40)), JSON.stringify(c0));
+  ok("how-to clips: All how-to clips opens Help at nine clips, the first one playing, each moving only by transform and opacity", (await P.evaluate(() => location.hash)) === "#help" && c0.map(c => c.id).join() === "clip-labels,clip-new,clip-move,clip-several,clip-floor,clip-spot,clip-lookup,clip-count,clip-ship" && mv.n > 10 && mv.running === mv.n && c0.every(c => c.n > 10 && c.props === "opacity,transform") && (await P.evaluate(() => Math.abs(document.getElementById("howto").getBoundingClientRect().top - document.querySelector(".top").getBoundingClientRect().bottom) < 40)), JSON.stringify(c0));
   ok("how-to clips: Pause and Full steps are at least 44 px tall", tall44(await tapSizes(P, "#clips .btn")));
+  await P.locator("#clip-move").scrollIntoViewIfNeeded();
   await P.click("#clip-move .clippause");
-  const paused = (await clips())[0] || {}, pw = await P.textContent("#clip-move .clippause");
+  const paused = (await clips()).find(c => c.id === "clip-move") || {}, pw = await P.textContent("#clip-move .clippause");
   await P.click("#clip-move .clippause");
-  const again = (await clips())[0] || {};
+  const again = (await until(async () => { const c = (await clips()).find(c => c.id === "clip-move"); return c?.running === c?.n && c; })) || {};
   ok("how-to clips: Pause stops the clip and says Play; Play starts it again", paused.n > 10 && paused.running === 0 && pw === "Play" && again.running === again.n && (await P.textContent("#clip-move .clippause")) === "Pause", JSON.stringify([paused, pw, again]));
   // 9D: the phone's Reduce motion alone doesn't stop them (Animations on this phone: Always on, the default)...
   await P.emulateMedia({ reducedMotion: "reduce" });
   await P.waitForTimeout(300);
-  const playing = (await clips())[0] || {};
+  const playing = (await clips()).find(c => c.id === "clip-move") || {};
   ok("animations: with the phone's Reduce motion on, the clips still play (Always on, the default)", playing.n > 10 && playing.running === playing.n && !(await P.evaluate(() => document.documentElement.dataset.motion)), JSON.stringify(playing));
   // ...Settings › Animations on this phone › Follow device does.
   await toSettings(P);
