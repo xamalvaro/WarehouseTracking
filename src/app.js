@@ -9294,6 +9294,21 @@ $("#myTheme").innerHTML =
 $("#coTheme").innerHTML = THEMES.map(
   t => `<button type="button" data-cotheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`,
 ).join("");
+// The demo (ADR 0026): every buyer is the same admin, so the rules refuse their changes to the company's name, contact,
+// logo and theme, and to People, for the next visitor. Shown locked, with why; People's rows have no buttons (showPeople).
+if (COPY.demo) {
+  for (const card of ["#companyCard", "#peopleCard"]) {
+    const p = document.createElement("p");
+    p.className = "legend";
+    p.textContent = "Locked on the demo, so every visitor sees the same sample.";
+    $(card + " h3").after(p);
+  }
+  document
+    .querySelectorAll(
+      "#coForm :is(input, button), #coContactForm :is(input, button), #coChoose, #coRemove, #coTheme button, #ppForm :is(input, button)",
+    )
+    .forEach(b => (b.disabled = true));
+}
 function showTheme() {
   html.dataset.theme = shownTheme(MY_THEME, COMPANY.theme);
   $("#myTheme .coth").textContent = themeName(COMPANY.theme);
@@ -9675,7 +9690,7 @@ function showPeople(p) {
         look === "ask"
           ? `<span class="ppnm">${e}<small>Remove ${e}? They can't open the map from now on.</small></span><button class="btn bad" type="button" data-ppact="yes">Remove</button><button class="btn" type="button" data-ppact="no">Cancel</button>`
           : `<span class="ppnm">${e}<small>${roleWords(x, me)}</small></span>` +
-            (look === "me"
+            (look === "me" || COPY.demo
               ? ""
               : `<a class="btn" data-inv="${e}"${x.admin ? " data-admin" : ""}>Send invite</a><button class="btn" type="button" data-ppact="role">${x.admin ? "Make worker" : "Make admin"}</button><button class="btn" type="button" data-ppact="remove">Remove</button>`);
       return d;

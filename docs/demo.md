@@ -70,5 +70,5 @@ Tick each as it goes; note anything that differs in the PR or the progress notes
       `demoReset`), not the emails.
 - [ ] **Try the demo** opens the map as "Demo visitor", with 269 items on racks and Settings › People listing the
       made-up staff.
-- [ ] **The next morning**: change something in the demo the day before (rename the company in Settings), and check it
+- [ ] **The next morning**: change something in the demo the day before (add an item; the company and People are locked), and check it
       is back to the sample the next day. Firebase console › Functions › `demoReset` › Logs shows "Demo reset: …".

@@ -818,6 +818,23 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(deleteDoc(doc(alice.db, "meta", "company")), DENIED);
       assert.equal((await get("meta/company")).name, "Acme Storage");
     });
+    test("the demo's shared admin (ADR 0026) can't change the company's name, contact, logo or theme, or People; Stored too long still saves", async () => {
+      await put("meta/company", co({ tooLongDays: 90 }));
+      await allow("demo@example.com", { admin: true });
+      const demo = await client("demo", "demo@example.com");
+      try {
+        const company = doc(demo.db, "meta", "company");
+        for (const ch of [{ name: "Visitor Co" }, { contact: "Me" }, { logo: logo(400) }, { theme: "pink" }])
+          await assert.rejects(setDoc(company, ch, { merge: true }), DENIED, JSON.stringify(ch));
+        await setDoc(company, { tooLongDays: 30 }, { merge: true });
+        await assert.rejects(setDoc(doc(demo.db, "allowed", "friend@example.com"), { admin: false }), DENIED);
+        await assert.rejects(updateDoc(doc(demo.db, "allowed", "ana@example.com"), { admin: true }), DENIED);
+        await assert.rejects(deleteDoc(doc(demo.db, "allowed", "ana@example.com")), DENIED);
+        assert.equal((await getDocs(collection(demo.db, "allowed"))).size, 3, "People still lists everyone");
+        assert.deepEqual(await get("meta/company"), co({ tooLongDays: 30 }));
+        assert.deepEqual((await list("allowed")).map(d => d.id).sort(), ["alice@example.com", "ana@example.com", "demo@example.com"]);
+      } finally { await terminate(demo.db); await deleteApp(demo.app); }
+    });
     test("the app's own saves go through: the name alone, a logo, then the logo removed, each keeping the other", async () => {
       alice.sync.saveCompany({ name: "Acme Storage" });
       await wait(async () => (await get("meta/company"))?.name === "Acme Storage");

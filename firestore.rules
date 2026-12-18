@@ -197,14 +197,18 @@ service cloud.firestore {
       return e.size() <= 254 && e == e.lower() && e.matches('[^@\\s/]+@[^@\\s/]+[.][^@\\s/]+');
     }
     function notMe(email) { return request.auth.token.email != email; }
+    // The demo's shared admin (ADR 0026, DEMO_EMAIL in src/demo.js): every buyer trying the demo, so they can't change
+    // People or the company's name, contact, logo and theme for the next one (pre-sale, 2026-12-18). Only a demo copy has
+    // this account: example.com takes no mail, so a verified one is made only by the demo's server part.
+    function demoVisitor() { return request.auth.token.email == 'demo@example.com'; }
     match /allowed/{email} {
       allow get: if (verified() && request.auth.token.email == email) || admin();
       allow list: if admin();
-      allow create: if admin() && goodEmail(email) && !exists(/databases/$(database)/documents/customers/$(email))
+      allow create: if admin() && !demoVisitor() && goodEmail(email) && !exists(/databases/$(database)/documents/customers/$(email))
         && request.resource.data.keys().hasOnly(['admin']) && request.resource.data.get('admin', false) is bool;
-      allow update: if admin() && notMe(email)
+      allow update: if admin() && !demoVisitor() && notMe(email)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admin']) && request.resource.data.admin is bool;
-      allow delete: if admin() && notMe(email);
+      allow delete: if admin() && !demoVisitor() && notMe(email);
     }
 
     // Rack length and levels, one entry per rack: { racks: { R1: { len, depth, levels: [...], maxWeight: { middle: 300 } } } }.
@@ -361,7 +365,10 @@ service cloud.firestore {
     }
     match /meta/company {
       allow read: if request.auth != null;
-      allow create, update: if admin() && validCompany(request.resource.data);
+      // The demo visitor keeps Stored too long and What you track (ADR 0026: they try those), not the rest.
+      allow create, update: if admin() && validCompany(request.resource.data)
+        && (!demoVisitor() || !(resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys())
+              .hasAny(['name', 'logo', 'theme', 'contact']));
     }
     // Customer contacts (CV, ADR 0018): { view: the customer's key, name: the customer's name as shown }, one per email,
     // its id the email in lower case. A customer is never on the allowed list, so every rule above refuses them. Each

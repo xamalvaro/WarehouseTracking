@@ -88,7 +88,8 @@ try {
   await P.screenshot({ path: SHOTS + "demo-map-desktop.png" });
   await P.click("#demoOk");
   await P.click("#acct"); await P.click("#acctSettings");
-  ok("9C: …the visitor is an admin: Settings shows People, with the made-up staff", !!(await until(async () => (await P.isVisible("#peopleCard")) && /sam@example\.com/.test(await P.textContent("#peopleCard")), 8000)));
+  ok("9C: …the visitor is an admin: Settings shows People, with the made-up staff, People and the company locked", !!(await until(async () => (await P.isVisible("#peopleCard")) && /sam@example\.com/.test(await P.textContent("#peopleCard")), 8000))
+    && (await P.isDisabled("#ppAdd")) && (await P.isDisabled("#coSave")) && !(await P.$("#ppList [data-ppact]")) && /Locked on the demo/.test(await P.textContent("#companyCard")));
   await P.click("#setBack").catch(() => {});
 
   // ---- the nightly reset ----
