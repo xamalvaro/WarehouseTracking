@@ -255,8 +255,8 @@ export function listen(dataFn, statusFn) {
   // Your own allowed-list entry: { admin: true } lets you change rack sizes, the floor plan and the allowed list.
   // While you're an admin, the whole list is heard too (Settings › People, SU:5a); it stops when that ends,
   // since the database would refuse it.
-  let people = null, custs = null, alerts = null;
-  const stopPeople = () => { if (people) { people(); people = null; } if (custs) { custs(); custs = null; } if (alerts) { alerts(); alerts = null; } };
+  let people = null, custs = null, alerts = null, billing = null;
+  const stopPeople = () => { if (people) { people(); people = null; } if (custs) { custs(); custs = null; } if (alerts) { alerts(); alerts = null; } if (billing) { billing(); billing = null; } };
   unsubs.push(stopPeople);
   if (user && user.email) unsubs.push(onSnapshot(doc(db, "allowed", user.email), s => {
     // Taken off the list (an admin's Remove, SU:5a): the database says so at once, so the phone needn't wait for the
@@ -288,6 +288,8 @@ export function listen(dataFn, statusFn) {
       const d = a.exists() ? a.data() : {}, num = v => (typeof v === "number" ? v : 0), txt = v => (typeof v === "string" ? v : "");
       onData({ alerts: { to: Array.isArray(d.to) ? d.to.filter(e => typeof e === "string") : [], emailAt: num(d.emailAt), backupAt: num(d.backupAt), emailError: txt(d.emailError), backupError: txt(d.backupError) } });
     }, () => { alerts = null; onData({ alerts: null }); });
+    // Settings › Billing (ADR 0027): the rates bills are worked out with; null until an admin first saves it.
+    billing = listenBilling(d => onData({ billing: d }));
   }, () => { stopPeople(); onData({ admin: false, people: null }); }));
   // The floor plan: every phone redraws within seconds of an admin saving it.
   unsubs.push(onSnapshot(doc(db, "meta", "layout"), s => {
@@ -868,4 +870,64 @@ export async function cleanup(days = RETENTION_DAYS) {
     try { await b.commit(); } catch (e) { /* next run */ }
   }
   return n;
+}
+
+// ---- billing (ADR 0027; the Bills page and Settings › Billing, admins) ----
+// Settings › Billing: sends only what changed ({ method }, { rates: { lb } }, { divisor }, { partial }; merged, so one
+// rate saved never puts back another admin's older divisor: standard 7). Admins only (firestore.rules meta/billing).
+// Listened to while this person is an admin (the rules let only admins read it): fn(data) on each change, null while
+// nobody has saved it (the starting values). Returns the stop function.
+export function listenBilling(fn) {
+  return onSnapshot(doc(db, "meta", "billing"), s => fn(s.exists() ? s.data() : null), () => {});
+}
+export function saveBilling(ch) {
+  send(setDoc(doc(db, "meta", "billing"), ch, { merge: true }));
+}
+// The Bills page, while it shows a month (admins). fn({ shipped }) with the items shipped since the month began (they
+// may have been stored in it; the phone keeps only 8 days of shipped items), fn({ charges }) with the ledger's charges
+// for the month, fn({ closed }) with its closed bills (a Map key -> bill, empty while open). null for a list the
+// database refused or couldn't send. Returns the stop function.
+export function listenBills(month, from, fn) {
+  const offs = [
+    onSnapshot(query(collection(db, "items"), where("shippedAt", ">=", from)), s => fn({ shipped: s.docs.map(d => ({ ...itemData(d), id: d.id })) }), () => fn({ shipped: null })),
+    onSnapshot(query(collection(db, "charges"), where("month", "==", month)), s => fn({
+      charges: s.docs.map(d => {
+        const x = d.data();
+        return { id: d.id, month: x.month, key: String(x.key || ""), customer: String(x.customer || ""), kind: String(x.kind || ""), desc: String(x.desc || ""), qty: Number(x.qty) || 0, unit: Number(x.unit) || 0, cents: Number(x.cents) || 0, at: Number(x.at) || 0, by: String(x.by || ""), item: String(x.item || "") };
+      }),
+    }), () => fn({ charges: null })),
+    // The month's closed bills: only while its mark (bills/{month}) is there, which Close month saves with them.
+    onSnapshot(query(collection(db, "bills"), where("month", "==", month)), s => {
+      const mark = s.docs.some(d => d.id === month);
+      fn({
+        closed: new Map(mark ? s.docs.filter(d => d.id !== month).map(d => {
+          const x = d.data({ serverTimestamps: "estimate" });
+          return [x.key, { customer: String(x.customer || ""), sections: x.sections || {}, cents: Number(x.cents) || 0, closedAt: x.closedAt && x.closedAt.toMillis ? x.closedAt.toMillis() : 0, by: String(x.by || "") }];
+        }) : []),
+      });
+    }, () => fn({ closed: null })),
+  ];
+  return () => offs.forEach(o => o());
+}
+// A charge on a customer's bill (Other charges: admins, on the Bills page). c: { month, key, customer, kind, desc, qty,
+// unit, cents, item? }; who and when are added here. Refused by the rules once the month is closed: the promise
+// rejects then (it settles when the database answers; offline, it waits and the change is sent later).
+export function addCharge(c) {
+  return setDoc(doc(collection(db, "charges")), { ...c, at: Date.now(), by: me().slice(0, 60), email: email() });
+}
+export const removeCharge = id => send(deleteDoc(doc(db, "charges", id)));
+// Close month (admins): every customer's bill for the month saved as it is shown, in one batch (all or nothing), so its
+// rates, weights and lines never change after; bills: closedBills (src/billing.js). Throws when the database refuses.
+// Reopen month deletes them again. A month has at most a few hundred customers (a batch takes 500).
+export async function closeMonth(month, bills) {
+  const b = writeBatch(db);
+  b.set(doc(db, "bills", month), { month, closedAt: serverTimestamp(), by: me().slice(0, 60), email: email() });
+  for (const x of bills) b.set(doc(db, "bills", `${x.month}_${x.key}`), { ...x, closedAt: serverTimestamp(), by: me().slice(0, 60), email: email() });
+  await b.commit();
+}
+export async function reopenMonth(month, keys) {
+  const b = writeBatch(db);
+  b.delete(doc(db, "bills", month));
+  for (const k of keys) b.delete(doc(db, "bills", `${month}_${k}`));
+  await b.commit();
 }

@@ -59,6 +59,11 @@ An admin can put an item **on hold** (unpaid, damaged, the customer asked to wai
 
 Every ship prints as **packing slips**, one per customer: right after **Ship** on the pick list (**Print packing slips**) or a dock label in the scanner (**Print packing slip**), and later by scanning a shipped item's label (**Print its packing slip**). A slip is a letter page with the company's logo, the slip number (PS-date-count, like PS-20261217-014, also on the shipping record), the items, and lines for the Shipper's, Consignee's and Driver's signatures and the Carrier / truck #.
 
+## Bills
+Admins set how storage is charged in Settings › **Billing**: by the pound (the other methods come later), the rate ($ per lb a month), the dimensional weight divisor (194 for GK) and whether part of a month is charged in full or by the days stored. Until it's saved, bills use placeholder rates ($0.05, 194, full month) and say so.
+
+Account menu › **Bills** (admins) shows every customer's bill for a month: storage for every item that was in the warehouse any day of it, shipped ones too, billed at its **billable weight** (the higher of its actual weight and its dimensional weight, L × W × H ÷ the divisor rounded up; the dimensional weight when no weight was entered), plus **Other charges** typed on the bill (an amount and what it's for). Each line says which weight was used; **Download Excel** gives the same lines. Once a month is over, **Close** it (within 60 days, before its shipped items are deleted): its bills are saved as they are, so a later rate change never changes them. **Reopen** puts it back to being worked out (ADR 0027).
+
 ## Items that need a spot
 Scanning a blank item label for the first time links it to a new item that **needs a spot** (it has a label but isn't on a rack yet). These are listed on the overview's **Needs a spot** card and found by search; tap one for **Find a spot**. Only the person who linked it (within 2 hours: Undo) or an admin can delete one. Before real items go in, run `docs/go-live-checklist.md`.
 
@@ -142,6 +147,7 @@ Start with `PROGRESS.md` (where the work stands), `GLOSSARY.md` (the words used 
 - `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, the last counts (by rack side, shelf letter or floor storage). `meta/racks` also holds each shelf's setup (`kind: "shelf"`, `letter`, `reach`, `len`, `depth`, `levels`; ADR 0013); an entry is never removed. An item on a shelf has the shelf's id as `rack` and `f` or `b` (front, back) as `side`.
 - `meta/seq`: the next label numbers. Each phone reserves 20 at a time, so it can label items offline.
 - `meta/layout`: the floor plan, saved whole by admins with a revision number and the version before the last save (ADR 0008). Optional: the built-in one is used until saved. The warehouse walls item can carry the building's real size, `lengthFt` and `widthFt`.
+- `meta/billing`, `charges/{id}`, `bills/{month}_{key}`: Settings › Billing, the ledger of charges, and closed months' bills (admins; ADR 0027).
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
 
 ## Storage limits (Firestore free plan)

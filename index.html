@@ -81,7 +81,7 @@
  <div class="lights" id="theme" role="radiogroup" aria-label="Lights"><span class="lthumb" aria-hidden="true"></span><button type="button" role="radio" data-stop="day" aria-checked="false"></button><button type="button" role="radio" data-stop="auto" aria-checked="true"></button><button type="button" role="radio" data-stop="night" aria-checked="false"></button></div>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
-<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctShip">Shipped</button><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
+<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctShip">Shipped</button><button type="button" role="menuitem" id="acctBills" hidden>Bills</button><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
 
 <div class="wrap">
  <!-- Set up your warehouse (SU:3b): an admin's first visit to a copy with no saved floor plan; it covers the map like
@@ -269,6 +269,19 @@
         <p class="msg" id="trackMsg" aria-live="polite"></p>
        </form>
       </div>
+      <div class="card datacard" id="billCard" hidden>
+       <h3>Billing</h3>
+       <p class="legend">How customers' bills are worked out, on the Bills page (account menu).</p>
+       <form class="form coform billform" id="billForm" novalidate>
+        <fieldset class="billseg"><legend>How you charge for storage</legend><label class="chk"><input type="radio" name="billMethod" value="lb" checked><span><b>By the pound</b>: the actual weight or the dimensional weight, whichever is higher. By the pallet, the sq ft and the cubic ft come later.</span></label></fieldset>
+        <label>Rate, $ per lb a month<input id="billRate" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+        <label>Dimensional weight divisor<input id="billDivisor" type="number" min="1" max="1000" step="1" inputmode="numeric"><small class="legend">Length × width × height in inches ÷ this = pounds. 139 and 166 are also common.</small></label>
+        <fieldset class="billseg"><legend>An item stored part of a month</legend><label class="chk"><input type="radio" name="billPartial" value="full"><span><b>Charge the full month</b>, for any day in it</span></label><label class="chk"><input type="radio" name="billPartial" value="days"><span><b>Charge only the days stored</b> (the day in and the day out both count)</span></label></fieldset>
+        <p class="billex" id="billEx"></p>
+        <div class="btns"><button class="btn go" id="billSave" type="submit">Save billing</button></div>
+        <p class="msg" id="billMsg" aria-live="polite"></p>
+       </form>
+      </div>
       <div class="card datacard" id="longCard" hidden>
        <h3>Stored too long</h3>
        <p class="legend">Items in the warehouse longer than this, counted from the day they came in, are listed under Needs attention. Leave it empty to turn it off.</p>
@@ -286,6 +299,19 @@
    <div class="avtop"><button class="btn" id="storeBack" type="button">‹ Map</button><div class="ttl"><h2 id="storeTitle" tabindex="-1">Storage report</h2><p>What each customer has in the warehouse now</p></div></div>
    <div class="card" id="store"></div>
    <p class="legend">Square feet are each item's length × width, wherever it is, stacked loads too. Days stored are whole days since it came in (0 the first day), as Stored too long counts them. Lbs adds up the weights entered; items without one are counted under it. Shipped items aren't counted. Tap a customer to see their items; Export to Excel (Settings) has every item on its Storage sheet.</p>
+  </div>
+  <!-- Bills (ADR 0027, admins): every customer's bill for a month (src/bills.js; the sums in src/billing.js). -->
+  <div class="setin" id="billPage" hidden>
+   <div class="avtop"><button class="btn" id="billBack" type="button">‹ Map</button><div class="ttl"><h2 id="billTitle" tabindex="-1">Bills</h2><p>What each customer owes for a month</p></div></div>
+   <div id="billBanner"></div>
+   <div class="card billmain" id="billMain"><div id="billBody"></div>
+    <form class="form billadd" id="billAdd" novalidate hidden>
+     <h4>Add a charge</h4>
+     <div class="billaddrow"><label>Amount, $<input id="billAmt" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="85.00"></label><label class="billwhat">What it's for<input id="billDesc" type="text" maxlength="120" autocomplete="off" placeholder="Forklift and two people for an hour"></label><button class="btn go" id="billAddBtn" type="submit">Add charge</button></div>
+     <p class="msg" id="billAddMsg" aria-live="polite"></p>
+    </form>
+    <div id="billTotal"></div></div>
+   <p class="legend" id="billLegend">Storage by the pound bills each item's actual weight or its dimensional weight (length × width × height in inches ÷ the divisor, rounded up to a whole pound), whichever is higher; the dimensional weight when no weight was entered. Items with no customer are on no bill. Rates are set in Settings › Billing.</p>
   </div>
   <!-- Shipped (9A): every customer's shipments, from the shipping record (src/shippedlist.js, as the customer page lists them). -->
   <div class="setin" id="shipPage" hidden>
