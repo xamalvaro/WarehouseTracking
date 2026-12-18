@@ -161,7 +161,7 @@ function boot(app) {
     Sync.init(db, auth, user, { keepsCopy });
     gate("Loading…", "Getting what you have in the warehouse.");
     const C = await import("./customer.js");
-    C.start({ email: cleanEmail(user.email), name: user.displayName || "", link, listen: Sync.listenView, readCompany: () => getDoc(doc(db, "meta", "company")).then(s => s.data()), fallbackName: COPY.name, listenRequests: Sync.listenRequests, sendRequest: Sync.sendRequest, listenShipped: Sync.listenShipped });
+    C.start({ email: cleanEmail(user.email), name: user.displayName || "", link, listen: Sync.listenView, readCompany: () => getDoc(doc(db, "meta", "company")).then(s => s.data()), fallbackName: COPY.name, listenRequests: Sync.listenRequests, sendRequest: Sync.sendRequest, listenShipped: Sync.listenShipped, listenMyBills: Sync.listenMyBills });
     openUp();
     showNews("customer", false);
     if (EMU) window.__customer = { ready: true };

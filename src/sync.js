@@ -930,9 +930,35 @@ export async function closeMonth(month, bills) {
   for (const x of bills) b.set(doc(db, "bills", `${x.month}_${x.key}`), { ...x, closedAt: serverTimestamp(), by: me().slice(0, 60), email: email() });
   await b.commit();
 }
+// Reopen month takes back every bill sent to a customer too (sent), in the same batch.
 export async function reopenMonth(month, keys) {
   const b = writeBatch(db);
   b.delete(doc(db, "bills", month));
-  for (const k of keys) b.delete(doc(db, "bills", `${month}_${k}`));
+  for (const k of keys) {
+    b.delete(doc(db, "bills", `${month}_${k}`));
+    b.delete(doc(db, "sent", `${month}_${k}`));
+  }
   await b.commit();
+}
+// ---- sent bills (customers see their bills, ADR 0027) ----
+// The Bills page (admins): which of the month's bills are on customers' pages. fn(Map key -> sentAt ms) on each
+// change, fn(null) when the database refuses. Returns the stop function.
+const sentAtOf = x => (x.sentAt && x.sentAt.toMillis ? x.sentAt.toMillis() : 0);
+export function listenSent(month, fn) {
+  return onSnapshot(query(collection(db, "sent"), where("month", "==", month)), s => fn(new Map(s.docs.map(d => [String(d.data().key || ""), sentAtOf(d.data({ serverTimestamps: "estimate" }))]))), () => fn(null));
+}
+// Check and send: copy is customerCopy's (src/billing.js). Throws when the database refuses.
+export async function sendBill(copy) {
+  await setDoc(doc(db, "sent", `${copy.month}_${copy.key}`), { ...copy, sentAt: serverTimestamp() });
+}
+export const takeBackBill = (month, key) => deleteDoc(doc(db, "sent", `${month}_${key}`));
+// The customer page: the bills sent to this customer, newest month first. fn(list) on each change, fn(null) when the
+// database refuses. Returns the stop function.
+export function listenMyBills(key, fn) {
+  return onSnapshot(query(collection(db, "sent"), where("key", "==", key)), s => {
+    fn(s.docs.map(d => {
+      const x = d.data();
+      return { month: String(x.month || ""), customer: String(x.customer || ""), sections: x.sections && typeof x.sections === "object" ? x.sections : {}, cents: Number(x.cents) || 0, closedAt: Number(x.closedAt) || 0, sentAt: sentAtOf(x) };
+    }).sort((a, b) => b.month.localeCompare(a.month)));
+  }, () => fn(null));
 }

@@ -30,7 +30,7 @@ export const isDemoCopy = (copies, project) =>
 // sync's deleted notes, ADR 0016): a phone that last opened the demo days ago still needs them; the 30-day cleanup
 // takes them.
 // Bills (ADR 0027): a visitor's charges and closed months go too, and Settings › Billing goes back to the starting rates.
-export const DEMO_COLLECTIONS = ["items", "allowed", "customers", "views", "requests", "shipments", "charges", "bills"];
+export const DEMO_COLLECTIONS = ["items", "allowed", "customers", "views", "requests", "shipments", "charges", "bills", "sent"];
 // meta documents written whole each night. meta/seq (label and slip numbers) is never lowered: a phone may still hold
 // numbers it took yesterday, so the reset only raises it past the sample's labels. meta/alerts is left alone (emails
 // are off on a demo copy).

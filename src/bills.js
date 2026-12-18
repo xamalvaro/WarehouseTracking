@@ -3,6 +3,7 @@
 // (Settings' layer, address #bills) and hands over what it needs with initBills.
 import * as B from "./billing.js";
 import * as Sync from "./sync.js";
+import { billHtml } from "./custbill.js";
 
 // H: from app.js. $, esc, plural, toast, saveFile, dateWords, labelWords, typeWord(it), items() (every item in the
 // warehouse now), admin() and showSettings(page) (opens another page of the layer).
@@ -12,7 +13,8 @@ let SETTINGS = B.billingOf(null);
 // with the starting values, which might not be the saved ones.
 let HEARD = false;
 // The page's month and what it has heard for it: undefined until heard, null when the database refused.
-const BILL = { month: "", open: "", stop: null, shipped: undefined, charges: undefined, closed: undefined, reopen: false, busy: false };
+// sent: Map key -> sentAt of the month's bills on customers' pages (Check and send); check: the customer being checked.
+const BILL = { month: "", open: "", stop: null, shipped: undefined, charges: undefined, closed: undefined, sent: undefined, check: "", reopen: false, busy: false };
 
 export const billsShown = () => !H.$("#settings").hidden && !H.$("#billPage").hidden;
 
@@ -24,20 +26,22 @@ export function openBills() {
 }
 export function stopBills() {
   if (BILL.stop) BILL.stop();
-  Object.assign(BILL, { month: "", open: "", stop: null, shipped: undefined, charges: undefined, closed: undefined, reopen: false, busy: false });
+  Object.assign(BILL, { month: "", open: "", stop: null, shipped: undefined, charges: undefined, closed: undefined, sent: undefined, check: "", reopen: false, busy: false });
   H.$("#billAdd").reset();
   H.$("#billAddMsg").textContent = "";
 }
 function listen() {
   if (BILL.stop) BILL.stop();
-  Object.assign(BILL, { stop: null, shipped: undefined, charges: undefined, closed: undefined, reopen: false });
+  Object.assign(BILL, { stop: null, shipped: undefined, charges: undefined, closed: undefined, sent: undefined, check: "", reopen: false });
   if (!H.admin()) return;
-  const m = BILL.month;
-  BILL.stop = Sync.listenBills(m, B.monthStart(m), d => {
-    if (BILL.month !== m) return;
-    Object.assign(BILL, d);
-    renderBills();
-  });
+  const m = BILL.month,
+    heard = d => {
+      if (BILL.month !== m) return;
+      Object.assign(BILL, d);
+      renderBills();
+    },
+    offs = [Sync.listenBills(m, B.monthStart(m), heard), Sync.listenSent(m, sent => heard({ sent }))];
+  BILL.stop = () => offs.forEach(o => o());
 }
 const loaded = () => HEARD && BILL.shipped !== undefined && BILL.charges !== undefined && BILL.closed !== undefined;
 const failed = () => BILL.shipped === null || BILL.charges === null || BILL.closed === null;
@@ -81,8 +85,11 @@ export function renderBills() {
     return focusBack(had);
   }
   const R = current(),
-    b = BILL.open && R.customers.find(c => c.key === BILL.open);
-  if (BILL.open && !b && !R.closed && B.monthState(R.month) !== "future") {
+    b = BILL.open && R.customers.find(c => c.key === BILL.open),
+    ck = BILL.check && sending(R) && R.customers.find(c => c.key === BILL.check);
+  if (ck) {
+    body.innerHTML = checkView(R, ck);
+  } else if (BILL.open && !b && !R.closed && B.monthState(R.month) !== "future") {
     // A customer with nothing on this month's bill (all its charges removed): their bill shows empty, still open.
     body.innerHTML = customerBill(R, { key: BILL.open, name: BILL.openName || "", sections: {}, cents: 0 });
     add = canAdd(R);
@@ -121,8 +128,13 @@ function monthBar(R) {
   if (R && st === "closed") {
     const c = R.customers.find(x => x.closedAt);
     note = `<p class="legend billnote" id="billClosedNote">Closed${c ? ` ${H.dateWords(c.closedAt)} by ${H.esc(c.closedBy)}` : ""}: these bills are saved as they were, with the rates used then.</p>`;
+    const nSent = sentCount(R);
+    if (sending(R) && !BILL.reopen) {
+      const next = R.customers.find(x => !isSent(x.key));
+      note += `<div class="billbanner" id="billSendNote">Customers see a bill only after you check it and send it to their page. <b>${nSent} of ${R.customers.length} sent.</b>${next ? ` <button type="button" class="btn" data-billcheck="${H.esc(next.key)}" data-billfocus="checknext">Check and send ${nSent ? "the next" : "the first"}</button>` : ""}</div>`;
+    }
     if (BILL.reopen)
-      note += `<div class="warnbox" id="billReopenAsk">Reopening works ${H.esc(name)} out again with today's rates, from the items the map still has: items shipped more than 60 days ago are gone and drop off. <div class="btns"><button type="button" class="btn" data-billreopen="yes" data-billfocus="reopenyes">Reopen ${H.esc(name)}</button><button type="button" class="btn" data-billreopen="no" data-billfocus="reopenno">Keep it closed</button></div></div>`;
+      note += `<div class="warnbox" id="billReopenAsk">Reopening works ${H.esc(name)} out again with today's rates, from the items the map still has: items shipped more than 60 days ago are gone and drop off.${nSent ? ` It also takes back the ${H.plural(nSent, "bill", "bills")} sent to customers: ${nSent === 1 ? "it leaves" : "they leave"} their page${nSent === 1 ? "" : "s"} until you send again.` : ""} <div class="btns"><button type="button" class="btn" data-billreopen="yes" data-billfocus="reopenyes">Reopen ${H.esc(name)}</button><button type="button" class="btn" data-billreopen="no" data-billfocus="reopenno">Keep it closed</button></div></div>`;
   }
   return `<div class="billbar"><div class="billmonth"><button type="button" class="btn billarrow" data-billmonth="-1" data-billfocus="prev" aria-label="Month before">‹</button><b id="billMonthName" aria-live="polite">${B.monthWords(m)}</b><button type="button" class="btn billarrow" data-billmonth="1" data-billfocus="next" aria-label="Month after" ${next ? "disabled" : ""}>›</button></div><div class="billacts"><span class="pill ${cls}" id="billState">${words}</span>${acts}</div></div>${note}`;
 }
@@ -139,12 +151,69 @@ function monthList(R) {
 <ul class="blist">${R.customers
     .map(
       c =>
-        `<li><button type="button" class="brow bcust" style="--cols:${secs.length}" data-billcust="${esc(c.key)}" data-billfocus="c:${esc(c.key)}"><span class="bname">${esc(c.name)}</span>${secs.map(x => cell(c.sections[x.id]?.cents, x.title)).join("")}<span class="bc btot">${B.money(c.cents)}<span class="bu"> total</span></span></button></li>`,
+        `<li><button type="button" class="brow bcust" style="--cols:${secs.length}" data-billcust="${esc(c.key)}" data-billfocus="c:${esc(c.key)}"><span class="bname">${esc(c.name)}${sentChip(R, c.key)}</span>${secs.map(x => cell(c.sections[x.id]?.cents, x.title)).join("")}<span class="bc btot">${B.money(c.cents)}<span class="bu"> total</span></span></button></li>`,
     )
     .join("")}</ul>${noCustomer(R)}`;
 }
 const noCustomer = R =>
   R.noCustomer ? `<p class="legend" id="billNoCust">${H.plural(R.noCustomer, "item has", "items have")} no customer (Not set) and ${R.noCustomer === 1 ? "isn't" : "aren't"} on any bill. Fill in a customer with Edit details.</p>` : "";
+
+// ---- sending bills to customers' pages (Settings › Billing's switch on, a closed month) ----
+const sending = R => SETTINGS.send && R.closed && BILL.sent instanceof Map;
+const isSent = k => BILL.sent instanceof Map && BILL.sent.has(k);
+const sentCount = R => (BILL.sent instanceof Map ? R.customers.filter(c => BILL.sent.has(c.key)).length : 0);
+const sentChip = (R, k) =>
+  sending(R) ? ` <span class="pill ${isSent(k) ? "closed" : ""} bsentpill">${isSent(k) ? `Sent${BILL.sent.get(k) ? ` ${H.dateWords(BILL.sent.get(k))}` : ""}` : "Not sent"}</span>` : "";
+function sendButtons(R, k) {
+  if (!sending(R)) return "";
+  const e = H.esc(k);
+  return isSent(k)
+    ? `<span class="pill closed" id="billSentState">${sentChip(R, k).replace(/<[^>]+>/g, "").trim()}</span><button type="button" class="btn" data-billtake="${e}" data-billfocus="take">Take back</button>`
+    : `<button type="button" class="btn go" data-billcheck="${e}" data-billfocus="check">Check and send</button>`;
+}
+// Check and send: the bill exactly as the customer will see it, what to look at first, then send.
+function checkView(R, b) {
+  const { esc } = H,
+    checks = B.billChecks(b, SETTINGS);
+  return `<div class="billbar"><div><h3 class="billwho" id="billWho">Check ${esc(b.name)}'s bill before sending</h3><p class="legend billsub">This is exactly what ${esc(b.name)}'s contacts will see on their page.</p></div><div class="billacts"><button type="button" class="btn" data-billcheckback data-billfocus="checkback">Back</button></div></div>
+<ul class="billchecks" id="billChecks">${checks.map(c => `<li class="${c.ok ? "ok" : "warn"}">${esc(c.text)}</li>`).join("")}</ul>
+<div class="cbframe">${billHtml(B.customerCopy(R.month, b, b.closedAt), { status: "Not sent yet", draft: true, contact: H.contact() })}</div>
+<div class="btns billsendbar"><span class="legend">Something wrong? Reopen the month, fix it and close it again.</span><button type="button" class="btn" data-billcheckback data-billfocus="checkback2">Back</button><button type="button" class="btn go" id="billSendGo" data-billsend="${esc(b.key)}" data-billfocus="send" ${BILL.busy ? "disabled" : ""}>${BILL.busy ? "Sending…" : `Looks right, send to ${esc(b.name)}`}</button></div>`;
+}
+async function sendBill(key) {
+  const R = current(),
+    b = R.customers.find(c => c.key === key);
+  if (BILL.busy || !b || !sending(R)) return;
+  BILL.busy = true;
+  renderBills();
+  try {
+    await Sync.sendBill(B.customerCopy(R.month, b, b.closedAt));
+    BILL.sent.set(key, Date.now());
+    H.toast(`Sent: ${b.name}'s ${B.monthName(R.month)} bill is on their page.`);
+    // The next one not sent yet, so a month is checked one after another.
+    const next = R.customers.find(c => !isSent(c.key));
+    BILL.check = next ? next.key : "";
+    BILL.open = "";
+  } catch (e) {
+    console.error(e);
+    H.toast(`${b.name}'s bill couldn't be sent. Check the connection and try again.`);
+  }
+  BILL.busy = false;
+  renderBills();
+  H.$("#billMain").scrollIntoView({ block: "start" });
+  H.$(BILL.check ? "#billSendGo" : "#billPage [data-billfocus=checknext], #billPage [data-billfocus=prev]")?.focus({ preventScroll: true });
+}
+async function takeBack(key) {
+  const R = current(),
+    b = R.customers.find(c => c.key === key);
+  try {
+    await Sync.takeBackBill(R.month, key);
+    H.toast(`Taken back: ${b ? b.name + "'s" : "the"} bill is off their page.`);
+  } catch (e) {
+    console.error(e);
+    H.toast("Couldn't take it back. Check the connection and try again.");
+  }
+}
 
 // One customer's bill, line by line.
 function customerBill(R, b) {
@@ -153,7 +222,7 @@ function customerBill(R, b) {
     st = stateOf(R),
     [cls, words] = PILL[st] || PILL.open,
     last = B.daysInMonth(m),
-    head = `<div class="billbar"><div><h3 class="billwho" id="billWho">${esc(b.name)}</h3><p class="legend billsub">${esc(B.monthWords(m))} · ${B.monthName(m).slice(0, 3)} 1 to ${B.monthName(m).slice(0, 3)} ${last} · <span class="pill ${cls}">${words}</span></p></div><div class="billacts"><button type="button" class="btn" data-billback data-billfocus="back">‹ All customers</button><button type="button" class="btn" data-billxlsx="${esc(b.key)}" data-billfocus="xlsx1">Download Excel</button></div></div>`;
+    head = `<div class="billbar"><div><h3 class="billwho" id="billWho">${esc(b.name)}</h3><p class="legend billsub">${esc(B.monthWords(m))} · ${B.monthName(m).slice(0, 3)} 1 to ${B.monthName(m).slice(0, 3)} ${last} · <span class="pill ${cls}">${words}</span></p></div><div class="billacts"><button type="button" class="btn" data-billback data-billfocus="back">‹ All customers</button>${sendButtons(R, b.key)}<button type="button" class="btn" data-billxlsx="${esc(b.key)}" data-billfocus="xlsx1">Download Excel</button></div></div>`;
   H.$("#billTotal").innerHTML = totalLine(R, b);
   return head + B.SECTIONS.map(x => section(R, b, x, st)).join("");
 }
@@ -324,6 +393,7 @@ function showBillingForm() {
     picked = f.querySelector('input[name="billPartial"]:checked')?.value;
   if (!picked || picked === was) f.querySelector(`input[name="billPartial"][value="${SETTINGS.partial}"]`).checked = true;
   f.dataset.partial = SETTINGS.partial;
+  $("#billSend").checked = SETTINGS.send;
   example();
 }
 // "a crate 40 × 48 × 50 in is 495 lb dimensional weight…" with what is in the boxes now.
@@ -423,7 +493,7 @@ export function initBills(h) {
     if (d.billmonth) {
       const m = d.billmonth === "1" ? B.monthAfter(BILL.month) : B.monthBefore(BILL.month);
       if (m > B.monthOf()) return;
-      Object.assign(BILL, { month: m, open: "" });
+      Object.assign(BILL, { month: m, open: "", check: "" });
       listen();
       renderBills();
     } else if (d.billcust !== undefined) {
@@ -442,6 +512,18 @@ export function initBills(h) {
       H.$(`#billPage [data-billcust="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
     } else if (d.billxlsx !== undefined) download(d.billxlsx);
     else if (d.billclose !== undefined) closeMonth();
+    else if (d.billcheck) {
+      BILL.check = d.billcheck;
+      renderBills();
+      H.$("#billMain").scrollIntoView({ block: "start" });
+      H.$("#billSendGo")?.focus({ preventScroll: true });
+    } else if (d.billcheckback !== undefined) {
+      const k = BILL.check;
+      BILL.check = "";
+      renderBills();
+      H.$(`#billPage [data-billcust="${CSS.escape(k)}"], #billPage [data-billcheck="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+    } else if (d.billsend) sendBill(d.billsend);
+    else if (d.billtake) takeBack(d.billtake);
     else if (d.billreopen === "yes") reopenMonth();
     else if (d.billreopen === "no") {
       BILL.reopen = false;
@@ -464,5 +546,21 @@ export function initBills(h) {
   $("#billAdd").addEventListener("submit", addCharge);
   $("#billForm").addEventListener("submit", saveBilling);
   $("#billForm").addEventListener("input", example);
+  // Send bills to customers' pages: saved as soon as it is ticked or unticked.
+  $("#billSend").addEventListener("change", e => {
+    const msg = $("#billSendMsg"),
+      on = e.target.checked;
+    msg.className = "msg bad";
+    if (!H.admin() || !HEARD) {
+      e.target.checked = SETTINGS.send;
+      msg.textContent = !H.admin() ? "Only an admin can change billing." : "Billing is still loading. Check the connection and try again.";
+      return;
+    }
+    Sync.saveBilling({ send: on });
+    SETTINGS = { ...SETTINGS, send: on };
+    renderBills();
+    msg.className = "msg ok";
+    msg.textContent = on ? "On. After you close a month, Bills shows Check and send for each customer." : "Off. Bills already sent stay on customers' pages until you take them back.";
+  });
   showBillingForm();
 }
