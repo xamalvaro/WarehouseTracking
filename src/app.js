@@ -10207,7 +10207,9 @@ const SU = {
   noLogo: false, // Remove logo pressed: no logo
   theme: null, // the theme chosen here
   name: "", // the company's name when the box was filled (or last followed): sent only if the box differs from it
+  step: 1, // the question showing: 1 Company, 2 Start with, 3 Building size, 4 What you track
 };
+const SU_STEPS = 4;
 const setupDue = () => ADMIN && !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();
 $("#suTheme").innerHTML = THEMES.map(
   t => `<button type="button" data-sutheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`,
@@ -10239,6 +10241,9 @@ function showSetup() {
     const W = (DEFAULT_LAYOUT.items || []).find(i => i.kind === "building") || {};
     $("#suLen").value = W.lengthFt ?? "";
     $("#suWid").value = W.widthFt ?? "";
+    if (W.lengthFt && W.widthFt) $('[name="suSize"][value="yes"]').checked = true;
+    suSizeShown();
+    suStep(1, false);
   }
   $("#suWho").textContent =
     $("#acctName").textContent + ($("#acctMail").textContent ? ` · ${$("#acctMail").textContent}` : "");
@@ -10252,6 +10257,50 @@ function showSetup() {
   $("#setupOpen").hidden = true;
   if ($("#settings").hidden) $("#suTitle").focus({ preventScroll: true });
 }
+// Set up your warehouse asks one question at a time (TU:1): Back and Next move between them; what's typed stays.
+function suStep(n, focus = true) {
+  SU.step = n;
+  document.querySelectorAll("#setup [data-sustep]").forEach(x => (x.hidden = +x.dataset.sustep !== n));
+  document
+    .querySelectorAll("#setup .susteps li")
+    .forEach((li, k) => (li.className = k + 1 === n ? "on" : k + 1 < n ? "dn" : ""));
+  $("#suCount").textContent = `Step ${n} of ${SU_STEPS}`;
+  $("#suLead").hidden = n !== 1;
+  $("#suBack").hidden = n === 1;
+  $("#suGo").textContent = n === SU_STEPS ? "Set up the map" : "Next ›";
+  $("#suMsg").textContent = "";
+  $("#suMsg").className = "msg";
+  if (!focus) return;
+  $("#setup").scrollTop = 0;
+  $(`#setup [data-sustep="${n}"] .suq`).focus({ preventScroll: true });
+}
+// The size boxes show only under "Yes, I'll type it".
+function suSizeShown() {
+  $("#suSizes").hidden = !$('[name="suSize"][value="yes"]').checked;
+}
+$("#setup").addEventListener("change", e => {
+  if (e.target.name === "suSize") suSizeShown();
+});
+$("#suBack").addEventListener("click", () => {
+  if (SU.step > 1 && !SU.busy) suStep(SU.step - 1);
+});
+// What a step's answer is wrong with: { text, box } (the box to put the cursor in), or null when it's fine.
+function suStepProblem(n) {
+  if (n === 1) {
+    const bad = nameProblem($("#suName").value);
+    if (bad) return { text: bad, box: $("#suName") };
+  }
+  if (n === 3 && suMeasured()) {
+    const sz = setupSizes($("#suLen").value, $("#suWid").value, true);
+    if (sz.problem)
+      return {
+        text: sz.problem,
+        box: $("#suLen").value.trim() && !$("#suWid").value.trim() ? $("#suWid") : $("#suLen"),
+      };
+  }
+  return null;
+}
+const suMeasured = () => $('[name="suSize"][value="yes"]').checked;
 function hideSetup() {
   const u = $("#setup");
   if (u.hidden) return;
@@ -10336,13 +10385,16 @@ $("#suForm").addEventListener("input", () => {
 $("#suForm").addEventListener("submit", async e => {
   e.preventDefault();
   if (SU.busy) return;
-  const measured = $('[name="suPlan"]:checked').value === "measured",
+  // Next (Enter in a box too): the step's answer is checked, then the next question shows.
+  if (SU.step < SU_STEPS) {
+    const p = suStepProblem(SU.step);
+    if (p) return setupProblem(p.text, p.box);
+    return suStep(SU.step + 1);
+  }
+  const measured = suMeasured(),
     sample = $('[name="suStart"]:checked').value === "sample",
-    bad = nameProblem($("#suName").value);
-  if (bad) return setupProblem(bad, $("#suName"));
-  const sz = setupSizes($("#suLen").value, $("#suWid").value, measured);
-  if (sz.problem)
-    return setupProblem(sz.problem, $("#suLen").value.trim() && !$("#suWid").value.trim() ? $("#suWid") : $("#suLen"));
+    // Not yet: a sketch with no building size (whatever was typed under Yes before changing to Not yet).
+    sz = measured ? setupSizes($("#suLen").value, $("#suWid").value, true) : { lengthFt: null, widthFt: null };
   const fields = trackChoice($("#suTrack"), $("#suMsg"));
   if (!fields) return;
   if (!ADMIN) return setupProblem("Only an admin can set up the map.");
@@ -10350,6 +10402,7 @@ $("#suForm").addEventListener("submit", async e => {
   SU.busy = true;
   const go = $("#suGo");
   go.disabled = true;
+  $("#suBack").disabled = true;
   go.textContent = "Setting up…";
   $("#suMsg").className = "msg";
   $("#suMsg").textContent = "";
@@ -10409,7 +10462,8 @@ $("#suForm").addEventListener("submit", async e => {
   } finally {
     SU.busy = false;
     go.disabled = false;
-    go.textContent = "Set up the map";
+    $("#suBack").disabled = false;
+    go.textContent = SU.step === SU_STEPS ? "Set up the map" : "Next ›";
   }
 });
 export function start() {

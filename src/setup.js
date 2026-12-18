@@ -24,9 +24,10 @@ export function setupSizes(lenText, widText, measured) {
     empty = t.map(v => v === "");
   if (empty[0] && empty[1])
     return measured
-      ? { problem: "A measured floor plan needs the building's real length and width: type both, or choose Sketch." }
+      ? { problem: "Type the building's real length and width, or choose Not yet." }
       : { lengthFt: null, widthFt: null };
-  if (empty[0] || empty[1]) return { problem: "Type both the real length and width, or leave both empty." };
+  if (empty[0] || empty[1])
+    return { problem: measured ? "Type both the real length and width, or choose Not yet." : "Type both the real length and width, or leave both empty." };
   const n = t.map(Number);
   if (!n.every(v => Number.isFinite(v) && v >= 1 && v <= MAX_FT))
     return { problem: `The real length and width must each be between 1 and ${MAX_FT.toLocaleString("en-US")} feet.` };

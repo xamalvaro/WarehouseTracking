@@ -38,6 +38,9 @@ const tapSizes = (p, sel) => p.evaluate(async sel => {
   return [...document.querySelectorAll(sel)].map(e => { const b = e.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), what: e.name || e.id || e.textContent.trim().slice(0, 24) }; });
 }, sel);
 const tall44 = s => s.length > 0 && s.every(x => x.h >= 43.5);
+// The setup screen's boxes, choices and buttons on the question showing (TU:1: the others are hidden).
+const SU_TAPS = "#setup input:not([type=radio]):not([type=checkbox]):not([type=file]), #setup .supkh, #setup .btn:not([hidden]), #setup .thpick button";
+const suTaps = async p => (await tapSizes(p, SU_TAPS)).filter(x => x.w > 0);
 // Space between the Company name box and Choose logo under it, in px (negative: they overlap). Null if either isn't showing.
 const logoGap = p => p.evaluate(() => { const n = document.getElementById("suName"), c = document.getElementById("suChoose"); if (!n || !c || !n.offsetParent || !c.offsetParent) return null; return Math.round(c.getBoundingClientRect().top - n.getBoundingClientRect().bottom); });
 const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 100)); } };
@@ -79,14 +82,34 @@ try {
     setupShown = () => P.isVisible("#setup");
   ok("SU:3b: an admin's first visit shows Set up your warehouse over the map, the company's name filled in", !!(await until(setupShown, 8000)) && (await P.inputValue("#suName").catch(() => "")) === NAME && (await P.evaluate(() => document.activeElement.id)) === "suTitle");
   ok("SU:3b: …the map underneath can't take the cursor", await P.evaluate(() => !document.querySelector("#setup").hidden && document.querySelector("#stage").inert === true));
-  const suSizes = await tapSizes(P, "#setup input:not([type=radio]):not([type=checkbox]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
-  ok("SU:3b: …its boxes, choices and buttons are at least 44 px tall on a computer", tall44(suSizes), JSON.stringify(suSizes.filter(x => x.h < 43.5)));
+  // One question at a time (TU:1): each step's boxes, choices and buttons measured as it shows.
+  const suStepNow = () => P.evaluate(() => +(document.querySelector("#setup [data-sustep]:not([hidden])") || {}).dataset?.sustep || 0);
+  const suSizes = await suTaps(P);
   const lg = await logoGap(P);
   ok("SU:3b: …Choose logo sits under the Company name box, clear of it, on a computer", lg !== null && lg >= 8, String(lg));
   await P.screenshot({ path: SHOTS + "setup-desktop.png" });
-  await sCheck('[name="suPlan"][value="measured"]');
+  ok("TU:1: the setup screen asks one question at a time: Company first, Step 1 of 4, no Back", (await suStepNow()) === 1 && /Step 1 of 4/.test(await sTxt("#suCount")) && !(await P.isVisible("#suBack")) && /Next/.test(await sTxt("#suGo")));
   await sClick("#suGo");
-  ok("SU:3b: …Measured with no building size is refused, saying why, and nothing is saved", /needs the building's real length and width/.test(await sTxt("#suMsg")) && !(await get("meta/layout")) && (await setupShown()), await sTxt("#suMsg"));
+  suSizes.push(...(await suTaps(P)));
+  await P.screenshot({ path: SHOTS + "setup-start-desktop.png" });
+  await sClick("#suGo");
+  await sCheck('[name="suSize"][value="yes"]');
+  suSizes.push(...(await suTaps(P)));
+  ok("SU:3b: …its boxes, choices and buttons are at least 44 px tall on a computer", tall44(suSizes), JSON.stringify(suSizes.filter(x => x.h < 43.5)));
+  await sClick("#suGo");
+  ok("SU:3b: …Yes with no building size is refused, saying why, staying on that question, and nothing is saved", /real length and width, or choose Not yet/.test(await sTxt("#suMsg")) && (await suStepNow()) === 3 && !(await get("meta/layout")) && (await setupShown()), await sTxt("#suMsg"));
+  // Back keeps what was typed: the length typed on step 3, the name typed on step 1.
+  await sFill("#suLen", "200");
+  await sClick("#suBack"); await sClick("#suBack");
+  const backAt1 = (await suStepNow()) === 1;
+  await sFill("#suName", NAME + " X");
+  await sClick("#suGo"); await sClick("#suGo");
+  const at3 = (await suStepNow()) === 3;
+  await sClick("#suBack"); await sClick("#suBack");
+  const nameKept = (await P.inputValue("#suName").catch(() => "")) === NAME + " X";
+  await sFill("#suName", NAME);
+  await sClick("#suGo"); await sClick("#suGo");
+  ok("TU:1: Back and Next keep what was typed (the name on Company, the length on Building size, Yes still chosen)", backAt1 && at3 && nameKept && (await suStepNow()) === 3 && (await P.inputValue("#suLen").catch(() => "")) === "200" && (await P.isChecked('[name="suSize"][value="yes"]').catch(() => false)));
   // A worker meanwhile: the walls-only map (it is showing: its walls are drawn), no setup screen.
   const lou0 = await person("lou@example.com", "Lou Worker");
   await lou0.page.waitForTimeout(2000); // the floor plan heard from the database (none saved yet)
@@ -102,11 +125,15 @@ try {
   // the map doesn't put the old name back (standards 7 and 23).
   await put("meta/company", { name: "Example Storage East" });
   await until(async () => (await P.inputValue("#suName").catch(() => "")) === "Example Storage East", 5000);
-  // An empty sketch with the building's size: saved as the floor plan's first save, then Edit floor plan opens.
+  // An empty sketch (Not yet: no building size, though a length was typed under Yes): saved as the floor plan's first
+  // save, then Edit floor plan opens.
+  await sClick("#suBack");
   await sCheck('[name="suStart"][value="empty"]');
-  await sCheck('[name="suPlan"][value="sketch"]');
-  await sFill("#suLen", "200");
-  await sFill("#suWid", "150");
+  await sClick("#suGo");
+  await sCheck('[name="suSize"][value="no"]');
+  await sClick("#suGo");
+  const suSizes4 = await suTaps(P);
+  ok("TU:1: What you track's boxes and buttons are at least 44 px tall on a computer", tall44(suSizes4), JSON.stringify(suSizes4.filter(x => x.h < 43.5)));
   // What you track (wave 5): Item # off, BOL added.
   await sClick("#suTrack [data-tkadd]");
   await sFill("#suTrack .tkrow [data-tkname]", "BOL");
@@ -114,7 +141,7 @@ try {
   await P.locator("#suTrack").locator("xpath=..").screenshot({ path: SHOTS + "setup-what-you-track.png" }).catch(() => {});
   await sClick("#suGo");
   const L1 = await until(async () => { const l = await get("meta/layout"); return l && l.rev === 1 ? l : null; }, 8000);
-  ok("SU:3b: Set up the map (an empty sketch) saves the walls only with the size typed, and opens Edit floor plan", !!L1 && L1.items.length === 1 && L1.items[0].lengthFt === 200 && L1.items[0].widthFt === 150 && !L1.items[0].measured && !!(await until(() => P.isVisible("#edbar"), 5000)) && !(await setupShown()), JSON.stringify(L1 && L1.items));
+  ok("SU:3b: Set up the map (an empty sketch, Not yet) saves the walls only, with no size, and opens Edit floor plan", !!L1 && L1.items.length === 1 && L1.items[0].lengthFt == null && L1.items[0].widthFt == null && !L1.items[0].measured && !!(await until(() => P.isVisible("#edbar"), 5000)) && !(await setupShown()), JSON.stringify(L1 && L1.items));
   await sClick('#edbar [data-ed-act="cancel"]');
   await until(async () => !(await P.isVisible("#edbar")), 5000);
   ok("SU:3b: …it doesn't come back once the map is set up (the floor plan shows, with no way back to it)", (await P.isVisible("#planwrap svg")) && !(await setupShown()) && !(await P.isVisible("#setupOpen")));
@@ -365,6 +392,9 @@ try {
   const walls = async () => { const w = await P.evaluate(() => { const m = document.querySelector("#planwrap svg").getScreenCTM(); return [m.a * 500 + m.e, m.d * 52 + m.f]; }); await P.mouse.click(w[0], w[1]); await P.waitForTimeout(300); };
   await edOpen();
   await walls();
+  // The setup screen's Not yet left the walls with no size: typed here first (Measured needs it).
+  await tapFill("#edLenFt", "200");
+  await tapFill("#edWidFt", "150");
   await tapCheck('[name="edMeasured"][value="1"]');
   ok("SU:3b: choosing Measured on a sketch asks first, changing nothing", /This redraws your map from the sizes you type\. Each shape is marked check this until its size is typed\. Continue\?/.test(await txt("#edpanel .edmask")) && (await P.isChecked('[name="edMeasured"][value="0"]').catch(() => false)), await txt("#edpanel"));
   await tap('#edpanel [data-ed-act="keepsketch"]');
@@ -427,7 +457,7 @@ try {
     rClick = rSoft((sel, o) => R.click(sel, { timeout: 3000, ...o })),
     rFill = rSoft((sel, v) => R.fill(sel, v, { timeout: 3000 }));
   await until(() => R.isVisible("#setup"), 8000);
-  const rs2 = await tapSizes(R, "#setup input:not([type=radio]):not([type=checkbox]):not([type=file]), #setup .suchoice .chk, #setup .btn:not([hidden]), #setup .thpick button");
+  const rs2 = await suTaps(R);
   ok("SU:3b: on a phone: the setup screen shows, at least 44 px tall to tap, nothing past the screen's edge", (await R.isVisible("#setup")) && tall44(rs2) && (await R.evaluate(() => [...document.querySelectorAll("#setup *")].every(e => e.getBoundingClientRect().right <= innerWidth + 1))), JSON.stringify(rs2.filter(x => x.h < 43.5)));
   const rlg = await logoGap(R);
   ok("SU:3b: on a phone: Choose logo sits under the Company name box, clear of it", rlg !== null && rlg >= 8, String(rlg));
@@ -437,10 +467,22 @@ try {
   // A 1 × 1 px picture as the logo.
   await R.setInputFiles("#suFile", { name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") }).catch(() => {});
   await until(() => R.isVisible("#suLogo"), 5000);
+  // Next stays on screen while the question is longer than the phone (TU:1): stuck to the bottom.
+  const nextSeen = async () => R.evaluate(() => { const b = document.querySelector("#suGo").getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight + 1; });
+  const next1 = await nextSeen();
+  await rClick("#suGo");
+  ok("SU:3b: …a sample warehouse is the starting choice", await R.isChecked('[name="suStart"][value="sample"]').catch(() => false));
+  rs2.push(...(await suTaps(R)));
+  const next2 = await nextSeen();
+  await R.screenshot({ path: SHOTS + "setup-start-phone.png" });
+  await rClick("#suGo");
+  await R.check('[name="suSize"][value="yes"]', { timeout: 3000 }).catch(() => {});
   await rFill("#suLen", "200");
   await rFill("#suWid", "150");
-  await R.check('[name="suPlan"][value="measured"]', { timeout: 3000 }).catch(() => {});
-  ok("SU:3b: …a sample warehouse is the starting choice", await R.isChecked('[name="suStart"][value="sample"]').catch(() => false));
+  rs2.push(...(await suTaps(R)));
+  ok("TU:1: on a phone: Next stays on screen on every question, and every step's buttons are at least 44 px tall", next1 && next2 && (await nextSeen()) && tall44(rs2), JSON.stringify([next1, next2, rs2.filter(x => x.h < 43.5)]));
+  await R.screenshot({ path: SHOTS + "setup-size-phone.png" });
+  await rClick("#suGo");
   await rClick("#suGo");
   const L2 = await until(async () => { const l = await get("meta/layout"); return l && l.rev === 1 ? l : null; }, 8000);
   const L2items = (L2 && L2.items) || [], kindsOf = k => L2items.filter(i => i.kind === k);
