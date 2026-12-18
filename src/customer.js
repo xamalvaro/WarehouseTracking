@@ -2,12 +2,16 @@
 // someone on the customer list (src/main.js), never with the map. It reads one document, the customer's view, which
 // staff phones save from their items (viewsOf in src/storage.js; src/sync.js). The one thing it writes is a request
 // (CR, ADR 0020): the customer ticks items and sends them as one request, which staff see on the pick list.
+// Bills (ADR 0027, sent bills): a Bills tab, there only once the warehouse has sent this customer a bill
+// (sent/{month}_{key}, src/sync.js listenMyBills); the bill is drawn by src/custbill.js, as the admin checked it.
 // Shipped history (6B, ADR 0025): a Shipped tab lists what left, when and from which dock, with its packing slip
 // number, from the customer's copies of the shipping record (views/{key}/shipped, src/sync.js listenShipped).
 import { companyOf } from "./company.js";
 import { daysStored, dateWords as day, labelWords, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
 import { toXlsx } from "./xlsx.js";
 import { SHIPPED_PAGE, TYPE_WORDS, shippedMatches, shippedHtml } from "./shippedlist.js";
+import { billHtml } from "./custbill.js";
+import { billSheets, billingOf, monthWords, money } from "./billing.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const num = (n, d = 0) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -23,7 +27,7 @@ const REQ_WORDS = { open: "Requested", added: "Accepted", shipped: "Already ship
 const SLIP = import.meta.glob ? import.meta.glob("./slip.js") : {};
 export function start(o) {
   const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false,
-    tab: "now", ships: null, shipN: SHIPPED_PAGE, shipQ: "", shipOff: null };
+    tab: "now", ships: null, shipN: SHIPPED_PAGE, shipQ: "", shipOff: null, bills: [], billM: "", billOpen: false };
   const box = document.createElement("div");
   box.id = "cust";
   box.className = "cust";
@@ -34,6 +38,8 @@ export function start(o) {
 <div class="cutiles" id="cuTiles"></div>
 <section class="card cureqs" id="cuReqs" hidden aria-labelledby="cuReqsT"><h2 id="cuReqsT">Your requests</h2><ul id="cuReqList"></ul></section>
 <div class="cutabs" role="tablist" aria-label="Show"><button type="button" class="btn" role="tab" id="cuTabNow" aria-controls="cuNow" data-tab="now" aria-selected="true">In storage</button><button type="button" class="btn" role="tab" id="cuTabShip" aria-controls="cuShip" data-tab="shipped" aria-selected="false" tabindex="-1">Shipped</button></div>
+<section class="card cucard cubills" id="cuBills" role="tabpanel" aria-labelledby="cuTabBills" hidden><div class="cbside"><h2 class="cbtitle">Your bills</h2><ul class="cbmonths" id="cuBillList"></ul><p class="legend cufoot" id="cuBillNote"></p></div>
+<div class="cbmain"><button class="linkbtn cbback" id="cuBillBack" type="button">‹ All bills</button><div class="cbacts"><button class="btn" id="cuBillXlsx" type="button">Download Excel</button><button class="btn" id="cuBillPrint" type="button">Print</button></div><div id="cuBill"></div></div></section>
 <section class="card cucard" id="cuShip" role="tabpanel" aria-labelledby="cuTabShip" hidden><div class="cutools"><input id="cuSQ" type="search" autocomplete="off" placeholder="Did it ship? Find a job, PO or label" aria-label="Find a shipped job, PO or label"></div>
 <div id="cuShipList"></div><button class="btn" id="cuMore" type="button" hidden>Show older</button><p class="legend cufoot" id="cuShipFoot"></p></section>
 <section class="card cucard" id="cuNow" role="tabpanel" aria-labelledby="cuTabNow"><div class="cutools"><input id="cuQ" type="search" autocomplete="off" placeholder="Find a job, PO or label" aria-label="Find a job, PO or label">
@@ -160,6 +166,25 @@ export function start(o) {
       drawShipped();
     });
   }
+  // Bills: the months sent, newest first, and the one picked (on a phone, the list or the bill: ‹ All bills).
+  const billOf = () => S.bills.find(b => b.month === S.billM) || S.bills[0];
+  function drawBills() {
+    const b = billOf();
+    // The Bills tab is there only once a bill has been sent to this customer (not merely hidden: a hidden tab is still a
+    // tab to anything that counts them).
+    const tab = $("cuTabBills");
+    if (S.bills.length && !tab)
+      box.querySelector(".cutabs").insertAdjacentHTML("beforeend", `<button type="button" class="btn" role="tab" id="cuTabBills" aria-controls="cuBills" data-tab="bills" aria-selected="${S.tab === "bills"}" tabindex="${S.tab === "bills" ? 0 : -1}">Bills</button>`);
+    else if (!S.bills.length && tab) tab.remove();
+    if (!S.bills.length && S.tab === "bills") return showTab("now");
+    if (!b) return;
+    $("cuBills").classList.toggle("open", S.billOpen);
+    $("cuBillList").innerHTML = S.bills
+      .map(x => `<li><button type="button" class="cbmonth${x === b ? " on" : ""}" data-billm="${esc(x.month)}" aria-current="${x === b}"><span><b>${esc(monthWords(x.month))}</b><small>${x.closedAt ? `Closed ${day(x.closedAt)}` : ""}</small></span><span class="cbamt">${esc(money(x.cents))}</span></button></li>`)
+      .join("");
+    $("cuBillNote").textContent = `A month shows here once ${S.company.name} sends its bill.`;
+    $("cuBill").innerHTML = billHtml(b, { status: "Final", contact: S.company.contact });
+  }
   function showTab(t, focus) {
     S.tab = t;
     box.querySelectorAll("[data-tab]").forEach(b => {
@@ -170,6 +195,8 @@ export function start(o) {
     });
     $("cuNow").hidden = t !== "now";
     $("cuShip").hidden = t !== "shipped";
+    $("cuBills").hidden = t !== "bills";
+    if (t === "bills") drawBills();
     // Shipped history is read only once someone opens it (a visit that never does costs no reads).
     if (t === "shipped" && !S.shipStop) listenShipped();
     if (t === "shipped") drawShipped();
@@ -196,7 +223,10 @@ export function start(o) {
   tabs.addEventListener("keydown", e => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
-    showTab(S.tab === "now" ? "shipped" : "now", true);
+    const ts = [...box.querySelectorAll("[data-tab]")].map(b => b.dataset.tab),
+      i = ts.indexOf(S.tab),
+      n = e.key === "Home" ? 0 : e.key === "End" ? ts.length - 1 : (i + (e.key === "ArrowRight" ? 1 : ts.length - 1)) % ts.length;
+    showTab(ts[n], true);
   });
   $("cuSQ").addEventListener("input", e => { S.shipQ = e.target.value; drawShipped(); });
   $("cuMore").addEventListener("click", () => {
@@ -299,9 +329,52 @@ export function start(o) {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   });
 
+  $("cuBillList").addEventListener("click", e => {
+    const b = e.target.closest("[data-billm]");
+    if (!b) return;
+    S.billM = b.dataset.billm;
+    S.billOpen = true;
+    drawBills();
+    $("cuBills").scrollIntoView({ block: "start" });
+    (getComputedStyle($("cuBillBack")).display !== "none" ? $("cuBillBack") : $("cuBillList").querySelector(".on"))?.focus({ preventScroll: true });
+  });
+  $("cuBillBack").addEventListener("click", () => {
+    const m = billOf()?.month;
+    S.billOpen = false;
+    drawBills();
+    $("cuBillList").querySelector(`[data-billm="${CSS.escape(m || "")}"]`)?.focus();
+  });
+  $("cuBillXlsx").addEventListener("click", () => {
+    const b = billOf();
+    if (!b) return;
+    const sheets = billSheets({ month: b.month, closed: true, settings: billingOf(null) }, [{ name: o.link.name, sections: b.sections, cents: b.cents }], l => TYPE_WORDS[l.type] || l.type || "", false);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([toXlsx(sheets)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    a.download = `${o.link.name.replace(/[^\w .-]+/g, "").trim() || "bill"} bill ${b.month}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+  $("cuBillPrint").addEventListener("click", () => {
+    const b = billOf();
+    if (!b) return;
+    let area = document.getElementById("printArea");
+    if (!area) { area = document.createElement("div"); area.id = "printArea"; document.body.appendChild(area); }
+    area.innerHTML = `<div class="pg cbprint"><p class="cbprco"><b>${esc(S.company.name)}</b> · ${esc(o.link.name)}</p>${billHtml(b, { status: "Final", contact: S.company.contact })}</div>`;
+    document.body.classList.add("printing");
+    window.addEventListener("afterprint", () => document.body.classList.remove("printing"), { once: true });
+    window.print();
+  });
+  if (o.listenMyBills)
+    o.listenMyBills(o.link.view, list => {
+      if (!list) return;
+      S.bills = list;
+      drawBills();
+    });
+
   showCompany();
   draw();
-  o.readCompany().then(d => { S.company = companyOf(d, o.fallbackName); showCompany(); draw(); if (S.tab === "shipped") drawShipped(); }, () => {});
+  o.readCompany().then(d => { S.company = companyOf(d, o.fallbackName); showCompany(); draw(); if (S.tab === "shipped") drawShipped(); if (S.bills.length) drawBills(); }, () => {});
   o.listen(o.email, o.link.view, m => {
     if (m.gone) return location.reload();
     if ("error" in m) S.error = m.error || "";

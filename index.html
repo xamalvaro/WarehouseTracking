@@ -289,6 +289,12 @@
         <div class="btns"><button class="btn go" id="billSave" type="submit">Save billing</button></div>
         <p class="msg" id="billMsg" aria-live="polite"></p>
        </form>
+       <!-- Sent bills (customers see their bills, ADR 0027): off until an admin turns it on. -->
+       <form class="form coform" id="billSendForm" novalidate>
+        <h4>Customers' pages</h4>
+        <label class="chk"><input type="checkbox" id="billSend"><span><b>Send bills to customers' pages</b>. After you close a month, you check each customer's bill and send it; their page then gets a Bills tab. Off: bills stay here, for you to send your own way.</span></label>
+        <p class="msg" id="billSendMsg" aria-live="polite"></p>
+       </form>
        <!-- Supplies (billing wave 2A, src/supplies.js): the price list Add supplies picks from. -->
        <form class="form coform supform" id="supListForm" novalidate>
         <h4>Supplies</h4>

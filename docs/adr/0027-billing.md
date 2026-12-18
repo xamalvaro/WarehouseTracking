@@ -17,3 +17,9 @@ Consequences: Easy: a new charge kind is one `SECTIONS` line, its rules kind and
 - **Undo**: who added a supplies charge can delete it within 10 minutes of its time (`SUPPLY_UNDO_MS`), from the toast or from Add supplies opened again on the same item or shipment; admins remove any charge on the Bills page. Workers still don't read the ledger: the phone keeps the ids it added. The 10 minutes count from the charge's own `at` (the phone's clock, as Undo of a link counts from `addedAt`), so a phone whose clock runs ahead gets a little longer; only on its own charges.
 - The Bills page lists them under **Supplies** (between Storage and Other charges), each with what it was used on; Download Excel adds it to "What it's for".
 
+
+## Sent bills: customers see their bills (2026-12-18)
+- Optional: **Settings › Billing › Send bills to customers' pages** (`meta/billing.send`, off until an admin turns it on). Off, nothing changes; a business may bill its own way (Alvaro).
+- Nothing is shown to a customer by Close month. An admin opens **Check and send** on each customer of a closed month: the bill exactly as the customer will see it (`billHtml` in `src/custbill.js`, used by both pages) with what to look at first (`billChecks`), then sends it. A sent bill is `sent/{month}_{key}` `{ month, key, customer, sections, cents, closedAt, sentAt }` (`customerCopy`): every section, the ledger's too, with no line's who, email or id (ADR 0018). The rules allow one only while its month is closed, with its closed bill's customer and total; that customer's contacts read it; an admin deletes it (**Take back**), and **Reopen month** deletes them with the bills.
+- The customer page has a **Bills** tab only once a bill is sent to that customer (one query on `sent` by key), with Download Excel and Print.
+- A month closed before this is shown to nobody until its bills are sent.

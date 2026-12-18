@@ -492,7 +492,8 @@ service cloud.firestore {
         && fee(h, 'pallet') && fee(h, 'crate') && fee(h, 'box') && fee(h, 'unpal') && fee(h, 'stock');
     }
     function validBilling(d) {
-      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'handling', 'supplies'])
+      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'handling', 'supplies', 'send'])
+        && (opt(d, 'send') || d.send is bool)
         && (opt(d, 'handling') || validHandling(d.handling))
         && (opt(d, 'supplies') || (d.supplies is list && d.supplies.size() <= 40))
         && d.get('method', 'lb') in ['lb']
@@ -554,6 +555,24 @@ service cloud.firestore {
     match /bills/{id} {
       allow read: if admin();
       allow create: if admin() && (validBill(request.resource.data, id) || validMark(request.resource.data, id));
+      allow delete: if admin();
+    }
+    // A sent bill (customers see their bills): a customer's copy of one closed bill, made by an admin with Check and
+    // send, read by that customer's contacts on their page. { month, key, customer, sections: as the closed bill, the
+    // ledger's sections too, cents, closedAt: ms, sentAt: the database's time }; its id the closed bill's. Never who
+    // added a line (customerCopy in src/billing.js; the rules can't look inside lines). Only for a bill that is closed,
+    // and with its customer and total. Nobody changes one; an admin takes it back (deletes it), and Reopen month does.
+    function validSent(d, id) {
+      let bill = get(/databases/$(database)/documents/bills/$(id)).data;
+      return d.keys().hasOnly(['month', 'key', 'customer', 'sections', 'cents', 'closedAt', 'sentAt'])
+        && month(d.month) && str(d.key, 1, 100) && id == d.month + '_' + d.key && closedMonth(d.month)
+        && exists(/databases/$(database)/documents/bills/$(id))
+        && bill.customer == d.customer && bill.cents == d.cents
+        && d.sections is map && d.sections.size() <= 8 && d.closedAt is int && d.sentAt == request.time;
+    }
+    match /sent/{id} {
+      allow read: if admin() || (verified() && resource.data.key == custKey());
+      allow create: if admin() && validSent(request.resource.data, id);
       allow delete: if admin();
     }
     match /{other=**} { allow read, write: if false; }

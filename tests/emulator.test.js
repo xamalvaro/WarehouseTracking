@@ -1249,6 +1249,26 @@ describe("warehouse map against the emulators", () => {
       assert.equal(await get("bills/2026-11"), null);
       await rawDelete(doc(alice.db, "charges", "k1"));
     });
+    // Sent bills: an admin sends a closed bill to the customer's page; only that customer's contacts read it.
+    test("an admin sends a closed bill (its total and customer as closed) that only that customer's contacts read; Reopen month takes it back", async () => {
+      const copy = { month: "2026-11", key: KEY, customer: "Test Builders", sections: { storage: { lines: [{ code: "I-7Z8Y", billed: 495, cents: 2475 }], cents: 2475, rate: 0.05 } }, cents: 2475, closedAt: Date.now() };
+      await assert.rejects(alice.sync.sendBill(copy), DENIED, "not before the month is closed");
+      await alice.sync.closeMonth("2026-11", [{ month: "2026-11", key: KEY, customer: "Test Builders", sections: copy.sections, cents: 2475 }]);
+      await assert.rejects(alice.sync.sendBill({ ...copy, cents: 1 }), DENIED, "not with another total");
+      await assert.rejects(ana.sync.sendBill(copy), DENIED, "not by a worker");
+      await alice.sync.sendBill(copy);
+      await put("customers/tess@example.com", { view: KEY, name: "Test Builders" });
+      await put("customers/olga@example.com", { view: viewKey("Other Co"), name: "Other Co" });
+      const tess = await client("tess", "tess@example.com"), olga = await client("olga", "olga@example.com");
+      const heard = await new Promise(ok => { const stop = tess.sync.listenMyBills(KEY, l => { if (l && l.length) { stop(); ok(l); } }); });
+      assert.deepEqual([heard[0].month, heard[0].cents], ["2026-11", 2475]);
+      await assert.rejects(getDocs(query(collection(olga.db, "sent"), where("key", "==", KEY))), DENIED, "another customer's contact");
+      for (const c of [ana, olga]) await assert.rejects(getDoc(doc(c.db, "sent", `2026-11_${KEY}`)), DENIED);
+      await assert.rejects(rawDelete(doc(tess.db, "sent", `2026-11_${KEY}`)), DENIED, "a customer can't remove it");
+      await alice.sync.reopenMonth("2026-11", [KEY]);
+      assert.equal(await get(`sent/2026-11_${KEY}`), null);
+      for (const c of [tess, olga]) { await terminate(c.db); await deleteApp(c.app); }
+    });
     test("the Bills page hears the items shipped since the month began, the month's charges and its closed bills", async () => {
       const from = new Date(2026, 11, 1).getTime();
       await put("items/s1", item({ code: "I-5001", status: "shipped", rack: null, shippedAt: from + DAY, customer: "Test Builders" }));

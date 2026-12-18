@@ -10173,6 +10173,7 @@ initBills({
   typeWord: typeName,
   items: inWarehouse,
   admin: () => ADMIN,
+  contact: () => COMPANY.contact || "",
   showSettings: page => showSettings(true, page),
 });
 $("#acctHelp").addEventListener("click", e => {

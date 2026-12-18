@@ -36,6 +36,8 @@ export function billingOf(d) {
     partial: PARTIAL[x.partial] ? x.partial : DEFAULT_BILLING.partial,
     handling: handlingOf(x.handling),
     supplies: suppliesOf(x.supplies),
+    // Send bills to customers' pages (off until an admin turns it on): Check and send on a closed month.
+    send: x.send === true,
     // Only handling or the supplies list saved (wave 2) still leaves storage on the starting values.
     placeholder: !["method", "rates", "divisor", "partial"].some(k => k in x),
   };
@@ -305,6 +307,41 @@ export function closedBills(B) {
   }));
 }
 
+// ---- sent bills (customers see their bills, ADR 0027) ----
+// What a customer reads of one closed bill (sent/{month}_{key}): every section, the ledger's too, with only what the
+// bill shows. Never who added a charge, their email or the ids (ADR 0018). b: a customer from billsFor of a closed
+// month. closedAt: ms.
+const KEEP = {
+  storage: ["code", "job", "type", "l", "w", "h", "lbs", "dim", "billed", "used", "from", "to", "days", "cents"],
+  handling: ["code", "job", "type", "dir", "at", "cents"],
+  charge: ["desc", "qty", "unit", "cents", "at", "item", "slip"],
+};
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined && o[k] !== "").map(k => [k, o[k]]));
+export function customerCopy(month, b, closedAt) {
+  const sections = {};
+  for (const x of SECTIONS) {
+    const v = b.sections[x.id];
+    if (!v) continue;
+    const keys = KEEP[x.charges ? "charge" : x.id] || KEEP.charge;
+    sections[x.id] = { ...pick(v, ["method", "rate", "divisor", "partial"]), cents: v.cents, lines: (v.lines || []).map(l => pick(l, keys)) };
+  }
+  return { month, key: b.key, customer: b.name.slice(0, 80), sections, cents: b.cents, closedAt: Number(closedAt) || 0 };
+}
+// What Check and send points out before a bill goes to a customer: [{ ok, text }]. settings: billingOf's.
+export function billChecks(b, settings) {
+  const lines = b.sections.storage?.lines || [],
+    noWeight = lines.filter(l => l.lbs === null || l.lbs === undefined),
+    out = [];
+  out.push(settings.placeholder
+    ? { ok: false, text: "Billing still has the placeholder rates: check Settings › Billing." }
+    : { ok: true, text: "Rates are the ones saved in Settings › Billing." });
+  out.push(noWeight.length
+    ? { ok: false, text: `${noWeight.length === 1 ? "1 item has" : `${noWeight.length.toLocaleString("en-US")} items have`} no weight entered, so ${noWeight.length === 1 ? "it is" : "they are"} billed by size: ${noWeight.slice(0, 5).map(l => labelWords(l.code)).join(", ")}${noWeight.length > 5 ? "…" : ""}.` }
+    : { ok: true, text: `Every item stored has a weight entered${lines.length ? ` (${lines.length.toLocaleString("en-US")})` : ""}.` });
+  if (b.cents <= 0) out.push({ ok: false, text: `The total is ${money(b.cents)}.` });
+  return out;
+}
+
 // ---- the Excel file (Download Excel on the Bills page) ----
 // R: billsFor's result; list: the customers to put in (one, or all); typeWord(item) names a type as the screen does;
 // summary: true for a first sheet with every customer's total. One sheet per customer, its lines as on screen.
@@ -346,10 +383,12 @@ export function billSheets(R, list, typeWord, summary = true) {
     }
     for (const x of SECTIONS.filter(x => x.charges && c.sections[x.id])) {
       const s = c.sections[x.id];
-      rows.push([bold(x.title)], ["Date", "What it's for", "By", "Quantity", "Each", "Charge"].map(bold));
+      // A sent bill (the customer's Download Excel) has no By: customers never see who added a line.
+      const by = s.lines.some(l => l.by);
+      rows.push([bold(x.title)], ["Date", "What it's for", ...(by ? ["By"] : []), "Quantity", "Each", "Charge"].map(bold));
       for (const l of [...s.lines].sort((a, b) => a.at - b.at))
-        rows.push([l.at ? { v: l.at, f: "date" } : null, [l.desc, usedOn(l)].filter(Boolean).join(", "), l.by, l.qty, usd(l.unit), usd(l.cents)]);
-      rows.push([bold(`${x.title} total`), null, null, null, null, usd(s.cents, true)], []);
+        rows.push([l.at ? { v: l.at, f: "date" } : null, [l.desc, usedOn(l)].filter(Boolean).join(", "), ...(by ? [l.by] : []), l.qty, usd(l.unit), usd(l.cents)]);
+      rows.push([bold(`${x.title} total`), ...(by ? [null] : []), null, null, null, usd(s.cents, true)], []);
     }
     rows.push([bold(`Total for ${month}`), ...Array(12).fill(null), usd(c.cents, true)]);
     sheets.push({ name: c.name, widths: [14, 26, 18, 11, 11, 11, 11, 15, 11, 13, 12, 12, 10, 12], rows });
