@@ -307,6 +307,11 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height
 .form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
 .form input,.form select{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:38px}
 .rackform select{min-height:44px}
+/* Small pictures in the rack form (ST:2): one side's depth seen from above, a level's "fits up to". */
+.rfpic{display:flex;gap:10px;align-items:center;margin-top:4px;font-size:12px;color:var(--mist);line-height:1.35}
+.rfpic svg{flex:none;width:120px;height:64px;fill:none;stroke:var(--mist);stroke-width:1.5}
+.rfpic svg text{fill:var(--mist);stroke:none;font-size:9px;text-anchor:middle}
+.rfpic .dash{stroke-dasharray:4 3}.rfpic .beam{stroke:var(--accentT);stroke-width:3}.rfpic .mark{stroke:var(--accentT);stroke-width:2}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .lvrow{display:grid;grid-template-columns:minmax(0,1fr) 72px 88px 44px;gap:6px;align-items:end}
 .lvrow button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
@@ -760,6 +765,12 @@ body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 .edsize{padding-top:2px;gap:6px}
 .edsize input,.edsize .btn{min-height:44px}
 .edguess,.edover{margin:0}
+/* The first task (ST:2): numbered steps in Edit floor plan's side panel until the first Save. */
+.edtask h3{margin:0 0 6px}
+.edsteps{list-style:none;counter-reset:ed;margin:10px 0;padding:0;display:grid;gap:10px}
+.edsteps li{counter-increment:ed;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.edsteps li::before{content:counter(ed);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--onAccent);font-weight:700;font-size:13px}
+.edtask .btn{min-height:44px}
 .edguess p{margin:0 0 6px}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}
 .chk-this{color:var(--accentT)}
@@ -817,6 +828,7 @@ body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 .coachtip{position:fixed;z-index:61;max-width:min(320px,calc(100vw - 16px));background:var(--panel);color:var(--ink);border:2px solid var(--accent);border-radius:12px;padding:12px 14px;box-shadow:var(--lift)}
 .coachtip p{margin:0 0 8px}
 .coachtip .btn{min-height:44px}
+.coachtip{overflow:auto}.coachtip .coachstep{font-size:12px;font-weight:700;color:var(--accentT);margin-bottom:4px}
 /* Storage report (SR): a row per customer (a button: tap to see its items), the numbers in columns on a wide screen and
    wrapped under the name, each with its unit, on a phone. */
 .stsum{margin:0 0 8px}.stlist,.stitems{list-style:none;margin:0;padding:0}

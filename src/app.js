@@ -2635,12 +2635,16 @@ function placeClick(e) {
 // ones allowed), marked "check this" while they're still the guess; Save shelf saves it.
 const SHELF_LEN_MIN = 24,
   SHELF_CLEAR_MIN = 6;
+// Small pictures in the form (ST:2): where one side's depth is measured, seen from above, and what a level's "fits up to"
+// is, seen from the front. Words beside each, so the picture is never the only way to tell.
+const DEPTH_PIC = `<span class="rfpic"><svg viewBox="0 0 120 64" aria-hidden="true" focusable="false"><text x="56" y="9">seen from above</text><rect x="6" y="14" width="100" height="44" rx="2"/><line class="dash" x1="6" y1="36" x2="106" y2="36"/><text x="56" y="29">one side</text><text x="56" y="51">other side</text><path class="mark" d="M112 14v22M109 14h6M109 36h6"/></svg><span>Front of the beam to the back of one side. A typical pallet rack side is 42 to 48 in.</span></span>`,
+  LEVELS_PIC = `<span class="rfpic"><svg viewBox="0 0 120 64" aria-hidden="true" focusable="false"><path d="M8 4v58M100 4v58"/><path class="beam" d="M8 58h92M8 34h92M8 10h92"/><text x="54" y="50">Level 1</text><text x="54" y="26">Level 2</text><path class="mark" d="M110 34v24M107 34h6M107 58h6"/></svg><span>Bottom level first. "Fits up to" is the tallest item that fits between a level and the beam above it.</span></span>`;
 const rackFormHtml = (D, cancel) => {
   const lv = draftList(D),
     sh = D.shelf,
     side = v => shelfSideWords(v, BY[D.id]);
-  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : RACK_LEN_MIN}" max="${RACK_LEN_MAX}" value="${D.len}" inputmode="numeric" data-infeet><small class="infeet">${inFeet(D.len)}</small></label>${sh ? "" : `<label>Bay length (in)<input name="bay" type="number" min="${BAY_MIN}" max="${BAY_MAX}" value="${D.bay ?? ""}" inputmode="numeric" placeholder="Not set (8 ft sections)" data-infeet><small class="infeet">${inFeet(D.bay)}</small><small class="bayw">${bayLine(D.len, D.bay)}</small></label>`}<label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered" data-infeet><small class="infeet">${inFeet(D.depth)}</small></label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
-  ${sh ? "" : levelsForHtml(D)}<div class="lvbox" style="display:grid;gap:6px">${
+  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : RACK_LEN_MIN}" max="${RACK_LEN_MAX}" value="${D.len}" inputmode="numeric" data-infeet><small class="infeet">${inFeet(D.len)}</small></label>${sh ? "" : `<label>Bay length (in)<input name="bay" type="number" min="${BAY_MIN}" max="${BAY_MAX}" value="${D.bay ?? ""}" inputmode="numeric" placeholder="Not set (8 ft sections)" data-infeet><small class="infeet">${inFeet(D.bay)}</small><small class="bayw">${bayLine(D.len, D.bay)}</small></label>`}<label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered" data-infeet><small class="infeet">${inFeet(D.depth)}</small>${sh ? "" : DEPTH_PIC}</label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
+  ${sh ? "" : levelsForHtml(D)}<div class="lvbox" style="display:grid;gap:6px">${lv && D.pick === "all" ? LEVELS_PIC : ""}${
     lv
       ? `<span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}${D.pick === "all" ? "Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)" : `Bay ${D.pick}'s levels, bottom first`}</span>`
       : `<span class="legend" style="margin:0">Bay ${D.pick} uses every bay's levels.</span>`
@@ -2956,6 +2960,7 @@ function saveRack(form) {
     host.innerHTML = rackFormHtml(st.rackDraft, false);
     host.querySelector('[name="len"]').focus({ preventScroll: true });
     renderOverview();
+    chainSaved(r.id); // Show me rack by rack (ST:2): on to the next rack or shelf still to do
   }
   const bad = ITEMS.filter(i => i.rack === r.id && problems(i).length).length,
     reprint = newBay
@@ -3608,6 +3613,8 @@ Editor.setup({
   },
   // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
   end: (items, newRacks) => {
+    chainStop(); // Show me rack by rack (ST:2) ends with the editor
+    if (items) sckSet("task", true); // the first task (ST:2) goes on the first Save
     const ok = items ? useSaved({ items }) : showSaved();
     if (ok && items) {
       giveRackLetters(LAYOUT, newRacks); // first: a deleted rack's letters may go to a new one (SU:3a)
@@ -3665,6 +3672,11 @@ Editor.setup({
   loadsOn: code => loadsOn(code).length,
   // A measured floor plan draws racks at their length and depth as saved now (BA:5a).
   racks: sizesNow,
+  // The first task (ST:2): on a new copy whose floor plan is as Set up the map saved it (its first save), for admins,
+  // until "I've got it" on this phone. Its Show me step 1 is in the Show me section.
+  firstTask: () => !COPY.builtInPlan && ADMIN && !!SAVED && SAVED.rev === 1 && !sckFlag("task"),
+  firstTaskDone: () => sckSet("task", true),
+  firstTaskShow: racks => taskShow(racks),
 });
 // Edit floor plan, for admins; pick: a shape to select at once (from the 3D view).
 function editPlan(pick) {
@@ -10588,12 +10600,20 @@ function coachPlace() {
     width: b.width + "px",
     height: b.height + "px",
   });
+  // Below the box, or above it; where neither fits, on the roomier side, scrolling inside: never over the box (ST:2).
+  CO.tip.style.maxHeight = "";
   const t = CO.tip.getBoundingClientRect(),
-    below = b.bottom + 14 + t.height <= innerHeight || b.top - 14 - t.height < 0;
-  CO.tip.style.top = (below ? b.bottom + 14 : b.top - 14 - t.height) + "px";
+    under = innerHeight - b.bottom - 22,
+    over = b.top - 22,
+    below = t.height <= under || (t.height > over && under >= over);
+  if (t.height > (below ? under : over)) CO.tip.style.maxHeight = Math.max(120, below ? under : over) + "px";
+  const h = CO.tip.getBoundingClientRect().height;
+  CO.tip.style.top = (below ? b.bottom + 14 : b.top - 14 - h) + "px";
   CO.tip.style.left = Math.max(8, Math.min(b.left, innerWidth - t.width - 8)) + "px";
 }
-async function coach(sel, html, wrap) {
+// head: Show me rack by rack (ST:2), { title: "Rack 1 of 4", skip: "Rack 1" }: said above the note, with Skip and Stop.
+// focus: false leaves the cursor where it is (a rack on the plan: focusing it would select it).
+async function coach(sel, html, wrap, head, focus = true) {
   coachEnd();
   const n = ++CO.n;
   // The screen may still be drawing (the editor's panel, Settings): wait for the box, briefly.
@@ -10613,16 +10633,21 @@ async function coach(sel, html, wrap) {
   CO.ring.setAttribute("aria-hidden", "true");
   CO.tip = Object.assign(document.createElement("div"), { className: "coachtip", id: "coachTip" });
   CO.tip.setAttribute("role", "status");
-  CO.tip.innerHTML = `<p>${html}</p><button class="btn go" type="button" data-coach="ok">Got it</button>`;
+  CO.tip.innerHTML = head
+    ? `<p class="coachstep">${esc(head.title)}</p><p>${html}</p><div class="btns"><button class="btn go" type="button" data-coach="ok">Got it</button><button class="btn" type="button" data-coach="skip">Skip ${esc(head.skip)}</button><button class="btn" type="button" data-coach="stop">Stop</button></div>`
+    : `<p>${html}</p><button class="btn go" type="button" data-coach="ok">Got it</button>`;
   document.body.append(CO.ring, CO.tip);
   coachPlace();
   addEventListener("scroll", coachPlace, true);
   addEventListener("resize", coachPlace);
   CO.t = setInterval(coachPlace, 300);
-  target.focus({ preventScroll: true });
+  if (focus) target.focus({ preventScroll: true });
 }
 document.addEventListener("click", e => {
-  if (e.target.closest && e.target.closest("[data-coach]")) {
+  const b = e.target.closest && e.target.closest("[data-coach]");
+  if (b) {
+    if (b.dataset.coach === "skip") return chainNext();
+    if (b.dataset.coach === "stop") return chainStop();
     const el = CO.el;
     coachEnd();
     if (el && el.isConnected)
@@ -10643,7 +10668,7 @@ document.addEventListener(
     if (CO.ring && e.key === "Escape") {
       e.stopImmediatePropagation();
       e.preventDefault();
-      coachEnd();
+      chainStop();
     }
   },
   true,
@@ -10665,7 +10690,118 @@ async function openEditorAt(id) {
   }
   return true;
 }
+// Show me rack by rack (ST:2): depth, levels and measure carry on from one rack, shelf or shape to the next still to
+// do. Save rack (or, for measure, both sizes typed or The size is right) moves on; Skip goes past one; Stop or Esc ends
+// it, as does the editor closing. Got it or a tap elsewhere ends only the ring: the next one still comes after Save rack.
+const CH = { step: null, list: [], at: 0, typed: new Set() };
+// Still to do for a step, from the data now: [{ id, name, kind }], in the checklist's order.
+function chainTodo(step) {
+  const f = sckFacts(),
+    kind = id => (RACKS[id] ? "rack" : SHELVES[id] ? "shelf" : "shape");
+  if (step === "depth") return f.racks.filter(x => !(x.depth > 0)).map(x => ({ id: x.id, name: x.name, kind: "rack" }));
+  if (step === "levels")
+    return [...f.racks, ...f.shelves]
+      .filter(x => x.levelsGuess)
+      .map(x => ({ id: x.id, name: x.name, kind: kind(x.id) }));
+  return f.unmeasuredIds.map((id, k) => ({ id, name: f.unmeasured[k], kind: "shape" }));
+}
+function chainStop() {
+  CH.step = null;
+  coachEnd();
+}
+// The one at CH.at: the editor on it, its box ringed, "Rack 2 of 4" and what comes after Save.
+async function chainShow() {
+  const x = CH.list[CH.at],
+    todo = new Set(chainTodo(CH.step).map(t => t.id)),
+    next = CH.list.slice(CH.at + 1).find(t => todo.has(t.id) && !CH.typed.has(t.id)),
+    kinds = new Set(CH.list.map(t => t.kind)),
+    word = kinds.size > 1 ? "Rack or shelf" : { rack: "Rack", shelf: "Shelf", shape: "Shape" }[x.kind],
+    head = { title: `${word} ${CH.at + 1} of ${CH.list.length}`, skip: x.name },
+    save = RACKS[x.id] ? "Save rack" : "Save shelf",
+    then = next ? ` and I'll take you to ${esc(next.name)}` : "";
+  if (!(await openEditorAt(x.id)) || !CH.step) return;
+  if (CH.step === "depth")
+    coach(
+      '#edpanel .rackform input[name="depth"]',
+      `Type how deep <b>one side</b> of ${esc(x.name)} is, in inches (the picture shows where to measure). Press <b>Save rack</b>${then}.`,
+      "label",
+      head,
+    );
+  else if (CH.step === "levels")
+    coach(
+      "#edpanel .rackform .lvbox",
+      `Check ${esc(x.name)}'s levels: each one's name and the tallest item it fits. Then press <b>${save}</b>${then}.`,
+      null,
+      head,
+    );
+  else
+    coach(
+      "#edLen",
+      `Type ${esc(x.name)}'s real length and width, in feet. If they're right already, press <b>The size is right</b>.${next ? ` Then I'll take you to ${esc(next.name)}.` : ""}`,
+      ".g2",
+      head,
+    );
+}
+function chainStart(step) {
+  CH.step = null;
+  const list = chainTodo(step);
+  if (!list.length) return false;
+  Object.assign(CH, { step, list, at: 0, typed: new Set() });
+  chainShow();
+  return true;
+}
+// Skip, or the one shown is done: on to the next still to do, or the end.
+function chainNext() {
+  if (!CH.step) return;
+  const todo = new Set(chainTodo(CH.step).map(t => t.id));
+  let k = CH.at + 1;
+  while (k < CH.list.length && !(todo.has(CH.list[k].id) && !CH.typed.has(CH.list[k].id))) k++;
+  if (k >= CH.list.length || !Editor.editing()) {
+    const measure = CH.step === "measure";
+    chainStop();
+    return toast(`That was the last one.${measure ? " Press Save to keep the sizes." : ""}`);
+  }
+  CH.at = k;
+  chainShow();
+}
+// Save rack in the editor: when it was the one shown, on to the next.
+function chainSaved(id) {
+  if ((CH.step === "depth" || CH.step === "levels") && CH.list[CH.at]?.id === id) setTimeout(chainNext, 0);
+}
+// Measure: both sizes typed, or The size is right, is that shape done (it is saved with the floor plan's Save).
+function chainMeasured() {
+  const x = CH.step === "measure" && CH.list[CH.at];
+  if (!x) return;
+  CH.typed.add(x.id);
+  setTimeout(chainNext, 0);
+}
+document.addEventListener("change", e => {
+  if (CH.step !== "measure" || !["edLen", "edWid"].includes(e.target.id)) return;
+  if (["#edLen", "#edWid"].every(q => +($(q)?.value || 0) > 0)) chainMeasured();
+});
+document.addEventListener("click", e => {
+  if (e.target.closest && e.target.closest('#edpanel [data-ed-act="sizeok"]')) chainMeasured();
+});
+// The first task's Show me step 1 (ST:2): the first rack on the plan ringed (not selected, so it can be dragged), or
+// Add on an empty plan.
+function taskShow(racks) {
+  chainStop();
+  const r = racks.slice().sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }))[0];
+  if (!r)
+    return coach(
+      '#edbar [data-ed-act="add"]',
+      "Press <b>Add</b>, then <b>Rack</b>, and type its length and levels. Then drag it to where it stands.",
+    );
+  coach(
+    `#planwrap [data-ed="${CSS.escape(r.id)}"]`,
+    `Drag <b>${esc(r.name)}</b> to where it stands in your building, then the other racks. Press <b>Save</b> when they're all in place.`,
+    null,
+    null,
+    false,
+  );
+}
 async function showMe(id) {
+  CH.step = null;
   const f = sckFacts();
   // A step that waits on an earlier one ("Once a rack is drawn") shows that one.
   if (
@@ -10683,29 +10819,8 @@ async function showMe(id) {
         '#edbar [data-ed-act="add"]',
         "Press <b>Add</b>, then <b>Rack</b> or <b>Shelf</b>. Press <b>Save</b> when they're where you want them.",
       );
-  } else if (id === "depth") {
-    const r = f.racks.find(x => !(x.depth > 0));
-    if (r && (await openEditorAt(r.id)))
-      coach(
-        '#edpanel .rackform input[name="depth"]',
-        `Type how deep one side of ${esc(r.name)} is, in inches, then press <b>Save rack</b>.`,
-        "label",
-      );
-  } else if (id === "measure") {
-    const sid = f.unmeasuredIds[0];
-    if (sid && (await openEditorAt(sid)))
-      coach(
-        "#edLen",
-        `Type ${esc(f.unmeasured[0])}'s real length and width, in feet. If they're right already, press <b>The size is right</b>.`,
-        ".g2",
-      );
-  } else if (id === "levels") {
-    const r = [...f.racks, ...f.shelves].find(x => x.levelsGuess);
-    if (r && (await openEditorAt(r.id)))
-      coach(
-        "#edpanel .rackform .lvbox",
-        `Check ${esc(r.name)}'s levels: each one's name and the tallest item it fits. Then press <b>${RACKS[r.id] ? "Save rack" : "Save shelf"}</b>.`,
-      );
+  } else if (id === "depth" || id === "measure" || id === "levels") {
+    chainStart(id);
   } else if (id === "people") {
     showSettings(true);
     coach(

@@ -150,6 +150,8 @@ export const box = () => (E.drag ? E.vb : null);
 //   racks(): each rack's length, depth and sides now (rackSizes): a measured plan draws racks at them (BA:5a), and
 //     each shelf's length and depth (shelfSizes, BA:6): a measured plan draws a shelf with its setup at them
 //   shelfIds(): every id a shelf ever had (BA:6): a new shelf never takes one
+//   firstTask(): whether to show the first task in place of "Nothing selected" (ST:2); firstTaskDone(): "I've got it";
+//     firstTaskShow(racks): its Show me step 1, given the racks drawn now
 //   shelf(id): a shelf's setup as { letter, items } (BA:6), or { next } (the letter it gets once the plan is saved, or
 //     null when they've run out): one holding items can't be deleted
 export function setup(hooks) {
@@ -425,6 +427,24 @@ function bar() {
   if (again) again.focus({ preventScroll: true });
 }
 
+// The first task (ST:2), on a new copy just set up, until its first Save or "I've got it": what to do to make the map
+// look like the warehouse, in place of "Nothing selected". An empty floor plan is told to add its racks instead.
+function firstTaskHtml() {
+  const empty = !E.draft.some(i => i.kind === "rack"),
+    steps = empty
+      ? [
+          "<b>Add</b> each rack: press Add, then Rack.",
+          "<b>Drag</b> it to where it stands in your building.",
+          "<b>Add</b> the shelves, docks and floor storage you have.",
+        ]
+      : [
+          "<b>Drag</b> each rack to where it stands in your building.",
+          "<b>Tap a rack</b> to change its length, depth and levels, or delete it.",
+          "<b>Add</b> the racks, shelves and docks the sample doesn't have.",
+        ];
+  return `<div class="edtask"><h3 tabindex="-1">Make the map look like your warehouse</h3><p class="legend">${empty ? "Your floor plan is empty. Three things to do:" : "Your sample warehouse is on the map. Three things to do, in any order:"}</p><ol class="edsteps">${steps.map(t => `<li><span>${t}</span></li>`).join("")}</ol><p class="legend">Then press <b>Save</b>. Nobody else sees it until you do.</p><div class="btns"><button class="btn go" type="button" data-ed-act="ftshow">Show me step 1</button><button class="btn" type="button" data-ed-act="ftok">I've got it</button></div></div>`;
+}
+
 // The side panel: what's selected, and what can be changed about it. Drawn again only when the selection changes
 // (or Undo, Add, Delete), so typing in it, or a half-filled rack form, isn't wiped by a drag.
 function panel(force) {
@@ -438,7 +458,10 @@ function panel(force) {
   E.typing = null;
   let h;
   if (!it)
-    h = `<h3 tabindex="-1">Nothing selected</h3><p class="legend">Tap or click anything on the floor plan to change it, or press Add to put something new on it.</p>`;
+    h =
+      !E.lost && H.firstTask && H.firstTask()
+        ? firstTaskHtml()
+        : `<h3 tabindex="-1">Nothing selected</h3><p class="legend">Tap or click anything on the floor plan to change it, or press Add to put something new on it.</p>`;
   else {
     h = `<h3 tabindex="-1">${esc(label(it))}</h3><p class="legend edkind">${esc(kindName(it))}</p>`;
     if (CHANGEABLE.has(it.kind)) {
@@ -979,6 +1002,12 @@ function barClick(e) {
   if (!b || b.disabled) return;
   const a = b.dataset.edAct,
     it = E.sel && find(E.sel);
+  if (a === "ftok") {
+    H.firstTaskDone();
+    panel(true);
+    return H.panel.querySelector("h3")?.focus({ preventScroll: true });
+  }
+  if (a === "ftshow") return H.firstTaskShow(E.draft.filter(i => i.kind === "rack"));
   if (a === "addsized") return addSized();
   if (a === "addrack") return addRack();
   // Delete a rack added on screen (SU:3a): never with items on it; after its labels are printed, asked once first.
