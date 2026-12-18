@@ -37,7 +37,7 @@ export function start(o) {
 <main class="wrap cuwrap"><div class="cuhead"><div><h1 id="cuName">${esc(o.link.name)}</h1><p id="cuSub"></p><p class="cucontact" id="cuContact" hidden></p></div><p class="cuupd" id="cuUpd" aria-live="polite"></p></div>
 <div class="cutiles" id="cuTiles"></div>
 <section class="card cureqs" id="cuReqs" hidden aria-labelledby="cuReqsT"><h2 id="cuReqsT">Your requests</h2><ul id="cuReqList"></ul></section>
-<div class="cutabs" role="tablist" aria-label="Show"><button type="button" class="btn" role="tab" id="cuTabNow" aria-controls="cuNow" data-tab="now" aria-selected="true">In storage</button><button type="button" class="btn" role="tab" id="cuTabShip" aria-controls="cuShip" data-tab="shipped" aria-selected="false" tabindex="-1">Shipped</button><button type="button" class="btn" role="tab" id="cuTabBills" aria-controls="cuBills" data-tab="bills" aria-selected="false" tabindex="-1" hidden>Bills</button></div>
+<div class="cutabs" role="tablist" aria-label="Show"><button type="button" class="btn" role="tab" id="cuTabNow" aria-controls="cuNow" data-tab="now" aria-selected="true">In storage</button><button type="button" class="btn" role="tab" id="cuTabShip" aria-controls="cuShip" data-tab="shipped" aria-selected="false" tabindex="-1">Shipped</button></div>
 <section class="card cucard cubills" id="cuBills" role="tabpanel" aria-labelledby="cuTabBills" hidden><div class="cbside"><h2 class="cbtitle">Your bills</h2><ul class="cbmonths" id="cuBillList"></ul><p class="legend cufoot" id="cuBillNote"></p></div>
 <div class="cbmain"><button class="linkbtn cbback" id="cuBillBack" type="button">‹ All bills</button><div class="cbacts"><button class="btn" id="cuBillXlsx" type="button">Download Excel</button><button class="btn" id="cuBillPrint" type="button">Print</button></div><div id="cuBill"></div></div></section>
 <section class="card cucard" id="cuShip" role="tabpanel" aria-labelledby="cuTabShip" hidden><div class="cutools"><input id="cuSQ" type="search" autocomplete="off" placeholder="Did it ship? Find a job, PO or label" aria-label="Find a shipped job, PO or label"></div>
@@ -170,7 +170,12 @@ export function start(o) {
   const billOf = () => S.bills.find(b => b.month === S.billM) || S.bills[0];
   function drawBills() {
     const b = billOf();
-    $("cuTabBills").hidden = !S.bills.length;
+    // The Bills tab is there only once a bill has been sent to this customer (not merely hidden: a hidden tab is still a
+    // tab to anything that counts them).
+    const tab = $("cuTabBills");
+    if (S.bills.length && !tab)
+      box.querySelector(".cutabs").insertAdjacentHTML("beforeend", `<button type="button" class="btn" role="tab" id="cuTabBills" aria-controls="cuBills" data-tab="bills" aria-selected="${S.tab === "bills"}" tabindex="${S.tab === "bills" ? 0 : -1}">Bills</button>`);
+    else if (!S.bills.length && tab) tab.remove();
     if (!S.bills.length && S.tab === "bills") return showTab("now");
     if (!b) return;
     $("cuBills").classList.toggle("open", S.billOpen);
@@ -218,7 +223,7 @@ export function start(o) {
   tabs.addEventListener("keydown", e => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
-    const ts = [...box.querySelectorAll("[data-tab]")].filter(b => !b.hidden).map(b => b.dataset.tab),
+    const ts = [...box.querySelectorAll("[data-tab]")].map(b => b.dataset.tab),
       i = ts.indexOf(S.tab),
       n = e.key === "Home" ? 0 : e.key === "End" ? ts.length - 1 : (i + (e.key === "ArrowRight" ? 1 : ts.length - 1)) % ts.length;
     showTab(ts[n], true);
