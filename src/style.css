@@ -708,13 +708,35 @@ html.insetup{overflow:hidden}
 .sutop h2{margin:0;font-size:24px}
 .sutop p{margin:2px 0 0;color:var(--mist)}
 .sulead{max-width:70ch;margin:8px 0 16px}
-#setup .suchoice{margin:0;min-width:0}
-#setup .suchoice legend{float:left;width:100%;padding:0}
-#setup .suchoice legend h3{margin:0 0 6px}
-#setup .suchoice .chk{display:flex;align-items:flex-start;min-height:44px;margin:6px 0;font-size:15px;clear:both}
-#setup .suchoice .chk input{margin-top:2px;flex:none}
-#setup .suchoice .legend{clear:both}
-#suGo{min-height:48px;padding:0 22px;font-size:16px}
+/* One question at a time (TU:1): a progress bar of 4, the question's card, Back and Next (stuck to the bottom on a phone). */
+#setup .setin{max-width:780px}
+.sucount{margin:0;font-size:13px;color:var(--mist)}
+.susteps{display:flex;gap:6px;list-style:none;padding:0;margin:8px 0 14px}
+.susteps li{flex:1;min-width:0;font-size:13px;color:var(--mist);overflow-wrap:anywhere}
+.susteps li::before{content:"";display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px}
+.susteps li.on{color:var(--ink);font-weight:600}
+.susteps li.on::before,.susteps li.dn::before{background:var(--accent)}
+#setup .sustep{margin:0;min-width:0}
+#setup fieldset.sustep legend{float:left;width:100%;padding:0}
+#setup .suq{margin:0 0 4px;font-size:21px}
+#setup .suq:focus{outline:none}
+#setup .suwhy{clear:both;margin:0 0 14px;max-width:70ch;font-size:14px}
+.supick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;clear:both}
+.supk{display:flex;flex-direction:column;gap:8px;border:2px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--panel);min-width:0}
+.supk:has(input[type=radio]:checked){border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+.supkh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-height:44px;font-size:16px;cursor:pointer}
+.supkh input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent)}
+label.supk{cursor:pointer}
+.supk svg{width:100%;height:auto;background:var(--floor);border-radius:8px}
+.supk .legend{margin:0;font-size:14px}
+.sutag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accentT)}
+#suSizes{margin:4px 0 0}
+#setup #suMsg{margin:12px 0 0}
+.sufoot{justify-content:space-between;margin-top:14px}
+.sufoot #suGo{margin-left:auto}
+#suGo,#suBack{min-height:48px;padding:0 22px;font-size:16px;min-width:120px}
+@media (max-width:640px){.supick{grid-template-columns:1fr}}
+@media (max-width:760px){.sufoot{position:sticky;bottom:0;z-index:2;background:var(--bg);border-top:1px solid var(--line);margin:14px -12px -96px;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}}
 #setup .form input{min-height:44px}
 /* Space under the boxes, so Choose logo and the notes sit under them, not against them. */
 #setup .datacard>.form{margin:0 0 12px}
