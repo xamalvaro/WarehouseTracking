@@ -6,6 +6,21 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // How-to clips where they're needed (HC, 2026-12-18): each clip plays where its task is explained, slowed to 12 s.
+  {
+    name: "HC: the clips are only on Help, not where their tasks are explained",
+    file: "src/app.js",
+    find: 'b.innerHTML = c.clip(b.dataset.clip, b.parentElement.closest("[id]").id + "-");',
+    put: 'b.innerHTML = "";',
+    fails: ["how-to clips: the scanning clip plays on Scanning info itself, on a 12 s loop", "how-to clips: How to scan opens the guide with Move an item's clip playing, and every guide topic with a clip has its own"],
+  },
+  {
+    name: "HC: the clips play at the old speed (6 s)",
+    file: "src/clips.js",
+    find: "const LOOP = 12;",
+    put: "const LOOP = 6;",
+    fails: ["how-to clips: the scanning clip plays on Scanning info itself, on a 12 s loop"],
+  },
   // Bills (ADR 0027, 2026-12-18): billed weight is the higher of the actual and the dimensional weight; a month's bill
   // counts the items shipped since it began; Settings › Billing sends only what was changed in it (standard 7).
   {

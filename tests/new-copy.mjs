@@ -193,7 +193,7 @@ try {
   await P.keyboard.press("Escape");
   // Print labels is on Scanning info, opened from the account menu.
   await P.click("#acct"); await P.click("#acctScan");
-  await P.locator("#labels .card").scrollIntoViewIfNeeded();
+  await P.locator("#labels > .card").scrollIntoViewIfNeeded();
   const kinds = await P.$$eval("#labWhat option", o => o.map(x => x.value));
   ok("Print labels offers shelf labels", kinds.includes("shelf"), JSON.stringify(kinds));
   await P.selectOption("#labWhat", "shelf");
