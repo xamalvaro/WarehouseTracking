@@ -52,10 +52,10 @@ const rackTile = p => p.evaluate(() => Number((document.querySelector("#tiles .t
 
 const browser = await chromium.launch();
 // A visitor opens the site and presses Try the demo.
-async function visitor(ctxOpts = { viewport: { width: 1280, height: 800 } }) {
+async function visitor(ctxOpts = { viewport: { width: 1280, height: 800 } }, o = {}) {
   const ctx = await browser.newContext(ctxOpts);
-  // The first-time tour (src/tour.js) marked seen, so it doesn't cover what a check taps.
-  await ctx.addInitScript(() => localStorage.setItem("wm-tour:demo@example.com", "admin"));
+  // The first-time tour (src/tour.js) marked seen, so it doesn't cover what a check taps; { tour: true } leaves it due.
+  if (!o.tour) await ctx.addInitScript(() => localStorage.setItem("wm-tour:demo@example.com", "admin"));
   const page = await ctx.newPage(), errors = [];
   // Firestore's channel cut by a reload, and its network check (www.google.com), aren't the page's errors.
   page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com|www\.google\.com|Firestore\/Listen\/channel/.test(url)) errors.push(m.text()); });
@@ -116,12 +116,16 @@ try {
 
   // ---- a visitor changed the demo account itself: the next press puts it right ----
   await auth.updateUser(DEMO_UID, { email: "taken@example.com", displayName: "Not the demo" });
-  const B = await visitor({ ...devices["Pixel 7"] });
+  // A buyer's own phone, new to the map: the first-time tour (TR) comes once the demo card is closed.
+  const B = await visitor({ ...devices["Pixel 7"] }, { tour: true });
   await B.page.screenshot({ path: SHOTS + "demo-signin-phone.png" });
   ok("9C: on a phone, after a visitor changed the demo account's email, Try the demo still opens the map as the demo admin", (await tryIt(B.page)) && (await auth.getUser(DEMO_UID)).email === DEMO_EMAIL);
   const card = await B.page.evaluate(() => { const c = document.getElementById("demoCard"); if (!c) return null; const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
   ok("9C: …the demo card fits the phone's screen", card === true);
   await B.page.screenshot({ path: SHOTS + "demo-map-phone.png" });
+  await B.page.click("#demoOk");
+  const tour = await B.page.waitForSelector("#tourCard", { state: "visible", timeout: 8000 }).then(t => t.textContent()).catch(() => "");
+  ok("TR: …once the demo card is closed, the first-time tour starts, with its admin part (Hi there, not the demo account's name)", /^Hi there,/.test(tour.replace(/^\s*Welcome\s*/, "")) && /Just the admin part/.test(tour), tour.slice(0, 120));
   ok("no errors on the phone", B.errors.length === 0, B.errors.slice(0, 3).join(" | "));
   await B.ctx.close();
   // Nothing the visitors did reached a collection the sample doesn't write.

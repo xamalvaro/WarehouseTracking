@@ -10189,6 +10189,8 @@ initTour({
   admin: () => ADMIN,
   email: () => ACCOUNT.email,
   name: () => {
+    // The demo's shared admin is "Demo visitor": a buyer is greeted "Hi there", not "Hi Demo".
+    if (COPY.demo) return "";
     const n = (ACCOUNT.name || "").trim().split(/\s+/)[0] || "";
     return n.includes("@") ? "" : n;
   },
