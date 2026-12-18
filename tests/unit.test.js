@@ -2720,12 +2720,13 @@ test("every looping animation has a Pause", () => {
 });
 
 // ---------- What's new (8C) ----------
-import { WHATS_NEW, newsToShow, NEWS_LINE_MAX, NEWS_SHOWN_MAX } from "../src/whats-new.js";
+import { newsToShow, NEWS_LINE_MAX, NEWS_SHOWN_MAX } from "../src/whats-new.js";
+import { WHATS_NEW, WHATS_NEW_FILES } from "./whats-new-files.mjs";
 
-test("what's new: each entry has the next number at the top, one to three plain lines, nothing else", () => {
-  WHATS_NEW.forEach((e, k) => {
+test("what's new: each entry is a file named by when it was written (YYYYMMDDHHMM.json), one to three plain lines, nothing else", () => {
+  for (const f of WHATS_NEW_FILES) assert.match(f, /^(\d|1[0-2]|20\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])[0-5]\d)\.json$/, `src/whats-new/${f}: name a new entry by the date and time, like 202612181930.json`);
+  WHATS_NEW.forEach(e => {
     assert.deepEqual(Object.keys(e).filter(x => !["n", "map", "customer"].includes(x)), [], `entry ${e.n}: unknown key`);
-    assert.equal(e.n, WHATS_NEW.length - k, "numbers run down from the top to 1, with no gap: a new entry goes at the top");
     const lines = [...(e.map || []), ...(e.customer || [])];
     assert.ok(lines.length >= 1 && lines.length <= 3, `entry ${e.n}: one to three lines`);
     for (const l of lines) {

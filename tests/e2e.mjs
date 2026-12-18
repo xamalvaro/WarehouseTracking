@@ -14,7 +14,7 @@ import { DEFAULT_RACK_SETUP, buildRacks, newShelf } from "../src/racks.js";
 import { DEFAULT_LAYOUT, normalize } from "../src/layout.js";
 import { SKETCH_LAYOUT } from "./sketch-plan.mjs";
 import { THEMES } from "../src/company.js";
-import { WHATS_NEW } from "../src/whats-new.js";
+import { WHATS_NEW } from "./whats-new-files.mjs";
 // GK's plan as drawn by eye before BA:5a: a sketch floor plan, as live sites saved before BA:5a still have. The checks
 // of editing by dragging (corners too) and of BA:1 to BA:4c's square feet run on it; BA:5a's on the built-in plan.
 const SKETCH = normalize(SKETCH_LAYOUT).items;

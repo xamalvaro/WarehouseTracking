@@ -16,7 +16,8 @@ import { COPY } from "./copy.js";
 import { companyOf } from "./company.js";
 import { cleanEmail } from "./people.js";
 import { signInEmailProblem, passwordProblem, cleanName, nameProblem, needsConfirming, hasGoogle, authWords } from "./signin.js";
-import { newsToShow } from "./whats-new.js";
+import { newsToShow, newsEntries } from "./whats-new.js";
+const WHATS_NEW = newsEntries(import.meta.glob("./whats-new/*.json", { eager: true, import: "default" }));
 
 // Test builds (npm run build:emu) talk to the Firebase emulators on this computer, never to the live project.
 const EMU = import.meta.env.VITE_EMULATORS === "1";
@@ -403,13 +404,13 @@ function showNet(s) {
 }
 
 // ---- What's new (8C): a short card, once per phone, listing what the version it just took changed ----
-// Lines come from src/whats-new.js. The number seen is saved as soon as the card shows, so a reload never shows it again.
+// Lines come from the files in src/whats-new/ (see src/whats-new.js). The number seen is saved as soon as the card shows, so a reload never shows it again.
 // No cursor goes to it (a scanner gun types into whatever has the cursor), and it never covers the gate.
 const NEWS_KEY = "wm-news";
 function showNews(who, knownPhone) {
   let seen = null;
   try { const v = localStorage.getItem(NEWS_KEY); if (v != null && /^\d+$/.test(v)) seen = Number(v); } catch (e) { return; /* private mode: no card */ }
-  const { lines, more, mark } = newsToShow(seen, who, knownPhone);
+  const { lines, more, mark } = newsToShow(seen, who, knownPhone, WHATS_NEW);
   try { localStorage.setItem(NEWS_KEY, String(mark)); } catch (e) { /* private mode */ }
   const old = $("newsCard"); if (old) old.remove();
   if (!lines.length) return;
