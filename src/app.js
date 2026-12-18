@@ -16,11 +16,11 @@ import {
   unmeasured,
   inFeet,
 } from "./layout.js";
-import { checklist } from "./checklist.js";
+import { checklist, WATCH } from "./checklist.js";
 import { shipmentsOf } from "./shipments.js";
 import { storageReport, dateWords, labelWords } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
-import { howtoClips, wireClips } from "./clips.js";
+import { howtoClips, wireClips, CLIP_IDS, CLIP_LOOP } from "./clips.js";
 import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
@@ -10538,15 +10538,25 @@ function renderChecklist() {
   SCK.was = c.finished;
   const short = NARROW.matches && !SCK.all,
     pct = Math.round((c.done / c.total) * 100),
+    // Where a step is easiest done (Computer, Printer, Any), and its how-to clip on Help when there is one.
+    where = st => `<span class="sckwhere">${st.where}</span>`,
+    watch = st =>
+      CLIP_IDS.includes(WATCH[st.id])
+        ? `<button class="sckwatch" type="button" data-sck-watch="${WATCH[st.id]}" aria-label="Watch how: ${esc(st.title)}"><span aria-hidden="true">▶</span> Watch (${CLIP_LOOP} s)</button>`
+        : "",
     row = (st, label) =>
-      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small></span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
+      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label} ${where(st)}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small>${st.done ? "" : watch(st)}</span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
+    // A stage's name and its "n of m"; its steps follow in their own list.
+    stageHead = g =>
+      `<h4 class="sckstage"><span>${g.n} · ${esc(g.title)}</span><span class="sckn">${g.done} of ${g.total}</span></h4>`,
+    nextStage = c.next && c.stages.find(g => g.steps.includes(c.next)),
     hideBtn = `<button class="btn" type="button" data-sck="hide">Hide for now</button>`,
     html =
       `<div class="sckh"><h3 id="sckTitle" tabindex="-1">Setup checklist</h3><span class="legend">${c.done} of ${c.total} done</span>${short || NARROW.matches ? "" : hideBtn}</div>` +
       `<div class="sckbar" role="progressbar" aria-label="Setup checklist" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><i style="width:${pct}%"></i></div>` +
       (short
-        ? `<ol>${c.next ? row(c.next, `Next: ${esc(c.next.title)}`) : `<li class="done"><span class="tk" aria-hidden="true">✓</span><span class="nm">Every step is done</span></li>`}</ol><div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="false">All ${c.total} steps</button>${hideBtn}</div>`
-        : `<ol>${c.steps.map(st => row(st, esc(st.title))).join("")}</ol>` +
+        ? `${nextStage ? stageHead(nextStage) : ""}<ol>${c.next ? row(c.next, `Next: ${esc(c.next.title)}`) : `<li class="done"><span class="tk" aria-hidden="true">✓</span><span class="nm">Every step is done</span></li>`}</ol><div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="false">All ${c.total} steps</button>${hideBtn}</div>`
+        : c.stages.map(g => `${stageHead(g)}<ol>${g.steps.map(st => row(st, esc(st.title))).join("")}</ol>`).join("") +
           (NARROW.matches
             ? `<div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="true">Only the next step</button>${hideBtn}</div>`
             : `<p class="legend" style="margin:8px 0 0">Each step ticks itself when it's done. Once every step is ticked it goes away; Settings › Setup checklist shows it again.</p>`));
@@ -10554,19 +10564,30 @@ function renderChecklist() {
   if (box.innerHTML === html) return;
   // Redrawn as the data changes: the cursor stays on the button it was on.
   const f = document.activeElement,
-    keep = f && box.contains(f) ? f.dataset.sckShow || f.dataset.sck : null;
+    keep = f && box.contains(f) ? f.dataset.sckShow || f.dataset.sck || f.dataset.sckWatch : null;
   box.innerHTML = html;
   if (keep) {
-    const b = box.querySelector(`[data-sck-show="${keep}"], [data-sck="${keep}"]`);
+    const b = box.querySelector(`[data-sck-show="${keep}"], [data-sck="${keep}"], [data-sck-watch="${keep}"]`);
     (b || box.querySelector("h3")).focus({ preventScroll: true });
   }
 }
 $("#sck").setAttribute("tabindex", "-1");
 NARROW.addEventListener("change", renderChecklist);
 $("#sck").addEventListener("click", e => {
-  const b = e.target.closest("[data-sck], [data-sck-show]");
+  const b = e.target.closest("[data-sck], [data-sck-show], [data-sck-watch]");
   if (!b) return;
   if (b.dataset.sckShow) return showMe(b.dataset.sckShow);
+  // Watch: Help, at that step's how-to clip, the cursor on its name.
+  if (b.dataset.sckWatch) {
+    coachEnd();
+    showSettings(true, "help");
+    const h = $(`#clip-${b.dataset.sckWatch}-t`);
+    if (!h) return;
+    h.setAttribute("tabindex", "-1");
+    h.closest(".clip").scrollIntoView({ block: "start", behavior: "auto" });
+    h.focus({ preventScroll: true });
+    return;
+  }
   if (b.dataset.sck === "all") {
     SCK.all = !SCK.all;
     renderChecklist();

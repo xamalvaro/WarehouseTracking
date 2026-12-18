@@ -2390,7 +2390,7 @@ test("setup checklist (SU:4): each step ticks from the data and says what's left
   assert.equal(su4({ racks: [R("R1")], docks: 2, docksPrinted: 2 }).places.done, true);
   // People: someone besides this admin; unknown until the list shows.
   assert.equal(su4({ others: 2 }).people.done, true); assert.equal(su4({ others: 2 }).people.words, "2 people added");
-  assert.equal(su4({ others: null }).people.done, false); assert.equal(su4({ others: null }).people.words, "Settings › People");
+  assert.equal(su4({ others: null }).people.done, false); assert.equal(su4({ others: null }).people.words, "Who may use the map, and who's an admin");
   // Items, their labels, putting them away, a first scan.
   assert.equal(su4({ items: { count: 3 } }).items.done, true);
   assert.equal(su4({ items: { count: 3, importAt: 50 } }).itemlabels.done, false);

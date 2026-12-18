@@ -809,6 +809,11 @@ body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 .sck li.done .nm{color:var(--mist)}
 .sck .nm{flex:1;min-width:0}
 .sck .nm small{display:block;color:var(--mist);font-size:13px}
+.sckstage{display:flex;justify-content:space-between;gap:8px;margin:14px 0 0;padding-bottom:6px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
+.sckstage .sckn{letter-spacing:0;text-transform:none;color:var(--ink)}
+.sckstage+ol{margin-top:0}
+.sck .sckwhere{display:inline-block;vertical-align:middle;margin-left:4px;padding:1px 9px;border:1px solid var(--line);border-radius:99px;font-size:12px;font-weight:600;color:var(--mist);white-space:nowrap}
+.sckwatch{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:var(--accentT);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .sck li.next{background:color-mix(in srgb,var(--accent) 10%,transparent);margin:0 -16px;padding:8px 16px}
 .sck .btn{min-height:44px}
 .sckfoot{display:flex;gap:8px;margin-top:10px}.sckfoot .btn{flex:1 1 auto;justify-content:center}

@@ -468,6 +468,8 @@ try {
   const r0 = await rows();
   ok("SU:4: an admin's overview shows the setup checklist at the top of the right-hand column on a computer, 1 of 10 done", (await D.isVisible("#sck")) && (await D.evaluate(() => document.querySelector("#ovside").firstElementChild.id === "sck")) && r0.length === 10 && /1 of 10 done/.test(await dTxt("#sck .sckh")), JSON.stringify(r0));
   ok("SU:4: …the sample's racks tick Draw your racks and shelves; the depth step is next and names what's left", (await rowOf("Draw your racks")).done === true && /4 racks/.test((await rowOf("Draw your racks")).text) && (await rowOf("Type each rack's depth")).next === true && /Not entered yet: Rack 1, Rack 2, Rack 3 and 1 more/.test((await rowOf("Type each rack's depth")).text), JSON.stringify(r0.slice(0, 2)));
+  const stg = await D.evaluate(() => [...document.querySelectorAll("#sck .sckstage")].map(h => h.textContent));
+  ok("SU:4: …in 3 stages, each with its count: Build your map 1 of 4, Invite your team 0 of 1, Bring items in 0 of 5", JSON.stringify(stg) === JSON.stringify(["1 · Build your map1 of 4", "2 · Invite your team0 of 1", "3 · Bring items in0 of 5"]), JSON.stringify(stg));
   ok("SU:4: …measured: Measure every shape names the shapes still to check", /Check this: .*Floor A/.test((await rowOf("Measure every shape")).text), (await rowOf("Measure every shape")).text);
   const sckSizes = await tapSizes(D, "#sck .btn");
   ok("SU:4: …its buttons are at least 44 px tall on a computer", tall44(sckSizes), JSON.stringify(sckSizes.filter(x => x.h < 43.5)));
