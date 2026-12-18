@@ -424,6 +424,22 @@ export const SABOTAGE = [
   },
   // SU:3a: racks are added and deleted on a new copy only, so these are checked by tests/new-copy.mjs (suite "copy").
   {
+    name: "Back is never offered on the setup screen (TU:1)",
+    suite: "copy",
+    file: "src/app.js",
+    find: '  $("#suBack").hidden = n === 1;',
+    put: '  $("#suBack").hidden = true;',
+    fails: ["TU:1: Back and Next keep what was typed (the name on Company, the length on Building size, Yes still chosen)"],
+  },
+  {
+    name: "Next scrolls away on a phone (TU:1)",
+    suite: "copy",
+    file: "src/style.css",
+    find: "@media (max-width:760px){.sufoot{position:sticky;",
+    put: "@media (max-width:760px){.sufoot{position:static;",
+    fails: ["TU:1: on a phone: Next stays on screen on every question, and every step's buttons are at least 44 px tall"],
+  },
+  {
     name: "The setup screen is never shown (SU:3b)",
     suite: "copy",
     file: "src/app.js",
