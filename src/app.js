@@ -17,6 +17,7 @@ import {
   inFeet,
 } from "./layout.js";
 import { checklist, WATCH } from "./checklist.js";
+import { initTour, startTour, touring } from "./tour.js";
 import { shipmentsOf } from "./shipments.js";
 import { storageReport, dateWords, labelWords } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
@@ -4275,6 +4276,7 @@ function loadLocal() {
 let started = false,
   remoteLater = false,
   ADMIN = false,
+  roleHeard = false, // ADMIN has been heard from the database (the first-time tour waits for it)
   planNew = false;
 // The floor plan as last saved (meta/layout): { items (null = never saved: the built-in plan), rev, by, at, prev }.
 // null until it's first heard from the database; editing needs its revision number.
@@ -4283,6 +4285,7 @@ export function fromServer(d) {
   // Admins (set in the Firebase console) can change rack sizes and the floor plan; the database refuses everyone else.
   if ("admin" in d) {
     ADMIN = d.admin;
+    roleHeard = true;
     $("#editRack").hidden = !ADMIN;
     $("#editPlan").hidden = !ADMIN;
     $("#importCard").hidden = !ADMIN;
@@ -4291,6 +4294,7 @@ export function fromServer(d) {
     $("#longCard").hidden = !ADMIN;
     $("#billCard").hidden = !ADMIN;
     $("#acctBills").hidden = !ADMIN;
+    $("#tourAdmin").hidden = !ADMIN;
     renderBills();
     $("#trackCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
@@ -9970,7 +9974,9 @@ export const _lists = id =>
     .filter(([, l]) => l.some(i => i.id === id))
     .map(([k]) => k);
 // Who is signed in: on Settings, and on the account button in the header.
+let ACCOUNT = { name: "", email: "" };
 export function account(name, email) {
+  ACCOUNT = { name, email };
   $("#who").textContent = `Signed in as ${name}${email ? ` (${email})` : ""}`;
   $("#whoCard").textContent = `${name}${email ? ` (${email})` : ""}`;
   const parts = name.replace(/\./g, "").split(/\s+/).filter(Boolean),
@@ -10165,6 +10171,58 @@ $("#scanClips").addEventListener("click", () => {
   $("#howto").scrollIntoView({ block: "start", behavior: "auto" });
   $("#howtoTitle").focus({ preventScroll: true });
 });
+// Watch (the setup checklist, the first-time tour): Help, at that how-to clip, the cursor on its name.
+function openClip(id) {
+  showSettings(true, "help");
+  const h = $(`#clip-${id}-t`);
+  if (!h) return;
+  h.setAttribute("tabindex", "-1");
+  h.closest(".clip").scrollIntoView({ block: "start", behavior: "auto" });
+  h.focus({ preventScroll: true });
+}
+// ---- First-time tours (TR, src/tour.js) ----
+// It starts by itself once the map is ready and nothing else is open: not over the setup screen, Edit floor plan, a
+// pop-up, Settings, the account menu, the search list, Show me, or the What's new or demo card.
+initTour({
+  $,
+  esc,
+  admin: () => ADMIN,
+  email: () => ACCOUNT.email,
+  name: () => {
+    const n = (ACCOUNT.name || "").trim().split(/\s+/)[0] || "";
+    return n.includes("@") ? "" : n;
+  },
+  acctMenu: open => ($("#acctMenu").hidden !== !open ? acctMenu(open) : null),
+  showSettings: page => showSettings(true, page),
+  leaveSettings,
+  modalOpen,
+  coachEnd,
+  clipTitle: id => (CLIP_IDS.includes(id) ? $(`#clip-${id}-t`)?.textContent || "" : ""),
+  openClip,
+  canStart: () =>
+    started &&
+    roleHeard &&
+    !!SAVED &&
+    (COPY.builtInPlan || !!SAVED.items) &&
+    !Editor.editing() &&
+    $("#setup").hidden &&
+    $("#settings").hidden &&
+    $("#acctMenu").hidden &&
+    $("#res").hidden &&
+    !modalOpen() &&
+    !CO.ring &&
+    !$("#newsCard") &&
+    !$("#demoCard"),
+});
+// Help › Tours: the tour again (the admin part on its own, for admins). Settings gets out of the way first.
+$("#tourAll").addEventListener("click", () => {
+  leaveSettings();
+  startTour("all");
+});
+$("#tourAdmin").addEventListener("click", () => {
+  leaveSettings();
+  startTour("admin");
+});
 addEventListener("popstate", () => {
   history.scrollRestoration = "auto";
   if (history.state?.settings) showSettings(false, history.state.page || "settings");
@@ -10190,7 +10248,7 @@ document.addEventListener(
   "keydown",
   e => {
     // Show me (SU:4) takes Esc first: it ends the ring, Settings stays.
-    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || CO.ring) return;
+    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || CO.ring || touring()) return;
     if (!$("#res").hidden || !$("#acctMenu").hidden || !$("#qmenu").hidden) return;
     leaveSettings("button");
   },
@@ -10650,13 +10708,7 @@ $("#sck").addEventListener("click", e => {
   // Watch: Help, at that step's how-to clip, the cursor on its name.
   if (b.dataset.sckWatch) {
     coachEnd();
-    showSettings(true, "help");
-    const h = $(`#clip-${b.dataset.sckWatch}-t`);
-    if (!h) return;
-    h.setAttribute("tabindex", "-1");
-    h.closest(".clip").scrollIntoView({ block: "start", behavior: "auto" });
-    h.focus({ preventScroll: true });
-    return;
+    return openClip(b.dataset.sckWatch);
   }
   if (b.dataset.sck === "all") {
     SCK.all = !SCK.all;

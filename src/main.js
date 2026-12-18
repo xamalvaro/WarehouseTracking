@@ -76,7 +76,11 @@ function boot(app) {
   if (EMU) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8080);
-    window.__testSignIn = (email, name) => signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name })));
+    // The first-time tour (src/tour.js) is marked seen first, so it doesn't cover what a check taps; { tour: true } leaves it due.
+    window.__testSignIn = (email, name, o = {}) => {
+      if (!o.tour) localStorage.setItem("wm-tour:" + email.toLowerCase(), "admin");
+      return signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name })));
+    };
   }
   $("gateBtn").addEventListener("click", async () => {
     const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
