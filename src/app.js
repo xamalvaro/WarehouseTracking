@@ -137,6 +137,7 @@ import {
 } from "./model.js";
 import { slipHtml, SLIP_RE } from "./slip.js";
 import { SHIPPED_PAGE, shippedMatches, shippedHtml } from "./shippedlist.js";
+import { initBills, openBills, stopBills, renderBills, billsShown, setBilling } from "./bills.js";
 /* ============ data ============ */
 const ME = () => Sync.me();
 const $ = (q, el = document) => el.querySelector(q);
@@ -4266,6 +4267,9 @@ export function fromServer(d) {
     $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#longCard").hidden = !ADMIN;
+    $("#billCard").hidden = !ADMIN;
+    $("#acctBills").hidden = !ADMIN;
+    renderBills();
     $("#trackCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#alertCard").hidden = !ADMIN;
@@ -4330,6 +4334,7 @@ export function fromServer(d) {
   if (d.company) showCompany(companyOf(d.company, COPY.name));
   if ("people" in d) showPeople(d.people);
   if ("alerts" in d) ALERTS = d.alerts;
+  if ("billing" in d) setBilling(d.billing);
   if ("people" in d || "alerts" in d) showAlerts();
   if ("customers" in d) showCustomers(d.customers);
   if (d.layout) {
@@ -4489,6 +4494,7 @@ function redrawRemote() {
   else renderOverview();
   renderInHand();
   if (storageShown()) renderStorage();
+  if (billsShown()) renderBills();
   if (!$("#scan").hidden && !typing($("#scanbox"))) renderScan();
   if (!$("#res").hidden) showRes();
   renderLabels();
@@ -5101,6 +5107,7 @@ function changed() {
   else renderOverview();
   renderInHand();
   if (storageShown()) renderStorage();
+  if (billsShown()) renderBills();
   if (!$("#scan").hidden) renderScan();
   if (!$("#res").hidden) showRes();
   renderLabels();
@@ -9986,6 +9993,7 @@ const SET_PAGES = {
   store: { box: "#storePage", title: "storeTitle", hash: "#storage" },
   ship: { box: "#shipPage", title: "shipTitle", hash: "#shipped" },
   help: { box: "#helpPage", title: "helpTitle", hash: "#help" },
+  bills: { box: "#billPage", title: "billTitle", hash: "#bills" },
 };
 const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
 function showSettings(push, page = "settings") {
@@ -9997,6 +10005,8 @@ function showSettings(push, page = "settings") {
   if (page === "store") renderStorage();
   if (page === "ship") openShipped();
   else stopShipped();
+  if (page === "bills") openBills();
+  else stopBills();
   s.setAttribute("aria-labelledby", P.title);
   if (s.hidden) {
     // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
@@ -10040,6 +10050,7 @@ function leaveSettings(how) {
   if (s.hidden) return;
   s.hidden = true;
   stopShipped();
+  stopBills();
   document.documentElement.classList.remove("insettings");
   coverMap();
   if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
@@ -10071,6 +10082,25 @@ $("#acctShip").addEventListener("click", e => {
   showSettings(true, "ship");
 });
 $("#shipBack").addEventListener("click", () => leaveSettings("button"));
+// Bills (ADR 0027, admins): every customer's bill for a month (src/bills.js).
+$("#acctBills").addEventListener("click", e => {
+  e.stopPropagation();
+  showSettings(true, "bills");
+});
+$("#billBack").addEventListener("click", () => leaveSettings("button"));
+initBills({
+  $,
+  esc,
+  plural,
+  toast,
+  saveFile,
+  dateWords,
+  labelWords,
+  typeWord: typeName,
+  items: inWarehouse,
+  admin: () => ADMIN,
+  showSettings: page => showSettings(true, page),
+});
 $("#acctHelp").addEventListener("click", e => {
   e.stopPropagation();
   showSettings(true, "help");

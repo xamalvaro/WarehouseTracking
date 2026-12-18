@@ -7,8 +7,8 @@ import { zip } from "./xlsx.js";
 
 // Every collection and every meta document firestore.rules lets anyone read. tests/unit.test.js compares these lists
 // with the rules, so a new collection or meta document can't be left out of the file without a test failing.
-export const BACKUP_COLLECTIONS = ["items", "deleted", "allowed", "boxes", "customers", "views", "requests", "shipments"];
-export const BACKUP_META = ["racks", "printed", "picklist", "counts", "seq", "migrated", "cleanup", "layout", "company", "alerts"];
+export const BACKUP_COLLECTIONS = ["items", "deleted", "allowed", "boxes", "customers", "views", "requests", "shipments", "charges", "bills"];
+export const BACKUP_META = ["racks", "printed", "picklist", "counts", "seq", "migrated", "cleanup", "layout", "company", "alerts", "billing"];
 export const BACKUP_FORMAT = "warehouse-backup";
 export const BACKUP_VERSION = 1;
 
