@@ -930,3 +930,15 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 }
 .billadd input,.billform input[type=text],.billform input[type=number]{min-height:44px}
 @media (min-width:701px){.bne{display:inline-block}.bne::first-letter{text-transform:uppercase}}
+/* Supplies (billing wave 2A, src/supplies.js): the price list in Settings › Billing and Add supplies. */
+.supform{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}.supform h4{margin:0 0 4px;font-size:16px}
+.suprows{list-style:none;margin:0;padding:0}
+.suprow{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px;align-items:end;padding:6px 0;border-bottom:1px solid var(--line)}
+.suprow input,.supadd input,.supadd select{min-height:44px}.suprow .btn{min-height:44px}
+.supbox{width:min(440px,100%)}
+.supadd{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:end}
+#supSum:empty{display:none}
+#supRecent h4{font-size:14px;margin:14px 0 4px}
+.suprecent{list-style:none;margin:0;padding:0}.suprecent li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}.suprecent .btn{min-height:44px}
+@media (max-width:520px){.suprow{grid-template-columns:minmax(0,1fr) 110px}.suprow [data-supdel]{grid-column:1/-1;justify-self:start}}
+.supbox .btn{min-height:44px}

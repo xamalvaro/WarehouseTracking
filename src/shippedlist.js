@@ -38,8 +38,9 @@ export function shippedMatches(ships, q, fields = {}, staff = false) {
 
 // The list's HTML. list: shippedMatches's. q: what was searched (the "(2 match)" note). po: the PO column shows.
 // reprint: a Reprint slip button by each slip number (data-reprint: the shipment's id). staff: the shipment is headed by
-// its customer, and says who shipped it.
-export function shippedHtml(list, { q = "", po = false, reprint = false, staff = false, now = Date.now() } = {}) {
+// its customer, and says who shipped it. supplies: staff only, supplyButton (src/supplies.js) for Add supplies on a
+// shipment with a customer (data-supship: its id).
+export function shippedHtml(list, { q = "", po = false, reprint = false, staff = false, supplies = null, now = Date.now() } = {}) {
   const size = r => (r.l ? `${r.l}×${r.w}×${r.h}` : ""),
     lbs = r => (r.weight ? num(r.weight) : "—");
   return list
@@ -51,7 +52,9 @@ export function shippedHtml(list, { q = "", po = false, reprint = false, staff =
           : `<b>${shippedWhen(sh.at, now)}</b><span>Dock ${num(sh.dock)} · ${count}</span>`;
       return (
         `<article class="cushp" data-ship="${esc(sh.id)}"><header class="cushh"><div>${head}</div>` +
-        (sh.slip ? `<div class="cuslip"><span>Packing slip <b>${esc(sh.slip)}</b></span>${reprint ? `<button class="btn" type="button" data-reprint="${esc(sh.id)}">Reprint slip</button>` : ""}</div>` : "") +
+        (sh.slip || (supplies && sh.customer)
+          ? `<div class="cuslip">${sh.slip ? `<span>Packing slip <b>${esc(sh.slip)}</b></span>${reprint ? `<button class="btn" type="button" data-reprint="${esc(sh.id)}">Reprint slip</button>` : ""}` : ""}${supplies && sh.customer ? supplies(`data-supship="${esc(sh.id)}"`) : ""}</div>`
+          : "") +
         `</header><table class="cutbl"><thead><tr><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th></tr></thead><tbody>` +
         sh.rows.map(r => `<tr><td class="cucode">${esc(labelWords(r.code || ""))}</td><td>${esc(r.job)}</td>${po ? `<td>${esc(r.po)}</td>` : ""}<td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${size(r)}</td><td class="n">${lbs(r)}</td></tr>`).join("") +
         `</tbody></table><ul class="culist">` +

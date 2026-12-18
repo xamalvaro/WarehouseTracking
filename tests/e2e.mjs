@@ -5231,6 +5231,39 @@ await sectionClean("what you track (wave 5)");
     JSON.stringify(sh.slice(0, 8)));
   await step(() => P.click(`#billBody [data-billremove="${ch?.id}"]`));
   ok("bills: Remove takes the charge off", !!(await until(async () => !(await list("charges")).length && /\$87\.10/.test(await P.textContent("#billCustTotal")))));
+  // Supplies (wave 2A): Sam puts a blanket on the price list; Ana, a worker, adds 2 to a load from its pop-up; the bill
+  // lists them under Supplies; Ana's Undo takes them off.
+  await step(() => P.click("#billPlaceholder [data-billgo]"));
+  await step(() => P.click("#supNew"));
+  await step(() => P.fill("#supRows .suprow:last-child [data-supname]", "Blanket"));
+  await step(() => P.fill("#supRows .suprow:last-child [data-supprice]", "15"));
+  await step(() => P.click("#supSave"));
+  const sl = await until(async () => (await get("meta/billing"))?.supplies);
+  ok("bills: Sam adds Blanket at $15.00 to Settings › Billing's supplies list (and storage stays on the placeholder rates)",
+    JSON.stringify(sl) === JSON.stringify([{ name: "Blanket", cents: 1500 }]) && !("divisor" in ((await get("meta/billing")) || {})), JSON.stringify(sl));
+  const found = await until(async () => { await search(A, "Bill Job"); return A.isVisible('#rlist [data-item="bl3"]'); });
+  if (!found) console.log("    bills step: Ana's search: " + JSON.stringify(await A.evaluate(() => ({ q: document.querySelector("#q")?.value, res: document.querySelector("#res")?.hidden, settings: !document.querySelector("#settings")?.hidden, text: document.querySelector("#res")?.textContent.slice(0, 200) })).catch(e => e.message)));
+  await step(async () => { await A.click('#rlist [data-item="bl3"]'); await A.waitForSelector('#floorDlg [data-supitem="bl3"]', { timeout: 5000 }); });
+  await step(() => A.click('#floorDlg [data-supitem="bl3"]'));
+  ok("bills: Ana's Add supplies says whose bill it goes on", !!(await until(() => A.isVisible("#supply"))) && /Billtest Co's bill/.test(await A.textContent("#supFor")), await A.textContent("#supFor").catch(() => ""));
+  { const ts = await tapSizes(A, "#supply button, #supply select, #supply input"); ok("…its buttons and boxes are at least 44 px tall", ts.length >= 3 && tall44(ts), JSON.stringify(ts)); }
+  await A.screenshot({ path: SHOTS + "supplies-add-desktop.png" }).catch(() => {});
+  await step(() => A.fill("#supQty", "2"));
+  await step(() => A.click("#supAdd"));
+  const sc = await until(async () => (await list("charges")).find(c => c.kind === "supplies"));
+  ok("bills: Add to bill saves Blanket × 2, $30.00, on Billtest Co's bill for this month, with the load's label and who added it",
+    sc && sc.cents === 3000 && sc.qty === 2 && sc.unit === 1500 && sc.item === codeFor(9703) && sc.by === "Ana T." && sc.customer === cust, JSON.stringify(sc));
+  await step(async () => { await P.click("#acct"); await P.click("#acctBills"); await row().click(); });
+  ok("bills: Sam's bill lists it under Supplies, with the label, and the total grows to $117.10",
+    !!(await until(async () => /Blanket × 2/.test(await P.textContent('#billBody [data-billsec="supplies"]').catch(() => "")) && /\$117\.10/.test(await P.textContent("#billCustTotal")))) &&
+      (await P.textContent('#billBody [data-billsec="supplies"]')).includes("on " + codeFor(9703).slice(2)),
+    await P.textContent('#billBody [data-billsec="supplies"]').catch(() => ""));
+  await P.screenshot({ path: SHOTS + "supplies-bill-desktop.png" }).catch(() => {});
+  await step(() => A.click('#floorDlg [data-supitem="bl3"]'));
+  await A.screenshot({ path: SHOTS + "supplies-undo-desktop.png" }).catch(() => {});
+  await step(() => A.click("#supRecent [data-supundo]"));
+  ok("bills: Ana's Undo takes it off the bill", !!(await until(async () => !(await list("charges")).length && /\$87\.10/.test(await P.textContent("#billCustTotal")))));
+  await step(async () => { await A.keyboard.press("Escape"); await A.keyboard.press("Escape"); await clearSearch(A); await toMap(A); });
   // Settings › Billing held open while another admin changes the divisor: saving the rate leaves their divisor (standard 7).
   await step(() => P.click("#billPlaceholder [data-billgo]"));
   await step(() => P.waitForSelector("#billCard", { timeout: 5000 }));

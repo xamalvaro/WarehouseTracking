@@ -5,11 +5,11 @@
 //   - worked out: from the items (Storage). Worked out live while a month is open; saved whole when it is closed
 //     (bills/{month}_{key}), so a later rate change, or the 60-day cleanup of shipped items, never changes it.
 //   - charges: saved one by one in the ledger (charges/{id}) as they happen, each with its month and customer (Other
-//     charges now; Supplies and Handling are wave 2's). A closed month's charges can't be added or removed (rules).
+//     charges; Supplies, wave 2A; Handling is wave 2's). A closed month's charges can't be added or removed (rules).
 // Money is whole cents everywhere (a rate may have more decimals: $0.035 per lb); amounts on screen go through money().
 
 import { goodWeight, RETENTION_DAYS } from "./model.js";
-import { cameIn, viewKey, NO_CUSTOMER } from "./storage.js";
+import { cameIn, viewKey, labelWords, NO_CUSTOMER } from "./storage.js";
 
 // ---- Settings › Billing ----
 // How storage is charged. Only by the pound so far; the other methods (by the pallet, the sq ft, the cubic ft) are
@@ -17,11 +17,12 @@ import { cameIn, viewKey, NO_CUSTOMER } from "./storage.js";
 export const METHODS = { lb: { name: "By the pound", unit: "lb" } };
 export const PARTIAL = { full: "Charge the full month", days: "Charge only the days stored" };
 // Placeholder starting values, until an admin saves Settings › Billing (Alvaro, 2026-12-18: build before GK's answers).
-export const DEFAULT_BILLING = { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full" };
+export const DEFAULT_BILLING = { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", supplies: [] };
 export const RATE_MAX = 1000, DIVISOR_MAX = 1000, CHARGE_MAX = 10000000; // $1,000 a unit; 1 to 1,000; $100,000 a charge
 export const DESC_MAX = 120;
 
-// meta/billing as read (missing or broken fields take the starting value). placeholder: nobody has saved it yet.
+// meta/billing as read (missing or broken fields take the starting value). placeholder: nobody has saved storage's
+// terms yet.
 export function billingOf(d) {
   const x = d && typeof d === "object" ? d : {},
     rates = x.rates && typeof x.rates === "object" ? x.rates : {};
@@ -30,7 +31,9 @@ export function billingOf(d) {
     rates: { ...DEFAULT_BILLING.rates, ...Object.fromEntries(Object.entries(rates).filter(([, v]) => goodRate(v))) },
     divisor: goodDivisor(x.divisor) ? x.divisor : DEFAULT_BILLING.divisor,
     partial: PARTIAL[x.partial] ? x.partial : DEFAULT_BILLING.partial,
-    placeholder: !d,
+    supplies: suppliesOf(x.supplies),
+    // Only the supplies list saved (wave 2A) still leaves storage on the starting values.
+    placeholder: !["method", "rates", "divisor", "partial"].some(k => k in x),
   };
 }
 export const goodRate = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= RATE_MAX;
@@ -49,6 +52,61 @@ export function readCents(s) {
   const c = Math.round(Number(t) * 100);
   return c !== 0 && Math.abs(c) <= CHARGE_MAX ? c : null;
 }
+
+// ---- supplies (wave 2A) ----
+// The supplies price list (Settings › Billing, admins): [{ name, cents }], a price each in whole cents. Staff tap Add
+// supplies on an item's details or a shipment, pick one and a quantity: a charge of kind "supplies" on that customer's
+// bill for this month (supplyCharge). The rules check the list's size only (they can't look inside each entry), so
+// what is read is tidied here: a broken entry, or a second one with the same name, is left out.
+export const SUPPLIES_MAX = 40, SUPPLY_NAME_MAX = 40, SUPPLY_QTY_MAX = 1000, SUPPLY_PRICE_MAX = 100000; // $1,000 each
+// Who added a supplies charge can take it back (Undo) this long after, by its time (firestore.rules says the same).
+export const SUPPLY_UNDO_MS = 10 * 60000;
+export const supplyName = s => String(s ?? "").replace(/\s+/g, " ").trim();
+export function suppliesOf(list) {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    const name = supplyName(x && x.name);
+    if (!name || name.length > SUPPLY_NAME_MAX || !goodPrice(x.cents) || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push({ name, cents: x.cents });
+    if (out.length === SUPPLIES_MAX) break;
+  }
+  return out;
+}
+const goodPrice = c => Number.isInteger(c) && c > 0 && c <= SUPPLY_PRICE_MAX;
+// A price typed in a box: "$15", "2.50" → whole cents, more than 0 and at most $1,000. null when it isn't one.
+export function readPrice(s) {
+  const c = readCents(s);
+  return c !== null && goodPrice(c) ? c : null;
+}
+// A quantity typed: a whole number from 1 to 1,000. null when it isn't one.
+export function readQty(s) {
+  const t = String(s ?? "").trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= SUPPLY_QTY_MAX ? n : null;
+}
+// The charge Add supplies saves (src/sync.js adds at, by and email): on the customer's bill for this month (now),
+// with the label of the item (item: its code) or the packing slip of the shipment (slip) it was used on.
+// null when there's no customer (no bill to put it on).
+export function supplyCharge({ customer, supply, qty, item = "", slip = "", now = Date.now() }) {
+  const c = customerOf(customer);
+  if (!c.key) return null;
+  return {
+    month: monthOf(now),
+    key: c.key,
+    customer: c.name.slice(0, 80),
+    kind: "supplies",
+    desc: supply.name,
+    qty,
+    unit: supply.cents,
+    cents: supply.cents * qty,
+    ...(item ? { item } : {}),
+    ...(slip ? { slip } : {}),
+  };
+}
+// What a ledger line says it was used on: "on 0C1S", "on packing slip PS-20261217-014", or "".
+export const usedOn = l => (l.item ? `on ${labelWords(l.item)}` : l.slip ? `on packing slip ${l.slip}` : "");
 
 // ---- money ----
 // Whole cents → "$1,284.10" ("-$20.00" for a credit).
@@ -130,9 +188,10 @@ export function storageLine(it, s, m, now = Date.now()) {
 
 // ---- the bill ----
 // A bill's sections, in the order they are shown. charges: the ledger kind it lists (null: worked out from the items).
-// Wave 2 adds lines here (handling, supplies) and nothing else in this list changes.
+// Wave 2 adds lines here (supplies, handling) and nothing else in this list changes.
 export const SECTIONS = [
   { id: "storage", title: "Storage", charges: null },
+  { id: "supplies", title: "Supplies", charges: "supplies" },
   { id: "manual", title: "Other charges", charges: "manual" },
 ];
 export const KINDS = SECTIONS.filter(x => x.charges).map(x => x.charges);
@@ -189,7 +248,7 @@ export function billsFor({ items = [], charges = [], closed = null, settings, mo
   for (const ch of charges) {
     const sec = SECTIONS.find(x => x.charges === ch.kind);
     if (!sec || ch.month !== month || !ch.key) continue;
-    add(bill(ch.key, ch.customer), sec.id, { id: ch.id, desc: ch.desc, qty: ch.qty, unit: ch.unit, cents: ch.cents, at: ch.at, by: ch.by, item: ch.item || "" });
+    add(bill(ch.key, ch.customer), sec.id, { id: ch.id, desc: ch.desc, qty: ch.qty, unit: ch.unit, cents: ch.cents, at: ch.at, by: ch.by, item: ch.item || "", slip: ch.slip || "" });
   }
   const customers = [...by.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   for (const b of customers) {
@@ -256,7 +315,7 @@ export function billSheets(R, list, typeWord, summary = true) {
       const s = c.sections[x.id];
       rows.push([bold(x.title)], ["Date", "What it's for", "By", "Quantity", "Each", "Charge"].map(bold));
       for (const l of [...s.lines].sort((a, b) => a.at - b.at))
-        rows.push([l.at ? { v: l.at, f: "date" } : null, l.desc, l.by, l.qty, usd(l.unit), usd(l.cents)]);
+        rows.push([l.at ? { v: l.at, f: "date" } : null, [l.desc, usedOn(l)].filter(Boolean).join(", "), l.by, l.qty, usd(l.unit), usd(l.cents)]);
       rows.push([bold(`${x.title} total`), null, null, null, null, usd(s.cents, true)], []);
     }
     rows.push([bold(`Total for ${month}`), ...Array(12).fill(null), usd(c.cents, true)]);

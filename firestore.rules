@@ -470,11 +470,14 @@ service cloud.firestore {
       allow delete: if allowed() && !existsAfter(/databases/$(database)/documents/shipments/$(id));
     }
     // ---- Billing (ADR 0027) ----
-    // Settings › Billing: how storage is charged. Saved by admins, a field at a time (merged), so every field is
-    // optional. Read by admins only for now (wave 2's supplies price list will need workers to read it). Money is in
-    // dollars here (a rate may be $0.035 per lb); bills are in whole cents.
+    // Settings › Billing: how storage is charged, and the supplies price list. Saved by admins, a field at a time
+    // (merged), so every field is optional. Read by everyone on the list (Add supplies picks from the price list,
+    // wave 2A). Rates are in dollars here (a rate may be $0.035 per lb); bills and supplies' prices are in whole cents.
+    // supplies: [{ name, cents }], at most 40 (SUPPLIES_MAX in src/billing.js); rules can't look inside each entry, so
+    // the phones tidy what they read (suppliesOf), and every supplies charge is checked on its own.
     function validBilling(d) {
-      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial'])
+      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'supplies'])
+        && (opt(d, 'supplies') || (d.supplies is list && d.supplies.size() <= 40))
         && d.get('method', 'lb') in ['lb']
         && d.get('rates', {}) is map && d.get('rates', {}).keys().hasOnly(['lb'])
         && (!('lb' in d.get('rates', {})) || num(d.rates.lb, 0, 1000))
@@ -482,20 +485,25 @@ service cloud.firestore {
         && d.get('partial', 'full') in ['full', 'days'];
     }
     match /meta/billing {
-      allow read: if admin();
+      allow read: if allowed();
       allow create, update: if admin() && validBilling(request.resource.data);
     }
     // A month is "2026-12"; a customer is its key (viewKey in src/storage.js, as the customer's view).
     function month(m) { return m is string && m.matches('20[0-9]{2}-(0[1-9]|1[0-2])'); }
     // A closed month: Close month saves bills/{month} (the month's mark) with every customer's bill, in one batch.
     function closedMonth(m) { return exists(/databases/$(database)/documents/bills/$(m)); }
-    // The ledger: one charge on one customer's bill for one month (src/billing.js). Only Other charges (kind manual,
-    // made by admins on the Bills page) so far; wave 2 adds its kinds here. Amounts in whole cents; a minus one is a
-    // credit. Nobody changes a charge; an admin removes one. Neither while its month's bill is closed.
+    // The ledger: one charge on one customer's bill for one month (src/billing.js). Other charges (kind manual, made by
+    // admins on the Bills page) and Supplies (kind supplies, made by anyone on the list with Add supplies on an item or
+    // a shipment, wave 2A: a supply, a whole quantity and its price each, the amount exactly quantity × price).
+    // Amounts in whole cents; a minus one is a credit. Nobody changes a charge; an admin removes one, and who added a
+    // supplies charge takes it back (Undo) within 10 minutes of its time (SUPPLY_UNDO_MS). Neither while its month's
+    // bill is closed.
     function validCharge(d) {
-      return d.keys().hasOnly(['month', 'key', 'customer', 'kind', 'desc', 'qty', 'unit', 'cents', 'at', 'by', 'email', 'item'])
+      return d.keys().hasOnly(['month', 'key', 'customer', 'kind', 'desc', 'qty', 'unit', 'cents', 'at', 'by', 'email', 'item', 'slip'])
         && month(d.month) && str(d.key, 1, 100) && str(d.customer, 1, 80)
-        && d.kind in ['manual'] && str(d.desc, 1, 120)
+        && d.kind in ['manual', 'supplies'] && str(d.desc, 1, 120)
+        && (d.kind != 'supplies' || (d.qty is int && d.qty <= 1000 && d.unit > 0 && d.unit <= 100000 && d.cents == d.qty * d.unit))
+        && (opt(d, 'slip') || str(d.slip, 1, 20))
         && d.qty is number && d.qty > 0 && d.qty <= 10000
         && d.unit is int && d.unit >= -10000000 && d.unit <= 10000000
         && d.cents is int && d.cents != 0 && d.cents >= -10000000 && d.cents <= 10000000
@@ -505,8 +513,11 @@ service cloud.firestore {
     }
     match /charges/{id} {
       allow read: if admin();
-      allow create: if admin() && validCharge(request.resource.data) && !closedMonth(request.resource.data.month);
-      allow delete: if admin() && !closedMonth(resource.data.month);
+      allow create: if (admin() || (allowed() && request.resource.data.get('kind', '') == 'supplies'))
+        && validCharge(request.resource.data) && !closedMonth(request.resource.data.month);
+      allow delete: if (admin() || (allowed() && resource.data.kind == 'supplies' && resource.data.email == request.auth.token.email
+                                    && request.time.toMillis() - resource.data.at <= 10 * 60 * 1000))
+        && !closedMonth(resource.data.month);
     }
     // A closed bill (Close month, admins): one customer's bill for one month as it was shown, its worked-out sections
     // (storage: its lines and the rates used) saved whole, so later rate changes or the 60-day cleanup never change it.
