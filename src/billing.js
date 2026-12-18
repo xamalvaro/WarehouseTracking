@@ -8,7 +8,7 @@
 //     charges now; Supplies and Handling are wave 2's). A closed month's charges can't be added or removed (rules).
 // Money is whole cents everywhere (a rate may have more decimals: $0.035 per lb); amounts on screen go through money().
 
-import { goodWeight, RETENTION_DAYS } from "./model.js";
+import { goodWeight, RETENTION_DAYS, TYPES } from "./model.js";
 import { cameIn, viewKey, NO_CUSTOMER } from "./storage.js";
 
 // ---- Settings › Billing ----
@@ -17,7 +17,10 @@ import { cameIn, viewKey, NO_CUSTOMER } from "./storage.js";
 export const METHODS = { lb: { name: "By the pound", unit: "lb" } };
 export const PARTIAL = { full: "Charge the full month", days: "Charge only the days stored" };
 // Placeholder starting values, until an admin saves Settings › Billing (Alvaro, 2026-12-18: build before GK's answers).
-export const DEFAULT_BILLING = { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full" };
+export const DEFAULT_BILLING = { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", handling: {} };
+// Handling (wave 2B): a price in and a price out for each item type, in dollars ({ crate: { in: 5, out: 7.5 } }).
+// A type or a price not set is $0: no handling line.
+export const TYPE_NAMES = { pallet: "Pallet", crate: "Crate", box: "Box", unpal: "Un-palletized", stock: "Stock items" };
 export const RATE_MAX = 1000, DIVISOR_MAX = 1000, CHARGE_MAX = 10000000; // $1,000 a unit; 1 to 1,000; $100,000 a charge
 export const DESC_MAX = 120;
 
@@ -30,8 +33,14 @@ export function billingOf(d) {
     rates: { ...DEFAULT_BILLING.rates, ...Object.fromEntries(Object.entries(rates).filter(([, v]) => goodRate(v))) },
     divisor: goodDivisor(x.divisor) ? x.divisor : DEFAULT_BILLING.divisor,
     partial: PARTIAL[x.partial] ? x.partial : DEFAULT_BILLING.partial,
+    handling: handlingOf(x.handling),
     placeholder: !d,
   };
+}
+// meta/billing.handling as read: every type, both prices, a missing or broken one $0.
+function handlingOf(h) {
+  const x = h && typeof h === "object" ? h : {};
+  return Object.fromEntries(TYPES.map(t => [t, { in: goodRate(x[t]?.in) ? x[t].in : 0, out: goodRate(x[t]?.out) ? x[t].out : 0 }]));
 }
 export const goodRate = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= RATE_MAX;
 export const goodDivisor = v => Number.isInteger(v) && v >= 1 && v <= DIVISOR_MAX;
@@ -128,11 +137,27 @@ export function storageLine(it, s, m, now = Date.now()) {
   };
 }
 
+// ---- handling, in and out ----
+// One item's handling lines for month m: its type's in price if the day it came in is in m, its out price if the day
+// it shipped is. Worked out from the items (as storage), not saved one by one. A $0 price makes no line.
+export function handlingLines(it, s, m) {
+  const p = s.handling?.[it.type],
+    out = [],
+    from = cameIn(it),
+    to = Number.isFinite(it.shippedAt) && it.shippedAt > 0 ? it.shippedAt : null;
+  if (!p) return out;
+  const line = (dir, at, price) => ({ id: it.id || "", code: it.code || "", job: it.job || "", type: it.type || "", dir, at, each: price, cents: cents(price) });
+  if (from !== null && p.in > 0 && monthOf(from) === m) out.push(line("in", from, p.in));
+  if (to !== null && p.out > 0 && monthOf(to) === m) out.push(line("out", to, p.out));
+  return out;
+}
+
 // ---- the bill ----
 // A bill's sections, in the order they are shown. charges: the ledger kind it lists (null: worked out from the items).
 // Wave 2 adds lines here (handling, supplies) and nothing else in this list changes.
 export const SECTIONS = [
   { id: "storage", title: "Storage", charges: null },
+  { id: "handling", title: "Handling", charges: null },
   { id: "manual", title: "Other charges", charges: "manual" },
 ];
 export const KINDS = SECTIONS.filter(x => x.charges).map(x => x.charges);
@@ -178,13 +203,14 @@ export function billsFor({ items = [], charges = [], closed = null, settings, mo
     for (const it of items) {
       if (!it || seen.has(it.id)) continue;
       seen.add(it.id);
-      const line = storageLine(it, s, month, now);
-      if (!line) continue;
+      const line = storageLine(it, s, month, now),
+        hl = handlingLines(it, s, month);
+      if (!line && !hl.length) continue;
       const c = customerOf(it.customer);
       if (!c.key) { noCustomer++; continue; }
-      count++;
       const b = bill(c.key, c.name);
-      add(b, "storage", line);
+      if (line) { count++; add(b, "storage", line); }
+      for (const l of hl) add(b, "handling", l);
     }
   for (const ch of charges) {
     const sec = SECTIONS.find(x => x.charges === ch.kind);
@@ -194,6 +220,7 @@ export function billsFor({ items = [], charges = [], closed = null, settings, mo
   const customers = [...by.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   for (const b of customers) {
     if (b.sections.storage) b.sections.storage.lines.sort((x, y) => (x.from ?? 0) - (y.from ?? 0) || x.code.localeCompare(y.code));
+    if (b.sections.handling) b.sections.handling.lines.sort((x, y) => x.at - y.at || x.code.localeCompare(y.code));
     if (!isClosed && b.sections.storage) Object.assign(b.sections.storage, storageTerms(s));
     b.cents = Object.values(b.sections).reduce((t, x) => t + x.cents, 0);
   }
@@ -252,6 +279,12 @@ export function billSheets(R, list, typeWord, summary = true) {
     for (const l of st ? st.lines : [])
       rows.push([l.code, l.job, typeWord(l), l.l, l.w, l.h, l.lbs, l.dim, l.billed, l.used === "dim" ? "Dimensional" : "Actual", l.from ? { v: l.from, f: "date" } : null, l.to ? { v: l.to, f: "date" } : null, l.days, usd(l.cents)]);
     rows.push([bold("Storage total"), ...Array(12).fill(null), usd(st ? st.cents : 0, true)], []);
+    const hs = c.sections.handling;
+    if (hs) {
+      rows.push([bold("Handling")], ["Label", "Job", "Type", "In or out", "Date", "Charge"].map(bold));
+      for (const l of hs.lines) rows.push([l.code, l.job, typeWord(l), l.dir === "out" ? "Out" : "In", l.at ? { v: l.at, f: "date" } : null, usd(l.cents)]);
+      rows.push([bold("Handling total"), null, null, null, null, usd(hs.cents, true)], []);
+    }
     for (const x of SECTIONS.filter(x => x.charges && c.sections[x.id])) {
       const s = c.sections[x.id];
       rows.push([bold(x.title)], ["Date", "What it's for", "By", "Quantity", "Each", "Charge"].map(bold));

@@ -1164,9 +1164,11 @@ describe("warehouse map against the emulators", () => {
       alice.sync.saveBilling({ rates: { lb: 0.035 } });
       const got = await wait(async () => { const d = await get("meta/billing"); return d?.rates?.lb === 0.035 && d; });
       assert.deepEqual([got.divisor, got.partial, got.method], [194, "full", "lb"], "one field saved leaves the others");
+      alice.sync.saveBilling({ handling: { crate: { in: 5, out: 7.5 } } });
+      await wait(async () => (await get("meta/billing"))?.handling?.crate?.out === 7.5);
       await assert.rejects(rawSet(doc(ana.db, "meta", "billing"), { divisor: 139 }, { merge: true }), DENIED, "a worker");
       for (const c of [ana, bob, nobody]) await assert.rejects(getDoc(doc(c.db, "meta", "billing")), DENIED);
-      for (const [why, d] of [["divisor 0", { divisor: 0 }], ["divisor 1.5", { divisor: 1.5 }], ["a minus rate", { rates: { lb: -1 } }], ["another method", { method: "pallet" }], ["another rule", { partial: "week" }], ["another field", { note: "x" }]])
+      for (const [why, d] of [["divisor 0", { divisor: 0 }], ["divisor 1.5", { divisor: 1.5 }], ["a minus rate", { rates: { lb: -1 } }], ["another method", { method: "pallet" }], ["another rule", { partial: "week" }], ["another field", { note: "x" }], ["a minus handling price", { handling: { crate: { in: -1 } } }], ["another type", { handling: { truck: { in: 5 } } }]])
         await assert.rejects(rawSet(doc(alice.db, "meta", "billing"), d, { merge: true }), DENIED, why);
     });
     // Other charges: made and removed by admins on the Bills page.

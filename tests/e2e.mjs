@@ -5235,15 +5235,19 @@ await sectionClean("what you track (wave 5)");
   await step(() => P.click("#billPlaceholder [data-billgo]"));
   await step(() => P.waitForSelector("#billCard", { timeout: 5000 }));
   await step(() => P.fill("#billRate", "0.1"));
+  await step(() => P.fill("#bill-out-crate", "7.50"));
   await put("meta/billing", { method: "lb", rates: { lb: 0.05 }, divisor: 166, partial: "full" });
   const followed = !!(await until(async () => (await P.inputValue("#billDivisor")) === "166"));
   await step(() => P.click("#billSave"));
   const bs = await until(async () => { const d = await get("meta/billing"); return d?.rates?.lb === 0.1 && d; });
   ok("bills: saving the rate keeps another admin's newer divisor, and the box followed it while unchanged here (standard 7)", followed && bs && bs.divisor === 166 && bs.partial === "full", JSON.stringify(bs));
+  ok("…and saves the crate's out price for handling", bs && bs.handling?.crate?.out === 7.5, JSON.stringify(bs?.handling));
+  await P.evaluate(() => document.getElementById("billCard").scrollIntoView()); await P.screenshot({ path: SHOTS + "billing-handling-desktop.png" }).catch(() => {});
   await step(async () => { await P.click("#acct"); await P.click("#acctBills"); });
   ok("bills: with saved rates the placeholder note goes, and the bill uses them ($0.10 a lb, divisor 166: 579 lb dimensional)",
     !!(await until(async () => /\$/.test((await row().textContent().catch(() => "")) || "") && !(await P.isVisible("#billPlaceholder")))) && !!(await until(async () => { await row().click().catch(() => {}); return /579 lb/.test(await body()); })),
     await body());
+  ok("bills: Handling lists the crate shipped this month at its out price, $7.50", /Handling[\s\S]*\$7\.50/.test(await P.textContent('#billBody [data-billsec="handling"]').catch(() => "")), await body());
   // Last month: ended, not closed. Close it: each customer's bill saved; Reopen deletes them again.
   await step(() => P.click("#billBody [data-billback]"));
   await step(() => P.click('#billBody [data-billmonth="-1"]'));
@@ -5251,7 +5255,7 @@ await sectionClean("what you track (wave 5)");
   await step(() => P.click("#billBody [data-billclose]"));
   const closed = await until(async () => (await list("bills")).find(b => b.customer === cust));
   ok("bills: Close saves each customer's bill with its lines and the rates used, and the page says Closed",
-    closed && closed.sections.storage.lines.length === 5 && closed.sections.storage.rate === 0.1 && closed.by === "Sam R." && !!(await until(async () => /Closed/.test(await P.textContent("#billState")))),
+    closed && closed.sections.storage.lines.length === 5 && closed.sections.storage.rate === 0.1 && closed.sections.handling?.cents === 750 && closed.by === "Sam R." && !!(await until(async () => /Closed/.test(await P.textContent("#billState")))),
     JSON.stringify(closed && { cents: closed.cents, n: closed.sections.storage.lines.length }));
   await step(() => row().click());
   ok("…a closed month's bill can't take a new charge", !!(await until(() => P.isVisible("#billWho"))) && !(await P.isVisible("#billAdd")));

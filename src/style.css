@@ -920,6 +920,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .billex{background:var(--floor);border-radius:10px;padding:10px 14px;font-size:14px;margin:4px 0}
 .billform fieldset{border:0;padding:0;margin:0 0 8px}.billform legend{font-weight:600;font-size:14px;margin-bottom:4px}.billform label small{display:block;font-weight:400}
 .billform label.chk{min-height:44px}
+.bhgrid{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 8px;align-items:center;max-width:380px;margin-top:6px}.bhrows{display:contents}.bhgrid b{font-size:13px}.bhtype{font-size:14px}.billform .bhgrid input{min-height:44px;min-width:0;width:100%}
 @media (max-width:700px){
 .brow.bhead,.bline.bhead{display:none}
 .brow{display:flex;flex-wrap:wrap;gap:2px 14px}.brow .bname{flex:1 0 100%}.brow .bc{text-align:left;color:var(--mist);font-size:13px}.brow .btot{color:var(--ink);font-size:14px}
