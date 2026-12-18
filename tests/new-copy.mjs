@@ -460,7 +460,7 @@ try {
     dSoft = f => (...a) => f(...a).catch(() => {}),
     dClick = dSoft((sel, o) => D.click(sel, { timeout: 3000, ...o })),
     dTxt = sel => D.textContent(sel, { timeout: 2000 }).then(t => t || "", () => ""),
-    rows = () => D.evaluate(() => [...document.querySelectorAll("#sck li")].map(l => ({ done: l.classList.contains("done"), next: l.classList.contains("next"), text: l.querySelector(".nm").textContent, show: !!l.querySelector("[data-sck-show]") }))),
+    rows = () => D.evaluate(() => [...document.querySelectorAll("#sck li")].map(l => ({ done: l.classList.contains("done"), next: l.classList.contains("next"), text: [...l.querySelector(".nm").childNodes].filter(n => !n.classList?.contains("sckwatch")).map(n => n.textContent).join(""), show: !!l.querySelector("[data-sck-show]") }))),
     rowOf = async title => (await rows()).find(r => r.text.startsWith(title)) || {},
     ringOn = sel => D.evaluate(sel => { const r = document.querySelector(".coach"), el = document.querySelector(sel); if (!r || !el) return false; const a = r.getBoundingClientRect(), b = el.getBoundingClientRect(); return a.width > 0 && a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1; }, sel),
     coachGone = () => D.evaluate(() => !document.querySelector(".coach") && !document.querySelector(".coachtip"));
