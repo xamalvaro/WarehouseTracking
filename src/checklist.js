@@ -32,7 +32,7 @@ export const STAGES = ["Build your map", "Invite your team", "Bring items in"];
 
 // Watch links (setup tutorial, change 8): a step's how-to clip on Help, by the clip's id in src/clips.js. Only clips
 // that exist; add a step here as its clip lands. src/app.js links only ids it finds among the clips.
-export const WATCH = { away: "spot", scan: "move" };
+export const WATCH = { places: "labels", away: "new", scan: "move" };
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // "Rack 2, Rack 3 and 2 more": at most three names.

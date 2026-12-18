@@ -9,8 +9,12 @@
 // "Added a delete rule"). tests/unit.test.js checks the shape.
 export const WHATS_NEW = [
   {
-    n: 11,
+    n: 12,
     map: ["Admins: the setup checklist comes in 3 stages, each step saying where it's done."],
+  },
+  {
+    n: 11,
+    map: ["How-to clips play slower, and each one is now in the guide at its task.", "Four new clips: new arrivals, several at once, what's in a section, rack labels."],
   },
   {
     n: 10,
