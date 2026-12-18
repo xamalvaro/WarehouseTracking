@@ -5365,7 +5365,7 @@ await sectionClean("bills (ADR 0027)");
     tags += await W.page.locator("#tourCard .ttag").count();
     await press(W.page, "end");
   });
-  ok("tours: a worker's first visit shows the tour by itself: 7 stops, none for admins, the ring on Scan, buttons 44 px", shown && scanRing && stops.length === 6 && stops[5] === "Your menu" && tags === 0 && sizes.length >= 2 && sizes.every(b => b.h >= 44), JSON.stringify({ shown, scanRing, stops, tags, sizes }));
+  ok("tours: a worker's first visit shows the tour by itself: 7 stops, none for admins, the ring on Scan, buttons 44 px", shown && scanRing && stops.length === 6 && stops[5] === "Your menu" && tags === 0 && sizes.length >= 2 && tall44(sizes), JSON.stringify({ shown, scanRing, stops, tags, sizes }));
   // Seen on this phone: a reload shows no tour. Help › Tours (Help showing, standard 30): no admin part for a worker,
   // and Take the tour plays it again over the map.
   let again = true, helpOk = false, replay = false;
