@@ -19,7 +19,7 @@ import {
 import { checklist, WATCH } from "./checklist.js";
 import { initTour, startTour, touring } from "./tour.js";
 import { shipmentsOf } from "./shipments.js";
-import { storageReport, dateWords, labelWords } from "./storage.js";
+import { storageReport, dateWords, labelWords, viewKey } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips, CLIP_IDS, CLIP_LOOP } from "./clips.js";
 import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
@@ -4297,6 +4297,7 @@ export function fromServer(d) {
     $("#tourAdmin").hidden = !ADMIN;
     $("#support").hidden = !ADMIN;
     renderBills();
+    if (storageShown()) renderStorage(); // Give access is an admin's (UX 11)
     $("#trackCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#alertCard").hidden = !ADMIN;
@@ -5052,7 +5053,9 @@ const storageShown = () => !$("#settings").hidden && !$("#storePage").hidden;
 function renderStorage() {
   const R = storageReport(inWarehouse()),
     box = $("#store"),
-    had = box.contains(document.activeElement) ? document.activeElement.dataset.stcust : undefined;
+    fa = box.contains(document.activeElement) ? document.activeElement : null,
+    had = fa?.dataset.stcust,
+    hadAcc = fa?.dataset.stacc;
   if (!R.count) {
     box.innerHTML = `<p class="legend">Nothing is stored yet.</p>`;
     return;
@@ -5071,7 +5074,7 @@ function renderStorage() {
 <ul class="stlist">${R.customers
     .map(c => {
       const open = STORE.open.has(c.key);
-      return `<li><button type="button" class="strow stcust" data-stcust="${esc(c.key)}" aria-expanded="${open}"><span class="stname"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(c.name)}</span>${cell(int(c.count), c.count === 1 ? "item" : "items")}${cell(sqftWords(c.sqft), "sq ft")}<span class="stc">${lbs(c.lbs, c.noWeight)}</span>${cell(c.longest === null ? "Not known" : dayWords(c.longest), "longest stored")}</button>${
+      return `<li><button type="button" class="strow stcust" data-stcust="${esc(c.key)}" aria-expanded="${open}"><span class="stname"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(c.name)}</span>${cell(int(c.count), c.count === 1 ? "item" : "items")}${cell(sqftWords(c.sqft), "sq ft")}<span class="stc">${lbs(c.lbs, c.noWeight)}</span>${cell(c.longest === null ? "Not known" : dayWords(c.longest), "longest stored")}</button>${stAccess(c)}${
         open
           ? `<ul class="stitems">${c.items
               .map(
@@ -5085,6 +5088,30 @@ function renderStorage() {
     .join("")}</ul>
 <div class="strow sttotal"><span class="stname">Total</span>${cell(int(R.count), "items")}${cell(sqftWords(R.sqft), "sq ft")}<span class="stc">${lbs(R.lbs, R.noWeight)}</span><span></span></div>`;
   if (had !== undefined) $(`#store [data-stcust="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+  else if (hadAcc !== undefined)
+    ($(`#store [data-stacc="${CSS.escape(hadAcc)}"]`) || $(`#store [data-stcust="${CSS.escape(hadAcc)}"]`))?.focus({
+      preventScroll: true,
+    });
+}
+// Give access (UX 11), admins only: under a customer's row, who of theirs can see their items, or Give access, which
+// opens Settings › Customer access with the customer chosen. Not for items with no customer (they have no page).
+function stAccess(c) {
+  if (!ADMIN || !c.key) return "";
+  const v = viewKey(c.name),
+    who = CUSTS && !CUSTS.unknown ? CUSTS.list.filter(x => x.view === v).map(x => x.email) : [];
+  return `<div class="stacc">${
+    who.length
+      ? `<small>${esc(who.join(", "))} can see this</small>`
+      : `<button class="btn" type="button" data-stacc="${esc(c.key)}" data-name="${esc(c.name)}">Give access</button>`
+  }</div>`;
+}
+function giveAccess(name) {
+  showSettings(true, "settings");
+  fillCustPick();
+  $("#cuPick").value = name;
+  $("#cuMsg").textContent = "";
+  $("#custCard").scrollIntoView({ block: "start" });
+  $("#cuEmail").focus({ preventScroll: true });
 }
 // The Storage report for the Excel file's Storage sheet: each item's label, job and type in the screen's words.
 function storageRows() {
@@ -5095,6 +5122,8 @@ function storageRows() {
   return R;
 }
 $("#store").addEventListener("click", e => {
+  const g = e.target.closest("[data-stacc]");
+  if (g) return giveAccess(g.dataset.name);
   const b = e.target.closest("[data-stcust]");
   if (!b) return;
   const k = b.dataset.stcust;
@@ -7986,10 +8015,12 @@ function renderCount() {
     .join(
       "",
     )}</select></label><label>Levels<select name="lv"></select></label></div><div class="btns"><button class="btn go" type="submit">Start count</button></div></form>
-  <h4 class="hh">Last counts</h4><ul class="hist">${countPlaces()
-    .map(p => {
-      const c = COUNTS[ctKey(p.k)];
-      return `<li>${esc(ctFloor(p.k) ? p.name : faceName(p.k))}<small>${c ? `${when(c.t)} · ${c.found} of ${c.total} found${c.missing ? ` · ${c.missing} missing` : ""}${c.extra ? ` · ${c.extra} out of place` : ""}` : "Not counted yet"}</small></li>`;
+  <h4 class="hh">Last counts</h4><ul class="hist cthist">${countPlaces()
+    // Oldest first (UX 7): never counted, then the longest ago, so the next one to walk is at the top.
+    .map(p => ({ ...p, c: COUNTS[ctKey(p.k)] }))
+    .sort((a, b) => (a.c?.t || 0) - (b.c?.t || 0))
+    .map(({ k, name, c }) => {
+      return `<li><span>${esc(ctFloor(k) ? name : faceName(k))}<small>${c ? `${when(c.t)} · ${c.found} of ${c.total} found${c.missing ? ` · ${c.missing} missing` : ""}${c.extra ? ` · ${c.extra} out of place` : ""}` : "Not counted yet"}</small></span><button class="btn" type="button" data-ctstart="${esc(k)}" aria-label="Count ${esc(name)}">Count</button></li>`;
     })
     .join("")}</ul>`;
     fillCtLv();
@@ -8016,6 +8047,17 @@ function renderCount() {
   <div class="btns"><button class="btn go" type="button" data-ct="save">Save count</button><button class="btn" type="button" data-ct="back">Back to the list</button></div>`;
     return;
   }
+  // A rack side's bay heading, with All here (UX 7): every item in the bay not yet checked is marked here, so a full
+  // bay is one tap and only the exceptions need Missing.
+  const ctHead = sc => {
+    const ids = CT.ids.filter(id => {
+        const it = findAny(id);
+        return it && secOf(it) === sc;
+      }),
+      open = ids.some(id => !CT.seen.includes(id) && !CT.miss.includes(id)),
+      nm = `${cap1(secWord(RK(FC(CT.face).rack)))} ${sc}`;
+    return `<li class="cthead"><span>${nm}</span><button class="btn${open ? " go" : ""}" type="button" data-ct="allhere" data-sec="${sc}" aria-label="All here in ${nm}"${open ? "" : " disabled"}>All here</button></li>`;
+  };
   let sec = 0,
     h =
       bar +
@@ -8040,12 +8082,7 @@ function renderCount() {
           sc = fl ? (fl === OTHER ? cleanNote(it.floorNote) : 0) : secOf(it),
           head =
             sc !== sec
-              ? ((sec = sc),
-                fl
-                  ? fl === OTHER
-                    ? `<li class="cthead">${esc(sc || "No note")}</li>`
-                    : ""
-                  : `<li class="cthead">${cap1(secWord(RK(FC(CT.face).rack)))} ${sc}</li>`)
+              ? ((sec = sc), fl ? (fl === OTHER ? `<li class="cthead">${esc(sc || "No note")}</li>` : "") : ctHead(sc))
               : "",
           stt = CT.seen.includes(id) ? "here" : CT.miss.includes(id) ? "miss" : "",
           sub = fl
@@ -8136,6 +8173,13 @@ $("#count").addEventListener("submit", e => {
   $("#countBody button")?.focus();
 });
 $("#count").addEventListener("click", e => {
+  // Count on a Last counts row (UX 7): starts that place's count, every level.
+  const st0 = e.target.closest("[data-ctstart]");
+  if (st0 && !CT) {
+    startCount(st0.dataset.ctstart, "all");
+    $("#countBody button")?.focus();
+    return;
+  }
   const b = e.target.closest("[data-ct]");
   if (!b || !CT) return;
   const a = b.dataset.ct,
@@ -8143,6 +8187,13 @@ $("#count").addEventListener("click", e => {
   if (a === "here") {
     CT.miss = CT.miss.filter(x => x !== id);
     CT.seen = CT.seen.includes(id) ? CT.seen.filter(x => x !== id) : [...CT.seen, id];
+  }
+  if (a === "allhere") {
+    const sc = +b.dataset.sec;
+    CT.ids.forEach(x => {
+      const it = findAny(x);
+      if (it && secOf(it) === sc && !CT.seen.includes(x) && !CT.miss.includes(x)) CT.seen.push(x);
+    });
   }
   if (a === "miss") {
     CT.seen = CT.seen.filter(x => x !== id);
@@ -8183,7 +8234,10 @@ $("#count").addEventListener("click", e => {
   }
   persist();
   renderCount();
-  ($(`#countBody [data-ct="${a}"]${id ? `[data-id="${id}"]` : ""}`) || $("#countBody button"))?.focus({
+  // After All here its button is spent: the cursor goes on to the next bay's.
+  const sel =
+    a === "allhere" ? '[data-ct="allhere"]:not(:disabled)' : `[data-ct="${a}"]${id ? `[data-id="${id}"]` : ""}`;
+  ($(`#countBody ${sel}`) || $("#countBody button"))?.focus({
     preventScroll: true,
   });
 });
@@ -10007,6 +10061,8 @@ function showCustomers(c) {
     const b = row && (row.querySelector(`[data-cuact="${keep[1]}"]`) || row.querySelector("[data-cuact]"));
     (b || $("#cuHead")).focus();
   }
+  // The Storage report's rows say who can see each customer (UX 11).
+  if (storageShown()) renderStorage();
 }
 showCustomers(null);
 $("#cuPick").addEventListener("focus", fillCustPick);

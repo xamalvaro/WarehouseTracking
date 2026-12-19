@@ -64,7 +64,7 @@ export const WORKER_STOPS = [
     open: "menu",
     title: "Your menu",
     words:
-      "<p>Tap your initials for <b>Shipped</b>, the <b>Storage report</b>, <b>Scanning info</b> and <b>Help</b>. Help has the how-to clips and this tour again.</p>",
+      "<p>Tap your initials for <b>Labels and scanning</b>, the reports (<b>Storage report</b>, <b>Shipped</b>) and <b>Help</b>. Help has the how-to clips and this tour again.</p>",
   },
 ];
 

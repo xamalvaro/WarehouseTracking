@@ -3,7 +3,7 @@
 // own drawItem (passed in as `load`), the colours are the app's in both Lights, and the accent follows the company
 // theme. Each clip has its steps written under it as a list, a Pause button, and a still frame (its still point) for
 // people who turn motion off. Help lists every clip; each one also plays where its task is explained (a .clipslot in
-// index.html: Scanning info, the step-by-step guide's topics, Find a spot), so nobody has to go to Help to find it.
+// index.html: Labels and scanning, the step-by-step guide's topics, Find a spot), so nobody has to go to Help to find it.
 // Coding standard 11: every movement is transform or opacity only; tests/fps.mjs times them playing ("the how-to
 // clips playing"), and the browser test reads every running keyframe's properties.
 // Made-up names only (coding standard 2).
@@ -119,7 +119,7 @@ const CLIPS = [
     guide: "print",
     alt: "Rack labels for one aisle are printed on a label sheet, and one section's Top, Middle and Bottom labels are stuck on its post",
     steps: [
-      "On Scanning info, pick Rack labels and the aisle",
+      "On Labels and scanning, pick Rack labels and the aisle",
       "Tap Print, at 100% (Actual size)",
       "Take one section's labels: Top, Middle, Bottom",
       "Stick them on its post at chest height",
