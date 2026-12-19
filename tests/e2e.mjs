@@ -4909,6 +4909,10 @@ await sectionClean("layout on desktop, phone and sideways");
   ok("settings: an admin sees five sections in order, each card in its own (This phone, Company, People and access, Billing in three cards, Your data), each in two columns",
     JSON.stringify(secs.map(x => [x.name, x.cards.join()])) === JSON.stringify([["This phone", "accountCard,myThemeCard,motionCard"], ["Company", "companyCard,trackCard,longCard"], ["People and access", "peopleCard,custCard,alertCard"], ["Billing", "billCard,supCard,billSendCard"], ["Your data", "exportCard,importCard,backupCard"]]) && secs.every(x => x.cols === 2) && (await P.isHidden("#setList")),
     JSON.stringify(secs));
+  // R2: the longer explanations start folded under How it works; one opened shows its words.
+  { const folds = await P.$$eval("#setMain .setmore", ds => ds.filter(d => d.getClientRects().length).map(d => d.open)).catch(() => []), ts = await tapSizes(P, "#setMain .setmore > summary");
+    await step(() => P.click("#exportCard .setmore > summary"));
+    ok("settings: the longer explanations start folded under How it works, each at least 44 px tall, and one opens to its words", folds.length >= 6 && folds.every(o => !o) && tall44(ts) && (await P.isVisible("#exportCard .setmore > p")) && /60-day delete/.test(await P.textContent("#exportCard .setmore > p").catch(() => "")), JSON.stringify({ folds, ts: ts.slice(0, 2) })); }
   ok("settings: Your account shows who is signed in", /^Sam R\. \(sam@example\.com\)$/.test(await P.textContent("#whoCard").catch(() => "")) && /Signed in as Sam R\./.test(await P.textContent("#who").catch(() => "")));
   { const ts = await tapSizes(P, "#setBack, #accountCard .btn, #exportCard .btn"); ok("settings: ‹ Map and the Your account and Export buttons are at least 44 px tall", tall44(ts) && ts.length === 4, JSON.stringify(ts)); }
   // The mouse wheel scrolls Settings, never the map underneath, even past its end.

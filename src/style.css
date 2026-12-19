@@ -755,6 +755,13 @@ label.supk{cursor:pointer}
 .setsec:first-of-type>.setgroup{margin-top:6px}
 .setcols{columns:2 340px;column-gap:16px}
 .setcols>.card{break-inside:avoid;margin:0 0 16px}
+/* R2: a card's longer explanation, folded under How it works. */
+.setmore{margin:0 0 8px}
+.setmore>summary{display:flex;align-items:center;gap:6px;min-height:44px;width:max-content;max-width:100%;color:var(--accentT);font-size:14px;font-weight:500;cursor:pointer;list-style:none}
+.setmore>summary::-webkit-details-marker{display:none}
+.setmore>summary::before{content:"▸";font-size:12px;transition:transform .15s}
+.setmore[open]>summary::before{transform:rotate(90deg)}
+.setmore>p{margin:0 0 4px}
 /* On a phone (visual 16): a list of the sections; one opened is a page of its own, ‹ Settings and its name on top. */
 .setlist,#setUp,#setSecTitle{display:none}
 .setlist{padding:0;overflow:hidden}

@@ -217,7 +217,8 @@
      </div>
      <div class="card datacard" id="trackCard" hidden>
       <h3>What you track</h3>
-      <p class="legend">Every item has a customer and a job. Tick what else everyone fills in on an item's forms, and add up to 5 of your own, like BOL. Unticked ones are hidden, but items keep what they have; renaming one keeps it too.</p>
+      <p class="legend">Every item has a customer and a job. Tick what else everyone fills in on an item's forms.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">Add up to 5 of your own, like BOL. Unticked ones are hidden, but items keep what they have; renaming one keeps it too.</p></details>
       <form class="form coform" id="trackForm" novalidate>
        <div class="track" id="trackBox"></div>
        <div class="btns"><button class="btn go" id="trackSave" type="submit">Save what you track</button></div>
@@ -240,7 +241,8 @@
     <div class="setcols">
      <div class="card datacard" id="peopleCard" hidden>
       <h3>People</h3>
-      <p class="legend">Who can open the map. Each person signs in with Google, or with an email and password, using the email added here. Admins can also change the floor plan, racks, the company and this list.</p>
+      <p class="legend">Who can open the map. Admins can also change the floor plan, racks, the company and this list.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">Each person signs in with Google, or with an email and password, using the email added here. You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p></details>
       <form class="form" id="ppForm" novalidate>
        <label>Email<input id="ppEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
        <label class="chk"><input type="checkbox" id="ppAdmin"> Admin</label>
@@ -249,11 +251,11 @@
       </form>
       <h4 class="coh" id="ppHead" tabindex="-1">On the list</h4>
       <div class="pplist" id="ppList"></div>
-      <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
      </div>
      <div class="card datacard" id="custCard" hidden>
       <h3>Customer access</h3>
-      <p class="legend">Customers who can see their own items, square feet, weight and days stored, and nothing else: no other customer, no rack or spot, no notes or who moved what. They can't change anything. Each signs in with Google, or with an email and password, using the email added here.</p>
+      <p class="legend">Customers who can see their own items, and nothing else.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">They see their items, square feet, weight and days stored: no other customer, no rack or spot, no notes or who moved what. They can't change anything. Each signs in with Google, or with an email and password, using the email added here.</p></details>
       <form class="form" id="cuForm" novalidate>
        <label>Email<input id="cuEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
        <label>Customer<select id="cuPick"></select></label>
@@ -315,12 +317,14 @@
     <div class="setcols">
      <div class="card datacard" id="exportCard">
       <h3>Export</h3>
+      <p class="legend">An Excel file of every item in the warehouse now.</p>
       <div class="btns"><button class="btn" id="xlsxBtn" type="button">Export to Excel</button></div>
-      <p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p></details>
      </div>
      <div class="card datacard" id="importCard" hidden>
       <h3>Import items</h3>
-      <p class="legend">Add many items at once from an Excel (.xlsx) or CSV file, one item per row; an Excel file is read from its first sheet. Each item gets a new label. A <b>Where</b> column puts an item there: a rack or shelf label (B2-3, L-B2-03, J2-1), a floor storage label (F-A), or the Where from Export to Excel. With no Where, or when it can't go there, it's listed under Needs a spot. Only the sizes are needed, in inches, feet or cm (48, 4 ft, 3' 6", or 40 x 48 x 50 in one Dimensions column); a row with no customer or job comes in as an unknown item to fill in later. One item may have several item numbers in its Item # cell, separated by commas (43, 56C, 23BND).</p>
+      <p class="legend">Add many items at once from an Excel (.xlsx) or CSV file, one item per row. Each item gets a new label.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">An Excel file is read from its first sheet. A <b>Where</b> column puts an item there: a rack or shelf label (B2-3, L-B2-03, J2-1), a floor storage label (F-A), or the Where from Export to Excel. With no Where, or when it can't go there, it's listed under Needs a spot. Only the sizes are needed, in inches, feet or cm (48, 4 ft, 3' 6", or 40 x 48 x 50 in one Dimensions column); a row with no customer or job comes in as an unknown item to fill in later. One item may have several item numbers in its Item # cell, separated by commas (43, 56C, 23BND).</p></details>
       <div class="btns">
        <button class="btn go" id="importChoose" type="button">Choose a file</button>
        <button class="btn" id="importTpl" type="button">Download the template</button>
@@ -333,7 +337,7 @@
       <p class="legend">One file with all of this map's data: every item with its history, shipped items, people, the floor plan, racks and company settings. Keep it on your own computer or server, for example once a month.</p>
       <div class="btns"><button class="btn" id="backupBtn" type="button">Download everything</button></div>
       <p class="msg" id="backupMsg" aria-live="polite"></p>
-      <p class="legend">The file is a .zip with an Excel file to read and an exact copy of the data (data.json) that can be put back later. It needs an internet connection.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">The file is a .zip with an Excel file to read and an exact copy of the data (data.json) that can be put back later. It needs an internet connection.</p></details>
      </div>
      <div class="card datacard" id="sckCard" hidden>
       <h3>Setup checklist</h3>
