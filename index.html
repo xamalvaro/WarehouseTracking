@@ -84,7 +84,10 @@
  <div class="lights" id="theme" role="radiogroup" aria-label="Lights"><span class="lthumb" aria-hidden="true"></span><button type="button" role="radio" data-stop="day" aria-checked="false"></button><button type="button" role="radio" data-stop="auto" aria-checked="true"></button><button type="button" role="radio" data-stop="night" aria-checked="false"></button></div>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
-<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><button type="button" role="menuitem" id="acctSettings">Settings</button><button type="button" role="menuitem" id="acctScan">Scanning info</button><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctShip">Shipped</button><button type="button" role="menuitem" id="acctBills" hidden>Bills</button><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div>
+<div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><!-- Grouped (UX 6): everyday pages, the reports together, then help and the account. -->
+  <div role="group" aria-labelledby="acgDay"><p class="qg" id="acgDay">Everyday</p><button type="button" role="menuitem" id="acctScan">Labels and scanning</button><button type="button" role="menuitem" id="acctSettings">Settings</button></div>
+  <div role="group" aria-labelledby="acgRep"><p class="qg" id="acgRep">Reports</p><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctShip">Shipped</button><button type="button" role="menuitem" id="acctBills" hidden>Bills</button></div>
+  <div role="group" aria-labelledby="acgAcct"><p class="qg" id="acgAcct">Help and account</p><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div></div>
 
 <div class="wrap">
  <!-- Set up your warehouse (SU:3b): an admin's first visit to a copy with no saved floor plan; it covers the map like
@@ -146,7 +149,7 @@
    </form>
   </div>
  </section>
- <!-- Settings (ST:1), Scanning info, Storage report, Shipped (9A) and Help: opened from the account menu; one layer showing either page, covering the map,
+ <!-- Settings (ST:1), Labels and scanning (once Scanning info), Storage report, Shipped (9A) and Help: opened from the account menu; one layer showing either page, covering the map,
       which stays as it was underneath. -->
  <section class="setpage" id="settings" aria-labelledby="setTitle" hidden>
   <div class="setin" id="setMain">
@@ -346,7 +349,7 @@
     <div id="shipList"></div><button class="btn" id="shipMore" type="button" hidden>Show older</button><p class="legend cufoot" id="shipFoot"></p></div>
   </div>
   <div class="setin" id="scanPage" hidden>
-   <div class="avtop"><button class="btn" id="scanBack" type="button">‹ Map</button><div class="ttl"><h2 id="scanInfoTitle" tabindex="-1">Scanning info</h2><p>How scanning works, and printing labels</p></div></div>
+   <div class="avtop"><button class="btn" id="scanBack" type="button">‹ Map</button><div class="ttl"><h2 id="scanInfoTitle" tabindex="-1">Labels and scanning</h2><p>How scanning works, and printing labels</p></div></div>
    <section class="scansec" id="labels" aria-label="Labels and scanning">
     <p>Print labels on Avery sheets with your regular printer. Then a move is two scans with any phone: the item, then where it goes.</p>
     <div class="clipslot" data-clip="move"></div>
@@ -541,7 +544,7 @@
    <div class="clipslot" data-clip="labels"></div>
    <p>You need these kinds of labels: <b>rack labels</b> (one for every level of every section), <b>shelf labels</b> (one for every level of every unit of a shelf), <b>dock labels</b> (one per dock door), <b>floor storage labels</b> (one per floor storage, like Floor A) and <b>blank item labels</b> (one for each pallet, crate or box that comes in). Use <b>Avery 5163</b> sheets (2 × 4 in, 10 per sheet): the big codes scan from farther away. Avery 5160 (30 small labels per sheet) also works for item labels.</p>
    <ol>
-    <li>Tap your name or picture at the top of the map, then <b>Scanning info</b>.</li>
+    <li>Tap your name or picture at the top of the map, then <b>Labels and scanning</b>.</li>
     <li>Under <b>What to print</b>, pick <b>Rack labels for one aisle</b>, then pick the aisle. You get one label per level for every section of that aisle, in order: section 1 Top, Middle, Bottom, then section 2, and so on. (Aisle B with 13 sections and 3 levels is 39 labels on 4 sheets.)</li>
     <li>Under <b>Avery sheet</b>, pick the sheets you have.</li>
     <li>Using a sheet that already has some labels peeled off? Set <b>Start at label number</b> to the first empty spot. Spots count left to right, then top to bottom (on a 5163 sheet, spot 3 is the left label of the second row).</li>
@@ -705,9 +708,9 @@
   <details class="gsec" id="g-pick"><summary>12. Pick for shipping</summary>
    <div class="clipslot" data-clip="ship"></div>
    <ol>
-    <li>Build the list: open an item and tap <b>Add to pick list</b>, or tap <b>Pick list</b> on the map and type job numbers (like 4102, 4217).</li>
+    <li>Build the list: open an item and tap <b>Add to pick list</b>, or tap <b>Pick list</b> on the map and type a job or a customer: every item stored for it is added.</li>
     <li>The list is sorted in walking order, walkway by walkway, so you don't double back.</li>
-    <li>Tap <b>Scan to pick</b> and scan each item as you pull it. It's ticked off. (Or tick the box by hand.)</li>
+    <li>Tap <b>Scan to pick</b> and scan each item as you pull it. It's ticked off, and the scanner shows where the next one is. (Or tick the box by hand.)</li>
     <li>At the dock, scan the <b>dock label</b>: everything you picked is shipped at once, with Undo.</li>
     <li>Prefer paper? Tap <b>Print pick list</b> for a printed list in the same order.</li>
    </ol>
