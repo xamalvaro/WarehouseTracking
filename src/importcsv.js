@@ -317,7 +317,16 @@ export function readWhere(raw) {
     .replace(/\s+/g, " ")
     .trim();
   if (!t) return null;
-  const low = t.toLowerCase().replace(/[\u2013\u2014]/g, "-");
+  // As the screen writes a place (UX 5), copied from it: "Aisle D · level 3 · bay 2 (near the back wall)", "Shelf 1 ·
+  // level 2 · unit 1". Read as the export's commas; where along the rack, and a shelf's unit, aren't needed. (Not in
+  // an On the floor – other note: it is cut from the cell by its length.)
+  const dashed = t.toLowerCase().replace(/[\u2013\u2014]/g, "-");
+  const low = /^on the floor/.test(dashed)
+    ? dashed
+    : dashed
+        .replace(/ \((near the back wall|middle of the rack|near the front)\)$/, "")
+        .replace(/ ?· ?/g, ", ")
+        .replace(/^(.+?, level \d{1,2}), unit \d{1,3}$/, "$1");
   if (low === "needs a spot") return { kind: "needs" };
   if (/, past the end of the (rack|shelf)$/.test(low)) return { kind: "past" };
   if (/^(no longer on the map|a shelf no longer on the map)/.test(low)) return { kind: "gone" };

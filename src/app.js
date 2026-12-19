@@ -322,6 +322,14 @@ function whereWords(it) {
   if (it.at + along(it) > r.len) return r.shelf ? "past the end of the shelf" : "past the end of the rack";
   return c < 1 / 3 ? "near the back wall" : c < 2 / 3 ? "middle of the rack" : "near the front";
 }
+// A customer's short form, where only a few letters fit (a load's plate in the floor view): the first letters of its
+// first two words ("Summit Millwork" → "SM"), or of a one-word name its first two letters ("Acme" → "AC").
+const custShort = c => {
+  const w = String(c || "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || "").slice(0, 2)).toUpperCase();
+};
 // How an item is named on screen: customer and job (items from before customers were asked for show the job only).
 // An unknown item (details to be filled in later) is called that until someone fills them in.
 const itemName = it =>
@@ -425,18 +433,22 @@ const fillOf = (f, lv) =>
   );
 // The rack side or shelf an item is on (its face id), or undefined when this app doesn't know it.
 const faceOfItem = it => (FC(it.rack + it.side) ? it.rack + it.side : undefined);
-// Where an item on a rack or shelf is, in words: "Aisle B, Middle level, near the front", "Shelf 1, level 2" (BA:6).
 // "reached from the front" (or back, left, right): the words for the side a shelf is reached from (BA:6).
 const shelfReachWords = r => `reached from the ${shelfSideWords(r.reach, BY[r.id])}`;
 const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
-function spotText(it) {
+// Where an item is, on screen (UX 5): its bay or unit too, and where along the rack in brackets:
+// "Aisle D · level 3 · bay 2 (near the back wall)", "Shelf 1 · level 2 · unit 1". On the floor, shipped or needing a
+// spot it reads as whereText. whereText keeps the comma form for history and the Excel export (Import reads it back).
+function placeText(it) {
+  if (it.shippedAt || onFloor(it) || !it.rack) return whereText(it);
   const f = faceOfItem(it);
   if (!f) return "No longer on the map";
-  if (isShelf(f)) {
-    const r = RK(it.rack);
-    return `${r.name}, ${lvWords(levelOf(it))}${it.at + along(it) > r.len ? ", past the end of the shelf" : ""}`;
-  }
-  return `${faceName(f)}, ${lvWords(levelOf(it))}, ${whereWords(it)}`;
+  const r = RK(it.rack),
+    lv = lvWords(levelOf(it));
+  if (it.at + along(it) > r.len)
+    return `${isShelf(f) ? r.name : faceName(f)} · ${lv} · past the end of the ${r.shelf ? "shelf" : "rack"}`;
+  if (isShelf(f)) return `${r.name} · ${lv} · unit ${secOf(it)}`;
+  return `${faceName(f)} · ${lv} · bay ${secOf(it)} (${whereWords(it)})`;
 }
 function when(t) {
   const d = new Date(t),
@@ -929,11 +941,14 @@ function loadsTop(spots, big, k = 1) {
     const { x, y, w, h } = box(p),
       tagFs = Math.min(big ? 12 : 10, (w - 4) / (7 * 0.6), h - 3),
       tag = p.stacked && tagFs >= (big ? 8 : 3),
-      // Its job at up to 13 px; at 10 px cut short with "…" when it's too long, if 4 letters still fit. 0.72 em a letter:
-      // wide ones like W and M fit too.
-      fit = (w - 10) / (Math.max(1, (it.job || "").length) * 0.72),
-      room = Math.floor((w - 10) / (10 * 0.72)),
-      job = !big || !it.job ? "" : fit >= 10 ? it.job : room >= 4 ? it.job.slice(0, room - 1).trimEnd() + "…" : "",
+      // Its customer's short form and label (visual 8: "SM · R11F", told apart where a cut-short job wasn't) at up to
+      // 13 px; at 10 px the label alone when both don't fit, if 4 letters still fit. 0.72 em a letter: wide ones like
+      // W and M fit too.
+      full = [custShort(it.customer), labelWords(it.code)].filter(Boolean).join(" · "),
+      both = (w - 10) / (Math.max(1, full.length) * 0.72) >= 10,
+      plate = both ? full : labelWords(it.code),
+      fit = (w - 10) / (Math.max(1, plate.length) * 0.72),
+      job = !big ? "" : fit >= 10 ? plate : "",
       jobFs = fit >= 10 ? Math.min(13, fit) : 10,
       jobFits = job && h >= jobFs * 1.5 + 8 + (tag ? tagFs + 6 : 0),
       plateY = under.has(it.id)
@@ -1522,7 +1537,7 @@ $("#space").addEventListener("click", e => {
 function itemLi(i, why) {
   const lv = onFloor(i) ? null : levelOf(i),
     p = problems(i),
-    where = onFloor(i) ? whereText(i) : spotText(i);
+    where = placeText(i);
   return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc(p[0] || i.note || "Flagged") : `${esc(where)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
 }
 
@@ -1620,6 +1635,7 @@ const st = {
   view: "ov",
   face: null,
   sel: null,
+  more: null, // the item whose More list is open in its details (UX 8)
   found: null,
   mode: "info",
   place: null,
@@ -1804,12 +1820,24 @@ function itemLeft(f, id) {
   const g = geo(RK(FC(f).rack), FC(f).side);
   return xOf(f, it, g) + (along(it) * g.s) / 2 - scW() / 2;
 }
+// Where the aisle view opens: at the item found, or else at the first items from the front (visual 9: a side whose
+// front stretch is empty opened on empty racks). The front end when the nearest item already shows from there.
 function aimAt(f, found) {
   const g = geo(RK(FC(f).rack), FC(f).side),
     cw = scW(),
     max = Math.max(0, g.W - cw),
-    l = found ? itemLeft(f, found) : null;
-  return Math.max(0, Math.min(max, l != null ? l : FC(f).side === "w" ? max : 0));
+    l = found ? itemLeft(f, found) : null,
+    w = FC(f).side === "w";
+  if (l != null) return Math.max(0, Math.min(max, l));
+  const first = ITEMS.filter(i => faceOfItem(i) === f).reduce(
+    (a, i) => (!a || i.at + along(i) > a.at + along(a) ? i : a),
+    null,
+  );
+  if (!first) return w ? max : 0;
+  const x = xOf(f, first, g),
+    x2 = x + along(first) * g.s,
+    edge = 24;
+  return Math.max(0, Math.min(max, w ? (x >= max ? max : x2 + edge - cw) : x2 <= cw ? 0 : x - edge));
 }
 // Pre-draw on press: the rack is drawn while your finger or mouse button is still down, so the walk-in starts at once.
 const verKey = () => [DV, st.sel, st.found, st.mode, [...st.filters].join(","), scale(), svgCls()].join("|");
@@ -2021,9 +2049,8 @@ function drawElev() {
   sc.scrollLeft = keep;
   renderMini(st.face);
 }
-function scrollToFront() {
-  const sc = $("#scroller");
-  sc.scrollLeft = FC(st.face).side === "w" ? sc.scrollWidth : 0;
+function scrollToStart() {
+  $("#scroller").scrollLeft = aimAt(st.face, null);
   syncWin();
 }
 function scrollToItem(id, smooth) {
@@ -2049,13 +2076,17 @@ function renderSide() {
   const el = $("#side"),
     f = st.face,
     r = RK(FC(f).rack);
+  if (!(st.mode === "item" && st.sel)) st.more = null; // More shuts once the details close
   if (st.mode === "item" && st.sel) {
     const it = ITEMS.find(i => i.id === st.sel),
       lv = levelOf(it),
-      p = problems(it);
+      p = problems(it),
+      // UX 8: Move and Add to pick list up front, the rest under More. More stays open while the details are drawn
+      // again (a change from another phone), and shuts when they close or another item opens.
+      more = st.more === it.id;
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${holdHtml(it)}${damageBox(it)}${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
-  <dl class="dl"><dt>Where</dt><dd>${esc(spotText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
-  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}<button class="btn" type="button" data-act="close">Close</button></div>${histHtml(it)}`;
+  <dl class="dl"><dt>Where</dt><dd>${esc(placeText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
+  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="more" aria-expanded="${more}" aria-controls="itemMore">More <span aria-hidden="true">${more ? "▴" : "▾"}</span></button><button class="btn" type="button" data-act="close">Close</button></div><div class="morelist" id="itemMore"${more ? "" : " hidden"}><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}</div>${histHtml(it)}`;
     return;
   }
   if (st.mode === "details" && st.sel) {
@@ -2073,7 +2104,7 @@ function renderSide() {
   }
   if (st.mode === "place" && st.moving) {
     const it = findAny(st.moving);
-    el.innerHTML = `<h3>Moving ${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))} · ${along(it)} in along the rack, ${it.h} in tall</p><p>Now: ${esc(whereText(it))}.</p>
+    el.innerHTML = `<h3>Moving ${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))} · ${along(it)} in along the rack, ${it.h} in tall</p><p>Now: ${esc(placeText(it))}.</p>
   <p class="legend">Click a free spot on any level. To put it on another aisle, pick a walkway above or Turn around first.</p>
   <div class="btns"><button class="btn" type="button" data-act="findspot">Find a spot for it</button><button class="btn" type="button" data-act="cancel">Cancel move</button></div>`;
     return;
@@ -2216,7 +2247,7 @@ async function openFace(f, opt = {}) {
     WANT = aimAt(f, opt.found);
     renderAisle();
     if (opt.found) scrollToItem(opt.found);
-    else scrollToFront();
+    else scrollToStart();
     const done = await play(() => {
       // Reduced motion, or from the 3D view (which fades away over it): no floor plan zoom, a fade.
       if (RM.matches || opt.fade) {
@@ -2258,7 +2289,7 @@ async function openFace(f, opt = {}) {
     WANT = aimAt(f, opt.found);
     renderAisle();
     if (opt.found) scrollToItem(opt.found);
-    else scrollToFront();
+    else scrollToStart();
     const done = await play(() => {
       if (RM.matches) anim(body, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       else if (turn)
@@ -2565,7 +2596,7 @@ function showGhost(e) {
     ? `Overlaps ${itemName(q.hit)} on ${lvWords(q.lv, true)}. Pick another spot.`
     : q.bad
       ? `${q.bad} ${q.long || misfit(st.draft, q.lv, RK(FC(st.face).rack).depth) === "deep" ? "Pick another rack or shelf." : "Pick another level."}`
-      : `${isShelf(st.face) ? q.lv.name : `${q.lv.name} level, ${whereWords({ ...st.draft, rack: FC(st.face).rack, at: q.at })}`}. ${st.moving ? (drag && drag.on ? "Let go to move it here." : "Click to move it here.") : "Click to place."}`;
+      : `${isShelf(st.face) ? q.lv.name : `${cap1(lvWords(q.lv))}, ${whereWords({ ...st.draft, rack: FC(st.face).rack, at: q.at })}`}. ${st.moving ? (drag && drag.on ? "Let go to move it here." : "Click to move it here.") : "Click to place."}`;
   return q;
 }
 function placeClick(e) {
@@ -2655,7 +2686,7 @@ const rackFormHtml = (D, cancel) => {
     lv
       ? `<span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}${D.pick === "all" ? "Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)" : `Bay ${D.pick}'s levels, bottom first`}</span>`
       : `<span class="legend" style="margin:0">Bay ${D.pick} uses every bay's levels.</span>`
-  }${(lv || []).map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(l.name)} level"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  }${(lv || []).map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(lvWords(l))}"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
   <div class="btns">${lv ? `<button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button>` : `<button class="btn" type="button" data-rk="ownlv">Give Bay ${D.pick} its own levels</button>`}${lv && D.pick !== "all" ? `<button class="btn" type="button" data-rk="stdlv">Use every bay's levels</button>` : ""}</div>${
     D.pick === "all" && Object.keys(D.bays || {}).length
       ? `<div class="ownbays"><span class="legend" style="margin:0">Bays with their own levels</span><div class="btns">${Object.keys(
@@ -2754,9 +2785,9 @@ function rackAct(form, b) {
         i => i.rack === D.id && bayAt(RK(D.id), i.at, along(i)) === n && !D.levels.some(l => l.id === i.level),
       );
     if (off.length) {
-      const names = [...new Set(off.map(i => D.bays[n].find(l => l.id === i.level)?.name).filter(Boolean))];
+      const lvs = [...new Set(off.map(i => D.bays[n].find(l => l.id === i.level)).filter(Boolean))];
       form.querySelector(".rackmsg").textContent =
-        `Move the ${plural(off.length, "item", "items")} off Bay ${n}'s ${listWords(names)} ${names.length > 1 ? "levels" : "level"} first: every bay's levels don't have ${names.length > 1 ? "them" : "it"}.`;
+        `Move the ${plural(off.length, "item", "items")} off Bay ${n}'s ${listWords(lvs.map(l => lvWords(l)))} first: every bay's levels don't have ${lvs.length > 1 ? "them" : "it"}.`;
       return;
     }
     delete D.bays[n];
@@ -2813,7 +2844,7 @@ function rackAct(form, b) {
       n = ITEMS.filter(x => x.rack === D.id && x.level === lv.id && inBay(x)).length;
     if (n) {
       form.querySelector(".rackmsg").textContent =
-        `Move the ${plural(n, "item", "items")} off the ${lv.name || "this"} level${D.pick === "all" ? "" : ` of Bay ${D.pick}`} first.`;
+        `Move the ${plural(n, "item", "items")} off ${lv.name ? lvWords(lv, true) : "this level"}${D.pick === "all" ? "" : ` of Bay ${D.pick}`} first.`;
       return;
     }
     list.splice(i, 1);
@@ -3087,7 +3118,7 @@ function showRes() {
       G.slice(0, SHOWN)
         .map(
           g =>
-            `<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(g.lv.name)} level · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
+            `<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(lvWords(g.lv))} · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
         )
         .join("");
     panel.hidden = false;
@@ -3102,7 +3133,7 @@ function showRes() {
           ? `<li><button type="button" data-rvface="${x.id}">${esc(faceName(x.id))} · ${FC(x.id).letter}<small>Shelf</small></button></li>`
           : `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RK(FC(x.id).rack).name}<small>Aisle side</small></button></li>`;
       const i = ITEMS.find(y => y.id === x.id);
-      return `<li><button type="button" data-item="${i.id}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(spotText(i))}</small></button></li>`;
+      return `<li><button type="button" data-item="${i.id}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small></button></li>`;
     }).join("");
     panel.hidden = false;
     return;
@@ -3117,7 +3148,7 @@ function showRes() {
         .slice(0, SHOWN)
         .map(
           i =>
-            `<li><button type="button" data-item="${i.id}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(spotText(i))}</small>`}</button></li>`,
+            `<li><button type="button" data-item="${i.id}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small>`}</button></li>`,
         )
         .join("")
     : `<li class="legend" style="padding:8px 10px">No matches${filtering() ? " with this filter" : ""}.</li>`;
@@ -3327,6 +3358,12 @@ document.addEventListener("click", e => {
   const act = t.closest("[data-act]");
   if (act) {
     const a = act.dataset.act;
+    if (a === "more" && st.sel) {
+      st.more = st.more === st.sel ? null : st.sel;
+      renderSide();
+      $('#side [data-act="more"]')?.focus();
+      return;
+    }
     if (a === "move" && st.sel) {
       startMove(st.sel);
       return;
@@ -3889,7 +3926,7 @@ function v3dChip() {
   if (!P) return;
   let what, btn;
   if (P.it) {
-    what = `<b>${esc(itemName(P.it))}</b> · ${esc(typeName(P.it))}<small>${esc(onFloor(P.it) ? whereText(P.it) : spotText(P.it))}</small>`;
+    what = `<b>${esc(itemName(P.it))}</b> · ${esc(typeName(P.it))}<small>${esc(placeText(P.it))}</small>`;
     btn = "Open it";
   } else if (P.face) {
     const F = FC(P.face),
@@ -4221,7 +4258,12 @@ function whereText(it) {
   if (!it.rack) return "Needs a spot";
   const f = faceOfItem(it),
     lv = levelOf(it);
-  if (!f || isShelf(f)) return spotText(it); // on a shelf (BA:6): "Shelf 1, level 2"
+  if (!f) return "No longer on the map";
+  if (isShelf(f)) {
+    // on a shelf (BA:6): "Shelf 1, level 2"
+    const r = RK(it.rack);
+    return `${r.name}, ${lvWords(lv)}${it.at + along(it) > r.len ? ", past the end of the shelf" : ""}`;
+  }
   if (it.at + along(it) > RK(it.rack).len) return `${faceName(f)}, ${lvWords(lv)}, past the end of the rack`;
   return `${faceName(f)}, ${lvWords(lv)}, bay ${secOf(it)}`;
 }
@@ -5593,7 +5635,7 @@ function closeScan() {
   if (scanOpener && scanOpener.focus) scanOpener.focus({ preventScroll: true });
 }
 function itemRow(it, btn) {
-  return `<li><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span>${btn || ""}</li>`;
+  return `<li><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(placeText(it))} · label ${esc(it.code.slice(2))}</small></span>${btn || ""}</li>`;
 }
 function renderScan() {
   const el = $("#sstate"),
@@ -5603,7 +5645,7 @@ function renderScan() {
     h += `<div class="inhand"><b>In hand</b>${SC.carry
       .map(id => {
         const it = findAny(id);
-        return `<div class="ih"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(whereText(it))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(itemName(it))}">✕</button></div>`;
+        return `<div class="ih"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(placeText(it))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(itemName(it))}">✕</button></div>`;
       })
       .join("")}</div>`;
   }
@@ -5655,10 +5697,10 @@ function renderScan() {
       h += `<div class="scard info pop"><p>${esc(v.text)}</p>${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
     else if (v.type === "pickadd") {
       const it = findAny(v.id);
-      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} isn't on the pick list</b><p>${esc(whereText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`;
+      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} isn't on the pick list</b><p>${esc(placeText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`;
     } else if (v.type === "shipped") {
       const it = findAny(v.id);
-      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} was shipped</b><p>${esc(whereText(it))}, from Dock ${it.dock}${slipOfItem(it) ? ` on packing slip ${esc(slipOfItem(it).slip)}` : ""}. If it came back, pick it up and scan where it goes.</p><div class="btns">${slipOfItem(it) ? `<button class="btn" type="button" data-sc="reslip">Print its packing slip</button>` : ""}<button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`;
+      h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} was shipped</b><p>${esc(placeText(it))}, from Dock ${it.dock}${slipOfItem(it) ? ` on packing slip ${esc(slipOfItem(it).slip)}` : ""}. If it came back, pick it up and scan where it goes.</p><div class="btns">${slipOfItem(it) ? `<button class="btn" type="button" data-sc="reslip">Print its packing slip</button>` : ""}<button class="btn" type="button" data-sc="unship">It came back: pick it up</button></div></div>`;
     } else if (v.type === "loc") {
       const L = locInfo(parseCode(v.code));
       if (L.err) h += `<div class="scard bad"><p>${esc(L.err)}</p></div>`;
@@ -6644,7 +6686,7 @@ function moveTo(id, d) {
   }
   changed();
   const lv = levelOf(it);
-  toast(`Moved ${itemName(it)} to ${whereText(it)}.`, {
+  toast(`Moved ${itemName(it)} to ${placeText(it)}.`, {
     undo: true,
   });
 }
@@ -6955,7 +6997,7 @@ function renderSpot() {
       `<label>${l} (in)<input name="${n}" type="number" min="1" max="${MAX_SIZE}" value="${d[n]}" inputmode="numeric"></label>`;
   $("#spotBody").innerHTML =
     (it
-      ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${deepOf(it, RK(it.rack)?.depth)} in front to back, ${it.h} in tall · now ${esc(whereText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
+      ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${deepOf(it, RK(it.rack)?.depth)} in front to back, ${it.h} in tall · now ${esc(placeText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
       : `<form class="form" id="spotForm" novalidate><label>Type<select name="type">${Object.entries(TYPES)
           .map(([k, t]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${t.name}</option>`)
           .join(
@@ -7003,7 +7045,7 @@ function renderSpotList() {
   if (total) SP.warn = null;
   $("#spotList").innerHTML =
     `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "bay or unit has", "bays and units have")} room for ${it ? "it" : "this"}. ${list.some(s => s.r.shelf) ? "Shelves first, then racks; best first: least wasted height, then a shelf's first unit or the rack end closest to the docks." : "Best first: least wasted height, then closest to the docks."}` : [...Object.values(RACKS), ...Object.values(SHELVES)].some(r => r.levels.some(l => !misfit(SP.d, l, r.depth))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack or shelf level takes ${it ? "it" : "this"}: too tall, too heavy or too deep for every level.`}</p>
- <ul class="spots">${list.map((s, k) => `<li><span><b>${s.r.shelf ? `${esc(s.r.name)} · ${lvWords(s.lv)} · unit ${s.sec}` : `${faceName(s.F.id)} · ${esc(s.lv.name)} level · bay ${s.sec}`}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
+ <ul class="spots">${list.map((s, k) => `<li><span><b>${s.r.shelf ? `${esc(s.r.name)} · ${lvWords(s.lv)} · unit ${s.sec}` : `${faceName(s.F.id)} · ${esc(lvWords(s.lv))} · bay ${s.sec}`}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
 }
 $("#spotOv").addEventListener("click", () => openSpot(SC.carry[0] || null));
 $("#spotAv").addEventListener("click", () => openSpot(st.moving || SC.carry[0] || null));
@@ -7123,11 +7165,11 @@ function renderFloor() {
     // Moved off the floor, here or on another phone.
     $("#floorTitle").textContent = "On the floor";
     $("#floorBody").innerHTML =
-      `<p class="legend">${esc(itemName(it))} isn't on the floor any more: ${esc(whereText(it))}.</p>`;
+      `<p class="legend">${esc(itemName(it))} isn't on the floor any more: ${esc(placeText(it))}.</p>`;
     return;
   }
   if ((FD.mode === "renote" && !onOther(it)) || (FD.mode === "note" && !its.length)) FD.mode = "load";
-  const head = `<div class="scard info"><p><b>${esc(its.length > 1 ? plural(its.length, "item", "items") : itemName(it))}</b>${its.length > 1 ? "" : ` · ${esc(typeName(it))}`}<br><small style="color:var(--mist)">${its.length > 1 ? "" : `${it.l} × ${it.w} in · now ${esc(whereText(it))} · label ${esc(it.code.slice(2))}`}</small></p></div>`;
+  const head = `<div class="scard info"><p><b>${esc(its.length > 1 ? plural(its.length, "item", "items") : itemName(it))}</b>${its.length > 1 ? "" : ` · ${esc(typeName(it))}`}<br><small style="color:var(--mist)">${its.length > 1 ? "" : `${it.l} × ${it.w} in · now ${esc(placeText(it))} · label ${esc(it.code.slice(2))}`}</small></p></div>`;
   let h = head;
   if (FD.mode === "note" || FD.mode === "renote") {
     $("#floorTitle").textContent = FD.mode === "note" ? OTHER_NAME : "Change note";
@@ -7918,8 +7960,8 @@ function renderCount() {
       .map(id => {
         const it = findAny(id);
         return CT.noteFor === id
-          ? `<li class="miss ctnote"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(whereText(it))}</small></span>${noteForm("count", "Move it here")}</li>`
-          : `<li class="miss"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(whereText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${id}">Move it here on the map</button></li>`;
+          ? `<li class="miss ctnote"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(placeText(it))}</small></span>${noteForm("count", "Move it here")}</li>`
+          : `<li class="miss"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(placeText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${id}">Move it here on the map</button></li>`;
       })
       .join("")}</ul>`;
   h +=
@@ -7942,7 +7984,7 @@ function renderCount() {
               : "",
           stt = CT.seen.includes(id) ? "here" : CT.miss.includes(id) ? "miss" : "",
           sub = fl
-            ? `${onFloor(it) && it.floor === fl ? (it.stacked ? "Stacked · " : "") : `Now ${whereText(it)} · `}label ${esc(it.code.slice(2))}`
+            ? `${onFloor(it) && it.floor === fl ? (it.stacked ? "Stacked · " : "") : `Now ${placeText(it)} · `}label ${esc(it.code.slice(2))}`
             : `${esc(cap1(lvWords(levelOf(it))))} · label ${esc(it.code.slice(2))}`;
         return (
           head +
@@ -8128,13 +8170,13 @@ function taskItem(code) {
     SC.view = {
       type: "bad",
       big: `${itemName(it)} is out of place`,
-      text: `The map says: ${whereText(it)}. It's on the out-of-place list for this count.`,
+      text: `The map says: ${placeText(it)}. It's on the out-of-place list for this count.`,
     };
     return true;
   }
   if (SC.task === "pick") {
     if (it.shippedAt) {
-      SC.view = { type: "info", text: `${itemName(it)} was already shipped (${whereText(it)}).` };
+      SC.view = { type: "info", text: `${itemName(it)} was already shipped (${placeText(it)}).` };
       return true;
     }
     // On hold (6A): not picked, so it can't ship.
@@ -8284,7 +8326,7 @@ function reqsHtml() {
       return (
         `<div class="req" data-req="${esc(r.id)}"><p class="reqwho"><b>${esc(r.name)}</b> asked for ${plural(r.codes.length, "item", "items")}<small>${esc(r.by)} · ${esc(reqWhen(r.at))}</small></p>` +
         (r.note ? `<p class="reqnote">“${esc(r.note)}”</p>` : "") +
-        `<ul class="reqits">${found.map(i => `<li><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${esc(whereText(i))} · label ${esc(i.code.slice(2))}${PL.ids.includes(i.id) ? " · already on the list" : ""}</small></li>`).join("")}${shipped.map(c => `<li class="reqgone">Label ${esc(c.slice(2))}<small>Already shipped</small></li>`).join("")}${missing.map(c => `<li class="reqgone">Label ${esc(c.slice(2))}<small>Not in the warehouse now</small></li>`).join("")}</ul>` +
+        `<ul class="reqits">${found.map(i => `<li><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${esc(placeText(i))} · label ${esc(i.code.slice(2))}${PL.ids.includes(i.id) ? " · already on the list" : ""}</small></li>`).join("")}${shipped.map(c => `<li class="reqgone">Label ${esc(c.slice(2))}<small>Already shipped</small></li>`).join("")}${missing.map(c => `<li class="reqgone">Label ${esc(c.slice(2))}<small>Not in the warehouse now</small></li>`).join("")}</ul>` +
         (reqAsk === r.id
           ? `<p class="reqq">Dismiss ${esc(r.name)}'s request? They'll see it wasn't taken.</p><div class="btns"><button class="btn bad" type="button" data-rq="dismiss" data-id="${esc(r.id)}">Dismiss request</button><button class="btn" type="button" data-rq="keep" data-id="${esc(r.id)}">Keep it</button></div>`
           : `<div class="btns">${allShipped ? `<button class="btn go" type="button" data-rq="shipped" data-id="${esc(r.id)}">Mark as already shipped</button>` : `<button class="btn go" type="button" data-rq="add" data-id="${esc(r.id)}"${found.length ? "" : " disabled"}>${found.length - on ? `Add ${found.length - on === 1 ? "it" : plural(found.length - on, "item", "items")} to pick list` : found.length ? "Mark as on the pick list" : "Nothing to add"}</button>`}<button class="btn" type="button" data-rq="ask" data-id="${esc(r.id)}">Dismiss</button></div>`) +
@@ -8384,7 +8426,7 @@ function renderPick() {
             pk = PL.picked.includes(it.id) && !held;
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(placeText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
@@ -8562,7 +8604,7 @@ function printPick() {
           head = wk !== w ? ((w = wk), `<tr class="wk"><td colspan="5">${esc(pickGroupName(i))}</td></tr>`) : "";
         return (
           head +
-          `<tr><td>☐</td><td>${esc(itemName(i))}${PL.asked && PL.asked[i.id] ? `<br><small>Requested by ${esc(PL.asked[i.id])}</small>` : ""}</td><td>${esc(typeName(i))}</td><td>${esc(whereText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
+          `<tr><td>☐</td><td>${esc(itemName(i))}${PL.asked && PL.asked[i.id] ? `<br><small>Requested by ${esc(PL.asked[i.id])}</small>` : ""}</td><td>${esc(typeName(i))}</td><td>${esc(placeText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
         );
       })
       .join("")}</tbody></table></div>`,
@@ -8723,8 +8765,8 @@ function renderTrends() {
   $("#trends").innerHTML =
     `<p class="tsub">Moves recorded each day, last 7 days · ${wk} in all</p><div class="chartwrap">${trendSvg(days)}<div class="ttip" hidden></div></div>
  <details class="tdata"><summary>Show as a table</summary><table><thead><tr><th>Day</th><th>Moves</th></tr></thead><tbody>${days.map((x, k) => `<tr><td>${dayName(x.d, k)} ${x.d.toLocaleDateString([], { month: "short", day: "numeric" })}</td><td>${x.n}</td></tr>`).join("")}</tbody></table></details>
- <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x => `<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(x.l.name)} level<small>${Math.round(x.p * 100)}% full · ${RK(FC(x.f).rack).name}</small></button></li>`).join("")}</ul>
- <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${i.id}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${esc(spotText(i))}</small></button></li>`).join("")}</ul>`;
+ <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x => `<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(lvWords(x.l))}<small>${Math.round(x.p * 100)}% full · ${RK(FC(x.f).rack).name}</small></button></li>`).join("")}</ul>
+ <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${i.id}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${esc(placeText(i))}</small></button></li>`).join("")}</ul>`;
   const wrap = $("#trends .chartwrap"),
     tip = wrap.querySelector(".ttip"),
     svg = wrap.querySelector("svg");
