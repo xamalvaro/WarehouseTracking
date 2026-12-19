@@ -65,7 +65,7 @@ export const SABOTAGE = [
     file: "index.html",
     find: '<p class="qg" id="acgRep">Reports</p>',
     put: "",
-    fails: ["settings: the account menu is grouped (UX 6): Everyday (Labels and scanning, Settings), Reports (Storage report, Shipped, Bills: an admin's), Help and account (Help, Switch account, Sign out), each at least 44 px tall"],
+    fails: ["settings: the account menu is grouped (UX 6): Everyday (Labels and scanning, Settings), Reports (Storage report, Shipped, Bills: an admin's), This phone (Larger text, Lights follow this phone: UI review R3), Help and account (Help, Switch account, Sign out), each at least 44 px tall"],
   },
   // Errors on phones reach Alvaro (pre-sale, 2026-12-18): an error the app didn't catch is sent to reportError, once,
   // and one that happens offline waits on the phone until it's back online.
