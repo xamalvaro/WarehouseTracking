@@ -823,6 +823,11 @@ await sectionClean("raised map (3D) and the Lights slider");
   // Full screen (the first version) is one tap away: over the whole page, everything under it out of reach, the view
   // kept as it was. Esc (or the button again) puts it back in the floor plan's place, still open, the view still kept.
   {
+    // Turned a little by hand first: a view nobody has moved is fitted again to the new screen's shape (src/floor3d.js),
+    // and how close that comes to the old fit depends on the two shapes.
+    { const c = await P.locator("#v3dStage canvas").boundingBox().catch(() => null);
+      if (c) await step(async () => { await P.mouse.move(c.x + c.width / 2, c.y + c.height / 2); await P.mouse.down(); await P.mouse.move(c.x + c.width / 2 + 40, c.y + c.height / 2, { steps: 4 }); await P.mouse.up(); }); }
+    await P.waitForTimeout(300);
     const aim0 = await v3d(P, () => JSON.stringify(window.__app.v3d().aim()));
     await step(() => P.click("#v3dFull"));
     // The model takes its new size a frame or two after the page changes: read once the view has settled.
@@ -4937,7 +4942,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
-  ok("settings: the account menu is grouped (UX 6): Everyday (Labels and scanning, Settings), Reports (Storage report, Shipped, Bills: an admin's), Help and account (Help, Switch account, Sign out), each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu [role=group]", gs => gs.map(g => [g.querySelector(".qg").textContent, ...[...g.querySelectorAll("button:not([hidden])")].map(b => b.textContent.trim())])).catch(() => [])) === '[["Everyday","Labels and scanning","Settings"],["Reports","Storage report","Shipped","Bills"],["Help and account","Help","Switch account","Sign out"]]' && tall44(await tapSizes(P, "#acctMenu button")));
+  ok("settings: the account menu is grouped (UX 6): Everyday (Labels and scanning, Settings), Reports (Storage report, Shipped, Bills: an admin's), This phone (Larger text, Lights follow this phone: UI review R3), Help and account (Help, Switch account, Sign out), each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu [role=group]", gs => gs.map(g => [g.querySelector(".qg").textContent, ...[...g.querySelectorAll("button:not([hidden])")].map(b => b.textContent.trim())])).catch(() => [])) === '[["Everyday","Labels and scanning","Settings"],["Reports","Storage report","Shipped","Bills"],["This phone","Larger text","Lights follow this phone"],["Help and account","Help","Switch account","Sign out"]]' && tall44(await tapSizes(P, "#acctMenu button")));
   await step(() => P.click("#acctSettings"));
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));
