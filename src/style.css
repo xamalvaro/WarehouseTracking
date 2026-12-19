@@ -1040,3 +1040,20 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .scard.best small{color:var(--mist)}
 .scard.best .btn{flex:none;min-width:64px}
 .scard.best .btn,#sstate [data-sc=both],#sstate [data-sc=okay]{min-height:44px}
+/* Count (UX 7): Last counts rows each start their count; a bay's heading has All here. */
+.cthist li{display:flex;align-items:center;gap:10px}
+.cthist li>span{flex:1;min-width:0}
+.cthist .btn,.ctlist li.cthead .btn{min-height:44px}
+.ctlist li.cthead{padding-top:10px}
+/* Account menu groups (UX 6). */
+.acctmenu [role=group]{display:grid}
+.acctmenu .qg{margin:10px 12px 2px;font:600 12px "IBM Plex Sans";letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
+/* Storage report: Give access under a customer's row (UX 11, admins). */
+.stacc{padding:6px 8px 10px 34px;border-bottom:1px solid var(--line)}
+.stacc .btn{min-height:44px}
+.stacc small{color:var(--mist);font-size:13px;overflow-wrap:anywhere}
+.stlist li:has(> .stacc) > .stcust{border-bottom:0}
+/* A customer's request lists its items and what comes next (UX 12). */
+.cureqs li .cureqits{flex:1 0 100%;list-style:none;margin:2px 0 0;padding:0}
+.cureqs li .cureqits li{display:block;border:0;padding:1px 0;overflow-wrap:anywhere}
+.cureqs .cureqnext{flex:1 0 100%;margin:4px 0 0;color:var(--mist);font-size:13px}

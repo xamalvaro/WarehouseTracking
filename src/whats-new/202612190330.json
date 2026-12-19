@@ -1,0 +1,9 @@
+{
+  "map": [
+    "Your menu is grouped, with the reports together. Scanning info is now Labels and scanning.",
+    "Count: All here marks a whole bay, and Last counts starts the oldest one in a tap."
+  ],
+  "customer": [
+    "Your requests list their items and say what happens next."
+  ]
+}

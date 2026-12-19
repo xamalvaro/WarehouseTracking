@@ -2256,6 +2256,24 @@ await sectionClean("on the floor (BA:4b)");
   await A.click('#countBody [data-ct="save"]');
   ok("…saved, it's the last count of Floor A for everyone", !!(await until(async () => { const c = (await get("meta/counts"))?.faces?.["F-A"]; return c && c.found === 3 && c.total === 3; })), JSON.stringify((await get("meta/counts"))?.faces));
   ok("…and listed under Last counts", /Floor A\s*just now · 3 of 3 found|Floor A[^]{0,40}3 of 3 found/.test(await A.textContent("#countBody")), await A.textContent("#countBody"));
+  // UX 7: Last counts oldest first (Floor A, just counted, last), each row's Count starts it; All here marks a bay.
+  {
+    const rows = await A.$$eval("#countBody .cthist li", ls => ls.map(l => [l.querySelector("[data-ctstart]")?.dataset.ctstart, /Not counted yet/.test(l.textContent)]));
+    const by = {};
+    for (const d of await list("items")) if (d.rack && !d.shippedAt) by[d.rack + d.side] = (by[d.rack + d.side] || 0) + 1;
+    const face = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
+    await A.click(`#countBody [data-ctstart="${face}"]`).catch(() => {});
+    const started = await A.isVisible('#countBody [data-ct="finish"]');
+    await A.click('#countBody [data-ct="allhere"]').catch(() => {});
+    const bay = await A.evaluate(() => {
+      const out = [];
+      for (const li of document.querySelectorAll("#countBody .ctlist li")) li.classList.contains("cthead") ? out.push([]) : out.length && out[out.length - 1].push(li.classList.contains("here"));
+      return { first: out[0] || [], rest: out.slice(1).flat(), spent: !!document.querySelector('#countBody .cthead [data-ct="allhere"]:disabled'), bar: document.querySelector("#countBody .ctbar span")?.textContent || "" };
+    });
+    ok("Count (UX 7): Last counts lists the oldest first, Floor A just counted last, and Count on a row starts that place's count; All here marks every item in that bay here and no other",
+      rows.length > 2 && rows.at(-1)[0] === "F-A" && rows[0][1] && started && bay.first.length > 0 && bay.first.every(Boolean) && !bay.rest.some(Boolean) && bay.spent && bay.bar.includes(`${bay.first.length} here`), JSON.stringify({ rows: rows.slice(-2), face, started, bay }));
+    await A.click('#countBody [data-ct="cancel"]').catch(() => {});
+  }
   // Counting On the floor – other: listed by note; Tall Crate found there is moved with a note.
   // The save above comes back from the database and redraws the count screen once, resetting Where if it lands between
   // the choice and Count (seen in BA:5a's runs): choose, and check it's still chosen a moment later.
@@ -4561,6 +4579,8 @@ await sectionClean("password sign-in (SU:5b)");
     !!sent && ticks.length === 2 && JSON.stringify([...sent.codes].sort()) === JSON.stringify([...ticks].sort()) && sent.note === "Monday morning please" && sent.by === "dana@example.com" && sent.status === "open", JSON.stringify(sent));
   ok("…and both show Requested on their page, under Your requests too, with no tick left to send again",
     !!(await until(() => cu.page.evaluate(t => t.every(c => !document.querySelector(`[data-tick="${c}"]`) && /Requested/.test(document.querySelector(`.culist li[data-code="${c}"]`)?.innerText || "")) && /Requested/.test(document.getElementById("cuReqs").innerText) && document.getElementById("cuAsk").hidden, ticks))));
+  { const rq = await cu.page.textContent("#cuReqList li").catch(() => "");
+    ok("customer requests (UX 12): the request under Your requests lists both items by label and job, and says what comes next", ticks.length === 2 && ticks.every(c => { const m = mine.find(x => x.code === c); return !!m && rq.includes(`${c.slice(2)} · ${m.job}`); }) && /add these to their next pick list/.test(rq), rq); }
   await toMap(ana.page);
   ok("customer requests: a worker's Pick list button says a request came in", !!(await until(async () => /1 request/.test(await ana.page.textContent("#pickOv")))));
   ok("…and the overview says 1 customer request waiting (QA 6)", !!(await until(async () => (await ana.page.textContent("#reqLine")) === "1 customer request waiting" && (await ana.page.isVisible("#reqLine")))));
@@ -4914,7 +4934,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
-  ok("settings: the account menu has Settings, Scanning info, Storage report, Shipped, Bills (an admin's), Help, Switch account and Sign out, each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu button:not([hidden])", bs => bs.map(b => b.textContent.trim())).catch(() => [])) === '["Settings","Scanning info","Storage report","Shipped","Bills","Help","Switch account","Sign out"]' && tall44(await tapSizes(P, "#acctMenu button")));
+  ok("settings: the account menu is grouped (UX 6): Everyday (Labels and scanning, Settings), Reports (Storage report, Shipped, Bills: an admin's), Help and account (Help, Switch account, Sign out), each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu [role=group]", gs => gs.map(g => [g.querySelector(".qg").textContent, ...[...g.querySelectorAll("button:not([hidden])")].map(b => b.textContent.trim())])).catch(() => [])) === '[["Everyday","Labels and scanning","Settings"],["Reports","Storage report","Shipped","Bills"],["Help and account","Help","Switch account","Sign out"]]' && tall44(await tapSizes(P, "#acctMenu button")));
   await step(() => P.click("#acctSettings"));
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));
@@ -5024,8 +5044,12 @@ await sectionClean("layout on desktop, phone and sideways");
   await step(() => P.locator('#store [data-stcust="c:storage check co"]').click({ timeout: 8000 }));
   const srRow = await P.textContent("#store .stitems").catch(() => "");
   ok("storage report: an item added on another phone shows up; its customer opens to the item's sq ft, lbs and days stored", /Job SR/.test(srRow) && /13\.3/.test(srRow) && /250/.test(srRow) && /3 days/.test(srRow), srRow);
+  // Give access (UX 11): an admin's button under the customer's row opens Customer access with the customer chosen.
+  await step(() => P.click('#store [data-stacc="c:storage check co"]', { timeout: 8000 }));
+  const ga = await P.evaluate(() => ({ settings: !document.getElementById("setMain").hidden, card: document.getElementById("custCard").getBoundingClientRect().height > 0, pick: document.getElementById("cuPick").value, focus: document.activeElement?.id })).catch(e => ({ err: e.message }));
+  ok("storage report: Give access on a customer's row opens Settings › Customer access with that customer chosen, the cursor in Email", ga.settings && ga.card && ga.pick === "Storage Check Co" && ga.focus === "cuEmail", JSON.stringify(ga));
   await step(async () => { await remove("items/" + srId); await put("deleted/" + srId, { at: new Date() }); });
-  await step(() => P.click("#storeBack"));
+  await step(() => P.click("#setBack"));
   // Someone who isn't an admin, on a phone: only For you, in one column.
   await step(() => toSettings(A));
   const c3 = await cover(A);

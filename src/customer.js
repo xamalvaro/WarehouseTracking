@@ -23,6 +23,11 @@ const initials = s => (String(s).trim().split(/[\s@.]+/).filter(Boolean).slice(0
 // A request's answer as the customer reads it. Accepted, not "On the pick list": staff may take an item off the list
 // later, so each item says that from its own row instead (pick, below).
 const REQ_WORDS = { open: "Requested", added: "Accepted", shipped: "Already shipped", dismissed: "Not taken" };
+// What comes next for a request still waiting or accepted (UX 12), so nobody has to call to ask. co: the company, escaped.
+const REQ_NEXT = {
+  open: co => `${co} will add these to their next pick list. You'll see <b>Accepted</b> here, then each one under <b>Shipped</b> with its packing slip.`,
+  added: co => `On ${co}'s pick list. Once they ship, they're under <b>Shipped</b> with the packing slip.`,
+};
 // A packing slip's reprint (6A's src/slip.js): there once that work is in this build, else no Reprint button.
 const SLIP = import.meta.glob ? import.meta.glob("./slip.js") : {};
 export function start(o) {
@@ -89,8 +94,19 @@ export function start(o) {
     const list = S.reqs.slice(0, 10);
     $("cuReqs").hidden = !list.length;
     $("cuReqList").innerHTML = list
-      .map(r => `<li><span><b>${when(r.at)}</b> · ${num(r.codes.length)} ${r.codes.length === 1 ? "item" : "items"}${r.note ? ` · “${esc(r.note)}”` : ""}</span><span class="cust-${esc(r.status)}">${esc(REQ_WORDS[r.status] || "")}${r.status === "dismissed" ? `: call ${esc(S.company.name)}` : ""}</span></li>`)
+      .map(r => `<li><span><b>${when(r.at)}</b> · ${num(r.codes.length)} ${r.codes.length === 1 ? "item" : "items"}${r.note ? ` · “${esc(r.note)}”` : ""}</span><span class="cust-${esc(r.status)}">${esc(REQ_WORDS[r.status] || "")}${r.status === "dismissed" ? `: call ${esc(S.company.name)}` : ""}</span>${reqItems(r)}${REQ_NEXT[r.status] ? `<p class="cureqnext">${REQ_NEXT[r.status](esc(S.company.name))}</p>` : ""}</li>`)
       .join("");
+  }
+  // A request's items (UX 12): label · job · type, from the customer's list while each is still on it (one shipped
+  // since is shown by its label alone). The first 5, then how many more.
+  function reqItems(r) {
+    const by = new Map((S.view && Array.isArray(S.view.items) ? S.view.items : []).map(x => [x.code, x])),
+      line = c => {
+        const x = by.get(c);
+        return `<li>${esc(labelWords(c))}${x ? ` · ${esc(x.job)} · ${esc(TYPE_WORDS[x.type] || x.type)}` : ""}</li>`;
+      },
+      more = r.codes.length - 5;
+    return `<ul class="cureqits">${r.codes.slice(0, 5).map(line).join("")}${more > 0 ? `<li>and ${num(more)} more</li>` : ""}</ul>`;
   }
 
   function draw() {
