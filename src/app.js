@@ -1435,11 +1435,14 @@ function renderSpace() {
       .reverse()
       .map(l => `${esc(l.name)}: <b>${pc(l.usedOf)} used</b>`)
       .join(" · ")}</p>`;
-  h += `<p class="legend">Rack space is the shelf area on every level. Used is the length items take along a level times the rack's depth.${
-    S.missing.length
-      ? ` No depth yet for ${esc(listWords(S.missing))}: an admin enters it with Edit rack (open an aisle) or in Edit floor plan (select the rack).`
-      : ""
-  }</p>`;
+  h +=
+    (S.missing.length
+      ? `<p class="legend">No depth yet for ${esc(listWords(S.missing))}: an admin enters it with Edit rack (open an aisle) or in Edit floor plan (select the rack).</p>`
+      : "") +
+    howIs(
+      "rack",
+      "Rack space is the shelf area on every level. Used is the length items take along a level times the rack's depth.",
+    );
   // Shelf space (BA:6c): as rack space, a row per shelf on the floor plan (tap it for its levels, top first); a shelf
   // whose levels are still a guess says "check this".
   if (S.shelves.length)
@@ -1463,15 +1466,21 @@ function renderSpace() {
         .join(
           "",
         )}</tbody>${S.shelfTotal ? `<tfoot><tr><th scope="row">Total</th>${cells(S.shelfTotal)}</tr></tfoot>` : ""}</table>` +
-      `<p class="legend">Shelf space is the shelf area on every level of a shelf: its length × depth × levels. Used is the length items take along a level times the shelf's depth.${
-        S.shelves.some(r => r.guess)
-          ? " Check this: a shelf's levels are a guess until an admin saves them (Edit shelf), so its space is too."
-          : ""
-      }${
-        S.shelves.some(r => r.missing)
-          ? ` No depth yet for ${esc(listWords(S.shelves.filter(r => r.missing).map(r => r.name)))}: an admin enters it with Edit shelf (in Edit floor plan, select the shelf).`
-          : ""
-      }</p>`;
+      (S.shelves.some(r => r.guess || r.missing)
+        ? `<p class="legend">${
+            S.shelves.some(r => r.guess)
+              ? "Check this: a shelf's levels are a guess until an admin saves them (Edit shelf), so its space is too."
+              : ""
+          }${
+            S.shelves.some(r => r.missing)
+              ? ` No depth yet for ${esc(listWords(S.shelves.filter(r => r.missing).map(r => r.name)))}: an admin enters it with Edit shelf (in Edit floor plan, select the shelf).`
+              : ""
+          }</p>`
+        : "") +
+      howIs(
+        "shelf",
+        "Shelf space is the shelf area on every level of a shelf: its length × depth × levels. Used is the length items take along a level times the shelf's depth.",
+      );
   // Floor storage (BA:4b): a row per floor storage; its square feet need the building's size, used doesn't.
   // On the floor – other (BA:4c) last, used only: it has no size of its own.
   if ((S.storage.length || S.other) && !S.sketch)
@@ -1488,14 +1497,20 @@ function renderSpace() {
         .join(
           "",
         )}${S.other ? `<tr><td>${OTHER_NAME}<small> · ${plural(S.other.loads, "load", "loads")}</small></td><td class="num legend">–</td><td class="num">${num(S.other.used)}</td><td class="num legend">–</td><td class="num legend">–</td></tr>` : ""}</tbody></table>` +
-      `<p class="legend">Used is the length × width of every load in it; a load stacked on another takes none.${S.storage.some(f => f.sqft !== null && f.free < 0) ? " Free below 0: the loads take more than its drawn size, so it's drawn too small or overfull." : ""}${S.building ? "" : " Its square feet show once the building's real length and width are entered."}</p>`;
+      (S.storage.some(f => f.sqft !== null && f.free < 0) || !S.building
+        ? `<p class="legend">${S.storage.some(f => f.sqft !== null && f.free < 0) ? "Free below 0: the loads take more than its drawn size, so it's drawn too small or overfull. " : ""}${S.building ? "" : "Its square feet show once the building's real length and width are entered."}</p>`
+        : "") +
+      howIs("floor", "Used is the length × width of every load in it; a load stacked on another takes none.");
   if (S.building)
     h +=
       table("Tenant space", S.tenant, "sptenant") +
       table("Not usable", S.notUsable, "spnotuse") +
-      (S.measured
-        ? `<p class="legend">From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth.</p>`
-        : `<p class="legend">Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.</p>`);
+      howIs(
+        "building",
+        S.measured
+          ? "From the real sizes typed in Edit floor plan: every area and shelf counts its whole size. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth."
+          : "Worked out from the floor plan drawing, so only as close as the drawing is. Where areas overlap, the space is counted once. Not usable: every zone (outlined) on the floor plan. Racks: their real length and depth; shelves: their size on the drawing.",
+      );
   if (S.sketch) h += `<p class="legend spsketch">${MEASURE_WORDS}</p>`;
   $("#space").innerHTML = h;
   // Each table with the notes under it, kept together when the card lays its tables side by side (desktop).
@@ -1511,6 +1526,19 @@ function renderSpace() {
     grp.appendChild(el);
   });
 }
+// How each table is worked out (UI review R2): folded under "How is this worked out?", each kept open or closed as it
+// was when the card redraws (st.spaceHow, by table).
+function howIs(key, words) {
+  return `<details class="howis" data-how="${key}"${st.spaceHow.has(key) ? " open" : ""}><summary>How is this worked out?</summary><p class="legend">${words}</p></details>`;
+}
+$("#space").addEventListener(
+  "toggle",
+  e => {
+    const d = e.target.closest?.("[data-how]");
+    if (d) d.open ? st.spaceHow.add(d.dataset.how) : st.spaceHow.delete(d.dataset.how);
+  },
+  true,
+);
 $("#space").addEventListener("click", e => {
   const b = e.target.closest("[data-sprack]");
   if (!b) return;
@@ -1626,6 +1654,7 @@ const st = {
   busy: false,
   draft: null,
   spaceOpen: new Set(), // racks opened on the Space card to show their levels
+  spaceHow: new Set(), // the Space card's "How is this worked out?" opened, by table
   floor: null, // the floor storage open in the floor view (BA:5): its letter
   attnAll: false, // the Needs attention card lists every item, not the first ATTN_FIRST (QA 2)
 };
@@ -2189,6 +2218,7 @@ async function openFace(f, opt = {}) {
   }
   if (!opt.found) rvAdd("f", f);
   leaveSettings();
+  planHint(true);
   // From the floor view (BA:5), e.g. a search result on a rack: back to the overview at once, then walk in from there.
   if (st.view === "fv") leaveFloorView();
   const from = st.view,
@@ -3718,73 +3748,93 @@ $("#planwrap").addEventListener("pointerover", e => {
 const html = document.documentElement,
   SYS = matchMedia("(prefers-color-scheme: light)");
 const LIGHT_ICONS = {
-  auto: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
   day: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="4" fill="currentColor"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3M3.6 3.6l2.1 2.1M14.3 14.3l2.1 2.1M3.6 16.4l2.1-2.1M14.3 5.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   night:
     '<svg viewBox="0 0 20 20" width="20" height="20"><path d="M15.5 13.2A7 7 0 0 1 6.8 4.5a7 7 0 1 0 8.7 8.7z" fill="currentColor"/></svg>',
 };
-// Lights is a three-stop slider (2026-12-15, Alvaro's pick): sun (lights on), auto (follow the phone), moon (night
-// shift). Each stop is a radio button with its icon; the thumb slides under the one chosen (transform only, standard 11).
-const LIGHT_WORDS = { day: "Lights on", auto: "Lights: follow device", night: "Night shift" },
-  LIGHT_STOPS = ["day", "auto", "night"],
-  lightStops = () => [...document.querySelectorAll("#theme [data-stop]")];
-lightStops().forEach(b => {
-  const p = b.dataset.stop;
-  b.innerHTML = LIGHT_ICONS[p];
-  b.title = LIGHT_WORDS[p];
-  b.setAttribute("aria-label", LIGHT_WORDS[p]);
-});
+// Lights (UI review R3, 2026-12-19): one button at the top switches between night shift and lights on: a moon while the
+// lights are on, a sun at night, saying what it does. "Lights follow this phone" (auto) is in the account menu, ticked
+// while on; the button turns it off, keeping the other look.
 function applyLights() {
-  const p = html.dataset.pref;
-  html.dataset.lights = p === "auto" ? (SYS.matches ? "day" : "night") : p;
-  $("#theme").style.setProperty("--stop", LIGHT_STOPS.indexOf(p));
-  lightStops().forEach(b => {
-    const on = b.dataset.stop === p;
-    b.setAttribute("aria-checked", on);
-    b.tabIndex = on ? 0 : -1;
-  });
+  const p = html.dataset.pref,
+    to = (html.dataset.lights = p === "auto" ? (SYS.matches ? "day" : "night") : p) === "day" ? "night" : "day",
+    b = $("#lightBtn"),
+    words = to === "night" ? "Night shift" : "Lights on";
+  b.innerHTML = LIGHT_ICONS[to];
+  b.title = words;
+  b.setAttribute("aria-label", words);
+  $("#lightsAuto").setAttribute("aria-checked", String(p === "auto"));
 }
-function setLights(p, focus) {
+function setLights(p) {
   html.dataset.pref = p;
   try {
     p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);
   } catch (e) {}
   applyLights();
-  if (focus) $(`#theme [data-stop="${p}"]`).focus();
 }
-$("#theme").addEventListener("click", e => {
-  const b = e.target.closest("[data-stop]");
-  if (b) setLights(b.dataset.stop);
-});
-// Arrow keys move along the slider, round from one end to the other; Home and End go to the ends (a radio group).
-$("#theme").addEventListener("keydown", e => {
-  const i = LIGHT_STOPS.indexOf(html.dataset.pref),
-    to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: 2 }[e.key];
-  if (to === undefined) return;
-  e.preventDefault();
-  setLights(LIGHT_STOPS[(to + 3) % 3], true);
-});
+$("#lightBtn").addEventListener("click", () => setLights(html.dataset.lights === "day" ? "night" : "day"));
+$("#lightsAuto").addEventListener("click", () =>
+  setLights(html.dataset.pref === "auto" ? html.dataset.lights : "auto"),
+);
 SYS.addEventListener("change", applyLights);
-// 3D (the raised map) on or off: each phone's own, on until turned off ("ns-tilt" is "flat" while off).
+// The floor plan's view switch (UI review 2, 2026-12-19): Flat, Tilted (the raised map) or 3D (the 3D view), one
+// pressed at a time. Tilted or flat is each phone's own, tilted until Flat is picked ("ns-tilt" is "flat" while flat);
+// 3D opens the 3D view in the plan's place, and Flat or Tilted closes it again.
 function applyTilt() {
+  const in3d = !$("#v3d").hidden;
   $("#planwrap").classList.toggle("tilt", tiltOn());
-  $("#tilt").setAttribute("aria-pressed", tiltOn());
+  $("#tilt").setAttribute("aria-pressed", String(!in3d && tiltOn()));
+  $("#viewFlat").setAttribute("aria-pressed", String(!in3d && !tiltOn()));
+  $("#open3d").setAttribute("aria-pressed", String(in3d));
 }
 try {
   if (localStorage.getItem("ns-tilt") === "flat") html.dataset.tilt = "flat";
 } catch (e) {}
-$("#tilt").addEventListener("click", () => {
-  html.dataset.tilt = tiltOn() ? "flat" : "";
+function setTilt(on) {
+  html.dataset.tilt = on ? "" : "flat";
   try {
-    tiltOn() ? localStorage.removeItem("ns-tilt") : localStorage.setItem("ns-tilt", "flat");
+    on ? localStorage.removeItem("ns-tilt") : localStorage.setItem("ns-tilt", "flat");
   } catch (e) {}
+  if (!$("#v3d").hidden) close3dView(true);
   applyTilt();
-});
+}
+$("#tilt").addEventListener("click", () => setTilt(true));
+$("#viewFlat").addEventListener("click", () => setTilt(false));
 applyTilt();
+// A row of buttons that scrolls sideways (the floor plan's tools and search's filters on a phone, an aisle's buttons
+// held sideways) fades at whichever edge has more to see (UI review 1, 4, 6): .fadeL and .fadeR in src/style.css.
+function edgeFade(el) {
+  const set = () => {
+    const over = el.scrollWidth - el.clientWidth;
+    el.classList.toggle("fadeL", over > 1 && el.scrollLeft > 1);
+    el.classList.toggle("fadeR", over > 1 && el.scrollLeft < over - 1);
+  };
+  el.addEventListener("scroll", set, { passive: true });
+  new ResizeObserver(set).observe(el);
+  new MutationObserver(set).observe(el, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributeFilter: ["hidden"],
+  });
+  set();
+}
+[".planhead .tools", ".fchips", "#av .acts"].forEach(sel => edgeFade($(sel)));
+// The floor plan's hint (UI review R4): "Tap" on a touch screen, and gone for good on this phone once an aisle or a
+// shelf has been opened ("ns-hint" is "seen"). Phones never show it (style.css).
+if (matchMedia("(pointer: coarse)").matches)
+  $("#planHint").textContent = $("#planHint").textContent.replace(/^Click/, "Tap");
+function planHint(seen) {
+  try {
+    if (seen) localStorage.setItem("ns-hint", "seen");
+    $("#planHint").hidden = localStorage.getItem("ns-hint") === "seen";
+  } catch (e) {}
+}
+planHint();
 applyLights();
 
 /* ============ the 3D view (2026-12-16) ============ */
-// A model of the floor you can turn, tilt and zoom (src/floor3d.js), opened from the floor plan's "3D view" button.
+// A model of the floor you can turn, tilt and zoom (src/floor3d.js), opened from 3D in the floor plan's view switch.
 // It opens in the floor plan's place (2026-12-17, Alvaro: full screen "limits the user on what they can do"): search,
 // Scan, the tiles and the fill list stay in reach around it. Its Full screen button moves it over the whole page (the
 // first version), and Esc or the button again brings it back. Anything that shows something on the flat map (a search
@@ -3911,7 +3961,7 @@ async function open3dView() {
   V3D.picked = null;
   $("#v3d").hidden = false;
   $(".plancard").classList.add("v3d-in");
-  $("#open3d").setAttribute("aria-pressed", "true");
+  applyTilt();
   $("#v3dChip").hidden = true;
   $("#v3dMsg").hidden = false;
   $("#v3dMsg").textContent = "Loading the 3D view…";
@@ -3990,7 +4040,7 @@ function close3dView(opened) {
   V3D.picked = null;
   $("#v3d").hidden = true;
   $(".plancard").classList.remove("v3d-in");
-  $("#open3d").setAttribute("aria-pressed", "false");
+  applyTilt();
   if (opened !== true) $("#open3d").focus({ preventScroll: true });
 }
 // Full screen (on) or back in the floor plan's place. Full screen is the first version's: over the whole page, a dialog,
@@ -4031,8 +4081,8 @@ function refresh3d() {
   if (V3D.picked !== V3D.view.picked()) V3D.view.select(V3D.picked);
   v3dChip();
 }
-// The button is on and off: pressed again, the flat map is back.
-$("#open3d").addEventListener("click", () => (v3dOpen() ? close3dView() : open3dView()));
+// 3D in the view switch: pressed while open, it stays open (Flat or Tilted closes it).
+$("#open3d").addEventListener("click", open3dView);
 $("#v3dClose").addEventListener("click", close3dView);
 $("#v3dFull").addEventListener("click", () => fullscreen3d(!v3dFull()));
 $("#v3dHome").addEventListener("click", () => V3D.view && V3D.view.home());
@@ -5807,10 +5857,6 @@ function renderInHand() {
       (REQS.length ? ` · ${plural(REQS.length, "request", "requests")}` : "");
     pb.classList.toggle("hasreq", REQS.length > 0);
   }
-  // Customer requests waiting (QA 6): a line on the overview that opens the pick list, where they are answered.
-  const rl = $("#reqLine");
-  rl.hidden = !REQS.length;
-  rl.textContent = `${plural(REQS.length, "customer request", "customer requests")} waiting`;
   const n = SC.carry.length,
     b = $("#inhand");
   b.classList.toggle("on", n > 0);
@@ -8842,7 +8888,6 @@ $("#tiles").addEventListener("click", e => {
   $("#attnCard").style.scrollMarginTop = $(".top").offsetHeight + 12 + "px";
   $("#attnCard").scrollIntoView({ block: "start", behavior: RM.matches ? "auto" : "smooth" });
 });
-$("#reqLine").addEventListener("click", openPick);
 $("#today").addEventListener("click", e => {
   const b = e.target.closest("[data-titem]");
   if (!b) return;
@@ -8980,11 +9025,8 @@ function rvAdd(k, id) {
 
 /* ============ larger text ============ */
 function syncText() {
-  const big = html.dataset.text === "big",
-    b = $("#textSize");
-  b.setAttribute("aria-pressed", String(big));
-  b.title = big ? "Normal text size" : "Larger text";
-  b.setAttribute("aria-label", big ? "Larger text is on" : "Larger text");
+  // In the account menu (UI review R3): ticked while on.
+  $("#textSize").setAttribute("aria-checked", String(html.dataset.text === "big"));
 }
 $("#textSize").addEventListener("click", () => {
   if (html.dataset.text === "big") delete html.dataset.text;
@@ -10892,6 +10934,9 @@ function renderChecklist() {
   }
   SCK.was = c.finished;
   const short = NARROW.matches && !SCK.all,
+    // On a phone (UI review 1): one line, so the floor plan shows: the bar, "Setup · 7 of 9 done" (a tap opens every
+    // step), the next step (with what's left when that's short, so it stays at two lines) and its Show me.
+    oneLine = short && PHONE.matches,
     pct = Math.round((c.done / c.total) * 100),
     // Where a step is easiest done (Computer, Printer, Any), and its how-to clip on Help when there is one.
     where = st => `<span class="sckwhere">${st.where}</span>`,
@@ -10906,16 +10951,25 @@ function renderChecklist() {
       `<h4 class="sckstage"><span>${g.n} · ${esc(g.title)}</span><span class="sckn">${g.done} of ${g.total}</span></h4>`,
     nextStage = c.next && c.stages.find(g => g.steps.includes(c.next)),
     hideBtn = `<button class="btn" type="button" data-sck="hide">Hide for now</button>`,
-    html =
-      `<div class="sckh"><h3 id="sckTitle" tabindex="-1">Setup checklist</h3><span class="legend">${c.done} of ${c.total} done</span>${short || NARROW.matches ? "" : hideBtn}</div>` +
-      `<div class="sckbar" role="progressbar" aria-label="Setup checklist" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><i style="width:${pct}%"></i></div>` +
-      (short
-        ? `${nextStage ? stageHead(nextStage) : ""}<ol>${c.next ? row(c.next, `Next: ${esc(c.next.title)}`) : `<li class="done"><span class="tk" aria-hidden="true">✓</span><span class="nm">Every step is done</span></li>`}</ol><div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="false">All ${c.total} steps</button>${hideBtn}</div>`
-        : c.stages.map(g => `${stageHead(g)}<ol>${g.steps.map(st => row(st, esc(st.title))).join("")}</ol>`).join("") +
-          (NARROW.matches
-            ? `<div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="true">Only the next step</button>${hideBtn}</div>`
-            : `<p class="legend" style="margin:8px 0 0">Each step ticks itself when it's done. Once every step is ticked it goes away; Settings › Setup checklist shows it again.</p>`));
+    html = oneLine
+      ? `<div class="sckbar" role="progressbar" aria-label="Setup checklist" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><i style="width:${pct}%"></i></div>` +
+        `<div class="sckone"><h3 id="sckTitle" tabindex="-1"><button class="sckmore" type="button" data-sck="all" aria-expanded="false" aria-label="Setup checklist, ${c.done} of ${c.total} done: show all ${c.total} steps">Setup · ${c.done} of ${c.total} done</button></h3>` +
+        (c.next
+          ? `<p class="sckwhat">Next: ${esc(c.next.title)}${(c.next.title + c.next.words).length <= 56 ? ` · ${esc(c.next.words)}` : ""}</p><button class="btn go" type="button" data-sck-show="${c.next.id}" aria-label="Show me: ${esc(c.next.title)}">Show me</button>`
+          : `<p class="sckwhat">Every step is done</p>`) +
+        `</div>`
+      : `<div class="sckh"><h3 id="sckTitle" tabindex="-1">Setup checklist</h3><span class="legend">${c.done} of ${c.total} done</span>${short || NARROW.matches ? "" : hideBtn}</div>` +
+        `<div class="sckbar" role="progressbar" aria-label="Setup checklist" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><i style="width:${pct}%"></i></div>` +
+        (short
+          ? `${nextStage ? stageHead(nextStage) : ""}<ol>${c.next ? row(c.next, `Next: ${esc(c.next.title)}`) : `<li class="done"><span class="tk" aria-hidden="true">✓</span><span class="nm">Every step is done</span></li>`}</ol><div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="false">All ${c.total} steps</button>${hideBtn}</div>`
+          : c.stages
+              .map(g => `${stageHead(g)}<ol>${g.steps.map(st => row(st, esc(st.title))).join("")}</ol>`)
+              .join("") +
+            (NARROW.matches
+              ? `<div class="sckfoot"><button class="btn" type="button" data-sck="all" aria-expanded="true">Only the next step</button>${hideBtn}</div>`
+              : `<p class="legend" style="margin:8px 0 0">Each step ticks itself when it's done. Once every step is ticked it goes away; Settings › Setup checklist shows it again.</p>`));
   box.hidden = false;
+  box.classList.toggle("sckslim", oneLine);
   if (box.innerHTML === html) return;
   // Redrawn as the data changes: the cursor stays on the button it was on.
   const f = document.activeElement,
@@ -10928,6 +10982,7 @@ function renderChecklist() {
 }
 $("#sck").setAttribute("tabindex", "-1");
 NARROW.addEventListener("change", renderChecklist);
+PHONE.addEventListener("change", renderChecklist);
 $("#sck").addEventListener("click", e => {
   const b = e.target.closest("[data-sck], [data-sck-show], [data-sck-watch]");
   if (!b) return;

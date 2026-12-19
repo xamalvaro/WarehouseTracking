@@ -157,7 +157,7 @@ async function run(name, ctxOpts, throttle) {
     await p.click((await p.isVisible("#scanTop")) ? "#scanTop" : "#scanFab"); await p.waitForSelector("#scan:not([hidden])"); await p.waitForTimeout(500);
     await p.click("#scanClose");
   }, 900);
-  await measure("switching the lights", async () => { await p.click('#theme [data-stop="day"]'); await p.waitForTimeout(500); await p.click('#theme [data-stop="auto"]'); }, 900);
+  await measure("switching the lights", async () => { await p.click("#lightBtn"); await p.waitForTimeout(500); await p.click("#lightBtn"); }, 900);
   // How-to clips on Help (QA wave 4, 4B): five drawings playing on a loop (SVG, drawn on the main thread), the page
   // still. Its last column is how many of their movements were running, so a clip that stopped measures nothing.
   await p.click("#acct"); await p.click("#acctHelp"); await p.waitForSelector("#helpPage:not([hidden])");

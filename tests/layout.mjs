@@ -108,9 +108,10 @@ const CHECK = () => {
     // Only what's inside its scroller's visible part can be tapped (a list scrolled past isn't covered).
     let sc = el.parentElement;
     while (sc && sc !== document.body && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
-    const v = sc && sc !== document.body ? sc.getBoundingClientRect() : { top: 0, bottom: H };
+    // A row that scrolls sideways (the floor plan's tools, search's filters on a phone) clips at its sides too.
+    const v = sc && sc !== document.body ? sc.getBoundingClientRect() : { top: 0, bottom: H, left: 0, right: W };
     for (const [x, y] of [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 3, r.top + r.height / 2], [r.right - 3, r.top + r.height / 2]]) {
-      if (x < 0 || x > W || y < Math.max(0, v.top) || y > Math.min(H, v.bottom)) continue;
+      if (x < Math.max(0, v.left) || x > Math.min(W, v.right) || y < Math.max(0, v.top) || y > Math.min(H, v.bottom)) continue;
       const t = document.elementFromPoint(x, y);
       if (t && t !== el && !el.contains(t) && !t.contains(el) && !t.closest(FLOATS) && !el.closest("label")?.contains(t)) { out.add(`covered: ${nm(el)} by ${nm(t).slice(0, 50)}`); break; }
     }
@@ -181,10 +182,12 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   // Measured without the company's logo, which hides the title on phones.
   const titleH = () => p.evaluate(() => { const l = document.getElementById("brandLogo"), was = l.hidden; l.hidden = true; const h = document.querySelector(".brand b").getBoundingClientRect().height; l.hidden = was; return h; });
   const plainTitle = await titleH();
-  await look("larger text", () => p.click("#textSize"), { full: true, close: false });
+  // Larger text is a tick in the account menu (UI review R3).
+  const bigText = async () => { await p.click("#acct"); await p.click("#textSize"); await p.keyboard.press("Escape"); };
+  await look("larger text", bigText, { full: true, close: false });
   // QA 13: larger text doesn't wrap "Warehouse map" onto more lines than it had.
   ok(`${key}: larger text keeps the title on as many lines`, (await titleH()) < plainTitle * 1.5, `${plainTitle} -> ${await titleH()}`);
-  await p.click("#textSize").catch(() => {});
+  await bigText().catch(() => {});
   await look("edit floor plan", async () => { await p.click("#editPlan"); await p.waitForSelector("#edbar:not([hidden])"); }, { close: false });
   ok(`${key}: no errors in the console`, errs.length === 0, errs.slice(0, 3).join(" | "));
   await ctx.close();

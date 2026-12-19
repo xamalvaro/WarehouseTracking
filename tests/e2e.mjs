@@ -653,26 +653,27 @@ await sectionClean("themes (SU:2c)");
   const drop = id => fetch(`http://${FS}/v1/projects/demo-warehouse/databases/(default)/documents/items/${id}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
   const leaned = p => p.evaluate(() => { const s = document.querySelector("#planwrap svg"); return !!s && getComputedStyle(s).transform !== "none"; }).catch(() => null);
   const raisedCount = (p, id, sel = ".p-rload") => p.locator(`#planwrap [data-raised="${id}"] ${sel}`).count().catch(() => -1);
-  // Lights: three stops, 44 px each way, on a computer and a phone.
+  // Lights (UI review R3): one button at the top, 44 px each way; auto in the account menu.
   for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
-    const ts = await tapSizes(p, "#theme [data-stop]");
-    ok(`Lights (${what}): a slider of three stops, sun, auto and moon, each 44 px wide and tall`, ts.length === 3 && big44(ts) && JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.dataset.stop))) === '["day","auto","night"]', JSON.stringify(ts));
+    ok(`Lights (${what}): one light button at the top, 44 px wide and tall, with its icon`, big44(await tapSizes(p, "#lightBtn")) && !!(await p.$("#lightBtn svg")), JSON.stringify(await tapSizes(p, "#lightBtn")));
   }
-  ok("Lights: each stop shows its icon and says what it does", JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => [b.getAttribute("aria-label"), !!b.querySelector("svg")]))) === '[["Lights on",true],["Lights: follow device",true],["Night shift",true]]', JSON.stringify(await A.evaluate(() => [...document.querySelectorAll("#theme [data-stop]")].map(b => b.outerHTML.slice(0, 80)))));
-  const lightsNow = p => p.evaluate(() => ({ lights: document.documentElement.dataset.lights, pref: document.documentElement.dataset.pref, saved: localStorage.getItem("ns-theme"), checked: [...document.querySelectorAll('#theme [aria-checked="true"]')].map(b => b.dataset.stop) })).catch(() => ({}));
-  await step(() => A.click('#theme [data-stop="day"]'));
+  const lightsNow = p => p.evaluate(() => ({ lights: document.documentElement.dataset.lights, pref: document.documentElement.dataset.pref, saved: localStorage.getItem("ns-theme"), says: document.querySelector("#lightBtn").getAttribute("aria-label"), auto: document.querySelector("#lightsAuto").getAttribute("aria-checked") })).catch(() => ({}));
   let L = await lightsNow(A);
-  ok("Lights: the sun turns the lights on and keeps it on this phone", L.lights === "day" && L.saved === "day" && JSON.stringify(L.checked) === '["day"]', JSON.stringify(L));
-  await step(() => A.click('#theme [data-stop="night"]'));
+  const first = L.lights;
+  await step(() => A.click("#lightBtn"));
   L = await lightsNow(A);
-  ok("…the moon is night shift", L.lights === "night" && L.saved === "night" && JSON.stringify(L.checked) === '["night"]', JSON.stringify(L));
-  await step(() => A.focus('#theme [data-stop="night"]'));
-  await step(() => A.keyboard.press("ArrowLeft"));
+  ok("Lights: the button switches night and day, kept on this phone, saying what it does next", !!first && L.lights === (first === "day" ? "night" : "day") && L.saved === L.lights && L.says === (L.lights === "day" ? "Night shift" : "Lights on") && L.auto === "false", JSON.stringify(L));
+  await step(() => A.click("#lightBtn"));
   L = await lightsNow(A);
-  ok("…an arrow key moves one stop, to auto: following the phone, nothing kept", L.pref === "auto" && L.saved === null && JSON.stringify(L.checked) === '["auto"]' && (await A.evaluate(() => document.activeElement?.dataset.stop).catch(() => "")) === "auto", JSON.stringify(L));
+  ok("…and back again", L.lights === first && L.saved === first, JSON.stringify(L));
+  await step(() => A.click("#acct"));
+  await step(() => A.click("#lightsAuto"));
+  L = await lightsNow(A);
+  ok("…Lights follow this phone in the account menu: auto, ticked, nothing kept", L.pref === "auto" && L.saved === null && L.auto === "true", JSON.stringify(L));
+  await step(() => A.keyboard.press("Escape"));
   // 3D: on from the start, on both phones.
   for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
-    ok(`3D (${what}): on from the start, its button pressed, the plan leaning back`, (await p.getAttribute("#tilt", "aria-pressed").catch(() => "")) === "true" && (await leaned(p)) === true);
+    ok(`3D (${what}): Tilted from the start, pressed in the view switch (Flat not), the plan leaning back`, (await p.getAttribute("#tilt", "aria-pressed").catch(() => "")) === "true" && (await p.getAttribute("#viewFlat", "aria-pressed").catch(() => "")) === "false" && (await leaned(p)) === true);
   }
   // Standard 21 in 3D: no word on the plan is under a raised side or front drawn after it (measured on screen).
   for (const [p, what] of [[P, "computer"], [A, "phone"]]) {
@@ -693,7 +694,7 @@ await sectionClean("themes (SU:2c)");
     }).catch(e => ["error: " + e.message]);
     ok(`3D (${what}): no word on the plan is under a raised side or front drawn after it`, under.length === 0, JSON.stringify(under));
   }
-  ok("3D: the 3D button is 44 px tall on a phone", tall44(await tapSizes(A, "#tilt")), JSON.stringify(await tapSizes(A, "#tilt")));
+  ok("3D: the view switch's buttons are 44 px tall on a phone", tall44(await tapSizes(A, ".vsw .btn")), JSON.stringify(await tapSizes(A, ".vsw .btn")));
   // The side you see shows the items: Rack 2's east side, facing the middle of the building (Aisle C), each item that is on the rack once.
   const items = await list("items").catch(() => []);
   const onC = items.filter(i => i.status === "stored" && i.rack === "R2" && i.side === "e" && i.at + Math.min(i.l, i.w) <= 1200);
@@ -758,8 +759,8 @@ await sectionClean("themes (SU:2c)");
   await step(() => drop("raised3"));
   await step(() => drop("raised4"));
   // Off: kept on that phone only, through a reload; the other phone stays in 3D.
-  await step(() => A.click("#tilt"));
-  ok("3D: the 3D button turns it off on that phone: flat, nothing raised showing, kept on the phone", !!(await until(async () => (await leaned(A)) === false)) && (await A.getAttribute("#tilt", "aria-pressed")) === "false" && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === "flat" && (await A.evaluate(() => getComputedStyle(document.querySelector("#planwrap .p-raised")).opacity)) === "0");
+  await step(() => A.click("#viewFlat"));
+  ok("3D: Flat in the view switch turns it off on that phone: flat, Flat pressed, nothing raised showing, kept on the phone", !!(await until(async () => (await leaned(A)) === false)) && (await A.getAttribute("#tilt", "aria-pressed")) === "false" && (await A.getAttribute("#viewFlat", "aria-pressed")) === "true" && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === "flat" && (await A.evaluate(() => getComputedStyle(document.querySelector("#planwrap .p-raised")).opacity)) === "0");
   ok("…the other phone stays in 3D", (await leaned(P)) === true);
   // Retro 2026-12-15: with 3D on from the start, every other word check runs in 3D; standard 21 once on the flat plan
   // too (Empty space on, for its shading; shelf names above their shelves again).
@@ -782,7 +783,7 @@ await sectionClean("themes (SU:2c)");
     await A2.close().catch(() => {});
   }
   await step(() => A.click("#tilt"));
-  ok("…pressed again, it leans back and nothing is kept", !!(await until(async () => (await leaned(A)) === true)) && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === null);
+  ok("…Tilted leans it back again and nothing is kept", !!(await until(async () => (await leaned(A)) === true)) && (await A.evaluate(() => localStorage.getItem("ns-tilt"))) === null);
   await step(() => P.evaluate(() => scrollTo(0, 0)));
   await step(() => A.evaluate(() => scrollTo(0, 0)));
 }
@@ -824,6 +825,8 @@ await sectionClean("raised map (3D) and the Lights slider");
   {
     const aim0 = await v3d(P, () => JSON.stringify(window.__app.v3d().aim()));
     await step(() => P.click("#v3dFull"));
+    // The model takes its new size a frame or two after the page changes: read once the view has settled.
+    await until(async () => (await v3d(P, () => JSON.stringify(window.__app.v3d().aim()))) === aim0, 2000);
     const full = await v3d(P, () => { const v = document.querySelector("#v3d"), r = v.getBoundingClientRect(); return { full: v.classList.contains("full"), cover: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight, under: !!document.querySelector("#q").closest("[inert]"), dialog: v.getAttribute("role") === "dialog" && v.getAttribute("aria-modal") === "true", said: document.querySelector("#v3dFull").textContent, aim: JSON.stringify(window.__app.v3d().aim()) }; });
     ok("3D view: Full screen covers the whole page, everything under it out of reach, the view kept as it was", full.full && full.cover && full.under && full.dialog && full.said === "Exit full screen" && full.aim === aim0, JSON.stringify(full));
     await step(() => P.keyboard.press("Escape"));
@@ -925,11 +928,12 @@ await sectionClean("raised map (3D) and the Lights slider");
   await step(() => P.click("#back"));
   await P.waitForSelector("#ov:not([hidden])").catch(() => {});
   await step(() => clearSearch(P));
-  // The 3D view button is on and off: pressed again, the flat map is back.
+  // The view switch (UI review 2): 3D pressed while the 3D view is open, Tilted not; Tilted closes it, the map tilted again.
   await step(() => P.click("#open3d"));
   await until(async () => (await v3d(P, () => window.__app.v3d()?.count())) > 0, 20000);
-  await step(() => P.click("#open3d"));
-  ok("3D view: its button pressed again closes it, the flat map back", !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#planwrap svg")))) && (await P.getAttribute("#open3d", "aria-pressed")) === "false" && (await P.locator("#v3d canvas").count()) === 0);
+  const sw3d = [await P.getAttribute("#open3d", "aria-pressed"), await P.getAttribute("#tilt", "aria-pressed")];
+  await step(() => P.click("#tilt"));
+  ok("3D view: the view switch shows 3D while it is open, and Tilted closes it, the tilted map back", JSON.stringify(sw3d) === '["true","false"]' && !!(await until(async () => (await P.isHidden("#v3d")) && (await P.isVisible("#planwrap svg")))) && (await P.getAttribute("#open3d", "aria-pressed")) === "false" && (await P.getAttribute("#tilt", "aria-pressed")) === "true" && (await P.evaluate(() => document.querySelector("#planwrap").classList.contains("tilt"))) && (await P.locator("#v3d canvas").count()) === 0, JSON.stringify(sw3d));
   // (Ana's 3D view is still open from above, and stays open for the checks after this.)
   await step(() => A.click("#v3dDown"));
   await A.waitForTimeout(300);
@@ -4583,8 +4587,7 @@ await sectionClean("password sign-in (SU:5b)");
     ok("customer requests (UX 12): the request under Your requests lists both items by label and job, and says what comes next", ticks.length === 2 && ticks.every(c => { const m = mine.find(x => x.code === c); return !!m && rq.includes(`${c.slice(2)} · ${m.job}`); }) && /add these to their next pick list/.test(rq), rq); }
   await toMap(ana.page);
   ok("customer requests: a worker's Pick list button says a request came in", !!(await until(async () => /1 request/.test(await ana.page.textContent("#pickOv")))));
-  ok("…and the overview says 1 customer request waiting (QA 6)", !!(await until(async () => (await ana.page.textContent("#reqLine")) === "1 customer request waiting" && (await ana.page.isVisible("#reqLine")))));
-  await ana.page.click("#reqLine");
+  await ana.page.click("#pickOv"); // the overview's own request line went in UI review R1: the button's count says it
   ok("…and the pick list shows it at the top: who, the note and both items", !!(await until(async () => { const t = await ana.page.textContent("#pickBody .reqs").catch(() => ""); return new RegExp(`${chosen}\\s*asked for 2 items`, "i").test(t) && t.includes("Monday morning please") && ticks.every(c => t.includes(c.slice(2))); })));
   await ana.page.click('#pickBody [data-rq="add"]');
   const ids = mine.filter(m => ticks.includes(m.code)).map(m => m.id);
@@ -4824,9 +4827,9 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1280, height: 800 }
     await p.waitForFunction(() => document.getElementById("brandLogo").naturalWidth > 0 && !document.getElementById("brandLogo").hidden, null, { timeout: 8000 }).catch(() => {});
     await openList(p); // the search list open too: the account menu closes it (it stayed open over Settings)
     await p.click("#acct");
-    const row = await p.evaluate(() => ["brandLogo", "textSize", "theme", "acct"].map(id => Math.round(document.getElementById(id).getBoundingClientRect().top + document.getElementById(id).getBoundingClientRect().height / 2)));
+    const row = await p.evaluate(() => ["brandLogo", "lightBtn", "acct"].map(id => Math.round(document.getElementById(id).getBoundingClientRect().top + document.getElementById(id).getBoundingClientRect().height / 2)));
     const wrapped = { ...(await fitsMenu()), list: await p.isVisible("#res"), row, oneRow: Math.max(...row) - Math.min(...row) <= 4 };
-    ok("phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list", wrapped.open && wrapped.fits && !wrapped.list && wrapped.oneRow, JSON.stringify(wrapped));
+    ok("phone: with a wide logo, the light button and the account button share the logo's row, the account menu fits, and opening it closes the search list", wrapped.open && wrapped.fits && !wrapped.list && wrapped.oneRow, JSON.stringify(wrapped));
     await put("meta/company", co || {});
     await p.setViewportSize(was);
   }

@@ -322,11 +322,11 @@ export const SABOTAGE = [
     fails: ["shelves: an item on Shelf 3 is drawn on it, seen from above"],
   },
   {
-    name: "The Lights slider forgets the stop picked (3D)",
+    name: "The light button forgets what was picked (3D, R3)",
     file: "src/app.js",
     find: '    p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);\n',
     put: "\n",
-    fails: ["Lights: the sun turns the lights on and keeps it on this phone"],
+    fails: ["Lights: the button switches night and day, kept on this phone, saying what it does next"],
   },
   // 3D fixes (2026-12-16).
   {
@@ -365,14 +365,14 @@ export const SABOTAGE = [
     file: "src/style.css",
     find: " .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}\n",
     put: "\n",
-    fails: ["phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
+    fails: ["phone: with a wide logo, the light button and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
   },
   {
     name: "Opening the account menu leaves the search list open (VS)",
     file: "src/app.js",
     find: '  if (open) $("#res").hidden = true;\n',
     put: "\n",
-    fails: ["phone: with a wide logo, Aa, Lights and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
+    fails: ["phone: with a wide logo, the light button and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
   },
   {
     name: "A dialog's title shrinks to fit its buttons (Coun) (VS)",
@@ -497,7 +497,7 @@ export const SABOTAGE = [
     file: "src/app.js",
     find: "  const short = NARROW.matches && !SCK.all,",
     put: "  const short = false,",
-    fails: ["SU:4: on a phone: only the next step shows, above the floor plan"],
+    fails: ["SU:4: on a phone: one line with the next step and Show me, above the floor plan, under 130 px tall (was about 290)"],
   },
   // SU:3a: racks are added and deleted on a new copy only, so these are checked by tests/new-copy.mjs (suite "copy").
   {
