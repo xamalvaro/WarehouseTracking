@@ -6,6 +6,22 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Places and item details (UI review T3, 2026-12-19): a level is written by lvWords ("level 4", never "Level 4
+  // level"), and an aisle opens at its first items from the front, not on the empty racks before them.
+  {
+    name: "T3 (UX 5): a numbered level is written as its name plus level (Level 4 level)",
+    file: "src/app.js",
+    find: "${listWords(lvs.map(l => lvWords(l)))} first",
+    put: "${listWords(lvs.map(l => l.name + \" level\"))} first",
+    fails: ["bay levels: Use every bay's levels is refused while an item is on a level only that bay has"],
+  },
+  {
+    name: "T3 (visual 9): an aisle opens at its front end, on empty racks",
+    file: "src/app.js",
+    find: "  if (!first) return w ? max : 0;\n",
+    put: "  if (first || !first) return w ? max : 0;\n",
+    fails: ["visual 9: an aisle opens scrolled to its first items from the front, not on empty racks"],
+  },
   // Picking (UX 2 and 4, 2026-12-19): a job typed into the pick list adds every item stored for it (it added only the
   // first), and Scan to pick shows the next item in walking order.
   {

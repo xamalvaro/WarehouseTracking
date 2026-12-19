@@ -87,6 +87,9 @@ await new Promise(ok => server.listen(PORT, ok));
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = "") => { if (cond) { pass++; console.log("ok   " + name); } else { fail++; console.log("FAIL " + name + (extra ? "  -> " + extra : "")); } };
 const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch (e) { v = null; } if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 120)); } };
+// An item's details keep Edit details, Find a spot, Delete item and the rest under More (UX 8): opened first, once.
+const openMore = async p => { if ((await p.isVisible('#side [data-act="more"]')) && (await p.isHidden("#itemMore"))) await p.click('#side [data-act="more"]'); };
+const editDetails = async (p, o) => { await openMore(p); await p.click('#side [data-act="details"]', o); };
 // The emulator answers 400 to a phone closing its write stream (TYPE=terminate) when it has already dropped that stream;
 // nothing is lost, the phone is leaving it anyway. It made "no page errors" checks fail now and then (BA:1 to PR 65).
 const CLOSED_STREAM = /Firestore\/Write\/channel\?[^ ]*TYPE=terminate/;
@@ -208,7 +211,7 @@ function roomy(items, skip = [], notFace = "") {
     const on = items.filter(i => i.rack === rack && i.side === side && i.level === lv.id && i.status !== "shipped").map(i => [i.at, i.at + Math.min(i.l, i.w)]);
     for (let sec = 1; sec * 96 <= SETUP.racks[rack].len; sec++) {
       const key = letter + (li + 1) + "-" + sec; if (skip.includes(key)) continue;
-      for (let x = (sec - 1) * 96; x + 50 <= sec * 96; x += 2) if (on.every(([a, b]) => x + 52 <= a || x >= b + 2)) return { code: `L-${letter}${li + 1}-${String(sec).padStart(2, "0")}`, rack, side, level: lv.id, sec, letter, key, name: `Aisle ${letter}, ${lv.name} level` };
+      for (let x = (sec - 1) * 96; x + 50 <= sec * 96; x += 2) if (on.every(([a, b]) => x + 52 <= a || x >= b + 2)) return { code: `L-${letter}${li + 1}-${String(sec).padStart(2, "0")}`, rack, side, level: lv.id, sec, letter, key, name: `Aisle ${letter} · ${lv.name} level · bay ${sec}` }; // as the screen writes it (UX 5)
     }
   }
   return null;
@@ -267,7 +270,7 @@ const seenByAna = await until(async () => (await search(ana.page, first.job.repl
 ok("the other phone sees the move within seconds, without reloading", !!seenByAna, await ana.page.textContent("#res"));
 await sam.page.click('#sstate [data-sc="undo"]');
 ok("Undo puts it back in the database", !!(await until(async () => { const d = await get("items/" + firstId); return d && d.rack === "R1" && d.level === "bottom" && d.at === first.at && (d.hist || []).length === 0; })), JSON.stringify(await get("items/" + firstId)));
-ok("…and on the other phone", !!(await until(async () => /Aisle A, Bottom level/.test(await search(ana.page, first.job.replace("Job ", ""))))));
+ok("…and on the other phone", !!(await until(async () => /Aisle A · Bottom level · bay \d+ \(/.test(await search(ana.page, first.job.replace("Job ", ""))))));
 ok("the search list says where things are in plain words", /near the back wall|middle of the rack|near the front/.test(await ana.page.textContent("#res")));
 await clearSearch(ana.page);
 
@@ -427,15 +430,26 @@ ok("its label number was handed out by the database", added && reservedCodes.has
 ok("…and the other phone sees it", !!(await until(async () => /Test Builders · Ridgeview Elementary/.test(await search(ana.page, "Ridgeview")))));
 ok("its details show customer, job, PO and item number", await sam.page.evaluate(() => { const t = document.querySelector("#side").innerText; return /Customer\s+Test Builders/.test(t) && /Job\s+Ridgeview Elementary\n/.test(t) && /PO\s+PO-77\n/.test(t) && /Item #\s+12/.test(t); }));
 ok("a search finds it by customer too", /Ridgeview Elementary/.test(await search(ana.page, "test builders")));
+{
+  // UX 5 and 8: Where says the bay, and where along the rack in brackets; Move and Add to pick list up front, the rest
+  // under More (Delete item last, apart), each row 44 px tall.
+  const P = sam.page, d = await P.evaluate(() => ({ where: document.querySelector("#side .dl dd")?.textContent, front: [...(document.querySelector('#side [data-act="move"]')?.parentElement.children || [])].map(b => b.dataset.act).join(), shut: !!document.querySelector("#itemMore")?.hidden }));
+  await P.click('#side [data-act="more"]');
+  const m = await P.evaluate(() => [...document.querySelectorAll("#itemMore .btn")].map(b => b.dataset.act || (b.dataset.delitem ? "delete" : "")));
+  const ts = await tapSizes(P, "#itemMore .btn");
+  ok("UX 5 and 8: its details say the bay and where along the rack, Move and Add to pick list up front, the rest under More, Delete item last", /^Aisle C · .+ · bay \d+ \((near the back wall|middle of the rack|near the front)\)$/.test(d.where) && d.front === "move,addpick,more,close" && d.shut && m[0] === "details" && m.includes("flag") && m.at(-1) === "delete" && tall44(ts), JSON.stringify([d, m, ts]));
+  await P.click('#side [data-act="more"]');
+}
+
 await clearSearch(ana.page);
 
 // Edit details: Cancel changes nothing; Save sends only what you changed, so another phone's change to another field stays.
 const histLen = (added.hist || []).length;
-await sam.page.click('#side [data-act="details"]');
+await editDetails(sam.page);
 await sam.page.fill('#detForm [name="job"]', "Not this");
 await sam.page.click('#side [data-act="detcancel"]');
 ok("Cancel on Edit details changes nothing", /Job\s+Ridgeview Elementary\n/.test(await sam.page.innerText("#side")) && (await get("items/" + added.id)).job === "Ridgeview Elementary");
-await sam.page.click('#side [data-act="details"]');
+await editDetails(sam.page);
 await sam.page.fill('#detForm [name="customer"]', "Acme Test Co"); await sam.page.fill('#detForm [name="po"]', ""); await sam.page.fill('#detForm [name="h"]', "50");
 await sam.page.screenshot({ path: SHOTS + "edit-details-desktop.png" });
 await putMany([["items/" + added.id, { ...(await get("items/" + added.id)), note: "from Ana" }]]); // Ana changes the notes meanwhile
@@ -463,10 +477,10 @@ ok("…shows as Unknown item and needs attention", /Unknown item/.test(await sam
 await sam.page.screenshot({ path: SHOTS + "unknown-desktop.png" });
 ok("…and a search for unknown finds it", /Unknown item/.test(await search(ana.page, "unknown")));
 await clearSearch(ana.page);
-await sam.page.click('#side [data-act="details"]');
+await editDetails(sam.page);
 await sam.page.fill('#detForm [name="customer"]', "Test Builders"); await sam.page.fill('#detForm [name="job"]', "Ridgeview Elementary");
 await sam.page.fill('#detForm [name="note"]', "temp"); await sam.page.click('#detForm button[type="submit"]');
-await sam.page.click('#side [data-act="details"]'); await sam.page.fill('#detForm [name="note"]', ""); // clearing the notes keeps an empty note
+await editDetails(sam.page); await sam.page.fill('#detForm [name="note"]', ""); // clearing the notes keeps an empty note
 await sam.page.click('#detForm button[type="submit"]');
 ok("clearing the notes saves an empty note and search still works", !!(await until(async () => (await get("items/" + unk.id))?.note === "")) && /Ridgeview/.test(await search(sam.page, "ridgeview")));
 await clearSearch(sam.page);
@@ -504,6 +518,32 @@ await ana.page.waitForSelector("#av:not([hidden])");
 ok("the other phone uses the new rack length", !!(await until(async () => /1,300 in long/.test(await ana.page.textContent("#side")))));
 ok("someone who isn't an admin doesn't see Edit rack", await ana.page.isHidden("#editRack"));
 await ana.page.click("#back"); await ana.page.waitForSelector("#ov:not([hidden])");
+
+// Visual 9: an aisle opens at its first items from the front, not on the empty racks before them. On Ana's phone, the
+// rack side whose front stretch is emptiest (a few hundred inches with nothing on it: the front alone shows none).
+{
+  const A = ana.page, saved = (await get("meta/racks"))?.racks || {}, all = await list("items");
+  const onPlan = await A.evaluate(() => [...document.querySelectorAll("#fill [data-face]")].map(b => b.dataset.face));
+  const sides = Object.values(SETUP.faces).filter(F => onPlan.includes(F.id)).map(F => {
+    const len = saved[F.rack]?.len || SETUP.racks[F.rack].len,
+      on = all.filter(i => i.rack === F.rack && i.side === F.side && i.status === "stored" && i.at + Math.min(i.l, i.w) <= len),
+      first = on.reduce((a, i) => (!a || i.at + Math.min(i.l, i.w) > a.at + Math.min(a.l, a.w) ? i : a), null);
+    return { f: F.id, w: F.side === "w", first, gap: first ? len - first.at - Math.min(first.l, first.w) : 0 };
+  }).sort((a, b) => b.gap - a.gap);
+  const S = sides[0];
+  if (S && S.first) {
+    // Once the walk back out of the last aisle has finished (a tap while it runs is ignored).
+    await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
+    await A.evaluate(f => document.querySelector(`#fill [data-face="${f}"]`)?.click(), S.f);
+    await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {});
+    await A.waitForFunction(() => !document.querySelector("#skip").offsetParent, null, { timeout: 5000 }).catch(() => {});
+  }
+  const sc = await A.evaluate(() => { const s = document.querySelector("#scroller"); return s ? { left: s.scrollLeft, max: s.scrollWidth - s.clientWidth } : null; });
+  const offFront = !!sc && (S?.w ? sc.left < sc.max - 1 : sc.left > 1);
+  ok("visual 9: an aisle opens scrolled to its first items from the front, not on empty racks", !!S?.first && S.gap >= 300 && offFront && (await itemInView(A, S.first.id)), JSON.stringify({ f: S?.f, gap: S?.gap, sc, onPlan, av: await A.isVisible("#av") }));
+  if (await A.isVisible("#back")) { await A.click("#back"); await A.waitForSelector("#ov:not([hidden])"); }
+}
+
 
 // The size check looks at the levels of every rack, not just one: give Rack 4 a tall level for a moment.
 await sam.page.click("#back"); await sam.page.waitForSelector("#ov:not([hidden])");
@@ -852,7 +892,7 @@ await sectionClean("raised map (3D) and the Lights slider");
   await P.waitForTimeout(300);
   const at = await v3d(P, () => window.__app.v3d().screenOf("v3d1"));
   await step(() => P.mouse.click(at.x, at.y));
-  ok("3D view: tapping a load moves the pin to it and says what and where it is", !!(await until(async () => (await P.isVisible("#v3dChip")) && /Job Turned/.test(await P.textContent("#v3dChip")) && /Aisle F, Top level/.test(await P.textContent("#v3dChip")))) && (await v3d(P, () => window.__app.v3d().picked())) === "v3d1", JSON.stringify([at, await P.textContent("#v3dChip").catch(() => "")]));
+  ok("3D view: tapping a load moves the pin to it and says what and where it is", !!(await until(async () => (await P.isVisible("#v3dChip")) && /Job Turned/.test(await P.textContent("#v3dChip")) && /Aisle F · Top level · bay \d/.test(await P.textContent("#v3dChip")))) && (await v3d(P, () => window.__app.v3d().picked())) === "v3d1", JSON.stringify([at, await P.textContent("#v3dChip").catch(() => "")]));
   // QA item 20 (2026-12-16): leaving for it doesn't jump. Every frame until the 3D view is gone: is it still showing, is
   // the aisle showing under it, how far back the camera is, and how see-through the 3D view is.
   const far0 = await v3d(P, () => {
@@ -1025,8 +1065,8 @@ await sectionClean("3D view");
   await search(P, "No Weight Load");
   await P.click('#res [data-item="ba4light"]');
   await P.waitForSelector("#av:not([hidden])");
-  await P.waitForSelector('#side [data-act="details"]');
-  await P.click('#side [data-act="details"]');
+  await P.waitForSelector('#side [data-act="move"]');
+  await editDetails(P);
   await P.fill('#detForm [name="weight"]', "0"); await P.click('#detForm button[type="submit"]');
   ok("Edit details refuses a weight of 0", /Weight must be whole pounds from 1 to 10,000/.test(await P.textContent("#detMsg")));
   await P.fill('#detForm [name="weight"]', "420"); await P.click('#detForm button[type="submit"]');
@@ -1051,13 +1091,13 @@ await sectionClean("3D view");
     const said = await P.textContent("#msg");
     ok("dragging a load onto a level it's too heavy for is refused", !!at && /Can't go there: too heavy for the Middle level: 350 lbs, limit 300 lbs\./.test(said) && (await get("items/ba4heavy")).level !== "middle", JSON.stringify([at, said]));
   }
-  await P.click('#side [data-act="details"]');
+  await editDetails(P);
   await P.fill('#detForm [name="weight"]', ""); await P.click('#detForm button[type="submit"]');
   ok("emptying the weight in Edit details deletes it", !!(await until(async () => { const d = await get("items/ba4light"); return d && !("weight" in d); })));
   ok("…and its details say Weight Not entered", /WeightNot entered/.test(await P.textContent("#side")), await P.textContent("#side"));
   // Damaged on arrival (7A) in Edit details: ticked with nothing said is refused; saved, it shows in the details and the
   // history; unticked, it is cleared to null (never deleted: keepsDamage) and the history says so.
-  await P.click('#side [data-act="details"]');
+  await editDetails(P);
   await P.check('#detForm [name="dmg"]');
   ok("damaged on arrival: ticking it in Edit details shows the What's damaged box", await P.isVisible('#detForm [name="damage"]'));
   await P.click('#detForm button[type="submit"]');
@@ -1066,7 +1106,7 @@ await sectionClean("3D view");
   ok("…saved tidied, with its own history line", !!(await until(async () => { const d = await get("items/ba4light"); return d?.damage === "Wrap torn" && d.hist.at(-1).how === "damage" && d; })));
   const side = await P.textContent("#side");
   ok("…and the item's details say Damaged on arrival and Marked damaged in its history", /Damaged on arrival Wrap torn/.test(side) && /Marked damaged: Wrap torn/.test(side), side);
-  await P.click('#side [data-act="details"]'); await P.uncheck('#detForm [name="dmg"]'); await P.click('#detForm button[type="submit"]');
+  await editDetails(P); await P.uncheck('#detForm [name="dmg"]'); await P.click('#detForm button[type="submit"]');
   ok("…unticked, it is cleared and the history says so", !!(await until(async () => { const d = await get("items/ba4light"); return d && "damage" in d && d.damage === null; })) && /Damage mark cleared/.test(await P.textContent("#side")) && !(await P.isVisible("#side .dmgbox")));
   await P.click('#side [data-act="close"]').catch(() => {});
   await P.click("#back"); await P.waitForSelector("#ov:not([hidden])");
@@ -1936,7 +1976,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   const was = Object.fromEntries(await Promise.all([seeded[10][0], ...others.map(x => "items/" + x), "meta/picklist"].map(async k => [k, await get(k)])));
   await put("meta/picklist", { ids: [hid, ...others], picked: [] });
   await search(A, hjob); await A.click(`#res [data-item="${hid}"]`);
-  ok("hold: Ana, a worker, has the item's details open…", !!(await until(() => A.isVisible('#side [data-act="details"]'))));
+  ok("hold: Ana, a worker, has the item's details open…", !!(await until(() => A.isVisible('#side [data-act="move"]'))));
   ok("…and no Put on hold (admins only)", (await A.locator("#side [data-hold]").count()) === 0);
   await search(P, hjob); await P.click(`#res [data-item="${hid}"]`);
   await P.click('#side [data-hold="open"]');
@@ -2027,17 +2067,19 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   const was = Object.fromEntries(await Promise.all([seeded[10][0], "meta/picklist"].map(async k => [k, await get(k)])));
   await put("meta/picklist", { ids: [did], picked: [] });
   await search(A, djob); await A.click(`#res [data-item="${did}"]`);
-  ok("delete: Ana, a worker, has the item's details open…", !!(await until(() => A.isVisible('#side [data-act="details"]'))));
+  ok("delete: Ana, a worker, has the item's details open…", !!(await until(() => A.isVisible('#side [data-act="move"]'))));
   ok("…and no Delete item (admins only)", (await A.locator("#side [data-delitem]").count()) === 0);
   await search(P, djob); await P.click(`#res [data-item="${did}"]`);
+  await until(() => P.isVisible('#side [data-act="more"]')); await openMore(P);
   await until(() => P.isVisible("#side [data-delitem]"));
   { const ts = await tapSizes(P, "#side [data-delitem]"); ok("delete: Sam sees Delete item, at least 44 px tall", ts.length === 1 && tall44(ts), JSON.stringify(ts)); }
   await P.click("#side [data-delitem]");
-  ok("delete: it leaves Sam's map and details at once", !(await P.evaluate(id => !!window.__app.peek(id), did)) && !(await P.isVisible('#side [data-act="details"]')));
+  ok("delete: it leaves Sam's map and details at once", !(await P.evaluate(id => !!window.__app.peek(id), did)) && !(await P.isVisible('#side [data-act="move"]')));
   await P.click("#toast [data-undo]");
   ok("…Undo puts it back on his map and the pick list", (await P.evaluate(id => !!window.__app.peek(id), did)) && !!(await until(async () => ((await get("meta/picklist"))?.ids || []).includes(did))));
   ok("…and nothing was deleted", !!(await get(seeded[10][0])) && !(await get("deleted/" + did)));
   await search(P, djob); await P.click(`#res [data-item="${did}"]`);
+  await P.waitForSelector('#side [data-act="more"]'); await openMore(P);
   await P.click("#side [data-delitem]");
   ok("delete: once the Undo has gone it is deleted, with its deleted note", !!(await until(async () => !(await get(seeded[10][0])) && !!(await get("deleted/" + did)), 15000)));
   ok("…off the pick list", !((await get("meta/picklist"))?.ids || []).includes(did));
@@ -2738,7 +2780,7 @@ await sectionClean("items past the end of a shortened rack (P6)");
   const wordsInside = p => p.evaluate(() => (document.querySelector("#fvPlan").scrollIntoView({ block: "center" }), [...document.querySelectorAll("#fvPlan .fmark")].flatMap(g => { const body = document.querySelector(`#fvPlan .fload[data-fload="${g.dataset.mark}"] .p-fload`); if (!body) return [{ t: g.textContent, ok: false, seen: false }]; const b = body.getBoundingClientRect(); return [...g.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { t: t.textContent, ok: r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, seen: !!top && top.closest(".fmark") === g }; }); })));
   {
     const w = await wordsInside(P);
-    ok("…the stacked load has its Stacked tag, and a job on its plate, each inside its load and none hidden (desktop)", w.some(x => x.t === "Stacked") && w.some(x => x.t === "FV Base") && w.every(x => x.ok && x.seen), JSON.stringify(w));
+    ok("…the stacked load has its Stacked tag, and its customer's short form and label on its plate (visual 8), each inside its load and none hidden (desktop)", w.some(x => x.t === "Stacked") && w.some(x => x.t === "TB · " + codeFor(9701).slice(2)) && w.every(x => x.ok && x.seen), JSON.stringify(w));
   }
   // A real tap on the load's middle, where its own job plate sits on top (the plate opens the same load).
   await P.locator('#fvPlan .fload[data-fload="fv3"]').click({ force: true });
@@ -3047,12 +3089,12 @@ const openShelf = async (p, id) => {
   // Ana's phone: search says where it is in a shelf's words, and the shelf view opens on it.
   await openList(A);
   await A.locator("#q").pressSequentially("Shelf Box");
-  const res = await until(async () => { const t = await txt(A, "#res"); return /Shelf 1, level 1/.test(t) && t; });
+  const res = await until(async () => { const t = await txt(A, "#res"); return /Shelf 1 · level 1 · unit 1/.test(t) && t; });
   ok("Ana's search finds it on Shelf 1, level 1", !!res, await txt(A, "#res"));
   await A.click(`#res [data-item="${box?.id}"]`).catch(() => {});
   await A.waitForSelector("#av:not([hidden])", { timeout: 5000 }).catch(() => {}); await settle(A);
   ok("…tapping it opens Shelf 1's view with it in view", (await txt(A, "#avTitle")) === "Shelf 1 · J" && !!(await until(() => itemInView(A, box?.id))));
-  ok("…its pop-up says where: Shelf 1, level 1", /Shelf 1, level 1/.test(await txt(A, "#side")), await txt(A, "#side"));
+  ok("…its pop-up says where: Shelf 1, level 1", /Shelf 1 · level 1 · unit 1/.test(await txt(A, "#side")), await txt(A, "#side"));
   await clearSearch(A);
   await A.click("#back"); await A.waitForSelector("#ov:not([hidden])"); await settle(A);
   ok("…‹ Overview zooms back out to Shelf 1 on the plan", await A.isVisible("#ov") && await A.evaluate(() => document.activeElement?.dataset?.sv === "S1"));
@@ -3202,7 +3244,7 @@ await sectionClean("shelves (BA:6a)");
   const put1 = await until(async () => { const d = await get("items/b6a"); return d && d.rack === "S1" && d; });
   ok("scanning a box, then L-J2-01, puts it on Shelf 1, level 2, unit 1", !!put1 && put1.side === "f" && put1.level === "l2" && put1.at >= 0 && put1.at + 20 <= 73 && put1.status === "stored", JSON.stringify(put1));
   ok("…the scan screen says so in a shelf's words", /Moved Test Builders · Shelf Scan Box/.test(await txt(A, "#sstate")) && /to Shelf 1, level 2, unit 1\./.test(await txt(A, "#sstate")), await txt(A, "#sstate"));
-  ok("…Sam's phone sees it on Shelf 1, level 2", !!(await until(async () => /Shelf 1, level 2/.test(await search(P, "Shelf Scan Box")))), await txt(P, "#res"));
+  ok("…Sam's phone sees it on Shelf 1, level 2", !!(await until(async () => /Shelf 1 · level 2 · unit \d/.test(await search(P, "Shelf Scan Box")))), await txt(P, "#res"));
   await clearSearch(P);
   // A box too tall for a shelf level (30 in, levels 18 in): refused, with another spot or Choose on screen.
   await typeCode(A, code.b6p);
@@ -3565,8 +3607,8 @@ await sectionClean("shelf space, fill, empty space and Find a spot (BA:6c)");
   await openList(P);
   await P.locator("#q").pressSequentially("Grow Box");
   await P.click('#res [data-item="tdGrow"]').catch(() => {});
-  await P.waitForSelector('#side [data-act="details"]', { timeout: 5000 }).catch(() => {});
-  await P.click('#side [data-act="details"]', { timeout: 5000 }).catch(() => {});
+  await P.waitForSelector('#side [data-act="move"]', { timeout: 5000 }).catch(() => {});
+  await editDetails(P, { timeout: 5000 }).catch(() => {});
   await P.fill('#detForm [name="w"]', "36", { timeout: 5000 }).catch(() => {}); await P.click('#detForm button[type="submit"]', { timeout: 5000 }).catch(() => {});
   ok("…a size typed in Edit details that makes an item too deep for its shelf is saved, and says to move it", !!(await until(async () => (await get("items/tdGrow"))?.w === 36)) && /Too deep for Shelf 3 \(30 in, limit 27 in\): move it\./.test(await txt(P, "#toast")), await txt(P, "#toast"));
   await P.click('#side [data-act="close"]').catch(() => {});
@@ -5183,7 +5225,7 @@ await sectionClean("bays (4A)");
   await step(() => P.click("#editRack"));
   await step(() => P.click(`${F} [data-rk="pickbay"][data-n="3"]`));
   await step(() => P.click(`${F} [data-rk="stdlv"]`));
-  ok("bay levels: Use every bay's levels is refused while an item is on a level only that bay has", /Move the 1 item off Bay 3's Level 4 level first/.test(await rackMsg()) && !!(await P.$(`${F} [name="n3"]`)), await rackMsg());
+  ok("bay levels: Use every bay's levels is refused while an item is on a level only that bay has", /Move the 1 item off Bay 3's level 4 first/.test(await rackMsg()) && !!(await P.$(`${F} [name="n3"]`)), await rackMsg());
   // Standard 7: another admin gives bay 5 its own levels while this form is open; saving bay 3 keeps theirs.
   const now = (await get("meta/racks")).racks;
   await put("meta/racks", { racks: { ...now, R1: { ...now.R1, bayLevels: { ...now.R1.bayLevels, 5: [{ id: "bottom", name: "Bottom", clear: 120 }] } } }, updatedBy: "Lee K.", updatedAt: Date.now() });
@@ -5234,9 +5276,9 @@ await sectionClean("levels per bay (4A)");
   await step(() => toMap(P));
   await step(() => search(P, "Track Job"));
   await step(() => P.click('#res [data-item="wyt"]'));
-  await step(() => P.waitForSelector('#side [data-act="details"]'));
+  await step(() => P.waitForSelector('#side [data-act="move"]'));
   ok("what you track: the item's details show Item # but no PO once it is off", await P.evaluate(() => { const t = document.querySelector("#side").innerText; return /Item #\s+77/.test(t) && !/\bPO\b/.test(t); }), await P.innerText("#side").catch(() => ""));
-  await step(() => P.click('#side [data-act="details"]'));
+  await step(() => editDetails(P));
   ok("what you track: Edit details has a BOL box and no PO box", (await P.locator('#detForm [name="c1"]').count()) === 1 && !(await P.locator('#detForm [name="po"]').count()) && /BOL \(optional\)/.test(await P.textContent("#detForm").catch(() => "")));
   await step(() => P.locator('#detForm [name="c1"]').pressSequentially("BOL-5521"));
   await P.locator("#side").screenshot({ path: SHOTS + "what-you-track-edit-details.png" }).catch(() => {});
@@ -5249,7 +5291,7 @@ await sectionClean("levels per bay (4A)");
   ok("what you track: the other phone finds the item by its BOL", !!(await until(async () => /Track Job/.test(await search(A, "BOL-5521")))));
   await clearSearch(A);
   // Emptying it in Edit details removes it from the database (keepsOwn lets only that through).
-  await step(() => P.click('#side [data-act="details"]'));
+  await step(() => editDetails(P));
   await step(() => P.fill('#detForm [name="c1"]', ""));
   await step(() => P.click('#detForm button[type="submit"]'));
   ok("what you track: emptying BOL in Edit details removes it", !!(await until(async () => { const d = await get("items/wyt"); return d && !("c1" in d) && d.hist?.at(-1)?.cleared?.[0] === "c1"; })), JSON.stringify(await get("items/wyt")));
