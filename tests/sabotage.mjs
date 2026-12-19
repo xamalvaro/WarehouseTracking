@@ -22,6 +22,15 @@ export const SABOTAGE = [
     put: "    const [nx, then] = PL.ids.map(findAny).filter(Boolean).filter(",
     fails: ["Scan to pick: the next item in walking order shows with where it is and its label, then the one after it"],
   },
+  // Receiving and put-away (UX 9, 2026-12-19): picking up another item while one still needs a spot said it "stays where
+  // it was", as if it had a place.
+  {
+    name: "UX 9: picking up another while one still needs a spot says it stays where it was",
+    file: "src/app.js",
+    find: "    : needsSpot.some(i => i.id === had.id)\n      ? {",
+    put: "    : false\n      ? {",
+    fails: ["put-away: picking up another while one still needs a spot says so"],
+  },
   // Errors on phones reach Alvaro (pre-sale, 2026-12-18): an error the app didn't catch is sent to reportError, once,
   // and one that happens offline waits on the phone until it's back online.
   {
