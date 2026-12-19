@@ -1,6 +1,7 @@
 {
   "map": [
-    "Settings is in five sections. On a phone it opens as a list of them.",
-    "Admins: Bills shows one Total column while storage is the only charge."
+    "Blank labels: Same as last fills in the customer and job, and names are suggested.",
+    "With one item in hand, the scanner shows its best spot. Show opens it on the rack.",
+    "Picking up another item while one still needs a spot says so, with Carry both."
   ]
 }
