@@ -1023,7 +1023,25 @@ await sectionClean("3D view");
     roomOn = sec => onMid.every(i => i.at >= (sec - 1) * 96 + 52 || i.at + Math.min(i.l, i.w) + 2 <= (sec - 1) * 96);
   let sec = 1; while (!roomOn(sec) && sec * 96 < SETUP.racks.R2.len) sec++;
   const label = `L-B2-${String(sec).padStart(2, "0")}`;
+  // Put-away (UX 3, 9): one item in hand offers the best spot, Show opens it to place; picking up another while it
+  // still needs a spot says so, and Carry both keeps both.
   await openScan(A);
+  await typeCode(A, codeFor(962));
+  const best = (await until(async () => { const t = await A.textContent("#bestSpot").catch(() => ""); return /^Best spot: /.test(t) && t; })) || "";
+  ok("put-away: one item in hand shows the best spot, with its aisle or shelf, level and bay", /^Best spot: (Aisle [A-Z]|.+) · .*level.* · (bay|unit) \d+/.test(best), best);
+  await typeCode(A, codeFor(961));
+  const still = (await until(async () => { const t = await A.textContent("#sstate"); return /still needs a spot/.test(t) && t; })) || (await A.textContent("#sstate"));
+  ok("put-away: picking up another while one still needs a spot says so", /Test Builders · No Weight Load still needs a spot\..*Now carrying Test Builders · Tall Load\./.test(still) && tall44(await tapSizes(A, '#sstate [data-sc="both"], #sstate [data-sc="okay"], #bestSpot .btn')), still);
+  await A.click('#sstate [data-sc="both"]').catch(() => {});
+  ok("…Carry both turns on Move several and keeps both in hand", (await A.isChecked("#multi")) && (await A.locator("#sstate [data-putdown]").count()) === 2 && !(await A.locator("#bestSpot").count()));
+  await A.uncheck("#multi");
+  await A.click('#sstate [data-sc="best"]').catch(() => {});
+  const placing = await until(async () => /Pick a spot for Test Builders · Tall Load/.test(await A.textContent("#msg").catch(() => "")) && (await A.isHidden("#scan")));
+  ok("…Show opens the best spot on the rack, ready to place the item in hand", !!placing, await A.textContent("#msg").catch(() => ""));
+  await A.keyboard.press("Escape");
+  if (await A.isVisible("#av")) { await A.click("#back").catch(() => {}); await A.waitForSelector("#ov:not([hidden])").catch(() => {}); }
+  await openScan(A);
+  for (const x of await A.locator("#sstate [data-putdown]").all()) await x.click();
   await typeCode(A, codeFor(960)); await typeCode(A, label);
   const heavySaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too heavy/.test(t) && t; })) || (await A.textContent("#sstate"));
   ok("a load heavier than a level's weight limit is refused there, on another phone", /Test Builders · Heavy Load is too heavy for the Middle level/.test(heavySaid) && /Heavy Load weighs 350 lbs; this level takes up to 300 lbs\./.test(heavySaid), heavySaid);
@@ -1032,7 +1050,7 @@ await sectionClean("3D view");
   const alt = await A.textContent('#sstate [data-sc="alt"]').catch(() => "");
   await A.click('#sstate [data-sc="alt"]').catch(() => {});
   const altPlaced = await until(async () => { const d = await get("items/ba4heavy"); return d?.status === "stored" && d; });
-  ok("…the suggested level takes it, and isn't the Middle level", !!altPlaced && altPlaced.level !== "middle" && /^Put it on (Bottom|Top), bay \d+$/.test(alt), JSON.stringify([alt, altPlaced && altPlaced.level]));
+  ok("…the suggested level takes it, isn't the Middle level, and its button names the aisle (UX 10)", !!altPlaced && altPlaced.level !== "middle" && /^Put it in Aisle B, (Bottom|Top) level, bay \d+$/.test(alt), JSON.stringify([alt, altPlaced && altPlaced.level]));
   // Too tall is refused too now (it used to have a Place anyway button).
   await typeCode(A, codeFor(961)); await typeCode(A, label);
   const tallSaid = (await until(async () => { const t = await A.textContent("#sstate"); return /too tall/.test(t) && t; })) || (await A.textContent("#sstate"));
@@ -1119,6 +1137,14 @@ await sectionClean("3D view");
   ok("a weight typed when linking a blank label is saved", arrival && arrival.weight === 125, JSON.stringify(arrival));
   ok("damaged on arrival: ticked when linking a blank label, it is saved with what was damaged and a history line", arrival?.damage === "Corner crushed" && arrival.hist?.[0]?.how === "damage" && arrival.hist[0].what === "Corner crushed", JSON.stringify(arrival));
   await A.click('#sstate [data-sc="undo"]').catch(() => {});
+  // Receiving (UX 1): the next blank label offers Same as last, and Customer suggests names as it's typed.
+  await typeCode(A, codeFor(BLANK_START + 6)); await A.waitForSelector("#newForm");
+  const same = await A.textContent('#newForm [data-sc="samelast"]').catch(() => "");
+  await A.click('#newForm [data-sc="samelast"]').catch(() => {});
+  ok("receiving: the next blank label offers Same as last, and it fills Customer and Job", /Same as last: Test Builders · Weighed Arrival/.test(same) && (await A.inputValue('#newForm [name="customer"]')) === "Test Builders" && (await A.inputValue('#newForm [name="job"]')) === "Weighed Arrival" && tall44(await tapSizes(A, '#newForm [data-sc="samelast"]')), same);
+  await A.fill('#newForm [name="customer"]', ""); await A.locator('#newForm [name="customer"]').pressSequentially("Test");
+  const sugg = await A.evaluate(() => [...document.querySelectorAll("#dlCust option")].map(o => `${o.value} (${o.label})`).join("; "));
+  ok("receiving: Customer suggests the customers already stored, with their item counts", (await A.getAttribute('#newForm [name="customer"]', "list")) === "dlCust" && /Test Builders \(\d+ items?\)/.test(sugg), sugg);
   await closeScan(A);
   // Sam empties the weight limit again in the rack form: it's deleted from the database, and nothing else of Rack 2 changes.
   await P.click('#fill [data-face="R2w"]');

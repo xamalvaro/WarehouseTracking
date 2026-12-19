@@ -2092,7 +2092,7 @@ function renderSide() {
   if (st.mode === "details" && st.sel) {
     const it = ITEMS.find(i => i.id === st.sel),
       inp = (n, label, v, max, extra = "") =>
-        `<label>${label}<input name="${n}" autocomplete="off" maxlength="${max}" value="${esc(v ?? "")}"${extra}></label>`;
+        `<label>${label}<input name="${n}"${n === "customer" ? ' list="dlCust"' : n === "job" ? ' list="dlJob"' : ""} autocomplete="off" maxlength="${max}" value="${esc(v ?? "")}"${extra}></label>`;
     el.innerHTML = `<h3>Edit details</h3><p style="margin:0 0 8px;color:var(--mist)">${esc(itemName(it))} · label ${esc(it.code.slice(2))}</p><form class="form" id="detForm" novalidate>${inp("customer", "Customer", it.customer, 80)}${inp("job", "Job", it.job, 80)}${fieldInputs(it)}<label>Type<select name="type">${Object.entries(
       TYPES,
     )
@@ -2111,7 +2111,7 @@ function renderSide() {
   }
   if (st.mode === "place") {
     const d = st.draft;
-    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label>${fieldInputs(d, placeId)}<label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
+    el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" list="dlCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" list="dlJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label>${fieldInputs(d, placeId)}<label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
       TYPES,
     )
       .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
@@ -5299,9 +5299,12 @@ function onItem(code) {
   }
   const had = SC.carry.length && !SC.multi && SC.carry[0] !== it.id ? findAny(SC.carry[0]) : null;
   carryAdd(it.id);
-  SC.view = had
-    ? { type: "info", text: `You put down ${itemName(had)} (it stays where it was). Now carrying ${itemName(it)}.` }
-    : null;
+  // Put down while it still needs a spot (UX 9): said plainly, with Carry both; anything else stays where it was.
+  SC.view = !had
+    ? null
+    : needsSpot.some(i => i.id === had.id)
+      ? { type: "putdown", had: had.id, id: it.id }
+      : { type: "info", text: `You put down ${itemName(had)} (it stays where it was). Now carrying ${itemName(it)}.` };
   renderScan();
 }
 function onLoc(p) {
@@ -5684,7 +5687,7 @@ function renderScan() {
                   : `${locName(pr.L)} is full for this one (${along(it, r)} in along the ${pr.L.r.shelf ? "shelf" : "rack"}).`;
         h += `<div class="scard bad pop"><b class="big">${esc(head)}</b>
     <p>${esc(body)}</p><div class="btns">
-    ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it on ${esc(pr.L.r.shelf ? lvWords(pr.alt.L.lv) : pr.alt.L.lv.name)}, ${secWord(pr.L.r)} ${pr.alt.L.sec}</button>` : ""}
+    ${pr.alt ? `<button class="btn go" type="button" data-sc="alt">Put it in ${esc(faceName(pr.L.F.id))}, ${esc(lvWords(pr.alt.L.lv))}, ${secWord(pr.L.r)} ${pr.alt.L.sec}</button>` : ""}
     ${why === "deep" && !many ? `<button class="btn go" type="button" data-sc="spot">Find a spot</button>` : `<button class="btn" type="button" data-sc="screen">Choose on screen</button>`}</div></div>`;
       }
     } else if (v.type === "bad")
@@ -5695,7 +5698,12 @@ function renderScan() {
       h += `<div class="scard info pop"><b class="big">${esc(OTHER_NAME)}</b>${noteForm("scan", "Put it here", "", true)}</div>`;
     else if (v.type === "info")
       h += `<div class="scard info pop"><p>${esc(v.text)}</p>${v.undo ? `<div class="btns"><button class="btn" type="button" data-sc="undo">Undo</button></div>` : ""}</div>`;
-    else if (v.type === "pickadd") {
+    else if (v.type === "putdown") {
+      const had = findAny(v.had),
+        it = findAny(v.id);
+      if (had && it)
+        h += `<div class="scard info pop"><b class="big">${esc(itemName(had))} ${needsSpot.some(i => i.id === had.id) ? "still needs a spot" : "was put down"}.</b><p>${needsSpot.some(i => i.id === had.id) ? "It's back on the Needs a spot list. " : ""}Now carrying ${esc(itemName(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="both">Carry both</button><button class="btn" type="button" data-sc="okay">OK</button></div></div>`;
+    } else if (v.type === "pickadd") {
       const it = findAny(v.id);
       h += `<div class="scard info pop"><b class="big">${esc(itemName(it))} isn't on the pick list</b><p>${esc(placeText(it))}.</p><div class="btns"><button class="btn" type="button" data-sc="pickadd">Add it and mark it picked</button></div></div>`;
     } else if (v.type === "shipped") {
@@ -5711,8 +5719,9 @@ function renderScan() {
         h += `<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length ? `${plural(its.length, "item", "items")} here. Pick one up to move it, or scan an item first and then this label to put it here.` : "Empty. Scan an item first, then this label, to put it here."}</p>${its.length ? `<ul>${its.map(i => itemRow(i, `<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>` : ""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the ${L.r.shelf ? "shelf" : "rack"}</button></div></div>`;
       }
     } else if (v.type === "blank") {
+      const last = lastLink();
       h += `<div class="scard info pop"><b class="big">Blank label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
-   <form class="form" id="newForm" novalidate><div class="g2"><label>Customer<input name="customer" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
+   <form class="form" id="newForm" novalidate>${last ? `<button class="btn samelast" type="button" data-sc="samelast">↻ Same as last: ${esc(last.customer)} · ${esc(last.job)}</button>` : ""}<div class="g2"><label>Customer<input name="customer" list="dlCust" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" list="dlJob" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
      TYPES,
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
@@ -5735,10 +5744,74 @@ function renderScan() {
         : v && v.type === "blank"
           ? ""
           : `<p class="prompt">${SC.task ? taskPrompt() : done ? "Next: scan another item." : "Scan an item, a rack or shelf label, a floor storage label or a dock label."}</p>`;
-  h = taskBar() + (done ? out + next + hand : next + hand + out);
+  h = taskBar() + (done ? out + next + bestSpotCard() + hand : next + bestSpotCard() + hand + out);
   el.innerHTML = h;
   renderInHand();
 }
+// Best spot (UX 3): with one item in hand (Move several off), the first spot Find a spot would offer, worked out again on
+// every draw (standard 27). Not while counting or picking, on a blank label's form, or over a card that already offers one.
+function bestSpotFor() {
+  const v = SC.view;
+  if (SC.carry.length !== 1 || SC.multi || SC.task || (v && /^(blank|floornote|problem|partial)$/.test(v.type)))
+    return null;
+  const it = findAny(SC.carry[0]);
+  if (!it || it.shippedAt) return null;
+  return findSpots(dimsOf(it), { n: 1, skip: [it.id] }).list[0] || null;
+}
+function bestSpotCard() {
+  const s = bestSpotFor();
+  if (!s) return "";
+  const name = s.r.shelf
+    ? `${s.r.name} · ${lvWords(s.lv)} · unit ${s.sec}`
+    : `${faceName(s.F.id)} · ${lvWords(s.lv)} · bay ${s.sec}`;
+  return `<div class="scard best" id="bestSpot"><div class="bestrow"><span><b>Best spot: ${esc(name)}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${esc(s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a }))}</small></span><button class="btn go" type="button" data-sc="best">Show</button></div><small>Or scan any rack, shelf or floor storage label.</small></div>`;
+}
+// The last customer and job a blank label was linked to on this phone (UX 1): Same as last.
+const LAST_LINK = "ns-lastlink";
+function lastLink() {
+  try {
+    const d = JSON.parse(localStorage.getItem(LAST_LINK) || "null");
+    return d && d.customer && d.job ? d : null;
+  } catch (e) {
+    return null;
+  }
+}
+// Customer and Job suggestions (UX 1) from the items in the warehouse, on every form that names them (the blank label's,
+// Add item here, Edit details): customers with how many items, and the typed customer's jobs first.
+function fillNameLists(cust) {
+  const all = inWarehouse(),
+    count = new Map(),
+    jobs = new Map(),
+    c = String(cust || "")
+      .trim()
+      .toLowerCase();
+  for (const i of all) {
+    if (i.customer) count.set(i.customer, (count.get(i.customer) || 0) + 1);
+    if (!i.job) continue;
+    const mine = !c || (i.customer || "").toLowerCase() === c;
+    const k = i.job,
+      j = jobs.get(k) || { n: 0, mine: false, cust: i.customer || "" };
+    j.n++;
+    j.mine = j.mine || mine;
+    jobs.set(k, j);
+  }
+  const opt = (v, l) => `<option value="${esc(v)}" label="${esc(l)}"></option>`;
+  $("#dlCust").innerHTML = [...count]
+    .sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0]))
+    .map(([k, n]) => opt(k, plural(n, "item", "items")))
+    .join("");
+  const mine = [...jobs].filter(([, j]) => j.mine);
+  $("#dlJob").innerHTML = (mine.length ? mine : [...jobs])
+    .sort((p, q) => q[1].n - p[1].n || p[0].localeCompare(q[0]))
+    .map(([k, j]) => opt(k, `${j.cust ? j.cust + " · " : ""}${plural(j.n, "item", "items")}`))
+    .join("");
+}
+const custBoxOf = el => el.form?.customer || (el.id === "pJob" ? $("#pCust") : null);
+document.addEventListener("focusin", e => {
+  const t = e.target;
+  if (t.list && (t.list.id === "dlCust" || t.list.id === "dlJob"))
+    fillNameLists(t.list.id === "dlJob" ? custBoxOf(t)?.value : "");
+});
 function renderInHand() {
   const pb = $("#pickOv");
   if (pb) {
@@ -5954,6 +6027,36 @@ $("#scanbox").addEventListener("click", e => {
     return;
   }
   if (a === "alt" && pr && pr.alt) doPlace(pr.ids, pr.alt.L, pr.alt.lvId);
+  if (a === "samelast") {
+    const f = $("#newForm"),
+      l = lastLink();
+    if (f && l) {
+      f.customer.value = l.customer;
+      f.job.value = l.job;
+    }
+  }
+  if (a === "best") {
+    // Worked out again now: a spot taken or a shelf turned on another phone since the card was drawn isn't offered.
+    const s = bestSpotFor(),
+      id = SC.carry[0];
+    if (!s) return renderScan();
+    closeScan();
+    st.moving = id;
+    st.draft = dimsOf(findAny(id));
+    showSection(s, true);
+  }
+  if (a === "both" && v && v.type === "putdown") {
+    SC.multi = true;
+    $("#multi").checked = true;
+    SC.carry = [v.had, v.id].filter(id => findAny(id));
+    SC.view = null;
+    persist();
+    renderScan();
+  }
+  if (a === "okay") {
+    SC.view = null;
+    renderScan();
+  }
   if (a === "stack" && v && v.stack) {
     setStacked(v.stack, b.checked);
     $('#sstate [data-sc="stack"]')?.focus({ preventScroll: true });
@@ -6040,6 +6143,10 @@ $("#scanbox").addEventListener("submit", e => {
     it.hist = [damageHist(dmg)];
   }
   needsSpot.push(it);
+  if (it.customer && it.job)
+    try {
+      localStorage.setItem(LAST_LINK, JSON.stringify({ customer: it.customer, job: it.job }));
+    } catch (e) {}
   LOG.push({ kind: "link", id: it.id, moves: [], t: Date.now() });
   carryAdd(it.id);
   SC.view = {
