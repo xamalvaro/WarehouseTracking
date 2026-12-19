@@ -153,10 +153,19 @@
       which stays as it was underneath. -->
  <section class="setpage" id="settings" aria-labelledby="setTitle" hidden>
   <div class="setin" id="setMain">
-   <div class="avtop"><button class="btn" id="setBack" type="button">‹ Map</button><div class="ttl"><h2 id="setTitle" tabindex="-1">Settings</h2><p id="who"></p></div></div>
-   <h3 class="setgroup">For you</h3>
-   <div class="setgrid">
-    <div class="setcol">
+   <div class="avtop"><button class="btn" id="setBack" type="button">‹ Map</button><button class="btn" id="setUp" type="button">‹ Settings</button><div class="ttl"><h2 id="setTitle" tabindex="-1">Settings</h2><h2 id="setSecTitle" tabindex="-1"></h2><p id="who"></p></div></div>
+   <!-- Settings in five topic sections (visual 13). On a phone it opens as this list of them, each opening on its own
+        page with ‹ Settings (visual 16); wider, every section shows, its cards in balanced columns (visual 14). -->
+   <nav class="card setlist" id="setList" aria-label="Settings sections">
+    <button type="button" data-setsec="phone"><span><b>This phone</b><small>Account, theme, animations</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" data-setsec="company" hidden><span><b>Company</b><small>Name, logo, contact, what you track</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" data-setsec="people" hidden><span><b>People and access</b><small>People, customer access, email alerts</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" data-setsec="billing" hidden><span><b>Billing</b><small>Rates, handling, supplies</small></span><span aria-hidden="true">›</span></button>
+    <button type="button" data-setsec="data"><span><b>Your data</b><small>Export, import, download everything</small></span><span aria-hidden="true">›</span></button>
+   </nav>
+   <section class="setsec" id="set-phone" data-sec="phone" aria-labelledby="setH-phone">
+    <h3 class="setgroup" id="setH-phone">This phone</h3>
+    <div class="setcols">
      <div class="card datacard" id="accountCard">
       <h3>Your account</h3>
       <p id="whoCard"></p>
@@ -166,13 +175,6 @@
        <button class="btn" type="button" data-acct="out">Sign out</button>
       </div>
      </div>
-     <div class="card datacard" id="exportCard">
-      <h3>Export</h3>
-      <div class="btns"><button class="btn" id="xlsxBtn" type="button">Export to Excel</button></div>
-      <p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p>
-     </div>
-    </div>
-    <div class="setcol">
      <div class="card datacard" id="myThemeCard">
       <h3>Theme on this phone</h3>
       <p class="legend">The colour of buttons and marks on this phone. Lights at the top still switches between night and day.</p>
@@ -186,143 +188,167 @@
       <p class="msg" id="motionMsg" aria-live="polite"></p>
      </div>
     </div>
-   </div>
-   <div id="adminSet" hidden>
-    <h3 class="setgroup">For admins</h3>
-    <div class="setgrid">
-     <div class="setcol">
-      <div class="card datacard" id="companyCard" hidden>
-       <h3>Company</h3>
-       <p class="legend">Your company's name and logo, shown at the top of the map, in the browser tab and on the page for anyone who isn't on the list.</p>
-       <form class="form coform" id="coForm" novalidate>
-        <label>Company name<input id="coName" maxlength="60" autocomplete="organization"></label>
-        <div class="btns"><button class="btn go" id="coSave" type="submit">Save name</button></div>
-        <p class="msg" id="coMsg" aria-live="polite"></p>
-       </form>
-       <form class="form coform" id="coContactForm" novalidate>
-        <label>Who to contact with questions<input id="coContact" maxlength="100" placeholder="Name, and a phone or email"></label>
-        <p class="legend">Shown on your customers' page ("Questions? Contact …") and to anyone who signs in but isn't on the list, so only put what they may see. Leave it empty to show none.</p>
-        <div class="btns"><button class="btn go" id="coContactSave" type="submit">Save contact</button></div>
-        <p class="msg" id="coContactMsg" aria-live="polite"></p>
-       </form>
-       <div class="cologo"><img id="coLogo" alt="Your logo" hidden><span class="legend" id="coNoLogo">No logo yet.</span></div>
-       <div class="btns">
-        <button class="btn" id="coChoose" type="button">Choose logo</button>
-        <button class="btn" id="coRemove" type="button" hidden>Remove logo</button>
-       </div>
-       <input type="file" id="coFile" accept="image/*" hidden>
-       <p class="msg" id="coLogoMsg" aria-live="polite"></p>
-       <h4 class="coh">Company's theme</h4>
-       <p class="legend">The colour every phone shows, unless someone picks another in Theme on this phone.</p>
-       <div class="thpick" id="coTheme" role="group" aria-label="Company's theme"></div>
-       <p class="msg" id="coThemeMsg" aria-live="polite"></p>
+   </section>
+   <section class="setsec" id="set-company" data-sec="company" aria-labelledby="setH-company" hidden>
+    <h3 class="setgroup" id="setH-company">Company</h3>
+    <div class="setcols">
+     <div class="card datacard" id="companyCard" hidden>
+      <h3>Company</h3>
+      <p class="legend">Your company's name and logo, shown at the top of the map, in the browser tab and on the page for anyone who isn't on the list.</p>
+      <form class="form coform" id="coForm" novalidate>
+       <label>Company name<input id="coName" maxlength="60" autocomplete="organization"></label>
+       <div class="btns"><button class="btn go" id="coSave" type="submit">Save name</button></div>
+       <p class="msg" id="coMsg" aria-live="polite"></p>
+      </form>
+      <form class="form coform" id="coContactForm" novalidate>
+       <label>Who to contact with questions<input id="coContact" maxlength="100" placeholder="Name, and a phone or email"></label>
+       <p class="legend">Shown on your customers' page ("Questions? Contact …") and to anyone who signs in but isn't on the list, so only put what they may see. Leave it empty to show none.</p>
+       <div class="btns"><button class="btn go" id="coContactSave" type="submit">Save contact</button></div>
+       <p class="msg" id="coContactMsg" aria-live="polite"></p>
+      </form>
+      <div class="cologo"><img id="coLogo" alt="Your logo" hidden><span class="legend" id="coNoLogo">No logo yet.</span></div>
+      <div class="btns">
+       <button class="btn" id="coChoose" type="button">Choose logo</button>
+       <button class="btn" id="coRemove" type="button" hidden>Remove logo</button>
       </div>
-      <div class="card datacard" id="sckCard" hidden>
-       <h3>Setup checklist</h3>
-       <p class="legend">The steps to get a new warehouse going, on the overview. Each ticks itself once it's done.</p>
-       <div class="btns"><button class="btn" id="sckShow" type="button">Show it on the overview</button></div>
-      </div>
-      <div class="card datacard" id="importCard" hidden>
-       <h3>Import items</h3>
-       <p class="legend">Add many items at once from an Excel (.xlsx) or CSV file, one item per row; an Excel file is read from its first sheet. Each item gets a new label. A <b>Where</b> column puts an item there: a rack or shelf label (B2-3, L-B2-03, J2-1), a floor storage label (F-A), or the Where from Export to Excel. With no Where, or when it can't go there, it's listed under Needs a spot. Only the sizes are needed, in inches, feet or cm (48, 4 ft, 3' 6", or 40 x 48 x 50 in one Dimensions column); a row with no customer or job comes in as an unknown item to fill in later. One item may have several item numbers in its Item # cell, separated by commas (43, 56C, 23BND).</p>
-       <div class="btns">
-        <button class="btn go" id="importChoose" type="button">Choose a file</button>
-        <button class="btn" id="importTpl" type="button">Download the template</button>
-       </div>
-       <input type="file" id="importFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-       <div id="importBox" aria-live="polite"></div>
-      </div>
-      <div class="card datacard" id="backupCard" hidden>
-       <h3>Download everything</h3>
-       <p class="legend">One file with all of this map's data: every item with its history, shipped items, people, the floor plan, racks and company settings. Keep it on your own computer or server, for example once a month.</p>
-       <div class="btns"><button class="btn" id="backupBtn" type="button">Download everything</button></div>
-       <p class="msg" id="backupMsg" aria-live="polite"></p>
-       <p class="legend">The file is a .zip with an Excel file to read and an exact copy of the data (data.json) that can be put back later. It needs an internet connection.</p>
-      </div>
+      <input type="file" id="coFile" accept="image/*" hidden>
+      <p class="msg" id="coLogoMsg" aria-live="polite"></p>
+      <h4 class="coh">Company's theme</h4>
+      <p class="legend">The colour every phone shows, unless someone picks another in Theme on this phone.</p>
+      <div class="thpick" id="coTheme" role="group" aria-label="Company's theme"></div>
+      <p class="msg" id="coThemeMsg" aria-live="polite"></p>
      </div>
-     <div class="setcol">
-      <div class="card datacard" id="peopleCard" hidden>
-       <h3>People</h3>
-       <p class="legend">Who can open the map. Each person signs in with Google, or with an email and password, using the email added here. Admins can also change the floor plan, racks, the company and this list.</p>
-       <form class="form" id="ppForm" novalidate>
-        <label>Email<input id="ppEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
-        <label class="chk"><input type="checkbox" id="ppAdmin"> Admin</label>
-        <div class="btns"><button class="btn go" id="ppAdd" type="submit">Add person</button></div>
-        <p class="msg" id="ppMsg" aria-live="polite"></p>
-       </form>
-       <h4 class="coh" id="ppHead" tabindex="-1">On the list</h4>
-       <div class="pplist" id="ppList"></div>
-       <p class="legend">You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p>
-      </div>
-      <div class="card datacard" id="alertCard" hidden>
-       <h3>Email alerts</h3>
-       <p class="legend">The admins ticked here get an email when a customer asks for items, and each morning a list of what needs attention (none on a day with nothing to say).</p>
-       <div class="allist" id="alList"></div>
-       <p class="msg" id="alMsg" aria-live="polite"></p>
-       <p class="legend" id="alState"></p>
-      </div>
-      <div class="card datacard" id="custCard" hidden>
-       <h3>Customer access</h3>
-       <p class="legend">Customers who can see their own items, square feet, weight and days stored, and nothing else: no other customer, no rack or spot, no notes or who moved what. They can't change anything. Each signs in with Google, or with an email and password, using the email added here.</p>
-       <form class="form" id="cuForm" novalidate>
-        <label>Email<input id="cuEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
-        <label>Customer<select id="cuPick"></select></label>
-        <div class="btns"><button class="btn go" id="cuAdd" type="submit">Give access</button></div>
-        <p class="msg" id="cuMsg" aria-live="polite"></p>
-       </form>
-       <h4 class="coh" id="cuHead" tabindex="-1">Customers with access</h4>
-       <div class="pplist" id="cuRows"></div>
-      </div>
-      <div class="card datacard" id="trackCard" hidden>
-       <h3>What you track</h3>
-       <p class="legend">Every item has a customer and a job. Tick what else everyone fills in on an item's forms, and add up to 5 of your own, like BOL. Unticked ones are hidden, but items keep what they have; renaming one keeps it too.</p>
-       <form class="form coform" id="trackForm" novalidate>
-        <div class="track" id="trackBox"></div>
-        <div class="btns"><button class="btn go" id="trackSave" type="submit">Save what you track</button></div>
-        <p class="msg" id="trackMsg" aria-live="polite"></p>
-       </form>
-      </div>
-      <div class="card datacard" id="billCard" hidden>
-       <h3>Billing</h3>
-       <p class="legend">How customers' bills are worked out, on the Bills page (account menu).</p>
-       <form class="form coform billform" id="billForm" novalidate>
-        <fieldset class="billseg"><legend>How you charge for storage</legend><label class="chk"><input type="radio" name="billMethod" value="lb" checked><span><b>By the pound</b>: the actual weight or the dimensional weight, whichever is higher. By the pallet, the sq ft and the cubic ft come later.</span></label></fieldset>
-        <label>Rate, $ per lb a month<input id="billRate" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
-        <label>Dimensional weight divisor<input id="billDivisor" type="number" min="1" max="1000" step="1" inputmode="numeric"><small class="legend">Length × width × height in inches ÷ this = pounds. 139 and 166 are also common.</small></label>
-        <fieldset class="billseg"><legend>An item stored part of a month</legend><label class="chk"><input type="radio" name="billPartial" value="full"><span><b>Charge the full month</b>, for any day in it</span></label><label class="chk"><input type="radio" name="billPartial" value="days"><span><b>Charge only the days stored</b> (the day in and the day out both count)</span></label></fieldset>
-        <fieldset class="billseg"><legend>Handling, $ an item</legend><small class="legend">Charged once when an item comes in and once when it ships, by its type. Leave a box empty for no fee.</small><div class="bhgrid" id="billHandlingGrid"><span></span><b>In</b><b>Out</b><div class="bhrows" id="billHandling"></div></div></fieldset>
-        <p class="billex" id="billEx"></p>
-        <div class="btns"><button class="btn go" id="billSave" type="submit">Save billing</button></div>
-        <p class="msg" id="billMsg" aria-live="polite"></p>
-       </form>
-       <!-- Sent bills (customers see their bills, ADR 0027): off until an admin turns it on. -->
-       <form class="form coform" id="billSendForm" novalidate>
-        <h4>Customers' pages</h4>
-        <label class="chk"><input type="checkbox" id="billSend"><span><b>Send bills to customers' pages</b>. After you close a month, you check each customer's bill and send it; their page then gets a Bills tab. Off: bills stay here, for you to send your own way.</span></label>
-        <p class="msg" id="billSendMsg" aria-live="polite"></p>
-       </form>
-       <!-- Supplies (billing wave 2A, src/supplies.js): the price list Add supplies picks from. -->
-       <form class="form coform supform" id="supListForm" novalidate>
-        <h4>Supplies</h4>
-        <p class="legend">Staff tap Add supplies on an item or a shipment and pick one of these: it goes on that customer's bill for the month.</p>
-        <p class="legend" id="supNone">No supplies yet. Add blankets, pallets, strapping or shrink wrap, each with its price.</p>
-        <ul class="suprows" id="supRows"></ul>
-        <div class="btns"><button class="btn" id="supNew" type="button">Add a supply</button><button class="btn go" id="supSave" type="submit">Save supplies</button></div>
-        <p class="msg" id="supListMsg" aria-live="polite"></p>
-       </form>
-      </div>
-      <div class="card datacard" id="longCard" hidden>
-       <h3>Stored too long</h3>
-       <p class="legend">Items in the warehouse longer than this, counted from the day they came in, are listed under Needs attention. Leave it empty to turn it off.</p>
-       <form class="form coform" id="longForm" novalidate>
-        <label>Days<input id="longDays" type="number" min="1" max="3650" step="1" inputmode="numeric"></label>
-        <div class="btns"><button class="btn go" id="longSave" type="submit">Save limit</button></div>
-        <p class="msg" id="longMsg" aria-live="polite"></p>
-       </form>
-      </div>
+     <div class="card datacard" id="trackCard" hidden>
+      <h3>What you track</h3>
+      <p class="legend">Every item has a customer and a job. Tick what else everyone fills in on an item's forms.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">Add up to 5 of your own, like BOL. Unticked ones are hidden, but items keep what they have; renaming one keeps it too.</p></details>
+      <form class="form coform" id="trackForm" novalidate>
+       <div class="track" id="trackBox"></div>
+       <div class="btns"><button class="btn go" id="trackSave" type="submit">Save what you track</button></div>
+       <p class="msg" id="trackMsg" aria-live="polite"></p>
+      </form>
+     </div>
+     <div class="card datacard" id="longCard" hidden>
+      <h3>Stored too long</h3>
+      <p class="legend">Items in the warehouse longer than this, counted from the day they came in, are listed under Needs attention. Leave it empty to turn it off.</p>
+      <form class="form coform" id="longForm" novalidate>
+       <label>Days<input id="longDays" type="number" min="1" max="3650" step="1" inputmode="numeric"></label>
+       <div class="btns"><button class="btn go" id="longSave" type="submit">Save limit</button></div>
+       <p class="msg" id="longMsg" aria-live="polite"></p>
+      </form>
      </div>
     </div>
-   </div>
+   </section>
+   <section class="setsec" id="set-people" data-sec="people" aria-labelledby="setH-people" hidden>
+    <h3 class="setgroup" id="setH-people">People and access</h3>
+    <div class="setcols">
+     <div class="card datacard" id="peopleCard" hidden>
+      <h3>People</h3>
+      <p class="legend">Who can open the map. Admins can also change the floor plan, racks, the company and this list.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">Each person signs in with Google, or with an email and password, using the email added here. You can't remove yourself or take away your own admin: another admin does that. So the map always keeps at least one admin.</p></details>
+      <form class="form" id="ppForm" novalidate>
+       <label>Email<input id="ppEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+       <label class="chk"><input type="checkbox" id="ppAdmin"> Admin</label>
+       <div class="btns"><button class="btn go" id="ppAdd" type="submit">Add person</button></div>
+       <p class="msg" id="ppMsg" aria-live="polite"></p>
+      </form>
+      <h4 class="coh" id="ppHead" tabindex="-1">On the list</h4>
+      <div class="pplist" id="ppList"></div>
+     </div>
+     <div class="card datacard" id="custCard" hidden>
+      <h3>Customer access</h3>
+      <p class="legend">Customers who can see their own items, and nothing else.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">They see their items, square feet, weight and days stored: no other customer, no rack or spot, no notes or who moved what. They can't change anything. Each signs in with Google, or with an email and password, using the email added here.</p></details>
+      <form class="form" id="cuForm" novalidate>
+       <label>Email<input id="cuEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
+       <label>Customer<select id="cuPick"></select></label>
+       <div class="btns"><button class="btn go" id="cuAdd" type="submit">Give access</button></div>
+       <p class="msg" id="cuMsg" aria-live="polite"></p>
+      </form>
+      <h4 class="coh" id="cuHead" tabindex="-1">Customers with access</h4>
+      <div class="pplist" id="cuRows"></div>
+     </div>
+     <div class="card datacard" id="alertCard" hidden>
+      <h3>Email alerts</h3>
+      <p class="legend">The admins ticked here get an email when a customer asks for items, and each morning a list of what needs attention (none on a day with nothing to say).</p>
+      <div class="allist" id="alList"></div>
+      <p class="msg" id="alMsg" aria-live="polite"></p>
+      <p class="legend" id="alState"></p>
+     </div>
+    </div>
+   </section>
+   <section class="setsec" id="set-billing" data-sec="billing" aria-labelledby="setH-billing" hidden>
+    <h3 class="setgroup" id="setH-billing">Billing</h3>
+    <div class="setcols">
+     <div class="card datacard" id="billCard" hidden>
+      <h3>Storage and handling rates</h3>
+      <p class="legend">How customers' bills are worked out, on the Bills page (account menu).</p>
+      <form class="form coform billform" id="billForm" novalidate>
+       <fieldset class="billseg"><legend>How you charge for storage</legend><label class="chk"><input type="radio" name="billMethod" value="lb" checked><span><b>By the pound</b>: the actual weight or the dimensional weight, whichever is higher. By the pallet, the sq ft and the cubic ft come later.</span></label></fieldset>
+       <label>Rate, $ per lb a month<input id="billRate" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+       <label>Dimensional weight divisor<input id="billDivisor" type="number" min="1" max="1000" step="1" inputmode="numeric"><small class="legend">Length × width × height in inches ÷ this = pounds. 139 and 166 are also common.</small></label>
+       <fieldset class="billseg"><legend>An item stored part of a month</legend><label class="chk"><input type="radio" name="billPartial" value="full"><span><b>Charge the full month</b>, for any day in it</span></label><label class="chk"><input type="radio" name="billPartial" value="days"><span><b>Charge only the days stored</b> (the day in and the day out both count)</span></label></fieldset>
+       <fieldset class="billseg"><legend>Handling, $ an item</legend><small class="legend">Charged once when an item comes in and once when it ships, by its type. Leave a box empty for no fee.</small><div class="bhgrid" id="billHandlingGrid"><span></span><b>In</b><b>Out</b><div class="bhrows" id="billHandling"></div></div></fieldset>
+       <p class="billex" id="billEx"></p>
+       <div class="btns"><button class="btn go" id="billSave" type="submit">Save billing</button></div>
+       <p class="msg" id="billMsg" aria-live="polite"></p>
+      </form>
+     </div>
+     <div class="card datacard" id="supCard" hidden>
+      <h3>Supplies</h3>
+      <!-- Supplies (billing wave 2A, src/supplies.js): the price list Add supplies picks from. -->
+      <form class="form coform supform" id="supListForm" novalidate>
+       <p class="legend">Staff tap Add supplies on an item or a shipment and pick one of these: it goes on that customer's bill for the month.</p>
+       <p class="legend" id="supNone">No supplies yet. Add blankets, pallets, strapping or shrink wrap, each with its price.</p>
+       <ul class="suprows" id="supRows"></ul>
+       <div class="btns"><button class="btn" id="supNew" type="button">Add a supply</button><button class="btn go" id="supSave" type="submit">Save supplies</button></div>
+       <p class="msg" id="supListMsg" aria-live="polite"></p>
+      </form>
+     </div>
+     <div class="card datacard" id="billSendCard" hidden>
+      <h3>Bills on customers' pages</h3>
+      <!-- Sent bills (customers see their bills, ADR 0027): off until an admin turns it on. -->
+      <form class="form coform" id="billSendForm" novalidate>
+       <label class="chk"><input type="checkbox" id="billSend"><span><b>Send bills to customers' pages</b>. After you close a month, you check each customer's bill and send it; their page then gets a Bills tab. Off: bills stay here, for you to send your own way.</span></label>
+       <p class="msg" id="billSendMsg" aria-live="polite"></p>
+      </form>
+     </div>
+    </div>
+   </section>
+   <section class="setsec" id="set-data" data-sec="data" aria-labelledby="setH-data">
+    <h3 class="setgroup" id="setH-data">Your data</h3>
+    <div class="setcols">
+     <div class="card datacard" id="exportCard">
+      <h3>Export</h3>
+      <p class="legend">An Excel file of every item in the warehouse now.</p>
+      <div class="btns"><button class="btn" id="xlsxBtn" type="button">Export to Excel</button></div>
+      <details class="setmore"><summary>How it works</summary><p class="legend">The Excel file holds every item in the warehouse right now (not shipped ones) on its Items sheet, and the Space card on its Space sheet. Shipped items are deleted from the map 60 days after they ship. The file is a copy you keep, so it does not follow the 60-day delete.</p></details>
+     </div>
+     <div class="card datacard" id="importCard" hidden>
+      <h3>Import items</h3>
+      <p class="legend">Add many items at once from an Excel (.xlsx) or CSV file, one item per row. Each item gets a new label.</p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">An Excel file is read from its first sheet. A <b>Where</b> column puts an item there: a rack or shelf label (B2-3, L-B2-03, J2-1), a floor storage label (F-A), or the Where from Export to Excel. With no Where, or when it can't go there, it's listed under Needs a spot. Only the sizes are needed, in inches, feet or cm (48, 4 ft, 3' 6", or 40 x 48 x 50 in one Dimensions column); a row with no customer or job comes in as an unknown item to fill in later. One item may have several item numbers in its Item # cell, separated by commas (43, 56C, 23BND).</p></details>
+      <div class="btns">
+       <button class="btn go" id="importChoose" type="button">Choose a file</button>
+       <button class="btn" id="importTpl" type="button">Download the template</button>
+      </div>
+      <input type="file" id="importFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <div id="importBox" aria-live="polite"></div>
+     </div>
+     <div class="card datacard" id="backupCard" hidden>
+      <h3>Download everything</h3>
+      <p class="legend">One file with all of this map's data: every item with its history, shipped items, people, the floor plan, racks and company settings. Keep it on your own computer or server, for example once a month.</p>
+      <div class="btns"><button class="btn" id="backupBtn" type="button">Download everything</button></div>
+      <p class="msg" id="backupMsg" aria-live="polite"></p>
+      <details class="setmore"><summary>How it works</summary><p class="legend">The file is a .zip with an Excel file to read and an exact copy of the data (data.json) that can be put back later. It needs an internet connection.</p></details>
+     </div>
+     <div class="card datacard" id="sckCard" hidden>
+      <h3>Setup checklist</h3>
+      <p class="legend">The steps to get a new warehouse going, on the overview. Each ticks itself once it's done.</p>
+      <div class="btns"><button class="btn" id="sckShow" type="button">Show it on the overview</button></div>
+     </div>
+    </div>
+   </section>
   </div>
   <div class="setin" id="storePage" hidden>
    <div class="avtop"><button class="btn" id="storeBack" type="button">‹ Map</button><div class="ttl"><h2 id="storeTitle" tabindex="-1">Storage report</h2><p>What each customer has in the warehouse now</p></div></div>

@@ -142,7 +142,7 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
     ok(`${key}: ${screen}`, bad.length === 0, bad.slice(0, 6).join("; ") + (bad.length > 6 ? ` (and ${bad.length - 6} more)` : ""));
     if (close) { await p.keyboard.press("Escape").catch(() => {}); await p.waitForTimeout(150); }
   };
-  const goBack = async () => { for (const b of ["#setBack", "#scanBack", "#storeBack", "#helpBack", "#scanClose", "#back", "#fvBack"]) if (await p.isVisible(b).catch(() => false)) await p.click(b).catch(() => {}); };
+  const goBack = async () => { if (await p.isVisible("#setUp").catch(() => false)) { await p.click("#setUp").catch(() => {}); await p.waitForSelector("#setList", { timeout: 3000 }).catch(() => {}); } for (const b of ["#setBack", "#scanBack", "#storeBack", "#helpBack", "#scanClose", "#back", "#fvBack"]) if (await p.isVisible(b).catch(() => false)) await p.click(b).catch(() => {}); };
   await look("overview", async () => {}, { full: true });
   // QA 12: a phone held sideways shows the floor plan, not mostly header and buttons.
   if (size === "sideways") ok(`${key}: the floor plan starts in the top 45% of the screen (it was 70%)`, await p.evaluate(() => document.querySelector("#planwrap svg").getBoundingClientRect().top < innerHeight * 0.45), String(await p.evaluate(() => document.querySelector("#planwrap svg").getBoundingClientRect().top)));
@@ -157,6 +157,8 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   await p.fill("#q", "").catch(() => {});
   await p.evaluate(() => document.activeElement?.blur());
   await look("settings", async () => { await p.click("#acct"); await p.click("#acctSettings"); await p.waitForSelector("#settings:not([hidden])"); }, { close: false });
+  // On a phone Settings is a list of sections (visual 16): Billing, the longest, on its own page too.
+  if (await p.isVisible("#setList").catch(() => false)) await look("settings billing", () => p.click('#setList [data-setsec="billing"]'), { close: false });
   await goBack();
   await look("scanning info", async () => { await p.click("#acct"); await p.click("#acctScan"); await p.waitForSelector("#scanPage:not([hidden])"); }, { close: false });
   await goBack();

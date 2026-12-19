@@ -6,7 +6,7 @@ import * as Sync from "./sync.js";
 import { billHtml } from "./custbill.js";
 
 // H: from app.js. $, esc, plural, toast, saveFile, dateWords, labelWords, typeWord(it), items() (every item in the
-// warehouse now), admin() and showSettings(page) (opens another page of the layer).
+// warehouse now), admin() and showSettings(page, section) (opens another page of the layer, or a section of Settings).
 let H = null;
 let SETTINGS = B.billingOf(null);
 // Settings › Billing has been heard from the database (null: nobody saved it yet). Until then nothing is closed or saved
@@ -144,14 +144,18 @@ function monthList(R) {
   const { esc } = H;
   if (!R.customers.length)
     return `<p class="legend" id="billNone">Nothing to bill for ${esc(B.monthWords(R.month))}${R.noCustomer ? "" : ": no customer had items in the warehouse"}.</p>${noCustomer(R)}`;
-  const secs = usedSections(R),
+  // While Storage is the only section it would repeat the Total beside it: one column, "Total (storage)" (visual 11).
+  const used = usedSections(R),
+    one = used.length === 1,
+    secs = one ? [] : used,
+    row = `brow${one ? " one" : ""}`,
     cell = (c, label) => `<span class="bc">${c ? B.money(c) : "–"}<span class="bu"> ${label}</span></span>`;
   return `<div class="billsum"><div><small>Total</small><b id="billGrand">${B.money(R.cents)}</b></div><div><small>Customers</small><b>${R.customers.length}</b></div><div><small>Items billed</small><b>${R.items.toLocaleString("en-US")}</b></div></div>
-<div class="brow bhead" aria-hidden="true" style="--cols:${secs.length}"><span>Customer</span>${secs.map(x => `<span>${x.title}</span>`).join("")}<span>Total</span></div>
+<div class="${row} bhead" aria-hidden="true" style="--cols:${secs.length}"><span>Customer</span>${secs.map(x => `<span>${x.title}</span>`).join("")}<span>${one ? `Total (${used[0].title.toLowerCase()})` : "Total"}</span></div>
 <ul class="blist">${R.customers
     .map(
       c =>
-        `<li><button type="button" class="brow bcust" style="--cols:${secs.length}" data-billcust="${esc(c.key)}" data-billfocus="c:${esc(c.key)}"><span class="bname">${esc(c.name)}${sentChip(R, c.key)}</span>${secs.map(x => cell(c.sections[x.id]?.cents, x.title)).join("")}<span class="bc btot">${B.money(c.cents)}<span class="bu"> total</span></span></button></li>`,
+        `<li><button type="button" class="${row} bcust" style="--cols:${secs.length}" data-billcust="${esc(c.key)}" data-billfocus="c:${esc(c.key)}"><span class="bname">${esc(c.name)}${sentChip(R, c.key)}</span>${secs.map(x => cell(c.sections[x.id]?.cents, x.title)).join("")}<span class="bc btot">${B.money(c.cents)}<span class="bu"> total</span></span></button></li>`,
     )
     .join("")}</ul>${noCustomer(R)}`;
 }
@@ -537,7 +541,7 @@ export function initBills(h) {
       Sync.removeCharge(d.billremove);
       H.toast("Charge removed.");
     } else if (d.billgo === "settings") {
-      H.showSettings("settings");
+      H.showSettings("settings", "billing");
       const c = H.$("#billCard");
       c.scrollIntoView({ block: "start" });
       H.$("#billRate").focus({ preventScroll: true });

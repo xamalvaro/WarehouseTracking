@@ -28,11 +28,19 @@ const SHOTS = process.env.SHOTS || fileURLToPath(new URL("../test-results/", imp
 mkdirSync(SHOTS, { recursive: true });
 // Settings (ST:1): opened through the account menu, left with ‹ Map. Each section that opens it is left on the map
 // again by sectionClean.
-async function toSettings(page) {
-  if (await page.isVisible("#setMain")) return;
-  await page.click("#acct");
-  await page.click("#acctSettings");
-  await page.waitForSelector("#setMain:not([hidden])", { timeout: 5000 });
+// On a phone Settings opens as a list of its sections (visual 16): sec ("phone", "company", "people", "billing", "data")
+// opens that one there; wider, every section shows and sec changes nothing.
+async function toSettings(page, sec) {
+  if (!(await page.isVisible("#setMain"))) {
+    await page.click("#acct");
+    await page.click("#acctSettings");
+    await page.waitForSelector("#setMain:not([hidden])", { timeout: 5000 });
+  }
+  // An admin's section shows in the list once the phone has heard they are one.
+  if (sec && (await page.isVisible("#setList")) && (await page.waitForSelector(`#setList [data-setsec="${sec}"]:not([hidden])`, { timeout: 8000 }).catch(() => null))) {
+    await page.click(`#setList [data-setsec="${sec}"]`);
+    await page.waitForSelector(`#set-${sec}.on`, { timeout: 5000 });
+  }
 }
 // Scanning info (how scanning works, and Print labels): the same layer as Settings, its other page.
 async function toScanInfo(page) {
@@ -45,14 +53,19 @@ async function toScanInfo(page) {
 }
 async function toMap(page) {
   if (!(await page.isVisible("#settings").catch(() => false))) return;
-  await page.click("#settings .setin:not([hidden]) .avtop .btn"); // that page's ‹ Map
+  // A section of Settings open on a phone: ‹ Settings first, back to the list.
+  if (await page.isVisible("#setUp")) {
+    await page.click("#setUp");
+    await page.waitForSelector("#setList", { timeout: 5000 });
+  }
+  await page.click("#settings .setin:not([hidden]) .avtop .btn:visible"); // that page's ‹ Map
   await page.waitForSelector("#settings", { state: "hidden", timeout: 5000 });
 }
 // Export to Excel: press the button, read the downloaded file back (tests/xlsx-read.mjs).
 exportXlsx.n = 0;
 async function exportXlsx(page) {
   const was = await page.isVisible("#settings");
-  await toSettings(page);
+  await toSettings(page, "data");
   const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.click("#xlsxBtn")]);
   if (!was) await toMap(page);
   await dl.saveAs(`${SHOTS}export-${++exportXlsx.n}.xlsx`); // kept with the screenshots, to open by hand
@@ -650,7 +663,7 @@ await sectionClean("two people at once");
   const low = pairs.filter(x => !(x.go >= 4.5 && x.card >= 4.5 && x.page >= 4.5 && x.floor >= 4.5));
   ok("themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)", pairs.length === THEMES.length * 2 && !low.length && new Set(pairs.map(x => x.bg)).size === THEMES.length, JSON.stringify(low.length ? low : pairs).slice(0, 400));
   ok("themes: the map opens in the starting theme, Amber, on both phones", (await shown(P)) === "amber" && (await shown(A)) === "amber", (await shown(P)) + " " + (await shown(A)));
-  await step(() => Promise.all([toSettings(P), toSettings(A)]));
+  await step(() => Promise.all([toSettings(P), toSettings(A, "phone")]));
   ok("themes: an admin sees Company's theme, Amber pressed; someone who isn't an admin sees only Theme on this phone", (await P.isVisible("#coTheme")) && JSON.stringify(await pressed(P, "#coTheme button")) === '["Amber"]' && (await A.isHidden("#coTheme")) && (await A.isVisible("#myTheme")));
   ok("themes: every theme button is at least 44 px tall, on a computer and a phone", tall44(await tapSizes(P, "#coTheme button, #myTheme button")) && tall44(await tapSizes(A, "#myTheme button")), JSON.stringify(await tapSizes(A, "#myTheme button")));
   ok("themes: Theme on this phone starts on Company's theme (Amber)", JSON.stringify(await pressed(A, "#myTheme button")) === '["Company\'s theme (Amber)"]', JSON.stringify(await pressed(A, "#myTheme button")));
@@ -1187,7 +1200,7 @@ await sectionClean("racks refuse what doesn't fit; weight (BA:4a)");
   for (const p of [P, ana.page]) await until(async () => (await shelfXs(p)).includes(153));
   ok("an admin sees Edit floor plan", await P.isVisible("#editPlan") && await P.isEnabled("#editPlan"));
   // SU:4: the setup checklist is for new copies only; GK's overview (showing, standard 30) has none, nor Settings' card.
-  ok("GK's copy: an admin's overview has no setup checklist, and Settings no Setup checklist card (SU:4)", (await P.isVisible("#planwrap svg")) && (await P.isHidden("#sck")) && (await P.evaluate(() => document.querySelector("#sckCard").hidden && !document.querySelector("#adminSet").hidden)));
+  ok("GK's copy: an admin's overview has no setup checklist, and Settings no Setup checklist card (SU:4)", (await P.isVisible("#planwrap svg")) && (await P.isHidden("#sck")) && (await P.evaluate(() => document.querySelector("#sckCard").hidden && !document.querySelector("#importCard").hidden)));
   ok("someone who isn't an admin doesn't see Edit floor plan", await ana.page.isHidden("#editPlan"));
   await P.click("#editPlan");
   ok("Edit floor plan opens the editor, and racks stop opening aisles", await P.isVisible("#edbar") && (await P.locator("#planwrap .face").count()) === 0 && (await P.locator("#planwrap [data-ed]").count()) === SKETCH.length);
@@ -4023,12 +4036,12 @@ await sectionClean("Pin (FP:2)");
   // Standard 14: a step that can't be done (a button missing because the app is broken) fails its checks, never stops the run.
   const goText = () => P.textContent("#importBox [data-imp=go]", { timeout: 1500 }).catch(() => "");
   const step = f => f().catch(e => console.log("    import step: " + String(e.message).split("\n")[0]));
-  await step(() => toSettings(A)); // on Settings, so "doesn't see" means the card is hidden, not Settings
-  ok("import: someone who isn't an admin doesn't see Import items", (await A.isVisible("#settings")) && (await A.isHidden("#importCard")));
+  await step(() => toSettings(A, "data")); // on Your data, so "doesn't see" means the card is hidden, not Settings
+  ok("import: someone who isn't an admin doesn't see Import items", (await A.isVisible("#exportCard")) && (await A.isHidden("#importCard")));
   await step(() => toSettings(P));
   ok("import: an admin sees Import items on Settings", await P.isVisible("#importChoose"));
   // Download everything (admins): the .zip holds warehouse.xlsx and data.json, and data.json holds every document.
-  ok("download everything: someone who isn't an admin doesn't see it", (await A.isVisible("#settings")) && (await A.isHidden("#backupCard")));
+  ok("download everything: someone who isn't an admin doesn't see it", (await A.isVisible("#exportCard")) && (await A.isHidden("#backupCard")));
   // Shipped 20 days ago: the phone keeps only 8 days of shipped items, the database 60, and the file must have it.
   // The shipping record (5B): shipped 400 days ago, its item long deleted, and still in the file.
   await put("shipments/dlrec400", { at: Date.now() - 400 * 864e5, dock: 3, by: "Lee K.", email: "lee@example.com", customer: "Test Builders", view: "c-test", items: [{ id: "gone400", code: codeFor(902), job: "Year Old Shipment", type: "crate", l: 20, w: 20, h: 20, from: "Floor A" }], saved: new Date(Date.now() - 400 * 864e5) });
@@ -4196,7 +4209,7 @@ await sectionClean("the import's Where column (IW)");
   const top = p => p.evaluate(() => ({ name: document.querySelector(".brand .brandtx span")?.textContent || "", title: document.title, logo: (l => (l && !l.hidden && l.getAttribute("src")) || "")(document.querySelector("#brandLogo")) }));
   const coMsg = () => P.textContent("#coMsg").catch(() => ""), logoMsg = () => P.textContent("#coLogoMsg").catch(() => "");
   await step(() => toSettings(A)); // on Settings, so "doesn't see" means the card is hidden, not Settings
-  ok("company: someone who isn't an admin doesn't see Company", (await A.isVisible("#settings")) && (await A.isHidden("#companyCard")));
+  ok("company: someone who isn't an admin doesn't see Company", (await A.isVisible("#settings")) && (await A.isHidden("#companyCard")) && (await A.isHidden('#setList [data-setsec="company"]')));
   await step(() => toSettings(P));
   ok("company: an admin sees Company on Settings, the name box holding the starting name", await P.isVisible("#coName") && (await P.inputValue("#coName").catch(() => "")) === "GK Logistics");
   ok("company: until an admin saves one, the top of the map and the tab show the copy's starting name", ((t) => t.name === "GK Logistics" && t.title === "Warehouse map · GK Logistics" && !t.logo)(await top(A)), JSON.stringify(await top(A)));
@@ -4268,7 +4281,7 @@ await sectionClean("the import's Where column (IW)");
     const D = await person("dee@example.com", "Dee Admin", { ...devices["Pixel 7"] });
     await D.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});
     await D.page.waitForSelector("#companyCard:not([hidden])", { timeout: 8000 }).catch(() => {});
-    await toSettings(D.page).catch(e => console.log("    company step: " + String(e.message).split("\n")[0]));
+    await toSettings(D.page, "company").catch(e => console.log("    company step: " + String(e.message).split("\n")[0]));
     D.page.__offline = true;
     await D.ctx.setOffline(true);
     await D.page.fill("#coName", "Offline Storage").catch(() => {});
@@ -4299,7 +4312,7 @@ await sectionClean("company name and logo (SU:2b)");
   const msg = () => P.textContent("#ppMsg").catch(() => "");
   const add = async (email, admin = false) => { await P.fill("#ppEmail", email); await P.setChecked("#ppAdmin", admin); await P.click("#ppAdd"); };
   await step(() => toSettings(A)); // on Settings, so "doesn't see" means the card is hidden, not Settings
-  ok("people: someone who isn't an admin doesn't see People", (await A.isVisible("#settings")) && (await A.isHidden("#peopleCard")));
+  ok("people: someone who isn't an admin doesn't see People", (await A.isVisible("#settings")) && (await A.isHidden("#peopleCard")) && (await A.isHidden('#setList [data-setsec="people"]')));
   await step(() => toSettings(P));
   const first = await until(async () => { const r = await rows(P); return r.length === 2 && r; });
   ok("people: an admin sees the list, themselves first with no buttons, then each worker with Make admin and Remove",
@@ -4328,7 +4341,7 @@ await sectionClean("company name and logo (SU:2b)");
   ok("people: the person added opens the map", !!J);
   // The checks below always print, failing when Jo couldn't open the map (standard 14: a check that never runs proves nothing).
   const JP = J ? J.page : null;
-  if (JP) await step(() => toSettings(JP));
+  if (JP) await step(() => toSettings(JP, "people"));
   {
     const jr = JP && await until(async () => { const r = await rows(JP); return r.length === 3 && r; });
     ok("…as an admin, with People showing them first with no buttons", !!jr && jr[0].email === "jo.park@acme.com" && jr[0].btns.length === 0 && jr.find(r => r.email === "sam@example.com")?.btns.join() === "Make worker,Remove", JSON.stringify(jr));
@@ -4336,13 +4349,15 @@ await sectionClean("company name and logo (SU:2b)");
     await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="role"]').click());
     ok("people: Make worker takes admin away in the database", !!(await until(async () => (await get("allowed/jo.park@acme.com"))?.admin === false)));
     ok("…says so, keeps the cursor on that row's button (now Make admin), and Jo's phone no longer shows People",
-      /is a worker now/.test(await msg()) && (await P.evaluate(() => document.activeElement?.textContent)) === "Make admin" && !!JP && !!(await until(() => JP.isHidden("#peopleCard"))), await msg());
+      /is a worker now/.test(await msg()) && (await P.evaluate(() => document.activeElement?.textContent)) === "Make admin" && !!JP && !!(await until(async () => (await JP.isHidden("#peopleCard")) && (await JP.isVisible("#setList")))), await msg());
   }
   // Make admin on Ana: her phone shows People; then back to a worker.
   await step(() => row(P, "ana@example.com").locator('[data-ppact="role"]').click());
-  ok("people: Make admin makes Ana an admin, and her phone shows People within seconds", !!(await until(async () => (await get("allowed/ana@example.com"))?.admin === true)) && !!(await until(() => A.isVisible("#peopleCard"))));
+  const anaSees = !!(await until(async () => (await get("allowed/ana@example.com"))?.admin === true)) && !!(await until(() => A.isVisible('#setList [data-setsec="people"]')));
+  await step(() => toSettings(A, "people"));
+  ok("people: Make admin makes Ana an admin, and her phone shows People within seconds", anaSees && (await A.isVisible("#peopleCard")));
   await step(() => row(P, "ana@example.com").locator('[data-ppact="role"]').click());
-  ok("…and Make worker hides it again", !!(await until(async () => (await get("allowed/ana@example.com"))?.admin === false)) && !!(await until(() => A.isHidden("#peopleCard"))));
+  ok("…and Make worker hides it again, her phone back on Settings' list", !!(await until(async () => (await get("allowed/ana@example.com"))?.admin === false)) && !!(await until(async () => (await A.isHidden("#peopleCard")) && (await A.isVisible("#setList")))));
   // Remove asks once, in the row; Cancel keeps them, with the cursor back on Remove.
   await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="remove"]').click());
   ok("people: Remove asks first, in the row, with the cursor on its Remove", /Remove jo\.park@acme\.com\? They can't open the map/.test(await row(P, "jo.park@acme.com").textContent().catch(() => "")) && (await P.evaluate(() => document.activeElement?.dataset.ppact)) === "yes");
@@ -4364,7 +4379,7 @@ await sectionClean("company name and logo (SU:2b)");
   {
     await allow("dee@example.com", { admin: true });
     const D = await person("dee@example.com", "Dee Admin", { ...devices["Pixel 7"] });
-    await step(() => toSettings(D.page));
+    await step(() => toSettings(D.page, "people"));
     await until(async () => (await rows(D.page)).length === 4);
     { const ts = await tapSizes(D.page, "#peopleCard .btn, #ppEmail, #peopleCard .chk"); ok("people on a phone: buttons, the email box and the tick are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
     ok("people on a phone: the card isn't wider than the screen", await D.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll("#ppList .pprow")].every(r => r.scrollWidth <= r.clientWidth + 1)).catch(() => false));
@@ -4394,7 +4409,7 @@ await sectionClean("people (SU:5a)");
   await remove("meta/alerts");
   await allow("dee@example.com", { admin: true });
   await step(() => toSettings(A));
-  ok("email alerts: someone who isn't an admin doesn't see Email alerts", (await A.isVisible("#settings")) && (await A.isHidden("#alertCard")));
+  ok("email alerts: someone who isn't an admin doesn't see Email alerts", (await A.isVisible("#settings")) && (await A.isHidden("#alertCard")) && (await A.isHidden('#setList [data-setsec="people"]')));
   await step(() => toSettings(P));
   ok("email alerts: an admin sees each admin unticked, themselves first, and that emails aren't turned on yet",
     !!(await until(async () => (await rows()).join() === "sam@example.com off,dee@example.com off")) && /aren't turned on for this map yet/.test(await P.textContent("#alState")), JSON.stringify(await rows()));
@@ -4973,7 +4988,7 @@ await sectionClean("layout on desktop, phone and sideways");
   const step = f => f().catch(e => console.log("    settings step: " + String(e.message).split("\n")[0]));
   const D = await person("sam@example.com", "Sam Rivera"), W = await person("ana@example.com", "Ana Torres", { ...devices["iPhone 13"] });
   const P = D.page, A = W.page;
-  const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: getComputedStyle(s.querySelector(".setgrid")).gridTemplateColumns.split(" ").length }; }).catch(e => ({ err: e.message }));
+  const cover = p => p.evaluate(() => { const s = document.getElementById("settings"), r = s.getBoundingClientRect(), top = document.querySelector("header.top").getBoundingClientRect(); return { shown: !s.hidden && r.width > 0, top: Math.round(r.top - top.bottom), bottom: Math.round(innerHeight - r.bottom), wide: Math.round(document.documentElement.clientWidth - r.width), focus: document.activeElement?.id || "", hash: location.hash, cols: new Set([...s.querySelectorAll(".setsec .card")].filter(c => c.getClientRects().length).map(c => Math.round(c.getBoundingClientRect().left))).size }; }).catch(e => ({ err: e.message }));
   ok("settings: the old Data and account section is gone from the bottom of the map", await P.evaluate(() => !document.getElementById("data") && !/Data and account/.test(document.body.textContent)));
   await step(() => P.click("#acct"));
   ok("settings: the account menu is grouped (UX 6): Everyday (Labels and scanning, Settings), Reports (Storage report, Shipped, Bills: an admin's), Help and account (Help, Switch account, Sign out), each at least 44 px tall", JSON.stringify(await P.$$eval("#acctMenu [role=group]", gs => gs.map(g => [g.querySelector(".qg").textContent, ...[...g.querySelectorAll("button:not([hidden])")].map(b => b.textContent.trim())])).catch(() => [])) === '[["Everyday","Labels and scanning","Settings"],["Reports","Storage report","Shipped","Bills"],["Help and account","Help","Switch account","Sign out"]]' && tall44(await tapSizes(P, "#acctMenu button")));
@@ -4981,7 +4996,15 @@ await sectionClean("layout on desktop, phone and sideways");
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));
   ok("settings: on a computer it has two columns", c1.cols === 2, JSON.stringify(c1));
-  ok("settings: an admin sees For you (Your account, Export, Theme on this phone) and For admins (Company, Import items, People)", (await P.isVisible("#accountCard")) && (await P.isVisible("#exportCard")) && (await P.isVisible("#myThemeCard")) && (await P.isVisible("#adminSet")) && (await P.isVisible("#companyCard")) && (await P.isVisible("#importCard")) && (await P.isVisible("#peopleCard")));
+  // Five topic sections (visual 13), Billing in three cards (visual 15), each section's cards in two columns (visual 14).
+  const secs = await P.$$eval("#setMain .setsec", ss => ss.filter(x => x.getClientRects().length).map(x => ({ name: x.querySelector(".setgroup").textContent, cards: [...x.querySelectorAll(".card")].filter(c => c.getClientRects().length).map(c => c.id), cols: new Set([...x.querySelectorAll(".card")].filter(c => c.getClientRects().length).map(c => Math.round(c.getBoundingClientRect().left))).size }))).catch(() => []);
+  ok("settings: an admin sees five sections in order, each card in its own (This phone, Company, People and access, Billing in three cards, Your data), each in two columns",
+    JSON.stringify(secs.map(x => [x.name, x.cards.join()])) === JSON.stringify([["This phone", "accountCard,myThemeCard,motionCard"], ["Company", "companyCard,trackCard,longCard"], ["People and access", "peopleCard,custCard,alertCard"], ["Billing", "billCard,supCard,billSendCard"], ["Your data", "exportCard,importCard,backupCard"]]) && secs.every(x => x.cols === 2) && (await P.isHidden("#setList")),
+    JSON.stringify(secs));
+  // R2: the longer explanations start folded under How it works; one opened shows its words.
+  { const folds = await P.$$eval("#setMain .setmore", ds => ds.filter(d => d.getClientRects().length).map(d => d.open)).catch(() => []), ts = await tapSizes(P, "#setMain .setmore > summary");
+    await step(() => P.click("#exportCard .setmore > summary"));
+    ok("settings: the longer explanations start folded under How it works, each at least 44 px tall, and one opens to its words", folds.length >= 6 && folds.every(o => !o) && tall44(ts) && (await P.isVisible("#exportCard .setmore > p")) && /60-day delete/.test(await P.textContent("#exportCard .setmore > p").catch(() => "")), JSON.stringify({ folds, ts: ts.slice(0, 2) })); }
   ok("settings: Your account shows who is signed in", /^Sam R\. \(sam@example\.com\)$/.test(await P.textContent("#whoCard").catch(() => "")) && /Signed in as Sam R\./.test(await P.textContent("#who").catch(() => "")));
   { const ts = await tapSizes(P, "#setBack, #accountCard .btn, #exportCard .btn"); ok("settings: ‹ Map and the Your account and Export buttons are at least 44 px tall", tall44(ts) && ts.length === 4, JSON.stringify(ts)); }
   // The mouse wheel scrolls Settings, never the map underneath, even past its end.
@@ -5092,12 +5115,27 @@ await sectionClean("layout on desktop, phone and sideways");
   ok("storage report: Give access on a customer's row opens Settings › Customer access with that customer chosen, the cursor in Email", ga.settings && ga.card && ga.pick === "Storage Check Co" && ga.focus === "cuEmail", JSON.stringify(ga));
   await step(async () => { await remove("items/" + srId); await put("deleted/" + srId, { at: new Date() }); });
   await step(() => P.click("#setBack"));
-  // Someone who isn't an admin, on a phone: only For you, in one column.
+  // Someone who isn't an admin, on a phone (visual 16): a list of the sections they have, each opening on its own page.
   await step(() => toSettings(A));
-  const c3 = await cover(A);
-  ok("settings: someone who isn't an admin sees only For you, in one column on a phone", c3.shown && c3.cols === 1 && (await A.isVisible("#accountCard")) && (await A.isVisible("#myThemeCard")) && (await A.isHidden("#adminSet")) && (await A.isHidden("#companyCard")) && (await A.isHidden("#importCard")) && (await A.isHidden("#peopleCard")), JSON.stringify(c3));
-  { const ts = await tapSizes(A, "#setBack, #accountCard .btn, #exportCard .btn, #myTheme button"); ok("settings: on a phone its buttons are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  const c3 = await cover(A), lines = await A.$$eval("#setList button", bs => bs.filter(b => b.getClientRects().length).map(b => b.querySelector("b").textContent)).catch(() => []);
+  ok("settings: on a phone someone who isn't an admin gets a list of This phone and Your data, no cards yet", c3.shown && c3.cols === 0 && JSON.stringify(lines) === '["This phone","Your data"]', JSON.stringify({ ...c3, lines }));
+  await A.screenshot({ path: SHOTS + "settings-list-phone.png" });
+  await step(() => A.click('#setList [data-setsec="phone"]'));
+  const cSec = await cover(A);
+  ok("settings: This phone opens on its own page, ‹ Settings and its name on top, the cursor on it, its cards in one column", cSec.cols === 1 && cSec.focus === "setSecTitle" && (await A.textContent("#setSecTitle")) === "This phone" && (await A.isVisible("#setUp")) && (await A.isHidden("#setBack")) && (await A.isVisible("#accountCard")) && (await A.isVisible("#myThemeCard")) && (await A.isHidden("#exportCard")), JSON.stringify(cSec));
+  { const ts = await tapSizes(A, "#setUp, #accountCard .btn, #myTheme button"); ok("settings: on a phone its buttons are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
   await A.screenshot({ path: SHOTS + "settings-worker-phone.png" });
+  // The phone's Back as the page gets it (Playwright's own goBack leaves the cursor on the page's body, which a phone doesn't).
+  await step(() => A.evaluate(() => history.back()));
+  ok("settings: the phone's Back goes back to the list, the cursor on This phone", !!(await until(() => A.isVisible("#setList"))) && (await A.evaluate(() => document.activeElement?.dataset.setsec)) === "phone" && (await A.isVisible("#settings")));
+  await step(() => A.click('#setList [data-setsec="data"]'));
+  ok("settings: Your data has Export but not Import items for someone who isn't an admin", (await A.isVisible("#exportCard")) && (await A.isHidden("#importCard")) && (await A.isHidden("#companyCard")) && (await A.isHidden("#peopleCard")));
+  await step(() => A.click("#setUp"));
+  ok("settings: ‹ Settings goes back to the list", !!(await until(() => A.isVisible("#setList"))) && (await A.isHidden("#exportCard")));
+  { const ts = await tapSizes(A, "#setBack, #setList button:not([hidden])"); ok("settings: ‹ Map and the list's lines are at least 44 px tall", tall44(ts) && ts.length >= 3, JSON.stringify(ts)); }
+  await step(() => A.click('#setList [data-setsec="phone"]'));
+  await step(() => A.keyboard.press("Escape"));
+  ok("settings: Esc on a section leaves Settings, and Back from the map doesn't open it again", !!(await until(async () => (await A.isHidden("#settings")) && (await A.evaluate(() => !history.state?.settings)))));
   // Opened upright with the map scrolled down, then turned sideways (where the header scrolls with the page):
   // the header comes back into view and Settings sits under it, ‹ Map on screen.
   await step(() => toMap(A));
@@ -5108,7 +5146,8 @@ await sectionClean("layout on desktop, phone and sideways");
   const turned = await A.evaluate(() => { const s = document.getElementById("settings").getBoundingClientRect(), h = document.querySelector("header.top").getBoundingClientRect(), b = document.getElementById("setBack").getBoundingClientRect(); return { sticky: getComputedStyle(document.querySelector("header.top")).position, gap: Math.round(s.top - h.bottom), headerTop: Math.round(h.top), back: Math.round(b.top) }; }).catch(e => ({ err: e.message }));
   ok("settings: turned sideways while open, the header comes back into view with Settings right under it and ‹ Map on screen", turned.sticky === "static" && turned.gap === 0 && turned.headerTop === 0 && turned.back >= 0, JSON.stringify(turned));
   await step(() => A.setViewportSize({ width: 390, height: 664 }));
-  // Sign out from Your account.
+  // Sign out from Your account (in This phone, on a phone).
+  await step(() => toSettings(A, "phone"));
   await step(() => A.click('#accountCard [data-acct="out"]'));
   ok("settings: Sign out on Your account goes back to the sign-in screen, not on Settings", !!(await until(async () => (await A.isVisible("#gateBtn")) && /Sign in/.test(await A.textContent("#gateBtn")), 10000)) && (await A.evaluate(() => location.hash)) === "");
   ok("settings: no errors in the console on either phone", D.errors.length === 0 && W.errors.length === 0, [...D.errors, ...W.errors].slice(0, 3).join(" | "));
@@ -5348,6 +5387,8 @@ await sectionClean("what you track (wave 5)");
     !!(await until(async () => /\$87\.10/.test(await row().textContent()))) && (await P.isVisible("#billPlaceholder")) && /Open/.test(await P.textContent("#billState")),
     await P.textContent("#billBody").catch(() => ""));
   ok("…and says an item with no customer is on no bill", /no customer \(Not set\)/.test(await P.textContent("#billNoCust").catch(() => "")));
+  const billCols = () => P.$$eval("#billBody .bhead span", ss => ss.map(x => x.textContent)).catch(() => []);
+  ok("bills: while Storage is the only section, the list has one column, Total (storage), not Storage and Total the same (visual 11)", JSON.stringify(await billCols()) === '["Customer","Total (storage)"]' && (await row().locator(".bc").count()) === 1, JSON.stringify(await billCols()));
   // One customer's bill, line by line.
   await step(() => row().click());
   const body = () => P.textContent("#billBody").catch(() => "");
@@ -5442,6 +5483,7 @@ await sectionClean("what you track (wave 5)");
   ok("bills: Handling lists the crate shipped this month at its out price, $7.50", /Handling[\s\S]*\$7\.50/.test(await P.textContent('#billBody [data-billsec="handling"]').catch(() => "")), await body());
   // Last month: ended, not closed. Close it: each customer's bill saved; Reopen deletes them again.
   await step(() => P.click("#billBody [data-billback]"));
+  ok("…and the list then has Storage, Handling and Total columns", !!(await until(async () => JSON.stringify(await billCols()) === '["Customer","Storage","Handling","Total"]')), JSON.stringify(await billCols()));
   await step(() => P.click('#billBody [data-billmonth="-1"]'));
   ok("bills: last month says it has ended and isn't closed, with Close and the day to close it by", !!(await until(async () => /Ended, not closed/.test(await P.textContent("#billState")) && (await P.isVisible("#billBody [data-billclose]")) && /Close it by \w+ \d+/.test(await P.textContent("#billDue")))));
   await step(() => P.click("#billBody [data-billclose]"));
