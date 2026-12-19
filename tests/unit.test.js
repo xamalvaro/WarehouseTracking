@@ -1953,6 +1953,9 @@ test("import Where (IW): readWhere reads label codes and the export's Where, cas
   assert.deepEqual(readWhere("Aisle B, Top level, section 3"), { kind: "aisle", letter: "B", level: "top", sec: 3 });
   assert.deepEqual(readWhere("aisle b,level 2,section 12"), { kind: "aisle", letter: "B", level: "level 2", sec: 12 }, "an added rack's levels");
   assert.deepEqual(readWhere("Shelf 1, level 2"), { kind: "shelf", name: "shelf 1", level: "level 2" });
+  assert.deepEqual(readWhere("Aisle D · level 3 · bay 2 (near the back wall)"), { kind: "aisle", letter: "D", level: "level 3", sec: 2 }, "as the screen writes it (UX 5)");
+  assert.deepEqual(readWhere("Shelf 1 · level 2 · unit 1"), { kind: "shelf", name: "shelf 1", level: "level 2" }, "a shelf as the screen writes it");
+  assert.deepEqual(readWhere("On the floor – other: Bay 3 · by the door"), { kind: "other", note: "Bay 3 · by the door" }, "a note's dots stay");
   assert.deepEqual(readWhere("Aisle B, Top level, past the end of the rack"), { kind: "past" });
   assert.deepEqual(readWhere("Needs a spot"), { kind: "needs" });
   assert.deepEqual(readWhere("No longer on the map"), { kind: "gone" }, "the export's Where for an item on a deleted rack or shelf");
@@ -2957,4 +2960,10 @@ test("error reports: only the app's own errors, only what they say, each cut to 
   assert.equal(cleanReport({ message: "  " }), null);
   assert.equal(cleanReport("boom"), null);
   assert.ok(sameError(r, { ...r, at: 9 }) && !sameError(r, { ...r, message: "other" }));
+});
+
+test("UX 5: a level is written by lvWords, never as its name plus \"level\" (\"Level 2 level\" on numbered levels)", () => {
+  const src = readFileSync(new URL("../src/app.js", import.meta.url), "utf8"),
+    bad = src.split("\n").filter(l => /\.name\)?\}\s+level\b/.test(l) && !/^\s*!lv \? "\? level"/.test(l));
+  assert.deepEqual(bad, [], "write the level with lvWords(level) (\"Middle level\", \"level 2\")");
 });

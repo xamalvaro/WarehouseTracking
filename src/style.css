@@ -750,12 +750,38 @@ label.supk{cursor:pointer}
 #setup .datacard>.btns{margin:0 0 6px}
 .setin{max-width:1100px;margin:0 auto;padding:18px 20px 96px}
 .setin .btn{min-height:44px}
-#setTitle:focus{outline:none}
+#setTitle:focus,#setSecTitle:focus{outline:none}
+/* Five topic sections (visual 13), each one's cards flowing into balanced columns (visual 14): two where a card is at
+   least 340 px wide, one on a phone. A card never breaks across two columns. */
 .setgroup{margin:26px 0 10px;font-size:16px;color:var(--mist);font-weight:600}
-.setin>.setgroup:first-of-type{margin-top:6px}
-.setgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
-.setcol{display:grid;gap:16px;align-content:start;min-width:0}
-@media (max-width:760px){.setgrid{grid-template-columns:minmax(0,1fr)}.setin{padding:14px 12px 96px}}
+.setsec:first-of-type>.setgroup{margin-top:6px}
+.setcols{columns:2 340px;column-gap:16px}
+.setcols>.card{break-inside:avoid;margin:0 0 16px}
+/* R2: a card's longer explanation, folded under How it works. */
+.setmore{margin:0 0 8px}
+.setmore>summary{display:flex;align-items:center;gap:6px;min-height:44px;width:max-content;max-width:100%;color:var(--accentT);font-size:14px;font-weight:500;cursor:pointer;list-style:none}
+.setmore>summary::-webkit-details-marker{display:none}
+.setmore>summary::before{content:"▸";font-size:12px;transition:transform .15s}
+.setmore[open]>summary::before{transform:rotate(90deg)}
+.setmore>p{margin:0 0 4px}
+/* On a phone (visual 16): a list of the sections; one opened is a page of its own, ‹ Settings and its name on top. */
+.setlist,#setUp,#setSecTitle{display:none}
+.setlist{padding:0;overflow:hidden}
+.setlist button{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 16px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.setlist button:first-child{border-top:0}
+.setlist button>span:first-child{flex:1;min-width:0}
+.setlist b{display:block;font-weight:500;font-size:16px}
+.setlist small{display:block;font-size:13px;color:var(--mist)}
+.setlist button>span:last-child{font-size:20px;color:var(--mist)}
+@media (hover:hover){.setlist button:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}}
+@media (max-width:760px){
+ .setin{padding:14px 12px 96px}
+ #setMain:not([data-sec]) .setlist{display:block}
+ #setMain:not([data-sec]) .setsec,#setMain[data-sec] .setsec:not(.on){display:none}
+ #setMain[data-sec] #setBack,#setMain[data-sec] #setTitle,#setMain[data-sec] .setsec>.setgroup{display:none}
+ #setMain[data-sec] #setUp{display:inline-flex}
+ #setMain[data-sec] #setSecTitle{display:block}
+}
 .coform{margin:0 0 12px}.coform .btns{margin:0}
 #longDays{min-height:44px;max-width:10em}
 .cologo{margin:0 0 8px;min-height:44px;display:flex;align-items:center}
@@ -988,6 +1014,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .blist,.blines{list-style:none;margin:0;padding:0}
 .brow{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--cols,1),minmax(90px,140px)) minmax(100px,140px);gap:12px;align-items:baseline;padding:10px 8px;border-bottom:1px solid var(--line);width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:var(--ink);font:inherit;min-height:44px}
 .bcust{cursor:pointer}.bcust .bname{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.brow.one{grid-template-columns:minmax(0,1fr) minmax(100px,160px)}
 .bhead{color:var(--mist);font-weight:600;font-size:13px}.bhead span:not(:first-child),.brow .bc{text-align:right;white-space:nowrap}.btot{font-weight:700}
 .bu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .billwho{font-size:20px}.billsub{margin:2px 0 0}
@@ -1029,6 +1056,12 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .suprecent{list-style:none;margin:0;padding:0}.suprecent li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}.suprecent .btn{min-height:44px}
 @media (max-width:520px){.suprow{grid-template-columns:minmax(0,1fr) 110px}.suprow [data-supdel]{grid-column:1/-1;justify-self:start}}
 .supbox .btn{min-height:44px}
+/* An item's details (UX 8): More opens the rest as a list of rows under the buttons; Delete item sits apart, last. */
+.morelist{display:flex;flex-direction:column;margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.morelist[hidden]{display:none}
+.morelist .btn{border:0;border-radius:0;justify-content:flex-start;min-height:44px;padding:10px 14px;white-space:normal;text-align:left}
+.morelist .btn+.btn{border-top:1px solid var(--line)}
+.morelist .btn.bad{margin-top:10px;border-top:1px solid var(--line)}
 /* Scan to pick: the next item in walking order (UX 4) */
 .picknext{border:2px solid var(--accent);border-radius:10px;padding:10px 12px;margin:-2px 0 10px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .picknext small{display:block;color:var(--mist)}

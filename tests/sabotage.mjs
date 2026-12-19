@@ -6,6 +6,22 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Places and item details (UI review T3, 2026-12-19): a level is written by lvWords ("level 4", never "Level 4
+  // level"), and an aisle opens at its first items from the front, not on the empty racks before them.
+  {
+    name: "T3 (UX 5): a numbered level is written as its name plus level (Level 4 level)",
+    file: "src/app.js",
+    find: "${listWords(lvs.map(l => lvWords(l)))} first",
+    put: "${listWords(lvs.map(l => l.name + \" level\"))} first",
+    fails: ["bay levels: Use every bay's levels is refused while an item is on a level only that bay has"],
+  },
+  {
+    name: "T3 (visual 9): an aisle opens at its front end, on empty racks",
+    file: "src/app.js",
+    find: "  if (!first) return w ? max : 0;\n",
+    put: "  if (first || !first) return w ? max : 0;\n",
+    fails: ["visual 9: an aisle opens scrolled to its first items from the front, not on empty racks"],
+  },
   // Picking (UX 2 and 4, 2026-12-19): a job typed into the pick list adds every item stored for it (it added only the
   // first), and Scan to pick shows the next item in walking order.
   {
@@ -700,10 +716,17 @@ export const SABOTAGE = [
     fails: ["settings: while it's open the map underneath can't take the cursor"],
   },
   {
+    name: "leaving Settings from a section opened on a phone goes back over only one of its two history steps (visual 16)",
+    file: "src/app.js",
+    find: '      history.go(history.state.up ? -2 : -1);',
+    put: '      history.back();',
+    fails: ["settings: Esc on a section leaves Settings, and Back from the map doesn't open it again"],
+  },
+  {
     name: "leaving Settings for a search result leaves its history step behind (ST:1)",
     file: "src/app.js",
-    find: '      history.scrollRestoration = "manual"; // the page stays where it is now; popstate puts "auto" back\n      history.back();',
-    put: '      if (how === "button") history.back();',
+    find: '  if (history.state?.settings && how !== "popstate")',
+    put: '  if (history.state?.settings && how === "button")',
     fails: ["…and its step in the browser's history is gone back over (Back won't land on the same map again)"],
   },
   {
@@ -728,11 +751,11 @@ export const SABOTAGE = [
     fails: ["settings: a search result opened while on Settings shows it on the map"],
   },
   {
-    name: "the For admins heading shows to everyone (ST:1)",
+    name: "Settings' admin sections show in everyone's list (ST:1, visual 16)",
     file: "src/app.js",
-    find: '    $("#adminSet").hidden = !ADMIN;',
-    put: '    $("#adminSet").hidden = false;',
-    fails: ["settings: someone who isn't an admin sees only For you, in one column on a phone"],
+    find: '    for (const k of ADMIN_SECS) $("#set-" + k).hidden = $(`#setList [data-setsec="${k}"]`).hidden = !ADMIN;',
+    put: '    for (const k of ADMIN_SECS) $("#set-" + k).hidden = $(`#setList [data-setsec="${k}"]`).hidden = false;',
+    fails: ["settings: on a phone someone who isn't an admin gets a list of This phone and Your data, no cards yet"],
   },
   {
     name: "the phone's Back doesn't leave Settings (ST:1)",

@@ -95,6 +95,7 @@ export const ADMIN_STOPS = [
     id: "people",
     at: ["#peopleCard"],
     open: "settings",
+    sec: "people",
     title: "People and customer access",
     words:
       "<p>In <b>Settings</b>: add people and send them an invite, make someone an admin, and under <b>Customer access</b> give a customer contact their own page.</p>",
@@ -103,6 +104,7 @@ export const ADMIN_STOPS = [
     id: "settings",
     at: ["#companyCard"],
     open: "settings",
+    sec: "company",
     title: "The rest is in Settings",
     words:
       "<p>Company name and logo, What you track, Stored too long, Email alerts, Import items and Download everything.</p><p>In an item's details you can also <b>Put on hold</b> or <b>Delete</b> it.</p>",
@@ -131,7 +133,7 @@ export function tourDue(seen, admin) {
 export const tourKey = email => "wm-tour:" + String(email || "").toLowerCase();
 
 // ---- the card ----
-// d: { $, esc, admin(), email(), name(), acctMenu(open), showSettings(page), leaveSettings(how), modalOpen(),
+// d: { $, esc, admin(), email(), name(), acctMenu(open), showSettings(page, section), leaveSettings(how), modalOpen(),
 //      coachEnd(), clipTitle(id), openClip(id), canStart() }
 let D = null;
 const T = { stops: null, i: 0, ring: null, dim: null, card: null, timer: 0, away: false };
@@ -204,7 +206,8 @@ function screenFor(s) {
   const set = !document.querySelector("#settings").hidden;
   if (s.open === "settings") {
     D.acctMenu(false);
-    if (!set || D.$("#setMain").hidden) D.showSettings("settings");
+    // On a phone, the stop's section of Settings opens on its own page (visual 16).
+    if (!set || D.$("#setMain").hidden || D.$("#setMain").dataset.sec !== s.sec) D.showSettings("settings", s.sec);
   } else {
     if (set) D.leaveSettings("button");
     D.acctMenu(s.open === "menu");
