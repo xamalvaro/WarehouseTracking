@@ -4292,7 +4292,7 @@ export function fromServer(d) {
     $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#longCard").hidden = !ADMIN;
-    $("#billCard").hidden = !ADMIN;
+    for (const c of ["#billCard", "#supCard", "#billSendCard"]) $(c).hidden = !ADMIN;
     $("#acctBills").hidden = !ADMIN;
     $("#tourAdmin").hidden = !ADMIN;
     $("#support").hidden = !ADMIN;
@@ -4302,7 +4302,9 @@ export function fromServer(d) {
     $("#alertCard").hidden = !ADMIN;
     $("#custCard").hidden = !ADMIN;
     $("#sckCard").hidden = !ADMIN || COPY.builtInPlan;
-    $("#adminSet").hidden = !ADMIN;
+    // Settings' admin sections (Company, People and access, Billing) and their lines in the phone's list.
+    for (const k of ADMIN_SECS) $("#set-" + k).hidden = $(`#setList [data-setsec="${k}"]`).hidden = !ADMIN;
+    if (!ADMIN && ADMIN_SECS.includes($("#setMain").dataset.sec)) setSection(null);
     if (!ADMIN) Editor.adminLost();
     if (!ADMIN && st.mode === "rack") {
       st.mode = "info";
@@ -10070,10 +10072,51 @@ const SET_PAGES = {
   bills: { box: "#billPage", title: "billTitle", hash: "#bills" },
 };
 const setPageFromHash = h => Object.keys(SET_PAGES).find(k => SET_PAGES[k].hash === h);
-function showSettings(push, page = "settings") {
+// Settings' five topic sections (visual 13). On a phone (up to 760 px wide) Settings opens as a list of them, and one
+// opened shows on its own page, with ‹ Settings and its name at the top (visual 16): #setMain's data-sec says which, and
+// the style does the rest, so turning the phone or widening the window shows every section again with nothing to redo.
+// Opened from the list it adds a step to the browser's history (up: a list step is behind it), so the phone's Back goes
+// to the list; opened from elsewhere (the tour, Bills' "Check them in Settings › Billing") it replaces the step.
+const ADMIN_SECS = ["company", "people", "billing"];
+const phoneSettings = matchMedia("(max-width: 760px)");
+function setSection(sec, how) {
+  const m = $("#setMain"),
+    was = m.dataset.sec || null;
+  if (sec) m.dataset.sec = sec;
+  else delete m.dataset.sec;
+  for (const x of document.querySelectorAll("#setMain .setsec")) x.classList.toggle("on", x.dataset.sec === sec);
+  $("#setSecTitle").textContent = sec ? $("#setH-" + sec).textContent : "";
+  const st = { settings: true, page: "settings", ...(sec ? { sec } : {}) };
+  if (how === "step" && sec)
+    try {
+      history.pushState({ ...st, up: true }, "", "#settings");
+    } catch (e) {}
+  else if (how !== "popstate" && history.state?.settings)
+    try {
+      history.replaceState({ ...st, ...(sec && history.state.up ? { up: true } : {}) }, "", "#settings");
+    } catch (e) {}
+  if (sec === was || !phoneSettings.matches || $("#settings").hidden) return;
+  $("#settings").scrollTop = 0;
+  // Back on the list, the cursor goes to the section just left; in a section, to its name. After the phone's Back the
+  // browser takes the cursor off the page once the step is done, so it is put there after that.
+  const put = () => (sec ? $("#setSecTitle") : $(`#setList [data-setsec="${was}"]`))?.focus({ preventScroll: true });
+  if (how === "popstate") setTimeout(put);
+  else if (sec || how) put();
+}
+$("#setList").addEventListener("click", e => {
+  const b = e.target.closest("[data-setsec]");
+  if (b) setSection(b.dataset.setsec, "step");
+});
+// ‹ Settings: back to the list, over the history step the section added (or in place, when it added none).
+$("#setUp").addEventListener("click", () => {
+  if (history.state?.settings && history.state.up) history.back();
+  else setSection(null, "button");
+});
+function showSettings(push, page = "settings", sec = null) {
   const s = $("#settings"),
     P = SET_PAGES[page],
-    other = !s.hidden && $(P.box).hidden; // open on the other page
+    other = !s.hidden && $(P.box).hidden, // open on the other page
+    fresh = s.hidden || other;
   acctMenu(false);
   for (const [k, x] of Object.entries(SET_PAGES)) $(x.box).hidden = k !== page;
   if (page === "store") renderStorage();
@@ -10086,7 +10129,7 @@ function showSettings(push, page = "settings") {
     // The step first, so the map's step remembers where the page was scrolled (Back puts it there again).
     if (push)
       try {
-        history.pushState({ settings: true, page }, "", P.hash);
+        history.pushState({ settings: true, page, ...(sec ? { sec } : {}) }, "", P.hash);
       } catch (e) {}
     setScroll = scrollY;
     s.hidden = false;
@@ -10098,11 +10141,17 @@ function showSettings(push, page = "settings") {
     // Already open on the other page: it changes in place, so Back still goes to the map in one step.
     if (push)
       try {
-        history.replaceState({ settings: true, page }, "", P.hash);
+        history.replaceState({ settings: true, page, ...(sec ? { sec } : {}) }, "", P.hash);
       } catch (e) {}
     s.scrollTop = 0;
   }
-  $("#" + P.title).focus({ preventScroll: true });
+  if (page === "settings") setSection(sec, push ? "replace" : "popstate");
+  // Already open on this page, only its section changed: setSection placed the cursor. Otherwise on the page's title;
+  // on a phone, in a section, on the section's name (Settings' own title is hidden there).
+  if (fresh)
+    $(page === "settings" && sec && phoneSettings.matches ? "#setSecTitle" : "#" + P.title).focus({
+      preventScroll: true,
+    });
 }
 // Scanning info opened to show its Print labels box (an item's Print label, Print labels for an import, Show me).
 function showLabels() {
@@ -10132,7 +10181,8 @@ function leaveSettings(how) {
   if (history.state?.settings && how !== "popstate")
     try {
       history.scrollRestoration = "manual"; // the page stays where it is now; popstate puts "auto" back
-      history.back();
+      // A section opened from the phone's list added a second step: both are gone back over.
+      history.go(history.state.up ? -2 : -1);
     } catch (e) {}
   if ((how === "button" || how === "popstate") && !modalOpen()) $("#acct").focus({ preventScroll: true });
 }
@@ -10175,7 +10225,7 @@ initBills({
   items: inWarehouse,
   admin: () => ADMIN,
   contact: () => COMPANY.contact || "",
-  showSettings: page => showSettings(true, page),
+  showSettings: (page, sec) => showSettings(true, page, sec),
 });
 $("#acctHelp").addEventListener("click", e => {
   e.stopPropagation();
@@ -10212,7 +10262,7 @@ initTour({
     return n.includes("@") ? "" : n;
   },
   acctMenu: open => ($("#acctMenu").hidden !== !open ? acctMenu(open) : null),
-  showSettings: page => showSettings(true, page),
+  showSettings: (page, sec) => showSettings(true, page, sec),
   leaveSettings,
   modalOpen,
   coachEnd,
@@ -10244,7 +10294,7 @@ $("#tourAdmin").addEventListener("click", () => {
 });
 addEventListener("popstate", () => {
   history.scrollRestoration = "auto";
-  if (history.state?.settings) showSettings(false, history.state.page || "settings");
+  if (history.state?.settings) showSettings(false, history.state.page || "settings", history.state.sec || null);
   else leaveSettings("popstate");
 });
 // Sign out or Switch account on Settings reloads the page: the next person starts on the map, not on Settings.
@@ -11039,14 +11089,14 @@ async function showMe(id) {
   } else if (id === "depth" || id === "measure" || id === "levels") {
     chainStart(id);
   } else if (id === "people") {
-    showSettings(true);
+    showSettings(true, "settings", "people");
     coach(
       "#ppEmail",
       "Type the person's email, tick <b>Admin</b> if they may change the map, then press <b>Add person</b>.",
       "label",
     );
   } else if (id === "items") {
-    showSettings(true);
+    showSettings(true, "settings", "data");
     coach(
       "#importChoose",
       "Choose your Excel or CSV file of items. Or add items one at a time with <b>Add item</b> in an aisle.",

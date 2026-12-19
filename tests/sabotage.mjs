@@ -639,10 +639,17 @@ export const SABOTAGE = [
     fails: ["settings: while it's open the map underneath can't take the cursor"],
   },
   {
+    name: "leaving Settings from a section opened on a phone goes back over only one of its two history steps (visual 16)",
+    file: "src/app.js",
+    find: '      history.go(history.state.up ? -2 : -1);',
+    put: '      history.back();',
+    fails: ["settings: Esc on a section leaves Settings, and Back from the map doesn't open it again"],
+  },
+  {
     name: "leaving Settings for a search result leaves its history step behind (ST:1)",
     file: "src/app.js",
-    find: '      history.scrollRestoration = "manual"; // the page stays where it is now; popstate puts "auto" back\n      history.back();',
-    put: '      if (how === "button") history.back();',
+    find: '  if (history.state?.settings && how !== "popstate")',
+    put: '  if (history.state?.settings && how === "button")',
     fails: ["…and its step in the browser's history is gone back over (Back won't land on the same map again)"],
   },
   {
@@ -667,11 +674,11 @@ export const SABOTAGE = [
     fails: ["settings: a search result opened while on Settings shows it on the map"],
   },
   {
-    name: "the For admins heading shows to everyone (ST:1)",
+    name: "Settings' admin sections show in everyone's list (ST:1, visual 16)",
     file: "src/app.js",
-    find: '    $("#adminSet").hidden = !ADMIN;',
-    put: '    $("#adminSet").hidden = false;',
-    fails: ["settings: someone who isn't an admin sees only For you, in one column on a phone"],
+    find: '    for (const k of ADMIN_SECS) $("#set-" + k).hidden = $(`#setList [data-setsec="${k}"]`).hidden = !ADMIN;',
+    put: '    for (const k of ADMIN_SECS) $("#set-" + k).hidden = $(`#setList [data-setsec="${k}"]`).hidden = false;',
+    fails: ["settings: on a phone someone who isn't an admin gets a list of This phone and Your data, no cards yet"],
   },
   {
     name: "the phone's Back doesn't leave Settings (ST:1)",
