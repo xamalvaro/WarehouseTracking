@@ -1892,10 +1892,40 @@ await sectionClean("edit floor plan (admins)");
 // Pick list is shared.
 await sam.page.click("#pickOv");
 await sam.page.fill("#pickIn", `${seeded[10][1].job.replace("Job ", "")}, ${seeded[20][1].job.replace("Job ", "")}, ridgeview elementary`); await sam.page.press("#pickIn", "Enter");
-ok("the pick list is saved, with jobs found by number or by name", !!(await until(async () => { const ids = (await get("meta/picklist"))?.ids || []; return ids.length === 3 && added && ids.includes(added.id); })));
+// A job adds every item stored for it (UX 2): the unknown item filled in above is Ridgeview Elementary too.
+const ridge = (await list("items")).filter(i => i.status === "stored" && (i.rack || i.floor) && i.job === "Ridgeview Elementary").length;
+ok("the pick list is saved, with jobs found by number or by name", !!(await until(async () => { const ids = (await get("meta/picklist"))?.ids || []; return ids.length === 2 + ridge && added && ids.includes(added.id); })), JSON.stringify([ridge, (await get("meta/picklist"))?.ids]));
 await ana.page.click("#pickOv");
 ok("the other phone sees the same pick list", !!(await until(async () => (await ana.page.textContent("#pickBody")).includes(seeded[10][1].job))));
 await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [data-close="pick"]');
+
+// Add jobs (UX 2): a job adds every item stored for it (it added only the first), a customer's name adds every item of
+// theirs, and the box suggests both. Scan to pick (UX 4) shows the next item in walking order, and the one after it.
+{
+  const P = sam.page, ks = [40, 41, 42].map(k => seeded[k][0]), ids = ks.map(k => k.split("/")[1]);
+  const was = Object.fromEntries(await Promise.all([...ks, "meta/picklist"].map(async k => [k, await get(k)])));
+  await put("meta/picklist", { ids: [], picked: [] });
+  for (const [k, job] of [[ks[0], "Cedar Ridge Cabinets"], [ks[1], "Oak Street Lofts"], [ks[2], "Oak Street Lofts"]]) await put(k, { ...was[k], customer: "Harbor Glass Co", job });
+  await P.click("#pickOv");
+  const opt = v => P.getAttribute(`#pickJobs option[value="${v}"]`, "label").catch(() => null);
+  ok("pick list: Add a job or customer suggests each job with its customer and item count, and every item of a customer",
+    !!(await until(async () => (await opt("Oak Street Lofts")) === "Harbor Glass Co · 2 items")) && (await opt("Harbor Glass Co")) === "Every Harbor Glass Co item · 3 items" && (await P.getAttribute("#pickIn", "placeholder")) === "Add a job or customer",
+    JSON.stringify([await opt("Oak Street Lofts"), await opt("Harbor Glass Co")]));
+  await P.fill("#pickIn", "oak street lofts"); await P.press("#pickIn", "Enter");
+  ok("pick list: adding a job adds every item stored for it, not just the first", !!(await until(async () => { const l = (await get("meta/picklist"))?.ids || []; return l.length === 2 && ids.slice(1).every(i => l.includes(i)); })), JSON.stringify((await get("meta/picklist"))?.ids));
+  await P.fill("#pickIn", "Harbor Glass Co"); await P.press("#pickIn", "Enter");
+  ok("…and a customer's name adds every item of theirs", !!(await until(async () => { const l = (await get("meta/picklist"))?.ids || []; return l.length === 3 && ids.every(i => l.includes(i)); })) && /Added 1 item for Harbor Glass Co/.test(await P.textContent("#pickMsg")), await P.textContent("#pickMsg"));
+  // The list's own walking order, as it shows it (not the order added: 41, 42, then 40).
+  const rows = await P.$$eval("#pickBody .ctlist li:has([data-pk=tick])", ls => ls.map(l => ({ id: l.querySelector("[data-pk=tick]").dataset.id, small: l.querySelector("small").textContent })));
+  const where = r => r.small.split(" · label ")[0], lab = r => r.small.split(" · label ")[1];
+  await P.click('#pickBody [data-pk="scan"]'); await P.waitForSelector("#scan:not([hidden])");
+  const nextOk = async (k, of) => { const t = await P.textContent("#sstate .picknext").catch(() => ""); return t.includes(`Next on the list (${k} of ${of})`) && (await P.textContent("#sstate .picknext .big")) === where(rows[k - 1]) && t.includes("label " + lab(rows[k - 1])) && (!rows[k] || t.includes(`Then: ${where(rows[k])} · label ${lab(rows[k])}`)); };
+  ok("Scan to pick: the next item in walking order shows with where it is and its label, then the one after it", rows.length === 3 && (await nextOk(1, 3)), (await P.textContent("#sstate .picknext").catch(() => "none")) + " | " + JSON.stringify(rows));
+  await typeCode(P, (await get("items/" + rows[0].id)).code);
+  ok("…once it's picked, the next one moves up", /Picked/.test(await P.textContent("#sstate")) && (await nextOk(2, 3)), await P.textContent("#sstate .picknext").catch(() => "none"));
+  await closeScan(P);
+  for (const [k, d] of Object.entries(was)) await put(k, d);
+}
 
 // Hold and packing slips (6A): Sam (an admin) puts an item on the pick list on hold; Ana (a worker) sees why but can't
 // change it; the pick list can't tick it, Ship and a dock label leave it; the items that ship get a numbered slip.

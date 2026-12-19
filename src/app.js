@@ -8281,7 +8281,14 @@ function taskBar() {
   }
   if (SC.task === "pick") {
     const t = pickStats();
-    return `<div class="taskbar"><span><b>Picking</b><small>${t.picked} of ${t.n} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>`;
+    // The next item to pick in walking order (UX 4), where it is, and the one after it.
+    const [nx, then] = pickOrder(PL.ids).filter(i => !i.shippedAt && !onHold(i) && !PL.picked.includes(i.id));
+    return (
+      `<div class="taskbar"><span><b>Picking</b><small>${t.picked} of ${t.n} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>` +
+      (nx
+        ? `<div class="picknext"><small>Next on the list (${t.picked + 1} of ${t.n})</small><b class="big">${esc(whereText(nx))}</b><p>${esc(itemName(nx))} · ${esc(typeName(nx))} · label <b>${esc(labelWords(nx.code))}</b></p>${then ? `<small>Then: ${esc(whereText(then))} · label ${esc(labelWords(then.code))}</small>` : ""}</div>`
+        : "")
+    );
   }
   return "";
 }
@@ -8462,6 +8469,37 @@ function openPick() {
   openDlg("pick");
   renderPick();
 }
+// Add jobs' suggestions (UX 2): each job with its customer and how many items it has stored, then each customer's
+// "Every … item". The words typed still pick: a suggestion only fills the box.
+function pickSuggestions() {
+  const jobs = new Map(),
+    custs = new Map();
+  for (const i of [...ITEMS, ...FLOOR_LOADS]) {
+    const k = i.job.toLowerCase(),
+      j = jobs.get(k) || { job: i.job, customer: i.customer || "", n: 0 };
+    j.n++;
+    jobs.set(k, j);
+    if (i.customer) {
+      const c = custs.get(i.customer.toLowerCase()) || { name: i.customer, n: 0 };
+      c.n++;
+      custs.set(i.customer.toLowerCase(), c);
+    }
+  }
+  return (
+    [...jobs.values()]
+      .map(
+        j =>
+          `<option value="${esc(j.job)}" label="${esc([j.customer, plural(j.n, "item", "items")].filter(Boolean).join(" · "))}"></option>`,
+      )
+      .join("") +
+    [...custs.values()]
+      .map(
+        c =>
+          `<option value="${esc(c.name)}" label="Every ${esc(c.name)} item · ${plural(c.n, "item", "items")}"></option>`,
+      )
+      .join("")
+  );
+}
 function renderPick() {
   const el = $("#pickBody"),
     its = pickOrder(PL.ids),
@@ -8474,9 +8512,9 @@ function renderPick() {
   let h =
     slipsHtml() +
     reqsHtml() +
-    `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" placeholder="Add jobs, like 4102, 4217" aria-label="Jobs to add, separated by commas"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
+    `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" list="pickJobs" placeholder="Add a job or customer" aria-label="Jobs or customers to add, separated by commas"><button class="btn" type="submit">Add</button><datalist id="pickJobs">${pickSuggestions()}</datalist></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
   if (!its.length)
-    h += `<p class="legend">The list is empty. Add job numbers above, or open an item and tap <b>Add to pick list</b>.</p>`;
+    h += `<p class="legend">The list is empty. Add a job or customer above, or open an item and tap <b>Add to pick list</b>.</p>`;
   else {
     h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>
   <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button><button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
@@ -8491,7 +8529,7 @@ function renderPick() {
             pk = PL.picked.includes(it.id) && !held;
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
@@ -8533,22 +8571,29 @@ function pickDock(n) {
 $("#pick").addEventListener("submit", e => {
   if (e.target.id !== "pickAdd") return;
   e.preventDefault();
-  // Jobs as typed, split at commas. "4102" also finds the older "Job 4102".
+  // Jobs or customers as typed, split at commas. A job adds every item stored for it (UX 2: it used to add only the
+  // first); "4102" also finds the older "Job 4102". A customer's name adds every item stored for that customer.
   const nums = $("#pickIn")
       .value.split(/[,;\n]/)
       .map(x => x.trim())
       .filter(Boolean),
+    stored = [...ITEMS, ...FLOOR_LOADS],
     add = [],
     miss = [],
     dup = [];
-  nums.forEach(n => {
-    const t = n.toLowerCase().replace(/^job\s*/, ""),
-      it = [...ITEMS, ...FLOOR_LOADS].find(i => [t, "job " + t].includes(i.job.toLowerCase()));
-    if (!it) miss.push(n);
-    else if (PL.ids.includes(it.id)) dup.push(n);
+  let n = 0;
+  nums.forEach(w => {
+    const t = w.toLowerCase().replace(/^job\s*/, ""),
+      its = stored.filter(
+        i => [t, "job " + t].includes(i.job.toLowerCase()) || (i.customer || "").toLowerCase() === w.toLowerCase(),
+      ),
+      fresh = its.filter(i => !PL.ids.includes(i.id));
+    if (!its.length) miss.push(w);
+    else if (!fresh.length) dup.push(w);
     else {
-      PL.ids.push(it.id);
-      add.push(n);
+      fresh.forEach(i => PL.ids.push(i.id));
+      n += fresh.length;
+      add.push(w);
     }
   });
   $("#pickIn").value = "";
@@ -8558,13 +8603,13 @@ $("#pick").addEventListener("submit", e => {
   $("#pickMsg").className = "msg " + (miss.length ? "bad" : "ok");
   $("#pickMsg").textContent = nums.length
     ? [
-        add.length ? `Added ${plural(add.length, "job", "jobs")}.` : "",
+        add.length ? `Added ${plural(n, "item", "items")} for ${add.join(", ")}.` : "",
         dup.length ? `Already on the list: ${dup.join(", ")}.` : "",
         miss.length ? `Not on any rack or the floor: ${miss.join(", ")}.` : "",
       ]
         .filter(Boolean)
         .join(" ")
-    : "Type one or more jobs.";
+    : "Type one or more jobs or customers.";
   $("#pickIn").focus();
 });
 $("#pick").addEventListener("change", e => {
