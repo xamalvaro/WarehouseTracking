@@ -6,6 +6,22 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Picking (UX 2 and 4, 2026-12-19): a job typed into the pick list adds every item stored for it (it added only the
+  // first), and Scan to pick shows the next item in walking order.
+  {
+    name: "UX 2: a job added to the pick list adds only its first item",
+    file: "src/app.js",
+    find: "      fresh = its.filter(i => !PL.ids.includes(i.id));",
+    put: "      fresh = its.filter(i => !PL.ids.includes(i.id)).slice(0, 1);",
+    fails: ["pick list: adding a job adds every item stored for it, not just the first"],
+  },
+  {
+    name: "UX 4: Scan to pick shows the next item in the order it was added, not walking order",
+    file: "src/app.js",
+    find: "    const [nx, then] = pickOrder(PL.ids).filter(",
+    put: "    const [nx, then] = PL.ids.map(findAny).filter(Boolean).filter(",
+    fails: ["Scan to pick: the next item in walking order shows with where it is and its label, then the one after it"],
+  },
   // Receiving and put-away (UX 9, 2026-12-19): picking up another item while one still needs a spot said it "stays where
   // it was", as if it had a place.
   {
