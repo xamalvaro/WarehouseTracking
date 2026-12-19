@@ -1027,3 +1027,8 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .suprecent{list-style:none;margin:0;padding:0}.suprecent li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}.suprecent .btn{min-height:44px}
 @media (max-width:520px){.suprow{grid-template-columns:minmax(0,1fr) 110px}.suprow [data-supdel]{grid-column:1/-1;justify-self:start}}
 .supbox .btn{min-height:44px}
+/* Scan to pick: the next item in walking order (UX 4) */
+.picknext{border:2px solid var(--accent);border-radius:10px;padding:10px 12px;margin:-2px 0 10px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.picknext small{display:block;color:var(--mist)}
+.picknext .big{display:block;margin:2px 0}
+.picknext p{margin:0 0 4px}

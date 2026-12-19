@@ -1,0 +1,6 @@
+{
+  "map": [
+    "Pick list: a job adds every item stored for it, and a customer's name adds all of theirs.",
+    "Scan to pick shows where the next item is, in walking order, and the one after it."
+  ]
+}
