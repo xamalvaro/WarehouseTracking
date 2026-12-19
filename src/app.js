@@ -19,7 +19,7 @@ import {
 import { checklist, WATCH } from "./checklist.js";
 import { initTour, startTour, touring } from "./tour.js";
 import { shipmentsOf } from "./shipments.js";
-import { storageReport, dateWords, labelWords } from "./storage.js";
+import { storageReport, dateWords, labelWords, viewKey } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips, CLIP_IDS, CLIP_LOOP } from "./clips.js";
 import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
@@ -4297,6 +4297,7 @@ export function fromServer(d) {
     $("#tourAdmin").hidden = !ADMIN;
     $("#support").hidden = !ADMIN;
     renderBills();
+    if (storageShown()) renderStorage(); // Give access is an admin's (UX 11)
     $("#trackCard").hidden = !ADMIN;
     $("#peopleCard").hidden = !ADMIN;
     $("#alertCard").hidden = !ADMIN;
@@ -5054,7 +5055,9 @@ const storageShown = () => !$("#settings").hidden && !$("#storePage").hidden;
 function renderStorage() {
   const R = storageReport(inWarehouse()),
     box = $("#store"),
-    had = box.contains(document.activeElement) ? document.activeElement.dataset.stcust : undefined;
+    fa = box.contains(document.activeElement) ? document.activeElement : null,
+    had = fa?.dataset.stcust,
+    hadAcc = fa?.dataset.stacc;
   if (!R.count) {
     box.innerHTML = `<p class="legend">Nothing is stored yet.</p>`;
     return;
@@ -5073,7 +5076,7 @@ function renderStorage() {
 <ul class="stlist">${R.customers
     .map(c => {
       const open = STORE.open.has(c.key);
-      return `<li><button type="button" class="strow stcust" data-stcust="${esc(c.key)}" aria-expanded="${open}"><span class="stname"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(c.name)}</span>${cell(int(c.count), c.count === 1 ? "item" : "items")}${cell(sqftWords(c.sqft), "sq ft")}<span class="stc">${lbs(c.lbs, c.noWeight)}</span>${cell(c.longest === null ? "Not known" : dayWords(c.longest), "longest stored")}</button>${
+      return `<li><button type="button" class="strow stcust" data-stcust="${esc(c.key)}" aria-expanded="${open}"><span class="stname"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(c.name)}</span>${cell(int(c.count), c.count === 1 ? "item" : "items")}${cell(sqftWords(c.sqft), "sq ft")}<span class="stc">${lbs(c.lbs, c.noWeight)}</span>${cell(c.longest === null ? "Not known" : dayWords(c.longest), "longest stored")}</button>${stAccess(c)}${
         open
           ? `<ul class="stitems">${c.items
               .map(
@@ -5087,6 +5090,30 @@ function renderStorage() {
     .join("")}</ul>
 <div class="strow sttotal"><span class="stname">Total</span>${cell(int(R.count), "items")}${cell(sqftWords(R.sqft), "sq ft")}<span class="stc">${lbs(R.lbs, R.noWeight)}</span><span></span></div>`;
   if (had !== undefined) $(`#store [data-stcust="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+  else if (hadAcc !== undefined)
+    ($(`#store [data-stacc="${CSS.escape(hadAcc)}"]`) || $(`#store [data-stcust="${CSS.escape(hadAcc)}"]`))?.focus({
+      preventScroll: true,
+    });
+}
+// Give access (UX 11), admins only: under a customer's row, who of theirs can see their items, or Give access, which
+// opens Settings › Customer access with the customer chosen. Not for items with no customer (they have no page).
+function stAccess(c) {
+  if (!ADMIN || !c.key) return "";
+  const v = viewKey(c.name),
+    who = CUSTS && !CUSTS.unknown ? CUSTS.list.filter(x => x.view === v).map(x => x.email) : [];
+  return `<div class="stacc">${
+    who.length
+      ? `<small>${esc(who.join(", "))} can see this</small>`
+      : `<button class="btn" type="button" data-stacc="${esc(c.key)}" data-name="${esc(c.name)}">Give access</button>`
+  }</div>`;
+}
+function giveAccess(name) {
+  showSettings(true, "settings", "people");
+  fillCustPick();
+  $("#cuPick").value = name;
+  $("#cuMsg").textContent = "";
+  $("#custCard").scrollIntoView({ block: "start" });
+  $("#cuEmail").focus({ preventScroll: true });
 }
 // The Storage report for the Excel file's Storage sheet: each item's label, job and type in the screen's words.
 function storageRows() {
@@ -5097,6 +5124,8 @@ function storageRows() {
   return R;
 }
 $("#store").addEventListener("click", e => {
+  const g = e.target.closest("[data-stacc]");
+  if (g) return giveAccess(g.dataset.name);
   const b = e.target.closest("[data-stcust]");
   if (!b) return;
   const k = b.dataset.stcust;
@@ -7988,10 +8017,12 @@ function renderCount() {
     .join(
       "",
     )}</select></label><label>Levels<select name="lv"></select></label></div><div class="btns"><button class="btn go" type="submit">Start count</button></div></form>
-  <h4 class="hh">Last counts</h4><ul class="hist">${countPlaces()
-    .map(p => {
-      const c = COUNTS[ctKey(p.k)];
-      return `<li>${esc(ctFloor(p.k) ? p.name : faceName(p.k))}<small>${c ? `${when(c.t)} · ${c.found} of ${c.total} found${c.missing ? ` · ${c.missing} missing` : ""}${c.extra ? ` · ${c.extra} out of place` : ""}` : "Not counted yet"}</small></li>`;
+  <h4 class="hh">Last counts</h4><ul class="hist cthist">${countPlaces()
+    // Oldest first (UX 7): never counted, then the longest ago, so the next one to walk is at the top.
+    .map(p => ({ ...p, c: COUNTS[ctKey(p.k)] }))
+    .sort((a, b) => (a.c?.t || 0) - (b.c?.t || 0))
+    .map(({ k, name, c }) => {
+      return `<li><span>${esc(ctFloor(k) ? name : faceName(k))}<small>${c ? `${when(c.t)} · ${c.found} of ${c.total} found${c.missing ? ` · ${c.missing} missing` : ""}${c.extra ? ` · ${c.extra} out of place` : ""}` : "Not counted yet"}</small></span><button class="btn" type="button" data-ctstart="${esc(k)}" aria-label="Count ${esc(name)}">Count</button></li>`;
     })
     .join("")}</ul>`;
     fillCtLv();
@@ -8018,6 +8049,17 @@ function renderCount() {
   <div class="btns"><button class="btn go" type="button" data-ct="save">Save count</button><button class="btn" type="button" data-ct="back">Back to the list</button></div>`;
     return;
   }
+  // A rack side's bay heading, with All here (UX 7): every item in the bay not yet checked is marked here, so a full
+  // bay is one tap and only the exceptions need Missing.
+  const ctHead = sc => {
+    const ids = CT.ids.filter(id => {
+        const it = findAny(id);
+        return it && secOf(it) === sc;
+      }),
+      open = ids.some(id => !CT.seen.includes(id) && !CT.miss.includes(id)),
+      nm = `${cap1(secWord(RK(FC(CT.face).rack)))} ${sc}`;
+    return `<li class="cthead"><span>${nm}</span><button class="btn${open ? " go" : ""}" type="button" data-ct="allhere" data-sec="${sc}" aria-label="All here in ${nm}"${open ? "" : " disabled"}>All here</button></li>`;
+  };
   let sec = 0,
     h =
       bar +
@@ -8042,12 +8084,7 @@ function renderCount() {
           sc = fl ? (fl === OTHER ? cleanNote(it.floorNote) : 0) : secOf(it),
           head =
             sc !== sec
-              ? ((sec = sc),
-                fl
-                  ? fl === OTHER
-                    ? `<li class="cthead">${esc(sc || "No note")}</li>`
-                    : ""
-                  : `<li class="cthead">${cap1(secWord(RK(FC(CT.face).rack)))} ${sc}</li>`)
+              ? ((sec = sc), fl ? (fl === OTHER ? `<li class="cthead">${esc(sc || "No note")}</li>` : "") : ctHead(sc))
               : "",
           stt = CT.seen.includes(id) ? "here" : CT.miss.includes(id) ? "miss" : "",
           sub = fl
@@ -8138,6 +8175,13 @@ $("#count").addEventListener("submit", e => {
   $("#countBody button")?.focus();
 });
 $("#count").addEventListener("click", e => {
+  // Count on a Last counts row (UX 7): starts that place's count, every level.
+  const st0 = e.target.closest("[data-ctstart]");
+  if (st0 && !CT) {
+    startCount(st0.dataset.ctstart, "all");
+    $("#countBody button")?.focus();
+    return;
+  }
   const b = e.target.closest("[data-ct]");
   if (!b || !CT) return;
   const a = b.dataset.ct,
@@ -8145,6 +8189,13 @@ $("#count").addEventListener("click", e => {
   if (a === "here") {
     CT.miss = CT.miss.filter(x => x !== id);
     CT.seen = CT.seen.includes(id) ? CT.seen.filter(x => x !== id) : [...CT.seen, id];
+  }
+  if (a === "allhere") {
+    const sc = +b.dataset.sec;
+    CT.ids.forEach(x => {
+      const it = findAny(x);
+      if (it && secOf(it) === sc && !CT.seen.includes(x) && !CT.miss.includes(x)) CT.seen.push(x);
+    });
   }
   if (a === "miss") {
     CT.seen = CT.seen.filter(x => x !== id);
@@ -8185,7 +8236,10 @@ $("#count").addEventListener("click", e => {
   }
   persist();
   renderCount();
-  ($(`#countBody [data-ct="${a}"]${id ? `[data-id="${id}"]` : ""}`) || $("#countBody button"))?.focus({
+  // After All here its button is spent: the cursor goes on to the next bay's.
+  const sel =
+    a === "allhere" ? '[data-ct="allhere"]:not(:disabled)' : `[data-ct="${a}"]${id ? `[data-id="${id}"]` : ""}`;
+  ($(`#countBody ${sel}`) || $("#countBody button"))?.focus({
     preventScroll: true,
   });
 });
@@ -8283,7 +8337,14 @@ function taskBar() {
   }
   if (SC.task === "pick") {
     const t = pickStats();
-    return `<div class="taskbar"><span><b>Picking</b><small>${t.picked} of ${t.n} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>`;
+    // The next item to pick in walking order (UX 4), where it is, and the one after it.
+    const [nx, then] = pickOrder(PL.ids).filter(i => !i.shippedAt && !onHold(i) && !PL.picked.includes(i.id));
+    return (
+      `<div class="taskbar"><span><b>Picking</b><small>${t.picked} of ${t.n} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>` +
+      (nx
+        ? `<div class="picknext"><small>Next on the list (${t.picked + 1} of ${t.n})</small><b class="big">${esc(whereText(nx))}</b><p>${esc(itemName(nx))} · ${esc(typeName(nx))} · label <b>${esc(labelWords(nx.code))}</b></p>${then ? `<small>Then: ${esc(whereText(then))} · label ${esc(labelWords(then.code))}</small>` : ""}</div>`
+        : "")
+    );
   }
   return "";
 }
@@ -8464,6 +8525,37 @@ function openPick() {
   openDlg("pick");
   renderPick();
 }
+// Add jobs' suggestions (UX 2): each job with its customer and how many items it has stored, then each customer's
+// "Every … item". The words typed still pick: a suggestion only fills the box.
+function pickSuggestions() {
+  const jobs = new Map(),
+    custs = new Map();
+  for (const i of [...ITEMS, ...FLOOR_LOADS]) {
+    const k = i.job.toLowerCase(),
+      j = jobs.get(k) || { job: i.job, customer: i.customer || "", n: 0 };
+    j.n++;
+    jobs.set(k, j);
+    if (i.customer) {
+      const c = custs.get(i.customer.toLowerCase()) || { name: i.customer, n: 0 };
+      c.n++;
+      custs.set(i.customer.toLowerCase(), c);
+    }
+  }
+  return (
+    [...jobs.values()]
+      .map(
+        j =>
+          `<option value="${esc(j.job)}" label="${esc([j.customer, plural(j.n, "item", "items")].filter(Boolean).join(" · "))}"></option>`,
+      )
+      .join("") +
+    [...custs.values()]
+      .map(
+        c =>
+          `<option value="${esc(c.name)}" label="Every ${esc(c.name)} item · ${plural(c.n, "item", "items")}"></option>`,
+      )
+      .join("")
+  );
+}
 function renderPick() {
   const el = $("#pickBody"),
     its = pickOrder(PL.ids),
@@ -8476,9 +8568,9 @@ function renderPick() {
   let h =
     slipsHtml() +
     reqsHtml() +
-    `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" placeholder="Add jobs, like 4102, 4217" aria-label="Jobs to add, separated by commas"><button class="btn" type="submit">Add</button></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
+    `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" list="pickJobs" placeholder="Add a job or customer" aria-label="Jobs or customers to add, separated by commas"><button class="btn" type="submit">Add</button><datalist id="pickJobs">${pickSuggestions()}</datalist></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
   if (!its.length)
-    h += `<p class="legend">The list is empty. Add job numbers above, or open an item and tap <b>Add to pick list</b>.</p>`;
+    h += `<p class="legend">The list is empty. Add a job or customer above, or open an item and tap <b>Add to pick list</b>.</p>`;
   else {
     h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>
   <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button><button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
@@ -8493,7 +8585,7 @@ function renderPick() {
             pk = PL.picked.includes(it.id) && !held;
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(it.code.slice(2))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(whereText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
@@ -8535,22 +8627,29 @@ function pickDock(n) {
 $("#pick").addEventListener("submit", e => {
   if (e.target.id !== "pickAdd") return;
   e.preventDefault();
-  // Jobs as typed, split at commas. "4102" also finds the older "Job 4102".
+  // Jobs or customers as typed, split at commas. A job adds every item stored for it (UX 2: it used to add only the
+  // first); "4102" also finds the older "Job 4102". A customer's name adds every item stored for that customer.
   const nums = $("#pickIn")
       .value.split(/[,;\n]/)
       .map(x => x.trim())
       .filter(Boolean),
+    stored = [...ITEMS, ...FLOOR_LOADS],
     add = [],
     miss = [],
     dup = [];
-  nums.forEach(n => {
-    const t = n.toLowerCase().replace(/^job\s*/, ""),
-      it = [...ITEMS, ...FLOOR_LOADS].find(i => [t, "job " + t].includes(i.job.toLowerCase()));
-    if (!it) miss.push(n);
-    else if (PL.ids.includes(it.id)) dup.push(n);
+  let n = 0;
+  nums.forEach(w => {
+    const t = w.toLowerCase().replace(/^job\s*/, ""),
+      its = stored.filter(
+        i => [t, "job " + t].includes(i.job.toLowerCase()) || (i.customer || "").toLowerCase() === w.toLowerCase(),
+      ),
+      fresh = its.filter(i => !PL.ids.includes(i.id));
+    if (!its.length) miss.push(w);
+    else if (!fresh.length) dup.push(w);
     else {
-      PL.ids.push(it.id);
-      add.push(n);
+      fresh.forEach(i => PL.ids.push(i.id));
+      n += fresh.length;
+      add.push(w);
     }
   });
   $("#pickIn").value = "";
@@ -8560,13 +8659,13 @@ $("#pick").addEventListener("submit", e => {
   $("#pickMsg").className = "msg " + (miss.length ? "bad" : "ok");
   $("#pickMsg").textContent = nums.length
     ? [
-        add.length ? `Added ${plural(add.length, "job", "jobs")}.` : "",
+        add.length ? `Added ${plural(n, "item", "items")} for ${add.join(", ")}.` : "",
         dup.length ? `Already on the list: ${dup.join(", ")}.` : "",
         miss.length ? `Not on any rack or the floor: ${miss.join(", ")}.` : "",
       ]
         .filter(Boolean)
         .join(" ")
-    : "Type one or more jobs.";
+    : "Type one or more jobs or customers.";
   $("#pickIn").focus();
 });
 $("#pick").addEventListener("change", e => {
@@ -10009,6 +10108,8 @@ function showCustomers(c) {
     const b = row && (row.querySelector(`[data-cuact="${keep[1]}"]`) || row.querySelector("[data-cuact]"));
     (b || $("#cuHead")).focus();
   }
+  // The Storage report's rows say who can see each customer (UX 11).
+  if (storageShown()) renderStorage();
 }
 showCustomers(null);
 $("#cuPick").addEventListener("focus", fillCustPick);

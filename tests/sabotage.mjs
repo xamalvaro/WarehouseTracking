@@ -6,6 +6,22 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Picking (UX 2 and 4, 2026-12-19): a job typed into the pick list adds every item stored for it (it added only the
+  // first), and Scan to pick shows the next item in walking order.
+  {
+    name: "UX 2: a job added to the pick list adds only its first item",
+    file: "src/app.js",
+    find: "      fresh = its.filter(i => !PL.ids.includes(i.id));",
+    put: "      fresh = its.filter(i => !PL.ids.includes(i.id)).slice(0, 1);",
+    fails: ["pick list: adding a job adds every item stored for it, not just the first"],
+  },
+  {
+    name: "UX 4: Scan to pick shows the next item in the order it was added, not walking order",
+    file: "src/app.js",
+    find: "    const [nx, then] = pickOrder(PL.ids).filter(",
+    put: "    const [nx, then] = PL.ids.map(findAny).filter(Boolean).filter(",
+    fails: ["Scan to pick: the next item in walking order shows with where it is and its label, then the one after it"],
+  },
   // Receiving and put-away (UX 9, 2026-12-19): picking up another item while one still needs a spot said it "stays where
   // it was", as if it had a place.
   {
@@ -14,6 +30,42 @@ export const SABOTAGE = [
     find: "    : needsSpot.some(i => i.id === had.id)\n      ? {",
     put: "    : false\n      ? {",
     fails: ["put-away: picking up another while one still needs a spot says so"],
+  },
+  // Count, reports, customer (UX 6, 7, 11, 12; 2026-12-19): proved once with test:prove --only=UX-T4.
+  {
+    name: "UX-T4: Count on a Last counts row does nothing",
+    file: "src/app.js",
+    find: '    startCount(st0.dataset.ctstart, "all");\n',
+    put: "",
+    fails: ["Count (UX 7): Last counts lists the oldest first, Floor A just counted last, and Count on a row starts that place's count; All here marks every item in that bay here and no other"],
+  },
+  {
+    name: "UX-T4: All here marks nothing",
+    file: "src/app.js",
+    find: "      if (it && secOf(it) === sc && !CT.seen.includes(x) && !CT.miss.includes(x)) CT.seen.push(x);\n",
+    put: "",
+    fails: ["Count (UX 7): Last counts lists the oldest first, Floor A just counted last, and Count on a row starts that place's count; All here marks every item in that bay here and no other"],
+  },
+  {
+    name: "UX-T4: Give access on the Storage report does nothing",
+    file: "src/app.js",
+    find: "  if (g) return giveAccess(g.dataset.name);\n",
+    put: "",
+    fails: ["storage report: Give access on a customer's row opens Settings › Customer access with that customer chosen, the cursor in Email"],
+  },
+  {
+    name: "UX-T4: a customer's request doesn't list its items",
+    file: "src/customer.js",
+    find: "${reqItems(r)}",
+    put: "",
+    fails: ["customer requests (UX 12): the request under Your requests lists both items by label and job, and says what comes next"],
+  },
+  {
+    name: "UX-T4: the account menu's Reports group has no heading",
+    file: "index.html",
+    find: '<p class="qg" id="acgRep">Reports</p>',
+    put: "",
+    fails: ["settings: the account menu is grouped (UX 6): Everyday (Labels and scanning, Settings), Reports (Storage report, Shipped, Bills: an admin's), Help and account (Help, Switch account, Sign out), each at least 44 px tall"],
   },
   // Errors on phones reach Alvaro (pre-sale, 2026-12-18): an error the app didn't catch is sent to reportError, once,
   // and one that happens offline waits on the phone until it's back online.
