@@ -508,7 +508,7 @@ try {
     coachGone = () => D.evaluate(() => !document.querySelector(".coach") && !document.querySelector(".coachtip"));
   await until(() => D.isVisible("#sck"), 8000);
   const r0 = await rows();
-  ok("SU:4: an admin's overview shows the setup checklist at the top of the right-hand column on a computer, 1 of 10 done", (await D.isVisible("#sck")) && (await D.evaluate(() => document.querySelector("#ovside").firstElementChild.id === "sck")) && r0.length === 10 && /1 of 10 done/.test(await dTxt("#sck .sckh")), JSON.stringify(r0));
+  ok("SU:4: an admin's overview shows the setup checklist at the top of the right-hand column on a computer, under the tiles (UI review 3), 1 of 10 done", (await D.isVisible("#sck")) && (await D.evaluate(() => document.querySelector("#ovside").firstElementChild.id === "tiles" && document.querySelector("#sck").previousElementSibling.id === "tiles")) && r0.length === 10 && /1 of 10 done/.test(await dTxt("#sck .sckh")), JSON.stringify(r0));
   ok("SU:4: …the sample's racks tick Draw your racks and shelves; the depth step is next and names what's left", (await rowOf("Draw your racks")).done === true && /4 racks/.test((await rowOf("Draw your racks")).text) && (await rowOf("Type each rack's depth")).next === true && /Not entered yet: Rack 1, Rack 2, Rack 3 and 1 more/.test((await rowOf("Type each rack's depth")).text), JSON.stringify(r0.slice(0, 2)));
   const stg = await D.evaluate(() => [...document.querySelectorAll("#sck .sckstage")].map(h => h.textContent));
   ok("SU:4: …in 3 stages, each with its count: Build your map 1 of 4, Invite your team 0 of 1, Bring items in 0 of 5", JSON.stringify(stg) === JSON.stringify(["1 · Build your map1 of 4", "2 · Invite your team0 of 1", "3 · Bring items in0 of 5"]), JSON.stringify(stg));
@@ -681,12 +681,15 @@ try {
   Q4 = kph.page;
   await Q4.evaluate(() => localStorage.clear()).catch(() => {}); await Q4.reload(); await Q4.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }).catch(() => {});
   await until(() => Q4.isVisible("#sck"), 8000);
-  await until(async () => /^Next: Print labels/.test((await q4rows())[0] || ""), 5000); // the list of people heard first
-  ok("SU:4: on a phone: only the next step shows, above the floor plan", (await q4rows()).length === 1 && /^Next: Print labels for racks/.test((await q4rows())[0]) && (await Q4.evaluate(() => document.querySelector("#sck").getBoundingClientRect().bottom <= document.querySelector(".plancard").getBoundingClientRect().top)), JSON.stringify(await q4rows()));
-  const q4s = await tapSizes(Q4, "#sck .btn");
+  const q4line = () => Q4.evaluate(() => document.querySelector("#sck .sckwhat")?.textContent || "").catch(() => "");
+  await until(async () => /^Next: Print labels/.test(await q4line()), 5000); // the list of people heard first
+  // UI review 1: on a phone it is one line (Setup · n of 10 done, the next step, Show me), so the floor plan shows.
+  ok("SU:4: on a phone: one line with the next step and Show me, above the floor plan, under 130 px tall (was about 290)", (await q4rows()).length === 0 && /^Next: Print labels for racks/.test(await q4line()) && /^Setup · \d+ of 10 done$/.test(await Q4.textContent("#sck .sckmore").catch(() => "")) && (await Q4.isVisible('#sck [data-sck-show="places"]')) && (await Q4.evaluate(() => { const r = document.querySelector("#sck").getBoundingClientRect(); return r.bottom <= document.querySelector(".plancard").getBoundingClientRect().top && r.height < 130; })), await q4line());
+  await Q4.screenshot({ path: SHOTS + "su4-oneline-phone.png" });
+  const q4s = await tapSizes(Q4, "#sck .btn, #sck .sckmore");
   ok("SU:4: …its buttons are at least 44 px tall, nothing past the screen's edge", tall44(q4s) && (await Q4.evaluate(() => [...document.querySelectorAll("#sck *")].every(e => e.getBoundingClientRect().right <= innerWidth + 1))), JSON.stringify(q4s.filter(x => x.h < 43.5)));
   await Q4.click('#sck [data-sck="all"]', { timeout: 3000 }).catch(() => {});
-  ok("SU:4: …All 10 steps opens the whole list in place, the cursor staying on that button", (await q4rows()).length === 10 && (await Q4.evaluate(() => document.activeElement && document.activeElement.dataset.sck === "all")));
+  ok("SU:4: …a tap on Setup · n of 10 done opens the whole list in place, the cursor on Only the next step", (await q4rows()).length === 10 && (await Q4.evaluate(() => document.activeElement && document.activeElement.dataset.sck === "all")));
   await Q4.click('#sck [data-sck-show="places"]', { timeout: 3000 }).catch(() => {});
   await until(() => Q4.isVisible(".coach"), 5000);
   const tipIn = await Q4.evaluate(() => { const t = document.querySelector(".coachtip").getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight; }).catch(() => false);

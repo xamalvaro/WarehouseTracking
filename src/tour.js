@@ -39,7 +39,7 @@ export const WORKER_STOPS = [
     at: [".planhead"],
     title: "The floor plan",
     words:
-      "<p>Tap either side of a rack to walk into that aisle, or a shelf or floor storage to look inside. <b>Find a spot</b> shows where a new load fits, <b>Count</b> checks an aisle, <b>3D view</b> shows it all from above.</p>",
+      "<p>Tap either side of a rack to walk into that aisle, or a shelf or floor storage to look inside. <b>Find a spot</b> shows where a new load fits, <b>Count</b> checks an aisle and <b>Flat · Tilted · 3D</b> changes how the plan shows.</p>",
     clip: "spot",
   },
   {

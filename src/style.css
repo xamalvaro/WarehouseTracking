@@ -104,7 +104,12 @@ button{cursor:pointer}
 /* A shelf drawn wider than tall has its name above it when flat, under its front in 3D (above, the lift puts it on
    the walkway's letter). */
 #planwrap.tilt:not(.pinning) .flatonly,#planwrap:not(.tilt) .tiltonly,#planwrap.pinning .tiltonly{display:none}
-#tilt[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+/* The floor plan's view switch (UI review 2): Flat · Tilted · 3D, one pressed, beside the title. */
+.vsw{display:inline-flex;flex:none;margin-right:auto;align-self:center;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
+.vsw .btn{border:0;border-radius:0;min-height:44px;padding:8px 14px}
+.vsw .btn+.btn{border-left:1px solid var(--line)}
+.vsw .btn[aria-pressed=true]{background:var(--accent);color:var(--onAccent);font-weight:600}
+.plancard.editing .vsw{display:none}
 #planwrap.editing svg,#planwrap.pinning svg,#planwrap.pinning .lift{transition:none} /* flat at once: the first tap lands */
 html[data-motion=calm] #planwrap svg,html[data-motion=calm] .lift,html[data-motion=calm] .p-raised{transition:none} /* motion off (src/motion.js) */
 /* The 3D view (2026-12-16): a layer over the whole page, the model filling what the bar and the chip leave. Shown with
@@ -153,7 +158,7 @@ html[data-motion=calm] .v3d{animation:none}
 .ed-hv{fill:var(--accent);stroke:var(--rackInk);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .ed-h{cursor:nwse-resize}
 .ed-h[data-corner=ne],.ed-h[data-corner=sw]{cursor:nesw-resize}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start} /* each card its own height (UI review 12) */
 .nscard{grid-column:1/-1}
 .nsbtns{padding:2px 8px 10px}
 .nsbtns .btn,.rackmsg .btn{min-height:44px}
@@ -165,8 +170,6 @@ html[data-motion=calm] .v3d{animation:none}
 .tile span{font-size:12px;color:var(--mist)}
 .tile.warn b{color:var(--brickT)}
 button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px}button.tile:hover{border-color:var(--accent)}
-/* Customer requests waiting (QA 6): under the tiles, in the accent colour like the Pick list button that has them. */
-.reqline{width:100%;justify-content:flex-start;min-height:44px;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
 .rows{display:grid;gap:4px}
 .row{display:grid;grid-template-columns:44px 1fr 96px 44px;align-items:center;gap:10px;text-align:left;background:none;border:1px solid transparent;border-radius:9px;padding:6px 8px;min-height:48px}
 .row:hover,.row:focus-visible{background:var(--floor);border-color:var(--line)}
@@ -442,22 +445,20 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .acin{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--onAccent);font:700 12px Oxanium;flex:none}
 .acname{font-weight:600;white-space:nowrap}
 .acmail{color:var(--mist);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-/* Lights: a three-stop slider, sun, auto and moon (2026-12-15). Each stop is 44 px; the thumb slides under the one
-   chosen (--stop: 0, 1 or 2), moving only by transform (standard 11). */
-.lights{position:relative;display:inline-flex;flex:none;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);background:var(--bg)}
-.lights button{position:relative;z-index:1;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:999px;background:none;color:var(--mist)}
-.lights button svg{display:block}
-.lights button[aria-checked=true]{color:var(--onAccent)}
-.lights button:hover:not([aria-checked=true]){color:var(--ink)}
-.lthumb{position:absolute;left:3px;top:3px;width:38px;height:38px;border-radius:999px;background:var(--accent);transform:translateX(calc(var(--stop,1) * 44px));transition:transform .25s ease}
-html[data-motion=calm] .lthumb{transition:none}
+/* Lights (UI review R3): one 44 px button, a moon or a sun. Larger text and "Lights follow this phone" are ticks in the
+   account menu. */
+.lightbtn{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}
+.lightbtn svg{display:block}
+.qmenu [role=menuitemcheckbox]{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.qmenu [role=menuitemcheckbox]::after{content:"";flex:none;width:20px;height:20px;border:2px solid var(--steel);border-radius:5px;box-sizing:border-box}
+.qmenu [role=menuitemcheckbox][aria-checked=true]::after{content:"✓";display:grid;place-items:center;background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-size:13px;font-weight:700}
 @media (max-width:700px){
  .brand{flex:1 1 0;min-width:0;gap:8px}.brandtx{min-width:0}
  .brand b{font-size:16px} /* on the narrowest phones the title wraps (Warehouse / map), never cut */
- /* Phones up to 460 px: the company's logo alone, beside Aa, the Lights slider (132 px,
-    2026-12-15) and the account; the logo shrinks to the room left on the smallest. */
+ /* Phones up to 460 px: the company's logo alone, beside the light button and the account; the logo shrinks to the room
+    left on the smallest. */
  @media (max-width:460px){.brandlogo:not([hidden])+.brandtx{display:none}.brandlogo{max-width:100%;flex:0 1 auto;min-width:0}}
- #textSize,#acct{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}
+ #acct{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;flex:none}
  .netpill{order:4} /* offline: under the search box, not pushing the buttons off the logo's row */
 }
 /* Larger text up to 820 px (a phone held sideways too): the company's logo alone, so the top bar keeps one row. */
@@ -635,8 +636,9 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 .typ p{margin:4px 0}
 /* Space card (desktop): in the wide left column, its tables side by side, each kept whole. */
 #space{columns:320px 3;column-gap:28px}#space>*{break-inside:avoid}#space .spgrp{max-width:100%;overflow-x:auto} /* a table wider than a narrow phone scrolls on its own */#space>.spsize{column-span:all}
-/* One column (phones, narrow windows): the cards in the order they always had; the Space card after Fill. */
-@media (max-width:1060px){.ov{grid-template-columns:1fr}.ovl,.ovr{display:contents}.sck{order:0}.plancard{order:1}.edpanel{order:2}.tiles,.reqline{order:3}.fillcard{order:4}.spacecard{order:5}.trends{order:6}.two{order:7}.avgrid{grid-template-columns:1fr}#space{columns:auto}}
+/* One column (phones, narrow windows): the tiles first (UI review 3), then the checklist, the floor
+   plan and the rest; the Space card after Fill. */
+@media (max-width:1060px){.ov{grid-template-columns:1fr}.ovl,.ovr{display:contents}.tiles{order:0}.sck{order:1}.plancard{order:2}.edpanel{order:3}.fillcard{order:4}.spacecard{order:5}.trends{order:6}.two{order:7}.avgrid{grid-template-columns:1fr}#space{columns:auto}}
 @media (max-width:700px){
  .top{flex-wrap:wrap;padding:10px 14px;gap:8px}
  .srch{order:3;flex-basis:100%;max-width:none}
@@ -667,7 +669,7 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 }
 /* A phone held sideways (QA 12): a slimmer header (no company line or account name) and the floor plan's title and
    buttons on one row, without the hint, so the plan itself starts near the top of the short screen. */
-@media (max-height:500px) and (orientation:landscape){.top{padding-top:6px;padding-bottom:6px}.brand span{display:none}.planhead>p{display:none}.planhead{flex-wrap:nowrap;align-items:center;padding-bottom:4px}.planhead h2{white-space:nowrap}.planhead .tools{flex-wrap:nowrap;overflow-x:auto;width:auto;min-width:0;padding:2px}.planhead .tools .btn{flex:none}#planwrap svg{transform-origin:50% 0}}
+@media (max-height:500px) and (orientation:landscape){.top{padding-top:6px;padding-bottom:6px}.brand span{display:none}.planhead>p{display:none}.planhead{flex-wrap:nowrap;align-items:center;padding-bottom:4px}.planhead h2{white-space:nowrap}.planhead .tools{flex-wrap:nowrap;overflow-x:auto;width:auto;min-width:0;padding:2px;flex:1 1 auto}.planhead .tools .btn{flex:none}.vsw{margin-right:0}#planwrap svg{transform-origin:50% 0}}
 @media (max-height:500px) and (orientation:landscape){.top{position:static}.scan{padding:0}.scanbox{max-height:100vh;border-radius:0}.cam{max-height:44vh}}
 
 /* ---- real app: sign-in gate, connection pill, data section ---- */
@@ -1090,3 +1092,55 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .cureqs li .cureqits{flex:1 0 100%;list-style:none;margin:2px 0 0;padding:0}
 .cureqs li .cureqits li{display:block;border:0;padding:1px 0;overflow-wrap:anywhere}
 .cureqs .cureqnext{flex:1 0 100%;margin:4px 0 0;color:var(--mist);font-size:13px}
+
+/* ============ Overview and header tidy-up (UI review 1, 4, 6, 2026-12-19) ============ */
+/* A row of buttons that scrolls sideways fades at whichever edge has more to see (edgeFade in src/app.js). */
+.fadeR{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+.fadeL{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px);mask-image:linear-gradient(to right,transparent,#000 36px)}
+.fadeL.fadeR{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+/* The setup checklist on a phone, in one line (renderChecklist): the bar, "Setup · 7 of 9 done" (opens every step),
+   the next step, and Show me on the right. */
+.sck.sckslim{padding:12px 14px}.sckslim .sckbar{margin:0 0 2px}
+.sckone{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center}
+.sckone h3{margin:0;font-size:16px}
+.sckmore{display:block;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sckmore:hover{text-decoration:underline}
+.sckone .sckwhat{grid-column:1;margin:0;font-size:13px;color:var(--mist)}
+.sckone .btn{grid-column:2;grid-row:1/3}
+@media (max-width:700px){
+ /* The floor plan first (UI review 1): no hint, and its buttons in one row that scrolls sideways. */
+ .planhead>p{display:none}
+ .planhead{align-items:center}
+ .vsw{margin-right:0;margin-left:auto}
+ .planhead .tools{flex-wrap:nowrap;overflow-x:auto;padding:2px;scrollbar-width:none}
+ .planhead .tools::-webkit-scrollbar{display:none}
+ .planhead .tools .btn{flex:none;white-space:nowrap}
+ /* Search's filters in one row that scrolls sideways (UI review 4), so the results show under them. */
+ .res .fchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .res .fchips::-webkit-scrollbar{display:none}
+ .fgrp{width:auto;flex:none;flex-wrap:nowrap}
+ .fgrp .flab{width:auto}
+}
+/* The floor plan still first on a phone held sideways (QA 12): the tiles follow it. */
+@media (max-height:500px) and (orientation:landscape) and (max-width:1060px){.tiles{order:3}}
+/* A phone held sideways (UI review 6): the aisle's title, its buttons (one row that scrolls sideways) and the walkway
+   chips share one row, without the line under the title, so the rack itself gets the height. */
+@media (max-height:500px) and (orientation:landscape){
+ #av:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center}
+ #av>.avgrid{grid-column:1/-1}
+ #av .avtop{flex-wrap:nowrap;margin-bottom:6px;min-width:0}
+ #av .avtop .ttl{flex:none;min-width:0}
+ #av .avtop h2{font-size:17px;white-space:nowrap}
+ #av .avtop p{display:none}
+ #av .acts{flex-wrap:nowrap;overflow-x:auto;min-width:0;padding:2px;scrollbar-width:none}
+ #av .acts::-webkit-scrollbar{display:none}
+ #av .acts .btn{flex:none}
+ #av .walks{margin:0 0 6px;max-width:40vw}
+}
+/* "How is this worked out?" (UI review R2): an explanation folded on the overview's cards. */
+.howis{margin-top:6px}
+.howis summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--accentT);list-style:none}
+.howis summary::-webkit-details-marker{display:none}
+.howis summary::before{content:"▸";font-size:12px}
+.howis[open] summary::before{content:"▾"}
+.howis p{margin-top:0}

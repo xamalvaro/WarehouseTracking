@@ -80,13 +80,13 @@
  <button class="netpill" id="net" type="button" hidden></button><p class="sr" id="netLive" aria-live="polite"></p>
  <button class="inhandpill" id="inhand" type="button"></button>
  <button class="btn go" id="scanTop" type="button">Scan</button>
- <button class="btn" id="textSize" type="button" aria-pressed="false" aria-label="Larger text" title="Larger text">Aa</button>
- <div class="lights" id="theme" role="radiogroup" aria-label="Lights"><span class="lthumb" aria-hidden="true"></span><button type="button" role="radio" data-stop="day" aria-checked="false"></button><button type="button" role="radio" data-stop="auto" aria-checked="true"></button><button type="button" role="radio" data-stop="night" aria-checked="false"></button></div>
+ <button class="btn lightbtn" id="lightBtn" type="button"></button>
  <button class="btn acctbtn" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" hidden><span class="acin" id="acctIn" aria-hidden="true"></span><span class="acname" id="acctName"></span><span class="acmail" id="acctMail"></span></button>
 </header>
 <div class="qmenu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><p class="qh">Signed in as</p><p class="acfull" id="acctFull"></p><!-- Grouped (UX 6): everyday pages, the reports together, then help and the account. -->
   <div role="group" aria-labelledby="acgDay"><p class="qg" id="acgDay">Everyday</p><button type="button" role="menuitem" id="acctScan">Labels and scanning</button><button type="button" role="menuitem" id="acctSettings">Settings</button></div>
   <div role="group" aria-labelledby="acgRep"><p class="qg" id="acgRep">Reports</p><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctShip">Shipped</button><button type="button" role="menuitem" id="acctBills" hidden>Bills</button></div>
+  <div role="group" aria-labelledby="acgPhone"><p class="qg" id="acgPhone">This phone</p><button type="button" role="menuitemcheckbox" id="textSize" aria-checked="false">Larger text</button><button type="button" role="menuitemcheckbox" id="lightsAuto" aria-checked="true">Lights follow this phone</button></div>
   <div role="group" aria-labelledby="acgAcct"><p class="qg" id="acgAcct">Help and account</p><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div></div>
 
 <div class="wrap">
@@ -177,7 +177,7 @@
      </div>
      <div class="card datacard" id="myThemeCard">
       <h3>Theme on this phone</h3>
-      <p class="legend">The colour of buttons and marks on this phone. Lights at the top still switches between night and day.</p>
+      <p class="legend">The colour of buttons and marks on this phone. The light button at the top still switches between night and day.</p>
       <div class="thpick" id="myTheme" role="group" aria-label="Theme on this phone"></div>
       <p class="msg" id="myThemeMsg" aria-live="polite"></p>
      </div>
@@ -448,7 +448,7 @@
   <div class="view ov" id="ov">
    <div class="ovl">
     <div class="card plancard">
-     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><p>Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn" id="tilt" type="button" aria-pressed="true" title="Show racks and shelves standing up">3D</button><button class="btn" id="open3d" type="button" hidden title="A model of the floor you can turn and zoom">3D view</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
+     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><div class="vsw" role="group" aria-label="How the floor plan shows"><button class="btn" id="viewFlat" type="button" aria-pressed="false" title="The plan seen from straight above">Flat</button><button class="btn" id="tilt" type="button" aria-pressed="true" title="Racks and shelves standing up off the plan">Tilted</button><button class="btn" id="open3d" type="button" aria-pressed="false" hidden title="A model of the floor you can turn and zoom">3D</button></div><p id="planHint">Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
      <div class="edbar" id="edbar" role="region" aria-label="Edit floor plan" hidden></div>
      <div class="edbar pinbar" id="pinbar" role="region" aria-label="Pin on the floor plan" hidden></div>
      <div id="planwrap"></div>
@@ -467,11 +467,10 @@
     <div class="card spacecard" id="spaceCard"><h3>Space</h3><div id="space"></div></div>
    </div>
    <div class="ovr" id="ovside">
+    <div class="tiles" id="tiles"></div>
     <div class="card sck" id="sck" role="region" aria-labelledby="sckTitle" hidden></div>
     <div class="card edpanel" id="edpanel" role="region" aria-label="Selected on the floor plan" hidden></div>
-    <div class="tiles" id="tiles"></div>
-    <button class="btn reqline" id="reqLine" type="button" hidden></button>
-    <div class="card fillcard"><h3>Fill by aisle, shelf and floor storage</h3><div class="rows" id="fill"></div><p class="legend">Each aisle's gauge shows the top, middle and bottom level, in that order; a shelf's, its levels, top first. A floor storage's shows how much of its floor its loads take (stacked loads take none). Amber means more than 85% full.</p></div>
+    <div class="card fillcard"><h3>Fill by aisle, shelf and floor storage</h3><div class="rows" id="fill"></div><details class="howis"><summary>How is this worked out?</summary><p class="legend">Each aisle's gauge shows the top, middle and bottom level, in that order; a shelf's, its levels, top first. A floor storage's shows how much of its floor its loads take (stacked loads take none). Amber means more than 85% full.</p></details></div>
     <div class="card trends"><h3>Trends</h3><div id="trends"></div></div>
    </div>
   </div>

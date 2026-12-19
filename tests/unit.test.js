@@ -2099,6 +2099,9 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
     assert.ok(day && /--accentT:/.test(day[1]), `${id}: day writing colour in src/style.css`);
   }
   assert.ok(!/\[data-theme=(day|night)\]/.test(css), "Lights are data-lights, not data-theme");
+  // The not-authorized page (UI review 10) can't load src/style.css: it carries the same theme lines.
+  const na = readFileSync(new URL("../public/not-authorized.html", import.meta.url), "utf8");
+  for (const line of css.split("\n").filter(l => l.startsWith("[data-theme="))) assert.ok(na.includes(line), `public/not-authorized.html: ${line}`);
   assert.equal(shownTheme("teal", "blue"), "teal");
   assert.equal(shownTheme(null, "blue"), "blue");
   assert.equal(shownTheme("orange", "red"), "amber");

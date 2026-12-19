@@ -8,17 +8,35 @@
 <link rel="icon" href="/icons/icon.svg">
 <!-- A page of its own: no warehouse data and no Firebase here. The map sends anyone not on the allowed list
      here after signing them out (src/main.js). -->
+<!-- The phone's Lights and the company's theme, as the map last showed them (index.html does the same). -->
+<script>(function(){var t=null,m=null,c=null;try{t=localStorage.getItem("ns-theme");m=localStorage.getItem("ns-mytheme");c=localStorage.getItem("ns-cotheme")}catch(e){}var h=document.documentElement;h.dataset.lights=(t==="day"||t==="night")?t:(matchMedia("(prefers-color-scheme: light)").matches?"day":"night");var k=m||c;if(k&&/^[a-z]+$/.test(k))h.dataset.theme=k})()</script>
 <style>
- :root{color-scheme:dark;--bg:#0e1320;--panel:#1a2133;--line:#2f3a55;--ink:#e9edf5;--mist:#8d97ad;--amber:#ffb547;--amberT:#ffb547}
- @media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#eef1f5;--panel:#fff;--line:#c3ccd9;--ink:#1a2133;--mist:#566179;--amberT:#8a5300}}
+ :root{color-scheme:dark;--bg:#0e1320;--panel:#1a2133;--line:#2f3a55;--ink:#e9edf5;--mist:#8d97ad;--accent:#ffb547;--accentT:#ffb547;--onAccent:#1a1206}
+ [data-lights=day]{color-scheme:light;--bg:#eef1f5;--panel:#fff;--line:#c3ccd9;--ink:#1a2133;--mist:#566179;--accentT:#8a5300}
+ /* The company's theme (UI review 10), as the map last showed it on this phone: the same lines as src/style.css's
+    themes (the unit test checks they match). */
+ [data-theme=amber]{--accent:#ffb547;--accentT:#ffb547;--onAccent:#1a1206}
+ [data-theme=amber][data-lights=day]{--accentT:#8a5300}
+ [data-theme=blue]{--accent:#6aaeff;--accentT:#6aaeff;--onAccent:#0a1a33}
+ [data-theme=blue][data-lights=day]{--accentT:#1f56b8}
+ [data-theme=teal]{--accent:#3ccfc6;--accentT:#3ccfc6;--onAccent:#03211f}
+ [data-theme=teal][data-lights=day]{--accentT:#0b6e69}
+ [data-theme=purple]{--accent:#b89dff;--accentT:#b89dff;--onAccent:#1d1033}
+ [data-theme=purple][data-lights=day]{--accentT:#6b3fc6}
+ [data-theme=indigo]{--accent:#9aa2ff;--accentT:#9aa2ff;--onAccent:#10133d}
+ [data-theme=indigo][data-lights=day]{--accentT:#4049c9}
+ [data-theme=pink]{--accent:#ff8fc8;--accentT:#ff8fc8;--onAccent:#2e0a1c}
+ [data-theme=pink][data-lights=day]{--accentT:#b3246e}
+ [data-theme=yellow]{--accent:#f2d64b;--accentT:#f2d64b;--onAccent:#2a2300}
+ [data-theme=yellow][data-lights=day]{--accentT:#6e5800}
  body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;padding:20px;box-sizing:border-box}
  main{max-width:460px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px 26px}
  h1{margin:0 0 10px;font-size:22px}
  p{margin:0 0 12px}
  .who{color:var(--mist);font-size:14px;overflow-wrap:anywhere}
- .co{margin:0 0 6px;font:700 14px Oxanium,system-ui,sans-serif;color:var(--amberT,var(--amber));letter-spacing:.02em;overflow-wrap:anywhere}
+ .co{margin:0 0 6px;font:700 14px Oxanium,system-ui,sans-serif;color:var(--accentT);letter-spacing:.02em;overflow-wrap:anywhere}
  .contact{font-weight:600;overflow-wrap:anywhere}
- a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--amber);color:#1a1206;font-weight:700;text-decoration:none;margin-top:6px}
+ a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--accent);color:var(--onAccent);font-weight:700;text-decoration:none;margin-top:6px}
  a.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 </style>
 </head>
