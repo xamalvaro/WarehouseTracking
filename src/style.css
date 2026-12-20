@@ -83,7 +83,7 @@ button{cursor:pointer}
 .planhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:4px 6px 8px;flex-wrap:wrap}
 .planhead p{margin:0;font-size:13px;color:var(--mist)}
 #planwrap{will-change:transform}
-#planwrap svg{display:block;width:100%;height:auto;transform-origin:50% 50%;transition:transform .5s ease}
+#planwrap svg{display:block;width:100%;height:auto;transform-origin:50% 0;transition:transform .5s ease} /* tilted from its top edge: the map starts right under the buttons, no empty band (sweep A5) */
 /* The raised map (3D, 2026-12-15): the plan leans back, each rack's and shelf's top is lifted (.lift, --lx/--ly from
    its height) and its sides and shadow (.p-raised) show. Flat while editing or placing a pin (taps must land exactly). */
 #planwrap.tilt:not(.editing):not(.pinning) svg{transform:perspective(2400px) rotateX(26deg) scale(.92)}
@@ -126,6 +126,10 @@ html.v3d-on,html.v3d-on body{overflow:hidden}
 .v3dhint{margin:0 auto 0 0;color:var(--mist);font-size:13px}
 .v3d:not(.full) .v3dbar h2{font-size:16px}
 .v3dbar .btn,.v3dchip .btn{min-height:44px}
+/* The bar's four buttons: an icon and its words, kept on one row (sweep A2); a phone shows the icons only. */
+.v3dhint{flex:1 1 160px;min-width:0}
+.v3dib{display:inline-flex;align-items:center;gap:6px;flex:none}.v3dib svg{flex:none}
+@media (max-width:700px){.v3dbar{gap:6px}.v3dib{width:44px;padding:0;justify-content:center}.v3dlbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 .v3dstage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none}
 .v3dcanvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
 .v3dmsg{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--mist);text-align:center;padding:16px}
@@ -438,6 +442,8 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .qmenu{position:fixed;z-index:45;min-width:210px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift);padding:6px;display:grid}
 .qmenu[hidden]{display:none}
 .qmenu .qh{margin:4px 10px 6px;font:700 15px Oxanium}
+/* A menu taller than the screen scrolls: a soft shadow at the bottom edge says there is more (sweep A3). */
+.acctmenu{background:linear-gradient(var(--panel) 30%,transparent) center top/100% 24px no-repeat local,linear-gradient(transparent,var(--panel) 70%) center bottom/100% 24px no-repeat local,radial-gradient(farthest-side at 50% 100%,rgba(0,0,0,.35),transparent) center bottom/100% 12px no-repeat scroll,var(--panel)}
 .qmenu button{background:none;border:0;text-align:left;padding:10px 12px;border-radius:8px;color:var(--ink);font:500 15px "IBM Plex Sans";min-height:44px;cursor:pointer}
 .qmenu button:hover,.qmenu button:focus-visible{background:var(--floor)}
 .acctbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:280px}
@@ -787,6 +793,7 @@ label.supk{cursor:pointer}
 .cologo{margin:0 0 8px;min-height:44px;display:flex;align-items:center}
 .cologo img{display:block;max-height:80px;max-width:min(320px,100%);padding:4px;border-radius:8px;background:#fff;border:1px solid var(--line)}
 #importCard{margin-top:12px}
+.setcols>#importCard,.setcols>#companyCard{margin-top:0} /* in Settings' columns the first card lines up with the one beside it (sweep A4) */
 #importCard h3{margin:0 0 6px}
 #importBox .chk,#importCard .btn{min-height:44px}
 #companyCard{margin-top:12px}
@@ -1001,7 +1008,8 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .track [data-tkname]{box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;width:auto}
 .track input[type=checkbox]{width:auto;min-height:0}
 /* Bills and Settings › Billing (ADR 0027): src/bills.js */
-.billbanner{background:color-mix(in srgb,var(--accent) 14%,transparent);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;font-size:14px;margin:0 0 12px}
+.billbanner{background:color-mix(in srgb,var(--accent) 14%,transparent);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;font-size:14px;margin:0 0 12px;line-height:1.5}
+.billbanner .linkbtn{margin:-11px 0} /* a link in the sentence keeps its 44 px tap height without spreading the lines apart (sweep A1) */
 .linkbtn{background:none;border:0;padding:0;min-height:44px;font:inherit;font-weight:600;color:var(--accentT);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .billbar{display:flex;gap:10px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .billmonth{display:flex;align-items:center;gap:6px}.billmonth b{font:700 18px Oxanium,sans-serif;min-width:150px;text-align:center}
@@ -1082,7 +1090,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .ctlist li.cthead{padding-top:10px}
 /* Account menu groups (UX 6). */
 .acctmenu [role=group]{display:grid}
-.acctmenu .qg{margin:10px 12px 2px;font:600 12px "IBM Plex Sans";letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
+.acctmenu .qg{margin:6px 12px 0;font:600 12px "IBM Plex Sans";letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
 /* Storage report: Give access under a customer's row (UX 11, admins). */
 .stacc{padding:6px 8px 10px 34px;border-bottom:1px solid var(--line)}
 .stacc .btn{min-height:44px}
