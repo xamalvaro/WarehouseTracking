@@ -23,7 +23,7 @@ import { storageReport, dateWords, labelWords, viewKey } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips, CLIP_IDS, CLIP_LOOP } from "./clips.js";
 import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
-import { lightsWipe, pageIn, pageBack } from "./transitions.js";
+import { lightsWipe, pageIn, pageBack, pageSettled } from "./transitions.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import { sceneOf } from "./scene3d.js";
@@ -11201,6 +11201,7 @@ async function coach(sel, html, wrap, head, focus = true) {
     el = [...document.querySelectorAll(sel)].find(x => x.getClientRects().length && !x.closest("[hidden]")) || null;
     if (!el) await new Promise(r => setTimeout(r, 50));
   }
+  await pageSettled(); // a page still sliding in would put the ring beside the box
   if (n !== CO.n) return; // Show me pressed again meanwhile: that one shows
   if (!el) return toast("That can't be shown right now. Try again in a moment.");
   coachEnd();

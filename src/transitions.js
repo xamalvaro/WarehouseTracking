@@ -49,3 +49,13 @@ function replay(el, cls) {
 export const pageIn = el => replay(el, "pg-in");
 // Back to the map: it comes in from the left.
 export const pageBack = el => replay(el, "pg-back");
+// Resolves once a page that is sliding in has stopped (at once when none is): for things placed by where a box is on
+// screen, like Show me's ring.
+export function pageSettled() {
+  const el = document.querySelector(".pg-in");
+  if (!el) return Promise.resolve();
+  return new Promise(ok => {
+    el.addEventListener("animationend", ok, { once: true });
+    setTimeout(ok, 400);
+  });
+}
