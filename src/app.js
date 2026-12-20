@@ -4104,7 +4104,8 @@ function fullscreen3d(on, quiet) {
     (V3D.inert || []).forEach(e => (e.inert = false));
     V3D.inert = null;
   }
-  $("#v3dFull").textContent = on ? "Exit full screen" : "Full screen";
+  // The words sit beside the icon (only the icon on a phone): change them, not the button's whole content.
+  $("#v3dFull .v3dlbl").textContent = $("#v3dFull").title = on ? "Exit full screen" : "Full screen";
   $("#v3dFull").setAttribute("aria-pressed", String(on));
   if (quiet) return;
   $("#v3dFull").focus({ preventScroll: true });
