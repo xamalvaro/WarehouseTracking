@@ -1144,3 +1144,14 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .howis summary::before{content:"▸";font-size:12px}
 .howis[open] summary::before{content:"▾"}
 .howis p{margin-top:0}
+/* Page moves (look-and-feel sweep, src/transitions.js). A page slides in from the right over the map; back on the map,
+   the map slides in from the left. Short (220 ms) so nobody waits; off while motion is off. Only the map's own parts
+   move when going back (not the pages, which are fixed to the screen inside .wrap). */
+.setpage.pg-in{animation:pgin .22s cubic-bezier(.2,.7,.2,1)}
+.wrap.pg-back>:not(.setpage){animation:pgback .22s cubic-bezier(.2,.7,.2,1)}
+html.v3d-on .wrap.pg-back>*{animation:none} /* a full-screen 3D view stays put */
+@keyframes pgin{from{transform:translateX(28px);opacity:0}}
+@keyframes pgback{from{transform:translateX(-20px);opacity:.3}}
+/* Night and day: the new look spreads in a circle from the light button (the animation itself is in transitions.js). */
+html.vt-lights::view-transition-old(root),html.vt-lights::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html[data-motion=calm] .setpage.pg-in,html[data-motion=calm] .wrap.pg-back>*{animation:none}

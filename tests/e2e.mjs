@@ -711,12 +711,16 @@ await sectionClean("themes (SU:2c)");
     ok(`Lights (${what}): one light button at the top, 44 px wide and tall, with its icon`, big44(await tapSizes(p, "#lightBtn")) && !!(await p.$("#lightBtn svg")), JSON.stringify(await tapSizes(p, "#lightBtn")));
   }
   const lightsNow = p => p.evaluate(() => ({ lights: document.documentElement.dataset.lights, pref: document.documentElement.dataset.pref, saved: localStorage.getItem("ns-theme"), says: document.querySelector("#lightBtn").getAttribute("aria-label"), auto: document.querySelector("#lightsAuto").getAttribute("aria-checked") })).catch(() => ({}));
+  // The new look comes in with a short circle wipe (src/transitions.js): read it once that has ended.
+  const lightsDone = p => p.waitForFunction(() => !document.documentElement.classList.contains("vt-lights")).catch(() => {});
   let L = await lightsNow(A);
   const first = L.lights;
   await step(() => A.click("#lightBtn"));
+  await lightsDone(A);
   L = await lightsNow(A);
   ok("Lights: the button switches night and day, kept on this phone, saying what it does next", !!first && L.lights === (first === "day" ? "night" : "day") && L.saved === L.lights && L.says === (L.lights === "day" ? "Night shift" : "Lights on") && L.auto === "false", JSON.stringify(L));
   await step(() => A.click("#lightBtn"));
+  await lightsDone(A);
   L = await lightsNow(A);
   ok("…and back again", L.lights === first && L.saved === first, JSON.stringify(L));
   await step(() => A.click("#acct"));

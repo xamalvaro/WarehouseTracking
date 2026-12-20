@@ -23,6 +23,7 @@ import { storageReport, dateWords, labelWords, viewKey } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips, CLIP_IDS, CLIP_LOOP } from "./clips.js";
 import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
+import { lightsWipe, pageIn, pageBack } from "./transitions.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
 import { sceneOf } from "./scene3d.js";
@@ -3809,7 +3810,10 @@ function setLights(p) {
   } catch (e) {}
   applyLights();
 }
-$("#lightBtn").addEventListener("click", () => setLights(html.dataset.lights === "day" ? "night" : "day"));
+// The new look spreads from the button in a circle (src/transitions.js).
+$("#lightBtn").addEventListener("click", e =>
+  lightsWipe(e.currentTarget, () => setLights(html.dataset.lights === "day" ? "night" : "day")),
+);
 $("#lightsAuto").addEventListener("click", () =>
   setLights(html.dataset.pref === "auto" ? html.dataset.lights : "auto"),
 );
@@ -10429,7 +10433,9 @@ function showSettings(push, page = "settings", sec = null) {
     s.scrollTop = 0;
     document.documentElement.classList.add("insettings");
     coverMap();
+    pageIn(s);
   } else if (other) {
+    pageIn(s);
     // Already open on the other page: it changes in place, so Back still goes to the map in one step.
     if (push)
       try {
@@ -10467,6 +10473,7 @@ function leaveSettings(how) {
   stopShipped();
   stopBills();
   document.documentElement.classList.remove("insettings");
+  pageBack($(".wrap"));
   coverMap();
   if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
   setScroll = null;
