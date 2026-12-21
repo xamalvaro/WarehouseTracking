@@ -184,7 +184,13 @@ async function run(name, ctxOpts, throttle) {
     }, 900);
     // QA item 20: a rack side tapped, then Walk into: the camera glides in to it and the 3D view fades over its aisle.
     await p.click("#v3dDown"); await p.waitForTimeout(400);
-    const r = await p.evaluate(() => window.__app.v3d().screenOf("face:R4w"));
+    // Rack 4 is at the bottom of the model: on a phone it can sit under the Scan bar, so the page is scrolled to bring
+    // it up first (as a person would), or the tap lands on the bar.
+    let r = await p.evaluate(() => window.__app.v3d().screenOf("face:R4w"));
+    if (await p.evaluate(({ x, y }) => !document.elementFromPoint(x, y)?.closest("#v3d canvas"), r)) {
+      await p.evaluate(y => scrollBy(0, y - innerHeight / 2), r.y); await p.waitForTimeout(300);
+      r = await p.evaluate(() => window.__app.v3d().screenOf("face:R4w"));
+    }
     await p.mouse.click(r.x, r.y); await p.waitForSelector("#v3dChip:not([hidden])");
     await measure("gliding from 3D into a rack side", async () => { await p.click("#v3dOpen"); await p.waitForSelector("#v3d", { state: "hidden" }); });
     await p.click("#back"); await p.waitForSelector("#ov:not([hidden])");

@@ -2275,10 +2275,11 @@ async function openFace(f, opt = {}) {
     if (lane) lane.classList.add("on");
     av.hidden = false;
     av.style.willChange = "transform,opacity";
-    WANT = aimAt(f, opt.found);
+    WANT = opt.left ?? aimAt(f, opt.found);
     renderAisle();
     if (opt.found) scrollToItem(opt.found);
-    else scrollToStart();
+    else if (opt.left == null) scrollToStart();
+    if (opt.drawn) opt.drawn();
     const done = await play(() => {
       // Reduced motion, or from the 3D view (which fades away over it): no floor plan zoom, a fade.
       if (RM.matches || opt.fade) {
@@ -2317,10 +2318,11 @@ async function openFace(f, opt = {}) {
     const body = $("#avbody");
     // Draw the new side first (while nothing moves), then animate only its arrival, so no frame stalls mid-motion.
     const dir = WALKS.indexOf(aimOf(f)) > WALKS.indexOf(prevW) ? 1 : -1;
-    WANT = aimAt(f, opt.found);
+    WANT = opt.left ?? aimAt(f, opt.found);
     renderAisle();
     if (opt.found) scrollToItem(opt.found);
-    else scrollToStart();
+    else if (opt.left == null) scrollToStart();
+    if (opt.drawn) opt.drawn();
     const done = await play(() => {
       if (RM.matches) anim(body, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       else if (turn)
@@ -2609,11 +2611,19 @@ function placeAt(e) {
   const bad = long ? `Longer than bay ${sectionAt(r, at + wd / 2)} (${bay.b - bay.a} in).` : misfitWords(d, lv, r);
   return { lv, li, at, dIn, hit, bad, long, g, L };
 }
+// A finger has no hover to leave by: the outline a tap draws (where it would go, or why it can't) fades after a
+// moment, or it stays on the rack looking like a load that isn't there. A drag keeps its own until it's let go.
+let ghostT = 0;
 function showGhost(e) {
   const q = placeAt(e),
     gh = $("#ghost"),
     m = $("#msg");
+  clearTimeout(ghostT);
   if (!gh) return q;
+  if (e.pointerType && e.pointerType !== "mouse" && !(drag && drag.on))
+    ghostT = setTimeout(() => {
+      if (!(drag && drag.on) && $("#ghost")) $("#ghost").innerHTML = "";
+    }, 1500);
   if (!q) {
     gh.innerHTML = "";
     m.className = "msg";
@@ -6239,24 +6249,35 @@ $("#scanbox").addEventListener("submit", e => {
   changed();
 });
 // Open the rack view at a section; optionally start "Add item here" for an item that needs a spot.
+// Find a spot's Show: the aisle opens already scrolled to that bay, with it marked, so its fade-in shows the spot and
+// not the start of the rack (which slid away when the fade ended, its loads looking like ones left behind).
 async function showSection(L, place) {
   leaveSettings();
-  if (st.view === "av" && st.face === L.F.id) {
-  } else await openFace(L.F.id);
   const F = L.F,
     g = geo(L.r, F.side),
     x0 = g.padL + (F.side !== "e" ? L.a : L.r.len - L.b) * g.s,
     w = (L.b - L.a) * g.s,
     sc = $("#scroller"),
     G = g.at(sectionAt(L.r, L.a)), // that bay's beam heights (4A)
-    li = G.lv.findIndex(l => l.id === L.lv.id);
-  sc.scrollTo({ left: x0 + w / 2 - sc.clientWidth / 2 });
-  syncWin();
-  sc.querySelector("svg").insertAdjacentHTML(
-    "beforeend",
-    `<rect class="secmark" x="${x0}" y="${G.lim[li]}" width="${w}" height="${G.base[li] - G.lim[li]}" fill="var(--accent)" fill-opacity=".18" stroke="var(--accent)" stroke-width="3" pointer-events="none"/>`,
-  );
-  setTimeout(() => sc.querySelectorAll(".secmark").forEach(e => e.parentNode.removeChild(e)), 4000);
+    li = G.lv.findIndex(l => l.id === L.lv.id),
+    left = () => Math.max(0, Math.min(g.W - scW(), x0 + w / 2 - scW() / 2)),
+    markIt = () => {
+      sc.querySelectorAll(".secmark").forEach(e => e.remove());
+      sc.querySelector("svg").insertAdjacentHTML(
+        "beforeend",
+        `<rect class="secmark" x="${x0}" y="${G.lim[li]}" width="${w}" height="${G.base[li] - G.lim[li]}" fill="var(--accent)" fill-opacity=".18" stroke="var(--accent)" stroke-width="3" pointer-events="none"/>`,
+      );
+    };
+  if (st.view === "av" && st.face === F.id) {
+    sc.scrollTo({ left: left() });
+    syncWin();
+    markIt();
+  } else {
+    await openFace(F.id, { left: left(), drawn: markIt });
+    if (st.view !== "av" || st.face !== F.id) return;
+    if (!sc.querySelector(".secmark")) markIt(); // drawn again since (more of the rack came into view)
+  }
+  setTimeout(() => sc.querySelectorAll(".secmark").forEach(e => e.remove()), 4000);
   if (place) {
     st.mode = "place";
     st.place = true;

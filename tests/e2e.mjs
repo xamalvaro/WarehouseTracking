@@ -357,6 +357,35 @@ await sam.page.click(`#res [data-item="${anaItem && anaItem.id}"]`, { timeout: 3
 ok("…and tapping it there offers Find a spot", await sam.page.isVisible("#spot") && /Harbor Clinic/.test(await sam.page.textContent("#spotBody")) && (await sam.page.locator('#spotList [data-do="move"]').count()) > 0);
 await sam.page.click("#spotClose").catch(() => {});
 await clearSearch(sam.page);
+// Show on a spot (Find a spot), on a phone: the aisle opens already at that spot, marked, and stays there; it doesn't
+// open at the start of the rack and jump once its fade ends (Alvaro, 2026-12-21: "starts me from the left side").
+// Then a tap on a load there (it can't go on top) draws its outline in red, gone again soon: a finger has no hover
+// to clear it, so it stayed on the rack like a load that isn't there.
+{
+  const A = ana.page;
+  await A.fill("#q", "harbor"); await A.waitForTimeout(250);
+  await A.click(`#res [data-item="${anaItem && anaItem.id}"]`, { timeout: 3000 }).catch(() => {});
+  await A.waitForSelector("#spot:not([hidden])", { timeout: 5000 }).catch(() => {});
+  const lefts = A.evaluate(() => new Promise(ok => { const seen = [], t0 = performance.now(); const tick = () => { const sc = document.getElementById("scroller"); if (!document.getElementById("av").hidden) seen.push(Math.round(sc.scrollLeft)); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); else ok(seen); }; requestAnimationFrame(tick); }));
+  await A.locator('#spotList [data-do="show"]').last().click();
+  const seen = await lefts, at = new Set(seen);
+  const marked = await A.evaluate(() => { const m = document.querySelector("#scroller .secmark"), sc = document.getElementById("scroller"); if (!m) return false; const r = m.getBoundingClientRect(), b = sc.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; });
+  ok("Find a spot › Show (phone): the aisle opens at the spot, marked, and doesn't jump", seen.length > 5 && at.size === 1 && marked, `${at.size} places over ${seen.length} frames: ${[...at].join(", ")}; marked in view: ${marked}`);
+  const load = await A.evaluate(() => { const sc = document.getElementById("scroller"), g = sc.querySelector(".it"); if (!g) return null; const [x] = g.dataset.b.split(",").map(Number); sc.scrollLeft = x - 40; return true; });
+  if (load) {
+    await A.waitForTimeout(300);
+    const loadAt = () => A.evaluate(() => { const sc = document.getElementById("scroller"), b = sc.getBoundingClientRect(), r = [...sc.querySelectorAll(".it")].map(e => e.getBoundingClientRect()).find(r => r.left > b.left && r.right < b.right && r.width > 8); return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    let pt = await loadAt();
+    if (pt) { await A.evaluate(y => scrollBy(0, y - innerHeight / 2), pt.y); await A.waitForTimeout(300); pt = await loadAt(); } // above the Scan bar
+    if (pt) await A.touchscreen.tap(pt.x, pt.y);
+    const drawn = await A.evaluate(() => document.getElementById("ghost")?.innerHTML.length || 0);
+    await A.waitForTimeout(1800);
+    const after = await A.evaluate(() => document.getElementById("ghost")?.innerHTML.length || 0);
+    ok("…a tap on a load there shows its outline, gone again by itself", !!pt && drawn > 0 && after === 0, JSON.stringify({ pt, drawn, after }));
+  } else ok("…a tap on a load there shows its outline, gone again by itself", false, "no load drawn in that aisle");
+  await A.click("#back"); await A.waitForSelector("#ov:not([hidden])");
+  await clearSearch(A);
+}
 // Someone else's item: Ana's own phone offers Delete (hers, just linked); Sam is an admin so he sees it too. A coworker who didn't link it doesn't.
 await put("items/samsSpot", { code: codeFor(BLANK_START + 2), customer: "Test Builders", job: "Lakeside Depot", po: "", type: "box", l: 20, w: 20, h: 20, rack: null, flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now() - 5 * 60000, addedBy: "sam@example.com", note: "", status: "needsSpot" });
 await until(async () => /Lakeside Depot/.test(await nsText(ana.page)));
@@ -3027,7 +3056,12 @@ const toOverview = async p => {
   if (await p.isHidden("#ov")) { await p.click((await p.isVisible("#fvBack")) ? "#fvBack" : "#back"); await p.waitForSelector("#ov:not([hidden])"); await settle(p); }
 };
 // Tapped where a person would: on the shelf, in the middle of the screen.
+// A tap that didn't open the shelf view (the plan redrawn or still sliding under it: CI, PR 124) is tried again, up to
+// 3 times, so the checks after it test the shelf view and not a missed tap.
 const openShelf = async (p, id) => {
+  for (let k = 0; k < 3; k++) { await openShelfOnce(p, id); if (await p.isVisible("#av")) return; }
+};
+const openShelfOnce = async (p, id) => {
   await toOverview(p);
   await until(() => p.evaluate(id => !!document.querySelector(`#planwrap [data-sv="${id}"]`), id));
   // A floor plan just saved (put) may still arrive and redraw the plan: wait until the shelf stays where it is for
