@@ -1,6 +1,6 @@
 {
   "map": [
-    "Find a spot's Show opens the aisle right at the spot, instead of at the start of the rack and then jumping.",
-    "On a phone, the outline a tap draws while placing an item fades after a moment, so it no longer looks like a load."
+    "Find a spot's Show opens the aisle right at the spot, without jumping there.",
+    "On a phone, the outline a tap draws while placing an item fades after a moment."
   ]
 }
