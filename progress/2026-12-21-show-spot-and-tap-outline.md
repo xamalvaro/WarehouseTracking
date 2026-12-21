@@ -1,0 +1,7 @@
+# 2026-12-21: Show opens at the spot; a tap's outline fades; the demo publishes again
+
+- Asked (Alvaro, demo on a phone): a change missing from the demo; pressing to see something starts at the left even when it's on the right; sometimes a pallet, crate or box shows that isn't there.
+- Why the demo was behind: every push to `main` since PR 121 failed a test, so nothing was published (PRs 122, 123, 124). The 3D check in `tests/fps.mjs` tapped Rack 4 under the phone's Scan bar (since PR 123's one-row 3D bar); `tests/e2e.mjs`'s `openShelf` missed a tap on CI once. Both fixed in the tests: the 3D check scrolls Rack 4 above the bar first; `openShelf` taps again (up to 3 times) when the shelf view didn't open.
+- Done: Find a spot › Show opens the aisle already scrolled to the spot, with its mark, so the fade-in shows the spot; before, it faded in at the rack's start (its loads) and jumped once the fade ended. On a phone, the outline a tap draws while placing (where it would go, red when it can't) fades after 1.5 s; it stayed on the rack, with no hover to leave by.
+- Evidence: e2e (two new checks: Show doesn't move over 2.5 s of frames and the spot is marked in view; a tap's outline is gone after 1.8 s). fps: phone passes; desktop "switching the lights" 94% on this 4-core container (CI had 100% on it).
+- Merge danger: **two-way door** (where the aisle opens and a tap's outline; tests).
