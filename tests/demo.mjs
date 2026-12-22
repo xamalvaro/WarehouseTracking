@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, put, get, list, PROJECT } from "./seed.mjs";
 import { demoData, DEMO_EMAIL, DEMO_UID } from "../src/demo.js";
+import { SAMPLE_COUNT, SAMPLE_CUSTOMER } from "../src/demofile.js";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -127,6 +128,37 @@ try {
   await B.page.click("#demoOk");
   const tour = await B.page.waitForSelector("#tourCard", { state: "visible", timeout: 8000 }).then(t => t.textContent()).catch(() => "");
   ok("TR: …once the demo card is closed, the first-time tour starts, with its admin part (Hi there, not the demo account's name)", /^Hi there,/.test(tour.replace(/^\s*Welcome\s*/, "")) && /Just the admin part/.test(tour), tour.slice(0, 120));
+  // The end of the demo's tour (DEMO_STOPS): the sample file, imported through the screen, then found by search.
+  const T = B.page, press = what => T.click(`#tourCard [data-tour="${what}"]`, { timeout: 5000 }), im = {};
+  // The ring round it, and all of it on the phone's screen with the tour's card not over it.
+  const clear = sel => until(() => T.evaluate(sel => {
+    const e = document.querySelector(sel), r = e && e.getBoundingClientRect(), g = document.querySelector(".tourring").getBoundingClientRect(), c = document.getElementById("tourCard").getBoundingClientRect();
+    return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && g.top <= r.top + 1 && g.bottom >= r.bottom - 1 && (c.top >= r.bottom || c.bottom <= r.top);
+  }, sel), 4000);
+  try {
+    await press("adminpart");
+    for (let k = 0; k < 8 && !/Import a few/.test(await T.textContent("#tourTitle")); k++) await press("next");
+    im.button = !!(await clear("#importSample"));
+    im.tall = (await tapSizes(T, "#importSample")).every(s => s.h >= 43.5);
+    await T.screenshot({ path: SHOTS + "demo-sample-phone.png" });
+    await T.click("#importSample", { timeout: 5000 });
+    im.go = !!(await clear("#importBox [data-imp=go]"));
+    im.check = await T.textContent("#importBox");
+    await T.screenshot({ path: SHOTS + "demo-sample-check-phone.png" });
+    await T.click("#importBox [data-imp=go]", { timeout: 5000 });
+    const mine = async () => (await list("items")).filter(i => i.customer === SAMPLE_CUSTOMER);
+    im.saved = !!(await until(async () => (await mine()).length === SAMPLE_COUNT, 8000));
+    im.placed = (await mine()).filter(i => i.rack).length;
+    await T.screenshot({ path: SHOTS + "demo-sample-done-phone.png" });
+    await press("next");
+    im.onMap = !(await T.isVisible("#settings"));
+    await T.screenshot({ path: SHOTS + "demo-sample-try-phone.png" });
+    await press("end");
+    await T.click("#q");
+    await T.locator("#q").pressSequentially("Blue Heron");
+    im.found = !!(await until(async () => /Blue Heron/.test(await T.textContent("#res")), 5000));
+  } catch (e) { im.stopped = String(e.message).split("\n")[0]; }
+  ok("the demo's tour ends with the sample file: the ring on its button, then on its check; 6 items imported, 4 on racks, and found by search", im.button && im.tall && im.go && /4 go where the file says/.test(im.check) && im.saved && im.placed === 4 && im.onMap && im.found, JSON.stringify(im));
   ok("no errors on the phone", B.errors.length === 0, B.errors.slice(0, 3).join(" | "));
   await B.ctx.close();
   // Nothing the visitors did reached a collection the sample doesn't write.
