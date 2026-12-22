@@ -2913,7 +2913,8 @@ import * as Bill from "../src/billing.js";
 }
 
 // ---------- First-time tours (TR, src/tour.js) ----------
-import { tourStops, tourDue, WORKER_STOPS, ADMIN_STOPS } from "../src/tour.js";
+import { tourStops, tourDue, WORKER_STOPS, ADMIN_STOPS, DEMO_STOPS } from "../src/tour.js";
+import { sampleCsv, SAMPLE_COUNT, SAMPLE_CUSTOMER } from "../src/demofile.js";
 test("first-time tours (TR): a worker gets no admin stop, each ring has a place and each Watch a clip", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -2939,6 +2940,27 @@ test("first-time tours (TR): a worker gets no admin stop, each ring has a place 
   assert.equal(tourDue("worker", true), "admin", "made an admin since: the admin part once");
   assert.equal(tourDue("admin", true), null);
   assert.equal(tourDue("admin", false), null);
+});
+
+// ---------- The demo's sample file (src/demofile.js, ADR 0026) ----------
+test("the demo's sample file: only on a demo copy's admin tour, and every row is imported as written", () => {
+  const ids = (...a) => tourStops(...a).map(s => s.id),
+    demo = DEMO_STOPS.map(s => s.id);
+  assert.deepEqual(ids(true, "all", true).slice(-demo.length), demo, "a demo's tour ends with it");
+  assert.deepEqual(ids(true, "admin", true).slice(-demo.length), demo, "Just the admin part too");
+  for (const a of [[true], [true, "admin"], [false], [false, "all", true]]) assert.ok(!ids(...a).some(id => demo.includes(id)), `not on ${a}`);
+  assert.ok(!/sample/i.test(tourStops(true)[0].words), "the welcome on any other copy doesn't name it");
+  const r = readItems(sampleCsv(), []);
+  assert.equal(r.ready.length, SAMPLE_COUNT);
+  assert.deepEqual([r.refused, r.skipped, r.ignored, r.ready.flatMap(x => x.warn)], [[], [], [], []]);
+  assert.ok(r.ready.every(x => x.item.customer === SAMPLE_CUSTOMER));
+  // The words name the number of items, how many need a spot, and the customer.
+  const words = DEMO_STOPS.map(s => s.words).join(" ");
+  assert.ok(words.includes(`Import ${SAMPLE_COUNT} items`) && words.includes("Blue Heron") && SAMPLE_CUSTOMER.startsWith("Blue Heron"));
+  assert.equal(r.ready.filter(x => !x.where).length, 2, "two go to Needs a spot, as the tour says");
+  // A second visitor's file isn't skipped as the first's.
+  const seq = [0.1, 0.9].map(v => sampleCsv(() => v));
+  assert.equal(readItems(seq[1], readItems(seq[0], []).ready.map(x => x.item)).skipped.length, 0);
 });
 
 // ---------- Errors on phones reach Alvaro (src/errors.js, docs/error-alerts.md) ----------

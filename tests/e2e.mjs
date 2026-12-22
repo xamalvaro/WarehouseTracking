@@ -4122,7 +4122,7 @@ await sectionClean("Pin (FP:2)");
   await step(() => toSettings(A, "data")); // on Your data, so "doesn't see" means the card is hidden, not Settings
   ok("import: someone who isn't an admin doesn't see Import items", (await A.isVisible("#exportCard")) && (await A.isHidden("#importCard")));
   await step(() => toSettings(P));
-  ok("import: an admin sees Import items on Settings", await P.isVisible("#importChoose"));
+  ok("import: an admin sees Import items on Settings, without the demo's sample file", (await P.isVisible("#importChoose")) && !(await P.$("#importSample")));
   // Download everything (admins): the .zip holds warehouse.xlsx and data.json, and data.json holds every document.
   ok("download everything: someone who isn't an admin doesn't see it", (await A.isVisible("#exportCard")) && (await A.isHidden("#backupCard")));
   // Shipped 20 days ago: the phone keeps only 8 days of shipped items, the database 60, and the file must have it.

@@ -2,7 +2,8 @@
 
 A copy of the map that anyone can try with **Try the demo** on its sign-in screen: a sample warehouse with made-up
 items, where every visitor is the same admin. Every night at 3 AM (Pacific) everything goes back to the sample, and
-sign-ins made there are deleted. No emails. How it works: ADR 0026. The sample itself: `src/demo.js`.
+sign-ins made there are deleted. The tour ends with a small sample file to import (6 items, `src/demofile.js`), so a
+visitor has items of their own to try things with. No emails. How it works: ADR 0026. The sample itself: `src/demo.js`.
 
 ## Make it (about 20 minutes, on your computer)
 Before you start: the three tools in `docs/new-customer.md` › "Before you start" (Node, gcloud, gh), signed in.
