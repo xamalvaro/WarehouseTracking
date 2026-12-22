@@ -117,18 +117,18 @@ const CLIPS = [
     id: "labels",
     title: "Print and stick rack labels",
     guide: "print",
-    alt: "Rack labels for one aisle are printed on a label sheet, and one section's Top, Middle and Bottom labels are stuck on its post",
+    alt: "Rack labels for one aisle are printed on a label sheet, and one bay's Top, Middle and Bottom labels are stuck on its post",
     steps: [
       "On Labels and scanning, pick Rack labels and the aisle",
       "Tap Print, at 100% (Actual size)",
-      "Take one section's labels: Top, Middle, Bottom",
+      "Take one bay's labels: Top, Middle, Bottom",
       "Stick them on its post at chest height",
       "Top first. Then the next post, and the next",
     ],
     still: 90,
     scene: ({ during, pop, move }) => {
       // The sheet comes up out of the printer (it stands on the floor, in front of the sheet). Its left column's first
-      // three labels are section 1's, which go to the post at chest height: 4 to 5 ft up, the worker being about 6 ft.
+      // three labels are bay 1's, which go to the post at chest height: 4 to 5 ft up, the worker being about 6 ft.
       let spots = "";
       for (let r = 0; r < 4; r++)
         spots += `<rect x="106" y="${60 + r * 16}" width="20" height="12" rx="1.5" fill="none" stroke="#aab3c4"/>`;
@@ -143,7 +143,7 @@ const CLIPS = [
 <rect x="46" y="122" width="108" height="${FLOOR - 122}" rx="6" fill="var(--steel)"/><rect x="58" y="120" width="84" height="6" rx="2" fill="#0e1320"/><rect x="58" y="150" width="84" height="5" rx="2" fill="#0e1320" opacity=".5"/><circle cx="140" cy="138" r="3" fill="var(--good)"/>
 <g fill="var(--steel)"><rect x="330" y="${RTOP}" width="7" height="${FLOOR - RTOP}"/><rect x="442" y="${RTOP}" width="7" height="${FLOOR - RTOP}"/></g>
 <g fill="var(--steel2)"><rect x="330" y="${RTOP}" width="119" height="7"/><rect x="330" y="${MIDDLE}" width="119" height="7"/><rect x="330" y="${BOTTOM}" width="119" height="7"/></g>
-<text x="389" y="${MIDDLE - 10}" fill="var(--mist)" font-size="12" text-anchor="middle">Section 1</text>
+<text x="389" y="${MIDDLE - 10}" fill="var(--mist)" font-size="12" text-anchor="middle">Bay 1</text>
 <g ${move([
         [0, 0, 0, 0],
         [38, 0, 0, 0],
@@ -163,7 +163,7 @@ const CLIPS = [
       ])}>${lab(72, 60, "TOP")}${lab(72, 76, "MID")}${lab(72, 92, "BOT")}</g>
 ${beam(during(61, 67), 317, 110, 36, 18)}${beam(during(67, 73), 317, 126, 36, 18)}${beam(during(73, 80), 317, 142, 36, 18)}
 <g ${pop(2, 38)}>${card(232, 6, 240, 104, "Print labels")}${row(244, 50, "Rack labels for one aisle", "var(--ink)")}${row(244, 72, "Aisle A · Avery 5163")}${button(244, 80, 64, "Print")}${beam(during(20, 34), 241, 77, 70, 30)}</g>
-${bubble(pop(82, 97), 150, 4, 300, "✓ Section 1: Top, Middle, Bottom")}`;
+${bubble(pop(82, 97), 150, 4, 300, "✓ Bay 1: Top, Middle, Bottom")}`;
     },
   },
   {
@@ -203,7 +203,7 @@ ${bubble(pop(82, 97), 150, 4, 300, "✓ Section 1: Top, Middle, Bottom")}`;
       ])}>${worker(170)}</g>
 <g ${pop(30, 63)}>${card(210, 4, 262, 130, "Blank label: what is it on?")}<g ${during(38, 63)}>${row(222, 52, "Customer: Test Builders", "var(--ink)")}</g><g ${during(43, 63)}>${row(222, 74, "Job: Ridgeview Elementary", "var(--ink)")}</g><g ${during(48, 63)}>${row(222, 96, "Pallet · 40 × 48 × 48 in", "var(--ink)")}</g><g ${during(53, 63)}>${button(222, 104, 160, "Save and pick it up")}</g>${beam(during(57, 63), 219, 101, 166, 30)}</g>
 ${beam(during(76, 83), 318, 145, 32, 26)}
-${bubble(pop(84, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3")}`;
+${bubble(pop(84, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · bay 3")}`;
     },
   },
   {
@@ -220,7 +220,7 @@ ${bubble(pop(84, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3"
     ],
     still: 90,
     scene: ({ during, pop, move }, load) => {
-      const px = 92; // the pallet's left edge at the dock; it ends in section 3 at 92 + 255
+      const px = 92; // the pallet's left edge at the dock; it ends in bay 3 at 92 + 255
       return `${set()}${dock(0, "Dock 2")}${rack(330, 1)}
 <rect ${during(82, 97)} x="337" y="125" width="105" height="68" fill="var(--accent)" fill-opacity=".16"/>
 <g ${move([
@@ -243,7 +243,7 @@ ${bubble(pop(84, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3"
       ])}>${worker(170)}</g>
 ${beam(during(63, 76), 318, 145, 32, 26)}
 ${bubble(pop(27, 40), 70, 28, 250, "In hand: Ridgeview Elementary", false)}
-${bubble(pop(82, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3")}`;
+${bubble(pop(82, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · bay 3")}`;
     },
   },
   {
@@ -261,7 +261,7 @@ ${bubble(pop(82, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3"
     still: 90,
     scene: ({ during, pop, move }, load) => {
       const a = 40,
-        b = 98; // the pallet's and the crate's left edges; they end side by side in section 3
+        b = 98; // the pallet's and the crate's left edges; they end side by side in bay 3
       return `${set()}${rack(330, 1)}
 <rect ${during(82, 97)} x="337" y="125" width="105" height="68" fill="var(--accent)" fill-opacity=".16"/>
 <g ${move([
@@ -291,7 +291,7 @@ ${bubble(pop(82, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3"
 <g ${pop(2, 60)}>${card(6, 8, 230, 40, "")}${tickBox(18, 21)}${row(40, 33, "Move several at once", "var(--ink)")}<g ${during(9, 60)}>${tick("", 18, 21)}</g></g>
 ${bubble(pop(31, 60), 250, 8, 170, "In hand: 2 items", false)}
 ${beam(during(63, 76), 318, 145, 32, 26)}
-${bubble(pop(82, 97), 140, 4, 332, "✓ Moved 2 items to Aisle A · section 3")}`;
+${bubble(pop(82, 97), 140, 4, 332, "✓ Moved 2 items to Aisle A · bay 3")}`;
     },
   },
   {
@@ -340,11 +340,11 @@ ${bubble(pop(62, 80), 24, 40, 170, "✓ Put on Floor A")}
     id: "spot",
     title: "Find a spot",
     guide: "new",
-    alt: "Find a spot lists the best section for a pallet's size, and a worker takes it there",
+    alt: "Find a spot lists the best bay for a pallet's size, and a worker takes it there",
     steps: [
       "Tap Find a spot on the map",
       "Type the size, or pick the item",
-      "Sections with room, best fit first",
+      "Bays with room, best fit first",
       "Take it there and scan the rack label",
       "Moved to the best fit",
     ],
@@ -353,7 +353,7 @@ ${bubble(pop(62, 80), 24, 40, 170, "✓ Put on Floor A")}
       const px = 92;
       return `${set()}${dock(0, "Dock 2")}${rack(330, 1)}${load(CRATE, 368, MIDDLE, S)}
 <rect ${during(44, 97)} x="337" y="125" width="105" height="68" fill="var(--accent)" fill-opacity=".16"/>
-<g ${pop(2, 62)}>${card(76, 6, 248, 102, "Find a spot")}<g ${during(22, 62)}>${row(86, 47, "40 × 48 × 48 in · Medium", "var(--ink)")}</g><g ${during(42, 62)}><rect x="81" y="55" width="238" height="22" rx="4" fill="var(--accent)" fill-opacity=".22"/>${row(88, 71, "Aisle A · Bottom · section 3", "var(--ink)")}${row(88, 97, "Aisle D · Top · section 7")}</g></g>
+<g ${pop(2, 62)}>${card(76, 6, 248, 102, "Find a spot")}<g ${during(22, 62)}>${row(86, 47, "40 × 48 × 48 in · Medium", "var(--ink)")}</g><g ${during(42, 62)}><rect x="81" y="55" width="238" height="22" rx="4" fill="var(--accent)" fill-opacity=".22"/>${row(88, 71, "Aisle A · Bottom · bay 3", "var(--ink)")}${row(88, 97, "Aisle D · Top · bay 7")}</g></g>
 <g ${move([
         [0, 0, 0, 0],
         [3, 0, 0, 1],
@@ -371,18 +371,18 @@ ${bubble(pop(62, 80), 24, 40, 170, "✓ Put on Floor A")}
         [100, 110, 0, 0],
       ])}>${worker(170)}</g>
 ${beam(during(73, 81), 318, 145, 32, 26)}
-${bubble(pop(82, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3")}`;
+${bubble(pop(82, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · bay 3")}`;
     },
   },
   {
     id: "lookup",
-    title: "See what's in a section",
+    title: "See what's in a bay",
     guide: "lookup",
-    alt: "A worker with nothing in hand scans a rack label, and the phone lists the two items on that level of that section",
+    alt: "A worker with nothing in hand scans a rack label, and the phone lists the two items on that level of that bay",
     steps: [
       "With nothing in hand, tap Scan",
       "Scan a rack label",
-      "It lists what's on that level and section",
+      "It lists what's on that level and bay",
       "Tap Pick up to move one of them",
       "Or Show on the rack to see it on the map",
     ],
@@ -398,7 +398,7 @@ ${bubble(pop(82, 97), 148, 4, 324, "✓ Moved to Aisle A · Bottom · section 3"
         [100, 0, 0, 0],
       ])}>${worker(282)}</g>
 ${beam(during(22, 34), 318, 145, 32, 26)}
-<g ${pop(37, 97)}>${card(6, 6, 272, 124, "Aisle A · Bottom · section 3")}${row(16, 54, "Ridgeview Elementary", "var(--ink)")}${button(198, 37, 70, "Pick up")}${row(16, 84, "Oak Street Clinic", "var(--ink)")}${button(198, 67, 70, "Pick up")}${button(16, 97, 140, "Show on the rack", false)}${beam(during(62, 80), 195, 34, 76, 30)}${beam(during(82, 97), 13, 94, 146, 30)}</g>
+<g ${pop(37, 97)}>${card(6, 6, 272, 124, "Aisle A · Bottom · bay 3")}${row(16, 54, "Ridgeview Elementary", "var(--ink)")}${button(198, 37, 70, "Pick up")}${row(16, 84, "Oak Street Clinic", "var(--ink)")}${button(198, 67, 70, "Pick up")}${button(16, 97, 140, "Show on the rack", false)}${beam(during(62, 80), 195, 34, 76, 30)}${beam(during(82, 97), 13, 94, 146, 30)}</g>
 ${bubble(pop(65, 80), 6, 136, 260, "In hand: Ridgeview Elementary", false)}`;
     },
   },

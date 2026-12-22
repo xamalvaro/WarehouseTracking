@@ -25,7 +25,7 @@ export const WORKER_STOPS = [
     at: ["#scanFab", "#scanTop"],
     title: "Scan does most of the work",
     words:
-      "<p>Scan an item's label, then the rack, shelf or floor label where you set it down. That puts it away or moves it.</p><p>Scan a rack label alone to see what's in that section.</p>",
+      "<p>Scan an item's label, then the rack, shelf or floor label where you set it down. That puts it away or moves it.</p><p>Scan a rack label alone to see what's in that bay.</p>",
     clip: "new",
   },
   {
