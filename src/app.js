@@ -22,7 +22,7 @@ import { shipmentsOf } from "./shipments.js";
 import { storageReport, dateWords, labelWords, viewKey } from "./storage.js";
 import { todayActivity, countWords } from "./today.js";
 import { howtoClips, wireClips, CLIP_IDS, CLIP_LOOP } from "./clips.js";
-import { calm, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
+import { calm, quick, afterPaint, motionPref, setMotion, deviceAsksCalm, onMotion } from "./motion.js";
 import { lightsWipe, pageIn, pageBack, pageSettled } from "./transitions.js";
 import { floorLayout, floorLayouts } from "./floorview.js";
 import { pinRefusal, pinProblem, pinBox, followPins } from "./pin.js";
@@ -2185,6 +2185,8 @@ function skipAll() {
   });
 }
 async function play(fn) {
+  // Fastest (src/motion.js): nothing moves, so what comes next shows in the very next frame.
+  if (quick()) return () => {};
   st.busy = true;
   $("#skip").hidden = false;
   running = [];
@@ -3109,8 +3111,9 @@ function search(q) {
     ...ITEMS.filter(i => matchF(i) && (!q || hit(i))),
   ];
 }
+let chipsWas = "";
 function renderChips() {
-  $("#fchips").innerHTML = FGROUPS.map(
+  const h = FGROUPS.map(
     g =>
       `<span class="fgrp" role="group" aria-label="${g}"><span class="flab">${g}</span>${Object.entries(FILTERS)
         .filter(([, f]) => f.g === g)
@@ -3120,6 +3123,7 @@ function renderChips() {
         })
         .join("")}</span>`,
   ).join("");
+  if (h !== chipsWas) $("#fchips").innerHTML = chipsWas = h; // the same while typing: left as it is
 }
 const gapWords = G => {
   const r = RK(FC(G.f).rack);
@@ -3227,8 +3231,11 @@ function renderFbar() {
 }
 function applyFilters() {
   renderFbar();
-  if (st.view === "ov") renderOverview();
-  else {
+  if (st.view === "ov") {
+    // Fastest: the list the filter was picked in shows it first, then the map behind it.
+    if (quick() && !$("#res").hidden) afterPaint(() => (st.view === "ov" ? renderOverview() : (st.dirty = true)));
+    else renderOverview();
+  } else {
     st.dirty = true;
     if (st.view === "fv") renderFloorView();
     else drawElev();
@@ -3780,6 +3787,7 @@ function editPlan(pick) {
 }
 $("#editPlan").addEventListener("click", () => editPlan());
 $("#planwrap").addEventListener("pointerover", e => {
+  if (e.pointerType === "touch") return; // a finger has no hover: this would redraw the plan before the tap counts
   const f = e.target.closest(".face");
   document.querySelectorAll("#planwrap .lane.on").forEach(l => {
     if (!st.busy) l.classList.remove("on");
@@ -5697,6 +5705,8 @@ function doFloor(ids, code, anyway, note) {
 }
 
 // ---- the scanner sheet ----
+// The page behind a pop-up doesn't scroll while it is open.
+const lockPage = on => afterPaint(() => (document.body.style.overflow = on ? "hidden" : ""));
 let scanOpener = null;
 function openScan(o = {}) {
   Sync.refillSlips();
@@ -5704,8 +5714,8 @@ function openScan(o = {}) {
   if (sh.hidden) {
     scanOpener = document.activeElement;
     sh.hidden = false;
-    document.body.style.overflow = "hidden";
-    if (!RM.matches)
+    lockPage(true);
+    if (!RM.matches && !quick())
       $("#scanbox").animate(
         PHONE.matches
           ? [
@@ -5729,7 +5739,7 @@ function closeScan() {
   SC.task = null;
   camStop();
   $("#scan").hidden = true;
-  document.body.style.overflow = "";
+  lockPage(false);
   SC.view = null;
   if (scanOpener && scanOpener.focus) scanOpener.focus({ preventScroll: true });
 }
@@ -7183,9 +7193,9 @@ function openSpot(id) {
   }
   spotOpener = document.activeElement;
   $("#spot").hidden = false;
-  document.body.style.overflow = "hidden";
+  lockPage(true);
   renderSpot();
-  if (!RM.matches)
+  if (!RM.matches && !quick())
     $("#spotbox").animate(
       [
         { transform: "scale(.97)", opacity: 0 },
@@ -7197,7 +7207,7 @@ function openSpot(id) {
 }
 function closeSpot() {
   $("#spot").hidden = true;
-  document.body.style.overflow = "";
+  lockPage(false);
   if (spotOpener && spotOpener.isConnected && spotOpener.focus) spotOpener.focus({ preventScroll: true });
 }
 function renderSpot() {
@@ -7347,9 +7357,9 @@ function openFloor(ids, mode) {
   if (!FD.ids.length) return;
   floorOpener = document.activeElement;
   $("#floorDlg").hidden = false;
-  document.body.style.overflow = "hidden";
+  lockPage(true);
   renderFloor();
-  if (!RM.matches)
+  if (!RM.matches && !quick())
     $("#floorbox").animate(
       [
         { transform: "scale(.97)", opacity: 0 },
@@ -7361,7 +7371,7 @@ function openFloor(ids, mode) {
 }
 function closeFloor() {
   $("#floorDlg").hidden = true;
-  document.body.style.overflow = "";
+  lockPage(false);
   if (floorOpener && floorOpener.isConnected && floorOpener.focus) floorOpener.focus({ preventScroll: true });
   // Opened from the floor view's list, redrawn since: back to that load's row.
   else if (st.view === "fv" && FD.ids[0])
@@ -7976,8 +7986,8 @@ function openDlg(id) {
   if (d.hidden) {
     dlgOpener[id] = document.activeElement;
     d.hidden = false;
-    document.body.style.overflow = "hidden";
-    if (!RM.matches)
+    lockPage(true);
+    if (!RM.matches && !quick())
       d.querySelector(".scanbox").animate(
         [
           { transform: "scale(.97)", opacity: 0 },
@@ -7990,7 +8000,7 @@ function openDlg(id) {
 }
 function closeDlg(id) {
   $("#" + id).hidden = true;
-  if (DLGS.every(x => $("#" + x).hidden) && $("#scan").hidden && $("#spot").hidden) document.body.style.overflow = "";
+  if (DLGS.every(x => $("#" + x).hidden) && $("#scan").hidden && $("#spot").hidden) lockPage(false);
   const o = dlgOpener[id];
   if (o && o.isConnected && o.focus) o.focus({ preventScroll: true });
 }
@@ -9929,7 +9939,8 @@ $("#myTheme").addEventListener("click", e => {
     ? `This phone shows ${themeName(MY_THEME)}.`
     : `This phone follows the company's theme (${themeName(COMPANY.theme)}).`;
 });
-// Animations on this phone (9D): Always on, or Follow device (off while the phone's Reduce motion is on).
+// Animations on this phone (9D): Always on, or Follow device (off while the phone's Reduce motion is on), or
+// Fastest (screens change at once; where an iPhone starts).
 function showMotion() {
   const p = motionPref();
   document
@@ -9939,9 +9950,11 @@ function showMotion() {
   $("#motionMsg").textContent =
     p === "always"
       ? "Animations play on this phone."
-      : calm()
-        ? "This phone's Reduce motion is on, so animations are off."
-        : "This phone's Reduce motion is off, so animations play.";
+      : p === "quick"
+        ? "Screens change at once on this phone."
+        : calm()
+          ? "This phone's Reduce motion is on, so animations are off."
+          : "This phone's Reduce motion is off, so animations play.";
 }
 $("#motionPick").addEventListener("click", e => {
   const b = e.target.closest("[data-anim]");
@@ -10398,6 +10411,11 @@ function coverMap() {
   for (const el of document.querySelectorAll(".wrap > *"))
     el.inert = (s && el.id !== "settings") || (u && underSetup(el));
 }
+// The page stops scrolling and the map is out of reach while Settings covers it: as it is now, whenever this runs.
+function settingsOver() {
+  html.classList.toggle("insettings", !$("#settings").hidden);
+  coverMap();
+}
 // A pop-up showing (the sign-in screen is one too, kept in the page and hidden by its own style once signed in).
 const modalOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some(d => d.getClientRects().length > 0);
 // Where the page was scrolled when Settings opened: put back on leaving (a phone may scroll the page to the top when
@@ -10487,8 +10505,8 @@ function showSettings(push, page = "settings", sec = null) {
     s.hidden = false;
     placeSettings();
     s.scrollTop = 0;
-    document.documentElement.classList.add("insettings");
-    coverMap();
+    $("#scanBar").classList.add("under");
+    afterPaint(settingsOver);
     pageIn(s);
   } else if (other) {
     pageIn(s);
@@ -10528,9 +10546,11 @@ function leaveSettings(how) {
   s.hidden = true;
   stopShipped();
   stopBills();
-  document.documentElement.classList.remove("insettings");
+  $("#scanBar").classList.remove("under");
   pageBack($(".wrap"));
-  coverMap();
+  // Something else is being shown on the map: in reach at once, as it may take the cursor.
+  if (how === "button" || how === "popstate") afterPaint(settingsOver);
+  else settingsOver();
   if (setScroll !== null && scrollY !== setScroll) scrollTo(0, setScroll);
   setScroll = null;
   if (history.state?.settings && how !== "popstate")

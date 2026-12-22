@@ -1,5 +1,5 @@
 // Short moves between looks and pages (look-and-feel sweep C1 and C2, 2026-12-20). Both are off while motion is off
-// (src/motion.js).
+// or Fastest (src/motion.js).
 //
 // The lights: on a phone, night and day swap inside a circle that spreads from the light button, with the browser's
 // own view transition (a snapshot of each look, drawn on the graphics card, so the map's thousands of shapes don't
@@ -8,7 +8,7 @@
 //
 // Pages: Settings, Labels and scanning, Storage, Shipped, Bills and Help slide in from the right; going back, the map
 // slides in from the left. Plain CSS animations on a class (style.css, "Page moves"), restarted each time.
-import { calm } from "./motion.js";
+import { calm, quick } from "./motion.js";
 
 const html = document.documentElement;
 
@@ -17,7 +17,7 @@ const html = document.documentElement;
 // third of the frames on a computer with no graphics chip (tests/fps.mjs, 2026-12-21; a fade instead still missed a
 // tenth). Phones keep the circle, smooth there.
 export function lightsWipe(from, change) {
-  if (calm() || !document.startViewTransition || !from || matchMedia("(min-width: 701px)").matches) return change();
+  if (calm() || quick() || !document.startViewTransition || !from || matchMedia("(min-width: 701px)").matches) return change();
   const r = from.getBoundingClientRect(),
     x = r.left + r.width / 2,
     y = r.top + r.height / 2,
@@ -43,7 +43,7 @@ export function lightsWipe(from, change) {
 }
 
 function replay(el, cls) {
-  if (!el || calm()) return;
+  if (!el || calm() || quick()) return;
   el.classList.remove(cls);
   void el.offsetWidth; // the same class again restarts its animation
   el.classList.add(cls);
