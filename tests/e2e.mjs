@@ -1153,7 +1153,8 @@ await sectionClean("3D view");
   ok("an item with no weight entered goes on the weight-limited level", !!light && light.rack === "R2" && light.level === "middle", JSON.stringify([label, light, await A.textContent("#sstate")]));
   await closeScan(A);
   // Sam gives the load standing on the 300 lb level a weight in Edit details.
-  await search(P, "No Weight Load");
+  // Once Sam's phone has heard it was placed: before that it still needs a spot there, and opens Find a spot (CI, PR 130).
+  await until(async () => { await search(P, "No Weight Load"); return !/Needs a spot/.test(await P.textContent('#res [data-item="ba4light"]', { timeout: 1000 })); });
   await P.click('#res [data-item="ba4light"]');
   await P.waitForSelector("#av:not([hidden])");
   await P.waitForSelector('#side [data-act="move"]');
