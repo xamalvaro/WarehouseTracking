@@ -62,7 +62,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Label**: a printed sticker with a QR code.
   - **Item label**: belongs to one item.
   - **Blank item label**: an item label printed ahead of time, not yet linked to an item. Scanning one shows "Blank label 7KQ2" (before T4: "New label").
-  - **Rack label**: names one aisle, level and section.
+  - **Rack label**: names one aisle, level and bay.
   - **Shelf label**: names one shelf, level and unit, in the same shape as a rack label with the shelf's letter (`L-J2-01`: Shelf 1, level 2, unit 1; typed `J2-1`). Printed with **Shelf labels** in Print labels. A deleted shelf's labels are still read: scanning one says to take them down (BA:6b). *Code:* `readCode`, `readTyped` in `src/labels.js`; `labelLetters` in `src/racks.js`.
   - **Dock label**: names one dock.
   - **Floor storage label**: names one floor storage: `F-A` for Floor A. One per floor storage, never per load. Take it down when its floor storage is deleted. Printed with them: the one **F-OTHER** label, for On the floor – other.
