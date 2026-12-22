@@ -6,6 +6,14 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Taken off the list (2026-12-22): signing out reloaded the page while it was being sent to the not-authorized page.
+  {
+    name: "off the list: signing out reloads the map while the not-authorized page is opening",
+    file: "src/main.js",
+    find: "    if (refusing) return;\n",
+    put: "",
+    fails: ["…straight there: signing them out doesn't reload the map on the way"],
+  },
   // iPhone speed (2026-12-22): Safari zooms in on small writing and then holds every tap, and starts moves late.
   {
     name: "iPhone speed: boxes on a touch screen keep their 15 px writing",
