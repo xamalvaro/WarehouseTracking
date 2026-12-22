@@ -31,7 +31,7 @@ Pull requests and every push to `main` run the tests on GitHub (the frame-rate c
 1. **Early copies, by themselves.** When every test passes on a push to `main`, the **Publish to …** job publishes the site and the database rules to the **early copies** only: Test Storage and the demo (`"early": true`, or `"demo": true`, in `copies.json`).
 2. **Clients, when you say so.** Look over the Test copy (`https://test-2faf8.web.app`), then on GitHub: **Actions › Tests › Run workflow**, branch **main**, tick **Publish to clients**, **Run workflow**. Every test runs again on `main` (about 15 minutes), then every copy on the list is published: GK and each client. Once a week on a fixed day is a good habit; a fix a client is waiting for can go any time.
 
-A new client's line in `copies.json` has no `early`, so it waits for step 2 like GK. Pushes to other branches never publish. If any test fails, nothing is published. GK's copy uses the two secrets below; every other copy has its own two, named after its id (`FIREBASE_WEB_CONFIG_ACME`). Publishing by hand (above) still works.
+A new client's line in `copies.json` has no `early`, so it waits for step 2 like GK. Pushes to other branches never publish. If any test fails, nothing is published, with one exception: when only the frame-rate check fails, the demo (`"demo": true`) is still published. GK, Test and every copy added later wait for it to pass. GK's copy uses the two secrets below; every other copy has its own two, named after its id (`FIREBASE_WEB_CONFIG_ACME`). Publishing by hand (above) still works.
 
 It needs two secrets, set once on GitHub: the repository > **Settings > Secrets and variables > Actions > New repository secret**.
 

@@ -52,8 +52,10 @@ export function copyProblems(list) {
 }
 
 // The copies one publish goes to (.github/workflows/tests.yml): a push to main reaches the early copies and every demo
-// copy only; Publish to clients (clients true) reaches every copy on the list.
-export const copiesToPublish = (list, clients) => list.filter(c => clients || c.early === true || c.demo === true);
+// copy only; Publish to clients (clients true) reaches every copy on the list. smooth: the frame-rate check passed.
+// Anything but true leaves the demo copies only (Alvaro, 2026-12-22): GK, Test and every copy added later wait for it.
+export const copiesToPublish = (list, clients, smooth) =>
+  list.filter(c => c.demo === true || (smooth === true && (clients || c.early === true)));
 
 // The company's name as written into a page (index.html, %COPY_NAME%): vite.config.js and scripts/build-live.mjs.
 export const escHtml = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
