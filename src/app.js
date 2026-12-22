@@ -9460,6 +9460,40 @@ $("#importFile").addEventListener("change", async e => {
   }
   renderImport();
 });
+// The demo only (ADR 0026): Use a sample file, a few made-up items (src/demofile.js) checked and imported as a chosen
+// file is. The tour ends on it (DEMO_STOPS in src/tour.js). Not in index.html, so no other copy has the button.
+if (COPY.demo) {
+  const b = Object.assign(document.createElement("button"), {
+    className: "btn",
+    id: "importSample",
+    type: "button",
+    textContent: "Use a sample file",
+  });
+  $("#importChoose").after(b);
+  b.addEventListener("click", async () => {
+    if (IM.busy) return;
+    Object.assign(IM, { name: "", text: "", res: null, err: "", done: 0, note: "" });
+    try {
+      const [{ readItems, readWhere }, { sampleCsv, SAMPLE_FILE }] = await Promise.all([
+        import("./importcsv.js"),
+        import("./demofile.js"),
+      ]);
+      Object.assign(IM, { readWhere, name: SAMPLE_FILE });
+      // Other visitors' items may fill the bays it names: a few tries find free ones. When none do, the check says
+      // what goes to Needs a spot, as for any file.
+      for (let k = 0; k < 20; k++) {
+        IM.text = sampleCsv();
+        IM.res = readItems(IM.text, onMapNow(), ownOn());
+        if (planWhere(IM.res.ready, readWhere).every((x, i) => x.put || !IM.res.ready[i].where)) break;
+      }
+    } catch (err) {
+      console.error(err);
+      IM.res = null;
+      IM.err = "The sample file couldn't be opened. Try again.";
+    }
+    renderImport();
+  });
+}
 $("#importTpl").addEventListener("click", async () => {
   const { templateCsv } = await import("./importcsv.js"),
     a = document.createElement("a");
@@ -10574,6 +10608,7 @@ function openClip(id) {
 initTour({
   $,
   esc,
+  demo: COPY.demo === true,
   admin: () => ADMIN,
   email: () => ACCOUNT.email,
   name: () => {

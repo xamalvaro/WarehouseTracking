@@ -111,15 +111,40 @@ export const ADMIN_STOPS = [
   },
 ];
 
+// The end of the tour on a demo copy only (ADR 0026, Alvaro 2026-12-22): a buyer imports the sample file
+// (src/demofile.js, 6 made-up items) and has items of their own to try things with. The ring goes round the button,
+// then round the file's check and its Import button once it shows.
+export const DEMO_STOPS = [
+  {
+    id: "sample",
+    at: ["#importBox:not(:empty)", "#importSample"],
+    open: "settings",
+    sec: "data",
+    title: "Import a few items to try",
+    words:
+      "<p>Press <b>Use a sample file</b>: 6 made-up items. The map checks the file first, as it would your own Excel list. Press <b>Import 6 items</b>, then <b>Next</b>.</p>",
+  },
+  {
+    id: "try",
+    at: ["#q"],
+    title: "Now try things with them",
+    words:
+      "<p>Type <b>Blue Heron</b> here to find what you imported. Tap an item to see it on its rack, move it or put it on the pick list.</p><p>Two have no spot yet: look for them on the <b>Needs a spot</b> card.</p>",
+  },
+];
+
 // The stops for this person: part "all" (a worker's tour, then the admin part for an admin) or "admin" (the admin
 // part only). An admin's welcome says the tour has two parts. Each stop is a copy with `admin` set on admin-only ones.
-export function tourStops(admin, part = "all") {
-  const adm = admin ? ADMIN_STOPS.map(s => ({ ...s, admin: true })) : [];
+// demo: a demo copy, whose admin part ends with DEMO_STOPS.
+export function tourStops(admin, part = "all", demo = false) {
+  const adm = admin ? [...ADMIN_STOPS, ...(demo ? DEMO_STOPS : [])].map(s => ({ ...s, admin: true })) : [];
   if (part === "admin") return adm;
   const w = WORKER_STOPS.map(s => ({ ...s }));
   if (admin)
     w[0].words =
-      "<p>A two-minute tour: first the daily work everyone does, then what only admins can do.</p><ul><li>Scan, find, the floor plan</li><li>Pick, ship, needs attention</li><li>Then: editing the floor plan, bills, people, settings</li></ul>";
+      "<p>A two-minute tour: first the daily work everyone does, then what only admins can do.</p><ul><li>Scan, find, the floor plan</li><li>Pick, ship, needs attention</li><li>Then: editing the floor plan, bills, people, settings</li>" +
+      (demo ? "<li>Last: import 6 sample items to try things with</li>" : "") +
+      "</ul>";
   return [...w, ...adm];
 }
 
@@ -133,10 +158,10 @@ export function tourDue(seen, admin) {
 export const tourKey = email => "wm-tour:" + String(email || "").toLowerCase();
 
 // ---- the card ----
-// d: { $, esc, admin(), email(), name(), acctMenu(open), showSettings(page, section), leaveSettings(how), modalOpen(),
+// d: { $, esc, demo (a demo copy), admin(), email(), name(), acctMenu(open), showSettings(page, section), leaveSettings(how), modalOpen(),
 //      coachEnd(), clipTitle(id), openClip(id), canStart() }
 let D = null;
-const T = { stops: null, i: 0, ring: null, dim: null, card: null, timer: 0, away: false };
+const T = { stops: null, i: 0, el: null, ring: null, dim: null, card: null, timer: 0, away: false };
 
 const seenNow = () => {
   try {
@@ -180,7 +205,7 @@ export function startTour(part = "all") {
   if (!D) return;
   endTour();
   D.coachEnd();
-  const stops = tourStops(D.admin(), part);
+  const stops = tourStops(D.admin(), part, D.demo);
   if (!stops.length) return;
   markSeen();
   T.stops = stops;
@@ -233,15 +258,17 @@ function show(i) {
       ? `<button class="btn go" type="button" data-tour="next">Start the tour</button>${admin && part === "all" ? '<button class="btn" type="button" data-tour="adminpart">Just the admin part</button>' : ""}<button class="btn" type="button" data-tour="end">Not now</button>`
       : `<button class="btn go" type="button" data-tour="${last ? "end" : "next"}">${last ? "Done" : s.id === "admin" ? "Show me" : "Next"}</button>${first ? "" : '<button class="btn" type="button" data-tour="back">Back</button>'}${last ? "" : '<button class="btn" type="button" data-tour="end">End tour</button>'}`;
   T.card.innerHTML = `<div class="tstep"><span>${label}</span><span class="tdots" aria-hidden="true">${dots}</span></div><h2 id="tourTitle" tabindex="-1">${title}${s.admin && s.at ? ' <span class="ttag">Admins</span>' : ""}</h2>${s.words}${clip ? `<button class="twatch" type="button" data-tour="watch"><span aria-hidden="true">▶</span> Watch: ${D.esc(clip)}</button>` : ""}<div class="tbtns">${btns}</div>`;
-  const el = target(s);
-  if (el && !el.closest(".top, .fabbar, #acctMenu")) {
-    // Brought up under the header (sticky on a phone), so the card has room below it.
-    el.style.scrollMarginTop = Math.round(D.$(".top").getBoundingClientRect().bottom + 12) + "px";
-    el.scrollIntoView({ block: "start", behavior: "auto" });
-    el.style.scrollMarginTop = "";
-  }
+  bringUp((T.el = target(s)));
   place();
   T.card.querySelector("#tourTitle").focus({ preventScroll: true });
+}
+
+// Brings a stop's place up under the header (sticky on a phone), so the card has room below it.
+function bringUp(el) {
+  if (!el || el.closest(".top, .fabbar, #acctMenu")) return;
+  el.style.scrollMarginTop = Math.round(D.$(".top").getBoundingClientRect().bottom + 12) + "px";
+  el.scrollIntoView({ block: "start", behavior: "auto" });
+  el.style.scrollMarginTop = "";
 }
 
 // Watch: Help at the clip; the card shrinks to "Back to the tour" so it doesn't cover the clip.
@@ -285,6 +312,8 @@ function place() {
     W = document.documentElement.clientWidth,
     H = innerHeight,
     phone = W < 700;
+  // The stop's place changed while it shows (the sample file's check came up): that is brought up too.
+  if (el && el !== T.el && !cover) bringUp((T.el = el));
   T.card.hidden = cover;
   T.dim.hidden = cover || !!el || T.away;
   const r = el && !cover ? el.getBoundingClientRect() : null;
