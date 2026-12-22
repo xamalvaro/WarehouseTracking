@@ -145,8 +145,10 @@ try {
   await sClick('#edbar [data-ed-act="cancel"]');
   await until(async () => !(await P.isVisible("#edbar")), 5000);
   ok("SU:3b: …it doesn't come back once the map is set up (the floor plan shows, with no way back to it)", (await P.isVisible("#planwrap svg")) && !(await setupShown()) && !(await P.isVisible("#setupOpen")));
+  // Saved just after the floor plan, so waited for (CI, PR 130), and read before the name check: both are in that save.
+  const tracks = f => f?.po === true && f.itemNo === false && JSON.stringify(f.own?.map(o => [o.id, o.name, o.on])) === JSON.stringify([["c1", "BOL", true]]);
+  ok("wave 5: …and saves what you track: PO on, Item # off, BOL", !!(await until(async () => tracks((await get("meta/company"))?.fields))), JSON.stringify((await get("meta/company"))?.fields));
   ok("SU:3b: …another admin's newer company name isn't put back by Set up the map (standard 7)", (await get("meta/company"))?.name === "Example Storage East" && (await P.textContent(".brand span")) === "Example Storage East");
-  ok("wave 5: …and saves what you track: PO on, Item # off, BOL", (f => f?.po === true && f.itemNo === false && JSON.stringify(f.own?.map(o => [o.id, o.name, o.on])) === JSON.stringify([["c1", "BOL", true]]))((await get("meta/company"))?.fields), JSON.stringify((await get("meta/company"))?.fields));
   await put("meta/company", { name: NAME });
   await until(async () => (await P.textContent(".brand span")) === NAME, 5000);
   // The setup checklist (SU:4) on this empty sketch: 9 steps (no Measure every shape), Draw your racks and shelves next.
