@@ -602,6 +602,42 @@ ok("Help: an admin sees Contact support, pointing to alvaroscustomsoftware.com",
   await toMap(sam.page);
   await put("meta/racks", { racks: { R2, R4: { len: SETUP.racks.R4.len, levels: lv } } });
 }
+// iPhone speed (2026-12-22): a tap counts at once on a touch screen, and Fastest shows what was tapped with nothing moving.
+{
+  const Q = (await person("sam@example.com", "Sam Rivera", { viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true })).page;
+  // An iPhone zooms in on a box with writing under 16 px and stays zoomed, and a zoomed page waits for a second tap.
+  const small = await Q.evaluate(() => [...document.querySelectorAll("input:not([type=checkbox],[type=radio],[type=file]),select,textarea")].map(e => [e.id || e.name || e.type, parseFloat(getComputedStyle(e).fontSize)]));
+  ok("iPhone speed: every box on a touch screen has writing of 16 px or more, so an iPhone doesn't zoom in on it", small.length > 20 && small.every(x => x[1] >= 16), JSON.stringify(small.filter(x => x[1] < 16)));
+  ok("iPhone speed: a tap never waits for a second one (touch-action: manipulation on the page)", (await Q.evaluate(() => getComputedStyle(document.documentElement).touchAction)) === "manipulation");
+  await toSettings(Q, "phone");
+  await Q.click('#motionPick [data-anim="quick"]');
+  ok("animations: Fastest says so and is kept on this phone", /at once/.test(await Q.textContent("#motionMsg")) && (await Q.evaluate(() => localStorage.getItem("ns-motion") === "quick" && document.documentElement.dataset.motion === "quick")) && tall44(await tapSizes(Q, "#motionPick button")));
+  await toMap(Q);
+  // Pressed in the page, then read with no frame in between: what shows, and any move still running.
+  const press = (sel, shown, gone) => Q.evaluate(async ([sel, shown, gone]) => {
+    const vis = s => !document.querySelector(s).hidden, was = !vis(shown) && vis(gone);
+    document.querySelector(sel).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    for (let k = 0; k < 20; k++) await null;
+    return { was, shown: vis(shown), gone: !vis(gone), moves: document.getAnimations().filter(a => a.playState === "running" && !a.effect.target.closest(".clip")).length };
+  }, [sel, shown, gone]);
+  const at = r => r.was && r.shown && r.gone && r.moves === 0;
+  const steps = [await press('#fill [data-face="R2w"]', "#av", "#ov"), await press("#back", "#ov", "#av"), await press('#fill [data-fv="A"]', "#fv", "#ov"), await press("#fvBack", "#ov", "#fv")];
+  ok("animations: on Fastest a rack side, a floor storage and the map each show at once, nothing moving", steps.every(at), JSON.stringify(steps));
+  await Q.click("#acct"); await Q.click("#acctHelp");
+  const under = () => Q.evaluate(() => ({ inert: !!document.querySelector("#ov").closest("[inert]"), held: document.documentElement.classList.contains("insettings"), bar: document.querySelector("#scanBar").checkVisibility() }));
+  const on = await until(async () => { const u = await under(); return u.inert && u.held && !u.bar && u; });
+  await Q.locator("#clips .clip").first().scrollIntoViewIfNeeded(); // a clip plays while it is on screen
+  const plays = await until(() => Q.evaluate(() => document.getElementById("clips").getAnimations({ subtree: true }).some(a => a.playState === "running")));
+  ok("animations: on Fastest the how-to clips still play, and the map under Help is out of reach", !!on && !!plays, JSON.stringify(on || (await under())));
+  await Q.click("#helpBack");
+  ok("animations: ...and in reach again after ‹ Map, with the Scan bar back", !!(await until(async () => { const u = await under(); return !u.inert && !u.held && u.bar; })), JSON.stringify(await under()));
+  // The page behind a pop-up is held still a moment after it opens, and let go after it closes.
+  const lock = () => Q.evaluate(() => document.body.style.overflow);
+  await Q.click("#scanFab"); const held = await until(async () => (await lock()) === "hidden");
+  await Q.click("#scanClose"); const free = await until(async () => (await lock()) === "");
+  ok("animations: on Fastest the page behind Scan doesn't scroll while it is open, and does after", !!held && !!free);
+  await Q.context().close();
+}
 // How-to clips (QA wave 4, 4B): Scanning info's All how-to clips opens Help at nine clips playing on a 12 s loop, moving
 // only by transform and opacity (standard 11); Pause stops one, Play starts it again; with motion turned off each stops
 // at its still frame with every step listed; Full steps opens the step-by-step guide at that task. Each clip also plays

@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Warehouse map">
 <script>try{if(localStorage.getItem("ns-text")==="big")document.documentElement.dataset.text="big"}catch(e){}</script>
-<script>try{if(localStorage.getItem("ns-motion")==="device"&&matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.dataset.motion="calm"}catch(e){}</script>
+<script>(function(){var m=null,h=document.documentElement;try{m=localStorage.getItem("ns-motion")}catch(e){}if(m==="device"){if(matchMedia("(prefers-reduced-motion: reduce)").matches)h.dataset.motion="calm"}else if(m==="quick"||(m!=="always"&&CSS.supports("-webkit-touch-callout","none")))h.dataset.motion="quick"})()</script>
 <script>(function(){var t=null,m=null,c=null;try{t=localStorage.getItem("ns-theme");m=localStorage.getItem("ns-mytheme");c=localStorage.getItem("ns-cotheme")}catch(e){}var d=matchMedia("(prefers-color-scheme: light)").matches?"day":"night";var h=document.documentElement;h.dataset.pref=(t==="day"||t==="night")?t:"auto";h.dataset.lights=h.dataset.pref==="auto"?d:t;var k=m||c;if(k&&/^[a-z]+$/.test(k))h.dataset.theme=k})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -183,8 +183,8 @@
      </div>
      <div class="card datacard" id="motionCard">
       <h3>Animations on this phone</h3>
-      <p class="legend">Always on plays the map's moves, the 3D view's glide and the how-to clips. Follow device turns them off when this phone's Reduce motion setting is on.</p>
-      <div class="thpick" id="motionPick" role="group" aria-label="Animations on this phone"><button type="button" data-anim="always">Always on</button><button type="button" data-anim="device">Follow device</button></div>
+      <p class="legend">Always on plays the map's moves, the 3D view's glide and the how-to clips. Fastest changes screens at once, with no moves in between (iPhones start on it). Follow device turns them off when this phone's Reduce motion setting is on.</p>
+      <div class="thpick" id="motionPick" role="group" aria-label="Animations on this phone"><button type="button" data-anim="always">Always on</button><button type="button" data-anim="quick">Fastest</button><button type="button" data-anim="device">Follow device</button></div>
       <p class="msg" id="motionMsg" aria-live="polite"></p>
      </div>
     </div>

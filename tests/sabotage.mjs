@@ -6,6 +6,35 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // iPhone speed (2026-12-22): Safari zooms in on small writing and then holds every tap, and starts moves late.
+  {
+    name: "iPhone speed: boxes on a touch screen keep their 15 px writing",
+    file: "src/style.css",
+    find: "select,textarea{font-size:16px!important}",
+    put: "select,textarea{font-size:15px!important}",
+    fails: ["iPhone speed: every box on a touch screen has writing of 16 px or more, so an iPhone doesn't zoom in on it"],
+  },
+  {
+    name: "iPhone speed: a tap may wait for a second one",
+    file: "src/style.css",
+    find: "touch-action:manipulation} /* a tap counts",
+    put: "} /* a tap counts",
+    fails: ["iPhone speed: a tap never waits for a second one (touch-action: manipulation on the page)"],
+  },
+  {
+    name: "iPhone speed: Fastest still plays the zoom into a rack",
+    file: "src/app.js",
+    find: "  if (quick()) return () => {};\n",
+    put: "",
+    fails: ["animations: on Fastest a rack side, a floor storage and the map each show at once, nothing moving"],
+  },
+  {
+    name: "iPhone speed: on Fastest leaving Help keeps the map out of reach",
+    file: "src/app.js",
+    find: 'if (how === "button" || how === "popstate") afterPaint(settingsOver);',
+    put: 'if (how === "button" || how === "popstate") quick() || settingsOver();',
+    fails: ["animations: ...and in reach again after ‹ Map, with the Scan bar back"],
+  },
   // Places and item details (UI review T3, 2026-12-19): a level is written by lvWords ("level 4", never "Level 4
   // level"), and an aisle opens at its first items from the front, not on the empty racks before them.
   {
