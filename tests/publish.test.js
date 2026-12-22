@@ -88,11 +88,14 @@ test("copies: a broken list is refused, saying why", () => {
   assert.equal(escHtml("O'Neil & Sons <b>"), "O&#39;Neil &amp; Sons &lt;b&gt;");
 });
 test("copies: a push to main publishes the early copies (and demos) only; Publish to clients publishes every copy", () => {
-  const ids = (list, clients) => copiesToPublish(list, clients).map(c => c.id);
+  const ids = (list, clients, smooth = true) => copiesToPublish(list, clients, smooth).map(c => c.id);
   assert.deepEqual(ids(COPIES, false), ["test", "demo"]);
   assert.deepEqual(ids(COPIES, true), ["gk", "test", "demo"]);
   const acme = { id: "acme", project: "acme-warehouse", name: "Acme Storage", builtInPlan: false };
   assert.deepEqual(ids([...COPIES, acme, { ...acme, id: "demo2", demo: true }], false), ["test", "demo", "demo2"]); // a new client waits
+  // The frame-rate check failed (or its result is missing): the demo only, never GK, Test or a copy added later.
+  for (const clients of [false, true]) for (const smooth of [false, null, "true"])
+    assert.deepEqual(ids([...COPIES, acme, { ...acme, id: "acme2", early: true }], clients, smooth), ["demo"]);
 });
 test("copies: each copy's GitHub secrets are named after it; GK's keep their first names", () => {
   assert.deepEqual(copySecrets("gk"), { webConfig: "FIREBASE_WEB_CONFIG", serviceAccount: "FIREBASE_SERVICE_ACCOUNT", resendKey: "RESEND_API_KEY" });

@@ -130,7 +130,8 @@ company's name.
 - One copy's publish failing never stops the others; fix it and push again (or re-run the job on GitHub).
 
 ## Every copy, from now on
-- A merge into `main` reaches the early copies (Test and the demo) straight away and every client with the next
+- A merge into `main` reaches the early copies (Test and the demo; the demo alone when the frame-rate check fails)
+  straight away and every client with the next
   **Publish to clients**, so a change that needs every phone updated first (the go-live checklist's "every phone
   reloads") concerns every customer from that publish on. Tell clients before a Publish to clients that needs it.
 - A database change (new rules, a one-way data step) reaches every copy the same way; a data step run by hand must be

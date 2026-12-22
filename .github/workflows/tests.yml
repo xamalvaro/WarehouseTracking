@@ -4,7 +4,7 @@
 # the early copies only (Test and the demo: "early": true or "demo": true in copies.json). GK and every paying client
 # take it when Alvaro runs this workflow on main with "Publish to clients" ticked (Actions tab › Tests › Run workflow):
 # every test runs again, then every copy is published. Job "publish", two secrets per copy, and a third for its emails
-# and nightly backup; see README and docs/new-customer.md.
+# and nightly backup; see README and docs/new-customer.md. When only the frame-rate check fails, only the demo is published.
 name: Tests
 
 on:
@@ -101,7 +101,8 @@ jobs:
 
   # The frame-rate check runs on main only (every push and Run workflow), not on pull requests: it is the slowest timing
   # check and the one most often red on GitHub's shared machines with no code change. A slow-down shows after merging,
-  # before any client gets it (main reaches the early copies only).
+  # before any client gets it (main reaches the early copies only). When it fails, only the demo copies are published
+  # (copiesToPublish in src/copy.js); GK, Test and every other copy wait for it to pass.
   speed:
     name: Frame rate (60 fps on desktop and phone)
     if: github.event_name != 'pull_request'
@@ -187,7 +188,11 @@ jobs:
   copies:
     name: List the copies to publish (copies.json)
     needs: [quick, rules, browser, speed]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.clients))
+    # Every other check must pass; a failed frame-rate check goes on, for the demo copies only (SMOOTH below).
+    if: >-
+      !cancelled() && needs.quick.result == 'success' && needs.rules.result == 'success' && needs.browser.result == 'success'
+      && (needs.speed.result == 'success' || needs.speed.result == 'failure')
+      && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.clients))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -196,9 +201,11 @@ jobs:
       - uses: actions/checkout@v4
       - id: list
         # One line per copy to publish (ADR 0015), with the names of its two secrets (src/copy.js, copySecrets): the
-        # early copies on a push, every copy with Publish to clients (copiesToPublish).
+        # early copies on a push, every copy with Publish to clients; the demo copies only when the frame-rate check
+        # failed (copiesToPublish).
         env:
           CLIENTS: ${{ github.event_name == 'workflow_dispatch' && inputs.clients }}
+          SMOOTH: ${{ needs.speed.result == 'success' }}
         run: |
           node --input-type=module -e "
             import { readFileSync } from 'node:fs';
@@ -206,14 +213,15 @@ jobs:
             const list = JSON.parse(readFileSync('copies.json', 'utf8')).copies;
             const bad = copyProblems(list);
             if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
-            const out = copiesToPublish(list, process.env.CLIENTS === 'true').map(c => ({ id: c.id, name: c.name, project: c.project, demo: c.demo === true, ...copySecrets(c.id) }));
+            const out = copiesToPublish(list, process.env.CLIENTS === 'true', process.env.SMOOTH === 'true').map(c => ({ id: c.id, name: c.name, project: c.project, demo: c.demo === true, ...copySecrets(c.id) }));
             console.log('list=' + JSON.stringify(out));
           " >> "$GITHUB_OUTPUT"
 
   publish:
-    name: Publish to ${{ matrix.copy.name }} (main only, after every test passes)
+    name: Publish to ${{ matrix.copy.name }} (main only, after the tests)
     needs: [copies]
-    if: needs.copies.outputs.list != '[]'
+    # !cancelled(): without it GitHub skips this job when the frame-rate check, two jobs back, failed.
+    if: ${{ !cancelled() && needs.copies.result == 'success' && needs.copies.outputs.list != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Every copy on copies.json, side by side; one copy failing doesn't stop the others (ADR 0015).
