@@ -3,7 +3,7 @@
 // out of its box, or is covered where it should be tapped. What floats over the page on purpose (the Scan button, the
 // update prompt, a toast, the search list over the page, the floor plan's own drawing) is left out.
 // Run with:  npm run test:layout   (about 10 minutes). Screenshots of every screen go to test-results/layout/.
-// In CI it runs on pull requests that change src/style.css or index.html, and on every 3rd publish to main.
+// In CI it runs on pull requests that change src/style.css, src/truck.css or index.html, and on every 3rd publish to main.
 // Add --only=w360,pixel7 to run some sizes. Shown failing on the code before the sweep's fixes: 76 problems.
 import http from "node:http";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -170,6 +170,16 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   await look("find a spot", () => p.click("#spotOv"));
   await look("count", () => p.click("#countOv"));
   await look("pick list", () => p.click("#pickOv"));
+  // The truck page (TP:3), opened from a pick list with three jobs on it; again with Truck size open.
+  await look("truck page", async () => {
+    await p.click("#pickOv");
+    if (!(await p.isVisible('[data-pk="truck"]'))) { await p.fill("#pickIn", "Job 4100, Job 4101, Job 4110"); await p.click('#pickAdd [type="submit"]'); }
+    await p.click('[data-pk="truck"]');
+    await p.locator("#tkOrder [data-tload]").first().click();
+  }, { close: false });
+  await look("truck size", () => p.click("#tkSizeBtn"));
+  await p.keyboard.press("Escape").catch(() => {}); // the truck page
+  await p.keyboard.press("Escape").catch(() => {}); // the pick list
   await look("how to scan", () => p.click('.tools [data-guide="move"]'));
   await look("scan", async () => { await p.click((await p.isVisible("#scanTop")) ? "#scanTop" : "#scanFab"); await p.waitForSelector("#scan:not([hidden])"); }, { close: false });
   await goBack();

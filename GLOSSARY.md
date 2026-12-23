@@ -92,6 +92,9 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 ## Truck packer
 - **Truck** (TP): what a load goes in: a 26 ft box truck or a 53 ft trailer. Never "vehicle" or "container". *Code:* `TRUCKS` in `src/packer.js`.
 - **Truck plan**: where each item goes in one truck. Never "load plan" (a load is an item on the floor). *Code:* `packTruck` in `src/packer.js`.
+- **Plan truck** / **Truck page** (TP:3): the pick list's **Plan truck** button opens it: what fits in the truck chosen, what isn't on it and why, and the order to load in. *Code:* `src/app/truck/`.
+- **Truck size**: the inside, door and weight limit typed for a truck, kept on that phone only. **Usual size**: the starting figures.
+- **Flat view**: the truck plan drawn from above and from the side. *Code:* `src/app/truck/flat-view.js`.
 - **Front wall** / **doors**: the truck's two ends. Loading starts at the front wall.
 - **Stop**: one delivery on the truck's trip, a customer or a job. The first stop is unloaded first, so it is loaded last.
 - **OK to stack on**: marked by a person, for this truck plan only: another item may sit on this one. *Code:* `stackOn` in `src/packer.js`.

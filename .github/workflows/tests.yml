@@ -87,6 +87,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: The truck page (its own short run)
+        run: npm run test:truck
       - name: A new customer's copy (no built-in plan)
         run: npm run test:copy
       - name: The demo copy for buyers (Try the demo and the nightly reset, with the Functions emulator)
@@ -148,7 +150,7 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then
             run=true
           elif [ "$EVENT" = "pull_request" ]; then
-            if [ -n "$(git diff --name-only "$BASE_SHA"...HEAD -- src/style.css index.html)" ]; then run=true; fi
+            if [ -n "$(git diff --name-only "$BASE_SHA"...HEAD -- src/style.css src/truck.css index.html)" ]; then run=true; fi
           elif [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then
             n=$(git rev-list --count --first-parent HEAD)
             if [ $((n % 3)) -eq 0 ]; then run=true; fi
