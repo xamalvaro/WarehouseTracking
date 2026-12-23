@@ -32,9 +32,10 @@ const waysRound = (it, t) =>
     { along: it.w, across: it.l, turned: true },
   ].filter((o, k) => (!k || it.l !== it.w) && o.across <= t.doorW && o.across <= t.w && o.along <= t.l);
 
-// Why no truck of this kind can take the item, or null: too big for the inside, for the door, or too heavy by itself.
+// Why no truck of this kind can take the item, or null: no size, too big for the inside, for the door, or too heavy by itself.
 function neverFits(it, t) {
   const inside = (l, w) => l <= t.l && w <= t.w && it.h <= t.h;
+  if (!(it.l > 0 && it.w > 0 && it.h > 0)) return "size"; // a size missing
   if (!inside(it.l, it.w) && !inside(it.w, it.l)) return "size";
   if (it.h > t.doorH || !waysRound(it, t).length) return "door";
   return lbsOf(it) > t.maxLbs ? "weight" : null;
@@ -77,6 +78,7 @@ const PICKS = [
   (along, across) => [along * across, across],
   (along, across) => [along, across],
   (along, across, h) => [along * across * h, across],
+  (along, across, h, lbs) => [-lbs, along * across * h], // lightest first: one heavy item may not cost many others
 ];
 // `cap`: on top of another item, take one not marked OK to stack on first, keeping the marked ones for the floor.
 const WAYS = [false, true].flatMap(cap => PICKS.map(pick => ({ pick, cap })));
@@ -95,9 +97,9 @@ function onePlan(t, groups, marked, { pick, cap }) {
       if (deck.base && !(it.lbs && deck.base.lbs && it.lbs <= deck.base.lbs)) continue;
       for (const o of it.ways) {
         if (o.across > gap.w || gap.x + o.along > deck.x + deck.l) continue;
-        const [a, b] = pick(o.along, o.across, it.h),
+        const [a, b] = pick(o.along, o.across, it.h, it.lbs),
           c = deck.base && cap && !marked.has(it.id) ? 1 : 0;
-        if (best && (a - best.a || b - best.b || c - best.c) <= 0) continue;
+        if (best && (c - best.c || a - best.a || b - best.b) <= 0) continue;
         best = { it, o, a, b, c };
       }
     }

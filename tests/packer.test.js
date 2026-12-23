@@ -50,8 +50,8 @@ const mixed = Array.from({ length: 300 }, (_, k) => {
     it = { id: `m${k}`, l: l + rnd(7), w: w + rnd(5), h: h + rnd(9), stop: ["a", "b", "c"][rnd(3)] };
   return rnd(8) ? { ...it, weight: 20 + rnd(900) } : it;
 });
-// …some alike but for their id, and some no truck here can take.
-mixed.push(...pallets(20, { weight: 900, stop: "a" }), ...pallets(3, { h: 106 }).map(it => ({ ...it, id: `tall-${it.id}` })));
+// …and some no truck here can take.
+mixed.push(...pallets(3, { h: 106 }).map(it => ({ ...it, id: `tall-${it.id}` })));
 const okToStack = mixed.filter((_, k) => k % 2).map(it => it.id);
 
 test("packer: one layer of 48 × 40 pallets is 14 in the box truck and 30 in the trailer, the rest left for room", () => {
@@ -59,6 +59,7 @@ test("packer: one layer of 48 × 40 pallets is 14 in the box truck and 30 in the
     const plan = pack({ truck, items: pallets(35) });
     assert.equal(plan.placed.length, n);
     assert.ok(plan.left.every(x => x.why === "room"));
+    assert.deepEqual(packTruck({ truck, items: pallets(35).reverse() }), plan, "alike but for their ids: still the same plan");
   }
 });
 
@@ -81,11 +82,12 @@ test("packer: too tall for the door, too big, too heavy: each left with its reas
     { id: "wide", l: 100, w: 95, h: 40 },
     { id: "long", l: 312, w: 20, h: 20 },
     { id: "heavy", l: 40, w: 40, h: 40, weight: 10001 },
+    { id: "unmeasured", l: 40, w: 40, h: null },
     { id: "ok", l: 95, w: 40, h: 82, weight: 6000 },
     { id: "over", l: 40, w: 40, h: 40, weight: 4001 },
     { id: "light", l: 40, w: 40, h: 40, weight: 4000 },
   ];
-  assert.deepEqual(whys(pack({ truck: box26, items })), { tall: "door", wide: "door", long: "size", heavy: "weight", over: "weight" });
+  assert.deepEqual(whys(pack({ truck: box26, items })), { tall: "door", wide: "door", long: "size", heavy: "weight", over: "weight", unmeasured: "size" });
   assert.equal(whys(pack({ truck: trailer53, items })).tall, undefined);
   assert.deepEqual(whys(pack({ truck: { ...box26, doorW: 60 }, items: [{ id: "x", l: 70, w: 65, h: 40 }] })), { x: "door" });
 });
@@ -107,6 +109,16 @@ test("packer: a stop loaded later goes on top of an earlier one only where nothi
     plan = pack({ truck: box26, items: [...last, ...first], stops: ["first", "last"], stackOn: last.map(it => it.id) });
   // The 14 fill the floor in rows of two: only the two at the doors can be reached.
   assert.deepEqual(plan.placed.slice(14).map(p => [p.on !== null, p.x, p.z]), [[true, 240, 60], [true, 240, 60]]);
+});
+
+test("packer: nothing is left behind that a better choice would take", () => {
+  // Marked ones stay on the floor, each with an unmarked one on top.
+  const under = pallets(14, { weight: 500, h: 40 }),
+    top = Array.from({ length: 14 }, (_, k) => ({ id: `t${k}`, l: 40, w: 36, h: 56, weight: 200 }));
+  assert.deepEqual(pack({ truck: box26, items: [...under, ...top], stackOn: under.map(it => it.id) }).left, []);
+  // One heavy item doesn't use up the weight limit of twelve others.
+  const heavy = { id: "heavy", l: 60, w: 48, h: 40, weight: 6000 };
+  assert.deepEqual(whys(pack({ truck: box26, items: [heavy, ...pallets(12, { weight: 800 })] })), { heavy: "weight" });
 });
 
 test("packer: totals, trucks needed, typed sizes, and an empty or one-item list", () => {
