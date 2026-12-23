@@ -7,3 +7,4 @@
 - `LIMITS` in `src/packer.js` is now exported, so the page says which sizes are allowed from the same numbers.
 - Evidence: see the pull request.
 - Merge danger: **two-way door** (a new page; no database change).
+- Retro, approved by Alvaro (2026-12-23): coding standard 42, a new full-screen page is tried with a scanner gun.
