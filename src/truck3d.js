@@ -161,8 +161,9 @@ export function openTruck(host, plan, opts) {
     queued = true;
     requestAnimationFrame(frame);
   };
-  ctl.addEventListener("change", draw);
-  ctl.addEventListener("start", () => ((held = touched = true), draw()));
+  // Moved by hand, not just tapped: a tap moves nothing.
+  ctl.addEventListener("change", () => ((touched ||= held), draw()));
+  ctl.addEventListener("start", () => ((held = true), draw()));
   ctl.addEventListener("end", () => ((held = false), draw()));
   ctl.enableDamping = !opts.still;
   ctl.dampingFactor = 0.12;
@@ -170,15 +171,20 @@ export function openTruck(host, plan, opts) {
 
   const isBox = () => K.id === "box26";
   // The view from `dir`, as close as the whole truck fits, and centred: worked out from where its corners land, for any
-  // screen shape.
-  function fit(dir) {
+  // screen shape. foot: pixels to leave free at the bottom.
+  function fit(dir, foot = 0) {
     const pts = [];
     for (const x of [isBox() ? -108 : 0, K.l])
       for (const y of [-40, K.h]) for (const z of [0, K.w]) pts.push(new Vector3(x - K.l / 2, y, z - K.w / 2));
     const at = new Vector3(),
       right = new Vector3(),
       up = new Vector3(),
-      t = Math.tan((cam.fov * Math.PI) / 360);
+      t = Math.tan((cam.fov * Math.PI) / 360),
+      low = Math.max(-0.86, -1 + (2 * foot) / Math.max(1, host.clientHeight));
+    // A glide left over from a finger's flick is dropped, or it would carry on from the new view.
+    ctl.enableDamping = false;
+    ctl.update();
+    ctl.enableDamping = !opts.still;
     let d;
     const see = () => {
       cam.position.copy(dir).multiplyScalar(d).add(at);
@@ -201,7 +207,7 @@ export function openTruck(host, plan, opts) {
       for (let i = 0; i < 24; i++) {
         d = (lo + hi) / 2;
         const e = see();
-        if (e.x0 > -0.93 && e.x1 < 0.93 && e.y0 > -0.86 && e.y1 < 0.86 && !e.behind) hi = d;
+        if (e.x0 > -0.93 && e.x1 < 0.93 && e.y0 > low && e.y1 < 0.86 && !e.behind) hi = d;
         else lo = d;
       }
       d = hi;
@@ -210,28 +216,30 @@ export function openTruck(host, plan, opts) {
       right.setFromMatrixColumn(cam.matrixWorld, 0);
       up.setFromMatrixColumn(cam.matrixWorld, 1);
       at.addScaledVector(right, ((e.x0 + e.x1) / 2) * t * d * cam.aspect);
-      at.addScaledVector(up, ((e.y0 + e.y1) / 2) * t * d);
+      at.addScaledVector(up, ((e.y0 + e.y1 - low - 0.86) / 2) * t * d);
     }
     ctl.target.copy(at);
     ctl.minDistance = 60;
-    ctl.maxDistance = d * 1.6;
+    ctl.maxDistance = Math.max(d * 1.6, K.l * 5); // far enough for a narrower screen too, once the phone is turned
     ctl.update();
     touched = false;
     draw();
   }
-  // From the doors' end on the right side, as in the pictures; steeper and more end-on where there is less width.
+  // From the doors' end on the left wall's side, as in the pictures; steeper and more end-on where there is less width.
   function home() {
     looking = "home";
     fit((cam.aspect < 1.3 ? new Vector3(0.95, 0.8, 0.75) : new Vector3(0.8, 0.62, 1)).normalize());
   }
   // Straight down, all but a hair, which says which way is up: the front wall on the left as in the flat view, or at the
-  // top on a screen taller than it is wide.
+  // top on a screen taller than it is wide. There the doors' name and the page's buttons need the bottom.
   function lookDown() {
+    const tall = cam.aspect < 1;
     looking = "down";
     fit(
       DOWN.clone()
-        .add(cam.aspect < 1 ? new Vector3(1e-3, 0, 0) : new Vector3(0, 0, 1e-3))
+        .add(tall ? new Vector3(1e-3, 0, 0) : new Vector3(0, 0, 1e-3))
         .normalize(),
+      tall ? 104 : 0,
     );
   }
 

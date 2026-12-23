@@ -16,8 +16,10 @@ const DIST = fileURLToPath(new URL("../dist-emu/", import.meta.url)),
 const SHOTS = process.env.SHOTS || fileURLToPath(new URL("../test-results/", import.meta.url));
 mkdirSync(SHOTS, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+let no3d = false; // the 3D code can't be fetched, as with no signal
 const server = http.createServer((q, r) => {
   let p = decodeURIComponent(new URL(q.url, BASE).pathname);
+  if (no3d && /\/(three|truck3d)-/.test(p)) return q.socket.destroy();
   if (p === "/") p = "/index.html";
   const f = join(DIST, p);
   if (!f.startsWith(DIST) || !existsSync(f)) { r.writeHead(404); return r.end(); }
@@ -85,9 +87,13 @@ try {
   ok("Plan truck isn't offered on an empty pick list", (await A.isVisible("#pickIn")) && !(await A.isVisible('[data-pk="truck"]')));
   await A.fill("#pickIn", JOBS);
   await A.click('#pickAdd [type="submit"]');
-  await A.click('[data-pk="truck"]');
-  // ---- it opens in 3D (TP:2) ----
+  // ---- it opens in 3D (TP:2), or flat when the 3D can't be fetched the first time ----
   const in3d = (p, f, a) => p.evaluate(f, a).catch(() => null);
+  no3d = true;
+  await A.click('[data-pk="truck"]');
+  ok("3D that can't be fetched: the flat view, with a line saying so", !!(await until(() => A.isVisible("#tkDraw svg"))) && /3D view couldn't load/.test(await text(A, "#tkWhyFlat")));
+  no3d = false;
+  await A.click("#tk3d");
   ok("The truck is drawn in 3D, every item that fits", !!(await until(async () => { const n = await in3d(A, () => window.__app.truck3d()?.count()); return n > 5 && n === (await counts(A)).fit; }, 20000)), await text(A, "#truck .tkstage"));
   await A.screenshot({ path: SHOTS + "truck-phone-day-3d.png" });
   const top = await A.evaluate(() => { const id = document.querySelectorAll("#tkOrder [data-tload]")[0].dataset.tload; return { id, ...window.__app.truck3d().screenOf(id) }; });
@@ -97,6 +103,22 @@ try {
   const still = await A.evaluate(async () => { const v = window.__app.truck3d(), n = v.frames(); await new Promise(r => setTimeout(r, 500)); return { drawn: v.frames() - n, ratio: v.ratio(), batches: v.calls() }; });
   ok("…kept fast: nothing drawn while it sits still, a few batches, at most 1.5 pixels", still.drawn === 0 && still.batches < 12 && still.ratio <= 1.5, JSON.stringify(still));
   ok("…its buttons are at least 44 px tall", (await A.isVisible("#tk3dHome")) && !(await small(A)).length, (await small(A)).join());
+  const at = () => A.evaluate(id => { const { x, y } = window.__app.truck3d().screenOf(id); return [x, y]; }, top.id),
+    moved = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+    first = await at(), stage = await A.locator("#tk3dStage").boundingBox(), touch = await A.context().newCDPSession(A);
+  const finger = (type, dx) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: stage.x + 200 + dx, y: stage.y + 180 }] });
+  await finger("touchStart", 0);
+  for (const dx of [30, 60, 90]) await finger("touchMove", dx);
+  await finger("touchEnd");
+  await A.waitForTimeout(900);
+  const turned = await at();
+  await A.click("#tk3dDown");
+  await A.waitForTimeout(300);
+  const above = await at();
+  await A.click("#tk3dHome");
+  await A.waitForTimeout(300);
+  const back = await at();
+  ok("…a finger turns it, Look down shows it from above and Reset view puts it back", moved(first, turned) > 10 && moved(turned, above) > 10 && moved(above, back) > 10 && moved(first, back) < 2, JSON.stringify({ first, turned, above, back }));
   await A.click("#tkFlat");
   ok("Flat puts the flat view in its place and frees the 3D", (await A.isVisible("#tkDraw svg")) && (await A.isHidden("#tk3dBox")) && (await in3d(A, () => window.__app.truck3d())) === null && !(await A.$("#tk3dStage canvas")));
   const box = await counts(A);

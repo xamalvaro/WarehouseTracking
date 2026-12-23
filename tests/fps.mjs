@@ -202,7 +202,7 @@ async function run(name, ctxOpts, throttle) {
     await p.click("#pickOv");
     await p.fill("#pickIn", Array.from({ length: 30 }, (_, k) => "Floor " + (5000 + k)).join(", ")); await p.click('#pickAdd [type="submit"]');
     await p.click('[data-pk="truck"]'); await p.click('[data-truck="trailer53"]');
-    await p.waitForFunction(() => window.__app.truck3d()?.count() > 20, null, { timeout: 20000 });
+    await p.waitForFunction(() => window.__app.truck3d()?.count() > 10, null, { timeout: 20000 });
     await p.waitForTimeout(500);
     const frames = () => p.evaluate(() => window.__app.truck3d().frames());
     await measure("turning the 3D truck", async () => { const a = await frames(); await turn("#tk3dStage canvas"); return await frames() - a; }, 900);

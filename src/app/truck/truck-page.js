@@ -133,6 +133,8 @@ function pickItem(id) {
 }
 function renderDrawing({ truck, loads, left, held }) {
   const in3d = wants3d() && loads.length > 0; // an empty truck says why instead
+  // 3D going away by itself (it stopped, the last item shipped) doesn't lose the cursor from its buttons.
+  if (!in3d && $("#tk3dBox").contains(document.activeElement)) $("#truck .dclose").focus({ preventScroll: true });
   $("#tkDraw").hidden = in3d;
   $("#tk3dBox").hidden = !in3d;
   renderLook();

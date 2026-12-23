@@ -41,6 +41,8 @@ export function show3dTruck({ truck, loads, picked, typeOf }, { redraw, onPick }
       })
       .catch(() => {
         T3.loading = false;
+        // Closed, or Flat picked, while it loaded: nothing to say, and the next time it is wanted it is tried again.
+        if ($("#truck").hidden || $("#tk3dBox").hidden) return;
         giveUp(
           navigator.onLine
             ? "The 3D view couldn't load, so the truck is drawn flat."
