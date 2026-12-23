@@ -25,7 +25,7 @@ The smaller published figures (sources in the Claude Doc). A person can type the
 1. In: everything on the pick list that hasn't shipped. Items on hold are left out and listed.
 2. An item may turn a quarter turn on the floor. It is never laid on its side.
 3. Nothing is stacked unless the item below is marked OK to stack on.
-4. A stacked item sits wholly on **one** item below, isn't heavier than it, and both have a weight entered.
+4. A stacked item sits wholly on **one** item below, and both have a weight entered. Everything on an item, all the way up, together weighs no more than it does (Alvaro, 2026-12-23).
 5. The last stop loads first, against the front wall. No stops set: one stop.
 6. An item goes in only if it fits through the door upright, one way round (its width or its length across the door) and its height under the door's.
 7. The total weight never passes the limit: items that would are left out with that reason. Items with no weight are placed, and counted as "no weight entered".
