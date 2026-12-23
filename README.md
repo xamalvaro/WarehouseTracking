@@ -152,6 +152,7 @@ Start with `PROGRESS.md` (where the work stands; its log is one file per entry i
 - `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, saving the floor plan, label numbers, the 60-day cleanup, bringing over old boxes).
 - `src/model.js`: item types and sizes, label codes, comparing records, converting old boxes.
 - `src/floorplan.js`, `src/layout.js`: the floor plan, and its space in square feet (`spaceOf`). `src/space.js`: rack space and floor space (`spaceReport`). `src/editor.js`: Edit floor plan (admins). `src/export.js` and `src/xlsx.js`: Export to Excel (a real .xlsx made in the app, loaded only when the button is pressed).
+- `src/packer.js`: the truck packer, which works out where each item goes in a truck (`docs/specs/truck-packer.md`).
 - `src/sw-template.js`, `vite.config.js`: the offline worker, built with a version fingerprint on each build.
 - `firestore.rules`: who can read and write what. `firebase.json`: hosting and cache headers.
 
