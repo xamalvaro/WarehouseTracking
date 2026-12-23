@@ -4453,9 +4453,12 @@ await sectionClean("company name and logo (SU:2b)");
   await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="no"]').click());
   ok("people: Cancel removes nobody and puts the cursor back on Remove", (await get("allowed/jo.park@acme.com")) !== null && (await P.evaluate(() => document.activeElement?.closest("[data-pp]")?.dataset.pp + " " + document.activeElement?.dataset.ppact)) === "jo.park@acme.com remove");
   await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="remove"]').click());
+  const went = []; // the pages their phone asks for from here
+  JP?.on("request", r => { if (r.isNavigationRequest() && r.frame() === JP.mainFrame()) went.push(new URL(r.url()).pathname); });
   await step(() => row(P, "jo.park@acme.com").locator('[data-ppact="yes"]').click());
   ok("people: Remove takes them off the list in the database and on screen", !!(await until(async () => (await get("allowed/jo.park@acme.com")) === null)) && !(await rows(P)).some(r => r.email === "jo.park@acme.com") && /Removed jo\.park@acme\.com/.test(await msg()));
   ok("…and their phone is sent to the not-authorized page within seconds", !!JP && !!(await JP.waitForURL(/\/not-authorized\.html$/, { timeout: 15000 }).then(() => true).catch(() => false)));
+  ok("…straight there: signing them out doesn't reload the map on the way", went.length === 1 && went[0] === "/not-authorized.html", JSON.stringify(went));
   if (J) await J.ctx.close();
   await P.screenshot({ path: SHOTS + "people-desktop.png" });
   // Offline (standard 20: a phone that never changed the list before): someone added shows at once, and is saved

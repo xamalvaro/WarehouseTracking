@@ -96,9 +96,11 @@ function boot(app) {
   $("gateOut").addEventListener("click", () => signOut(auth));
   if (COPY.demo) demoButton(app, auth);
 
-  let started = false, startedUid = "";
+  let started = false, startedUid = "", refusing = false;
   // Not on the allowed list (or taken off it): sign out and show the "not authorized" page.
   async function refuse(email) {
+    if (refusing) return; // the lists and the allowed list can each say so
+    refusing = true;
     gate("Not authorized", "This account isn't on the map's allowed list.");
     try { sessionStorage.setItem("wm-refused", email || ""); } catch (x) { /* private mode */ }
     // The company's name for that page (SU:2b): anyone signed in may read it, strangers too. Read here, like the floor
@@ -124,6 +126,8 @@ function boot(app) {
     catch (x) { if (!x || (x.code !== "auth/popup-closed-by-user" && x.code !== "auth/cancelled-popup-request")) await signOut(auth); }
   });
   onAuthStateChanged(auth, async user => {
+    // Signed out by refuse(), which goes to the not-authorized page: a reload here would race it.
+    if (refusing) return;
     // Signed out, or switched to another account: start again with the new one.
     if (started) { if (!user || user.uid !== startedUid) location.reload(); return; }
     if (!user) return gate("Warehouse map", SIGN_IN_WORDS, { signIn: true });
