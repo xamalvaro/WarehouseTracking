@@ -61,6 +61,10 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 38. A date on screen is written by `dateWords` in `src/storage.js` ("Aug 18", with the year when it isn't this year), and a label by `labelWords` ("0C1S", no "I-"); a new or changed screen doesn't write its own (older screens that still use `code.slice(2)` move over when next changed). Excel files keep real dates and whole codes. (Added 2026-12-16, Customer page polish retro: the customer page, the Storage report and "Not moved since" each wrote dates their own way, so only one showed the year when it was needed.)
 
+41. Anything that picks a "best" answer (the truck packer, a spot to suggest) gets a test, with a small case whose best answer is plain to see, for each thing that can run out (floor, weight, space on top): checking that no rule is broken doesn't show the answer is a good one. (Added 2026-12-23, TP:1 retro: every plan kept the rules, but one heavy item used up the weight limit and twelve others stayed behind.)
+
+42. A new page or pop-up that covers the screen is tried with a scanner gun: with it open, scan an item label, a rack label and a dock label. Each does something the person can see on that page, or is refused with a message; none may act behind it. (Added 2026-12-23, TP:3 retro: with the truck page open, a dock label could have shipped what was in hand, out of sight.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
 39. A pull request's progress note is a new file in `progress/` (`YYYY-MM-DD-short-title.md`, the same headings as the others), never an edit to another entry or a log in `PROGRESS.md`; it edits **Now** in `PROGRESS.md` only when the state of the work changes. (Added 2026-12-18: every PR adding to the end of one shared log made any two open PRs clash there.)

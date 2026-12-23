@@ -17,6 +17,7 @@ import { openScan, renderInHand } from "../scan/scan-sheet.js";
 import { openDlg, closeDlg } from "../base/dialogs.js";
 import { reqsHtml, answerReq } from "./requests.js";
 import { SLIPS, setSlips, printSlips, slipsHtml, printPick } from "./packing-slips.js";
+import { openTruck } from "../truck/truck-page.js";
 
 export let PL = { ids: [], picked: [] };
 // Items on hold (6A) aren't counted to pick: they can't ship until released.
@@ -151,7 +152,7 @@ export function renderPick() {
     h += `<p class="legend">The list is empty. Add a job or customer above, or open an item and tap <b>Add to pick list</b>.</p>`;
   else {
     h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>
-  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button><button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
+  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : ""}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
     let w = null;
     h +=
       `<ul class="ctlist">` +
@@ -271,6 +272,7 @@ export function wirePickList() {
       openScan({ camera: true });
       return;
     }
+    if (a === "truck") return openTruck();
     if (a === "rm") {
       if (PL.asked) delete PL.asked[id];
       PL.ids = PL.ids.filter(x => x !== id);
