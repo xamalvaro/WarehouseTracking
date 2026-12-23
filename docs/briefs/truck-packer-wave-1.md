@@ -5,7 +5,9 @@ Read first: `docs/specs/truck-packer.md` (rules and the exact shape), `coding-st
 
 **Build** `src/packer.js` as the spec's shape says, and nothing on screen. No new dependency, no database change.
 
-**Done when** `tests/unit.test.js` shows:
+Its tests go in a new file, `tests/packer.test.js`, added to `test:unit` in `package.json` so the Quick checks run it. Don't add to `tests/unit.test.js`: it is to be split later.
+
+**Done when** `tests/packer.test.js` shows:
 - 48 × 40 × 48 in pallets, one layer: exactly 14 fit the 26 ft box truck and 30 the 53 ft trailer; the rest are left with "room".
 - A mixed load (fixed made-up sizes, a few hundred items): nothing overlaps, sticks out, or floats; every item is either placed or left, once.
 - The same items shuffled give the same plan.

@@ -54,14 +54,16 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 ## Tickets
 | Ticket | Main files | Waits on |
 |---|---|---|
-| TP:1 Packer | new `src/packer.js`, `tests/unit.test.js`, `GLOSSARY.md` | nothing |
+| TP:1 Packer | new `src/packer.js`, new `tests/packer.test.js` (added to `test:unit` in `package.json`), `GLOSSARY.md` | nothing |
 | Mock-up (planner) | none; Alvaro approves it | nothing |
 | TP:2 3D truck | new `src/truck3d.js`, `vite.config.js`, the hook-up in `src/app/truck/truck-page.js` | TP:1, mock-up |
-| TP:3 Truck page, with a flat view | new `src/app/truck/truck-page.js`, `src/app.js` (its wire line), `src/app/lists/pick-list.js` (the button), `index.html`, `src/style.css` | TP:1, mock-up |
+| TP:3 Truck page, with a flat view | new `src/app/truck/truck-page.js`, `src/app.js` (its wire line), `src/app/lists/pick-list.js` (the button), `index.html`, new `src/truck.css`, new `tests/truck.mjs` | TP:1, mock-up |
 | TP:4 Stops and stacking | `src/app/truck/`, `src/packer.js` | TP:2, TP:3 |
-| TP:5 Loading steps and printed sheet | `src/app/truck/`, `src/style.css` | TP:4 |
+| TP:5 Loading steps and printed sheet | `src/app/truck/`, `src/truck.css` | TP:4 |
 | TP:6 Saved plans and own truck sizes | `src/sync.js`, `firestore.rules`, `tests/emulator.test.js`, `src/app/truck/`, an ADR | TP:5 |
 | TP:7 Move by hand | `src/app/truck/`, `src/truck3d.js`, `src/packer.js` | TP:6 |
+
+The packer's tests and styles go in their own new files, so `tests/unit.test.js`, `tests/e2e.mjs` and `src/style.css` don't grow (Alvaro, 2026-12-23: those two test files are split after the packer).
 
 Waves: TP:1 with the mock-up · TP:2 with TP:3 (TP:3 merges first) · TP:4 · TP:5 · TP:6 alone · TP:7 · QA sweep, then one real truck loaded from a plan.
 
