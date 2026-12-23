@@ -87,11 +87,13 @@ const PICKS = [
   (along, across, h) => [along * across * h, across],
   (along, across, h, lbs) => [-lbs, along * across * h], // lightest first: one heavy item may not cost many others
 ];
-// `cap`: on top of another item, take one not marked OK to stack on first, keeping the marked ones for the floor.
-const WAYS = [false, true].flatMap(cap => PICKS.map(pick => ({ pick, cap })));
+// On top of another item, what counts before that: nothing; one not marked OK to stack on (the marked ones are kept for
+// the floor); or one that leaves half of what may still go there (`spare`, pounds) for more.
+const TOPS = [null, (it, spare, marked) => (marked ? 0 : 1), (it, spare) => (it.lbs * 2 <= spare ? 1 : 0)];
+const WAYS = TOPS.flatMap(first => PICKS.map(pick => ({ pick, first })));
 
 // groups: the items by stop, the last stop first, each in the order ties are settled.
-function onePlan(t, groups, marked, { pick, cap }) {
+function onePlan(t, groups, marked, { pick, first }) {
   const placed = [],
     decks = [{ x: 0, y: 0, z: 0, l: t.l, w: t.w, edge: [{ y: 0, w: t.w, x: 0 }], base: null, under: null }];
   let lbs = 0;
@@ -106,7 +108,7 @@ function onePlan(t, groups, marked, { pick, cap }) {
       for (const o of it.ways) {
         if (o.across > gap.w || gap.x + o.along > deck.x + deck.l) continue;
         const [a, b] = pick(o.along, o.across, it.h, it.lbs),
-          c = deck.base && cap && !marked.has(it.id) ? 1 : 0;
+          c = deck.base && first ? first(it, spare, marked.has(it.id)) : 0;
         if (best && (c - best.c || a - best.a || b - best.b) <= 0) continue;
         best = { it, o, a, b, c };
       }
@@ -178,7 +180,7 @@ export function packTruck({ truck, items, stops = [], stackOn = [] }) {
 
   let plan = null;
   for (const way of WAYS) {
-    if (way.cap && !marked.size) continue;
+    if (way.first && !marked.size) continue;
     const p = onePlan(truck, groups, marked, way);
     if (!plan || better(p, plan)) plan = p;
   }

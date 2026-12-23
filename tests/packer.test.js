@@ -126,9 +126,16 @@ test("packer: a stop loaded later goes on top of an earlier one only where nothi
 
 test("packer: nothing is left behind that a better choice would take", () => {
   // Marked ones stay on the floor, each with an unmarked one on top.
-  const under = pallets(14, { weight: 500, h: 40 }),
-    top = Array.from({ length: 14 }, (_, k) => ({ id: `t${k}`, l: 40, w: 36, h: 56, weight: 200 }));
+  const under = pallets(14, { weight: 400, h: 40 }),
+    top = Array.from({ length: 14 }, (_, k) => ({ id: `t${k}`, l: 40, w: 36, h: 56, weight: 300 }));
   assert.deepEqual(pack({ truck: box26, items: [...under, ...top], stackOn: under.map(it => it.id) }).left, []);
+  // What may go on top isn't used up by one heavy box, or by the first of a stack.
+  const small = { ...box26, l: 60, w: 48, doorW: 48 },
+    crate = { id: "crate", l: 48, w: 48, h: 40, weight: 500 },
+    boxes = Array.from({ length: 12 }, (_, k) => ({ id: `b${k}`, l: 12, w: 16, h: 20, weight: 40 })),
+    flat = [300, 290, 150, 140].map((weight, k) => ({ id: `f${k}`, l: 48, w: 48, h: 20, weight }));
+  assert.deepEqual(whys(pack({ truck: small, items: [crate, { id: "dense", l: 24, w: 24, h: 20, weight: 490 }, ...boxes], stackOn: ["crate"] })), { dense: "room" });
+  assert.equal(pack({ truck: small, items: flat, stackOn: flat.map(it => it.id) }).placed.length, 3);
   // One heavy item doesn't use up the weight limit of twelve others.
   const heavy = { id: "heavy", l: 60, w: 48, h: 40, weight: 6000 };
   assert.deepEqual(whys(pack({ truck: box26, items: [heavy, ...pallets(12, { weight: 800 })] })), { heavy: "weight" });
