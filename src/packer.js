@@ -71,6 +71,13 @@ function clearWay(deck) {
   return true;
 }
 
+// What may still go on a deck, in pounds: everything on an item, all the way up, together weighs no more than it does.
+function spareLbs(deck) {
+  let spare = Infinity;
+  for (let d = deck; d.base; d = d.under) spare = Math.min(spare, d.base.lbs - d.lbsOn);
+  return spare;
+}
+
 // ---------- One plan ----------
 // Which item goes in a gap: the one with the biggest first number, then the second.
 const PICKS = [
@@ -91,10 +98,11 @@ function onePlan(t, groups, marked, { pick, cap }) {
 
   // The best item for a gap on this deck, or null.
   const choose = (deck, gap, items) => {
+    const spare = spareLbs(deck);
     let best = null;
     for (const it of items) {
       if (it.h > t.h - deck.z || lbs + it.lbs > t.maxLbs) continue;
-      if (deck.base && !(it.lbs && deck.base.lbs && it.lbs <= deck.base.lbs)) continue;
+      if (deck.base && !(it.lbs && it.lbs <= spare)) continue;
       for (const o of it.ways) {
         if (o.across > gap.w || gap.x + o.along > deck.x + deck.l) continue;
         const [a, b] = pick(o.along, o.across, it.h, it.lbs),
@@ -127,11 +135,12 @@ function onePlan(t, groups, marked, { pick, cap }) {
         p = { id: it.id, x: gap.x, y, z: deck.z, l: o.along, w: o.across, h: it.h, turned: o.turned };
       placed.push({ ...p, on: deck.base ? deck.base.id : null, lbs: it.lbs });
       lbs += it.lbs;
+      for (let d = deck; d.base; d = d.under) d.lbsOn += it.lbs;
       items.splice(items.indexOf(it), 1);
       deck.edge = fillTo(deck.edge, y, o.across, gap.x + o.along);
       edge = fillTo(edge, y, o.across, gap.x + o.along);
       if (marked.has(it.id)) {
-        const top = { x: p.x, y, z: p.z + p.h, l: p.l, w: p.w, base: { ...p, lbs: it.lbs }, under: deck };
+        const top = { x: p.x, y, z: p.z + p.h, l: p.l, w: p.w, base: { ...p, lbs: it.lbs }, under: deck, lbsOn: 0 };
         top.edge = [{ y, w: p.w, x: p.x }];
         decks.push(top);
         fill(top, items); // now, while nothing is in the way

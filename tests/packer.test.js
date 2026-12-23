@@ -14,6 +14,7 @@ function pack(input) {
     { truck, items, stops = [], stackOn = [] } = input,
     item = new Map(items.map(it => [it.id, it])),
     at = new Map(plan.placed.map((p, k) => [p.id, k])),
+    lbsOn = {},
     apart = (a, al, b, bl) => a + al <= b || b + bl <= a;
   assert.deepEqual([...plan.placed, ...plan.left].map(x => x.id).sort(), items.map(it => it.id).sort(), "each item placed or left, once");
   plan.placed.forEach((p, k) => {
@@ -26,7 +27,11 @@ function pack(input) {
       const b = plan.placed[at.get(p.on)];
       assert.ok(at.get(p.on) < k, `${p.id} is loaded after the one under it`);
       assert.ok(stackOn.includes(p.on), `${p.on} is OK to stack on`);
-      assert.ok(it.weight > 0 && item.get(p.on).weight >= it.weight, `${p.id} isn't heavier than ${p.on}, both weighed`);
+      assert.ok(it.weight > 0, `${p.id} is weighed`);
+      for (let u = b; u; u = plan.placed[at.get(u.on)]) {
+        lbsOn[u.id] = (lbsOn[u.id] || 0) + it.weight;
+        assert.ok(item.get(u.id).weight >= lbsOn[u.id], `all that is on ${u.id} isn't heavier than it, both weighed`);
+      }
       assert.equal(p.z, b.z + b.h, `${p.id} doesn't float`);
       assert.ok(p.x >= b.x && p.y >= b.y && p.x + p.l <= b.x + b.l && p.y + p.w <= b.y + b.w, `${p.id} is wholly on ${p.on}`);
     }
@@ -101,6 +106,14 @@ test("packer: stacking needs the mark, both weights, and nothing heavier on top"
   assert.equal(two({ weight: 500 }, {}, ["a", "b"]).length, 1);
   assert.equal(two({}, { weight: 500 }, ["a", "b"]).length, 1);
   assert.equal(two({ weight: 500 }, { weight: 501 }, ["a"]).length, 1);
+  // All that is on an item counts together: side by side, and up a stack.
+  const boxes = [0, 1].map(k => ({ id: `box${k}`, l: 24, w: 20, h: 20, weight: 60 })),
+    onCrate = weight => pack({ truck: { ...truck, l: 48, w: 48, doorW: 48 }, items: [...pallets(1, { weight }), ...boxes], stackOn: ["p0"] }).placed.length,
+    stack = (...lbs) => pack({ truck, items: pallets(3, { h: 30 }).map((it, k) => ({ ...it, weight: lbs[k] })), stackOn: ["p0", "p1", "p2"] }).placed.length;
+  assert.deepEqual([onCrate(120), onCrate(119)], [3, 2]);
+  const tiers = pallets(2, { h: 30 }).map((it, k) => ({ ...it, weight: [300, 200][k] }));
+  assert.equal(pack({ truck: { ...truck, l: 48, w: 48, doorW: 48 }, items: [...tiers, ...boxes], stackOn: ["p0", "p1"] }).placed.length, 3, "300 lb holds 200 and one 60");
+  assert.deepEqual([stack(300, 200, 100), stack(100, 100, 100)], [3, 2]);
 });
 
 test("packer: a stop loaded later goes on top of an earlier one only where nothing is in the way", () => {
