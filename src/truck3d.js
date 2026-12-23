@@ -3,8 +3,8 @@
 // left out of what the service worker saves ahead (vite.config.js). Kept fast the way the 3D view is (ADR 0019): drawn
 // only when something changes, boxes in batches, at most 1.5 screen pixels per CSS pixel and half that while it moves,
 // everything freed on close. Where each item goes is worked out by packTruck (src/packer.js); this file only draws it.
-// Inches throughout: x from the front wall to the doors, y up, z from the left wall (packTruck's y), the middle of the
-// truck's floor at 0, 0, 0.
+// Inches throughout: x from the front wall to the doors, y up, z from the right wall to the left wall (left and right
+// facing the front wall, so packTruck's y runs the other way: across()), the middle of the truck's floor at 0, 0, 0.
 import {
   WebGLRenderer,
   Scene,
@@ -267,8 +267,10 @@ export function openTruck(host, plan, opts) {
     if (o.isInstancedMesh) o.dispose();
   }
 
+  // Where an item starts across the truck here, from the right wall; packTruck's y is from the left wall.
+  const across = p => K.w - p.y - p.w;
   // An item as drawn: a hair smaller than its place, so two side by side show as two.
-  const boxOf = p => ({ x: p.x + 0.6, y: p.z, z: p.y + 0.6, l: p.l - 1.2, h: p.h, w: p.w - 1.2, c: p.c });
+  const boxOf = p => ({ x: p.x + 0.6, y: p.z, z: across(p) + 0.6, l: p.l - 1.2, h: p.h, w: p.w - 1.2, c: p.c });
 
   function build() {
     for (const o of owned) free(o);
@@ -302,7 +304,7 @@ export function openTruck(host, plan, opts) {
       axle(l - Math.min(80, l * 0.2));
       for (const z of [14, w - 20]) put(Math.min(96, l * 0.2), -40, z, 6, 36, 6, T.frame);
     }
-    for (const p of loads) if (p.pallet) put(p.x, p.z, p.y, p.l, Math.min(5, p.h), p.w, SKID);
+    for (const p of loads) if (p.pallet) put(p.x, p.z, across(p), p.l, Math.min(5, p.h), p.w, SKID);
     batch(cube, body);
     // The drum is 1 across its half, a box's side is 1 whole: a wheel's length and height are halved.
     batch(
@@ -409,7 +411,7 @@ export function openTruck(host, plan, opts) {
     screenOf(id) {
       const p = loads.find(o => o.id === id);
       if (!p) return null;
-      const q = new Vector3(p.x + p.l / 2 - K.l / 2, p.z + p.h, p.y + p.w / 2 - K.w / 2).project(cam),
+      const q = new Vector3(p.x + p.l / 2 - K.l / 2, p.z + p.h, across(p) + p.w / 2 - K.w / 2).project(cam),
         r = gl.domElement.getBoundingClientRect();
       return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
     },
