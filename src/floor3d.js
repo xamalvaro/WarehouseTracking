@@ -1,5 +1,5 @@
 // The 3D view (2026-12-16): the floor plan as a model you can turn, tilt and zoom, like the 3D view of a map app.
-// Loaded only when someone opens it (import() in src/app.js), so three.js is never part of the map's own download.
+// Loaded only when someone opens it (import() in src/app/map/view-3d.js), so three.js is never part of the map's own download.
 // Kept fast (Alvaro's picks 1 to 7):
 // - Drawn only when something changes: a drag, a zoom, the view gliding to a stop, or new data. Nothing runs while it
 //   sits still, so it uses no battery between touches.

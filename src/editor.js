@@ -138,7 +138,7 @@ export const editing = () => E.on;
 // While dragging, the shown part of the plan stays put, so the item stays under the finger.
 export const box = () => (E.drag ? E.vb : null);
 
-// hooks from app.js:
+// hooks from src/app/map/edit-plan.js:
 //   wrap, card, bar, panel, startBtn: page elements
 //   rackForm(el, rackId): put the rack's length and levels form in el (it saves on its own, with Save rack)
 //   plan(): the items shown now        show(items): draw these items (with overlay())

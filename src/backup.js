@@ -1,5 +1,5 @@
 // Download everything (admins, Settings): one .zip with everything in this copy's database. Loaded only when the
-// button is pressed (src/app.js). No page and no Firebase here, so it is unit-tested (tests/unit.test.js).
+// button is pressed (src/app/data/download.js). No page and no Firebase here, so it is unit-tested (tests/unit.test.js).
 // - warehouse.xlsx: for people to read (Items, Shipped, History, People, Space).
 // - data.json: an exact copy of every document, for putting the data back later.
 // Firestore's own nightly backup is separate and set up in the Google Cloud console (docs/go-live-checklist.md, ADR 0017).

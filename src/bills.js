@@ -1,11 +1,11 @@
 // The Bills page and Settings › Billing (wave 1, ADR 0027; admins). The sums are src/billing.js's; this file draws
-// them, keeps the page's month listened to while it shows, and makes the Excel file. app.js opens and leaves the page
+// them, keeps the page's month listened to while it shows, and makes the Excel file. src/app/settings/settings.js opens and leaves the page
 // (Settings' layer, address #bills) and hands over what it needs with initBills.
 import * as B from "./billing.js";
 import * as Sync from "./sync.js";
 import { billHtml } from "./custbill.js";
 
-// H: from app.js. $, esc, plural, toast, saveFile, dateWords, labelWords, typeWord(it), items() (every item in the
+// H: from src/app/settings/settings.js. $, esc, plural, toast, saveFile, dateWords, labelWords, typeWord(it), items() (every item in the
 // warehouse now), admin() and showSettings(page, section) (opens another page of the layer, or a section of Settings).
 let H = null;
 let SETTINGS = B.billingOf(null);

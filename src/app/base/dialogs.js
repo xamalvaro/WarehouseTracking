@@ -1,0 +1,38 @@
+// Opening and closing the pop-ups that cover the page.
+import { quick } from "../../motion.js";
+import { $, RM, lockPage } from "./dom.js";
+
+export const DLGS = ["guide", "count", "pick", "today", "supply"],
+  dlgOpener = {};
+export function openDlg(id) {
+  const d = $("#" + id);
+  if (d.hidden) {
+    dlgOpener[id] = document.activeElement;
+    d.hidden = false;
+    lockPage(true);
+    if (!RM.matches && !quick())
+      d.querySelector(".scanbox").animate(
+        [
+          { transform: "scale(.97)", opacity: 0 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 180, easing: "cubic-bezier(.2,.7,.2,1)" },
+      );
+  }
+  d.querySelector(".dclose").focus({ preventScroll: true });
+}
+export function closeDlg(id) {
+  $("#" + id).hidden = true;
+  if (DLGS.every(x => $("#" + x).hidden) && $("#scan").hidden && $("#spot").hidden) lockPage(false);
+  const o = dlgOpener[id];
+  if (o && o.isConnected && o.focus) o.focus({ preventScroll: true });
+}
+
+// Taps, typing and what is drawn once at the start. Called by src/app.js.
+export function wireDialogs() {
+  DLGS.forEach(id =>
+    $("#" + id).addEventListener("click", e => {
+      if (e.target.id === id || e.target.closest(`[data-close="${id}"]`)) closeDlg(id);
+    }),
+  );
+}

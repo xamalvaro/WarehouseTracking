@@ -1,11 +1,11 @@
 // Set up your warehouse (SU:3b): the floor plan a new copy's first admin starts from, made from what the setup screen
-// asked. Pure (no Firebase, no page), so it is unit-tested; src/app.js shows the screen and saves what this returns.
+// asked. Pure (no Firebase, no page), so it is unit-tested; src/app/setup/setup-screen.js shows the screen and saves what this returns.
 //
 // The walls are the starting plan's (EMPTY_LAYOUT), with the building's real size when it was typed. Then either
 // nothing more (an empty plan) or the sample warehouse: Rack 1 to 4, Dock 1 and 2, Floor A and an Office zone, placed
 // as fractions of the walls so it fits any building, nothing of GK's. A measured floor plan is turned measured the
 // editor's way (turnMeasured): every shape gets its drawn size in feet, marked check this; each rack's length is its
-// drawn length. The racks get their setup (aisle letters A to F) from giveRackLetters in src/app.js on save, from
+// drawn length. The racks get their setup (aisle letters A to F) from giveRackLetters in src/app/data/from-server.js on save, from
 // `racks` here, as Add › Rack's choices do.
 import { MAX_FT, turnMeasured, measure, feetPerUnit, newId, clone } from "./layout.js";
 import { RACK_LEN_MIN, RACK_LEN_MAX } from "./racks.js";

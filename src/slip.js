@@ -18,7 +18,7 @@ export const SLIP_RE = /^PS-\d{8}-\d{3,4}$/;
 
 const esc = s =>
   String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TYPE_NAMES = { pallet: "Pallet", crate: "Crate", box: "Box", unpal: "Un-palletized", stock: "Stock items" }; // as src/app.js names them
+const TYPE_NAMES = { pallet: "Pallet", crate: "Crate", box: "Box", unpal: "Un-palletized", stock: "Stock items" }; // as src/app/base/items.js names them
 const typeWords = t => TYPE_NAMES[t] || "";
 const stamp = ms =>
   new Date(ms).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });

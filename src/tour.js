@@ -7,7 +7,7 @@
 // `wm-tour:<email>` = "worker" or "admin", saved as soon as the tour shows, so a reload never shows it again. Someone
 // who saw the worker tour and is made an admin later gets the admin part once.
 //
-// The stops are plain data (unit-tested); initTour draws the card and is handed what it needs from src/app.js.
+// The stops are plain data (unit-tested); initTour draws the card and is handed what it needs from src/app/settings/tours.js.
 // Made-up names only (coding standard 2).
 
 // A stop: at, where to put the ring (the first of these showing; none: the card in the middle, the rest dimmed);
