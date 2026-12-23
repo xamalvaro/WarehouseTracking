@@ -177,6 +177,7 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
     await p.click('[data-pk="truck"]');
     await p.locator("#tkOrder [data-tload]").first().click();
   }, { close: false });
+  await look("truck page, flat", async () => { if (await p.isVisible("#tkFlat")) await p.click("#tkFlat"); }, { close: false });
   await look("truck size", () => p.click("#tkSizeBtn"));
   await p.keyboard.press("Escape").catch(() => {}); // the truck page
   await p.keyboard.press("Escape").catch(() => {}); // the pick list

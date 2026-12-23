@@ -54,6 +54,7 @@ import { wireChecklistCard } from "./app/setup/checklist-card.js";
 import { wireShowMe } from "./app/setup/show-me.js";
 export { fromServer } from "./app/data/from-server.js";
 export { _v3d } from "./app/map/view-3d.js";
+export { _truck3d } from "./app/truck/look-3d.js";
 export { account } from "./app/settings/account-menu.js";
 
 // Each screen's taps and first drawing, in this order: two listeners for the same tap or key run in the order they

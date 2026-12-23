@@ -552,19 +552,21 @@
   <div id="pickBody"></div>
  </div>
 </div>
-<!-- The truck page (TP:3, src/app/truck/): opened over the pick list. 3D | Flat shows once TP:2 hooks the 3D truck up. -->
+<!-- The truck page (TP:3, src/app/truck/): opened over the pick list. 3D (TP:2) is drawn by src/truck3d.js. -->
 <div class="truck" id="truck" hidden role="dialog" aria-modal="true" aria-labelledby="truckTitle">
  <header class="tkhead"><div><h2 id="truckTitle">Plan truck</h2><p id="tkSub"></p></div><button class="btn dclose" type="button" data-close="truck">Close</button></header>
  <div class="tkmain">
   <section class="tkstage" aria-label="The truck">
-   <div class="tktools"><div class="cuseg" id="tkTrucks" role="group" aria-label="Truck"><button class="btn" type="button" data-truck="box26">26 ft box truck</button><button class="btn" type="button" data-truck="trailer53">53 ft trailer</button></div><button class="btn tkszbtn" id="tkSizeBtn" type="button" aria-expanded="false" aria-controls="tkSize" aria-label="Truck size"><span class="tklong">Truck size</span><span class="tkshort">Size</span></button><div class="cuseg tklook" id="tkLook" role="group" aria-label="View" hidden><button class="btn" id="tk3d" type="button" aria-pressed="false">3D</button><button class="btn" id="tkFlat" type="button" aria-pressed="true">Flat</button></div></div>
+   <div class="tktools"><div class="cuseg" id="tkTrucks" role="group" aria-label="Truck"><button class="btn" type="button" data-truck="box26">26 ft box truck</button><button class="btn" type="button" data-truck="trailer53">53 ft trailer</button></div><button class="btn tkszbtn" id="tkSizeBtn" type="button" aria-expanded="false" aria-controls="tkSize" aria-label="Truck size"><span class="tklong">Truck size</span><span class="tkshort">Size</span></button><div class="cuseg tklook" id="tkLook" role="group" aria-label="View"><button class="btn" id="tk3d" type="button" aria-pressed="false">3D</button><button class="btn" id="tkFlat" type="button" aria-pressed="true">Flat</button></div></div>
    <form class="form tksize" id="tkSize" novalidate hidden>
     <h3 id="tkSizeH"></h3>
     <div class="tkboxes"><label>Inside length (in)<input name="l" type="number" inputmode="numeric" step="1"></label><label>Inside width (in)<input name="w" type="number" inputmode="numeric" step="1"></label><label>Inside height (in)<input name="h" type="number" inputmode="numeric" step="1"></label><label>Door width (in)<input name="doorW" type="number" inputmode="numeric" step="1"></label><label>Door height (in)<input name="doorH" type="number" inputmode="numeric" step="1"></label><label>Weight limit (lbs)<input name="maxLbs" type="number" inputmode="numeric" step="1"></label></div>
     <p class="msg" id="tkSizeMsg" role="status"></p>
     <div class="btns"><button class="btn go" type="submit">Save size</button><button class="btn" id="tkUsual" type="button">Use the usual size</button></div>
    </form>
+   <p class="legend tkwhy" id="tkWhyFlat" role="status" hidden></p>
    <div class="tkdraw" id="tkDraw"></div>
+   <div class="tk3dbox" id="tk3dBox" hidden><div class="tk3dstage" id="tk3dStage" role="img" aria-label="The truck in 3D, with each item where it goes. The list has the same items in loading order."></div><p class="tk3dmsg" id="tk3dMsg" role="status">Loading the 3D view…</p><div class="tk3dbtns"><button class="btn" id="tk3dHome" type="button">Reset view</button><button class="btn" id="tk3dDown" type="button">Look down</button></div></div>
    <div class="tkbar" id="tkBarBox"><span id="tkWhat" role="status"></span><button class="btn" id="tkOpen" type="button" hidden>Open it</button></div>
   </section>
   <aside class="tkside" id="tkSide" aria-label="The truck plan">

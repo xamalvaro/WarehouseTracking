@@ -95,6 +95,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Plan truck** / **Truck page** (TP:3): the pick list's **Plan truck** button opens it: what fits in the truck chosen, what isn't on it and why, and the order to load in. *Code:* `src/app/truck/`.
 - **Truck size**: the inside, door and weight limit typed for a truck, kept on that phone only. **Usual size**: the starting figures.
 - **Flat view**: the truck plan drawn from above and from the side. *Code:* `src/app/truck/flat-view.js`.
+- **3D truck** (TP:2): the truck plan as a model to turn and zoom, the truck page's **3D** (its other view is **Flat**). *Code:* `src/truck3d.js`, `src/app/truck/look-3d.js`. Never "3D view": that is the floor's.
 - **Front wall** / **doors**: the truck's two ends. Loading starts at the front wall.
 - **Stop**: one delivery on the truck's trip, a customer or a job. The first stop is unloaded first, so it is loaded last.
 - **OK to stack on**: marked by a person, for this truck plan only: another item may sit on this one. *Code:* `stackOn` in `src/packer.js`.

@@ -228,7 +228,7 @@ function boot(app) {
     openUp();
     showNews("map", knownPhone);
     if (COPY.demo) showDemoCard();
-    if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists, uid: () => Sync.uid(), v3d: App._v3d };
+    if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists, uid: () => Sync.uid(), v3d: App._v3d, truck3d: App._truck3d };
     if (navigator.onLine) {
       Sync.cleanup().catch(() => {});
     }

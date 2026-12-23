@@ -86,6 +86,19 @@ try {
   await A.fill("#pickIn", JOBS);
   await A.click('#pickAdd [type="submit"]');
   await A.click('[data-pk="truck"]');
+  // ---- it opens in 3D (TP:2) ----
+  const in3d = (p, f, a) => p.evaluate(f, a).catch(() => null);
+  ok("The truck is drawn in 3D, every item that fits", !!(await until(async () => { const n = await in3d(A, () => window.__app.truck3d()?.count()); return n > 5 && n === (await counts(A)).fit; }, 20000)), await text(A, "#truck .tkstage"));
+  await A.screenshot({ path: SHOTS + "truck-phone-day-3d.png" });
+  const top = await A.evaluate(() => { const id = document.querySelectorAll("#tkOrder [data-tload]")[0].dataset.tload; return { id, ...window.__app.truck3d().screenOf(id) }; });
+  await A.touchscreen.tap(top.x, top.y);
+  ok("…tapping an item in it says which in the bar and the list", !!(await until(async () => /Loads 1 of/.test(await text(A, "#tkWhat")))) && (await in3d(A, () => window.__app.truck3d().picked())) === top.id, await text(A, "#tkWhat"));
+  await A.waitForTimeout(500);
+  const still = await A.evaluate(async () => { const v = window.__app.truck3d(), n = v.frames(); await new Promise(r => setTimeout(r, 500)); return { drawn: v.frames() - n, ratio: v.ratio(), batches: v.calls() }; });
+  ok("…kept fast: nothing drawn while it sits still, a few batches, at most 1.5 pixels", still.drawn === 0 && still.batches < 12 && still.ratio <= 1.5, JSON.stringify(still));
+  ok("…its buttons are at least 44 px tall", (await A.isVisible("#tk3dHome")) && !(await small(A)).length, (await small(A)).join());
+  await A.click("#tkFlat");
+  ok("Flat puts the flat view in its place and frees the 3D", (await A.isVisible("#tkDraw svg")) && (await A.isHidden("#tk3dBox")) && (await in3d(A, () => window.__app.truck3d())) === null && !(await A.$("#tk3dStage canvas")));
   const box = await counts(A);
   ok("Plan truck: how many of the pick list's items fit, the one on hold counted", box?.of === 17 && box.fit > 5 && box.fit < 16, JSON.stringify(box));
   ok("…the ones left out add up, each with why", (await text(A, "#tkOutN")) === String(17 - box.fit) && /Too tall for the door: 88 in, the door is 82 in/.test(await text(A, "#tkLeft")) && /On hold: Unpaid/.test(await text(A, "#tkLeft")) && /No room left on the floor.*A second truck would take them\./.test(await text(A, "#tkLeft")), await text(A, "#tkLeft"));
@@ -97,7 +110,7 @@ try {
   ok("…Show lists the items there is no room for", (await A.locator("#tkLeft .tkmore li").count()) === 17 - box.fit - 2);
   await A.click('[data-tshow="room"]');
 
-  // ---- pick an item: the drawing, the list and the bar agree ----
+  // ---- pick an item in the flat view: the drawing, the list and the bar agree ----
   await A.locator('#tkDraw [data-tload]:has(text:text-is("4"))').click();
   const picked = await A.evaluate(() => ({ row: [...document.querySelectorAll('#tkOrder [aria-pressed="true"]')].map(b => b.querySelector("u").textContent).join(), id: document.querySelector('#tkOrder [aria-pressed="true"]')?.dataset.tload, rings: document.querySelectorAll("#tkDraw .tkring").length }));
   ok("Tapping item 4 in the drawing picks it in the list, both drawings and the bar", picked.row === "4" && picked.rings === 2 && new RegExp(`Loads 4 of ${box.fit}`).test(await text(A, "#tkWhat")), JSON.stringify(picked) + (await text(A, "#tkWhat")));
@@ -167,6 +180,7 @@ try {
   await A.click('[data-pk="truck"]');
   await A.click("#tkSizeBtn");
   ok("The truck and its typed size are kept on this phone", (await A.getAttribute('[data-truck="trailer53"]', "aria-pressed")) === "true" && (await A.inputValue('#tkSize [name="doorH"]')) === "71");
+  ok("…and so is Flat", (await A.isVisible("#tkDraw svg")) && (await A.getAttribute("#tkFlat", "aria-pressed")) === "true");
   await A.click("#tkUsual");
   ok("Use the usual size puts the starting size back", (await A.inputValue('#tkSize [name="doorH"]')) === "105" && !/the door is 71/.test(await text(A, "#tkLeft")));
   await A.keyboard.press("Escape");
@@ -182,6 +196,16 @@ try {
   // ---- a computer, and a truck nothing can go in ----
   await S.click('[data-pk="truck"]');
   await S.locator("#tkOrder [data-tload]").nth(3).click();
+  await until(() => in3d(S, () => window.__app.truck3d()?.count() > 0), 20000);
+  await S.waitForTimeout(500);
+  await S.screenshot({ path: SHOTS + "truck-desktop-night-3d.png" });
+  const n3d = await in3d(S, () => window.__app.truck3d().count());
+  await S.click('[data-truck="trailer53"]');
+  ok("On a computer, another truck chosen is drawn in 3D too", !!(await until(() => in3d(S, n => window.__app.truck3d().count() > n, n3d))), String(n3d));
+  await S.waitForTimeout(500);
+  await S.screenshot({ path: SHOTS + "truck-desktop-night-3d-trailer.png" });
+  await S.click('[data-truck="box26"]');
+  await S.click("#tkFlat");
   const wide = await numbers(S);
   ok("On a computer the numbers are inside their items too", wide.n > 5 && !wide.bad.length, JSON.stringify(wide));
   await S.screenshot({ path: SHOTS + "truck-desktop-night.png" });
