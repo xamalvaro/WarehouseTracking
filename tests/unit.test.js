@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // ---------- Items and label codes (src/model.js) ----------
+import { srcFiles, appSource } from "./app-source.mjs";
 import { codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START, misfit, OVERHANG, alongOf, deepOf, goodWeight, MAX_LBS, MAX_ITEM_NO, itemCodes, tidyItemNo, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue, stillHereWords, lastSeen, SEEN_MS, storedTooLong, storedTooLongWords, TOO_LONG_DAYS } from "../src/model.js";
 
 test("retention: picks only items shipped more than 60 days ago (milliseconds or date text)", () => {
@@ -102,7 +103,7 @@ test("too deep: an item goes in if either side fits the depth + OVERHANG (turned
   assert.equal(misfit(it(20, 20, 20, 900), lv, 24), "heavy");
 });
 test("every misfit( in the app is given the rack's or shelf's depth (a forgotten one would let a too-deep item on)", () => {
-  const src = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const src = appSource();
   // The top-level arguments of each call: commas inside (), {} or [] don't count.
   const args = at => {
     let depth = 0, n = 1;
@@ -1008,7 +1009,7 @@ test("last seen and the pin (FP:1, ADR 0014): saved only on the floor – other,
 });
 import { floorWords, PLAN_VERSION, KINDS } from "../src/layout.js";
 import { floorUse } from "../src/space.js";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 test("floor storage: a letter that isn't text (a list holding \"A\") is fixed on loading and refused on saving", () => {
   const base = normalize(null).items.filter(i => i.kind !== "floor");
@@ -1157,8 +1158,8 @@ const CURSOR_BOXES = {
   "[data-tkname]": null, // What you track's field names (wave 5; admins, setup screen and Settings)
 };
 test("every box the app puts the cursor in is listed; one opened while scanning has a check that it refuses a label", () => {
-  // The editor gives boxes the cursor too (BA:5a): both files are read.
-  const app = ["../src/app.js", "../src/editor.js"].map(f => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
+  // The editor gives boxes the cursor too (BA:5a): it is read too.
+  const app = appSource() + "\n" + readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
   const e2e = readFileSync(new URL("./e2e.mjs", import.meta.url), "utf8");
   const sels = [...app.matchAll(/(?:\$\(|querySelector\()\s*([`'"])(.*?)\1\s*\)\??\.focus\(/g)].map(m => m[2]).filter(s => /input|\[name=|^#ed|\[data-tkname/.test(s)); // #ed…: the editor's boxes
   assert.ok(sels.length >= 8, "found the focus calls");
@@ -2109,7 +2110,7 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
 });
 
 test("themes (SU:2c): no colour named amber is left in the app's code (it is --accent, which follows the theme)", () => {
-  for (const f of ["src/style.css", "src/app.js", "src/editor.js", "index.html"]) {
+  for (const f of ["src/style.css", "src/editor.js", "index.html", ...srcFiles().filter(f => /^src\/app[./]/.test(f))]) {
     const t = readFileSync(new URL("../" + f, import.meta.url), "utf8");
     // The Amber theme's own colours live only in src/style.css's theme lines.
     assert.ok(!/--amber/.test(t) && (f === "src/style.css" || !/#ffb547|rgba\(255, ?181, ?71/i.test(t)), f);
@@ -2123,7 +2124,7 @@ test("every colour name the app uses (var(--name)) is set in src/style.css", () 
   const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8"),
     css = read("src/style.css"),
     set = new Set([...css.matchAll(/(?:^|[;{\s])(--[\w-]+)\s*:/g)].map(m => m[1])),
-    files = ["src/style.css", "index.html", ...readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js")).map(f => "src/" + f)],
+    files = ["src/style.css", "index.html", ...srcFiles()],
     missing = files.flatMap(f => [...read(f).matchAll(/var\((--[\w-]+)\s*([,)])/g)].filter(m => m[2] === ")" && !set.has(m[1])).map(m => `${f}: ${m[1]}`));
   assert.deepEqual([...new Set(missing)], []);
 });
@@ -2291,14 +2292,14 @@ test("added racks on a measured plan: drawn from their own length, depth and sid
 // misses them (SU:3a's review: rackSizes did, and a measured plan drew added racks at their first size for good).
 // Outside src/racks.js, reading a setup's racks list needs a "built-in only:" comment on the line or the one above it.
 test("the built-in rack list is read outside src/racks.js only where marked built-in only", () => {
-  const files = readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js") && f !== "racks.js");
+  const files = srcFiles().filter(f => f !== "src/racks.js");
   let seen = 0;
   for (const f of files) {
-    const lines = readFileSync(new URL("../src/" + f, import.meta.url), "utf8").split("\n");
+    const lines = readFileSync(new URL("../" + f, import.meta.url), "utf8").split("\n");
     lines.forEach((l, i) => {
       if (!/\b(?:DEFAULT_RACK_SETUP|GK_RACK_SETUP|EMPTY_RACK_SETUP|setup)\.racks\b/.test(l)) return;
       seen++;
-      assert.ok(/built-in only/.test(l) || /built-in only/.test(lines[i - 1] || ""), `src/${f}:${i + 1} reads the built-in racks without "built-in only:": ${l.trim()}`);
+      assert.ok(/built-in only/.test(l) || /built-in only/.test(lines[i - 1] || ""), `${f}:${i + 1} reads the built-in racks without "built-in only:": ${l.trim()}`);
     });
   }
   assert.ok(seen >= 5, "found the places that read it");
@@ -2417,18 +2418,18 @@ test("setup checklist (SU:4): every step done is finished; names are cut to thre
   assert.equal(someNames(["a", "b", "c"]), "a, b, c"); assert.equal(someNames(["a", "b", "c", "d", "e"]), "a, b, c and 2 more");
 });
 
-// SU:4 retro: every setup checklist step has a Show me in src/app.js and a browser check "SU:4: Show me (<id>)" in
+// SU:4 retro: every setup checklist step has a Show me in src/app/setup/show-me.js and a browser check "SU:4: Show me (<id>)" in
 // tests/new-copy.mjs (the review found five steps' Show me with no check; standard 12).
 test("setup checklist (SU:4): every step has a Show me and a browser check for it", async () => {
   const { STEPS } = await import("../src/checklist.js");
   const fs = await import("node:fs");
-  const app = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8"),
+  const app = fs.readFileSync(new URL("../src/app/setup/show-me.js", import.meta.url), "utf8"),
     copy = fs.readFileSync(new URL("./new-copy.mjs", import.meta.url), "utf8"),
     start = app.indexOf("async function showMe(id) {"),
     body = app.slice(start, app.indexOf("\n}\n", start));
-  assert.ok(start > 0, "showMe not found in src/app.js");
+  assert.ok(start > 0, "showMe not found in src/app/setup/show-me.js");
   for (const { id } of STEPS) {
-    assert.ok(body.includes(`"${id}"`), `Step "${id}" has no Show me in showMe (src/app.js)`);
+    assert.ok(body.includes(`"${id}"`), `Step "${id}" has no Show me in showMe (src/app/setup/show-me.js)`);
     assert.ok(copy.includes(`ok("SU:4: Show me (${id})`), `Step "${id}" has no browser check named "SU:4: Show me (${id}) …" in tests/new-copy.mjs`);
   }
 });
@@ -2496,7 +2497,7 @@ test("today's activity: today starts at this phone's midnight, and a moment befo
 // [data-lights=day] colours (style.css) matched it and it went dark-on-dark at night. Only the page itself (<html>,
 // set by script) carries the Lights, larger text and 3D markers; nothing in index.html or src/ writes one on an element.
 test("only the page itself carries the Lights, larger text and 3D markers", () => {
-  const files = ["index.html", ...readdirSync(new URL("../src/", import.meta.url)).filter(f => f.endsWith(".js")).map(f => "src/" + f)];
+  const files = ["index.html", ...srcFiles()];
   const bad = files.flatMap(f =>
     readFileSync(new URL("../" + f, import.meta.url), "utf8")
       .split("\n")
@@ -2722,7 +2723,7 @@ test("every looping animation has a Pause", () => {
       const first = (s.trim().match(/^\.[\w-]+/) || [""])[0];
       assert.ok(first && pausers.includes(`${first}.paused`), `"${s.trim()}" loops forever with no ${first || "class"}.paused rule pausing it`);
     }
-  const js = ["app.js", "clips.js", "editor.js", "floor3d.js", "customer.js"].map(f => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")).join("\n");
+  const js = appSource() + "\n" + ["clips.js", "editor.js", "floor3d.js", "customer.js"].map(f => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")).join("\n");
   assert.ok(!/iterations\s*:\s*Infinity/.test(js), "an animate() loops forever: give it a Pause and a browser check like the how-to clips'");
 });
 
@@ -2985,7 +2986,7 @@ test("error reports: only the app's own errors, only what they say, each cut to 
 });
 
 test("UX 5: a level is written by lvWords, never as its name plus \"level\" (\"Level 2 level\" on numbered levels)", () => {
-  const src = readFileSync(new URL("../src/app.js", import.meta.url), "utf8"),
+  const src = appSource(),
     bad = src.split("\n").filter(l => /\.name\)?\}\s+level\b/.test(l) && !/^\s*!lv \? "\? level"/.test(l));
   assert.deepEqual(bad, [], "write the level with lvWords(level) (\"Middle level\", \"level 2\")");
 });

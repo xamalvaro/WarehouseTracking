@@ -2,11 +2,11 @@
 // on the list) on an item's details and on a shipment (Account menu › Shipped). A supply added is a ledger charge of
 // kind "supplies" on that customer's bill for this month (supplyCharge in src/billing.js), listed under Supplies on the
 // Bills page. Who added one can take it back (Undo) for SUPPLY_UNDO_MS, from the toast or by opening Add supplies again.
-// app.js hands over what it needs with initSupplies and tells it the price list with setSupplyList.
+// src/app/settings/settings.js hands over what it needs with initSupplies and tells it the price list with setSupplyList.
 import * as B from "./billing.js";
 import * as Sync from "./sync.js";
 
-// H: from app.js. $, esc, toast(text, { onUndo }), openDlg(id), closeDlg(id), admin().
+// H: from src/app/settings/settings.js. $, esc, toast(text, { onUndo }), openDlg(id), closeDlg(id), admin().
 let H = null;
 let LIST = []; // the price list as saved (suppliesOf)
 let HEARD = false;
@@ -110,7 +110,7 @@ function saveList(e) {
 }
 
 // ---- Add supplies ----
-// t: { on, customer, item?, slip?, what }. Opened from an item's details (app.js) or a shipment on the Shipped page.
+// t: { on, customer, item?, slip?, what }. Opened from an item's details (src/app/aisle/aisle.js) or a shipment on the Shipped page.
 export function openSupplies(t) {
   FOR = t;
   H.$("#supQty").value = "1";

@@ -1,5 +1,5 @@
 // Import items (SU:1): reading a CSV file of items and checking each row. Loaded only when an admin chooses a file
-// (src/app.js). No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
+// (src/app/settings/import-items.js). No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
 //
 // A row is either ready, refused (with why) or skipped (it may already be on the map: same customer, job, PO and item #
 // as an item not shipped). Real stock sheets are messy (II, Alvaro 2026-12-14), so a ready row may have been read
@@ -18,7 +18,7 @@ const ALL_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 export const MAX_ROWS = 1000;
 export const MAX_BYTES = 2 * 1024 * 1024;
 
-// The item types, as written on screen (TYPES in src/app.js), and other ways a sheet may write them.
+// The item types, as written on screen (TYPES in src/app/base/items.js), and other ways a sheet may write them.
 const TYPE_WORDS = {
   pallet: ["pallet", "pallets", "skid", "skids"],
   crate: ["crate", "crates"],
@@ -299,7 +299,7 @@ const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")
 
 // A Where cell (the import's Where column), read without the map: what it names, for src/app.js to find on the map.
 // It takes what's on the labels (B2-3, L-B2-03, J2-1, F-A, F-OTHER), typed as on the scan screen (readTyped), and
-// the Excel export's Where (whereText in src/app.js): "Aisle B, Top level, bay 3" ("section 3" before 4A), "Aisle B, level 2, section 3",
+// the Excel export's Where (whereText in src/app/base/places.js): "Aisle B, Top level, bay 3" ("section 3" before 4A), "Aisle B, level 2, section 3",
 // "Shelf 1, level 2", "Floor A" (", stacked" after it: not read, the load lands on the floor), "On the floor – other:
 // by Dock 2", "Needs a spot". Any letter is read as a label's (Q2-3), so the screen can say there's no aisle Q.
 // Returns null (empty: no Where) or one of

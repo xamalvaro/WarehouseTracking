@@ -1,5 +1,5 @@
 // The setup checklist (SU:4): the steps a new copy's admin works through after Set up your warehouse, each ticked
-// from the data, never by a click. Pure (no Firebase, no page), so it is unit-tested; src/app.js gathers the facts,
+// from the data, never by a click. Pure (no Firebase, no page), so it is unit-tested; src/app/setup/checklist-card.js gathers the facts,
 // draws the card and does Show me.
 //
 // Facts (all from what the phone already has):

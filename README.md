@@ -142,7 +142,13 @@ Each test suite was checked by breaking the app on purpose (letting anyone delet
 Start with `PROGRESS.md` (where the work stands; its log is one file per entry in `progress/`), `GLOSSARY.md` (the words used everywhere), `coding-standards.md` and `docs/adr/` (why things are the way they are).
 
 - `src/main.js`: sign-in, the allowed-list check, offline start, the connection pill, install and updates.
-- `src/app.js`: the map, racks, scanning, labels, pick list and counts. `index.html` and `src/style.css`: the page and its look. Edit these three directly (`docs/adr/0005-app-code-source.md`); `design/archive/` holds the prototype they came from, for history only.
+- `src/app.js` puts the map together and starts it. The screens are files in `src/app/`, one per screen or job, each saying what it is on its first line (`docs/adr/0029-app-in-files.md`):
+  - `base/`: what every screen uses: the plan, racks and items as they are now, words for places, the message at the bottom, pop-ups.
+  - `data/`: changes in from and out to `src/sync.js`, redrawing, Export to Excel.
+  - `map/`: the overview, floor plan, 3D, pins, floor view, Needs a spot, today, trends. `aisle/`: the aisle view, moving items in it, Edit rack.
+  - `items/`: search, item details, moving and shipping, Find a spot, loads on the floor. `scan/`: the scanner, camera, Print labels.
+  - `lists/`: pick list, customer requests, counts, Shipped, Storage report, packing slips. `settings/` and `setup/`: Settings and its cards, tours, Set up your warehouse and its checklist.
+- `index.html` and `src/style.css`: the page and its look. Edit these and the files above directly (`docs/adr/0005-app-code-source.md`); `design/archive/` holds the prototype they came from, for history only.
 - `src/sync.js`: all reading and writing to Firestore (live updates, changed-field saves, saving the floor plan, label numbers, the 60-day cleanup, bringing over old boxes).
 - `src/model.js`: item types and sizes, label codes, comparing records, converting old boxes.
 - `src/floorplan.js`, `src/layout.js`: the floor plan, and its space in square feet (`spaceOf`). `src/space.js`: rack space and floor space (`spaceReport`). `src/editor.js`: Edit floor plan (admins). `src/export.js` and `src/xlsx.js`: Export to Excel (a real .xlsx made in the app, loaded only when the button is pressed).

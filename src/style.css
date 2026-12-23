@@ -1106,7 +1106,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .cureqs .cureqnext{flex:1 0 100%;margin:4px 0 0;color:var(--mist);font-size:13px}
 
 /* ============ Overview and header tidy-up (UI review 1, 4, 6, 2026-12-19) ============ */
-/* A row of buttons that scrolls sideways fades at whichever edge has more to see (edgeFade in src/app.js). */
+/* A row of buttons that scrolls sideways fades at whichever edge has more to see (edgeFade in src/app/map/lights.js). */
 .fadeR{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
 .fadeL{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px);mask-image:linear-gradient(to right,transparent,#000 36px)}
 .fadeL.fadeR{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent)}

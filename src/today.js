@@ -2,7 +2,7 @@
 // every item already carries (its history, addedAt and addedBy), so it reads nothing from the database of its own.
 // No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
 
-// Not moves: details changed, Still here (FP:1) and pins (FP:2). As in the Trends chart (trendData in src/app.js).
+// Not moves: details changed, Still here (FP:1) and pins (FP:2). As in the Trends chart (trendData in src/app/map/trends.js).
 const NOT_MOVES = ["details", "seen", "pin", "damage", "hold"];
 const DAY = 86400000;
 

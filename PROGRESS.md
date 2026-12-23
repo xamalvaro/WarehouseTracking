@@ -3,6 +3,7 @@
 New session? Read this file (and the newest few entries in `progress/`), then `GLOSSARY.md`, then `coding-standards.md` and `docs/adr/`.
 
 ## Now
+- **`src/app.js` is split into files in `src/app/`** (2026-12-23, ADR 0029). Next: the truck packer, as its own files there.
 - **Billing** (Billing System Plan, 2026-12-18): wave 1 (core, storage by the pound, Other charges) in PR; wave 2 next: Supplies, Handling fees, other storage methods (ADR 0027 says where each plugs in). GK's answers (rate, part-month rule, minimum charge) still to come: placeholders until then.
 - In progress: **QA wave 1** (from the doc "Warehouse map QA findings"), three threads at once: **1A who to contact** on the not-authorized page, set in Settings › Company (`claude/project-thread-sjkw6d`, PR open); phone layout (Scan button, header, title wrap); 3D view's starting fit. Only 1A edits this file in wave 1.
 - Merged (PRs 41 to 66, 2026-12-12 to 12-16): IW Where column in the import, Import items with several codes, Catch-up sync, Visual sweep and header B, Backups, 3D (raised map) and its fixes, Scanning info, Stored too long, Storage report, Customer access, 3D view, 3D view taps, Customer requests. Still to do by hand after publishing: **Customer access**: an admin opens the map once so every customer's list is saved, then gives contacts access in Settings › Customer access.

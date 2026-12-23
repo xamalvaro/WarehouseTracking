@@ -31,30 +31,30 @@ export const SABOTAGE = [
   },
   {
     name: "iPhone speed: Fastest still plays the zoom into a rack",
-    file: "src/app.js",
+    file: "src/app/aisle/open-views.js",
     find: "  if (quick()) return () => {};\n",
     put: "",
     fails: ["animations: on Fastest a rack side, a floor storage and the map each show at once, nothing moving"],
   },
   {
     name: "iPhone speed: on Fastest leaving Help keeps the map out of reach",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: 'if (how === "button" || how === "popstate") afterPaint(settingsOver);',
-    put: 'if (how === "button" || how === "popstate") quick() || settingsOver();',
+    put: 'if (how === "button" || how === "popstate") html.dataset.motion === "quick" || settingsOver();',
     fails: ["animations: ...and in reach again after ‹ Map, with the Scan bar back"],
   },
   // Places and item details (UI review T3, 2026-12-19): a level is written by lvWords ("level 4", never "Level 4
   // level"), and an aisle opens at its first items from the front, not on the empty racks before them.
   {
     name: "T3 (UX 5): a numbered level is written as its name plus level (Level 4 level)",
-    file: "src/app.js",
+    file: "src/app/aisle/edit-rack.js",
     find: "${listWords(lvs.map(l => lvWords(l)))} first",
     put: "${listWords(lvs.map(l => l.name + \" level\"))} first",
     fails: ["bay levels: Use every bay's levels is refused while an item is on a level only that bay has"],
   },
   {
     name: "T3 (visual 9): an aisle opens at its front end, on empty racks",
-    file: "src/app.js",
+    file: "src/app/aisle/aisle.js",
     find: "  if (!first) return w ? max : 0;\n",
     put: "  if (first || !first) return w ? max : 0;\n",
     fails: ["visual 9: an aisle opens scrolled to its first items from the front, not on empty racks"],
@@ -63,23 +63,23 @@ export const SABOTAGE = [
   // first), and Scan to pick shows the next item in walking order.
   {
     name: "UX 2: a job added to the pick list adds only its first item",
-    file: "src/app.js",
+    file: "src/app/lists/pick-list.js",
     find: "      fresh = its.filter(i => !PL.ids.includes(i.id));",
     put: "      fresh = its.filter(i => !PL.ids.includes(i.id)).slice(0, 1);",
     fails: ["pick list: adding a job adds every item stored for it, not just the first"],
   },
   {
     name: "UX 4: Scan to pick shows the next item in the order it was added, not walking order",
-    file: "src/app.js",
+    file: "src/app/lists/task-bar.js",
     find: "    const [nx, then] = pickOrder(PL.ids).filter(",
-    put: "    const [nx, then] = PL.ids.map(findAny).filter(Boolean).filter(",
+    put: "    const [nx, then] = PL.ids.flatMap(id => pickOrder([id])).filter(",
     fails: ["Scan to pick: the next item in walking order shows with where it is and its label, then the one after it"],
   },
   // Receiving and put-away (UX 9, 2026-12-19): picking up another item while one still needs a spot said it "stays where
   // it was", as if it had a place.
   {
     name: "UX 9: picking up another while one still needs a spot says it stays where it was",
-    file: "src/app.js",
+    file: "src/app/scan/scan.js",
     find: "    : needsSpot.some(i => i.id === had.id)\n      ? {",
     put: "    : false\n      ? {",
     fails: ["put-away: picking up another while one still needs a spot says so"],
@@ -87,21 +87,21 @@ export const SABOTAGE = [
   // Count, reports, customer (UX 6, 7, 11, 12; 2026-12-19): proved once with test:prove --only=UX-T4.
   {
     name: "UX-T4: Count on a Last counts row does nothing",
-    file: "src/app.js",
+    file: "src/app/lists/count.js",
     find: '    startCount(st0.dataset.ctstart, "all");\n',
     put: "",
     fails: ["Count (UX 7): Last counts lists the oldest first, Floor A just counted last, and Count on a row starts that place's count; All here marks every item in that bay here and no other"],
   },
   {
     name: "UX-T4: All here marks nothing",
-    file: "src/app.js",
+    file: "src/app/lists/count.js",
     find: "      if (it && secOf(it) === sc && !CT.seen.includes(x) && !CT.miss.includes(x)) CT.seen.push(x);\n",
     put: "",
     fails: ["Count (UX 7): Last counts lists the oldest first, Floor A just counted last, and Count on a row starts that place's count; All here marks every item in that bay here and no other"],
   },
   {
     name: "UX-T4: Give access on the Storage report does nothing",
-    file: "src/app.js",
+    file: "src/app/lists/storage-report.js",
     find: "  if (g) return giveAccess(g.dataset.name);\n",
     put: "",
     fails: ["storage report: Give access on a customer's row opens Settings › Customer access with that customer chosen, the cursor in Email"],
@@ -139,7 +139,7 @@ export const SABOTAGE = [
   // How-to clips where they're needed (HC, 2026-12-18): each clip plays where its task is explained, slowed to 12 s.
   {
     name: "HC: the clips are only on Help, not where their tasks are explained",
-    file: "src/app.js",
+    file: "src/app/map/draw-items.js",
     find: 'b.innerHTML = c.clip(b.dataset.clip, b.parentElement.closest("[id]").id + "-");',
     put: 'b.innerHTML = "";',
     fails: ["how-to clips: the scanning clip plays on Scanning info itself, on a 12 s loop", "how-to clips: How to scan opens the guide with Move an item's clip playing, and every guide topic with a clip has its own"],
@@ -177,7 +177,7 @@ export const SABOTAGE = [
   // The shipping record (5B, 2026-12-17): Undo of a ship takes its record back, and a record holds only a row's fields.
   {
     name: "Undo of a ship leaves its shipping record (5B)",
-    file: "src/app.js",
+    file: "src/app/items/moves.js",
     find: "    Sync.dropShipments(a.shipments);\n",
     put: "\n",
     fails: ["…and takes its shipping record back (it didn't ship)"],
@@ -192,14 +192,14 @@ export const SABOTAGE = [
   // Leaving the 3D view for what was picked (QA item 20, 2026-12-16): a glide in, then a fade, not a jump.
   {
     name: "Leaving the 3D view jumps: no glide in (QA 20)",
-    file: "src/app.js",
+    file: "src/app/map/view-3d.js",
     find: "  open(P);\n  await V3D.view.glideTo(V3D.picked);\n",
     put: "  open(P);\n",
     fails: ["…the camera glides in to it first, then the 3D view fades away over its aisle (no jump)"],
   },
   {
     name: "Leaving the 3D view in the floor plan's place jumps: no glide in (3D in place)",
-    file: "src/app.js",
+    file: "src/app/map/view-3d.js",
     find: "    await V3D.view.glideTo(V3D.picked);\n",
     put: "\n",
     fails: ["…in the floor plan's place, the camera glides in to it before its view opens"],
@@ -207,7 +207,7 @@ export const SABOTAGE = [
   // Show all under Needs attention (QA 2, 2026-12-16): the card lists every item the tile counts, not only the first 8.
   {
     name: "Show all still lists only the first 8 (QA 2)",
-    file: "src/app.js",
+    file: "src/app/map/overview.js",
     find: ".slice(0, st.attnAll ? bad.length : ATTN_FIRST)",
     put: ".slice(0, ATTN_FIRST)",
     fails: ["…tapping the tile lists every one it counts, floor loads too, and Show fewer goes back to 8"],
@@ -224,7 +224,7 @@ export const SABOTAGE = [
   // Customer requests (CR, 2026-12-16): a request added to the pick list marks its items "Requested by" the customer.
   {
     name: "Add to pick list drops the Requested by mark (CR)",
-    file: "src/app.js",
+    file: "src/app/lists/requests.js",
     find: "      PL.asked[i.id] = r.name;\n",
     put: "\n",
     fails: [
@@ -243,7 +243,7 @@ export const SABOTAGE = [
   },
   {
     name: "No Already shipped answer for a request of shipped items (QA wave 3)",
-    file: "src/app.js",
+    file: "src/app/lists/requests.js",
     find: "        allShipped = !found.length && !missing.length;\n",
     put: "        allShipped = false;\n",
     fails: ["customer requests: a request whose items have all shipped offers Mark as already shipped instead of Add to pick list"],
@@ -251,15 +251,15 @@ export const SABOTAGE = [
   // Stored too long (2026-12-16).
   {
     name: "Stored too long never listed",
-    file: "src/app.js",
+    file: "src/app/base/items.js",
     find: "  if ((it.rack || onFloor(it)) && storedTooLong(it, TOO_LONG)) p.push(storedTooLongWords(it, TOO_LONG));\n",
     put: "\n",
     fails: ["Stored too long: an item in for 120 days is under Needs attention on both phones, saying how long and the limit"],
   },
   {
     name: "Stored too long's limit not followed from another admin's save",
-    file: "src/app.js",
-    find: "  TOO_LONG = c.tooLongDays;\n",
+    file: "src/app/settings/company.js",
+    find: "  setTooLong(c.tooLongDays);\n",
     put: "\n",
     fails: ["…a limit of 150 saved there takes it off Needs attention on the other phone"],
   },
@@ -273,7 +273,7 @@ export const SABOTAGE = [
   },
   {
     name: "Today's activity isn't drawn again when another phone's change arrives (TA)",
-    file: "src/app.js",
+    file: "src/app/data/redraw.js",
     find: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n  if (!$(\"#today\").hidden) renderToday();\n",
     put: "  if (!$(\"#pick\").hidden && !typing($(\"#pickbox\"))) renderPick();\n",
     fails: ["…a move made on another phone shows up while it's open"],
@@ -295,7 +295,7 @@ export const SABOTAGE = [
   },
   {
     name: "The 3D view not following items moved on another phone (3D view)",
-    file: "src/app.js",
+    file: "src/app/map/overview.js",
     find: "  renderSpace();\n  refresh3d();\n",
     put: "  renderSpace();\n",
     fails: ["3D view: an item put on a rack on another phone is drawn within seconds"],
@@ -309,7 +309,7 @@ export const SABOTAGE = [
   },
   {
     name: "The 3D view's Delete shown to everyone (3D view)",
-    file: "src/app.js",
+    file: "src/app/map/view-3d.js",
     find: "  $(\"#v3dDel\").hidden = !(ADMIN && SAVED && !P.it);\n",
     put: "  $(\"#v3dDel\").hidden = !!P.it;\n",
     fails: ["…someone who isn't an admin gets the shelf's bar without it"],
@@ -318,21 +318,21 @@ export const SABOTAGE = [
   // Settings leave it open; leaving full screen puts the page back in reach.
   {
     name: "A search result opened under the 3D view in the floor plan's place (3D in place)",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: "    close3dView(true);\n  // Something is being shown on the map: the setup screen",
     put: "    void 0;\n  // Something is being shown on the map: the setup screen",
     fails: ["3D view: searching while it's open opens the result as from the flat map, the 3D view closed and freed"],
   },
   {
     name: "Esc out of Settings closes the 3D view too (3D in place)",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: '  if (how !== "button" && how !== "popstate" && !$("#v3d").hidden && !$("#v3d").classList.contains("leaving"))\n',
     put: '  if (!$("#v3d").hidden && !$("#v3d").classList.contains("leaving"))\n',
     fails: ["3D view: Esc with Settings open over it closes only Settings, the 3D view still open"],
   },
   {
     name: "The page left out of reach after full screen (3D in place)",
-    file: "src/app.js",
+    file: "src/app/map/view-3d.js",
     find: "    (V3D.inert || []).forEach(e => (e.inert = false));\n    V3D.inert = null;\n",
     put: "    V3D.inert = null;\n",
     fails: ["…Esc puts it back in the floor plan's place, still open, the view kept, the page in reach again, the cursor on Full screen", "…full screen ended too: back in the floor plan's card, the page in reach again"],
@@ -340,7 +340,7 @@ export const SABOTAGE = [
   // Retro 2026-12-16 (3D fixes): what stands up lies flat while the floor plan is edited.
   {
     name: "Loads on the floor drawn standing up while editing (3D view retro)",
-    file: "src/app.js",
+    file: "src/app/map/floor-plan.js",
     find: "  if (!big && !Editor.editing())\n",
     put: "  if (!big)\n",
     fails: ["…and nothing on it is lifted or standing up while it is edited"],
@@ -348,14 +348,14 @@ export const SABOTAGE = [
   // The raised map (3D) and shelf items (2026-12-15).
   {
     name: "The raised side drawn without the items (3D)",
-    file: "src/app.js",
+    file: "src/app/map/raised-map.js",
     find: "  for (const i of ITEMS) (on[i.rack] = on[i.rack] || []).push(i);\n",
     put: "\n",
     fails: ["3D: Rack 2's raised side shows every item on Aisle C, each once", "3D: an item put on Aisle C on another phone stands on Rack 2's side within seconds (live, not a set picture)"],
   },
   {
     name: "Pins keep their flat size in 3D (3D)",
-    file: "src/app.js",
+    file: "src/app/map/pins.js",
     find: "  const u = unitsPerPx(vb) * (raisedNow() ? 1.3 : 1),",
     put: "  const u = unitsPerPx(vb),",
     fails: ["…on a phone the pin can be tapped: 44 px"],
@@ -369,14 +369,14 @@ export const SABOTAGE = [
   },
   {
     name: "Shelves drawn without their items from above (3D)",
-    file: "src/app.js",
+    file: "src/app/map/floor-plan.js",
     find: "        const q = shelfRun(p, S.reach, S.len, i.at, i.at + along(i));\n",
     put: "        return;\n",
     fails: ["shelves: an item on Shelf 3 is drawn on it, seen from above"],
   },
   {
     name: "The light button forgets what was picked (3D, R3)",
-    file: "src/app.js",
+    file: "src/app/map/lights.js",
     find: '    p === "auto" ? localStorage.removeItem("ns-theme") : localStorage.setItem("ns-theme", p);\n',
     put: "\n",
     fails: ["Lights: the button switches night and day, kept on this phone, saying what it does next"],
@@ -384,14 +384,14 @@ export const SABOTAGE = [
   // 3D fixes (2026-12-16).
   {
     name: "Floor storage loads lie flat in 3D (3D)",
-    file: "src/app.js",
+    file: "src/app/map/floor-plan.js",
     find: "      const z0 = p.on && rise[p.on] ? rise[p.on].z1 : 0;\n",
     put: "      const z0 = 0;\n",
     fails: ["3D: loads in floor storage stand up, a stacked one on top of the one under it"],
   },
   {
     name: "The walls drawn over the racks in 3D (3D)",
-    file: "src/app.js",
+    file: "src/app/map/floor-plan.js",
     find: "  if (!edit) s += `<g class=\"tiltonly\">${walls}</g>`;\n",
     put: "\n",
     fails: ["3D: the walls are drawn under the racks, and the Back wall word sits on the wall (nothing pokes above it there)"],
@@ -406,7 +406,7 @@ export const SABOTAGE = [
   },
   {
     name: "Inches typed don't read back in feet (RL)",
-    file: "src/app.js",
+    file: "src/app/page-events.js",
     find: "  if (f) f.textContent = inFeet(e.target.value);",
     put: "",
     fails: ["a rack's length in inches reads back in feet as it's typed"],
@@ -422,7 +422,7 @@ export const SABOTAGE = [
   },
   {
     name: "Opening the account menu leaves the search list open (VS)",
-    file: "src/app.js",
+    file: "src/app/settings/account-menu.js",
     find: '  if (open) $("#res").hidden = true;\n',
     put: "\n",
     fails: ["phone: with a wide logo, the light button and the account button share the logo's row, the account menu fits, and opening it closes the search list"],
@@ -452,14 +452,14 @@ export const SABOTAGE = [
   {
     name: "A worker gets the setup checklist too (SU:4)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/checklist-card.js",
     find: "  return started && ADMIN && !COPY.builtInPlan && !!SAVED && !!SAVED.items && !Editor.editing();",
     put: "  return started && !COPY.builtInPlan && !!SAVED && !!SAVED.items && !Editor.editing();",
     fails: ["SU:4: a worker's overview shows no setup checklist"],
   },
   {
     name: "GK's copy gets the setup checklist card in Settings (SU:4)",
-    file: "src/app.js",
+    file: "src/app/data/from-server.js",
     find: '    $("#sckCard").hidden = !ADMIN || COPY.builtInPlan;',
     put: '    $("#sckCard").hidden = !ADMIN;',
     fails: ["GK's copy: an admin's overview has no setup checklist, and Settings no Setup checklist card (SU:4)"],
@@ -475,7 +475,7 @@ export const SABOTAGE = [
   {
     name: "Printing labels isn't noted for the checklist (SU:4)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/scan/print-labels.js",
     find: "  checklistPrinted();\n",
     put: "\n",
     fails: ["SU:4: …printing rack, floor storage and dock labels notes each for everyone (meta/printed)"],
@@ -483,7 +483,7 @@ export const SABOTAGE = [
   {
     name: "Hide for now isn't kept (SU:4)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/checklist-card.js",
     find: '  if ((sckFlag("done") || sckFlag("hide")) && !SCK.forced) {',
     put: '  if (sckFlag("done") && !SCK.forced) {',
     fails: ["SU:4: Hide for now hides it"],
@@ -491,7 +491,7 @@ export const SABOTAGE = [
   {
     name: "Shown from Settings, it never goes away when done (SU:4)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/checklist-card.js",
     find: "  if (!c.finished) SCK.forced = false;",
     put: "",
     fails: ["SU:4: once every step ticks itself, the checklist goes away, saying so"],
@@ -499,7 +499,7 @@ export const SABOTAGE = [
   {
     name: "Esc doesn't end Show me (SU:4)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/show-me.js",
     find: '    if (CO.ring && e.key === "Escape") {',
     put: "    if (false) {",
     fails: ["SU:4: …Esc ends Show me (the ring and its note go), and leaves the editor open"],
@@ -507,7 +507,7 @@ export const SABOTAGE = [
   {
     name: "Esc during Show me also leaves Settings (SU:4 review)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/settings/tours.js",
     find: '    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || CO.ring || touring()) return;',
     put: '    if (e.key !== "Escape" || $("#settings").hidden || modalOpen() || touring()) return;',
     fails: ["SU:4: …Esc ends Show me and leaves Settings open"],
@@ -515,7 +515,7 @@ export const SABOTAGE = [
   {
     name: "Settings can't bring it back once it was done (SU:4 review)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/checklist-card.js",
     find: '  sckSet("done", false);',
     put: "",
     fails: ["SU:4: …with a step no longer ticked, Settings still brings it back (9 of 10)"],
@@ -523,7 +523,7 @@ export const SABOTAGE = [
   {
     name: "A rack ticks as printed after one of its aisles (SU:4 review)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/checklist-card.js",
     find: "        printed: Object.values(FACES).every(f => f.rack !== r.id || !!SCK.prints.faces[f.id]),",
     put: "        printed: Object.values(FACES).some(f => f.rack === r.id && !!SCK.prints.faces[f.id]),",
     fails: ["SU:4: …a rack with two aisles is printed once both are"],
@@ -531,7 +531,7 @@ export const SABOTAGE = [
   {
     name: "Show me's ring stays over a pop-up (SU:4 review)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/show-me.js",
     find: '  if (!el.isConnected || !b.width || !b.height || el.closest("[hidden]") || modalOpen()) return coachEnd();',
     put: '  if (!el.isConnected || !b.width || !b.height || el.closest("[hidden]")) return coachEnd();',
     fails: ["SU:4: Show me (scan) rings How to scan; opening the guide ends the ring"],
@@ -539,7 +539,7 @@ export const SABOTAGE = [
   {
     name: "Show me on a waiting step points at nothing (SU:4 retro)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/show-me.js",
     find: '    id = "draw";',
     put: "    id = id;",
     fails: ["SU:4: …Show me on a step that waits for racks (depth) points at Add instead"],
@@ -547,7 +547,7 @@ export const SABOTAGE = [
   {
     name: "A phone shows the whole list (SU:4)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/checklist-card.js",
     find: "  const short = NARROW.matches && !SCK.all,",
     put: "  const short = false,",
     fails: ["SU:4: on a phone: one line with the next step and Show me, above the floor plan, under 130 px tall (was about 290)"],
@@ -556,7 +556,7 @@ export const SABOTAGE = [
   {
     name: "Back is never offered on the setup screen (TU:1)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/setup-screen.js",
     find: '  $("#suBack").hidden = n === 1;',
     put: '  $("#suBack").hidden = true;',
     fails: ["TU:1: Back and Next keep what was typed (the name on Company, the length on Building size, Yes still chosen)"],
@@ -572,7 +572,7 @@ export const SABOTAGE = [
   {
     name: "The setup screen is never shown (SU:3b)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/setup-screen.js",
     find: "  if (due && !SU.aside) showSetup();",
     put: "  if (false) showSetup();",
     fails: ["SU:3b: an admin's first visit shows Set up your warehouse over the map, the company's name filled in"],
@@ -588,7 +588,7 @@ export const SABOTAGE = [
   {
     name: "A worker gets the setup screen too (SU:3b)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/setup-screen.js",
     find: "const setupDue = () => ADMIN && !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();",
     put: "const setupDue = () => !COPY.builtInPlan && !!SAVED && !SAVED.items && !Editor.editing();",
     fails: ["SU:3b: a worker meanwhile sees the walls-only map, never the setup screen"],
@@ -596,7 +596,7 @@ export const SABOTAGE = [
   {
     name: "The map under the setup screen can still take the cursor (SU:3b)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: '    underSetup = el => el.id !== "setup" && el.id !== "settings";',
     put: "    underSetup = () => false;",
     fails: [
@@ -607,7 +607,7 @@ export const SABOTAGE = [
   {
     name: "The sample's racks get letters as if both-sided (SU:3b)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/setup-screen.js",
     find: "    giveRackLetters(LAYOUT, racks);",
     put: "    giveRackLetters(LAYOUT, {});",
     fails: ["SU:3b: …the sample's racks get aisles A to F, left to right, their levels marked check this"],
@@ -615,7 +615,7 @@ export const SABOTAGE = [
   {
     name: "A new copy's sketch shows square feet (SU:3b)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/map/overview.js",
     find: "  counted = items => (NO_SKETCH_SQFT ? countedPlan(items) : items);",
     put: "  counted = items => items;",
     fails: [
@@ -650,7 +650,7 @@ export const SABOTAGE = [
   {
     name: "The setup screen's name box doesn't follow another admin's newer name (SU:3b)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/setup/setup-screen.js",
     find: "  if (SU.filled && box.value === SU.name) box.value = SU.name = COMPANY.name;",
     put: "",
     fails: ["SU:3b: …another admin's newer company name isn't put back by Set up the map (standard 7)"],
@@ -685,7 +685,7 @@ export const SABOTAGE = [
   {
     name: "Printing rack labels doesn't mark the rack printed (SU:3a)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/scan/print-labels.js",
     find: '  if (LB.what === "rack" && !LB.one) rackPrinted(FC(LB.face));',
     put: "",
     fails: ["SU:3a: …printing Rack 1's labels marks it printed"],
@@ -693,7 +693,7 @@ export const SABOTAGE = [
   {
     name: "A deleted rack whose letters were given again isn't marked gone (SU:3a)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/data/from-server.js",
     find: "      RACK_SET[id] = { ...r, gone: true };",
     put: "      void id;",
     fails: ["SU:3a: …saved: the new rack has D and E, the old Rack 2 is marked gone, Rack 1 keeps B and C"],
@@ -701,7 +701,7 @@ export const SABOTAGE = [
   {
     name: "A new shelf takes a deleted rack's letter without marking the rack gone (SU:3a review)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/data/from-server.js",
     find: "    retireFreed([letter], onPlan); // a deleted rack's letter given to a new shelf (SU:3a)",
     put: "",
     fails: ["SU:3a: …saved: that rack is marked gone, so an older plan can't bring it back with F"],
@@ -709,7 +709,7 @@ export const SABOTAGE = [
   {
     name: "A deleted rack's printed label reads as no aisle (SU:3a)",
     suite: "copy",
-    file: "src/app.js",
+    file: "src/app/base/places.js",
     find: "Object.values(RACK_SET).some(r => r.printed && Object.values(r.sides).includes(p.letter))",
     put: "false",
     fails: ["SU:3a: …scanning a deleted rack's printed label says to take its labels down"],
@@ -719,56 +719,56 @@ export const SABOTAGE = [
   // header scrolled back sideways, Chromium still shows it (the line is kept for other browsers), so it isn't a line either.
   {
     name: "Settings stays over an aisle already open when a search result is in it (ST:1)",
-    file: "src/app.js",
+    file: "src/app/items/search.js",
     find: '  rvAdd("i", id);\n  leaveSettings();',
     put: '  rvAdd("i", id);',
     fails: ["settings: a search result in the aisle already open underneath shows it too"],
   },
   {
     name: "Settings stays over the plan when a pinned load is shown (ST:1)",
-    file: "src/app.js",
+    file: "src/app/map/pins.js",
     find: "async function toOverview() {\n  leaveSettings();",
     put: "async function toOverview() {",
     fails: ["settings: a pinned load found by search while on Settings shows its pin on the plan"],
   },
   {
     name: "Settings stays over the floor view (ST:1)",
-    file: "src/app.js",
+    file: "src/app/map/floor-view.js",
     find: "  if (!floorOf(code)) return;\n  leaveSettings();",
     put: "  if (!floorOf(code)) return;",
     fails: ["settings: a floor storage opened while on Settings shows its floor view"],
   },
   {
     name: "Esc doesn't leave Settings (ST:1)",
-    file: "src/app.js",
-    find: '    leaveSettings("button");\n  },\n  true,',
-    put: "  },\n  true,",
+    file: "src/app/settings/tours.js",
+    find: "      leaveSettings(\"button\");\n    },\n    true,",
+    put: "    },\n    true,",
     fails: ["settings: Esc leaves it, the cursor on the account button"],
   },
   {
     name: "the map under Settings can still take the cursor (ST:1)",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: '    el.inert = (s && el.id !== "settings") || (u && underSetup(el));',
     put: "    el.inert = u && underSetup(el);",
     fails: ["settings: while it's open the map underneath can't take the cursor"],
   },
   {
     name: "leaving Settings from a section opened on a phone goes back over only one of its two history steps (visual 16)",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: '      history.go(history.state.up ? -2 : -1);',
     put: '      history.back();',
     fails: ["settings: Esc on a section leaves Settings, and Back from the map doesn't open it again"],
   },
   {
     name: "leaving Settings for a search result leaves its history step behind (ST:1)",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: '  if (history.state?.settings && how !== "popstate")',
     put: '  if (history.state?.settings && how === "button")',
     fails: ["…and its step in the browser's history is gone back over (Back won't land on the same map again)"],
   },
   {
     name: "Sign out on Settings comes back on Settings (ST:1)",
-    file: "src/app.js",
+    file: "src/app/settings/tours.js",
     find: '    if (e.target.closest("[data-acct]"))',
     put: "    if (false)",
     fails: ["settings: Sign out on Your account goes back to the sign-in screen, not on Settings"],
@@ -782,21 +782,21 @@ export const SABOTAGE = [
   },
   {
     name: "Settings stays over the map when a search result opens an aisle (ST:1)",
-    file: "src/app.js",
+    file: "src/app/aisle/open-views.js",
     find: '  if (!opt.found) rvAdd("f", f);\n  leaveSettings();',
     put: '  if (!opt.found) rvAdd("f", f);',
     fails: ["settings: a search result opened while on Settings shows it on the map"],
   },
   {
     name: "Settings' admin sections show in everyone's list (ST:1, visual 16)",
-    file: "src/app.js",
+    file: "src/app/data/from-server.js",
     find: '    for (const k of ADMIN_SECS) $("#set-" + k).hidden = $(`#setList [data-setsec="${k}"]`).hidden = !ADMIN;',
     put: '    for (const k of ADMIN_SECS) $("#set-" + k).hidden = $(`#setList [data-setsec="${k}"]`).hidden = false;',
     fails: ["settings: on a phone someone who isn't an admin gets a list of This phone and Your data, no cards yet"],
   },
   {
     name: "the phone's Back doesn't leave Settings (ST:1)",
-    file: "src/app.js",
+    file: "src/app/settings/tours.js",
     find: '  else leaveSettings("popstate");',
     put: "",
     fails: ["settings: the browser's Back goes back to the map"],
@@ -810,28 +810,28 @@ export const SABOTAGE = [
   },
   {
     name: "Print their labels leaves Settings showing, not Scanning info (ST:1)",
-    file: "src/app.js",
-    find: "    renderLabels();\n    showLabels();\n    return;",
-    put: "    renderLabels();\n    return;",
+    file: "src/app/settings/import-items.js",
+    find: "      renderLabels();\n      showLabels();\n      return;",
+    put: "      renderLabels();\n      return;",
     fails: ["import: Print their labels opens Labels for the last import on Scanning info, with a label for each imported item"],
   },
   {
     name: "Settings from the menu while on Scanning info keeps the #scanning address",
-    file: "src/app.js",
+    file: "src/app/settings/settings.js",
     find: "  } else if (other) {",
     put: "  } else if (false) {",
     fails: ["scanning info: Settings from the menu while on it changes the page in place"],
   },
   {
     name: "your own row in People gets Make worker and Remove (SU:5a)",
-    file: "src/app.js",
+    file: "src/app/settings/people.js",
     find: ': x.email === me ? "me" :',
     put: ': false ? "me" :',
     fails: ["people: an admin sees the list, themselves first with no buttons, then each worker with Make admin and Remove", "…as an admin, with People showing them first with no buttons"],
   },
   {
     name: "another admin's change to the list drops a Remove being asked (SU:5a, standard 23)",
-    file: "src/app.js",
+    file: "src/app/settings/people.js",
     find: '  if (!list.some(x => x.email === ppAsk)) ppAsk = "";',
     put: '  ppAsk = "";',
     fails: ["people: another admin's change shows within seconds, the question and the typed email staying"],
@@ -852,7 +852,7 @@ export const SABOTAGE = [
   },
   {
     name: "the company's theme overrides a phone's own pick (SU:2c)",
-    file: "src/app.js",
+    file: "src/app/settings/company.js",
     find: "  html.dataset.theme = shownTheme(MY_THEME, COMPANY.theme);",
     put: "  html.dataset.theme = shownTheme(null, COMPANY.theme);",
     fails: [
@@ -862,7 +862,7 @@ export const SABOTAGE = [
   },
   {
     name: "the theme pickers are made again on another phone's change, losing the cursor (SU:2c, standard 23)",
-    file: "src/app.js",
+    file: "src/app/settings/company.js",
     find: "function showTheme() {",
     put: 'function showTheme() {\n  $("#myTheme").innerHTML = $("#myTheme").innerHTML;',
     fails: ["…and the cursor stays on the button it was on"],
@@ -886,7 +886,7 @@ export const SABOTAGE = [
   },
   {
     name: "another admin's company name overwrites what this admin typed (SU:2b, standard 7)",
-    file: "src/app.js",
+    file: "src/app/settings/company.js",
     find: '  if (box.value === (box.dataset.base ?? "") || box.dataset.base === undefined) box.value = c.name;',
     put: "  box.value = c.name;",
     fails: ["…but what this admin typed stays, while the top of the map follows the new name"],
@@ -914,42 +914,42 @@ export const SABOTAGE = [
   },
   {
     name: "a pin left on a rack isn't listed under Needs attention (FP:2)",
-    file: "src/app.js",
+    file: "src/app/base/items.js",
     find: "      if (w) p.push(w);",
     put: "",
     fails: ["…a pin a plan edit left on a rack is listed under Needs attention"],
   },
   {
     name: "placing a pin doesn't set last seen (FP:2)",
-    file: "src/app.js",
+    file: "src/app/map/pins.js",
     find: "    it.pin = at;\n    it.seenAt = now;",
     put: "    it.pin = at;",
     fails: ["…a click on open floor places it there: pin saved, Pin placed in its history, last seen now"],
   },
   {
     name: "a pin's tap target is smaller than 44 px (FP:2)",
-    file: "src/app.js",
+    file: "src/app/map/pins.js",
     find: 'r="${(22 * u).toFixed(2)}"',
     put: 'r="${(12 * u).toFixed(2)}"',
     fails: ["…on a phone the pin can be tapped: 44 px", "…and held sideways"],
   },
   {
     name: "Esc after placing a pin keeps the new spot (FP:2 review)",
-    file: "src/app.js",
-    find: "  if (PN.on) cancelPin();\n  else endPin();",
-    put: "  endPin();",
+    file: "src/app/map/pins.js",
+    find: "    if (PN.on) cancelPin();\n    else endPin();",
+    put: "    endPin();",
     fails: ["…Esc after a new spot was clicked puts the old pin back"],
   },
   {
     name: "Put it in Floor A from the pin does nothing (FP:2 review)",
-    file: "src/app.js",
+    file: "src/app/map/pins.js",
     find: '    const moved = putOnFloor(ids, code, "screen");',
     put: "    const moved = [];",
     fails: ["…Put it in Floor A from the pin puts it there, its note and pin dropped (null, never deleted)"],
   },
   {
     name: "Remove pin can't be undone (FP:2)",
-    file: "src/app.js",
+    file: "src/app/map/pins.js",
     find: '  if (moves.length) LOG.push({ kind: "move", moves, t: now });\n  changed();\n  return moves;',
     put: "  changed();\n  return moves;",
     fails: ["…Undo puts the pin back"],
@@ -970,57 +970,57 @@ export const SABOTAGE = [
   },
   {
     name: "a load on the floor – other not seen for 2 days isn't listed under Needs attention (FP:1)",
-    file: "src/app.js",
+    file: "src/app/base/items.js",
     find: "    if (stillHereDue(it)) p.push(stillHereWords(it));",
     put: "",
     fails: ["Still here?: a load on the floor – other put down 3 days ago is under Needs attention, on both phones"],
   },
   {
     name: "Still here doesn't set last seen (FP:1)",
-    file: "src/app.js",
+    file: "src/app/items/floor-loads.js",
     find: "    it.seenAt = Date.now();\n    (it.hist = it.hist || []).push({",
     put: "    (it.hist = it.hist || []).push({",
     fails: ["…Still here: last seen becomes now, written in its history; who moved it last and when stay"],
   },
   {
     name: "putting a load on the floor – other doesn't set last seen (FP:1)",
-    file: "src/app.js",
+    file: "src/app/items/moves.js",
     find: '      it.seenAt = typeof s.seenAt === "number" ? s.seenAt : s.t;',
     put: "",
     fails: ["…putting a load on the floor – other sets its last seen to when it was put there"],
   },
   {
     name: "Not found can't be undone (FP:1 review)",
-    file: "src/app.js",
+    file: "src/app/items/floor-loads.js",
     find: "  LOG.push({ kind: \"flag\", moves: [], flags: [{ id, flag: it.flag, note: it.note }], t: Date.now() });",
     put: "",
     fails: ["…Undo of Not found puts the flag and note back as they were"],
   },
   {
     name: "Move it leaves the Still here? question up (FP:1)",
-    file: "src/app.js",
+    file: "src/app/items/floor-load-popup.js",
     find: "    FD.moveIt = true;",
     put: "",
     fails: ["…Move it: the question goes and the cursor is on Pick up to scan, with the usual move choices"],
   },
   {
     name: "Change note doesn't set last seen (FP:1)",
-    file: "src/app.js",
+    file: "src/app/items/floor-loads.js",
     find: "    Object.assign(it, { floorNote: note, by: ME(), t: now, seenAt: now });",
     put: "    Object.assign(it, { floorNote: note, by: ME(), t: now });",
     fails: ["…Change note sets last seen to now, and it isn't listed"],
   },
   {
     name: "a count of On the floor – other doesn't set last seen (FP:1)",
-    file: "src/app.js",
+    file: "src/app/lists/count.js",
     find: "  if (ctFloor(CT.face) === OTHER)\n    CT.seen.forEach(id => {",
     put: "  if (false)\n    CT.seen.forEach(id => {",
     fails: ["…a count of On the floor – other that finds it sets last seen to now; the other phone stops listing it"],
   },
   {
     name: "Import goes ahead with an old check after the map changed on another phone (SU:1, standard 24)",
-    file: "src/app.js",
-    find: "    now.ready.length !== shown.ready.length ||\n    now.skipped.length !== shown.skipped.length ||\n",
+    file: "src/app/settings/import-items.js",
+    find: "      now.ready.length !== shown.ready.length ||\n      now.skipped.length !== shown.skipped.length ||\n",
     put: "",
     fails: ["import: when the map changed since the check, Import shows the new check and saves nothing"],
   },
@@ -1035,35 +1035,35 @@ export const SABOTAGE = [
   // The import's Where column (IW).
   {
     name: "Import goes ahead with an old Where check after a section filled on another phone (IW, standard 24)",
-    file: "src/app.js",
+    file: "src/app/settings/import-items.js",
     find: '    (now.hasWhere ? planKey(plan) : "") !== IM.shown\n',
     put: "    false\n",
     fails: ["IW: when a section filled up since the check, Import shows the new check and saves nothing"],
   },
   {
     name: "Rows of one import placed on top of each other (IW)",
-    file: "src/app.js",
+    file: "src/app/settings/import-items.js",
     find: "    more.push({ rack: L.F.rack, side: L.F.side, level: L.lv.id, at, l: item.l, w: item.w });\n",
     put: "\n",
     fails: ["IW: Import puts the label's row in that section from its start, and the export's row beside it"],
   },
   {
     name: "Import items shown to someone who isn't an admin (SU:1)",
-    file: "src/app.js",
+    file: "src/app/data/from-server.js",
     find: '    $("#importCard").hidden = !ADMIN;',
     put: '    $("#importCard").hidden = false;',
     fails: ["import: someone who isn't an admin doesn't see Import items"],
   },
   {
     name: "a row read with a change (an unknown type made Stock items) isn't listed in the check (II)",
-    file: "src/app.js",
+    file: "src/app/settings/import-items.js",
     find: "      eased = rows.filter(x => x.warn?.length);",
     put: "      eased = [];",
     fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
   },
   {
     name: "an Excel file is refused as not a CSV (II)",
-    file: "src/app.js",
+    file: "src/app/settings/import-items.js",
     find: "    const xlsx = /\\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);",
     put: "    const xlsx = false;",
     fails: ["import: an Excel file is checked from its first sheet, as a CSV is"],
@@ -1077,56 +1077,56 @@ export const SABOTAGE = [
   },
   {
     name: "a count doesn't follow its shelf turned around or deleted on another phone (BA:6b review)",
-    file: "src/app.js",
+    file: "src/app/lists/count.js",
     find: "  if (!CT || ctFloor(CT.face) || FC(CT.face)) return;",
     put: "  return;",
     fails: ["…the count goes on", "…and Count opens on its choices, not the stopped count"],
   },
   {
     name: "a short item code that reads like a shelf label is read as the label (BA:6b review)",
-    file: "src/app.js",
+    file: "src/app/base/places.js",
     find: '  return p && p.kind === "loc" && /^[0-9A-Z]{4}$/.test(s) && byCode("I-" + s) ? { kind: "item", code: "I-" + s } : p;',
     put: "  return p;",
     fails: ["typing a short item code that reads like a shelf label (K455) picks up the item"],
   },
   {
     name: "a label sheet switches by itself when its shelf is deleted (BA:6b review)",
-    file: "src/app.js",
-    find: "const labShelfFace = () => (LB.shelf ? labShelves().find(f => f.rack === LB.shelf) || null : labShelves()[0] || null);",
-    put: "const labShelfFace = () => labShelves().find(f => f.rack === LB.shelf) || labShelves()[0] || null;",
+    file: "src/app/scan/print-labels.js",
+    find: "  LB.shelf ? labShelves().find(f => f.rack === LB.shelf) || null : labShelves()[0] || null;",
+    put: "  labShelves().find(f => f.rack === LB.shelf) || labShelves()[0] || null;",
     fails: ["…the label sheet stays on it and says it's gone"],
   },
   {
     name: "an open Edit shelf form keeps showing the old side after another phone turns the shelf (standard 27)",
-    file: "src/app.js",
+    file: "src/app/aisle/edit-rack.js",
     find: "  if (!D || !D.shelf || !RK(D.id) || RK(D.id).reach === D.reach0) return;",
     put: "  return;",
     fails: ["…the open Edit shelf form shows the side it's reached from now, keeping what was typed"],
   },
   {
     name: "Save shelf refuses a side change nobody made here, after another phone turned the shelf (standard 27)",
-    file: "src/app.js",
+    file: "src/app/aisle/edit-rack.js",
     find: "  if (sh && D.reach !== D.reach0 && D.reach !== r.reach) {",
     put: "  if (sh && D.reach !== r.reach) {",
     fails: ["…Save shelf on the form saves what was typed, the shelf still reached from the back"],
   },
   {
     name: "the label sheet isn't redrawn when the editor closes on a plan without its shelf (standard 27)",
-    file: "src/app.js",
-    find: "    countFollowsShelf();\n    renderLabels();\n    checkSetup();",
-    put: "    checkSetup();",
+    file: "src/app/map/edit-plan.js",
+    find: "      countFollowsShelf();\n      renderLabels();\n      checkSetup();",
+    put: "      checkSetup();",
     fails: ["…the label sheet stays on it and says it's gone"],
   },
   {
     name: "Find a spot leaves shelves out (BA:6c)",
-    file: "src/app.js",
+    file: "src/app/items/find-spot.js",
     find: "  for (const F of [...Object.values(SHELF_FACES), ...Object.values(FACES)]) {",
     put: "  for (const F of Object.values(FACES)) {",
     fails: ["Find a spot offers a small box a shelf first: Shelf 1, level 1, unit 1"],
   },
   {
     name: "the Space card and Excel file leave shelf space out (BA:6c)",
-    file: "src/app.js",
+    file: "src/app/map/overview.js",
     find: "  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads(), shelfInputs())),",
     put: "  ...shownSpace(spaceReport(counted(ITEMS_L), rackInputs(), floorLoads())),",
     fails: [
@@ -1136,7 +1136,7 @@ export const SABOTAGE = [
   },
   {
     name: "free shelf space isn't shaded on the plan (BA:6c)",
-    file: "src/app.js",
+    file: "src/app/map/floor-plan.js",
     find: "    if (S && free)",
     put: "    if (false)",
     fails: [
@@ -1153,7 +1153,7 @@ export const SABOTAGE = [
   },
   {
     name: "an open Find a spot keeps offering a shelf turned around or deleted on another phone (BA:6c review, standard 27)",
-    file: "src/app.js",
+    file: "src/app/data/redraw.js",
     find: '  if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();',
     put: "",
     fails: ["…turned around on another phone: the open list follows it (reached from the back)", "…deleted on another phone: the open list stops offering it"],
@@ -1187,21 +1187,21 @@ export const SABOTAGE = [
   },
   {
     name: "an item already too deep for its rack or shelf isn't listed under Needs attention (too deep)",
-    file: "src/app.js",
+    file: "src/app/base/items.js",
     find: "  if (tooDeep(it, r.depth))\n",
     put: "  if (false)\n",
     fails: ["…an item already on a shelf it's too deep for is listed under Needs attention, saying why"],
   },
   {
     name: "the other spot offered after a refusal ignores depth (too deep, review)",
-    file: "src/app.js",
+    file: "src/app/items/moves.js",
     find: "        .filter(l => !misfit(it, l, r.depth))\n        .sort(",
     put: "        .filter(l => !misfit(it, l, null))\n        .sort(",
     fails: ["…its card offers Find a spot, not another level of the same shelf"],
   },
   {
     name: "Edit details doesn't say a new size makes the item too deep where it stands (too deep, review)",
-    file: "src/app.js",
+    file: "src/app/items/item-details.js",
     find: "/^Too (tall|heavy|deep)/",
     put: "/^Too (tall|heavy)/",
     fails: ["…a size typed in Edit details that makes an item too deep for its shelf is saved, and says to move it"],
@@ -1272,7 +1272,7 @@ export const SABOTAGE = [
   // The orange map (2026-12-16): the hidden map measured 0 wide, so a pin drawn then came back huge.
   {
     name: "A pin drawn while the map is hidden sized from its 0 width (orange map)",
-    file: "src/app.js",
+    file: "src/app/map/pins.js",
     find: "  if (w) planPx = w;\n  return vb.w / (planPx || innerWidth);\n",
     put: "  return vb.w / Math.max(1, w || 1);\n",
     fails: ["…a pin drawn while walked into an aisle keeps its size"],
@@ -1280,7 +1280,7 @@ export const SABOTAGE = [
   // Item details on phones (QA 5, 2026-12-16): an item opened from search or tapped in the aisle brings its details up.
   {
     name: "Item details stay below the aisle on a phone (QA 5)",
-    file: "src/app.js",
+    file: "src/app/aisle/aisle.js",
     find: "  if (r.top >= top - 1 && r.top <= innerHeight / 2) return;\n",
     put: "  return;\n",
     fails: [
@@ -1291,28 +1291,28 @@ export const SABOTAGE = [
   // The scanner's Light (QA 17, 2026-12-16): only over a running camera that has one.
   {
     name: "Light shows with no camera (QA 17)",
-    file: "src/app.js",
+    file: "src/app/scan/camera.js",
     find: "  $(\"#torch\").hidden = !SC.camOn || !Cam.torch;\n",
     put: "  $(\"#torch\").hidden = false;\n",
     fails: ["phone: with no camera, the scanner says so and shows no Light button"],
   },
   {
     name: "saving one bay's own levels wipes a bay another admin saved meanwhile (4A, standard 7)",
-    file: "src/app.js",
+    file: "src/app/aisle/edit-rack.js",
     find: "const now = { ...(r.bayLevels || {}) };",
     put: "const now = { ...D.bays };",
     fails: ["bay levels: a form open before another admin saved bay 5's levels keeps them when it saves bay 3"],
   },
   {
     name: "rack labels use the rack's levels in a bay with its own (4A)",
-    file: "src/app.js",
+    file: "src/app/scan/print-labels.js",
     find: "for (let lv = levelsIn(r, s), li = lv.length; li >= 1; li--)",
     put: "for (let lv = r.levels, li = lv.length; li >= 1; li--)",
     fails: ["bay levels: labels name each bay's own levels (R-A4-03 is bay 3's Level 4; bay 2 has no level 4)"],
   },
 ];
 
-// The source with every sabotage applied, file by file: { "src/app.js": text }. Throws, naming it, when a `find`
+// The source with every sabotage applied, file by file: { "src/app/aisle/aisle.js": text }. Throws, naming it, when a `find`
 // isn't in its file exactly once.
 export function sabotaged(read, list = SABOTAGE) {
   const out = {};
