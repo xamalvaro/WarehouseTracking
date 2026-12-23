@@ -52,6 +52,8 @@
  .tkstage{display:contents}
  .tkdraw{display:block;overflow:visible;padding:4px 14px 8px}
  .tkbar{position:sticky;top:66px;z-index:1;border-bottom:1px solid var(--line)}
+ /* An item picked in the drawing before the bar has been scrolled to: it shows at the bottom of the screen. */
+ .tkbar.on{bottom:0}.tksize:not([hidden])~.tkbar{bottom:auto}
  .tkside{border:0;overflow:visible;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
 @media (max-width:760px){

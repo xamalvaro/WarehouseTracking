@@ -107,6 +107,10 @@ try {
   // ---- another truck, then a lower door typed ----
   await A.click('[data-truck="trailer53"]');
   const trailer = await counts(A), far = await numbers(A);
+  await A.click("#tkSizeBtn");
+  const tiny = await small(A);
+  ok("…Truck size's boxes and buttons and Open it are at least 44 px tall", (await A.isVisible("#tkOpen")) && (await A.isVisible("#tkUsual")) && !tiny.length, tiny.join());
+  await A.click("#tkSizeBtn");
   ok("The 53 ft trailer takes every item not on hold, the tall one too", trailer.fit === 16 && trailer.of === 17, JSON.stringify(trailer));
   ok("…its numbers are inside their items on a phone, small boxes too", far.n > 10 && !far.bad.length, JSON.stringify(far));
   await A.click("#tkSizeBtn");
@@ -136,12 +140,25 @@ try {
   ok("Another phone ships an item: it leaves the plan", !!(await until(async () => !(await rows()).includes(gone) && (await counts(A)).of === 16)));
   const after = await A.evaluate(() => ({ v: document.activeElement.name, picked: document.querySelector('#tkOrder [aria-pressed="true"]')?.dataset.tload, scroll: document.querySelector("#truck").scrollTop }));
   ok("…the picked item, the box being typed in and the scroll stay", after.v === "l" && (await A.inputValue('#tkSize [name="l"]')) === typed && after.picked === keepIt && Math.abs(after.scroll - scroll) < 2, JSON.stringify({ after, typed, scroll, keepIt }));
+  const off = (await rows())[1];
+  await S.click(`#pickBody [data-pk="rm"][data-id="${off}"]`);
+  ok("…one taken off the list on another phone leaves the plan too", !!(await until(async () => !(await rows()).includes(off) && (await counts(A)).of === 15)));
+  await A.focus("#tkOpen");
   await ship(keepIt);
-  ok("…and when the picked one ships, nothing is picked and Open it goes", !!(await until(async () => !(await rows()).includes(keepIt))) && !(await A.isVisible("#tkOpen")) && /Tap an item/.test(await text(A, "#tkWhat")));
+  ok("…and when the picked one ships, nothing is picked and Open it goes", !!(await until(async () => !(await rows()).includes(keepIt))) && !(await A.isVisible("#tkOpen")) && /Tap an item/.test(await text(A, "#tkWhat")) && (await A.evaluate(() => document.activeElement.textContent === "Close")));
 
   // ---- Esc, Close, and the truck kept on this phone ----
   await A.keyboard.press("Escape");
   ok("Esc closes Truck size first, not the page", (await A.isHidden("#tkSize")) && (await A.isVisible("#truck")));
+  await A.evaluate(() => document.querySelector("#truck").click());
+  await A.keyboard.type("D-2");
+  await A.keyboard.press("Enter");
+  ok("A tap on blank space or a dock label scanned with a scanner gun leaves the page open, and says to close it first", (await A.isVisible("#truck")) && (await A.isHidden("#scan")) && /Close the truck page first/.test(await text(A, "#toast")), await text(A, "#toast"));
+  await A.setViewportSize({ width: 863, height: 360 });
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 120));
+  await A.locator("#tkDraw [data-tload]").first().click();
+  ok("On a phone held sideways, tapping an item shows its bar on screen", await A.evaluate(() => { const b = document.querySelector("#tkOpen").getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight; }));
+  await A.setViewportSize({ width: 412, height: 839 });
   await A.click('#truck [data-close="truck"]');
   ok("Close goes back to the pick list, the cursor on Plan truck", (await A.isHidden("#truck")) && (await A.isVisible("#pickBody")) && (await A.evaluate(() => document.activeElement.dataset.pk === "truck" && !document.querySelector("#pick").inert)));
   await A.reload();

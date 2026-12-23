@@ -142,6 +142,8 @@ function renderPicked(loads) {
   const k = loads.findIndex(p => p.id === TK.picked),
     it = k >= 0 && findAny(TK.picked);
   $("#tkBarBox").hidden = !loads.length;
+  $("#tkBarBox").classList.toggle("on", !!it);
+  if (!it && document.activeElement === $("#tkOpen")) $("#truck .dclose").focus({ preventScroll: true });
   $("#tkOpen").hidden = !it;
   put(
     "#tkWhat",

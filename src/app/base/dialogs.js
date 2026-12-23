@@ -36,7 +36,8 @@ export function closeDlg(id) {
 export function wireDialogs() {
   DLGS.forEach(id =>
     $("#" + id).addEventListener("click", e => {
-      if (e.target.id === id || e.target.closest(`[data-close="${id}"]`)) closeDlg(id);
+      // The dimmed page around a pop-up closes it; the truck page fills the screen, so its blank space doesn't.
+      if ((e.target.id === id && id !== "truck") || e.target.closest(`[data-close="${id}"]`)) closeDlg(id);
     }),
   );
 }
