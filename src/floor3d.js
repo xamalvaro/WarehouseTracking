@@ -8,7 +8,8 @@
 //   onto the floor, with the zones, floor storage and their names (one picture for the whole floor).
 // - At most 1.5 screen pixels per CSS pixel (a 3x phone screen draws a quarter of the pixels), and half of that (at
 //   least 0.75) while it is being turned or glides (sharp again the moment it stops). Two thirds wasn't enough: a phone
-//   drawing 3D without a graphics chip (the frame-rate check on GitHub) kept only 88 to 92% of frames on time.
+//   drawing 3D without a graphics chip (the frame-rate check on GitHub) kept only 88 to 92% of frames on time. A device
+//   still too slow at that (LATE_MAX late frames) moves at 0.5 for as long as the view stays open.
 // - Closing it frees everything it put on the graphics chip.
 // - Glide in (glideTo): drawn every frame for its 0.7 s only, at the lighter pixel count, then still again.
 // sceneOf (src/scene3d.js) works out the boxes; this file only draws them.
@@ -40,6 +41,8 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 export const MAX_RATIO = 1.5;
+const LATE = 25, // ms between two frames that should have been 17 apart
+  LATE_MAX = 3;
 const DOWN = Math.PI / 2 - 1e-3; // Look down: straight down, all but (a hair off, so the controls know which way is up)
 const POST = "#2f62c9",
   BEAM = "#e8792b";
@@ -95,8 +98,11 @@ export function open3d(host, scene, opts) {
     let moving = ctl.update();
     if (glide) moving = glide.step(performance.now()) || moving;
     // While a finger or the mouse turns it, and while it glides to a stop, it is drawn at half the pixel ratio (at least
-    // 0.75); the frame where it comes to rest is drawn sharp again.
-    const want = held || moving || parting ? Math.max(0.75, ratio * 0.5) : ratio;
+    // 0.75, or 0.5 on a device that was late at that); the frame where it comes to rest is drawn sharp again.
+    const now = performance.now();
+    if (movedAt && now - movedAt > LATE) late++;
+    movedAt = moving ? now : 0; // only frames that follow straight on: a finger held still draws none
+    const want = held || moving || parting ? (late >= LATE_MAX ? 0.5 : Math.max(0.75, ratio * 0.5)) : ratio;
     if (gl.getPixelRatio() !== want) gl.setPixelRatio(want);
     gl.render(S, cam);
     if (moving) draw();
@@ -108,6 +114,8 @@ export function open3d(host, scene, opts) {
     }
   };
   let held = false,
+    late = 0, // frames that came late while it moved
+    movedAt = 0, // when the last frame was drawn, if the next one was due straight after
     touched = false, // turned or zoomed by hand since the view was last fitted to the screen
     parting = false, // glided in to leave: kept at the lighter pixel count, never sharpened (a heavy frame) on the way out
     glide = null; // the camera gliding in to what was picked (glideTo): { step(now) → still moving }

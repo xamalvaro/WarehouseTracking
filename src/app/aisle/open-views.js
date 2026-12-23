@@ -257,11 +257,12 @@ export async function backToOverview() {
       anim(ov, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 100 });
       return;
     }
-    anim(av, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
+    // Gone before the plan shows, and the plan solid soon after: two big fades at once made frames late.
+    anim(av, [{ opacity: 1 }, { opacity: 0 }], { duration: 110 });
     const z = zoomFrames(walk),
       pw = $("#planwrap");
     pw.style.transformOrigin = z.origin;
-    zoomOut = anim(pw, [z.k[2], { transform: z.k[1].transform, opacity: 1, offset: 0.4 }, z.k[0]], {
+    zoomOut = anim(pw, [z.k[2], { opacity: 1, offset: 0.16 }, { transform: z.k[1].transform, offset: 0.4 }, z.k[0]], {
       duration: 620,
       delay: 120,
     });

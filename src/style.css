@@ -93,7 +93,7 @@ button{cursor:pointer}
 #planwrap.tilt:not(.pinning):not(.editing) .lift{transform:translate(var(--lx,0px),var(--ly,0px))}
 .p-raised{opacity:0;transition:opacity .4s ease}
 #planwrap.tilt:not(.pinning):not(.editing) .p-raised{opacity:1}
-.p-shade{fill:#000;fill-opacity:.5}
+.p-shade{fill:#000}
 .p-rside{fill:var(--steel2);fill-opacity:.6}
 .p-rfront{fill:var(--line)}
 .p-lface{stroke:#3b2c18;stroke-opacity:.5;stroke-width:.6;stroke-linejoin:round}

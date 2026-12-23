@@ -108,7 +108,33 @@ export function loadSides(b, { z0, z1 }, fill) {
       `<polygon class="p-lface" points="${pts(S)}" style="fill:${fill}"/><polygon class="${cls}" points="${pts(S)}"/>`;
   return `<g class="p-raised" pointer-events="none">${face(L, "p-lside")}${face(F, "p-lfront")}</g>`;
 }
-// Every rack and shelf standing up, back ones first, all their shadows under them, blurred once (#rshade). Racks show
+// The soft shadow under these boxes: from its faint edge in to its middle, one shape for every box at each step. A blur
+// filter looked the same, but the browser worked it out again each time it drew the plan, which held up the zooms.
+const SHADE = 0.5, // how dark the middle is
+  EDGE = 11, // it fades from this far outside a box to this far inside
+  STEP = 1.4; // finer than this looks no smoother
+function softShade(boxes) {
+  let under = 0, // how dark the steps drawn so far already make it
+    g = "";
+  for (let out = EDGE; out > -EDGE; out -= STEP) {
+    const dark = SHADE / (1 + Math.exp((1.7 * (out - STEP / 2)) / 5)), // how a blur 5 wide falls off
+      add = 1 - (1 - dark) / (1 - under),
+      r = Math.max(1, out + 5);
+    under = dark;
+    const d = boxes
+      .map(b => ({ x: b.x - out, y: b.y - out, w: b.w + 2 * out, h: b.h + 2 * out }))
+      .filter(b => b.w > 2 * r && b.h > 2 * r)
+      .map(b => {
+        const n = v => v.toFixed(1),
+          a = (x, y) => `a${n(r)} ${n(r)} 0 0 1 ${n(x)} ${n(y)}`;
+        return `M${n(b.x + r)} ${n(b.y)}h${n(b.w - 2 * r)}${a(r, r)}v${n(b.h - 2 * r)}${a(-r, r)}h${n(2 * r - b.w)}${a(-r, -r)}v${n(2 * r - b.h)}${a(r, -r)}z`;
+      })
+      .join("");
+    if (d) g += `<path d="${d}" fill-opacity="${add.toFixed(4)}"/>`;
+  }
+  return g;
+}
+// Every rack and shelf standing up, back ones first, all their shadows under them (softShade). Racks show
 // the side you see (leanAt) with its items, or the other side's through the open rack when that side has no aisle.
 export function raisedSvg(shelves) {
   const on = {};
@@ -162,13 +188,9 @@ export function raisedSvg(shelves) {
         };
       }),
   ].sort((p, q) => p.b.y + p.b.h - (q.b.y + q.b.h));
-  const shade = all
-    .map(({ b, H }) => {
-      return `<rect x="${(b.x + H * 0.45).toFixed(1)}" y="${(b.y - H * 0.1).toFixed(1)}" width="${b.w.toFixed(1)}" height="${(b.h + H * 0.25).toFixed(1)}"/>`;
-    })
-    .join("");
+  const shade = softShade(all.map(({ b, H }) => ({ x: b.x + H * 0.45, y: b.y - H * 0.1, w: b.w, h: b.h + H * 0.25 })));
   return (
-    `<g class="p-raised" pointer-events="none"><g class="p-shade" filter="url(#rshade)">${shade}</g>` +
+    `<g class="p-raised" pointer-events="none"><g class="p-shade">${shade}</g>` +
     all.map(o => raisedBox(o.id, o.b, o.stacks, o.long)).join("") +
     `</g>`
   );
