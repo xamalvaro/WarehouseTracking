@@ -1,0 +1,62 @@
+/* The truck page (TP:3, src/app/truck/). It covers the pick list (.scan, z-index 40) and stays under the toast (50). */
+.truck{position:fixed;inset:0;z-index:41;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);overscroll-behavior:contain}
+.truck .btn{min-height:44px}
+.tkhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.tkhead h2{font-size:20px}.tkhead p{margin:0;font-size:13px;color:var(--mist)}
+.tkmain{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px}
+.tkstage{display:flex;flex-direction:column;min-width:0;min-height:0}
+.tktools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
+.tktools .cuseg{flex:none}.tktools .cuseg .btn{flex:none;white-space:nowrap}
+.tklook{margin-left:auto}
+
+.tksize{margin:0 12px 10px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.tksize h3{font-size:16px}
+.tkboxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 10px}
+.tksize input{min-height:44px}.tksize input[aria-invalid=true]{border-color:var(--brickT)}
+.tksize .btns{display:flex;flex-wrap:wrap;gap:8px}.tksize .msg{margin:0}.tksize .msg:empty{display:none}
+
+.tkdraw{flex:1;min-height:0;padding:4px 16px;overflow:auto;display:flex;flex-direction:column}
+.tkflat{margin:auto;max-width:100%}
+.tkflat svg{display:block;width:100%;height:auto}
+.tkcap{margin:8px 0 4px;font-size:13px;font-weight:600}
+.tkends{display:flex;justify-content:space-between;margin:2px 0;font-size:12px;color:var(--mist)}
+.tkwall{fill:var(--floor);stroke:var(--steel)}
+.tkitem{cursor:pointer}.tkitem rect{stroke:rgba(0,0,0,.4)}
+.tkitem text{fill:#fff;stroke:rgba(0,0,0,.55);paint-order:stroke;font-weight:700;text-anchor:middle}
+.tkring{fill:none;stroke:var(--accent);pointer-events:none}
+.tkempty{margin:auto;max-width:420px;padding:24px 8px;text-align:center;color:var(--mist)}
+
+.tkbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:84px;padding:10px 14px;background:var(--panel);border-top:2px solid var(--accent)}
+.tkbar>span{min-width:0;overflow-wrap:anywhere}.tkbar small{display:block;color:var(--mist)}.tkbar .btn{flex:none}
+
+.tkside{padding:14px 16px;overflow:auto;background:var(--panel);border-left:1px solid var(--line)}
+.tkside h3{margin-top:18px;font-size:16px}.tkside h3 em{font:600 13px "IBM Plex Sans",sans-serif;color:var(--brickT)}
+.tktiles{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px;margin-bottom:10px}
+.tktiles div{min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.tktiles b{display:block;font:700 21px/1.2 Oxanium,sans-serif}
+.tktiles i{font:500 13px "IBM Plex Sans",sans-serif;color:var(--mist)}.tktiles span{font-size:12px;color:var(--mist)}
+.tkside .ctlist li{overflow-wrap:anywhere}
+.tkmore{flex:1 1 100%;margin:0;padding:0;list-style:none}
+.ctlist .tkmore li{display:block;padding:6px 0;border:0;border-top:1px solid var(--line);border-radius:0}
+.tkorder li{padding:0}
+.tkorder button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 8px;border:0;border-radius:9px;background:none;text-align:left}
+.tkorder button>span{min-width:0}
+.tkorder u{flex:none;display:grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:7px;font:700 13px Oxanium,sans-serif;text-decoration:none;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+
+/* A phone, upright or sideways: one column that scrolls. The bar stays in reach under the title while the list scrolls. */
+.tkshort{display:none}
+@media (max-width:760px),(max-height:500px){
+ .truck{display:block;overflow-y:auto}
+ .tkhead{position:sticky;top:0;z-index:2;height:66px;padding:0 16px}
+ .tkmain,.tkstage{display:block}
+ .tkstage{display:contents}
+ .tkdraw{display:block;overflow:visible;padding:4px 14px 8px}
+ .tkbar{position:sticky;top:66px;z-index:1;border-bottom:1px solid var(--line)}
+ .tkside{border:0;overflow:visible;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media (max-width:760px){
+ .tktools{padding:8px 10px}.tktools .btn{padding:8px 9px;font-size:13px}
+ .tklook{margin-left:0}.tkszbtn{order:3;margin-left:auto}
+ .tklong{display:none}.tkshort{display:inline}
+}
+@media (max-height:500px){.tkhead{position:static}.tkbar{top:0;min-height:0}}

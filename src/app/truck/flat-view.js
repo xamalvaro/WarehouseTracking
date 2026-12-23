@@ -1,0 +1,61 @@
+// The truck plan's flat view, in SVG: from above (numbered in loading order) and from the side.
+import { esc } from "../base/dom.js";
+import { TOP } from "../map/floor-plan.js";
+
+const EDGE = 4, // inches of room around the truck, for its walls
+  WORD = 16, // a number's size on screen, in pixels, where its item has the room
+  LEAST = 7; // smaller than this it can't be read: left off (tapping the item says its number)
+
+// A number's size in the drawing's inches, small enough to stay inside its item (standard 21); 0 when too small to read.
+function numberSize(n, w, h, px) {
+  const size = Math.min(WORD / px, (w * 0.8) / (String(n).length * 0.68), h * 0.7);
+  return size * px < LEAST ? 0 : size;
+}
+
+// One of the two drawings. px: pixels on screen per inch. The front wall is on the left, so the left wall (y 0, facing
+// the front wall) is at the bottom from above, and nearest from the side.
+function drawing({ truck, loads, picked, px, side }) {
+  const H = side ? truck.h : truck.w,
+    at = p => ({ x: p.x, y: side ? H - p.z - p.h : H - p.y - p.w, w: p.l, h: side ? p.h : p.w }),
+    order = loads
+      .map((p, k) => ({ p, n: k + 1 }))
+      // What is nearest is drawn last: on top from above, at the left wall from the side.
+      .sort((a, b) => (side ? b.p.y - a.p.y : a.p.z - b.p.z)),
+    sel = loads.find(p => p.id === picked),
+    line = 1 / px;
+  const items = order
+    .map(({ p, n }) => {
+      const b = at(p),
+        size = side ? 0 : numberSize(n, b.w, b.h, px);
+      return (
+        `<g class="tkitem" data-tload="${esc(p.id)}"><rect x="${b.x + 0.4}" y="${b.y + 0.4}" width="${Math.max(0.2, b.w - 0.8)}" height="${Math.max(0.2, b.h - 0.8)}" rx="${Math.min(2, b.w / 4, b.h / 4)}" fill="${p.c}" stroke-width="${line}"/>` +
+        (size
+          ? `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" dy=".35em" font-size="${size.toFixed(2)}" stroke-width="${(size * 0.2).toFixed(2)}">${n}</text>`
+          : "") +
+        `</g>`
+      );
+    })
+    .join("");
+  let ring = "";
+  if (sel) {
+    // Drawn inside the item's edge and over everything, so a picked item behind others still shows from the side.
+    const b = at(sel),
+      t = Math.min(3 * line, b.w / 4, b.h / 4);
+    ring = `<rect class="tkring" x="${b.x + t / 2}" y="${b.y + t / 2}" width="${b.w - t}" height="${b.h - t}" stroke-width="${t}"/>`;
+  }
+  return `<svg viewBox="${-EDGE} ${-EDGE} ${truck.l + 2 * EDGE} ${H + 2 * EDGE}" role="img" aria-label="${side ? "The truck from the side" : "The truck from above, items numbered in loading order"}"><rect class="tkwall" width="${truck.l}" height="${H}" stroke-width="${2 * line}"/>${items}${ring}</svg>`;
+}
+
+// Both drawings at the biggest size that fits: `width` wide and, when given, `height` tall with their words.
+const WORDS = 120; // pixels the two captions and the two Front wall / Doors lines take
+export function flatView({ truck, loads, picked, width, height }) {
+  const l = truck.l + 2 * EDGE,
+    tall = truck.w + truck.h + 4 * EDGE,
+    px = Math.max(0.1, Math.min(width / l, height ? Math.max(120, height - WORDS) / tall : Infinity)),
+    part = side =>
+      `<p class="tkcap">${side ? "From the side" : "From above"}</p>${drawing({ truck, loads, picked, px, side })}<p class="tkends"><span>Front wall</span><span>Doors</span></p>`;
+  return `<div class="tkflat" style="width:${Math.floor(l * px)}px">${part(false)}${part(true)}</div>`;
+}
+
+// The truck plan's items with their colour, the item type's.
+export const colored = (placed, typeOf) => placed.map(p => ({ ...p, c: TOP[typeOf(p.id)] || TOP.pallet }));

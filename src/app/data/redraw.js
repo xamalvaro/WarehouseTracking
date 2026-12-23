@@ -22,6 +22,7 @@ import { renderFloor } from "../items/floor-load-popup.js";
 import { PN } from "../map/pins.js";
 import { countFollowsShelf, renderCount } from "../lists/count.js";
 import { renderPick } from "../lists/pick-list.js";
+import { renderTruck, truckShown } from "../truck/truck-page.js";
 import { renderToday } from "../map/today-card.js";
 
 export let remoteLater = false, // another phone's change waits for a drag to end
@@ -79,6 +80,7 @@ export function redrawRemote() {
   if (!$("#count").hidden && !typing($("#countbox"))) renderCount();
   if (!$("#pick").hidden && !typing($("#pickbox"))) renderPick();
   if (!$("#today").hidden) renderToday();
+  if (truckShown()) renderTruck(); // never touches Truck size's boxes
   if (!$("#floorDlg").hidden && !typing($("#floorbox"), "text")) renderFloor();
   // Find a spot (BA:6c review): its spots worked out again, so a shelf turned around or deleted on another phone isn't offered.
   if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();
@@ -101,6 +103,7 @@ export function changed() {
   renderLabels();
   if (!$("#count").hidden) renderCount();
   if (!$("#pick").hidden) renderPick();
+  if (truckShown()) renderTruck();
   if (!$("#today").hidden) renderToday();
   if (!$("#floorDlg").hidden) renderFloor();
 }
