@@ -1,6 +1,7 @@
 // The truck page's 3D | Flat switch and its 3D drawing (TP:2). src/truck3d.js draws it, fetched only when a truck is
 // first shown in 3D. A device that can't draw 3D has no switch and gets the flat view; one that couldn't fetch it, or
-// whose 3D stopped, gets the flat view too, with a line saying why, and 3D tries again.
+// whose 3D stopped, gets the flat view too, with a line saying why, and 3D tries again. Some browsers remember a file
+// they couldn't fetch until the page is loaded again, so the line says to do that if pressing 3D doesn't help.
 import { $, html, RM } from "../base/dom.js";
 import { can3d, v3dColors } from "../map/view-3d.js";
 
@@ -44,9 +45,10 @@ export function show3dTruck({ truck, loads, picked, typeOf }, { redraw, onPick }
         // Closed, or Flat picked, while it loaded: nothing to say, and the next time it is wanted it is tried again.
         if ($("#truck").hidden || $("#tk3dBox").hidden) return;
         giveUp(
-          navigator.onLine
+          (navigator.onLine
             ? "The 3D view couldn't load, so the truck is drawn flat."
-            : "The 3D view needs a connection the first time it opens, so the truck is drawn flat.",
+            : "The 3D view needs a connection the first time it opens, so the truck is drawn flat.") +
+            " Press 3D to try again. If that doesn't help, close the map and open it again.",
         );
       });
     return;

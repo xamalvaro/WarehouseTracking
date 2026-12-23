@@ -93,7 +93,11 @@ try {
   await A.click('[data-pk="truck"]');
   ok("3D that can't be fetched: the flat view, with a line saying so", !!(await until(() => A.isVisible("#tkDraw svg"))) && /3D view couldn't load/.test(await text(A, "#tkWhyFlat")));
   no3d = false;
-  await A.click("#tk3d");
+  // The map opened again, not 3D pressed: some browsers remember a file they couldn't fetch until then.
+  await A.reload();
+  await A.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
+  await A.click("#pickOv");
+  await A.click('[data-pk="truck"]');
   ok("The truck is drawn in 3D, every item that fits", !!(await until(async () => { const n = await in3d(A, () => window.__app.truck3d()?.count()); return n > 5 && n === (await counts(A)).fit; }, 20000)), await text(A, "#truck .tkstage"));
   await A.screenshot({ path: SHOTS + "truck-phone-day-3d.png" });
   const top = await A.evaluate(() => { const id = document.querySelectorAll("#tkOrder [data-tload]")[0].dataset.tload; return { id, ...window.__app.truck3d().screenOf(id) }; });
