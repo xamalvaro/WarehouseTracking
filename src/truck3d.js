@@ -1,0 +1,434 @@
+// The truck in 3D (TP:2): a truck plan as a model to turn and zoom, with the item picked in the theme's colour.
+// Loaded only when a truck is first shown in 3D (import()), so three.js is never part of the map's own download, and
+// left out of what the service worker saves ahead (vite.config.js). Kept fast the way the 3D view is (ADR 0019): drawn
+// only when something changes, boxes in batches, at most 1.5 screen pixels per CSS pixel and half that while it moves,
+// everything freed on close. Where each item goes is worked out by packTruck (src/packer.js); this file only draws it.
+// Inches throughout: x from the front wall to the doors, y up, z from the left wall (packTruck's y), the middle of the
+// truck's floor at 0, 0, 0.
+import {
+  WebGLRenderer,
+  Scene,
+  PerspectiveCamera,
+  BoxGeometry,
+  CylinderGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
+  InstancedMesh,
+  Mesh,
+  LineSegments,
+  LineBasicMaterial,
+  MeshLambertMaterial,
+  HemisphereLight,
+  DirectionalLight,
+  Object3D,
+  Raycaster,
+  Vector2,
+  Vector3,
+  Color,
+  BackSide,
+} from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+
+const MAX_RATIO = 1.5;
+const DOWN = new Vector3(0, 1, 0);
+// The truck's own colours, by day and by night (the approved pictures).
+const DAY = {
+  boards: "#c9a777",
+  gaps: "#a98a5e",
+  frame: "#3a4358",
+  body: "#aab4c6",
+  glass: "#27324a",
+  line: "#5f6b86",
+  tyre: "#2b3142",
+  wall: 0.45,
+};
+const NIGHT = {
+  boards: "#6d5a42",
+  gaps: "#4d3f2e",
+  frame: "#2f3a55",
+  body: "#4a587a",
+  glass: "#1a2338",
+  line: "#8794b3",
+  tyre: "#39445f",
+  wall: 0.5,
+};
+const HUB = "#8794b3",
+  SKID = "#5d4426",
+  EDGE = "#2a1f10";
+
+// A box's 12 edges, as pairs of its corners (each corner's x, y, z: 0 or 1).
+const EDGES = [0, 1, 2].flatMap(a =>
+  [0, 1].flatMap(p =>
+    [0, 1].flatMap(q =>
+      [0, 1].map(e => {
+        const v = [0, 0, 0];
+        v[a] = e;
+        v[(a + 1) % 3] = p;
+        v[(a + 2) % 3] = q;
+        return v;
+      }),
+    ),
+  ),
+);
+
+// host: the element to draw in (position: relative). plan: { truck, loads }: loads are packTruck's `placed`, each with
+// its colour c, and pallet: true for one that stands on a pallet. opts: { colors: { bg, accent }, still (reduced
+// motion), onPick(id), onLost() }.
+export function openTruck(host, plan, opts) {
+  const ratio = Math.min(devicePixelRatio || 1, MAX_RATIO),
+    gl = new WebGLRenderer({ antialias: true, powerPreference: "low-power" }),
+    S = new Scene(),
+    cam = new PerspectiveCamera(32, 1, 5, 30000),
+    ctl = new OrbitControls(cam, gl.domElement),
+    cube = new BoxGeometry(1, 1, 1),
+    drum = new CylinderGeometry(1, 1, 1, 28).rotateX(Math.PI / 2),
+    o3 = new Object3D(),
+    owned = new Set(); // what update() rebuilds and close() frees
+  gl.setPixelRatio(ratio);
+  gl.domElement.className = "tk3dcanvas";
+  host.append(gl.domElement);
+  S.add(new HemisphereLight("#eef2ff", "#3a4256", 2.1));
+  const sun = new DirectionalLight("#fff6e8", 1.8);
+  sun.position.set(0.6, 1, 0.75);
+  S.add(sun);
+  // The item picked: a glowing box in the theme's colour, a hair bigger than the item it covers.
+  const glow = new Mesh(cube, new MeshLambertMaterial({ emissiveIntensity: 0.55 }));
+  glow.visible = false;
+  S.add(glow);
+  let { truck: K, loads } = plan,
+    C = opts.colors,
+    loadMesh = null,
+    sel = null,
+    looking = null, // which view it was last fitted to: "home" or "down"
+    touched = false, // turned or zoomed by hand since then
+    held = false,
+    queued = false,
+    closed = false;
+
+  // The two ends' names, kept upright and readable whichever way the truck is turned.
+  const tags = ["Front wall", "Doors"].map(t => {
+    const e = document.createElement("span");
+    e.className = "tk3dtag";
+    e.textContent = t;
+    host.append(e);
+    return e;
+  });
+  // Each sits over the top of its end. Seen from above that is where the items are, so there it moves off the truck: past
+  // its end when the truck runs up the screen, above its end when it runs across.
+  function placeTags() {
+    const w = host.clientWidth,
+      h = host.clientHeight,
+      above = Math.min(
+        1,
+        Math.max(0, (cam.position.y - ctl.target.y) / cam.position.distanceTo(ctl.target) - 0.85) / 0.13,
+      ),
+      spot = (x, y, z) => {
+        const p = new Vector3(x, y, z).project(cam);
+        return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, seen: Math.abs(p.z) <= 1 };
+      },
+      ends = [-K.l / 2, K.l / 2].map(x => ({
+        mid: spot(x, K.h + 12, 0),
+        corners: [spot(x, K.h, -K.w / 2), spot(x, K.h, K.w / 2)],
+      })),
+      dy = ends[1].mid.y - ends[0].mid.y,
+      upright = Math.abs(dy) > Math.abs(ends[1].mid.x - ends[0].mid.x);
+    tags.forEach((e, k) => {
+      const { mid, corners } = ends[k],
+        hw = e.offsetWidth / 2 + 4,
+        hh = e.offsetHeight / 2 + 4,
+        ys = corners.map(c => c.y),
+        off = upright && dy > 0 === (k === 1) ? Math.max(...ys) + hh : Math.min(...ys) - hh,
+        x = Math.max(hw, Math.min(w - hw, mid.x)),
+        y = Math.max(hh, Math.min(h - hh, mid.y + (off - mid.y) * above));
+      e.style.visibility = mid.seen ? "" : "hidden";
+      e.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    });
+  }
+
+  // Draw at the next frame, once, however many changes ask for it; keep drawing only while the view glides to a stop.
+  const frame = () => {
+    queued = false;
+    if (closed) return;
+    const moving = ctl.update(),
+      want = held || moving ? Math.max(0.75, ratio * 0.5) : ratio;
+    if (gl.getPixelRatio() !== want) gl.setPixelRatio(want);
+    gl.render(S, cam);
+    placeTags();
+    if (moving) draw();
+  };
+  const draw = () => {
+    if (queued || closed) return;
+    queued = true;
+    requestAnimationFrame(frame);
+  };
+  ctl.addEventListener("change", draw);
+  ctl.addEventListener("start", () => ((held = touched = true), draw()));
+  ctl.addEventListener("end", () => ((held = false), draw()));
+  ctl.enableDamping = !opts.still;
+  ctl.dampingFactor = 0.12;
+  ctl.maxPolarAngle = 1.5;
+
+  const isBox = () => K.id === "box26";
+  // The view from `dir`, as close as the whole truck fits, and centred: worked out from where its corners land, for any
+  // screen shape.
+  function fit(dir) {
+    const pts = [];
+    for (const x of [isBox() ? -108 : 0, K.l])
+      for (const y of [-40, K.h]) for (const z of [0, K.w]) pts.push(new Vector3(x - K.l / 2, y, z - K.w / 2));
+    const at = new Vector3(),
+      right = new Vector3(),
+      up = new Vector3(),
+      t = Math.tan((cam.fov * Math.PI) / 360);
+    let d;
+    const see = () => {
+      cam.position.copy(dir).multiplyScalar(d).add(at);
+      cam.lookAt(at);
+      cam.updateMatrixWorld();
+      const q = pts.map(p => p.clone().project(cam)),
+        xs = q.map(p => p.x),
+        ys = q.map(p => p.y);
+      return {
+        x0: Math.min(...xs),
+        x1: Math.max(...xs),
+        y0: Math.min(...ys),
+        y1: Math.max(...ys),
+        behind: q.some(p => p.z > 1),
+      };
+    };
+    for (let pass = 0; pass < 5; pass++) {
+      let lo = K.l * 0.2,
+        hi = K.l * 20;
+      for (let i = 0; i < 24; i++) {
+        d = (lo + hi) / 2;
+        const e = see();
+        if (e.x0 > -0.93 && e.x1 < 0.93 && e.y0 > -0.86 && e.y1 < 0.86 && !e.behind) hi = d;
+        else lo = d;
+      }
+      d = hi;
+      const e = see();
+      if (pass === 4) break; // the last pass only fits the distance, so the margin holds
+      right.setFromMatrixColumn(cam.matrixWorld, 0);
+      up.setFromMatrixColumn(cam.matrixWorld, 1);
+      at.addScaledVector(right, ((e.x0 + e.x1) / 2) * t * d * cam.aspect);
+      at.addScaledVector(up, ((e.y0 + e.y1) / 2) * t * d);
+    }
+    ctl.target.copy(at);
+    ctl.minDistance = 60;
+    ctl.maxDistance = d * 1.6;
+    ctl.update();
+    touched = false;
+    draw();
+  }
+  // From the doors' end on the right side, as in the pictures; steeper and more end-on where there is less width.
+  function home() {
+    looking = "home";
+    fit((cam.aspect < 1.3 ? new Vector3(0.95, 0.8, 0.75) : new Vector3(0.8, 0.62, 1)).normalize());
+  }
+  // Straight down, all but a hair, which says which way is up: the front wall on the left as in the flat view, or at the
+  // top on a screen taller than it is wide.
+  function lookDown() {
+    looking = "down";
+    fit(
+      DOWN.clone()
+        .add(cam.aspect < 1 ? new Vector3(1e-3, 0, 0) : new Vector3(0, 0, 1e-3))
+        .normalize(),
+    );
+  }
+
+  const add = o => (S.add(o), owned.add(o), o);
+  // Many boxes (or wheels) as one batch. list: { x, y, z: the corner nearest zero, l, h, w, c }, x and z from the truck's corner.
+  function batch(shape, list) {
+    if (!list.length) return null;
+    const m = new InstancedMesh(shape, new MeshLambertMaterial(), list.length);
+    list.forEach((b, i) => {
+      setBox(o3, b);
+      o3.updateMatrix();
+      m.setMatrixAt(i, o3.matrix);
+      m.setColorAt(i, new Color(b.c));
+    });
+    return add(m);
+  }
+  function setBox(o, b, grow = 0) {
+    o.position.set(b.x + b.l / 2 - K.l / 2, b.y + b.h / 2, b.z + b.w / 2 - K.w / 2);
+    o.scale.set(b.l + grow, b.h + grow, b.w + grow);
+  }
+  // The edges of many boxes as one batch of lines.
+  function outline(list, color, opacity = 1) {
+    const pos = list.flatMap(b =>
+      EDGES.flatMap(([x, y, z]) => [b.x + x * b.l - K.l / 2, b.y + y * b.h, b.z + z * b.w - K.w / 2]),
+    );
+    const g = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(pos, 3));
+    add(new LineSegments(g, new LineBasicMaterial({ color, transparent: opacity < 1, opacity })));
+  }
+  function free(o) {
+    S.remove(o);
+    if (o.geometry !== cube && o.geometry !== drum) o.geometry.dispose();
+    o.material.dispose();
+    if (o.isInstancedMesh) o.dispose();
+  }
+
+  // An item as drawn: a hair smaller than its place, so two side by side show as two.
+  const boxOf = p => ({ x: p.x + 0.6, y: p.z, z: p.y + 0.6, l: p.l - 1.2, h: p.h, w: p.w - 1.2, c: p.c });
+
+  function build() {
+    for (const o of owned) free(o);
+    owned.clear();
+    const bg = new Color(C.bg),
+      T = bg.getHSL({}).l > 0.5 ? DAY : NIGHT,
+      { l, w, h } = K,
+      body = [],
+      wheels = [],
+      put = (x, y, z, l, h, w, c) => (body.push({ x, y, z, l, h, w, c }), body[body.length - 1]);
+    S.background = bg;
+    put(0, -5, 0, l, 5, w, T.boards);
+    for (let k = 1; k < 8; k++) put(0, 0.05, (k * w) / 8 - 0.4, l, 0.3, 0.8, T.gaps);
+    put(0, -17, w * 0.3, l, 12, w * 0.4, T.frame);
+    const axle = x => {
+      for (const z of [2, w - 20]) {
+        wheels.push({ x: x - 20, y: -40, z, l: 40, h: 40, w: 18, c: T.tyre });
+        wheels.push({ x: x - 10, y: -30, z: z - 0.4, l: 20, h: 20, w: 18.8, c: HUB });
+      }
+    };
+    if (isBox()) {
+      put(-74, -14, 6, 66, 62, w - 12, T.body);
+      outline([put(-68, 42, 9, 56, 34, w - 18, T.glass)], T.body);
+      put(-70, 76, 8, 62, 5, w - 16, T.body);
+      put(-104, -14, 8, 32, 38, w - 16, T.body);
+      axle(-66);
+      axle(l * 0.73);
+    } else {
+      // Wheels 80 and 130 in from the doors, the legs 96 in from the front wall; closer together in a short one.
+      axle(l - Math.min(130, l * 0.4));
+      axle(l - Math.min(80, l * 0.2));
+      for (const z of [14, w - 20]) put(Math.min(96, l * 0.2), -40, z, 6, 36, 6, T.frame);
+    }
+    for (const p of loads) if (p.pallet) put(p.x, p.z, p.y, p.l, Math.min(5, p.h), p.w, SKID);
+    batch(cube, body);
+    // The drum is 1 across its half, a box's side is 1 whole: a wheel's length and height are halved.
+    batch(
+      drum,
+      wheels.map(b => ({ ...b, x: b.x + b.l / 4, y: b.y + b.h / 4, l: b.l / 2, h: b.h / 2 })),
+    );
+    const boxes = loads.map(boxOf);
+    loadMesh = batch(cube, boxes);
+    if (boxes.length) outline(boxes, EDGE, 0.55);
+    // See-through walls: only their far sides are drawn, so nothing is ever in front of the items.
+    // Half an inch up, clear of the floor boards: two faces in one place flicker.
+    const inside = { x: 0, y: 0.5, z: 0, l, h: h - 0.5, w },
+      walls = add(
+        new Mesh(
+          cube,
+          new MeshLambertMaterial({
+            color: T.body,
+            side: BackSide,
+            transparent: true,
+            opacity: T.wall,
+            depthWrite: false,
+          }),
+        ),
+      );
+    setBox(walls, inside);
+    outline([inside], T.line);
+    glow.material.color.set(C.accent);
+    glow.material.emissive.set(C.accent);
+    light();
+  }
+  // The glow over the item picked, or none when it isn't in the truck.
+  function light() {
+    const p = loads.find(o => o.id === sel);
+    glow.visible = !!p;
+    if (p) setBox(glow, boxOf(p), 0.9);
+  }
+  function pick(id) {
+    sel = id;
+    light();
+    draw();
+  }
+
+  const size = () => {
+    const w = host.clientWidth,
+      h = host.clientHeight;
+    if (!w || !h) return;
+    gl.setSize(w, h, false);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    // The screen changed shape and nobody has moved the view: fitted again.
+    if (!touched) (looking === "down" ? lookDown : home)();
+    draw();
+  };
+  const watch = new ResizeObserver(size);
+
+  // A tap (not a drag) on an item picks it.
+  const ray = new Raycaster(),
+    v = new Vector2();
+  let down = null;
+  const onDown = e => (down = e.isPrimary ? [e.clientX, e.clientY] : null);
+  const onUp = e => {
+    if (!down || !loadMesh || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+    const r = gl.domElement.getBoundingClientRect();
+    v.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(v, cam);
+    const hit = ray.intersectObject(loadMesh)[0];
+    if (!hit) return;
+    pick(loads[hit.instanceId].id);
+    opts.onPick(sel);
+  };
+  const onLost = e => {
+    e.preventDefault();
+    opts.onLost();
+  };
+  gl.domElement.addEventListener("pointerdown", onDown);
+  gl.domElement.addEventListener("pointerup", onUp);
+  gl.domElement.addEventListener("webglcontextlost", onLost);
+
+  build();
+  size();
+  watch.observe(host);
+
+  return {
+    // The plan worked out again (an item shipped on another phone, another truck), or new colours (the Lights changed).
+    // The view stays where it is unless the truck itself changed.
+    update(next, colors) {
+      const same = ["id", "l", "w", "h"].every(k => next.truck[k] === K[k]);
+      ({ truck: K, loads } = next);
+      if (colors) C = colors;
+      build();
+      if (!same) home();
+      draw();
+    },
+    pick,
+    home,
+    lookDown,
+    // For the browser test: how many items are drawn, which is picked, how many frames were drawn, in how many batches
+    // and at what sharpness, and where the middle of an item's top shows on the page.
+    count: () => loads.length,
+    picked: () => (glow.visible ? sel : null),
+    frames: () => gl.info.render.frame,
+    calls: () => gl.info.render.calls,
+    ratio: () => gl.getPixelRatio(),
+    screenOf(id) {
+      const p = loads.find(o => o.id === id);
+      if (!p) return null;
+      const q = new Vector3(p.x + p.l / 2 - K.l / 2, p.z + p.h, p.y + p.w / 2 - K.w / 2).project(cam),
+        r = gl.domElement.getBoundingClientRect();
+      return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
+    },
+    close() {
+      closed = true;
+      watch.disconnect();
+      ctl.dispose();
+      gl.domElement.removeEventListener("pointerdown", onDown);
+      gl.domElement.removeEventListener("pointerup", onUp);
+      gl.domElement.removeEventListener("webglcontextlost", onLost);
+      for (const o of owned) free(o);
+      owned.clear();
+      glow.material.dispose();
+      cube.dispose();
+      drum.dispose();
+      gl.dispose();
+      gl.forceContextLoss();
+      gl.domElement.remove();
+      tags.forEach(e => e.remove());
+    },
+  };
+}

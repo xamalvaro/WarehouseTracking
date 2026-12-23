@@ -282,7 +282,7 @@ export const SABOTAGE = [
   {
     name: "The 3D view's code saved ahead for everyone (3D view)",
     file: "vite.config.js",
-    find: ' && !/^assets\\/floor3d-/.test(f)',
+    find: ' && !/^assets\\/(three|floor3d|truck3d)-/.test(f)',
     put: "",
     fails: ["3D view: three.js is in its own file only, never in the map's download nor saved ahead by the service worker"],
   },
