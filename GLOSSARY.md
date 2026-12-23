@@ -89,6 +89,13 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Shipping record**: what shipped, when, from which dock and who shipped it, kept 2 years (the items themselves are deleted after 60 days): one record per customer each time items ship, taken back by Undo. On Download everything's **Shipping record** sheet. *Database:* `shipments` (5B, ADR 0023). *Code:* `shipmentsOf` in `src/shipments.js`, `recordShipments` in `src/sync.js`.
 - **Shipped history** (6B): the **Shipped** tab on a customer contact's page: each shipment of their customer's items in the last 2 years, newest first (when, which dock, how many, the packing slip number and its items: label, job, PO, type, size, weight), with a search and **Show older**, and **Reprint slip** once packing slips are in. Never who shipped or where from. Read from the **customer copy** of each shipping record, saved beside it. *Database:* `views/{key}/shipped/{record id}` (ADR 0025). *Code:* `customerCopyOf` in `src/shipments.js`, `listenShipped` in `src/sync.js`, `drawShipped` in `src/customer.js`.
 
+## Truck packer
+- **Truck** (TP): what a load goes in: a 26 ft box truck or a 53 ft trailer. Never "vehicle" or "container". *Code:* `TRUCKS` in `src/packer.js`.
+- **Truck plan**: where each item goes in one truck. Never "load plan" (a load is an item on the floor). *Code:* `packTruck` in `src/packer.js`.
+- **Front wall** / **doors**: the truck's two ends. Loading starts at the front wall.
+- **Stop**: one delivery on the truck's trip, a customer or a job. The first stop is unloaded first, so it is loaded last.
+- **OK to stack on**: marked by a person, for this truck plan only: another item may sit on this one. *Code:* `stackOn` in `src/packer.js`.
+
 ## Working together
 - **Account menu**: what opens when you tap your account at the top right: who is signed in, then three groups (UX 6, 2026-12-19): **Everyday** (**Labels and scanning**, **Settings**), **Reports** (**Storage report**, **Shipped**, **Bills** for admins) and **Help and account** (**Help**, **Switch account**, **Sign out**). It scrolls on a short screen (a phone sideways).
 - **Labels and scanning** (was **Scanning info**, renamed 2026-12-19, UX 6): the page opened from the account menu with how scanning works (the three steps, **Step-by-step guide**) and **Print labels**, for everyone, as before. It is the same layer as Settings, its other page (`#scanPage`, address `#scanning`), and leaves the same way. Replaced the "Labels and scanning" section at the bottom of the map (2026-12-15). An item's **Print label**, **Print their labels** after an import and the setup checklist's **Show me** for labels open it. *Code:* `showSettings(push, "scan")`, `showLabels()`.
