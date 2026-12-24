@@ -608,7 +608,6 @@ try {
   ok("Saved offline while someone else saved it: theirs stays, and mine is kept beside it", /will be saved for everyone when you're back online/.test(later) && (await thursday()).truck.kind === "box" && kept?.truck.kind === "trailer" && kept.order[0] === mineNow, later + JSON.stringify(kept));
 
   // ---- moving items by hand (TP:7): a finger, the arrows only, one on another, and someone else opens the plan ----
-  await A.click('[data-pk="clear"]');
   await add(A, "Pier 5, Gate 2");
   await A.click('[data-pk="truck"]');
   await pickTruck(A, "26 ft box truck");
