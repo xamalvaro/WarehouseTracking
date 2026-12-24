@@ -6,7 +6,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { clearAll, clearAuth, allow, putMany, get } from "./seed.mjs";
+import { clearAll, clearAuth, allow, put, putMany, get, list } from "./seed.mjs";
 import { codeFor } from "../src/model.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
 import { sheetHtml } from "../src/app/truck/sheet.js";
@@ -56,12 +56,14 @@ const browser = await chromium.launch();
 async function person(email, name, opts) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  page.on("dialog", d => d.accept()); // Clear list asks first
+  // Clear list asks first, and leaving a plan with changes not saved: answered yes, or no while says.no is set.
+  const says = { no: false, last: "" };
+  page.on("dialog", d => { says.last = d.message(); return says.no ? d.dismiss() : d.accept(); });
   await page.goto(BASE);
   await page.waitForFunction(() => window.__testSignIn);
   await page.evaluate(([e, n]) => window.__testSignIn(e, n), [email, name]);
   await page.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
-  return { page, errors };
+  return { page, errors, says, ctx };
 }
 const text = (p, sel) => p.evaluate(s => document.querySelector(s).textContent.replace(/\s+/g, " ").trim(), sel);
 // Every number in the drawing: how many there are, and those not wholly inside their own item or hidden there
@@ -79,7 +81,13 @@ const numbers = p => p.evaluate(() => {
   };
 });
 const small = p => p.evaluate(() => [...document.querySelectorAll("#truck button, #truck input:not([type=checkbox]), #truck label.chk")].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 43.5).map(e => e.textContent || e.name));
+// How many of them can be seen.
+const seen = (p, sel) => p.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.checkVisibility()).length, sel);
 const counts = async p => { const m = /^(\d+) of (\d+) items? fits?/.exec(await text(p, "#tkTiles")); return m && { fit: +m[1], of: +m[2] }; };
+// Which truck?: its rows as they read, and picking one.
+const truckRows = async p => { if (!(await p.isVisible("#tkWhich"))) await p.click("#tkTruckBtn"); return p.evaluate(() => [...document.querySelectorAll("#tkTruckList li")].map(l => (l.querySelector("b") || l).textContent + (l.matches(".here") ? "*" : ""))); };
+const pickTruck = async (p, name) => { await truckRows(p); await p.locator("#tkTruckList .tkrow").filter({ has: p.locator(`b:text-is("${name}")`) }).click(); };
+const typeTruck = async (p, o) => { for (const [k, v] of Object.entries(o)) await p.fill(`#tkSize [name="${k}"]`, String(v)); await p.click('#tkSize [type="submit"]'); };
 
 try {
   await clearAll();
@@ -87,7 +95,7 @@ try {
   await allow("ana@example.com");
   await allow("sam@example.com", { admin: true });
   await putMany([...ITEMS, ...STOPS]);
-  const [{ page: A, errors: aErr }, { page: S, errors: sErr }] = await Promise.all([
+  const [{ page: A, errors: aErr, ctx: aCtx }, { page: S, errors: sErr, says }] = await Promise.all([
     person("ana@example.com", "Ana Torres", { ...devices["Pixel 7"], colorScheme: "light" }),
     person("sam@example.com", "Sam Rivera", { viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2, colorScheme: "dark" }),
   ]);
@@ -155,33 +163,52 @@ try {
   await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
   await A.screenshot({ path: SHOTS + "truck-phone-day.png", fullPage: false });
 
-  // ---- another truck, then a lower door typed ----
-  await A.click('[data-truck="trailer53"]');
+  // ---- another truck, then one of our own that an admin adds (TP:6) ----
+  await pickTruck(A, "53 ft trailer");
   const trailer = await counts(A), far = await numbers(A);
-  await A.click("#tkSizeBtn");
-  const tiny = await small(A);
-  ok("…Truck size's boxes and buttons and Open it are at least 44 px tall", (await A.isVisible("#tkOpen")) && (await A.isVisible("#tkUsual")) && !tiny.length, tiny.join());
-  await A.click("#tkSizeBtn");
   ok("The 53 ft trailer takes every item not on hold, the tall one too", trailer.fit === 16 && trailer.of === 17, JSON.stringify(trailer));
   ok("…its numbers are inside their items on a phone, small boxes too", far.n > 10 && !far.bad.length, JSON.stringify(far));
-  await A.click("#tkSizeBtn");
-  await A.fill('#tkSize [name="doorH"]', "200");
-  await A.click('#tkSize [type="submit"]');
-  ok("A door size no truck has is refused, saying what is allowed", /Door height: whole inches from 24 to 132/.test(await text(A, "#tkSizeMsg")) && (await counts(A)).fit === 16);
-  await A.fill('#tkSize [name="doorH"]', "71");
-  await A.click('#tkSize [type="submit"]');
-  ok("A lower door leaves out what is now too tall for it", /72 in, the door is 71 in/.test(await text(A, "#tkLeft")) && !(await A.isVisible("#tkSize")) && (await counts(A)).fit === 14, await text(A, "#tkLeft"));
+  const none = await truckRows(A);
+  ok("Which truck? on a worker's phone: no trucks of ours yet, the two usual sizes, nothing to add or change, 44 px", /^Our trucks,None yet\. An admin can add them here\.,Usual sizes,26 ft box truck,53 ft trailer\*$/.test(none.join()) && !(await seen(A, "#tkAddTruck")) && !(await small(A)).length, none.join() + (await small(A)).join());
+  await S.click("#pickOv");
+  await S.click('[data-pk="truck"]');
+  await S.click("#tkTruckBtn");
+  await S.click("#tkAddTruck");
+  await S.click('[data-tkind="trailer"]');
+  await typeTruck(S, { name: "Reefer trailer", doorH: 200 });
+  ok("An admin adds a truck: a door size no truck has is refused, saying what is allowed", /Door height: whole inches from 24 to 132/.test(await text(S, "#tkSizeMsg")) && !(await get("meta/trucks")));
+  await typeTruck(S, { doorH: 109 });
+  ok("…so is a door taller than the inside", /can't be taller than the inside/.test(await text(S, "#tkSizeMsg")) && !(await get("meta/trucks")));
+  await typeTruck(S, { doorH: 71 });
+  await until(async () => (await truckRows(A)).includes("Reefer trailer"));
+  const canChange = await seen(A, "#tkAddTruck, [data-tchange]");
+  await pickTruck(A, "Reefer trailer");
+  ok("…saved, a worker's phone can pick it, and what is too tall for its door is left out", (await text(A, "#tkTruckName")) === "Reefer trailer" && /72 in, the door is 71 in/.test(await text(A, "#tkLeft")) && (await counts(A)).fit === 14 && !canChange, canChange + (await text(A, "#tkLeft")));
+  // Standard 7: Change held open while another admin saves the same truck.
+  await S.click("#tkTruckBtn");
+  await S.click("[data-tchange]");
+  const saved = await get("meta/trucks"), [tid] = Object.keys(saved.trucks);
+  await put("meta/trucks", { ...saved, trucks: { [tid]: { ...saved.trucks[tid], maxLbs: 41000 } } });
+  await until(async () => /of 41,000/.test(await text(A, "#tkTiles")));
+  await typeTruck(S, { name: "Reefer 1" });
+  const both = await until(async () => { const t = (await get("meta/trucks")).trucks[tid]; return t.name === "Reefer 1" && t; });
+  ok("A truck's form held open while another admin changes it keeps their change", both?.maxLbs === 41000 && both.doorH === 71 && !!(await until(async () => (await text(A, "#tkTruckName")) === "Reefer 1")), JSON.stringify(both));
+  await S.click("#tkTruckBtn");
+  await S.click("#tkAddTruck");
+  await typeTruck(S, { name: "reefer 1" });
+  ok("…and two trucks can't have the same name, whatever the capitals", /already a truck called Reefer 1/.test(await text(S, "#tkSizeMsg")));
+  await S.keyboard.press("Escape");
+  await S.click('#truck [data-close="truck"]');
 
-  // ---- live: Sam ships one while Ana has another picked and is typing a size ----
+  // ---- live: Sam ships one while Ana has another picked and is typing a name ----
   const rows = () => A.evaluate(() => [...document.querySelectorAll("#tkOrder [data-tload]")].map(b => b.dataset.tload));
   const [keepIt, gone] = await rows();
   await A.click(`#tkOrder [data-tload="${keepIt}"]`);
-  await A.click("#tkSizeBtn");
-  await A.locator('#tkSize [name="l"]').press("End");
-  await A.locator('#tkSize [name="l"]').pressSequentially("9");
-  const typed = await A.inputValue('#tkSize [name="l"]'),
+  await A.click("#tkSave");
+  await A.locator("#tkNameIn").press("End");
+  await A.locator("#tkNameIn").pressSequentially("9");
+  const typed = await A.inputValue("#tkNameIn"),
     scroll = await A.evaluate(() => (document.querySelector("#truck").scrollTop = 150));
-  await S.click("#pickOv");
   const ship = async id => {
     await S.check(`#pickBody [data-pk="tick"][data-id="${id}"]`);
     await S.click('[data-pk="ship"]');
@@ -189,8 +216,8 @@ try {
   };
   await ship(gone);
   ok("Another phone ships an item: it leaves the plan", !!(await until(async () => !(await rows()).includes(gone) && (await counts(A)).of === 16)));
-  const after = await A.evaluate(() => ({ v: document.activeElement.name, picked: document.querySelector('#tkOrder [aria-pressed="true"]')?.dataset.tload, scroll: document.querySelector("#truck").scrollTop }));
-  ok("…the picked item, the box being typed in and the scroll stay", after.v === "l" && (await A.inputValue('#tkSize [name="l"]')) === typed && after.picked === keepIt && Math.abs(after.scroll - scroll) < 2, JSON.stringify({ after, typed, scroll, keepIt }));
+  const after = await A.evaluate(() => ({ v: document.activeElement.id, picked: document.querySelector('#tkOrder [aria-pressed="true"]')?.dataset.tload, scroll: document.querySelector("#truck").scrollTop }));
+  ok("…the picked item, the box being typed in and the scroll stay", after.v === "tkNameIn" && /9$/.test(typed) && (await A.inputValue("#tkNameIn")) === typed && after.picked === keepIt && Math.abs(after.scroll - scroll) < 2, JSON.stringify({ after, typed, scroll, keepIt }));
   const off = (await rows())[1];
   await S.click(`#pickBody [data-pk="rm"][data-id="${off}"]`);
   ok("…one taken off the list on another phone leaves the plan too", !!(await until(async () => !(await rows()).includes(off) && (await counts(A)).of === 15)));
@@ -200,7 +227,7 @@ try {
 
   // ---- Esc, Close, and the truck kept on this phone ----
   await A.keyboard.press("Escape");
-  ok("Esc closes Truck size first, not the page", (await A.isHidden("#tkSize")) && (await A.isVisible("#truck")));
+  ok("Esc closes the open panel first, not the page", (await A.isHidden("#tkName")) && (await A.isVisible("#truck")));
   await A.evaluate(() => document.querySelector("#truck").click());
   await A.keyboard.type("D-2");
   await A.keyboard.press("Enter");
@@ -216,12 +243,17 @@ try {
   await A.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
   await A.click("#pickOv");
   await A.click('[data-pk="truck"]');
-  await A.click("#tkSizeBtn");
-  ok("The truck and its typed size are kept on this phone", (await A.getAttribute('[data-truck="trailer53"]', "aria-pressed")) === "true" && (await A.inputValue('#tkSize [name="doorH"]')) === "71");
+  ok("The truck picked is kept on this phone", (await text(A, "#tkTruckName")) === "Reefer 1");
   ok("…and so is Flat", (await A.isVisible("#tkDraw svg")) && (await A.getAttribute("#tkFlat", "aria-pressed")) === "true");
-  await A.click("#tkUsual");
-  ok("Use the usual size puts the starting size back", (await A.inputValue('#tkSize [name="doorH"]')) === "105" && !/the door is 71/.test(await text(A, "#tkLeft")));
-  await A.keyboard.press("Escape");
+  // A size typed on this phone before TP:6 isn't lost. (Closed first: the page keeps the truck picked as it hears of it.)
+  await A.click('#truck [data-close="truck"]');
+  await A.evaluate(() => localStorage.setItem("ns-truck", JSON.stringify({ truck: "box26", sizes: { box26: { l: 288, w: 96, h: 90, doorW: 92, doorH: 71, maxLbs: 9500 } } })));
+  await A.reload();
+  await A.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
+  await A.click("#pickOv");
+  await A.click('[data-pk="truck"]');
+  ok("A size typed on this phone before is still picked, listed as your size", (await truckRows(A)).includes("26 ft box truck, your size*") && /72 in, the door is 71 in/.test(await text(A, "#tkLeft")), (await truckRows(A)).join());
+  await pickTruck(A, "53 ft trailer");
   await A.keyboard.press("Escape");
   ok("Esc on the page closes only it: the pick list is still open", (await A.isHidden("#truck")) && (await A.isVisible("#pickBody")));
 
@@ -238,30 +270,32 @@ try {
   await S.waitForTimeout(500);
   await S.screenshot({ path: SHOTS + "truck-desktop-night-3d.png" });
   const n3d = await in3d(S, () => window.__app.truck3d().count());
-  await S.click('[data-truck="trailer53"]');
+  await pickTruck(S, "53 ft trailer");
   ok("On a computer, another truck chosen is drawn in 3D too", !!(await until(() => in3d(S, n => window.__app.truck3d().count() > n, n3d))), String(n3d));
   await S.waitForTimeout(500);
   await S.screenshot({ path: SHOTS + "truck-desktop-night-3d-trailer.png" });
-  await S.click('[data-truck="box26"]');
+  await pickTruck(S, "26 ft box truck");
   await S.click("#tkFlat");
   const wide = await numbers(S);
   ok("On a computer the numbers are inside their items too", wide.n > 5 && !wide.bad.length, JSON.stringify(wide));
   await S.screenshot({ path: SHOTS + "truck-desktop-night.png" });
-  await S.click("#tkSizeBtn");
-  await S.fill('#tkSize [name="doorH"]', "24");
-  await S.fill('#tkSize [name="doorW"]', "24");
-  await S.click('#tkSize [type="submit"]');
+  await truckRows(S);
+  await S.click("#tkAddTruck");
+  await typeTruck(S, { name: "Tiny", doorH: 24, doorW: 24 });
   await S.waitForSelector("#tkDraw svg", { timeout: 2000 }).catch(() => {});
   ok("A door only the small box fits leaves just that one", (await counts(S)).fit === 1, await text(S, "#tkTiles"));
-  await S.click("#tkSizeBtn");
-  await S.fill('#tkSize [name="h"]', "36");
-  await S.fill('#tkSize [name="maxLbs"]', "1");
-  await S.click('#tkSize [type="submit"]');
+  await truckRows(S);
+  await S.click('[aria-label="Change Tiny"]');
+  await typeTruck(S, { h: 36, maxLbs: 1 });
   const small1 = await S.evaluate(() => document.querySelector("#tkOrder [data-tload]").dataset.tload);
   await S.click('#truck [data-close="truck"]');
   await S.click(`#pickBody [data-pk="rm"][data-id="${small1}"]`);
   await S.click('[data-pk="truck"]');
   ok("An empty truck says why instead of a bare box", /Nothing can go on this truck: .*too big for/.test(await text(S, "#tkDraw")) && !(await S.$("#tkDraw svg")), await text(S, "#tkDraw"));
+  await truckRows(S);
+  await S.click('[aria-label="Change Tiny"]');
+  await S.click("#tkDelTruck");
+  ok("A deleted truck goes for everyone, and who had it picked is back on the usual box truck", (await text(S, "#tkTruckName")) === "26 ft box truck" && !!(await until(async () => Object.values((await get("meta/trucks")).trucks).map(t => t.name).join() === "Reefer 1")));
 
   // ---- stops (TP:4): two jobs, moved into another order ----
   const add = async (p, words) => { await p.fill("#pickIn", words); await p.click('#pickAdd [type="submit"]'); };
@@ -275,7 +309,7 @@ try {
   await reopen(A);
   await add(A, "Harbor Library");
   await A.click('[data-pk="truck"]');
-  await A.click('[data-truck="box26"]');
+  await pickTruck(A, "26 ft box truck");
   ok("One job: no Stops list, the page as it was", (await A.isVisible("#tkOrder [data-tload]")) && (await A.isHidden("#tkStopBox")) && !(await A.$("#tkOrder .cthead")) && !/Stop \d/.test(await text(A, "#tkSide")));
   await A.click('#truck [data-close="truck"]');
   await add(A, "Annex 3");
@@ -348,7 +382,7 @@ try {
   const drawn = () => A.evaluate(() => { const g = [...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")], later = g.filter(e => e.matches(".later")); return { solid: g.length - later.length, later: later.length, words: later.filter(e => e.querySelector("text")).length, now: g.filter(e => e.matches(".now")).map(e => e.dataset.tload).join() }; });
   await A.click("#tkStart");
   ok("Start loading: the first item, where to get it, where it goes, which way and its stop", (await at1()) === "1 of 10" && (await step()).includes(await label(plan[0])) && /Get it from ?Floor A.*Put it ?(Left|Right) side, against the front wall ?Which way ?Long side (along|across) the truck ?Stop ?2 ?Annex 3/.test(await step()), await step());
-  ok("…the truck, its size and the stops can't be changed, Back can't be pressed yet, buttons at least 44 px", (await A.isVisible("#tkStop")) && !(await A.isVisible("#tkTrucks, #tkSizeBtn, #tkSide, #truck .dclose")) && (await A.isDisabled("#tkBack")) && !(await small(A)).length, (await small(A)).join());
+  ok("…the truck, its size and the stops can't be changed, Back can't be pressed yet, buttons at least 44 px", (await A.isVisible("#tkStop")) && !(await seen(A, "#tkTruckBtn, #tkPlanBtns, #tkSide, #truck .dclose")) && (await A.isDisabled("#tkBack")) && !(await small(A)).length, (await small(A)).join());
   await A.locator("#tkNext").dblclick();
   ok("…pressed twice at once, Loaded, next counts once", (await at1()) === "2 of 10", await at1());
   await press("#tkNext");
@@ -368,8 +402,8 @@ try {
   await A.keyboard.type("D-2");
   await A.keyboard.press("Enter");
   ok("…a dock label scanned while loading says to close the page first", !!(await until(async () => /Close the truck page first/.test(await text(A, "#toast")) && (await A.isVisible("#toast")), 3000)) && (await at1()) === "2 of 10");
-  const list = await get("meta/picklist");
-  ok("…and nothing was ticked or shipped", !(list.picked || []).length && !(await get(`items/${plan[0]}`)).shippedAt, JSON.stringify(list));
+  const pickList = await get("meta/picklist");
+  ok("…and nothing was ticked or shipped", !(pickList.picked || []).length && !(await get(`items/${plan[0]}`)).shippedAt, JSON.stringify(pickList));
 
   // ---- another phone ships one that is still to load ----
   const nextAt = () => A.evaluate(() => Math.round(document.querySelector("#tkNext").getBoundingClientRect().top));
@@ -439,6 +473,138 @@ try {
   };
   const sheets = [await pagesAt(false), await pagesAt(true)];
   ok("A normal truck's loading sheet prints on one page, large text on or off", pack.placed.length === 17 && sheets.join() === "1,1", `${pack.placed.length} items, pages ${sheets}`);
+
+  // ---- saved plans (TP:6): a worker saves one, the pick list is cleared, someone else opens it ----
+  const sub = p => text(p, "#tkSub"), planDocs = () => list("plans"), planRow = (p, name) => p.locator("#tkPlanList li").filter({ has: p.locator(`b:text-is("${name}")`) });
+  await A.click('#truck [data-close="truck"]');
+  await A.click('[data-pk="clear"]');
+  await add(A, "Harbor Library, Annex 3");
+  await A.click('[data-pk="truck"]');
+  await A.click('[data-tmove="1"][aria-label^="Move Harbor Library down"]');
+  const mine = await counts(A), order = await stops(A);
+  await A.click("#tkSave");
+  const offered = await A.inputValue("#tkNameIn");
+  await A.keyboard.type(codeFor(9020));
+  await A.keyboard.press("Enter");
+  ok("Save plan offers the stops' names, and a label scanned into the box isn't taken as the name (standard 22)", offered === "Annex 3, Harbor Library" && /That's a label/.test(await text(A, "#tkNameMsg")) && !(await planDocs()).length && !(await small(A)).length, offered + (await small(A)).join());
+  await A.fill("#tkNameIn", "Thursday, north route");
+  await A.keyboard.press("Enter");
+  const doc1 = await until(async () => (await planDocs())[0]);
+  ok("…saved by a worker: what it is worked out from, and the page says so", doc1?.name === "Thursday, north route" && doc1.ids.length === mine.of && doc1.truck.name === "26 ft box truck" && doc1.fit === mine.fit && !doc1.placed && /^Thursday, north route · \d+ items · saved$/.test(await sub(A)) && (await text(A, "#tkSave")) === "Saved", (await sub(A)) + JSON.stringify(doc1));
+  if (await S.isVisible("#truck")) await S.click('#truck [data-close="truck"]');
+  await S.click('[data-pk="clear"]');
+  await S.click('[data-pk="plans"]');
+  await until(() => planRow(S, "Thursday, north route").isVisible());
+  await S.screenshot({ path: SHOTS + "truck-desktop-night-plans.png" });
+  await planRow(S, "Thursday, north route").locator("button").click();
+  const theirs = await counts(S);
+  ok("The pick list cleared, someone else opens it: as many items, the same stops, and the list stays empty", JSON.stringify(theirs) === JSON.stringify(mine) && (await stops(S)) === order && !(await get("meta/picklist")).ids?.length, JSON.stringify({ mine, theirs }) + (await stops(S)));
+
+  // ---- both change it ----
+  await S.click('[data-tmove="1"][aria-label^="Move Annex 3 down"]');
+  says.no = true;
+  await S.click('#truck [data-close="truck"]');
+  ok("A change isn't saved by itself, and leaving asks first", /changes not saved/.test(await sub(S)) && /Leave without saving/.test(says.last) && (await S.isVisible("#truck")), (await sub(S)) + says.last);
+  says.no = false;
+  await pickTruck(A, "53 ft trailer");
+  await A.click("#tkSave");
+  await until(async () => (await planDocs())[0].truck.kind === "trailer");
+  await S.waitForTimeout(500);
+  await S.click("#tkSave");
+  ok("Someone saved it meanwhile: it says who, and nothing is overwritten", /^Ana T\. saved Thursday, north route/.test(await text(S, "#tkClashSay")) && (await S.isVisible("#tkMine")) && (await planDocs())[0].truck.kind === "trailer", await text(S, "#tkClashSay"));
+  await S.click("#tkMine");
+  await S.fill("#tkNameIn", "South route");
+  await S.keyboard.press("Enter");
+  const two = await until(async () => { const l = await planDocs(); return l.length === 2 && l; });
+  ok("…saving mine as a new plan keeps both", two && two.find(p => p.name === "South route").truck.kind === "box" && two.find(p => p.name === "Thursday, north route").truck.kind === "trailer" && /^South route .* saved$/.test(await sub(S)), await sub(S));
+
+  // ---- one of its items ships ----
+  const out = doc1.ids[0];
+  await put(`items/${out}`, { ...(await get(`items/${out}`)), status: "shipped", rack: null, shippedAt: Date.now(), ch: new Date() });
+  await S.click("#tkPlansBtn");
+  ok("An item that ships leaves the plan, and the list says so", !!(await until(async () => (await counts(S)).of === mine.of - 1)) && /1 item has shipped since/.test(await planRow(S, "Thursday, north route").textContent()) && / saved$/.test(await sub(S)), (await text(S, "#tkPlanList")) + (await sub(S)));
+  await planRow(S, "South route").getByText("Rename").click();
+  await S.fill("#tkNameIn", "South, second truck");
+  await S.keyboard.press("Enter");
+  ok("Rename", !!(await until(async () => (await planDocs()).some(p => p.name === "South, second truck" && p.who === "Sam R."))));
+  await S.click("#tkPlansBtn");
+  await planRow(S, "South, second truck").getByText("Delete").click();
+  const goneNow = await until(async () => (await planDocs()).length === 1);
+  await S.click("#toast [data-undo]");
+  ok("Delete, and its Undo puts it back", !!goneNow && !!(await until(async () => (await planDocs()).some(p => p.name === "South, second truck" && p.ids.length))) && /^From the pick list/.test(await sub(S)), await sub(S));
+  await A.click("#tkPlansBtn");
+  ok("…the list on a phone: every button at least 44 px", (await A.locator("#tkPlanList .tkacts button").count()) === 3 && !(await small(A)).length, (await small(A)).join());
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  await A.screenshot({ path: SHOTS + "truck-phone-day-plans.png" });
+  await A.keyboard.press("Escape");
+
+  // ---- the plan open here follows a save made elsewhere, what was unticked too: the next save would put it back ----
+  const NAME = "Thursday, north route", stacked = p => text(p, "#tkStackN"), thursday = async () => (await planDocs()).find(p => p.name === NAME);
+  const openPlan = async p => { if (!(await p.isVisible("#tkPlans"))) await p.click("#tkPlansBtn"); await planRow(p, NAME).locator("button").first().click(); };
+  await openPlan(S);
+  await S.locator("#tkOrder [data-tload]").first().click();
+  await S.click("#tkOk");
+  await S.click("#tkSave");
+  const ticked = await until(async () => /^1 item OK/.test(await stacked(A)));
+  await S.click("#tkOk");
+  await S.click("#tkSave");
+  ok("What someone else ticks or unticks as OK to stack on, and saves, is so on a phone with the plan open", ticked && !!(await until(async () => /^Nothing is stacked/.test(await stacked(A)))) && / saved$/.test(await sub(A)), await stacked(A));
+
+  // ---- one of our trucks made from the size typed on this phone, and deleted while someone has a plan open ----
+  await S.evaluate(() => localStorage.setItem("ns-truck", JSON.stringify({ truck: "box26", sizes: { box26: { l: 288, w: 96, h: 90, doorW: 92, doorH: 71, maxLbs: 9500 } } })));
+  await reopen(S);
+  await S.click('[data-pk="plans"]');
+  await openPlan(S);
+  await S.click("#tkTruckBtn");
+  await S.click("[data-tmine]");
+  await typeTruck(S, { name: "Old box" });
+  await until(async () => Object.values((await get("meta/trucks")).trucks).some(t => t.name === "Old box"));
+  says.no = false;
+  await S.click('#truck [data-close="truck"]');
+  await S.click('[data-pk="plans"]');
+  ok("Save as one of our trucks, with a saved plan open: the pick list's plan has the truck too, and your size is gone", (await truckRows(S)).join() === "Our trucks,Old box*,Reefer 1,Usual sizes,26 ft box truck,53 ft trailer", (await truckRows(S)).join());
+  await A.click('#truck [data-close="truck"]');
+  await A.click('[data-pk="plans"]');
+  await A.keyboard.press("Escape");
+  await pickTruck(A, "Old box");
+  await openPlan(A);
+  await S.click('[aria-label="Change Old box"]');
+  await S.click("#tkDelTruck");
+  const told = await until(async () => /Old box was deleted/.test(await text(A, "#toast")));
+  ok("One of our trucks deleted elsewhere: the saved plan open here keeps its own, the pick list's plan goes back to the usual one", told && (await text(A, "#tkTruckName")) === "53 ft trailer" && / saved$/.test(await sub(A)), (await text(A, "#tkTruckName")) + (await sub(A)));
+
+  // ---- loading a saved plan: how far it got is kept by plan ----
+  await A.click("#tkStart");
+  await press("#tkNext");
+  await press("#tkNext");
+  await A.keyboard.press("Escape");
+  await A.click('#truck [data-close="truck"]');
+  await A.click('[data-pk="plans"]');
+  await until(() => planRow(A, NAME).isVisible());
+  const listGot = [await A.isVisible("#tkGot"), await text(A, "#tkPlanList")];
+  await openPlan(A);
+  await A.click("#tkStart");
+  await press("#tkNext");
+  await reopen(A);
+  await A.click('[data-pk="plans"]');
+  await openPlan(A);
+  ok("How far a saved plan is loaded is kept on this phone, for that plan only, and goes on from there", !listGot[0] && /2 of \d+ loaded, on this phone/.test(listGot[1]) && /^3 of \d+ loaded\./.test(await text(A, "#tkGot")), listGot[1] + (await text(A, "#tkGot")));
+
+  // ---- saved with no signal, the page closed, and someone else saves it first ----
+  await aCtx.setOffline(true);
+  await A.locator('[data-tmove="1"]:not([disabled])').first().click();
+  const mineNow = await A.evaluate(() => document.querySelector("#tkStops [data-tstop]").dataset.tstop);
+  await A.click("#tkSave");
+  const later = await text(A, "#toast");
+  await A.click('#truck [data-close="truck"]');
+  await openPlan(S);
+  await pickTruck(S, "26 ft box truck");
+  await S.click("#tkSave");
+  await until(async () => (await thursday()).truck.kind === "box");
+  await aCtx.setOffline(false);
+  const kept = await until(async () => (await planDocs()).find(p => p.name === `${NAME} (mine)`), 40000);
+  ok("Saved offline while someone else saved it: theirs stays, and mine is kept beside it", /will be saved for everyone when you're back online/.test(later) && (await thursday()).truck.kind === "box" && kept?.truck.kind === "trailer" && kept.order[0] === mineNow, later + JSON.stringify(kept));
+
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {
   ok("the test ran to its end", false, e.stack.split("\n").slice(0, 4).join(" "));

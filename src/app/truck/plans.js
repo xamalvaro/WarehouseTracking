@@ -1,0 +1,378 @@
+// Saved plans (TP:6): a truck plan kept for everyone, by name (plans/{id}, ADR 0030). What is saved is what the plan is
+// worked out from: opened, it is packed again from the items as they are now. The plan open on the page is OPEN in
+// kept.js. Its changes are saved only with Save plan, and never over someone else's save: the database refuses a save
+// made from an older one (save, was), and the person chooses.
+import { TRUCKS } from "../../packer.js";
+import { PLAN_ITEMS_MAX, PLAN_NAME_MAX, cleanName, goneSince, samePlan, truckDoc, truckFrom } from "../../ourtrucks.js";
+import * as Sync from "../../sync.js";
+import { $, ME, esc, plural, toast } from "../base/dom.js";
+import { when } from "../base/items.js";
+import { findAny } from "../base/item-lists.js";
+import { parseCode } from "../base/places.js";
+import { KEPT, OPEN, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
+import { closePanel, panelOpen, showPanel } from "./panels.js";
+
+const PAGE = 50, // plans listed at first, and how many more each Show older adds
+  LATER = "will be saved for everyone when you're back online. Keep the map open until then.",
+  NOT_YET = "Saved plans aren't switched on for this map yet. Everything else on this page works.";
+let list = null, // the saved plans, newest change first; null until heard
+  refused = false,
+  asked = PAGE,
+  stopList = null,
+  stopOne = null,
+  naming = "new", // what the name box is for: "new", "copy" (mine, beside theirs) or "rename"
+  P = null, // the plan on the page, from planNow() in truck-page.js
+  page = { planNow: () => null, draw: () => {}, turned: () => {} };
+
+export function listenSaved() {
+  stopList?.();
+  stopList = Sync.listenPlans(asked, l => {
+    refused = !l;
+    list = l || [];
+    page.draw();
+  });
+}
+export function leaveSaved() {
+  stopList?.();
+  stopList = null;
+  asked = PAGE;
+  list = null;
+  show(null);
+}
+
+// ---------- The plan on the page ----------
+// What a person chose for it, as it is saved. P.its: its items that haven't shipped, those on hold too.
+function chosen() {
+  const keys = new Set(P.its.map(stopKey[KEPT.by]));
+  return {
+    truck: P.truck,
+    by: KEPT.by,
+    order: KEPT.order[KEPT.by].filter(k => keys.has(k)),
+    stackOn: KEPT.stackOn.filter(id => P.its.some(it => it.id === id)),
+  };
+}
+const isChanged = () =>
+  !samePlan(
+    OPEN.base,
+    chosen(),
+    P.its.map(stopKey[KEPT.by]),
+    P.its.map(it => it.id),
+  );
+// Deleted on another phone, the plan still says how far its loading got here: that is lost with the page too.
+const unsaved = () => !!OPEN && (OPEN.refused || isChanged() || (OPEN.gone && begun(OPEN.kept.loading)));
+// Asked before the page leaves the open plan: true to go on.
+export function mayLeave() {
+  P = page.planNow();
+  return !unsaved() || confirm(`Leave without saving? Your changes to ${OPEN.name} will be lost.`);
+}
+const baseOf = d => ({ truck: truckFrom(d.truck) || TRUCKS.box26, by: d.by, order: d.order, stackOn: d.stackOn });
+// The choices of a saved plan in the shape the page keeps them.
+const keptOf = b => ({
+  ...fresh(),
+  by: b.by,
+  order: { ...fresh().order, [b.by]: [...b.order] },
+  stackOn: [...b.stackOn],
+});
+// Puts a saved plan on the page, or the pick list's again (null).
+function show(d) {
+  stopOne?.();
+  stopOne = null;
+  if (!d) return setOpen(null);
+  const base = baseOf(d),
+    o = {
+      ...d,
+      base,
+      truck: base.truck,
+      kept: keptOf(base),
+      sent: 0,
+      sure: d.save, // the last save the database is known to have
+      there: !!d.save, // it is in the database: not a new one still on its way
+      lost: false, // a save of what this person chose was refused
+      theirs: null,
+      gone: false,
+      refused: false,
+    };
+  setOpen(o);
+  stopOne = Sync.listenPlan(o.id, now => {
+    o.last = now;
+    settle(o);
+  });
+}
+// What the database has now, against what is on the page. While a save of this phone's is on its way nothing is decided.
+function settle(o) {
+  if (o !== OPEN || o.sent || o.last === undefined) return;
+  const d = o.last;
+  P = page.planNow();
+  if (!d) {
+    if (!o.gone) toast(`${o.name} was deleted on another phone. Save plan keeps it as a new one.`);
+    o.gone = true;
+  } else if (d.save === o.save) {
+    Object.assign(o, { gone: false, theirs: null, at: d.at, who: d.who });
+  } else if (d.save === o.sure) {
+    // Refused, and nobody else saved it: it is as it was before this phone's save.
+    Object.assign(o, { save: o.sure, gone: false });
+    toast(`${o.name} couldn't be saved: the database refused it.`);
+  } else {
+    o.gone = false;
+    const base = baseOf(d),
+      // Everything is compared, what they unticked too.
+      onlyName = !o.refused && samePlan(base, o.base, [...base.order, ...o.base.order], d.ids) && sameIds(d.ids, o.ids);
+    if (onlyName) take(o, d, false);
+    else if (!unsaved()) {
+      take(o, d, true);
+      toast(`${d.who} changed this plan just now.`);
+    } else {
+      o.theirs = d;
+      if (o.refused) showClash();
+    }
+  }
+  page.draw();
+}
+const sameIds = (a, b) => a.length === b.length && a.every(id => b.includes(id));
+// Theirs in place of what is here; choices: what they chose too, not only the name.
+function take(o, d, choices) {
+  Object.assign(o, {
+    name: d.name,
+    save: d.save,
+    sure: d.save,
+    who: d.who,
+    at: d.at,
+    ids: d.ids,
+    theirs: null,
+    refused: false,
+    lost: false,
+  });
+  if (!choices) return;
+  o.base = baseOf(d);
+  o.truck = o.base.truck;
+  Object.assign(o.kept, keptOf(o.base), { loading: o.kept.loading });
+}
+
+// ---------- Saving ----------
+const recordOf = (o, ids, c, fit) => ({
+  name: o.name,
+  truck: truckDoc(c.truck),
+  ids,
+  by: c.by,
+  order: c.order,
+  stackOn: c.stackOn,
+  ...fit,
+});
+const recordNow = o =>
+  recordOf(
+    o,
+    P.its.map(it => it.id),
+    chosen(),
+    { fit: P.loads.length, of: P.count, stops: P.stops.length },
+  );
+// Sends one save of an open plan. d: the whole plan, or { name } for a rename. The screen says saved at once; offline it
+// is sent later.
+function send(o, d, was = o.save) {
+  const save = (o.save = Sync.newId());
+  o.sent++;
+  if (d.ids) o.mine = d;
+  Sync.savePlan(o.id, d, { save, was }).then(
+    () => {
+      o.sent--;
+      o.sure = save;
+      o.there = true;
+      if (d.ids) o.lost = false;
+      settle(o);
+    },
+    e => {
+      o.sent--;
+      couldNot(o, d, e);
+    },
+  );
+}
+// The database refused it: someone saved the plan first, or it takes no plans (its rules are older than this app).
+function couldNot(o, d, e) {
+  if (e?.code !== "permission-denied" && e?.code !== "not-found")
+    toast(`${o.name} couldn't be saved. Check the connection and press Save plan again.`);
+  o.refused = true;
+  if (d.ids) o.lost = true;
+  if (o === OPEN) {
+    if (o.there) return settle(o);
+    o.gone = true; // a new plan that never got there
+    toast(refused ? NOT_YET : `${o.name} couldn't be saved: the database refused it.`);
+    return page.draw();
+  }
+  // Left for another plan or closed by now, so nobody can be asked: mine is kept beside theirs.
+  if (o.sent || o.deleted) return;
+  if (!o.there) return toast(`${o.name} couldn't be saved: the database refused it.`);
+  if (!o.lost) return toast(`${o.name} couldn't be renamed: someone else changed it first.`);
+  const name = copyName(o.name);
+  Sync.savePlan(Sync.newId(), { ...o.mine, name }, { save: Sync.newId(), was: "" }).then(
+    () => toast(`Someone else changed ${o.name} first, so yours is saved as ${name}.`),
+    () => toast(`${o.name} couldn't be saved: the database refused it.`),
+  );
+}
+const copyName = n => `${n.slice(0, PLAN_NAME_MAX - 7).trim()} (mine)`;
+function pressSave() {
+  P = page.planNow();
+  if (refused) return toast(NOT_YET);
+  if (!P.its.length) return toast("There are no items to save a plan of.");
+  if (P.its.length > PLAN_ITEMS_MAX) return toast(`A plan can have ${PLAN_ITEMS_MAX} items at most.`);
+  if (!OPEN || OPEN.gone) return askName("new", OPEN?.name || stopNames());
+  if (OPEN.theirs) return showClash();
+  if (!unsaved()) return;
+  const d = recordNow(OPEN);
+  send(OPEN, d);
+  Object.assign(OPEN, { base: { ...chosen() }, ids: d.ids, refused: false });
+  toast(navigator.onLine ? `${OPEN.name} saved.` : `${OPEN.name} ${LATER}`);
+  page.draw();
+}
+// The plan on the page as a new saved plan, which is then the open one. A loading under way goes with it: it is this
+// truck that is being loaded.
+function saveNew(name) {
+  const d = recordNow({ name }),
+    o = { ...d, id: Sync.newId(), who: ME(), at: Date.now(), save: "" },
+    { order } = KEPT,
+    loading = KEPT.loading;
+  KEPT.loading = null;
+  show(o);
+  OPEN.kept.order = { ...order, [d.by]: [...d.order] };
+  OPEN.kept.loading = loading;
+  send(OPEN, d, "");
+  toast(navigator.onLine ? `${name} saved. Everyone can open it from Saved plans.` : `${name} ${LATER}`);
+}
+
+// ---------- Its name ----------
+const stopNames = () => {
+  const names = P.stops.filter(s => s.key).map(s => s.name);
+  return cleanName(names.join(", "), PLAN_NAME_MAX);
+};
+function askName(how, name) {
+  naming = how;
+  $("#tkNameH").textContent = how === "rename" ? "Rename plan" : "Save plan";
+  $("#tkNameGo").textContent = how === "rename" ? "Rename" : "Save plan";
+  $("#tkNameIn").value = name;
+  sayName("");
+  showPanel("#tkName", "input");
+}
+function sayName(words) {
+  $("#tkNameMsg").textContent = words;
+  $("#tkNameIn").toggleAttribute("aria-invalid", !!words);
+}
+function nameTyped() {
+  const name = cleanName($("#tkNameIn").value, PLAN_NAME_MAX);
+  if (!name) return sayName("Give the plan a name, like Thursday, north route.");
+  // A scanner gun types into the box with the cursor (standard 22).
+  if (parseCode(name)) return sayName("That's a label, not a name. Type a name for the plan.");
+  P = page.planNow();
+  if (naming !== "rename") {
+    if (!P.its.length)
+      return sayName("Every item of this plan has shipped or been deleted, so there is nothing to save.");
+    saveNew(name);
+  } else if (OPEN && !OPEN.gone && name !== OPEN.name) {
+    if (OPEN.theirs) return showClash();
+    OPEN.name = name;
+    send(OPEN, { name });
+    toast(`Renamed to ${name}.`);
+  }
+  closePanel();
+  page.draw();
+}
+
+// ---------- Someone else saved it too ----------
+function showClash() {
+  showPanel("#tkClash");
+  const { theirs, name } = OPEN;
+  $("#tkClashSay").textContent =
+    `${theirs.who} saved ${theirs.name} ${when(theirs.at)}, while you had it open. Keep which one?${theirs.name === name ? "" : ` You have it as ${name}.`}`;
+}
+
+// ---------- The list ----------
+const fitWords = d =>
+  d.fit === d.of
+    ? `${d.of === 1 ? "the 1 item fits" : `all ${d.of} items fit`}`
+    : `${d.fit} of ${plural(d.of, "item fits", "items fit")}`;
+function rowHtml(d) {
+  const open = OPEN?.id === d.id,
+    t = truckFrom(d.truck),
+    gone = goneSince(d.ids, findAny),
+    L = open ? OPEN.kept.loading : planLoading(d.id),
+    got = begun(L) ? `${L.done.length} of ${stepsNow(L, d.ids).steps.length} loaded, on this phone` : "",
+    id = esc(d.id),
+    btn = (act, words) =>
+      `<button class="btn" type="button" data-tplan="${act}" data-id="${id}" aria-label="${words} ${esc(d.name)}">${words}</button>`;
+  return `<li${open ? ` class="here"` : ""}><span><b>${esc(d.name)}</b>${open ? `<small class="tkopen">Open now</small>` : ""}<small>${esc([t?.name, plural(d.stops, "stop", "stops"), fitWords(d)].filter(Boolean).join(" · "))}</small>${gone ? `<small class="tkmiss">${gone}</small>` : ""}${got ? `<small>${got}</small>` : ""}<small>${esc(d.who)} · ${when(d.at)}</small></span><div class="tkacts">${open ? btn("rename", "Rename") + btn("delete", "Delete") : btn("open", "Open")}</div></li>`;
+}
+// p: the plan on the page. Called by renderTruck.
+export function renderPlans(p, put) {
+  P = p;
+  const saved = !!OPEN && !OPEN.gone && !unsaved(),
+    items = plural(P.count, "item", "items");
+  $("#tkSub").textContent = OPEN
+    ? `${OPEN.name} · ${items} · ${saved ? "saved" : OPEN.gone ? "not saved" : "changes not saved"}`
+    : `From the pick list · ${items} · not saved`;
+  $("#tkSave").textContent = saved ? "Saved" : "Save plan";
+  $("#tkSave").classList.toggle("go", !saved);
+  $("#tkSave").classList.toggle("tksaved", saved);
+  $("#tkSave").setAttribute("aria-disabled", String(saved));
+  $("#tkPlansN").textContent = list?.length ? `${list.length}${list.length === asked ? "+" : ""}` : "";
+  if (panelOpen() === "#tkClash" && !OPEN?.theirs) closePanel();
+  if (panelOpen() !== "#tkPlans") return;
+  const none = refused
+    ? NOT_YET
+    : !list
+      ? "Loading the saved plans…"
+      : navigator.onLine
+        ? "None yet. Save plan keeps the plan on this page for everyone."
+        : "You're offline. Saved plans show here once you're connected.";
+  put("#tkPlanList", list?.length ? list.map(rowHtml).join("") : `<li class="tknone"><small>${none}</small></li>`);
+  $("#tkOlder").hidden = !list || list.length < asked;
+  $("#tkPlansSay").hidden = !list?.length;
+}
+export function openSaved() {
+  showPanel("#tkPlans");
+  page.draw();
+}
+function openPlan(d) {
+  if (!mayLeave()) return;
+  show(d);
+  closePanel();
+  page.turned();
+}
+function deletePlan(d) {
+  const o = OPEN,
+    { fit, of, stops } = d,
+    back = recordOf({ name: d.name }, d.ids, baseOf(d), { fit, of, stops });
+  o.deleted = true;
+  show(null);
+  closePanel();
+  page.turned();
+  Sync.deletePlan(o.id).catch(() => toast(`${o.name} couldn't be deleted. Check the connection and try again.`));
+  toast(`Deleted ${o.name}. This is the pick list's plan.`, {
+    onUndo: () =>
+      Sync.savePlan(o.id, back, { save: Sync.newId(), was: "" }).catch(() => toast(`${o.name} couldn't be put back.`)),
+  });
+}
+
+// Taps. planNow: the plan on the page; draw: draws the page again; turned: another plan is on it. Called by wireTruck.
+export function wirePlans(to) {
+  page = to;
+  $("#tkSave").addEventListener("click", pressSave);
+  $("#tkPlansBtn").addEventListener("click", () => (panelOpen() === "#tkPlans" ? closePanel() : openSaved()));
+  $("#tkPlans").addEventListener("click", e => {
+    const b = e.target.closest("[data-tplan]"),
+      d = b && list.find(x => x.id === b.dataset.id);
+    if (e.target.closest("#tkOlder")) {
+      asked += PAGE;
+      listenSaved();
+    } else if (!d) return;
+    else if (b.dataset.tplan === "open") openPlan(d);
+    else if (b.dataset.tplan === "rename") askName("rename", OPEN.name);
+    else if (b.dataset.tplan === "delete") deletePlan(d);
+  });
+  $("#tkName").addEventListener("submit", e => {
+    e.preventDefault();
+    nameTyped();
+  });
+  $("#tkTheirs").addEventListener("click", () => {
+    take(OPEN, OPEN.theirs, true);
+    closePanel();
+    page.turned();
+  });
+  $("#tkMine").addEventListener("click", () => askName("copy", copyName(OPEN.name)));
+}

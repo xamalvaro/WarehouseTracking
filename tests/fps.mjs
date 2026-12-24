@@ -201,7 +201,7 @@ async function run(name, ctxOpts, throttle) {
     // The 3D truck (TP:2): Floor A's 30 loads in a 53 ft trailer, turned. The last column is how many frames it drew.
     await p.click("#pickOv");
     await p.fill("#pickIn", Array.from({ length: 30 }, (_, k) => "Floor " + (5000 + k)).join(", ")); await p.click('#pickAdd [type="submit"]');
-    await p.click('[data-pk="truck"]'); await p.click('[data-truck="trailer53"]');
+    await p.click('[data-pk="truck"]'); await p.click("#tkTruckBtn"); await p.click('[data-tpick="trailer53"]');
     await p.waitForFunction(() => window.__app.truck3d()?.count() > 10, null, { timeout: 20000 });
     await p.waitForTimeout(500);
     const frames = () => p.evaluate(() => window.__app.truck3d().frames());

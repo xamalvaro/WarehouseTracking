@@ -30,11 +30,11 @@ export const isDemoCopy = (copies, project) =>
 // sync's deleted notes, ADR 0016): a phone that last opened the demo days ago still needs them; the 30-day cleanup
 // takes them.
 // Bills (ADR 0027): a visitor's charges and closed months go too, and Settings › Billing goes back to the starting rates.
-export const DEMO_COLLECTIONS = ["items", "allowed", "customers", "views", "requests", "shipments", "charges", "bills", "sent"];
+export const DEMO_COLLECTIONS = ["items", "allowed", "customers", "views", "requests", "shipments", "charges", "bills", "sent", "plans"];
 // meta documents written whole each night. meta/seq (label and slip numbers) is never lowered: a phone may still hold
 // numbers it took yesterday, so the reset only raises it past the sample's labels. meta/alerts is left alone (emails
 // are off on a demo copy).
-export const DEMO_META = ["layout", "racks", "company", "picklist", "counts", "printed", "cleanup", "billing"];
+export const DEMO_META = ["layout", "racks", "company", "picklist", "counts", "printed", "cleanup", "billing", "trucks"];
 
 // The building: 200 by 180 ft, a sketch with its real size (Set up your warehouse's sample warehouse inside it).
 const SIZE = { lengthFt: 200, widthFt: 180 };

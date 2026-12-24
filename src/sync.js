@@ -845,6 +845,54 @@ export async function readEverything(collections, metas) {
 }
 export const projectId = () => (db ? db.app.options.projectId : "");
 
+// ---- our trucks and saved truck plans (TP:6, ADR 0030; the truck page only, while it is open) ----
+// Our trucks (meta/trucks), picked by everyone on the list. fn(trucks) on each change, trucks: { id: { name, kind, l, w,
+// h, doorW, doorH, maxLbs } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
+// itself said so, not this phone's copy. Returns the stop function.
+export function listenTrucks(fn) {
+  return onSnapshot(doc(db, "meta", "trucks"), { includeMetadataChanges: true }, s => {
+    fn(s.exists() ? copy(s.data().trucks) || {} : {}, { sure: !s.metadata.fromCache });
+  }, () => fn(null, { sure: true }));
+}
+// Admins only. ch: a new truck whole, only the fields changed for one there already (two admins may change one each:
+// standard 7), or null to delete it. key: its name in small letters, which no two trucks share (firestore.rules); left
+// out when the name isn't changed. The promise settles when the database answers; offline it waits.
+export function saveTruck(id, ch, key) {
+  return setDoc(doc(db, "meta", "trucks"), {
+    trucks: { [id]: ch || deleteField() }, last: id,
+    ...(ch && !key ? {} : { names: { [id]: ch ? key : deleteField() } }),
+  }, { merge: true });
+}
+// A saved plan as the screens use it: { id, name, truck, ids, by, order, stackOn, fit, of, stops, who, at (ms), save }.
+function planDocOf(s) {
+  const d = s.data({ serverTimestamps: "estimate" }), words = a => (Array.isArray(a) ? a.filter(x => typeof x === "string") : []), num = v => (Number.isInteger(v) ? v : 0);
+  return {
+    id: s.id, name: String(d.name || ""), truck: d.truck && typeof d.truck === "object" ? d.truck : {}, ids: words(d.ids), by: d.by === "customer" ? "customer" : "job",
+    order: words(d.order), stackOn: words(d.stackOn), fit: num(d.fit), of: num(d.of), stops: num(d.stops),
+    who: String(d.who || "Someone"), at: d.at && d.at.toMillis ? d.at.toMillis() : 0, save: String(d.save || ""),
+  };
+}
+// The saved plans, newest change first, at most n of them. fn(list), or fn(null) when the database refuses.
+export function listenPlans(n, fn) {
+  return onSnapshot(query(collection(db, "plans"), orderBy("at", "desc"), limit(n)), s => fn(s.docs.map(planDocOf)), () => fn(null));
+}
+// The plan open on the truck page: fn(plan), or fn(null) once the database itself says it is gone.
+export function listenPlan(id, fn) {
+  return onSnapshot(doc(db, "plans", id), { includeMetadataChanges: true }, s => {
+    if (s.exists()) fn(planDocOf(s));
+    else if (!s.metadata.fromCache) fn(null);
+  }, () => {});
+}
+// Made, changed and deleted by anyone on the list (a worker plans trucks). d: { name, truck, ids, by, order, stackOn, fit, of,
+// stops }, or for a rename only { name }. save: this save's own id; was: the save it was made from, "" for a new plan.
+// The rules refuse one made from an older save than the one there: the promise rejects. Offline it waits.
+export function savePlan(id, d, { save, was }) {
+  const ref = doc(db, "plans", id), out = { ...d, who: me().slice(0, 60), at: serverTimestamp(), save, was };
+  return was ? updateDoc(ref, out) : setDoc(ref, out);
+}
+export const deletePlan = id => deleteDoc(doc(db, "plans", id));
+export const PLAN_KEEP_DAYS = 60;
+
 // ---- 60-day cleanup: shipped items are deleted 60 days after they ship ----
 export async function cleanup(days = RETENTION_DAYS) {
   const ref = doc(db, "meta", "cleanup");
@@ -862,6 +910,9 @@ export async function cleanup(days = RETENTION_DAYS) {
   // Customer requests (CR) made over 60 days ago, answered or not.
   const reqs = await getDocs(query(collection(db, "requests"), where("at", "<", Timestamp.fromMillis(Date.now() - REQUEST_KEEP_DAYS * 864e5))));
   for (const d of reqs.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
+  // Saved truck plans (TP:6) last changed over 60 days ago.
+  const plans = await getDocs(query(collection(db, "plans"), where("at", "<", Timestamp.fromMillis(Date.now() - PLAN_KEEP_DAYS * 864e5)))).catch(() => ({ docs: [] }));
+  for (const d of plans.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   // The shipping record (5B): records of shipments over 2 years ago.
   // Each with its customer's copy (6B), in one batch.
   const ships = await getDocs(query(collection(db, "shipments"), where("at", "<", Date.now() - SHIPMENT_KEEP_DAYS * 864e5)));

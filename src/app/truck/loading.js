@@ -8,7 +8,7 @@ import { $, esc, listWords, plural } from "../base/dom.js";
 import { TYPES } from "../base/items.js";
 import { findAny } from "../base/item-lists.js";
 import { placeText, whereText } from "../base/places.js";
-import { KEPT, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
+import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
 import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
 import { stopColor } from "./stops.js";
 import { carryOver, putWords, wayWords } from "./steps.js";
@@ -120,7 +120,11 @@ function changesOf(L, P, { noPlace }) {
       why = goneWhy(p.id),
       done = L.done.includes(p.id);
     if (why && !(done && why === "shipped"))
-      say(p.id, why, `${shortName(it)} ${GONE[why]}${done ? ", and it is on the truck" : ""}`);
+      say(
+        p.id,
+        why,
+        `${shortName(it)} ${OPEN && why === "off" ? "isn't in the plan any more" : GONE[why]}${done ? ", and it is on the truck" : ""}`,
+      );
     else if (!why && !done && resized(p)) say(p.id, `size${sizeWords(it)}`, `${shortName(it)} is now ${sizeWords(it)}`);
   }
   for (const p of L.loads)
@@ -140,7 +144,11 @@ function changesOf(L, P, { noPlace }) {
       `${shortName(itemOf(p))} needs a place: ${p.on === null ? "others are loaded in front of where it was to go" : `it was to go on top of ${num(p.on)}`}`,
     );
   for (const it of newOnes(L, P))
-    say(it.id, "new", `${shortName(it)} ${L.held.includes(it.id) ? "is off hold" : "was added to the pick list"}`);
+    say(
+      it.id,
+      "new",
+      `${shortName(it)} ${L.held.includes(it.id) ? "is off hold" : OPEN ? "is in the plan now" : "was added to the pick list"}`,
+    );
   return out;
 }
 // Items that can go and weren't in the plan it started with, nor left out of it.
@@ -212,7 +220,7 @@ function endHtml(L, P, { steps, noPlace }, open) {
     `<h3>${steps.length === 1 ? "The one item is" : `All ${steps.length} items are`} loaded</h3>` +
     (out
       ? `<h4>Not on this truck <em>${out}</em></h4><ul class="ctlist">${late.map(it => `<li class="miss"><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · no place in this plan</small></span></li>`).join("")}${leftHtml({ left, held, truck: L.truck, trucks: L.trucks, open })}</ul>`
-      : `<p>Everything on the pick list that can go is on the truck.</p>`)
+      : `<p>Everything ${OPEN ? "in the plan" : "on the pick list"} that can go is on the truck.</p>`)
   );
 }
 // Draws the steps and hands back what the drawing shows, or null when there is nothing left to load or loaded: every

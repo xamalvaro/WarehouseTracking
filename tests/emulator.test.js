@@ -1289,6 +1289,61 @@ describe("warehouse map against the emulators", () => {
     });
   });
 
+  // Our trucks and saved plans (TP:6, ADR 0030). Standard 32: trucks are made by an admin (Which truck?), plans by a
+  // worker (Save plan).
+  describe("our trucks and saved truck plans (TP:6)", () => {
+    const truck = (o = {}) => ({ name: "Box truck 2", kind: "box", l: 288, w: 96, h: 90, doorW: 92, doorH: 80, maxLbs: 9500, ...o });
+    const saveTruck = (c, id, t, key = t.name.toLowerCase()) => c.sync.saveTruck(id, t, key);
+    const plan6 = (o = {}) => ({ name: "Thursday, north route", truck: truck(), ids: ["a", "b"], by: "job", order: ["4100"], stackOn: ["a"], fit: 2, of: 2, stops: 1, ...o });
+    let k = 0;
+    const save = (c, id, o, was = "") => c.sync.savePlan(id, plan6(o), { save: "s" + ++k, was });
+    test("an admin saves, changes and deletes a truck that everyone picks; a worker can't, and a customer or stranger reads nothing", async () => {
+      await saveTruck(alice, "t1", truck());
+      await assert.rejects(saveTruck(ana, "t2", truck({ name: "Box truck 5" })), DENIED);
+      await assert.rejects(ana.sync.saveTruck("t1", { maxLbs: 1 }), DENIED);
+      await assert.rejects(ana.sync.saveTruck("t1", null), DENIED);
+      assert.equal((await getDoc(doc(ana.db, "meta", "trucks"))).data().trucks.t1.l, 288);
+      await save(ana, "p1");
+      await put("customers/dana@example.com", { view: viewKey("Test Builders"), name: "Test Builders" });
+      const dana = await client("dana", "dana@example.com");
+      for (const c of [dana, bob, nobody]) {
+        await assert.rejects(getDoc(doc(c.db, "meta", "trucks")), DENIED);
+        await assert.rejects(getDocs(collection(c.db, "plans")), DENIED);
+        await assert.rejects(save(c, "p2"), DENIED);
+        await assert.rejects(rawDelete(doc(c.db, "plans", "p1")), DENIED); // standard 8
+      }
+      await terminate(dana.db); await deleteApp(dana.app);
+      await alice.sync.saveTruck("t1", { maxLbs: 9000 });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, truck({ maxLbs: 9000 }));
+      await alice.sync.saveTruck("t1", null);
+      assert.deepEqual((await get("meta/trucks")).trucks, {});
+    });
+    test("a truck no road has is refused, and two alike, and a save that touches another truck", async () => {
+      await saveTruck(alice, "t1", truck());
+      for (const [why, o] of [["too long", { l: 721 }], ["a part inch", { w: 96.5 }], ["a door wider than the inside", { doorW: 97 }], ["a door taller than the inside", { doorH: 91 }],
+        ["a long name", { name: "x".repeat(41) }], ["only spaces", { name: "  " }], ["another kind", { kind: "van" }], ["another field", { note: "x" }]])
+        await assert.rejects(saveTruck(alice, "t2", truck({ name: "Other", ...o })), DENIED, why);
+      await assert.rejects(saveTruck(alice, "t2", truck({ name: "BOX TRUCK 2" })), DENIED, "the same name");
+      await assert.rejects(rawSet(doc(alice.db, "meta", "trucks"), { trucks: { t2: truck({ name: "Other" }) }, names: { t2: "other" }, last: "t2" }), DENIED, "the first one dropped");
+    });
+    test("a broken plan is refused, and one saved from an older save than the one there", async () => {
+      for (const [why, o] of [["a long name", { name: "x".repeat(61) }], ["no items", { ids: [] }], ["too many items", { ids: Array(501).fill("a") }],
+        ["a bad truck", { truck: truck({ doorH: 91 }) }], ["another field", { note: "x" }]])
+        await assert.rejects(save(ana, "p1", o), DENIED, why);
+      await ana.sync.savePlan("p1", plan6(), { save: "one", was: "" });
+      await alice.sync.savePlan("p1", { name: "Friday" }, { save: "two", was: "one" });
+      await assert.rejects(ana.sync.savePlan("p1", plan6(), { save: "three", was: "one" }), DENIED);
+      await assert.rejects(ana.sync.savePlan("p1", plan6(), { save: "four", was: "three" }), DENIED, "nor the one after it, sent from offline");
+      const p = await get("plans/p1");
+      assert.deepEqual([p.name, p.who, p.ids], ["Friday", "Alice T.", ["a", "b"]]);
+    });
+    test("the 60-day cleanup deletes plans 60 days after their last change", async () => {
+      for (const [id, days] of [["old", 61], ["kept", 59]]) await put("plans/" + id, { ...plan6(), who: "Ana T.", at: new Date(Date.now() - days * DAY), save: "s", was: "" });
+      await ana.sync.cleanup();
+      assert.deepEqual((await list("plans")).map(p => p.id), ["kept"]);
+    });
+  });
+
   describe("60-day cleanup", () => {
     test("cleanup deletes only items shipped more than 60 days ago, at most once a day", async () => {
       const now = Date.now();

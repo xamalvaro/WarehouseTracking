@@ -10,12 +10,30 @@
 .tktools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
 .tktools .cuseg{flex:none}.tktools .cuseg .btn{flex:none;white-space:nowrap}
 .tklook{margin-left:auto}
+.tktruck{flex:0 1 auto;min-width:0}.tktruck b{min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.tktruck small,.tktruck svg{flex:none}.tktruck small{color:var(--mist)}.truck .btn[aria-expanded=true]{border-color:var(--accent)}
+.tkplanbtns{display:flex;gap:8px;margin-left:auto}.tkplanbtns em{font-style:normal;font-weight:700;color:var(--accentT)}
+.tksaved::before{content:"✓ ";content:"✓ " / ""}.tksaved{cursor:default}
 
-.tksize{margin:0 12px 10px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-.tksize h3{font-size:16px}
+/* The panels (TP:6): over the drawing on a computer, above it on a phone. */
+.tkpanels{position:relative;z-index:3;height:0}
+.tkpanel{position:absolute;top:0;left:12px;width:min(430px,calc(100% - 24px));max-height:calc(100vh - 170px);overflow:auto;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.tkpanel.tkright{left:auto;right:12px}
+.tkpanel h3{font-size:18px;outline:none}.tkpanel>.btns{margin-top:12px}.tkpanel p{overflow-wrap:anywhere}
+.tkpanel .ctlist li{flex-wrap:nowrap;overflow-wrap:anywhere}.tkpanel .ctlist li>span{min-width:0}
+.tkpanel .ctlist li.tknone{border:0;padding:4px 2px}
+#tkTruckList li:not(.cthead):not(.tknone){padding:0 8px 0 0}
+.tkpanel li .btn{flex:none;white-space:normal}#tkTruckList .btn{max-width:45%}
+.tkrow{display:flex;flex:1;align-items:center;gap:10px;min-width:0;min-height:52px;padding:8px 10px;border:0;border-radius:9px;background:none;text-align:left}
+.tkrow span{min-width:0}.tkrow i{flex:none;width:20px;height:20px;border:2px solid var(--mist);border-radius:50%}
+.tkrow[aria-pressed=true] i{border:6px solid var(--accent)}
+.tkacts{display:grid;flex:none;gap:6px}.tkacts .btn{justify-content:center}
+.ctlist small.tkopen{color:var(--accentT);font-weight:600}
+.tkkind{display:flex;align-items:center;gap:10px;color:var(--mist);font-size:13px}.tkkind .cuseg{flex:1}.tkkind .btn{flex:1;justify-content:center}
+#tkName input{min-height:44px}#tkName input[aria-invalid]{border-color:var(--brickT)}
+.tkpanel .msg{margin:0}.tkpanel .msg:empty{display:none}
 .tkboxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 10px}
 .tksize input{min-height:44px}.tksize input[aria-invalid=true]{border-color:var(--brickT)}
-.tksize .btns{display:flex;flex-wrap:wrap;gap:8px}.tksize .msg{margin:0}.tksize .msg:empty{display:none}
 
 .tkdraw{flex:1;min-height:0;padding:4px 16px;overflow:auto;display:flex;flex-direction:column}
 .tkflat{margin:auto;max-width:100%}
@@ -87,7 +105,6 @@
 .tknews ul{margin:4px 0 10px;padding-left:18px;font-size:14px}.tknews .btns{display:flex;flex-wrap:wrap;gap:8px}
 
 /* A phone, upright or sideways: one column that scrolls. The bar stays in reach under the title while the list scrolls. */
-.tkshort{display:none}
 @media (max-width:760px),(max-height:500px){
  .truck{display:block;overflow-y:auto}
  .tkhead{position:sticky;top:0;z-index:2;height:66px;padding:0 16px}
@@ -98,16 +115,18 @@
  .tk3dbox{height:min(360px,calc(100vh - 110px));min-height:220px}
  .tkbar{position:sticky;top:66px;z-index:1;border-bottom:1px solid var(--line)}
  /* An item picked in the drawing before the bar has been scrolled to: it shows at the bottom of the screen. */
- .tkbar.on{bottom:0}.tksize:not([hidden])~.tkbar{bottom:auto}
+ .tkbar.on{bottom:0}.tkpanels:has(>:not([hidden]))~.tkbar{bottom:auto}
+ .tkpanels{height:auto}
+ .tkpanel{position:static;width:auto;max-height:none;margin:0 12px 10px;box-shadow:none}
+ .tkplanbtns{margin:0;padding:0 10px 8px}.tkplanbtns .btn{flex:1;justify-content:center}
  .tkside{border:0;overflow:visible;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
 @media (max-width:760px){
  .tktools{padding:8px 10px}.tktools .btn{padding:8px 9px;font-size:13px}
- .tklook{margin-left:0}.tkszbtn{order:3;margin-left:auto}
+ .tktools{flex-wrap:nowrap}.tklook{flex:none}
  .tk3dbtns .btn{padding:6px 10px;font-size:13px}
  .tkstophead .cuseg{flex:1}.tkstophead .cuseg .btn{flex:1;justify-content:center}
  .tkbar .btn{padding:8px 10px}
- .tklong{display:none}.tkshort{display:inline}
 }
 @media (max-height:500px){.tkhead{position:static}.tkbar{top:0;min-height:0}}
 /* Loading on a phone held upright: the drawing takes what the steps leave, so the buttons stay at the bottom. */

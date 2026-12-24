@@ -90,10 +90,12 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Shipped history** (6B): the **Shipped** tab on a customer contact's page: each shipment of their customer's items in the last 2 years, newest first (when, which dock, how many, the packing slip number and its items: label, job, PO, type, size, weight), with a search and **Show older**, and **Reprint slip** once packing slips are in. Never who shipped or where from. Read from the **customer copy** of each shipping record, saved beside it. *Database:* `views/{key}/shipped/{record id}` (ADR 0025). *Code:* `customerCopyOf` in `src/shipments.js`, `listenShipped` in `src/sync.js`, `drawShipped` in `src/customer.js`.
 
 ## Truck packer
-- **Truck** (TP): what a load goes in: a 26 ft box truck or a 53 ft trailer. Never "vehicle" or "container". *Code:* `TRUCKS` in `src/packer.js`.
+- **Truck** (TP): what a load goes in: one of **our trucks**, or a usual one (26 ft box truck, 53 ft trailer). Never "vehicle" or "container". *Code:* `TRUCKS` in `src/packer.js`.
 - **Truck plan**: where each item goes in one truck. Never "load plan" (a load is an item on the floor). *Code:* `packTruck` in `src/packer.js`.
 - **Plan truck** / **Truck page** (TP:3): the pick list's **Plan truck** button opens it: what fits in the truck chosen, what isn't on it and why, and the order to load in. *Code:* `src/app/truck/`.
-- **Truck size**: the inside, door and weight limit typed for a truck, kept on that phone only. **Usual size**: the starting figures.
+- **Our trucks** (TP:6): the company's own trucks, each with a name, a kind (box truck or trailer) and its sizes. Added and changed by admins, picked by everyone in **Which truck?**. *Database:* `meta/trucks`. *Code:* `src/ourtrucks.js`, `src/app/truck/our-trucks.js`; ADR 0030.
+- **Truck size**: a truck's inside, door and weight limit. **Usual size**: the figures of the two usual trucks. **Your size**: one typed on this phone before there were our trucks, kept on that phone only.
+- **Saved plan** (TP:6): a truck plan kept for everyone by name (**Save plan**, **Saved plans**): its items, stops, what is OK to stack on and its own copy of the truck, packed again when opened. Deleted 60 days after its last change. *Database:* `plans/{id}`. *Code:* `src/app/truck/plans.js`; ADR 0030.
 - **Flat view**: the truck plan drawn from above and from the side. *Code:* `src/app/truck/flat-view.js`.
 - **3D truck** (TP:2): the truck plan as a model to turn and zoom, the truck page's **3D** (its other view is **Flat**). *Code:* `src/truck3d.js`, `src/app/truck/look-3d.js`. Never "3D view": that is the floor's.
 - **Front wall** / **doors**: the truck's two ends. Loading starts at the front wall.
