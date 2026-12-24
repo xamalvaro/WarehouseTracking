@@ -78,6 +78,8 @@ function spareLbs(deck) {
   return spare;
 }
 
+const volume = placed => placed.reduce((n, p) => n + p.l * p.w * p.h, 0);
+
 // ---------- One plan ----------
 // Which item goes in a gap: the one with the biggest first number, then the second.
 const PICKS = [
@@ -150,18 +152,25 @@ function onePlan(t, groups, marked, { pick, first }) {
     }
   };
 
+  const byStop = []; // for each stop, the last first: the volume of what is on, then how many items
   for (const group of groups) {
-    const items = [...group];
+    const items = [...group],
+      before = placed.length;
     // First what an earlier-loaded stop left free on top, highest decks first; then the floor.
     for (const deck of [...decks].reverse()) if (clearWay(deck)) fill(deck, items);
+    byStop.push(volume(placed.slice(before)), placed.length - before);
   }
-  const used = placed.reduce((t, p) => t + p.l * p.w * p.h, 0),
+  const used = volume(placed),
     end = Math.max(0, ...placed.map(p => p.x + p.l));
-  return { placed, lbs, used, end };
+  return { placed, lbs, used, score: [...byStop, -end] };
 }
 
-// More in by volume, then more items, then less of the truck's length.
-const better = (a, b) => (a.used - b.used || a.placed.length - b.placed.length || b.end - a.end) > 0;
+// More of the last stop in by volume, then more of its items, then the same for the stop before it, and so on: what is
+// left behind is the first stop's (rule 5). Then less of the truck's length.
+function better(a, b) {
+  const k = a.score.findIndex((n, i) => n !== b.score[i]);
+  return k >= 0 && a.score[k] > b.score[k];
+}
 
 // items: [{ id, l, w, h, weight?, stop? }]; stops: stop ids, first delivery first; stackOn: ids of the items marked OK
 // to stack on. An item whose stop isn't in `stops` is loaded first, against the front wall, where it is in nobody's way.

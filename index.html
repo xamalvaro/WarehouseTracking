@@ -567,12 +567,15 @@
    <p class="legend tkwhy" id="tkWhyFlat" role="status" hidden></p>
    <div class="tkdraw" id="tkDraw"></div>
    <div class="tk3dbox" id="tk3dBox" hidden><div class="tk3dstage" id="tk3dStage" role="img" aria-label="The truck in 3D, with each item where it goes. The list has the same items in loading order."></div><p class="tk3dmsg" id="tk3dMsg" role="status">Loading the 3D view…</p><div class="tk3dbtns"><button class="btn" id="tk3dHome" type="button">Reset view</button><button class="btn" id="tk3dDown" type="button">Look down</button></div></div>
-   <div class="tkbar" id="tkBarBox"><span id="tkWhat" role="status"></span><button class="btn" id="tkOpen" type="button" hidden>Open it</button></div>
+   <div class="tkbar" id="tkBarBox"><span id="tkWhat" role="status"></span><button class="btn" id="tkOk" type="button" aria-pressed="false" hidden>OK to stack on</button><button class="btn" id="tkOpen" type="button" hidden>Open it</button></div>
   </section>
   <aside class="tkside" id="tkSide" aria-label="The truck plan">
    <div class="tktiles" id="tkTiles"></div>
    <div class="prog"><i id="tkBar"></i></div>
    <p class="legend" id="tkNoWt" hidden></p>
+   <div id="tkStopBox" hidden><div class="tkstophead"><h3>Stops</h3><div class="cuseg" id="tkBy" role="group" aria-label="One stop for each"><button class="btn" type="button" data-tby="job">By job</button><button class="btn" type="button" data-tby="customer">By customer</button></div></div><p class="legend" id="tkStopSay"></p><ol class="ctlist" id="tkStops"></ol></div>
+   <div class="tkstack" id="tkStackBox" hidden><span id="tkStackN" role="status"></span><button class="btn" id="tkChoose" type="button" aria-expanded="false" aria-controls="tkPick" aria-describedby="tkStackN">Choose</button></div>
+   <ul class="ctlist" id="tkPick" aria-label="OK to stack on" hidden></ul>
    <div id="tkOut" hidden><h3>Not on this truck <em id="tkOutN"></em></h3><ul class="ctlist" id="tkLeft"></ul></div>
    <div id="tkLoad" hidden><h3>Load in this order</h3><ol class="ctlist tkorder" id="tkOrder"></ol></div>
   </aside>

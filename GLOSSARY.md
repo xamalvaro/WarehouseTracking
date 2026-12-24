@@ -98,7 +98,8 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **3D truck** (TP:2): the truck plan as a model to turn and zoom, the truck page's **3D** (its other view is **Flat**). *Code:* `src/truck3d.js`, `src/app/truck/look-3d.js`. Never "3D view": that is the floor's.
 - **Front wall** / **doors**: the truck's two ends. Loading starts at the front wall.
 - **Stop**: one delivery on the truck's trip, a customer or a job. The first stop is unloaded first, so it is loaded last.
-- **OK to stack on**: marked by a person, for this truck plan only: another item may sit on this one. *Code:* `stackOn` in `src/packer.js`.
+- **Stops list** (TP:4): the truck page's stops in delivery order, **By job** or **By customer**; an item with neither is in **No job** or **No customer**. A stop is **short** when items of its are not on the truck. *Code:* `src/app/truck/stops.js`; what is kept on the phone: `src/app/truck/kept.js`.
+- **OK to stack on**: marked by a person, for this truck plan only: another item may sit on this one. **Choose** opens the whole list to tick. *Code:* `src/app/truck/stacking.js`, `stackOn` in `src/packer.js`.
 
 ## Working together
 - **Account menu**: what opens when you tap your account at the top right: who is signed in, then three groups (UX 6, 2026-12-19): **Everyday** (**Labels and scanning**, **Settings**), **Reports** (**Storage report**, **Shipped**, **Bills** for admins) and **Help and account** (**Help**, **Switch account**, **Sign out**). It scrolls on a short screen (a phone sideways).

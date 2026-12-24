@@ -1,4 +1,5 @@
-// The truck page (TP:3): what on the pick list fits in a truck, what doesn't and why, and the order to load it in.
+// The truck page (TP:3): what on the pick list fits in a truck, what doesn't and why, and the order to load it in. Its
+// stops and what is OK to stack on (TP:4) are in stops.js and stacking.js.
 import "../../truck.css";
 import { TRUCKS, LIMITS, goodTruck, packTruck, trucksNeeded } from "../../packer.js";
 import { goodWeight, onHold } from "../../model.js";
@@ -7,14 +8,17 @@ import { dlgClosed, openDlg, closeDlg } from "../base/dialogs.js";
 import { findAny } from "../base/item-lists.js";
 import { goToItem } from "../items/search.js";
 import { PL } from "../lists/pick-list.js";
-import { colored, flatView } from "./flat-view.js";
+import { flatView, typeColor } from "./flat-view.js";
+import { KEPT, followList, loadKept, saveKept } from "./kept.js";
 import { close3dTruck, leaveLook, renderLook, show3dTruck, wants3d, wireLook } from "./look-3d.js";
 import { emptyWords, leftHtml, nameHtml, sizeWords } from "./left-out.js";
+import { moveStop, stopColor, stopsHtml, stopsOf } from "./stops.js";
+import { NO_WEIGHT, canStackOn, chooseHtml, setStackOk, stackOk, stackWords, tickBoxes, ticked } from "./stacking.js";
 
 // It covers the pick list, which stays open underneath as it was. Nothing here is saved to the database: the plan is
 // worked out again from the pick list each time something changes, on this phone or another; the truck last chosen and
 // the sizes typed for it are kept on this phone.
-const TK = { truck: "box26", sizes: {}, picked: null, open: new Set(), key: "", plan: null };
+const TK = { truck: "box26", sizes: {}, picked: null, open: new Set(), choose: false, key: "", plan: null };
 const KEEP = "ns-truck",
   SIZE_KEYS = Object.keys(LIMITS),
   SIZE_NAMES = {
@@ -32,7 +36,7 @@ function keep() {
     localStorage.setItem(KEEP, JSON.stringify({ truck: TK.truck, sizes: TK.sizes }));
   } catch (e) {} // private mode: this visit only
 }
-function loadKept() {
+function loadSizes() {
   let d = null;
   try {
     d = JSON.parse(localStorage.getItem(KEEP) || "null");
@@ -50,13 +54,28 @@ function planNow() {
   const its = [...new Set(PL.ids)].map(findAny).filter(it => it && !it.shippedAt),
     held = its.filter(onHold),
     truck = truckNow(),
-    items = its
-      .filter(it => !onHold(it))
-      .map(it => ({ id: it.id, l: it.l, w: it.w, h: it.h, ...(goodWeight(it.weight) ? { weight: it.weight } : {}) })),
-    key = JSON.stringify([truck, items]);
+    going = its.filter(it => !onHold(it)),
+    stops = stopsOf(going),
+    several = stops.length > 1,
+    stopAt = new Map(stops.flatMap((s, k) => s.its.map(it => [it.id, k]))),
+    items = going.map(it => ({
+      id: it.id,
+      l: it.l,
+      w: it.w,
+      h: it.h,
+      ...(goodWeight(it.weight) ? { weight: it.weight } : {}),
+      ...(several ? { stop: stops[stopAt.get(it.id)].key } : {}),
+    })),
+    load = {
+      truck,
+      items,
+      stops: several ? stops.map(s => s.key) : [],
+      stackOn: going.filter(stackOk).map(it => it.id),
+    },
+    key = JSON.stringify(load);
   if (key !== TK.key) {
-    const plan = packTruck({ truck, items });
-    TK.plan = { ...plan, trucks: plan.left.length ? trucksNeeded({ truck, items }) : 1 };
+    const plan = packTruck(load);
+    TK.plan = { ...plan, trucks: plan.left.length ? trucksNeeded(load) : 1 };
     TK.key = key;
   }
   const { placed, left, totals, trucks } = TK.plan;
@@ -66,7 +85,11 @@ function planNow() {
     totals,
     trucks,
     count: its.length,
-    loads: colored(placed, id => findAny(id).type),
+    going,
+    stops,
+    several,
+    stopAt, // an item's id → its stop's place in stops
+    loads: placed.map(p => ({ ...p, c: several ? stopColor(stopAt.get(p.id)) : typeColor(findAny(p.id).type) })),
     left: left.map(x => ({ it: findAny(x.id), why: x.why })),
   };
 }
@@ -77,19 +100,56 @@ function put(sel, h) {
   const el = $(sel);
   if (el.shown !== h) el.innerHTML = el.shown = h;
 }
-export function renderTruck() {
-  const P = planNow(),
-    { truck, totals, loads, left, held } = P,
-    out = left.length + held.length,
+// Draws lists again with the cursor kept: on the same button or box, else (it can't be pressed now) its neighbour in the
+// same row, else whatever took its place in the list, else Close.
+function keepCursor(drawLists) {
+  const on = document.activeElement,
+    list = on?.closest?.("#tkOrder, #tkLeft, #tkStops, #tkPick"),
+    all = () => [...list.querySelectorAll("button, input")],
+    k = list ? all().indexOf(on) : -1,
+    name = on && JSON.stringify(on.dataset);
+  drawLists();
+  if (k < 0 || (on.isConnected && on.checkVisibility() && !on.disabled)) return;
+  const now = all(),
+    same = now.find(b => JSON.stringify(b.dataset) === name),
+    can = b => b && !b.disabled && b.checkVisibility(),
+    to = [
+      same,
+      ...(same ? same.closest("li").querySelectorAll("button, input") : []),
+      now[Math.min(k, now.length - 1)],
+    ];
+  (to.find(can) || $("#truck .dclose")).focus({ preventScroll: true });
+}
+// Draws again with the list where it was on screen: what comes and goes above it (a stop from another phone, a line that
+// says a stop is short) doesn't push the box someone is about to tap. The top of the page stays the top.
+function holdStill(draw) {
+  const page = $(TALL.matches ? "#truck" : "#tkSide"),
+    shown = () => [...$("#tkSide").querySelectorAll("button, input")].filter(b => b.checkVisibility()),
+    top = b => b.getBoundingClientRect().top,
+    onScreen = b => top(b) >= 0 && top(b) < innerHeight,
     a = document.activeElement,
-    // The button with the cursor, to find it again once its list is drawn again.
-    on = a?.closest?.("#tkOrder [data-tload], #tkLeft [data-tshow]"),
-    was = on && {
-      row: on.dataset.tload,
-      group: on.dataset.tshow,
-      k: [...$("#tkOrder").children].indexOf(on.parentElement),
+    mark = page.scrollTop > 0 && ($("#tkSide").contains(a) && onScreen(a) ? a : shown().find(onScreen)),
+    was = mark && { top: top(mark), name: JSON.stringify(mark.dataset) };
+  draw();
+  const now = was && shown().find(b => JSON.stringify(b.dataset) === was.name);
+  if (now) page.scrollTop += top(now) - was.top;
+}
+// still: false after a stop is moved, whose row is meant to move.
+export function renderTruck({ still = true } = {}) {
+  followList();
+  const P = planNow(),
+    draw = () => {
+      keepCursor(() => renderLists(P));
+      renderDrawing(P);
+      renderPicked(P);
     };
-  if (!loads.some(p => p.id === TK.picked)) TK.picked = null;
+  if (!P.loads.some(p => p.id === TK.picked)) TK.picked = null;
+  if (still) holdStill(draw);
+  else draw();
+}
+function renderLists(P) {
+  const { truck, totals, loads, left, held, going, stops, several, stopAt } = P,
+    out = left.length + held.length;
   $("#tkSub").textContent = `From the pick list · ${plural(P.count, "item", "items")}`;
   for (const b of $("#tkTrucks").children) b.setAttribute("aria-pressed", String(b.dataset.truck === TK.truck));
   put(
@@ -100,30 +160,51 @@ export function renderTruck() {
   $("#tkNoWt").hidden = !totals.noWeight;
   $("#tkNoWt").textContent =
     `${plural(totals.noWeight, "item has", "items have")} no weight entered, so the real total is higher.`;
+  // By job or by customer stays in reach while either makes several stops.
+  $("#tkStopBox").hidden = !several && stopsOf(going, KEPT.by === "job" ? "customer" : "job").length < 2;
+  for (const b of $("#tkBy").children) b.setAttribute("aria-pressed", String(b.dataset.tby === KEPT.by));
+  $("#tkStopSay").textContent = several
+    ? "Put them in delivery order. The last stop loads first, by the front wall."
+    : "Everything goes to one stop.";
+  put("#tkStops", several ? stopsHtml(stops, left, truck) : "");
+  $("#tkStackBox").hidden = !going.length;
+  put("#tkStackN", stackWords(going, loads));
+  $("#tkChoose").textContent = TK.choose ? "Done" : "Choose";
+  $("#tkChoose").setAttribute("aria-expanded", String(TK.choose));
+  $("#tkPick").hidden = !TK.choose || !going.length;
+  put("#tkPick", TK.choose ? chooseHtml(going) : "");
+  tickBoxes(going);
   $("#tkOut").hidden = !out;
   $("#tkOutN").textContent = out;
-  put("#tkLeft", leftHtml({ left, held, truck, trucks: P.trucks, open: TK.open }));
+  put(
+    "#tkLeft",
+    leftHtml({
+      left,
+      held,
+      truck,
+      trucks: P.trucks,
+      open: TK.open,
+      stopOf: several && (it => stops[stopAt.get(it.id)].name),
+    }),
+  );
   $("#tkLoad").hidden = !loads.length;
   put(
     "#tkOrder",
     loads
       .map((p, k) => {
         const it = findAny(p.id),
-          sel = p.id === TK.picked;
-        return `<li${sel ? ` class="here"` : ""}><button type="button" data-tload="${esc(p.id)}" aria-pressed="${sel}"><u style="background:${p.c}">${k + 1}</u><span>${nameHtml(it)}<small>${sizeWords(it)}</small></span></button></li>`;
+          sel = p.id === TK.picked,
+          s = stopAt.get(p.id),
+          head =
+            several && (!k || stopAt.get(loads[k - 1].id) !== s)
+              ? `<li class="cthead">Stop ${s + 1} · ${esc(stops[s].name)}</li>`
+              : "";
+        return `${head}<li${sel ? ` class="here"` : ""}><button type="button" data-tload="${esc(p.id)}" aria-pressed="${sel}"><u style="background:${p.c}">${k + 1}</u><span>${nameHtml(it)}<small>${sizeWords(it)}</small>${p.on === null ? "" : `<small>On top of ${numberOf(loads, p.on)}</small>`}</span></button></li>`;
       })
       .join(""),
   );
-  if (was && !on.isConnected) {
-    const rows = $("#tkOrder").children,
-      to = was.group
-        ? $(`#tkLeft [data-tshow="${was.group}"]`)
-        : $(`#tkOrder [data-tload="${CSS.escape(was.row)}"]`) || rows[Math.min(was.k, rows.length - 1)]?.firstChild;
-    (to || $("#truck .dclose")).focus({ preventScroll: true });
-  }
-  renderDrawing(P);
-  renderPicked(loads);
 }
+const numberOf = (loads, id) => loads.findIndex(p => p.id === id) + 1;
 // The drawing, at the size of the space it has: again when that changes (the window, a phone turned, Truck size opened).
 const TALL = matchMedia("(max-width: 760px), (max-height: 500px)"); // the page is one column that scrolls (src/truck.css)
 const drawAgain = () => truckShown() && renderDrawing(planNow());
@@ -155,18 +236,20 @@ function renderDrawing({ truck, loads, left, held }) {
       : `<p class="tkempty">${esc(emptyWords({ left, held, truck }))}</p>`,
   );
 }
-// The bar: what the picked item is. Only its words are drawn again, so Open it keeps the cursor.
-function renderPicked(loads) {
+// The bar: what the picked item is. Only its words are drawn again, so its buttons keep the cursor.
+function renderPicked({ loads, several, stopAt }) {
   const k = loads.findIndex(p => p.id === TK.picked),
     it = k >= 0 && findAny(TK.picked);
   $("#tkBarBox").hidden = !loads.length;
   $("#tkBarBox").classList.toggle("on", !!it);
-  if (!it && document.activeElement === $("#tkOpen")) $("#truck .dclose").focus({ preventScroll: true });
-  $("#tkOpen").hidden = !it;
+  if (!it && $("#tkBarBox").contains(document.activeElement)) $("#truck .dclose").focus({ preventScroll: true });
+  $("#tkOpen").hidden = $("#tkOk").hidden = !it;
+  $("#tkOk").setAttribute("aria-pressed", String(!!it && stackOk(it)));
+  $("#tkOk").setAttribute("aria-disabled", String(!!it && !canStackOn(it)));
   put(
     "#tkWhat",
     it
-      ? `${nameHtml(it)}<small>${it.customer ? `${esc(it.customer)} · ` : ""}${sizeWords(it)}</small><small>Loads ${k + 1} of ${loads.length}</small>`
+      ? `${nameHtml(it)}<small>${several ? `Stop ${stopAt.get(it.id) + 1} · ` : it.customer ? `${esc(it.customer)} · ` : ""}${sizeWords(it)}</small><small>Loads ${k + 1} of ${loads.length}${loads[k].on === null ? "" : `, on top of ${numberOf(loads, loads[k].on)}`}</small>`
       : `<small>Tap an item in the drawing or the list to see what it is.</small>`,
   );
 }
@@ -174,6 +257,7 @@ function renderPicked(loads) {
 export function openTruck() {
   TK.picked = null;
   TK.open.clear();
+  TK.choose = false;
   sizeForm(false);
   openDlg("truck"); // before the pick list goes out of reach, so Close knows where the cursor was
   $("#pick").inert = true;
@@ -228,6 +312,7 @@ function saveSizes() {
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.
 export function wireTruck() {
+  loadSizes();
   loadKept();
   dlgClosed.truck = () => {
     leaveLook();
@@ -236,15 +321,33 @@ export function wireTruck() {
     ($('#pickBody [data-pk="truck"]') || $("#pick .dclose")).focus({ preventScroll: true });
   };
   $("#truck").addEventListener("click", e => {
-    const b = e.target.closest("[data-truck], [data-tload], [data-tshow]");
+    const b = e.target.closest("[data-truck], [data-tload], [data-tshow], [data-tmove], [data-tby]");
     if (!b) return;
     if (b.dataset.truck) {
       if (b.dataset.truck === TK.truck) return;
       TK.truck = b.dataset.truck;
       keep();
       if (!$("#tkSize").hidden) fillSizes();
+    } else if (b.dataset.tmove) moveStop(planNow().stops, b.dataset.tstop, +b.dataset.tmove);
+    else if (b.dataset.tby) {
+      KEPT.by = b.dataset.tby;
+      saveKept();
     } else if (b.dataset.tload) TK.picked = b.dataset.tload;
     else if (!TK.open.delete(b.dataset.tshow)) TK.open.add(b.dataset.tshow);
+    renderTruck({ still: !b.dataset.tmove });
+  });
+  $("#tkOk").addEventListener("click", () => {
+    const it = findAny(TK.picked);
+    if (!canStackOn(it)) return toast(NO_WEIGHT);
+    setStackOk([it], !stackOk(it));
+    renderTruck();
+  });
+  $("#tkChoose").addEventListener("click", () => {
+    TK.choose = !TK.choose;
+    renderTruck();
+  });
+  $("#tkPick").addEventListener("change", e => {
+    ticked(e.target, planNow().going);
     renderTruck();
   });
   $("#tkOpen").addEventListener("click", () => {
@@ -265,15 +368,20 @@ export function wireTruck() {
     sayOfSize("Back to the usual size.");
     renderTruck();
   });
-  // Esc with Truck size open closes only that. Heard before the page's own Esc, which closes the truck page.
+  // Esc with Truck size or Choose open closes only that. Heard before the page's own Esc, which closes the truck page.
   addEventListener(
     "keydown",
     e => {
-      if (e.key !== "Escape" || !truckShown() || $("#tkSize").hidden) return;
+      const size = !$("#tkSize").hidden;
+      if (e.key !== "Escape" || !truckShown() || !(size || TK.choose)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      sizeForm(false);
-      $("#tkSizeBtn").focus({ preventScroll: true });
+      if (size) sizeForm(false);
+      else {
+        TK.choose = false;
+        renderTruck();
+      }
+      $(size ? "#tkSizeBtn" : "#tkChoose").focus({ preventScroll: true });
     },
     true,
   );

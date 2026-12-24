@@ -21,16 +21,24 @@ function drawing({ truck, loads, picked, px, side }) {
       .map((p, k) => ({ p, n: k + 1 }))
       // What is nearest is drawn last: on top from above, at the left wall from the side.
       .sort((a, b) => (side ? b.p.y - a.p.y : a.p.z - b.p.z)),
+    // A stack's numbers go on what is on top, the bottom one first ("4+5"): whatever is under it is covered there.
+    under = new Set(loads.map(p => p.on)),
+    nums = p => {
+      const k = loads.findIndex(q => q.id === p.id);
+      return p.on === null ? `${k + 1}` : `${nums(loads.find(q => q.id === p.on))}+${k + 1}`;
+    },
     sel = loads.find(p => p.id === picked),
     line = 1 / px;
   const items = order
     .map(({ p, n }) => {
       const b = at(p),
-        size = side ? 0 : numberSize(n, b.w, b.h, px);
+        all = side || under.has(p.id) ? "" : nums(p),
+        // A stack too tall for all of them to be read shows its top number.
+        [say, size] = [all, String(n)].map(t => [t, all && numberSize(t, b.w, b.h, px)]).find(([, z]) => z) || [];
       return (
         `<g class="tkitem" data-tload="${esc(p.id)}"><rect x="${b.x + 0.4}" y="${b.y + 0.4}" width="${Math.max(0.2, b.w - 0.8)}" height="${Math.max(0.2, b.h - 0.8)}" rx="${Math.min(2, b.w / 4, b.h / 4)}" fill="${p.c}" stroke-width="${line}"/>` +
         (size
-          ? `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" dy=".35em" font-size="${size.toFixed(2)}" stroke-width="${(size * 0.2).toFixed(2)}">${n}</text>`
+          ? `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" dy=".35em" font-size="${size.toFixed(2)}" stroke-width="${(size * 0.2).toFixed(2)}">${say}</text>`
           : "") +
         `</g>`
       );
@@ -41,7 +49,9 @@ function drawing({ truck, loads, picked, px, side }) {
     // Drawn inside the item's edge and over everything, so a picked item behind others still shows from the side.
     const b = at(sel),
       t = Math.min(3 * line, b.w / 4, b.h / 4);
-    ring = `<rect class="tkring" x="${b.x + t / 2}" y="${b.y + t / 2}" width="${b.w - t}" height="${b.h - t}" stroke-width="${t}"/>`;
+    // On a dark line, so it shows on a stop's colour near the theme's own.
+    const box = `x="${b.x + t / 2}" y="${b.y + t / 2}" width="${b.w - t}" height="${b.h - t}"`;
+    ring = `<rect class="tkringback" ${box} stroke-width="${t * 1.8}"/><rect class="tkring" ${box} stroke-width="${t}"/>`;
   }
   return `<svg viewBox="${-EDGE} ${-EDGE} ${truck.l + 2 * EDGE} ${H + 2 * EDGE}" role="img" aria-label="${side ? "The truck from the side" : "The truck from above, items numbered in loading order"}"><rect class="tkwall" width="${truck.l}" height="${H}" stroke-width="${2 * line}"/>${items}${ring}</svg>`;
 }
@@ -57,5 +67,5 @@ export function flatView({ truck, loads, picked, width, height }) {
   return `<div class="tkflat" style="width:${Math.floor(l * px)}px">${part(false)}${part(true)}</div>`;
 }
 
-// The truck plan's items with their colour, the item type's.
-export const colored = (placed, typeOf) => placed.map(p => ({ ...p, c: TOP[typeOf(p.id)] || TOP.pallet }));
+// An item's colour when the truck has one stop: its type's.
+export const typeColor = type => TOP[type] || TOP.pallet;
