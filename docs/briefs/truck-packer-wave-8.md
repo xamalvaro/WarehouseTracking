@@ -1,5 +1,5 @@
 # Truck packer, wave 8: TP:10 Small phones
-One thread, one branch, one pull request. Read `docs/specs/truck-packer.md`, `coding-standards.md` and `progress/2026-12-24-truck-packer-qa-sweep.md` (findings 1 and 2) first. Finding 3 is not part of this ticket.
+One thread, one branch, one pull request. Read `docs/specs/truck-packer.md`, `coding-standards.md` and `progress/2026-12-24-truck-packer-qa-sweep.md` (findings 1 and 2) first. Finding 3 (Pack again on the page) was added to this ticket after the brief was written.
 
 ## 1. Loading in Flat view hides where the item goes
 While loading in Flat on a short phone, the two drawings (From above, From the side) take the screen, and the step (`#tkStep`) is behind the buttons (`#tkFoot`). Only the item's name shows at 375 x 667, 360 x 640 and 390 x 664.
