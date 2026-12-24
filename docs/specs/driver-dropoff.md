@@ -34,7 +34,8 @@ trips/{id}/staff/items   // staff only, saved in the same batch: what the emails
 - `made` and `at` are the database's time. `off`: staff turned it off. `doneAt`: the database's time when the driver marked the last stop left; null again after Undo. `who` (the staff member) is in `staff/items`, never in the open part.
 - `done` is the phone's time when it was pressed. A phone's clock can be wrong, so the rules take any whole number, and what is shown is `done` only when it lies between `made` and `at` (5 minutes allowed), otherwise `at`.
 - Without signing in, a driver writes only `marks/{k}` (`done`, `late`, `at`, for a `k` below the number of stops) and `doneAt`. Undo (`done` back to null) is taken for 75 seconds after the `at` of the press.
-- DR:2 adds `told`, written by the server only: once it is there, `done` can't change.
+- DR:2 adds `trips/{id}/staff/told`, written by the server only: what was emailed about each stop, so nothing is sent twice.
+- DR:2 lets staff mark a stop not done at any time (**Mark not done**), for a press the driver didn't undo within the minute.
 - Trips are deleted 60 days after they were made, marks and staff part with them, by the same cleanup as plans.
 
 ## The shape
@@ -51,8 +52,8 @@ trips/{id}/staff/items   // staff only, saved in the same batch: what the emails
 
 One at a time, since each builds on the last. Each asks Alvaro before it merges: database rules are open to someone who isn't signed in for the first time, and DR:3 sends real emails to customers.
 
-**DR:2:** a mark written: wait until 90 seconds after its `at`, read it again, and if it is still done and not `told`, set `told` in a transaction and email the ticked admins (Settings › Email alerts). A delay is emailed at once, each new one once. A customer with nobody in Customer access is named in the company's email: "Nobody at Acme Steel gets emails: call them, or add a contact in Settings › Customer access."
-**DR:3:** each customer with items on the stop gets an email about their own items only, to their contacts, unless that contact's tick for these emails is off. Their Shipped tab says "Dropped off today 2:14 PM" on the shipment those items left in. A line in `privacy.html`.
+**DR:2:** `docs/briefs/driver-dropoff-wave-2.md`: a drop-off is emailed to the ticked admins 90 seconds after the press if it still stands, a delay at once, with a limit per stop and per trip; staff can mark a stop not done.
+**DR:3:** each customer with items on the stop gets an email about their own items only, to their contacts, unless that contact's tick for these emails is off. Their Shipped tab says "Dropped off today 2:14 PM" on the shipment those items left in. A customer with nobody in Customer access is named in the company's email: "Nobody at Acme Steel gets emails: call them, or add a contact in Settings › Customer access." To settle in its brief: what a customer is told when staff mark a stop not done after that customer was emailed. A line in `privacy.html`.
 
 ## Left out for now
 Photo, customer signature, live location, text messages, a Spanish driver's page.
