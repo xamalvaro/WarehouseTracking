@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AXLES, legWeights } from "../src/axles.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
+import { linesOf, overBox, shortLine } from "../src/app/truck/axle-words.js";
 
 const { box26, trailer53 } = TRUCKS;
 // A box truck whose limit somebody typed too high for its axles.
@@ -93,4 +94,33 @@ test("axles: a missing weight is counted, and a truck's own numbers win over its
   addsUp(w, 16300, [1000]);
   const own = { ...AXLES.box26, empty: { front: 7000, rear: 8000 } };
   assert.deepEqual(lbs(one({ ...box26, axles: own }, 200, 1000).legs[0]), { front: 7000, rear: 9000 });
+});
+
+// ---- The words on the page and the sheet (WD:3) ----
+// A leg as legWeights hands it back, from [pounds, limit] for each axle and the total.
+const said = (noWeight, ...legs) => {
+  const check = ([lbs, max]) => ({ lbs, max, state: lbs > max ? "over" : lbs >= max * 0.95 ? "close" : "ok" }),
+    all = legs.map((l, k) => ({ after: k ? `s${k}` : null, axles: ["front", "rear"].map(key => ({ key, ...check(l[key]) })), total: check(l.total) })),
+    overs = all.flatMap((l, leg) => [...l.axles, { key: "total", ...l.total }].map(c => ({ leg, key: c.key, over: c.lbs - c.max }))).filter(o => o.over > 0);
+  return { legs: all, noWeight, worst: overs.sort((a, b) => b.over - a.over)[0] || null };
+};
+const good = { front: [8000, 10000], rear: [12000, 19000], total: [20000, 26000] };
+
+test("axle words: only a later leg is over: it is named, with which way to move", () => {
+  const w = said(0, good, { ...good, front: [10804, 10000] });
+  assert.deepEqual(overBox(w, 0), { heads: ["After stop 1: front axle over by 800 lbs"], say: "A weigh station can make you reload. Move heavy items toward the doors." });
+  assert.equal(shortLine(w).at(-1).words, "After stop 1: front axle over by 800 lbs");
+  assert.deepEqual(overBox(said(0, { ...good, front: [10804, 10000] }, good), 1).heads, ["Full truck: front axle over by 800 lbs"], "looking at a leg that is fine");
+  assert.equal(overBox(said(0, good, good), 1), null);
+});
+test("axle words: the rear goes toward the front wall; the whole truck, or both ends, take something off", () => {
+  const say = o => overBox(said(0, { ...good, ...o }), 0).say.replace("A weigh station can make you reload. ", "");
+  assert.equal(say({ rear: [20000, 19000] }), "Move heavy items toward the front wall.");
+  assert.equal(say({ total: [26500, 26000] }), "Take something off.");
+  assert.equal(say({ front: [10500, 10000], rear: [20000, 19000] }), "Take something off.");
+  assert.equal(say({ front: [10500, 10000], total: [26500, 26000] }), "Take something off, and move heavy items toward the doors.");
+});
+test("axle words: with a weight missing nothing is OK or close, and what is over still is; rounding never hides it", () => {
+  const lines = linesOf(said(2, { front: [10003, 10000], rear: [18990, 19000], total: [20000, 26000] }), 0).map(l => l.words);
+  assert.deepEqual(lines, ["10,010 of 10,000 lbs · over", "18,990 of 19,000 lbs · can't tell", "20,000 of 26,000 lbs · can't tell"]);
 });

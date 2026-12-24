@@ -581,7 +581,7 @@
    <div class="tk3dbox" id="tk3dBox" hidden><div class="tk3dstage" id="tk3dStage" role="img" aria-label="The truck in 3D, with each item where it goes. The list has the same items in loading order."></div><p class="tk3dmsg" id="tk3dMsg" role="status">Loading the 3D view…</p><div class="tk3dbtns"><button class="btn" id="tk3dHome" type="button">Reset view</button><button class="btn" id="tk3dDown" type="button">Look down</button></div></div>
    <div class="tkbar" id="tkBarBox"><span id="tkWhat" role="status"></span><button class="btn" id="tkOk" type="button" aria-pressed="false" hidden>OK to stack on</button><button class="btn" id="tkOpen" type="button" hidden>Open it</button></div>
    <!-- Moving items by hand (TP:7, src/app/truck/moving.js), in the bar's place. The arrows point as the view from above does. -->
-   <div class="tkbar tkmovebar" id="tkMoveBar" hidden><span><span id="tkMvWhat" role="status"></span><span class="tkfits"><span id="tkFits" role="status"></span><button class="btn" id="tkMark" type="button" hidden>Mark it and put it on top</button></span></span>
+   <div class="tkbar tkmovebar" id="tkMoveBar" hidden><p class="tkmvaxles" id="tkMvAxles"></p><span><span id="tkMvWhat" role="status"></span><span class="tkfits"><span id="tkFits" role="status"></span><button class="btn" id="tkMark" type="button" hidden>Mark it and put it on top</button></span></span>
     <div class="tkarrows" role="group" aria-label="Move it: hold for 1 inch at a time"><button class="btn" type="button" data-tway="front" aria-label="Toward the front wall" title="Toward the front wall"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg></button><button class="btn" type="button" data-tway="right" aria-label="Toward the right wall" title="Toward the right wall"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button><button class="btn" type="button" data-tway="left" aria-label="Toward the left wall" title="Toward the left wall"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5"/></svg></button><button class="btn" type="button" data-tway="doors" aria-label="Toward the doors" title="Toward the doors"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></button></div>
     <div class="tkmvacts"><button class="btn" type="button" data-tact="turn">Turn</button><button class="btn" id="tkOnto" type="button" data-tact="onto" aria-pressed="false">Put on top</button><button class="btn" type="button" data-tact="off">Take off</button></div>
    </div>
@@ -589,7 +589,10 @@
   <aside class="tkside" id="tkSide" aria-label="The truck plan">
    <div class="tktiles" id="tkTiles"></div>
    <div class="prog"><i id="tkBar"></i></div>
-   <p class="legend" id="tkNoWt" hidden></p>
+   <!-- Weight on each axle (WD:3, src/app/truck/axle-weights.js). -->
+   <div id="tkAxles" hidden><h3>Weight on each axle</h3><div class="tklegs" id="tkLegs" role="group" aria-label="Part of the trip" hidden></div><div id="tkAxleRows"></div><div class="tkaxover" id="tkAxOver" role="status" hidden></div>
+    <div class="tkstack" id="tkNoWt" hidden><span id="tkNoWtSay" role="status"></span><button class="btn" id="tkEnter" type="button" aria-expanded="false" aria-controls="tkWts">Enter weights</button></div><ul class="ctlist tkwts" id="tkWts" aria-label="Items with no weight" hidden></ul>
+    <p class="legend" id="tkAxSay"></p></div>
    <div class="tkbehind" id="tkBehind" role="status" hidden></div>
    <div id="tkStopBox" hidden><div class="tkstophead"><h3>Stops</h3><div class="cuseg" id="tkBy" role="group" aria-label="One stop for each"><button class="btn" type="button" data-tby="job">By job</button><button class="btn" type="button" data-tby="customer">By customer</button></div></div><p class="legend" id="tkStopSay"></p><ol class="ctlist" id="tkStops"></ol></div>
    <div class="tkstack" id="tkStackBox" hidden><span id="tkStackN" role="status"></span><button class="btn" id="tkChoose" type="button" aria-expanded="false" aria-controls="tkPick" aria-describedby="tkStackN">Choose</button></div>
@@ -808,6 +811,7 @@
     <li>Look at <b>Not on this truck</b>: it says why each item was left out. When the truck is too full, the first stop's items are the ones left behind. Items on hold never go on.</li>
     <li>Tap <b>Save plan</b> and give it a name. Everyone can then open it from <b>Saved plans</b>.</li>
    </ol>
+   <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
    <p class="tip"><b>Want something somewhere else?</b> Tap <b>Move items</b>, then an item. Drag it (in 3D or Flat), or use the arrows, <b>Turn</b>, <b>Put on top</b> and <b>Take off</b>. <b>Place it</b> puts on an item that isn't on the truck. After your first move, everything stays where it is until you tap <b>Pack again</b>. If you then pick a smaller truck and items need a place, <b>Pack again</b> is also beside <b>Not on this truck</b>. <b>Undo</b>, in Move items, takes back a move or Pack again.</p>
    <p class="tip">A saved plan keeps its own list of items, so opening one leaves the pick list as it is. Changed it? Tap <b>Save plan</b> again. With nothing on the pick list, tap <b>Saved truck plans</b> there. A plan is deleted 60 days after its last change.</p>
    <h4>Load it</h4>
@@ -816,7 +820,7 @@
     <li>Tap <b>Start loading</b>. It shows one item at a time: where to get it, and where to put it in the truck.</li>
     <li>Put it there, then tap <b>Loaded, next</b>. Pressed it too soon? Tap <b>Back</b>.</li>
     <li>Called away? Tap <b>Stop loading</b>, and later <b>Continue loading</b> on the same phone.</li>
-    <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item.</li>
+    <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item and the weight on each axle.</li>
    </ol>
    <p class="tip"><b>Loaded, next</b> doesn't ship anything or tick the pick list. When the truck is loaded, ship from the pick list as usual.</p>
   </details>

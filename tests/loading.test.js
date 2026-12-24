@@ -1,6 +1,7 @@
 // Loading step by step and the loading sheet (src/app/truck/steps.js, sheet.js): npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { legWeights } from "../src/axles.js";
 import { TRUCKS } from "../src/packer.js";
 import { carryOver, feetWords, numbersAbove, putWords, stepsOf, wayWords } from "../src/app/truck/steps.js";
 import { sheetHtml } from "../src/app/truck/sheet.js";
@@ -48,11 +49,11 @@ test("the loading sheet has every item once, a heading per stop with the last fi
   const rows = loads.map((p, k) => ({ ...p, x: k * 50, l: 48, w: 40, h: 40, label: `0A0${k}`, type: "Crate", size: "48×40×40", weight: k ? 500 : 0, from: "Floor A", put: "Left side", stop: k < 2 ? 1 : 0 })),
     stops = [{ name: "Lobby <2>", who: "Northside Demo" }, { key: "suite 410", name: "Suite 410", who: "" }],
     left = [{ why: "Over the weight limit", names: ["0B01 Suite 410 box"] }],
-    sheet = o => sheetHtml({ truck, rows, stops, left, totals: { lbs: 2000, noWeight: 1 }, name: "GK & Co", ...o }),
+    sheet = o => sheetHtml({ truck, weights: legWeights({ truck, placed: rows, items: rows, stops: [0, 1] }), rows, stops, left, totals: { lbs: 2000, noWeight: 1 }, name: "GK & Co", ...o }),
     h = sheet();
   for (const r of rows) assert.equal(h.split(r.label).length, 2, `${r.label} once`);
   assert.ok(h.indexOf("Stop 2 · Suite 410<") < h.indexOf("Stop 1 · Lobby &lt;2&gt; · Northside Demo"));
-  for (const w of ["5 items", "2,000 lbs of 9,700", "1 not weighed", "Not on this truck (1):", "0B01 Suite 410 box. Over the weight limit.", "GK &amp; Co", "Loaded by"]) assert.ok(h.includes(w), w);
+  for (const w of ["5 items", "2,000 lbs of 9,700", "1 not weighed", "Can't tell: 1 item has no weight", "Not on this truck (1):", "0B01 Suite 410 box. Over the weight limit.", "GK &amp; Co", "Loaded by"]) assert.ok(h.includes(w), w);
   // Items moved by hand (TP:7): one stop's between another's is still in loading order, with its own heading.
   const mixed = sheet({ rows: rows.map((r, k) => ({ ...r, stop: k === 2 ? 1 : k === 1 ? 0 : r.stop })) });
   assert.deepEqual([...mixed.matchAll(/colgroup">Stop (\d)|>(0A0\d) /g)].map(m => m[1] || m[2]), ["2", "0A00", "1", "0A01", "2", "0A02", "1", "0A03", "0A04"]);

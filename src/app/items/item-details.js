@@ -123,6 +123,11 @@ const DETAIL_NAMES = {
 };
 // A detail's name in the history: an own field by its name now ("BOL").
 const detailName = k => DETAIL_NAMES[k] || (COMPANY.fields.own.find(f => f.id === k) || { name: "details" }).name;
+// Changing the size or weight doesn't move it: say so if it no longer fits where it stands.
+function misfitSay(it) {
+  const bad = problems(it).find(x => /^Too (tall|heavy|deep)/.test(x));
+  return bad ? ` ${bad}: move it.` : "";
+}
 export function saveDetails(form) {
   const it = ITEMS.find(i => i.id === st.sel),
     msg = $("#detMsg");
@@ -212,9 +217,18 @@ export function saveDetails(form) {
   if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
   st.mode = "item";
   changed();
-  // Changing the size or weight doesn't move it: say so if it no longer fits where it stands.
-  const bad = problems(it).find(x => /^Too (tall|heavy|deep)/.test(x));
-  toast(`Saved ${itemName(it)}: ${said}${rest.length ? " changed" : ""}.${bad ? ` ${bad}: move it.` : ""}`);
+  toast(`Saved ${itemName(it)}: ${said}${rest.length ? " changed" : ""}.${misfitSay(it)}`);
+}
+
+// A weight entered away from Edit details, for an item that had none (the truck page, WD:3): saved as Edit details does.
+// Returns what its toast adds when it is too heavy for where it stands, or "".
+export function saveWeight(it, lbs) {
+  it.weight = lbs;
+  it.hist = it.hist || [];
+  it.hist.push({ how: "details", what: DETAIL_NAMES.weight, by: ME(), t: Date.now(), from: "", to: "" });
+  if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
+  changed();
+  return misfitSay(it);
 }
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.

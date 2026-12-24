@@ -188,6 +188,7 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   await look("truck page, saved plans", () => p.click("#tkPlansBtn"));
   await look("truck page, how it works", () => p.click('#tkPlanBtns [data-guide="truck"]')); // TP:9
   await look("truck page, choosing what is OK to stack on", () => p.click("#tkChoose"));
+  await look("truck page, entering weights", () => p.click("#tkEnter")); // WD:3
   // Moving items by hand (TP:7), with one picked and with nothing said yet; Esc goes back to the plan.
   await look("truck page, moving items", async () => { await p.click("#tkMove"); await p.locator("#tkOrder [data-tload]").first().click(); await p.click('[data-tway="front"]'); });
   await look("loading step by step", async () => { await p.click("#tkStart"); await p.waitForSelector("#tkNext"); }); // TP:5; Esc goes back to the plan
