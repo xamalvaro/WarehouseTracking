@@ -1,5 +1,7 @@
 # Coding standards
 
+The rules shared by all of Alvaro's projects are in `standards.md`. This file adds the rules for this repo, and wins where the two differ.
+
 Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross out what you disagree with, add what's missing. Rules nobody reads don't count.
 
 ## Words and privacy
