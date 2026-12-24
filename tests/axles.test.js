@@ -57,6 +57,20 @@ test("axles: taking off the pallets nearest the doors puts weight on the front a
   addsUp(w, 16300, [9800, 7000]); // 4 of the 14 are for the first stop
 });
 
+test("axles: three stops are three legs, and the worst can be one in the middle of the trip", () => {
+  // Middle, in inches from the front wall, and pounds: the first stop's item is behind the rear axle.
+  const load = { a: [290, 3000], b: [64.5, 1000], c: [64.5, 5500] },
+    w = legWeights({
+      truck: box26,
+      stops: ["a", "b", "c"],
+      items: Object.entries(load).map(([id, [, weight]]) => ({ id, weight, stop: id })),
+      placed: Object.entries(load).map(([id, [x]]) => ({ id, x: x - 20, l: 40 })),
+    });
+  assert.deepEqual(w.legs.map(leg => [leg.after, lbs(leg).front]), [[null, 9554], ["a", 10550], ["b", 10050]]);
+  assert.deepEqual(w.worst, { leg: 1, key: "front", over: 550 });
+  addsUp(w, 16300, [9500, 6500, 5500]);
+});
+
 test("axles: OK, close from 95%, over only past the limit, judged before rounding", () => {
   // Over the rear axle, so all of it is on that one: 9,000 empty, 19,000 at most.
   const rear = weight => one(box26, 200, weight).legs[0].axles[1];
