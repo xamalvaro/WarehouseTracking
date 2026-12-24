@@ -26,7 +26,7 @@ The smaller published figures (sources in the Claude Doc). A person can type the
 2. An item may turn a quarter turn on the floor. It is never laid on its side.
 3. Nothing is stacked unless the item below is marked OK to stack on.
 4. A stacked item sits wholly on **one** item below, and both have a weight entered. Everything on an item, all the way up, together weighs no more than it does (Alvaro, 2026-12-23).
-5. The last stop loads first, against the front wall. No stops set: one stop. When not everything fits, the last stop's items get the room first and the first stop's are left out; the page names each stop that is short (Alvaro, 2026-12-23). Several stops is the usual trip.
+5. The last stop loads first, against the front wall, or farther back when an axle would be over (WD:4, `docs/specs/truck-weight.md`). No stops set: one stop. When not everything fits, the last stop's items get the room first and the first stop's are left out; the page names each stop that is short (Alvaro, 2026-12-23). Several stops is the usual trip.
 6. An item goes in only if it fits through the door upright, one way round (its width or its length across the door) and its height under the door's.
 7. The total weight never passes the limit: items that would are left out with that reason. Items with no weight are placed, and counted as "no weight entered".
 8. The same items, truck and choices always give the same plan, whatever order they are handed over in. A good plan quickly, not a proven best one.

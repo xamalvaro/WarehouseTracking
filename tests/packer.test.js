@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TRUCKS, checkPlaces, goodTruck, packTruck, trucksNeeded } from "../src/packer.js";
+import { AXLES, legWeights } from "../src/axles.js";
 import { dropAt, placeIt, putOn, stepTo, turned } from "../src/moves.js";
 
 const { box26, trailer53 } = TRUCKS;
@@ -174,6 +175,57 @@ test("packer: totals, trucks needed, typed sizes, and an empty or one-item list"
   assert.ok(Object.values(TRUCKS).every(goodTruck));
   for (const bad of [null, {}, { ...box26, l: 0 }, { ...box26, w: 97.5 }, { ...box26, doorH: 100 }, { ...box26, doorW: 98 }, { ...box26, maxLbs: "10000" }])
     assert.equal(goodTruck(bad), false);
+});
+
+// ---------- Balance (WD:4) ----------
+const worst = (input, placed) => legWeights({ ...input, placed }).worst,
+  slid = (placed, by) => placed.map(p => ({ ...p, x: p.x + by })),
+  // The same truck with axles that carry anything: how a load is packed when no axle matters.
+  anyLoad = t => ({ ...t, axles: { ...AXLES[t.id], max: { front: 1e6, rear: 1e6, steer: 1e6, drive: 1e6, trailer: 1e6 } } });
+
+test("balance: too much on the front by the wall: the whole load is slid back, by the fewest inches", () => {
+  for (const [truck, n, weight] of [[trailer53, 20, 2000], [box26, 8, 1200]]) {
+    const input = { truck, items: pallets(n, { weight }) },
+      wall = packTruck({ ...input, truck: anyLoad(truck) }).placed,
+      plan = pack(input),
+      by = plan.placed[0].x;
+    assert.ok(worst(input, wall)?.over > 1000 && wall[0].x === 0, "over by the front wall");
+    assert.deepEqual(plan.placed, slid(wall, by), "nothing changed but how far back it all is");
+    assert.deepEqual([plan.placed.length, worst(input, plan.placed)], [n, null]);
+    assert.ok(worst(input, slid(plan.placed, -1)), "an inch less is over");
+    assert.deepEqual(packTruck({ ...input, items: [...input.items].reverse() }), plan);
+  }
+});
+
+test("balance: a load no axle minds is packed as before, to the inch, and a full trailer that can't be helped keeps every item", () => {
+  for (const [truck, stackOn] of [[box26, []], [box26, okToStack], [trailer53, okToStack]]) {
+    const input = { truck, items: mixed.slice(0, 20).map(it => ({ ...it, weight: 150 })), stops: ["a", "b", "c"], stackOn };
+    assert.deepEqual(pack(input), packTruck({ ...input, truck: anyLoad(truck) }));
+  }
+  const full = { truck: trailer53, items: pallets(30, { weight: 1400 }) },
+    plan = pack(full);
+  assert.deepEqual([plan.left, worst(full, plan.placed).key], [[], "trailer"]);
+});
+
+// A truck 100 in long and 50 wide, with nothing on its axles when empty: the front one at the front wall, the rear one
+// `rear` inches from it. A load's middle halfway between them is half on each.
+const plain = (max, rear = 100, more = {}) => ({ ...box26, l: 100, w: 50, doorW: 50, ...more, axles: { front: 0, rear, empty: { front: 0, rear: 0 }, max, maxTotal: 1e6 } }),
+  thing = (id, l, weight, more = {}) => ({ id, l, w: 48, h: 40, weight, ...more }),
+  starts = plan => Object.fromEntries(plan.placed.map(p => [p.id, p.x]));
+
+test("balance: each leg counts, over at both ends is shared, and another way of packing never costs an item", () => {
+  // `near` lifts the front from behind the rear axle; once it is delivered `far` alone is 600 on the front, 5 in too far.
+  const trip = { truck: plain({ front: 500, rear: 5000 }, 50), items: [thing("far", 40, 1000), thing("near", 40, 1000, { stop: "a" })].map(it => ({ stop: "b", ...it })), stops: ["a", "b"] };
+  assert.deepEqual(starts(pack(trip)), { far: 5, near: 45 });
+  // 1,000 lbs on limits of 395 and 500: with its middle at 55 in the front is over by 55, an inch farther the rear by 60.
+  assert.deepEqual(starts(pack({ truck: plain({ front: 395, rear: 500 }), items: [thing("one", 48, 1000)] })), { one: 31 });
+  // No floor left to slide on: the light one goes in first.
+  const two = [thing("heavy", 60, 2000), thing("light", 40, 100)];
+  assert.deepEqual(starts(pack({ truck: plain({ front: 5000, rear: 5000 }), items: two })), { heavy: 0, light: 60 });
+  assert.deepEqual(starts(pack({ truck: plain({ front: 1200, rear: 5000 }), items: two })), { light: 0, heavy: 40 });
+  // With a small box in too, light ones first would leave the heavy one behind: it stays, over.
+  const three = pack({ truck: plain({ front: 1200, rear: 5000 }, 100, { maxLbs: 2150 }), items: [...two, { id: "box", l: 10, w: 10, h: 10, weight: 60 }] });
+  assert.deepEqual([starts(three), whys(three)], [{ heavy: 0, light: 60 }, { box: "weight" }]);
 });
 
 // ---------- Places held by hand (TP:7) ----------

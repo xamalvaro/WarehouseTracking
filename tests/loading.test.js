@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { legWeights } from "../src/axles.js";
 import { TRUCKS } from "../src/packer.js";
-import { carryOver, feetWords, numbersAbove, putWords, stepsOf, wayWords } from "../src/app/truck/steps.js";
+import { carryOver, feetWords, numbersAbove, putWords, sameStart, stepsOf, wayWords } from "../src/app/truck/steps.js";
 import { sheetHtml } from "../src/app/truck/sheet.js";
 
 const truck = TRUCKS.box26; // 97 in wide
@@ -40,6 +40,13 @@ test("a new plan keeps what is loaded in the same place, as far as the first tha
   assert.deepEqual(carryOver(loads, ["a", "b", "c", "d"], moved), { done: ["a", "b"], off: ["c", "d"] });
   assert.deepEqual(carryOver(loads, ["a", "b"], loads), { done: ["a", "b"], off: [] });
   assert.deepEqual(carryOver(loads, [], loads), { done: [], off: [] });
+});
+test("started again part way, the load still starts where it did, unless that is worse for an axle or has no room", () => {
+  const one = (weight, x) => ({ truck, items: [{ id: "a", weight }], placed: [{ id: "a", x, l: 48 }] }),
+    from = (x, trip) => sameStart([{ x }, { x: x + 48 }], trip)[0].x;
+  assert.equal(from(30, one(5000, 12)), 30, "lighter now, and packed nearer the front wall");
+  assert.equal(from(0, one(9000, 60)), 60, "too much on the front axle there");
+  assert.equal(from(270, one(500, 0)), 0, "past the doors");
 });
 test("a stack's numbers are on what is on top", () => {
   assert.deepEqual([...numbersAbove(loads)], [["b", "1+2"], ["d", "3+4"], ["e", "5"]]);

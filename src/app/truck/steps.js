@@ -1,6 +1,8 @@
 // Loading step by step (TP:5), the sums and the words: which item is next, and where it goes, as a person says it.
 // No page and no Firebase here, so tests/loading.test.js checks it, and the printed sheet (sheet.js) uses the same words.
 
+import { overAtEnds } from "../../axles.js";
+
 // "10 ft 6 in", "9 in", "10 ft".
 export function feetWords(inches) {
   const n = Math.round(inches),
@@ -8,6 +10,8 @@ export function feetWords(inches) {
     left = n % 12;
   return [ft && `${ft} ft`, (left || !ft) && `${left} in`].filter(Boolean).join(" ");
 }
+// How far from the front wall a load starts, in inches. placed: as packTruck hands them back.
+export const startOf = placed => (placed.length ? Math.min(...placed.map(p => p.x)) : 0);
 // Left and right are as seen facing the front wall from the doors, which is how a loader stands: y counts from the left
 // wall. An item against a wall is on that side; any other is in the middle when it is nearly as far from both walls.
 function sideWords(p, truck) {
@@ -58,6 +62,19 @@ export function carryOver(was, done, loads) {
     end = loads.findIndex(p => !same(p)),
     keep = (end < 0 ? loads : loads.slice(0, end)).map(p => p.id);
   return { done: keep, off: done.filter(id => !keep.includes(id)) };
+}
+
+// A new plan packed part way, moved to start where the one being loaded does (WD:4): how far a load is slid changes with
+// its weight, and an inch of difference would have everything loaded come off. Only where it fits and no axle is over
+// by more than in the plan as packed.
+// was: the places of the plan being loaded. trip: { truck, placed, items, stops }, the new plan. Returns its places.
+export function sameStart(was, trip) {
+  const { truck, placed } = trip,
+    by = startOf(was) - startOf(placed),
+    ends = overAtEnds(trip),
+    over = slide => Math.max(0, ...Object.values(ends(slide))),
+    fits = placed.every(p => p.x + by + p.l <= truck.l);
+  return fits && over(by) <= over(0) ? placed.map(p => ({ ...p, x: p.x + by })) : placed;
 }
 
 // ---------- The numbers in the drawings from above, on the page and on the sheet ----------
