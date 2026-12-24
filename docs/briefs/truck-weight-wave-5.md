@@ -14,6 +14,8 @@ Read first: `docs/specs/truck-weight.md`, `standards.md`, `coding-standards.md`,
 
 The sheet's drawing shows both bars as dashed lines, readable in black and white. Nothing on the truck: no list.
 
+**On the phone's first loading step** (a retro suggestion Alvaro picked, 2026-12-24): when the load starts away from the front wall, the step also says "Hold it with a load bar or straps", so the person loading sees it too. Use the same words as the list. No new test: add the words to the step's check in `tests/truck.mjs`. Look at it at 320 px.
+
 The rule behind it: [49 CFR 393.106](https://www.law.cornell.edu/cfr/text/49/393.106): straps together are rated for at least half the cargo's weight. A strap from the truck to the cargo, or back to the same side, counts for half its rating, so N is what must count, and the guide says this in one sentence. It is advice for the loader, not proof that a load is legal: don't write "safe" or "legal" anywhere. A bar's own rating is on its label too.
 
 ## Too heavy for the liftgate
