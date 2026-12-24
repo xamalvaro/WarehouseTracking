@@ -193,7 +193,8 @@ async function run(name, ctxOpts, throttle) {
       await p.evaluate(y => scrollBy(0, y - innerHeight / 2), r.y); await p.waitForTimeout(300);
       r = await p.evaluate(() => window.__app.v3d().screenOf("face:R4w"));
     }
-    await p.mouse.click(r.x, r.y); await p.waitForSelector("#v3dChip:not([hidden])");
+    // Measured on its own, to the end: the pin's first drawing froze it, and could run on into the glide (2026-12-24).
+    await measure("tapping a rack side in 3D", async () => { await p.mouse.click(r.x, r.y); await p.waitForSelector("#v3dChip:not([hidden])"); });
     await measure("gliding from 3D into a rack side", async () => { await p.click("#v3dOpen"); await p.waitForSelector("#v3d", { state: "hidden" }); });
     await p.click("#back"); await p.waitForSelector("#ov:not([hidden])");
   }
