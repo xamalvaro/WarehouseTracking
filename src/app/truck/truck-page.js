@@ -23,6 +23,7 @@ import {
   forgetLoading,
   loadedWords,
   loadingOn,
+  loadingSheet,
   renderLoading,
   startLoading,
   stopLoading,
@@ -200,27 +201,33 @@ function leaveSteps() {
   (b.checkVisibility() ? b : $("#truck .dclose")).focus();
 }
 function printSheet() {
-  const { truck, loads, stops, stopAt, left, held, totals } = planNow();
+  const P = planNow(),
+    { truck, stops, loads, left, totals } = loadingSheet(P) || {
+      ...P,
+      left: leftReasons(P),
+      loads: P.loads.map((p, k) => ({
+        ...p,
+        n: k + 1,
+        it: findAny(p.id),
+        under: numberOf(P.loads, p.on),
+        stop: P.stopAt.get(p.id),
+      })),
+    };
   printNow(
     sheetHtml({
       truck,
       totals,
       stops,
-      left: leftReasons({ left, held, truck }),
-      rows: loads.map((p, k) => {
-        const it = findAny(p.id);
-        return {
-          ...p,
-          n: k + 1,
-          label: labelWords(it.code),
-          type: TYPES[it.type].name,
-          size: `${it.l}×${it.w}×${it.h}`,
-          weight: goodWeight(it.weight) ? it.weight : 0,
-          from: whereText(it),
-          put: putWords(p, truck, numberOf(loads, p.on), true),
-          stop: stopAt.get(p.id),
-        };
-      }),
+      left,
+      rows: loads.map(({ it, under, ...p }) => ({
+        ...p,
+        label: labelWords(it.code),
+        type: TYPES[it.type].name,
+        size: `${it.l}×${it.w}×${it.h}`,
+        weight: goodWeight(it.weight) ? it.weight : 0,
+        from: whereText(it),
+        put: putWords(p, truck, under, true),
+      })),
       name: COMPANY.name,
       logo: COMPANY.logo,
     }),
@@ -269,7 +276,7 @@ function renderLists(P) {
   $("#tkLoad").hidden = !loads.length;
   const got = loadedWords();
   $("#tkGot").hidden = $("#tkOver").hidden = !got;
-  $("#tkGot").textContent = got;
+  $("#tkGot").textContent = got && `${got}. Continue loading and the sheet keep to that plan.`;
   $("#tkStart").textContent = got ? "Continue loading" : "Start loading";
   put(
     "#tkOrder",

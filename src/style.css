@@ -591,7 +591,8 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .steps li{margin:3px 0}
 @media print{
  @page{size:8.5in 11in;margin:0}
- body.printing{background:#fff!important}
+ body.printing{background:#fff!important;zoom:1!important}
+ html:has(body.printing){color-scheme:light;background:#fff}
  body.printing>*:not(#printArea){display:none!important}
  body.printing #printArea{display:block}
  #printArea .pg{break-after:page;page-break-after:always;overflow:hidden}

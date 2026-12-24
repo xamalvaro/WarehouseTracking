@@ -3,6 +3,8 @@
 // is open, so tomorrow's list doesn't start from today's choices.
 import { PL } from "../lists/pick-list.js";
 import { findAny } from "../base/item-lists.js";
+import { onHold } from "../../model.js";
+import { stepsOf } from "./steps.js";
 
 const KEEP = "ns-truck-stops";
 const fresh = () => ({ by: "job", order: { job: [], customer: [] }, stackOn: [], loading: null });
@@ -12,6 +14,18 @@ let saved = "",
 export const listHeard = () => (heard = true);
 export const isHeard = () => heard;
 let loadingOpen = false; // the steps are on screen: their plan stays, whatever another phone does to the list
+// Why an item can't be loaded now, or "". Until the pick list has come in nothing is known to be gone (standard 44).
+export function goneWhy(id) {
+  if (!heard) return "";
+  const it = findAny(id);
+  if (it?.shippedAt) return "shipped";
+  if (!PL.ids.includes(id)) return "off";
+  if (!it) return "lost";
+  return onHold(it) ? "hold" : "";
+}
+export const stepsNow = L => stepsOf(L.loads, L.done, id => !!goneWhy(id));
+// Something is on the truck already: loaded by this plan, or waiting to come off for it.
+export const begun = L => !!L && L.done.length + L.off.length > 0;
 export const setLoadingOpen = v => (loadingOpen = v);
 
 const low = s => (s || "").trim().toLowerCase();
@@ -48,7 +62,7 @@ export function loadKept() {
 // After any change to the pick list, here or on another phone: a new stop goes last, and what left the list is forgotten.
 export function followList() {
   if (!heard) return;
-  if (!PL.ids.length) KEPT = { ...fresh(), loading: loadingOpen ? KEPT.loading : null };
+  if (!PL.ids.length) KEPT = loadingOpen ? { ...fresh(), by: KEPT.by, loading: KEPT.loading } : fresh();
   else {
     // An id not found is an item shipped long ago. None found: the items haven't come in, and nothing is known to be gone.
     const here = PL.ids.map(findAny).filter(Boolean);
@@ -59,9 +73,11 @@ export function followList() {
       KEPT.order[by] = [...new Set([...was, ...now])];
     }
     KEPT.stackOn = KEPT.stackOn.filter(id => PL.ids.includes(id));
-    // Everything it had loaded has shipped or left the list: that truck is gone, and the next one starts afresh.
-    const going = id => PL.ids.includes(id) && !findAny(id)?.shippedAt;
-    if (KEPT.loading && !loadingOpen && !KEPT.loading.done.some(going)) KEPT.loading = null;
+    // Loaded to the end, and all of it has shipped or left the list: that truck is gone, and the next one starts afresh.
+    // One with items still to load is kept, whatever has shipped: the truck may still be here (Start over is offered).
+    const L = KEPT.loading;
+    if (L && !loadingOpen && (!begun(L) || (!stepsNow(L).now && [...L.done, ...L.off].every(goneWhy))))
+      KEPT.loading = null;
   }
   saveKept();
 }

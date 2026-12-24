@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, putMany, get } from "./seed.mjs";
 import { codeFor } from "../src/model.js";
+import { TRUCKS, packTruck } from "../src/packer.js";
+import { sheetHtml } from "../src/app/truck/sheet.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
 const DIST = fileURLToPath(new URL("../dist-emu/", import.meta.url)),
@@ -383,10 +385,10 @@ try {
 
   // ---- stop, open the map again, and go on ----
   await A.keyboard.press("Escape");
-  ok("Esc while loading goes back to the plan, not off the page", (await A.isVisible("#tkSide")) && (await A.isHidden("#tkSteps")) && /^4 of 9 loaded$/.test(await text(A, "#tkGot")) && (await text(A, "#tkStart")) === "Continue loading", await text(A, "#tkGot"));
+  ok("Esc while loading goes back to the plan, not off the page", (await A.isVisible("#tkSide")) && (await A.isHidden("#tkSteps")) && /^4 of 9 loaded\./.test(await text(A, "#tkGot")) && (await text(A, "#tkStart")) === "Continue loading", await text(A, "#tkGot"));
   await reopen(A);
   await A.click('[data-pk="truck"]');
-  await until(async () => (await text(A, "#tkGot")) === "4 of 9 loaded");
+  await until(async () => /^4 of 9 loaded\./.test(await text(A, "#tkGot")));
   await A.click("#tkStart");
   ok("Continue loading picks up where it was, the map opened again in between", (await at1()) === "6 of 10" && (await news()) === "", (await at1()) + (await news()));
   await ship(plan[7]);
@@ -395,17 +397,48 @@ try {
   const again = await at1();
   ok("Start again with the new plan: what is loaded and stays in place counts, what moves is said to come off", / of 10$/.test(again) && (again === "5 of 10" || /Take off the truck first/.test(await news())), again + (await news()));
   if (await A.isVisible("#tkKeepOn")) await press("#tkKeepOn");
+  // ---- what is loaded ships while the rest is loaded ----
+  while (+(await at1()).split(" ")[0] < 7) await press("#tkNext");
+  const inIt = await A.evaluate(() => { const g = [...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")]; return { on: g.filter(e => !e.matches(".later, .now")).map(e => e.dataset.tload), now: g.find(e => e.matches(".now")).dataset.tload }; });
+  await ship(inIt.on[0]);
+  await A.waitForTimeout(500);
+  ok("Something loaded ships: nothing to say, and it stays in the drawing", inIt.on.length === 6 && (await at1()) === "7 of 10" && (await news()) === "" && (await drawn()).solid === 7, (await at1()) + (await news()));
+  await ship(inIt.now);
+  await until(news);
+  ok("…then a new plan isn't offered, as it would put others in its place", (await at1()) === "8 of 10" && !(await A.isVisible("#tkAgain")) && (await A.isVisible("#tkKeepOn")) && /can't be made again/.test(await news()), (await at1()) + (await news()));
+  await press("#tkKeepOn");
+  await press("#tkStop");
+  ok("…and stopped half way, it is still remembered", /^6 of 9 loaded\./.test(await text(A, "#tkGot")), await text(A, "#tkGot"));
+  await A.click("#tkStart");
   for (let k = 0; k < 10 && (await A.isVisible("#tkNext")); k++) await press("#tkNext");
-  ok("After the last one: all are loaded, and Close goes back to the plan", /^All 10 items are loaded/.test(await step()) && (await A.isVisible("#tkEnd")), await step());
+  ok("After the last one: all are loaded, and Close goes back to the plan", /^All 9 items are loaded/.test(await step()) && (await A.isVisible("#tkEnd")), await step());
   await press("#tkEnd");
-  ok("…which still says so", (await text(A, "#tkGot")) === "10 of 10 loaded" && (await A.isVisible("#tkOver")), await text(A, "#tkGot"));
+  ok("…which still says so", /^9 of 9 loaded\./.test(await text(A, "#tkGot")) && (await A.isVisible("#tkOver")), await text(A, "#tkGot"));
 
   // ---- the printed loading sheet ----
   await A.evaluate(() => (window.print = () => (window.__sheet = document.querySelector("#printArea").innerHTML)));
+  await A.click("#tkOver"); // asks first
+  ok("Start over begins the plan as it is now, from the first item", /^1 of \d+$/.test(await at1()) && (await A.isDisabled("#tkBack")), await at1());
+  await press("#tkStop");
   await A.click("#tkPrint");
   const codes = await Promise.all((await rows()).map(label)),
     sheet = await A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return { items: [...d.querySelectorAll("tbody tr:not(.shhead)")].map(r => r.cells[2].textContent.split(" ")[0]), heads: [...d.querySelectorAll(".shhead")].map(r => r.textContent) }; });
-  ok("The loading sheet has every item on the truck once, in order, under its stop", codes.length === 10 && sheet.items.join() === codes.join() && sheet.heads.join(" / ") === "Stop 2 · Annex 3 · Northside Demo / Stop 1 · Harbor Library · Test Builders", JSON.stringify(sheet));
+  ok("The loading sheet has every item on the truck once, in order, under its stop", codes.length > 5 && sheet.items.join() === codes.join() && sheet.heads.join(" / ") === "Stop 2 · Annex 3 · Northside Demo / Stop 1 · Harbor Library · Test Builders", JSON.stringify(sheet));
+  // A normal truck, 17 items for three stops and three left out, is one letter page, with large text on this phone too.
+  const load = Array.from({ length: 17 }, (_, k) => { const [, l, w, h, weight] = [["crate", 60, 42, 40, 670], ["pallet", 48, 40, 48, 640], ["box", 40, 36, 30, 210]][k % 3]; return { id: `n${k}`, l, w, h, weight, stop: k % 3 }; }),
+    pack = packTruck({ truck: TRUCKS.box26, items: load, stops: [0, 1, 2], stackOn: load.map(i => i.id) }),
+    page1 = sheetHtml({
+      truck: TRUCKS.box26, totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
+      rows: pack.placed.map((p, k) => { const i = load.find(x => x.id === p.id); return { ...p, n: k + 1, stop: i.stop, label: `0A${10 + k}`, type: "Un-palletized", size: `${i.l}×${i.w}×${i.h}`, weight: i.weight, from: "Aisle C, Bottom level, bay 12", put: "Right side, 13 ft 10 in from front" }; }),
+    });
+  const pagesAt = async big => {
+    await S.evaluate(([h, b]) => { document.documentElement.dataset.text = b ? "big" : ""; document.querySelector("#printArea").innerHTML = h; document.body.classList.add("printing"); }, [page1, big]);
+    const pdf = (await S.pdf({ preferCSSPageSize: true })).toString("latin1");
+    await S.evaluate(() => { document.body.classList.remove("printing"); document.querySelector("#printArea").innerHTML = ""; });
+    return (pdf.match(/\/Type\s*\/Page\b/g) || []).length;
+  };
+  const sheets = [await pagesAt(false), await pagesAt(true)];
+  ok("A normal truck's loading sheet prints on one page, large text on or off", pack.placed.length === 17 && sheets.join() === "1,1", `${pack.placed.length} items, pages ${sheets}`);
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {
   ok("the test ran to its end", false, e.stack.split("\n").slice(0, 4).join(" "));

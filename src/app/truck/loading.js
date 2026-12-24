@@ -2,20 +2,22 @@
 // with the plan it started with, kept on this phone (KEPT.loading in kept.js), so what is loaded never moves; a change
 // from another phone is said, with an offer to start again with the new plan. Nothing here ticks the pick list or ships.
 // The sums and the words for a place are in steps.js; the page around it is truck-page.js.
-import { onHold } from "../../model.js";
+import { goodWeight } from "../../model.js";
 import { labelWords } from "../../storage.js";
 import { $, esc, listWords, plural } from "../base/dom.js";
 import { TYPES } from "../base/items.js";
 import { findAny } from "../base/item-lists.js";
 import { placeText, whereText } from "../base/places.js";
-import { PL } from "../lists/pick-list.js";
-import { KEPT, isHeard, saveKept, setLoadingOpen } from "./kept.js";
-import { jobOf, leftHtml, nameHtml, shortName, sizeWords } from "./left-out.js";
+import { KEPT, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
+import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
 import { stopColor } from "./stops.js";
-import { carryOver, putWords, stepsOf, wayWords } from "./steps.js";
+import { carryOver, putWords, wayWords } from "./steps.js";
 
 let on = false,
-  shown = []; // the changes said on screen now, by key
+  shown = [], // the changes said on screen now, by key
+  nowId, // the item to load on screen, and when it last changed by itself (another phone shipped the one that was)
+  movedAt = -Infinity,
+  pressing = false;
 export const loadingOn = () => on;
 function setOn(v) {
   on = v;
@@ -32,12 +34,12 @@ function planOf(P) {
   return {
     truck: P.truck,
     trucks: P.trucks,
-    stops: P.several ? P.stops.map(s => s.name) : [],
+    stops: P.several ? P.stops.map(({ key, name, who }) => ({ key, name, who })) : [],
     loads: P.loads.map((p, k) => {
       const { id, x, y, z, l, w, h, on, c } = p;
       return { id, x, y, z, l, w, h, on, c, n: k + 1, stop: P.stopAt.get(id), it: factsOf(findAny(id)) };
     }),
-    left: P.left.map(({ it, why }) => ({ id: it.id, why })),
+    left: P.left.map(({ it, why }) => ({ id: it.id, why, it: factsOf(it) })),
     held: P.held.map(it => it.id),
     setup: setupOf(P.truck),
     done: [],
@@ -47,7 +49,8 @@ function planOf(P) {
 }
 // Starts, or goes on where it was. A loading with nothing loaded yet has nothing to keep to: it takes the plan as it is.
 export function startLoading(P) {
-  if (!KEPT.loading?.done.length) KEPT.loading = planOf(P);
+  if (!begun(KEPT.loading)) KEPT.loading = planOf(P);
+  nowId = undefined;
   setOn(true);
   saveKept();
 }
@@ -58,32 +61,22 @@ export function forgetLoading() {
   KEPT.loading = null;
   saveKept();
 }
+// Not once something on the truck has shipped: a new plan is made of what is still to go, and would put others there.
+const canStartAgain = (L, P) => P.loads.length > 0 && ![...L.done, ...L.off].some(id => goneWhy(id) === "shipped");
 function startAgain(P) {
   const was = KEPT.loading,
     next = planOf(P);
   KEPT.loading = { ...next, ...carryOver(was.loads, was.done, next.loads) };
   // What had to come off before and is still not where the plan has it.
-  const here = new Set([...KEPT.loading.done]);
-  KEPT.loading.off = [...new Set([...was.off, ...KEPT.loading.off])].filter(id => !here.has(id) && !shippedOff(id));
+  const here = new Set(KEPT.loading.done);
+  KEPT.loading.off = [...new Set([...was.off, ...KEPT.loading.off])].filter(id => !here.has(id));
   saveKept();
 }
-const shippedOff = id => !!findAny(id)?.shippedAt;
-
-// Why an item can't be loaded now, or "". Until the pick list has come in nothing is known to be gone (standard 44).
-function goneWhy(id) {
-  if (!isHeard()) return "";
-  const it = findAny(id);
-  if (it?.shippedAt) return "shipped";
-  if (!PL.ids.includes(id)) return "off";
-  if (!it) return "lost";
-  return onHold(it) ? "hold" : "";
-}
 const itemOf = p => findAny(p.id) || p.it;
-const stepsNow = L => stepsOf(L.loads, L.done, id => !!goneWhy(id));
 // On the plan's page: "3 of 17 loaded", or "" when no loading was begun.
 export function loadedWords() {
   const L = KEPT.loading;
-  return L?.done.length ? `${L.done.length} of ${stepsNow(L).steps.length} loaded` : "";
+  return begun(L) ? `${L.done.length} of ${stepsNow(L).steps.length} loaded` : "";
 }
 
 // ---------- What changed since it started ----------
@@ -107,6 +100,7 @@ function sameSetup(L, P) {
     JSON.stringify(ticked(was)) === JSON.stringify(ticked(now))
   );
 }
+const resized = p => ["l", "w", "h", "weight"].some(k => (itemOf(p)[k] || 0) !== (p.it[k] || 0));
 // [{ key, words }], in the plan's order. An item loaded and then shipped is what should happen: nothing to say.
 function changesOf(L, P, { noPlace }) {
   if (!isHeard()) return [];
@@ -120,16 +114,25 @@ function changesOf(L, P, { noPlace }) {
       `Take off the truck first, the plan has ${L.off.length === 1 ? "it" : "them"} somewhere else now: ${listWords(L.off.map(id => (findAny(id) ? shortName(findAny(id)) : "an item no longer on the map")))}`,
     );
   if (!sameSetup(L, P))
-    say(JSON.stringify(setupOf(P.truck)), "setup", "The truck, the stops or what is stacked was changed on this phone");
+    say(JSON.stringify(setupOf(P.truck)), "setup", "The truck, the stops or what is stacked was changed");
   for (const p of L.loads) {
     const it = itemOf(p),
       why = goneWhy(p.id),
       done = L.done.includes(p.id);
     if (why && !(done && why === "shipped"))
       say(p.id, why, `${shortName(it)} ${GONE[why]}${done ? ", and it is on the truck" : ""}`);
-    else if (!why && !done && ["l", "w", "h", "weight"].some(k => (it[k] || 0) !== (p.it[k] || 0)))
-      say(p.id, `size${sizeWords(it)}`, `${shortName(it)} is now ${sizeWords(it)}`);
+    else if (!why && !done && resized(p)) say(p.id, `size${sizeWords(it)}`, `${shortName(it)} is now ${sizeWords(it)}`);
   }
+  for (const p of L.loads)
+    if (L.stops.length && !goneWhy(p.id) && stopKey[L.setup.by](itemOf(p)) !== L.stops[p.stop].key)
+      say(
+        p.id,
+        `stop${stopKey[L.setup.by](itemOf(p))}`,
+        `${shortName(itemOf(p))} is for another stop now, not ${L.stops[p.stop].name}`,
+      );
+  for (const p of L.left)
+    if (!goneWhy(p.id) && resized(p))
+      say(p.id, `size${sizeWords(itemOf(p))}`, `${shortName(itemOf(p))} is now ${sizeWords(itemOf(p))}`);
   for (const p of noPlace)
     say(
       p.id,
@@ -146,12 +149,14 @@ function newOnes(L, P) {
   return P.going.filter(it => !known.has(it.id));
 }
 const MOST = 4; // changes named at once; the rest are counted
-function newsHtml(news) {
+function newsHtml(news, again) {
   const more = news.length - MOST;
   return `<b>The plan has changed</b><ul>${news
     .slice(0, MOST)
     .map(c => `<li>${esc(c.words)}.</li>`)
-    .join("")}${more > 0 ? `<li>And ${plural(more, "more change", "more changes")}.</li>` : ""}</ul>`;
+    .join(
+      "",
+    )}${more > 0 ? `<li>And ${plural(more, "more change", "more changes")}.</li>` : ""}</ul>${again ? "" : "<p>Some of what is loaded has shipped, so this plan can't be made again around it. For an empty truck, stop loading and press Start over.</p>"}`;
 }
 
 // ---------- On screen ----------
@@ -168,19 +173,45 @@ function stepHtml(L, p) {
       ["Get it from", esc(placeText(it))],
       ["Put it", `<b>${putWords(p, L.truck, under)}</b>`],
       way && ["Which way", way],
-      L.stops.length && ["Stop", `${stopBadge(p.stop)} ${esc(L.stops[p.stop])}`],
+      L.stops.length && ["Stop", `${stopBadge(p.stop)} ${esc(L.stops[p.stop].name)}`],
     ].filter(Boolean);
   return `<div class="tksthead"><u>${p.n}</u><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · ${sizeWords(it)}</small></span></div><dl class="tkstdl">${lines.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
 }
+// What isn't on the truck: left out of the plan, on hold, and with no place in it (come too late, or a size changed).
+function notOn(L, P, noPlace) {
+  const out = L.left.filter(x => !goneWhy(x.id) && findAny(x.id));
+  return {
+    left: out.filter(x => !resized(x)).map(x => ({ it: findAny(x.id), why: x.why })),
+    held: P.held.filter(it => !L.done.includes(it.id)),
+    late: [...noPlace.map(itemOf), ...newOnes(L, P), ...out.filter(resized).map(itemOf)],
+  };
+}
+// The loading sheet of the plan being loaded by, for printSheet in truck-page.js: null when none was begun.
+export function loadingSheet(P) {
+  const L = KEPT.loading;
+  if (!begun(L)) return null;
+  const { steps, noPlace } = stepsNow(L),
+    { left, held, late } = notOn(L, P, noPlace),
+    lbs = steps.map(p => (goodWeight(itemOf(p).weight) ? itemOf(p).weight : 0));
+  return {
+    truck: L.truck,
+    stops: L.stops.length ? L.stops : [{ key: "", name: "", who: "" }],
+    loads: steps.map(p => ({ ...p, it: itemOf(p), under: p.on === null ? 0 : L.loads.find(q => q.id === p.on).n })),
+    left: [
+      ...(late.length ? [{ why: "No place in this plan", names: late.map(shortName) }] : []),
+      ...leftReasons({ left, held, truck: L.truck }),
+    ],
+    totals: { lbs: lbs.reduce((a, b) => a + b, 0), noWeight: lbs.filter(n => !n).length },
+  };
+}
 // After the last one: what isn't on the truck, as the plan's page says it, and what lost its place or came too late.
 function endHtml(L, P, { steps, noPlace }, open) {
-  const left = L.left.filter(x => !goneWhy(x.id) && findAny(x.id)).map(x => ({ it: findAny(x.id), why: x.why })),
-    late = [...noPlace.map(itemOf), ...newOnes(L, P)],
-    out = left.length + late.length + P.held.length;
+  const { left, held, late } = notOn(L, P, noPlace),
+    out = left.length + late.length + held.length;
   return (
     `<h3>${steps.length === 1 ? "The one item is" : `All ${steps.length} items are`} loaded</h3>` +
     (out
-      ? `<h4>Not on this truck <em>${out}</em></h4><ul class="ctlist">${late.map(it => `<li class="miss"><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · no place in this plan</small></span></li>`).join("")}${leftHtml({ left, held: P.held, truck: L.truck, trucks: L.trucks, open })}</ul>`
+      ? `<h4>Not on this truck <em>${out}</em></h4><ul class="ctlist">${late.map(it => `<li class="miss"><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · no place in this plan</small></span></li>`).join("")}${leftHtml({ left, held, truck: L.truck, trucks: L.trucks, open })}</ul>`
       : `<p>Everything on the pick list that can go is on the truck.</p>`)
   );
 }
@@ -205,11 +236,16 @@ export function renderLoading(P, open) {
   $("#tkProgBar").style.width = `${((100 * k) / steps.length).toFixed(1)}%`;
   const inNews = $("#tkNews").contains(document.activeElement);
   $("#tkNews").hidden = !news.length;
-  put("#tkNewsSay", news.length ? newsHtml(news) : "");
-  $("#tkAgain").hidden = !P.loads.length || shown.every(key => key.endsWith(":takeoff"));
+  const again = canStartAgain(L, P);
+  put("#tkNewsSay", news.length ? newsHtml(news, again || !P.loads.length) : "");
+  $("#tkAgain").hidden = !again || shown.every(key => key.endsWith(":takeoff"));
+  if (nowId !== undefined && !pressing && nowId !== (now?.id ?? null)) movedAt = performance.now();
+  nowId = now?.id ?? null;
+  const show = $("#tkStep").contains(document.activeElement) && document.activeElement.dataset.tshow;
   put("#tkStep", now ? stepHtml(L, now) : endHtml(L, P, S, open));
+  if (show) ($(`#tkStep [data-tshow="${show}"]`) || $("#tkEnd")).focus({ preventScroll: true });
   const foot = $("#tkFoot").contains(document.activeElement);
-  $("#tkBack").disabled = !k;
+  $("#tkBack").disabled = !k || goneWhy(L.done[k - 1]) === "shipped"; // that one can't come off the truck here
   $("#tkNext").hidden = !now;
   $("#tkEnd").hidden = !!now;
   $("#tkThen").textContent = !now
@@ -234,18 +270,25 @@ export const focusNext = () =>
 // Taps. planNow: the plan as it would be now; draw: draws the page again; stop: back to the plan. Called by wireTruck.
 export function wireLoading({ planNow, draw, stop }) {
   let pressed = 0;
+  // Another phone shipped the item just as a finger came down: the press was meant for that one, not the next.
+  const justMoved = () => performance.now() - movedAt < 700;
   // Pressed twice by a gloved finger, it counts once: the second would pass over an item.
   const once = f => () => {
     if (performance.now() - pressed < 350) return;
     pressed = performance.now();
     f();
+    pressing = true;
     draw();
+    pressing = false;
   };
   $("#tkNext").addEventListener(
     "click",
     once(() => {
-      const { now } = stepsNow(KEPT.loading);
-      if (now) KEPT.loading.done.push(now.id);
+      const L = KEPT.loading,
+        { now } = stepsNow(L);
+      if (!now || justMoved()) return;
+      L.done.push(now.id);
+      L.off = L.off.filter(id => id !== now.id); // taken off, and in its new place now
     }),
   );
   $("#tkBack").addEventListener(
@@ -265,6 +308,6 @@ export function wireLoading({ planNow, draw, stop }) {
       if (shown.some(key => key.endsWith(":takeoff"))) L.off = [];
     }),
   );
-  $("#tkEnd").addEventListener("click", () => performance.now() - pressed > 350 && stop());
+  $("#tkEnd").addEventListener("click", () => performance.now() - pressed > 350 && !justMoved() && stop());
   $("#tkStop").addEventListener("click", stop);
 }
