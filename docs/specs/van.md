@@ -36,7 +36,7 @@ A van has no liftgate. "Partition" takes the place of "front wall" in every word
 ## Rules that differ
 1. **Wheel wells.** Nothing on the floor stands where a well is, and nothing rests on one. They are centred on the rear axle, 36 in long and 12 high; an item on another item, 12 in up or more, may reach over one.
 2. **The way past them.** An item wider than the room between the wells, the way round it stands, goes only behind them (nearer the doors): it couldn't be rolled past.
-3. **Rear doors only.** The packer loads and unloads through the rear doors. The side door is drawn, for the person's own judgment.
+3. **Rear doors only.** The packer loads and unloads through the rear doors. The side door is drawn, for the person's own judgment. SV:4 changes this rule.
 4. **Balance front to back** as today: slid only when an axle is over, and never onto a well.
 5. **Side to side.** The page and the sheet show how the whole van's weight is shared, left and right. Mercedes lets a loaded wheel go 4% over half its axle's load ([addendum](https://www.mbvans.com/content/dam/mb-vans/us/upfitter/addendum-sprinter-my19-cog.pdf)), so past 52% on one side it says so, as a warning. Share = half, plus the load's distance from the middle (its weighted middle, times its part of the whole weight) over the 68 in between the wheels. Whether the 4% is meant for the actual or the permitted axle load isn't clear from the text; this takes the stricter. For vans only.
 
@@ -48,7 +48,7 @@ A van has no liftgate. "Partition" takes the place of "front wall" in every word
 - A full 3,650 lbs leaves only 18 in of play for the middle of the load (61 to 79 in from the partition). Filling the floor evenly would put the rear axle over.
 - Upright fridges about 83 in tall don't go through the 73 in door. The page already says why.
 
-- **The 3500 and pallets:** a 48 × 40 pallet can't be rolled between its wells (39 in). Through the rear doors it takes **1**, behind the wells; the 2500 takes 4. If pallets could also come in through the side door (51 in wide), the 3500 would take 3. Asked of Alvaro on 2026-12-24; rear doors only until they answer.
+- **The 3500 and pallets:** a 48 × 40 pallet can't be rolled between its wells (39 in). Through the rear doors it takes **1**, behind the wells; the 2500 takes 4. If pallets could also come in through the side door (51 in wide), the 3500 would take 3. Alvaro, 2026-12-24: add the side door as a fourth step (SV:4); the first three stay with the rear doors only.
 
 ## Tickets
 | Ticket | Files | Waits for |
@@ -56,6 +56,7 @@ A van has no liftgate. "Partition" takes the place of "front wall" in every word
 | SV:1 Van sums: wells in the packer and in places moved by hand, the van's axles, side to side | `src/packer.js`, `src/axles.js`, their tests | the driver's drop-off page |
 | SV:2 Van as a kind of truck: the form, saved plans, database rules | `src/ourtrucks.js`, `firestore.rules`, `our-trucks.js`, `index.html` | SV:1 |
 | SV:3 The van on the page: 3D, flat, words, loading steps, sheet, guide and tour | `src/truck3d.js`, `src/app/truck/`, `src/tour.js` | SV:2 |
+| SV:4 Loading through the side door too | to be planned, with a mock-up for Alvaro's OK first | SV:3 |
 
 The van shows in the list of trucks only with SV:3. **SV:2 is a one-way door**: an app from before it takes a kind it doesn't know for a box truck (`truckFrom`), so work out what it does with a van and a saved plan of one. The form asks for one more number, between the wheel wells; where they are follows from the rear axle.
 

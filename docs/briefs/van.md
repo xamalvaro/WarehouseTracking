@@ -9,6 +9,8 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 
 **Every thread hands back:** screenshots beside the pictures where something shows, a spec review in a fresh context (and a security one for SV:2), a `progress/` entry, "Now" left alone, retro suggestions in the four-part format, and a message to the planner's thread. **Ask Alvaro before merging.** The box truck and the trailer pack to the inch as before in all three.
 
+**Not in these three:** loading through the side door. That is SV:4, planned after SV:3, so don't build anything that takes for granted there is only one way in.
+
 ## SV:1 Van sums
 **Problem:** the packer takes the floor for an empty rectangle, and nothing knows how the weight is shared from side to side.
 
