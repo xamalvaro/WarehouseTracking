@@ -7,7 +7,7 @@ import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { CLOSED_STREAM, COMMIT, RETRIED } from "./emulator-400s.mjs";
+import { CLOSED_STREAM, COMMIT, REFUSED, RETRIED } from "./emulator-400s.mjs";
 import { clearAll, clearAuth, allow, disallow, remove, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
 import { toXlsx } from "../src/xlsx.js";
@@ -134,12 +134,12 @@ async function person(email, name, ctxOpts = {}, { signIn = true, tour = false }
   const errors = [];
   // Sign-in preloads Google's script from apis.google.com; this test machine can't reach it (the live site can).
   page.on("console", m => { const url = (m.location() && m.location().url) || ""; // An invalid SVG attribute is only a console warning in some browsers: counted as an error (retro 2026-12-09).
-  if ((m.type() === "error" || (m.type() === "warning" && /attribute|<(svg|rect|path|text|line|circle|polygon|g)\b/i.test(m.text()))) && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url) && !(COMMIT.test(url) && /status of 400/.test(m.text()))) errors.push(m.text() + " @ " + url); });
+  if ((m.type() === "error" || (m.type() === "warning" && /attribute|<(svg|rect|path|text|line|circle|polygon|g)\b/i.test(m.text()))) && !(page.__offline && OFFLINE_NOISE.test(m.text())) && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url) && !(COMMIT.test(url) && /status of (400|409)/.test(m.text()))) errors.push(m.text() + " @ " + url); });
   page.on("pageerror", e => errors.push("page error: " + e.message));
   // A write the database emulator refuses as malformed (400 on :commit) has shown up now and then (P5, ticket 3):
   // say which write it was, so the cause can be found when it happens again.
   page.on("response", async r => {
-    if (r.status() !== 400 || !COMMIT.test(r.url())) return;
+    if (!REFUSED.includes(r.status()) || !COMMIT.test(r.url())) return;
     const sent = String(r.request().postData() || ""), body = await r.text().catch(() => "");
     if (!RETRIED(body, sent)) errors.push("refused write: " + sent.slice(0, 600) + " -> " + body.slice(0, 200));
   });

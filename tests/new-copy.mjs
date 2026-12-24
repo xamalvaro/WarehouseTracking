@@ -7,7 +7,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { CLOSED_STREAM, COMMIT, RETRIED } from "./emulator-400s.mjs";
+import { CLOSED_STREAM, COMMIT, REFUSED, RETRIED } from "./emulator-400s.mjs";
 import { clearAll, clearAuth, allow, put, get } from "./seed.mjs";
 import { codeFor, toDoc } from "../src/model.js";
 
@@ -51,10 +51,10 @@ async function person(email, name, ctxOpts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...ctxOpts });
   await ctx.addInitScript(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; dispatchEvent(new Event("afterprint")); }; });
   const page = await ctx.newPage(), errors = [];
-  page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url) && !(COMMIT.test(url) && /status of 400/.test(m.text()))) errors.push(m.text() + " @ " + url); });
+  page.on("console", m => { const url = (m.location() && m.location().url) || ""; if (m.type() === "error" && !/apis\.google\.com|fonts\.(googleapis|gstatic)\.com/.test(url) && !CLOSED_STREAM.test(url) && !(COMMIT.test(url) && /status of (400|409)/.test(m.text()))) errors.push(m.text() + " @ " + url); });
   // As tests/e2e.mjs: a write refused for any reason but the retried label numbers is still an error, with what was sent.
   page.on("response", async r => {
-    if (r.status() !== 400 || !COMMIT.test(r.url())) return;
+    if (!REFUSED.includes(r.status()) || !COMMIT.test(r.url())) return;
     const body = await r.text().catch(() => ""), sent = r.request().postData() || "";
     if (!RETRIED(body, sent)) errors.push("refused write: " + sent.slice(0, 600) + " -> " + body.slice(0, 200));
   });
