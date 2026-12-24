@@ -6,7 +6,6 @@ import * as Editor from "../../editor.js";
 import { $, esc, RM, PHONE, plural, toast } from "../base/dom.js";
 import { ITEMS_L } from "../base/racks-drawn.js";
 import { itemName, typeName, problems, needsAttn } from "../base/items.js";
-import { DEFS } from "./draw-items.js";
 import { svgCls, loadsTop } from "./floor-plan.js";
 import { renderOverview, counted, spaceNow } from "./overview.js";
 import { st, SC } from "../base/state.js";
@@ -120,7 +119,9 @@ export function renderFloorView() {
     k = Math.min(cw / f.w, maxH / f.h),
     W = f.w * k,
     H = f.h * k;
-  box.innerHTML = `<svg viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" width="${W.toFixed(2)}" height="${H.toFixed(2)}" role="img" aria-label="${esc(floorTitle(f))} seen from above, ${plural(fill.n, "load", "loads")}"${svgCls()}>${DEFS}<rect class="p-store" x="0" y="0" width="${W.toFixed(2)}" height="${H.toFixed(2)}" rx="3"/>${loadsTop(L.spots, true, k)}</svg>`;
+  // Its patterns are the page's own (#defs). A second copy here, under the same ids, made the browser draw the whole
+  // floor plan again each time this view closed (tests/fps.mjs, 2026-12-23).
+  box.innerHTML = `<svg viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" width="${W.toFixed(2)}" height="${H.toFixed(2)}" role="img" aria-label="${esc(floorTitle(f))} seen from above, ${plural(fill.n, "load", "loads")}"${svgCls()}><rect class="p-store" x="0" y="0" width="${W.toFixed(2)}" height="${H.toFixed(2)}" rx="3"/>${loadsTop(L.spots, true, k)}</svg>`;
   $("#fvNote").textContent = !L.spots.length
     ? "Nothing on it yet. Scan an item, then this floor storage's label, or choose Put on the floor."
     : `${L.toScale ? "Drawn to scale" : "Shrunk to fit"}, oldest first: the map knows which floor storage a load is in, not where in it. Tap a load to open it.`;

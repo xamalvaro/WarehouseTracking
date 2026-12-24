@@ -15,6 +15,9 @@ import { planHint } from "../map/lights.js";
 import { leaveSettings } from "../settings/settings.js";
 
 let running = [];
+// The floor plan's last zoom out, kept in its end position (the plan as it always stands) until the next movement:
+// taking it off made the browser draw the whole plan again, and the last frames of the way back came late.
+let rest = null;
 export const anim = (el, k, o) => {
   const a = el.animate(k, { fill: "both", easing: "cubic-bezier(.45,0,.2,1)", ...o });
   running.push(a);
@@ -34,6 +37,8 @@ export async function play(fn) {
   $("#skip").hidden = false;
   running = [];
   fn();
+  if (rest) rest.cancel(); // after fn: the plan goes from one animation straight to the next
+  rest = null;
   await Promise.all(running.map(a => a.finished.catch(() => {})));
   return () => {
     running.forEach(a => a.cancel());
@@ -245,21 +250,28 @@ export async function backToOverview() {
   st.mode = "info";
   if (st.dirty) renderOverview();
   ov.hidden = false;
+  let zoomOut = null;
   const done = await play(() => {
     if (RM.matches) {
       anim(av, [{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
       anim(ov, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 100 });
       return;
     }
-    anim(av, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
+    // Gone before the plan shows, and the plan solid soon after: two big fades at once made frames late.
+    anim(av, [{ opacity: 1 }, { opacity: 0 }], { duration: 110 });
     const z = zoomFrames(walk),
       pw = $("#planwrap");
     pw.style.transformOrigin = z.origin;
-    anim(pw, [z.k[2], { transform: z.k[1].transform, opacity: 1, offset: 0.4 }, z.k[0]], { duration: 620, delay: 120 });
+    zoomOut = anim(pw, [z.k[2], { opacity: 1, offset: 0.16 }, { transform: z.k[1].transform, offset: 0.4 }, z.k[0]], {
+      duration: 620,
+      delay: 120,
+    });
     ovCards().forEach(c => anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 480 }));
   });
   av.hidden = true;
+  if (zoomOut) running = running.filter(a => a !== zoomOut);
   done();
+  rest = zoomOut;
   st.view = "ov";
   st.face = null;
   dropUsedSearch();

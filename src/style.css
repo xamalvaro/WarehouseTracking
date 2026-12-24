@@ -93,7 +93,7 @@ button{cursor:pointer}
 #planwrap.tilt:not(.pinning):not(.editing) .lift{transform:translate(var(--lx,0px),var(--ly,0px))}
 .p-raised{opacity:0;transition:opacity .4s ease}
 #planwrap.tilt:not(.pinning):not(.editing) .p-raised{opacity:1}
-.p-shade{fill:#000;fill-opacity:.5}
+.p-shade{fill:#000}
 .p-rside{fill:var(--steel2);fill-opacity:.6}
 .p-rfront{fill:var(--line)}
 .p-lface{stroke:#3b2c18;stroke-opacity:.5;stroke-width:.6;stroke-linejoin:round}
@@ -245,12 +245,14 @@ button.tile{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height
 .fvplan .fload:hover .p-fload{stroke:var(--accent);stroke-width:3;stroke-opacity:1}
 .fvside .list button{min-height:44px}
 #fv .avtop .btn,#av .avtop .btn{min-height:44px}
-.lane{pointer-events:none;fill:var(--accent);fill-opacity:0;transition:fill-opacity .2s}
+/* The walkway, rack side and arrow light up at once: fading them drew the whole plan again every frame, just as the zoom
+   into the aisle starts (tests/fps.mjs, 2026-12-23). */
+.lane{pointer-events:none;fill:var(--accent);fill-opacity:0}
 .lane.on{fill-opacity:.16}
 .face{cursor:pointer;outline:none}
-.face rect{fill:var(--accent);fill-opacity:0;stroke:var(--accent);stroke-width:0;transition:fill-opacity .15s}
+.face rect{fill:var(--accent);fill-opacity:0;stroke:var(--accent);stroke-width:0}
 .face:focus-visible rect{fill-opacity:.35;stroke-width:3}
-.face .hint{opacity:0;transition:opacity .15s;pointer-events:none}
+.face .hint{opacity:0;pointer-events:none}
 .face:focus-visible .hint{opacity:1}
 /* A mouse only: a tap would otherwise redraw the plan with these before the tap counts, and leave them on after. */
 @media (hover:hover){.shelfv:hover .p-shelf,.fstore:hover .p-store{stroke:var(--accent);stroke-width:3}.face:hover rect{fill-opacity:.35;stroke-width:3}.face:hover .hint{opacity:1}}
@@ -1169,5 +1171,5 @@ html.vt-lights::view-transition-old(root),html.vt-lights::view-transition-new(ro
 /* Fastest (src/motion.js): nothing pops, slides or fades, and no soft shadows (a third of the time Safari takes to
    draw a screen); cards keep their outline. */
 html[data-motion=quick]{--lift:0 1px 0 var(--line)}
-html[data-motion=quick] :is(.pop,.v3d,.lane,.face rect,.face .hint){animation:none;transition:none}
+html[data-motion=quick] :is(.pop,.v3d){animation:none;transition:none}
 html[data-motion=calm] .setpage.pg-in,html[data-motion=calm] .wrap.pg-back>*{animation:none}
