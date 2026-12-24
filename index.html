@@ -554,10 +554,10 @@
 </div>
 <!-- The truck page (TP:3, src/app/truck/): opened over the pick list. 3D (TP:2) is drawn by src/truck3d.js. -->
 <div class="truck" id="truck" hidden role="dialog" aria-modal="true" aria-labelledby="truckTitle">
- <header class="tkhead"><div><h2 id="truckTitle">Plan truck</h2><p id="tkSub"></p></div><button class="btn dclose" type="button" data-close="truck">Close</button></header>
+ <header class="tkhead"><div><h2 id="truckTitle">Plan truck</h2><p id="tkSub"></p></div><button class="btn dclose" type="button" data-close="truck">Close</button><button class="btn" id="tkStop" type="button" hidden>Stop loading</button></header>
  <div class="tkmain">
   <section class="tkstage" aria-label="The truck">
-   <div class="tktools"><div class="cuseg" id="tkTrucks" role="group" aria-label="Truck"><button class="btn" type="button" data-truck="box26">26 ft box truck</button><button class="btn" type="button" data-truck="trailer53">53 ft trailer</button></div><button class="btn tkszbtn" id="tkSizeBtn" type="button" aria-expanded="false" aria-controls="tkSize" aria-label="Truck size"><span class="tklong">Truck size</span><span class="tkshort">Size</span></button><div class="cuseg tklook" id="tkLook" role="group" aria-label="View"><button class="btn" id="tk3d" type="button" aria-pressed="false">3D</button><button class="btn" id="tkFlat" type="button" aria-pressed="true">Flat</button></div></div>
+   <div class="tktools"><div class="tkprog" id="tkProg" hidden><b id="tkProgN"></b><div class="prog"><i id="tkProgBar"></i></div></div><div class="cuseg" id="tkTrucks" role="group" aria-label="Truck"><button class="btn" type="button" data-truck="box26">26 ft box truck</button><button class="btn" type="button" data-truck="trailer53">53 ft trailer</button></div><button class="btn tkszbtn" id="tkSizeBtn" type="button" aria-expanded="false" aria-controls="tkSize" aria-label="Truck size"><span class="tklong">Truck size</span><span class="tkshort">Size</span></button><div class="cuseg tklook" id="tkLook" role="group" aria-label="View"><button class="btn" id="tk3d" type="button" aria-pressed="false">3D</button><button class="btn" id="tkFlat" type="button" aria-pressed="true">Flat</button></div></div>
    <form class="form tksize" id="tkSize" novalidate hidden>
     <h3 id="tkSizeH"></h3>
     <div class="tkboxes"><label>Inside length (in)<input name="l" type="number" inputmode="numeric" step="1"></label><label>Inside width (in)<input name="w" type="number" inputmode="numeric" step="1"></label><label>Inside height (in)<input name="h" type="number" inputmode="numeric" step="1"></label><label>Door width (in)<input name="doorW" type="number" inputmode="numeric" step="1"></label><label>Door height (in)<input name="doorH" type="number" inputmode="numeric" step="1"></label><label>Weight limit (lbs)<input name="maxLbs" type="number" inputmode="numeric" step="1"></label></div>
@@ -577,8 +577,14 @@
    <div class="tkstack" id="tkStackBox" hidden><span id="tkStackN" role="status"></span><button class="btn" id="tkChoose" type="button" aria-expanded="false" aria-controls="tkPick" aria-describedby="tkStackN">Choose</button></div>
    <ul class="ctlist" id="tkPick" aria-label="OK to stack on" hidden></ul>
    <div id="tkOut" hidden><h3>Not on this truck <em id="tkOutN"></em></h3><ul class="ctlist" id="tkLeft"></ul></div>
-   <div id="tkLoad" hidden><h3>Load in this order</h3><ol class="ctlist tkorder" id="tkOrder"></ol></div>
+   <div id="tkLoad" hidden><h3>Load in this order</h3><p class="legend" id="tkGot" hidden></p><div class="btns tkgo"><button class="btn go" id="tkStart" type="button">Start loading</button><button class="btn" id="tkOver" type="button" hidden>Start over</button><button class="btn" id="tkPrint" type="button">Print loading sheet</button></div><ol class="ctlist tkorder" id="tkOrder"></ol></div>
   </aside>
+  <!-- Loading step by step (TP:5, src/app/truck/loading.js), in the plan's place. -->
+  <section class="tkside tksteps" id="tkSteps" aria-label="Loading, step by step" hidden>
+   <div class="tknews" id="tkNews" hidden><div id="tkNewsSay" role="status"></div><div class="btns"><button class="btn" id="tkAgain" type="button">Start again with the new plan</button><button class="btn" id="tkKeepOn" type="button">Keep going</button></div></div>
+   <div class="tkstep" id="tkStep" role="status"></div>
+   <div class="tkfoot" id="tkFoot"><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button></div><p id="tkThen"></p></div>
+  </section>
  </div>
 </div>
 <!-- Today's activity: everything moved, added or shipped today, by person (src/today.js). -->

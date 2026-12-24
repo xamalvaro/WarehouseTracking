@@ -1,42 +1,34 @@
 // The truck plan's flat view, in SVG: from above (numbered in loading order) and from the side.
 import { esc } from "../base/dom.js";
 import { TOP } from "../map/floor-plan.js";
+import { numberSize, numbersAbove } from "./steps.js";
 
 const EDGE = 4, // inches of room around the truck, for its walls
-  WORD = 16, // a number's size on screen, in pixels, where its item has the room
-  LEAST = 7; // smaller than this it can't be read: left off (tapping the item says its number)
-
-// A number's size in the drawing's inches, small enough to stay inside its item (standard 21); 0 when too small to read.
-function numberSize(n, w, h, px) {
-  const size = Math.min(WORD / px, (w * 0.8) / (String(n).length * 0.68), h * 0.7);
-  return size * px < LEAST ? 0 : size;
-}
+  WORD = 16; // a number's size on screen, in pixels, where its item has the room
 
 // One of the two drawings. px: pixels on screen per inch. The front wall is on the left, so the left wall (y 0, facing
 // the front wall) is at the bottom from above, and nearest from the side.
+// While loading (TP:5) an item not loaded yet (`later`) is an outline with no number, the one being loaded (`now`) is
+// in the theme's colour, and each keeps the number (`n`) it has in the whole plan.
 function drawing({ truck, loads, picked, px, side }) {
   const H = side ? truck.h : truck.w,
     at = p => ({ x: p.x, y: side ? H - p.z - p.h : H - p.y - p.w, w: p.l, h: side ? p.h : p.w }),
     order = loads
-      .map((p, k) => ({ p, n: k + 1 }))
+      .map((p, k) => ({ n: k + 1, ...p }))
       // What is nearest is drawn last: on top from above, at the left wall from the side.
-      .sort((a, b) => (side ? b.p.y - a.p.y : a.p.z - b.p.z)),
-    // A stack's numbers go on what is on top, the bottom one first ("4+5"): whatever is under it is covered there.
-    under = new Set(loads.map(p => p.on)),
-    nums = p => {
-      const k = loads.findIndex(q => q.id === p.id);
-      return p.on === null ? `${k + 1}` : `${nums(loads.find(q => q.id === p.on))}+${k + 1}`;
-    },
+      .sort((a, b) => (side ? b.y - a.y : a.z - b.z)),
+    above = side ? new Map() : numbersAbove(order.filter(p => !p.later)),
     sel = loads.find(p => p.id === picked),
     line = 1 / px;
   const items = order
-    .map(({ p, n }) => {
+    .map(p => {
       const b = at(p),
-        all = side || under.has(p.id) ? "" : nums(p),
+        all = above.get(p.id),
         // A stack too tall for all of them to be read shows its top number.
-        [say, size] = [all, String(n)].map(t => [t, all && numberSize(t, b.w, b.h, px)]).find(([, z]) => z) || [];
+        [say, size] =
+          [all, String(p.n)].map(t => [t, all && numberSize(t, b.w, b.h, px, WORD)]).find(([, z]) => z) || [];
       return (
-        `<g class="tkitem" data-tload="${esc(p.id)}"><rect x="${b.x + 0.4}" y="${b.y + 0.4}" width="${Math.max(0.2, b.w - 0.8)}" height="${Math.max(0.2, b.h - 0.8)}" rx="${Math.min(2, b.w / 4, b.h / 4)}" fill="${p.c}" stroke-width="${line}"/>` +
+        `<g class="tkitem${p.later ? " later" : p.now ? " now" : ""}" data-tload="${esc(p.id)}"><rect x="${b.x + 0.4}" y="${b.y + 0.4}" width="${Math.max(0.2, b.w - 0.8)}" height="${Math.max(0.2, b.h - 0.8)}" rx="${Math.min(2, b.w / 4, b.h / 4)}" fill="${p.c}" stroke-width="${line}"/>` +
         (size
           ? `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" dy=".35em" font-size="${size.toFixed(2)}" stroke-width="${(size * 0.2).toFixed(2)}">${say}</text>`
           : "") +

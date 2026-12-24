@@ -1,0 +1,70 @@
+// The printed loading sheet (TP:5): one truck's plan on paper, with a box to tick for each item. Approved design:
+// project files truck-packer/mockup-loading-sheet.png. Like src/slip.js it has no page and no Firebase, only what it is
+// handed. Its styles are in src/truck.css under `.tksheet`. Black on white only: a stop is told apart by its number, and
+// by a grey that its items' numbers can still be read on (5 to 1 at least).
+import { dateWords } from "../../storage.js";
+import { numberSize, numbersAbove } from "./steps.js";
+
+const GREYS = ["#ffffff", "#d9d9d9", "#a6a6a6", "#7d7d7d"]; // a fifth stop starts over
+const grey = k => GREYS[k % GREYS.length];
+const esc = s =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+const count = n => (n === 1 ? "1 item" : `${n} items`);
+const badge = k => `<i class="shstop" style="background:${grey(k)}">${k + 1}</i>`;
+
+// The truck from above, as big as fits a box 650 by 185 pixels.
+function drawing(truck, rows) {
+  const px = Math.min(650 / truck.l, 185 / truck.w),
+    line = 1.5 / px,
+    say = numbersAbove(rows);
+  const items = [...rows]
+    .sort((a, b) => a.z - b.z)
+    .map(p => {
+      const y = truck.w - p.y - p.w,
+        [words, size] =
+          [say.get(p.id), say.has(p.id) && `${p.n}`]
+            .map(t => [t, t && numberSize(t, p.l, p.w, px, 20)])
+            .find(([, z]) => z) || [];
+      return (
+        `<rect x="${p.x}" y="${y}" width="${p.l}" height="${p.w}" fill="${grey(p.stop)}" stroke="#000" stroke-width="${line.toFixed(2)}"/>` +
+        (size
+          ? `<text x="${p.x + p.l / 2}" y="${y + p.w / 2}" dy=".35em" font-size="${size.toFixed(2)}">${words}</text>`
+          : "")
+      );
+    })
+    .join("");
+  const edge = 2 * line;
+  return `<div class="shdraw" style="width:${Math.round(truck.l * px)}px"><svg viewBox="${-edge} ${-edge} ${truck.l + 2 * edge} ${truck.w + 2 * edge}" role="img" aria-label="The truck from above, items numbered in loading order">${items}<rect width="${truck.l}" height="${truck.w}" fill="none" stroke="#000" stroke-width="${edge.toFixed(2)}"/></svg><p><span>Front wall</span><span>Doors</span></p></div>`;
+}
+
+// truck: its name and sizes. rows: the items in loading order, each { n, id, label, type, size, weight, from, put, stop }
+// with its place in the truck (x, y, z, l, w, on); stop: its stop's place in `stops`. stops: [{ key, name, who }], first
+// delivery first: one stop has no headings. left: [{ why, names }]. totals: packTruck's.
+export function sheetHtml({ truck, rows, stops, left, totals, name = "", logo = null, printedAt = Date.now() }) {
+  const several = stops.length > 1,
+    d = new Date(printedAt),
+    day = `${d.toLocaleDateString("en-US", { weekday: "short" })}, ${dateWords(printedAt, 0)}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+    lbs = n => n.toLocaleString("en-US"),
+    row = r =>
+      `<tr><td><i class="shbox"></i></td><td class="shn">${r.n}</td><td>${esc(r.label)} ${esc(r.type)}</td><td class="shsize">${esc(r.size)}</td><td class="shlbs">${r.weight ? lbs(r.weight) : ""}</td><td>${esc(r.from)}</td><td>${esc(r.put)}</td></tr>`,
+    // The last stop loads first, so its heading comes first.
+    groups = stops.map((s, k) => ({ s, k, own: rows.filter(r => r.stop === k) })).reverse(),
+    head = ({ s, k }) =>
+      several
+        ? `<tr class="shhead"><th colspan="7" scope="colgroup">Stop ${k + 1} · ${esc([s.name, s.who].filter(Boolean).join(" · "))}</th></tr>`
+        : "",
+    out = left.reduce((n, g) => n + g.names.length, 0);
+  return `<section class="tksheet"><header class="shtop"><div><h1>Loading sheet</h1><p>${esc([truck.name, !several && stops[0]?.key && stops[0].name, day].filter(Boolean).join(" · "))}</p></div>${logo ? `<img src="${esc(logo)}" alt="${esc(name)}">` : `<b>${esc(name)}</b>`}</header>
+<p class="shsum"><b>${count(rows.length)}</b><b>${lbs(totals.lbs)} lbs of ${lbs(truck.maxLbs)}</b>${totals.noWeight ? `<span>${totals.noWeight} not weighed</span>` : ""}</p>
+${several ? `<p class="shstops">${stops.map((s, k) => `<span>${badge(k)} ${esc(s.name)}</span>`).join("")}</p>` : ""}
+${drawing(truck, rows)}
+<table><thead><tr><th></th><th>#</th><th>Item</th><th>Size (in)</th><th class="shlbs">Lbs</th><th>Get it from</th><th>Put it</th></tr></thead>${groups
+    .filter(g => g.own.length)
+    .map(g => `<tbody>${head(g)}${g.own.map(row).join("")}</tbody>`)
+    .join("")}</table>
+${out ? `<div class="shout"><b>Not on this truck (${out}):</b> ${left.map(g => `${esc(g.names.join(", "))}. ${esc(g.why)}.`).join(" ")}</div>` : ""}
+<div class="shsign"><span>Loaded by</span><span>Date</span></div></section>`;
+}

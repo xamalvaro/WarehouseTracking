@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, putMany, get } from "./seed.mjs";
 import { codeFor } from "../src/model.js";
+import { TRUCKS, packTruck } from "../src/packer.js";
+import { sheetHtml } from "../src/app/truck/sheet.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
 const DIST = fileURLToPath(new URL("../dist-emu/", import.meta.url)),
@@ -339,6 +341,104 @@ try {
   await add(A, "Harbor Library, Annex 3");
   await A.click('[data-pk="truck"]');
   ok("…and forgotten once the list is cleared", /^Harbor Library.* \/ Annex 3/.test(await stops(A)) && /^Nothing is stacked/.test(await text(A, "#tkStackN")), (await stops(A)) + (await text(A, "#tkStackN")));
+  // ---- loading step by step (TP:5): ten of the twelve crates, two stops ----
+  const plan = await rows(), at1 = () => text(A, "#tkProgN"), step = () => text(A, "#tkStep"), news = async () => ((await A.isVisible("#tkNews")) ? text(A, "#tkNewsSay") : "");
+  const press = async sel => { await A.waitForTimeout(400); await A.click(sel); }; // pressed again sooner, it counts once
+  const label = async id => (await get(`items/${id}`)).code.replace("I-", "");
+  const drawn = () => A.evaluate(() => { const g = [...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")], later = g.filter(e => e.matches(".later")); return { solid: g.length - later.length, later: later.length, words: later.filter(e => e.querySelector("text")).length, now: g.filter(e => e.matches(".now")).map(e => e.dataset.tload).join() }; });
+  await A.click("#tkStart");
+  ok("Start loading: the first item, where to get it, where it goes, which way and its stop", (await at1()) === "1 of 10" && (await step()).includes(await label(plan[0])) && /Get it from ?Floor A.*Put it ?(Left|Right) side, against the front wall ?Which way ?Long side (along|across) the truck ?Stop ?2 ?Annex 3/.test(await step()), await step());
+  ok("…the truck, its size and the stops can't be changed, Back can't be pressed yet, buttons at least 44 px", (await A.isVisible("#tkStop")) && !(await A.isVisible("#tkTrucks, #tkSizeBtn, #tkSide, #truck .dclose")) && (await A.isDisabled("#tkBack")) && !(await small(A)).length, (await small(A)).join());
+  await A.locator("#tkNext").dblclick();
+  ok("…pressed twice at once, Loaded, next counts once", (await at1()) === "2 of 10", await at1());
+  await press("#tkNext");
+  const d3 = await drawn();
+  ok("Two loaded: they and this one are drawn whole, the seven after it as outlines without numbers", (await at1()) === "3 of 10" && d3.solid === 3 && d3.later === 7 && !d3.words && d3.now === plan[2], JSON.stringify(d3));
+  await A.click("#tk3d");
+  await until(() => in3d(A, () => window.__app.truck3d()?.count() > 0), 20000);
+  const t3 = await in3d(A, p => { const v = window.__app.truck3d(); return { n: v.count(), later: v.later(), now: v.picked() === p[2], first: v.colorOf(p[0]), last: v.colorOf(p[9]) }; }, plan);
+  ok("…in 3D too, what is loaded in its stop's colour and this one lit", JSON.stringify(t3) === JSON.stringify({ n: 10, later: 7, now: true, first: "#ad5f22", last: null }), JSON.stringify(t3));
+  const seen1 = await A.evaluate(id => window.__app.truck3d().screenOf(id), plan[0]);
+  await A.touchscreen.tap(seen1.x, seen1.y);
+  await A.waitForTimeout(200);
+  ok("…a tap on another item leaves this one lit", (await in3d(A, () => window.__app.truck3d().picked())) === plan[2] && (await at1()) === "3 of 10");
+  await A.click("#tkFlat");
+  await press("#tkBack");
+  ok("Back goes one back", (await at1()) === "2 of 10" && (await drawn()).later === 8);
+  await A.keyboard.type("D-2");
+  await A.keyboard.press("Enter");
+  ok("…a dock label scanned while loading says to close the page first", !!(await until(async () => /Close the truck page first/.test(await text(A, "#toast")) && (await A.isVisible("#toast")), 3000)) && (await at1()) === "2 of 10");
+  const list = await get("meta/picklist");
+  ok("…and nothing was ticked or shipped", !(list.picked || []).length && !(await get(`items/${plan[0]}`)).shippedAt, JSON.stringify(list));
+
+  // ---- another phone ships one that is still to load ----
+  const nextAt = () => A.evaluate(() => Math.round(document.querySelector("#tkNext").getBoundingClientRect().top));
+  await A.focus("#tkNext");
+  const y1 = await nextAt();
+  await ship(plan[4]);
+  ok("Another phone ships a later item: it is said by name, with an offer of the new plan", !!(await until(async () => /The plan has changed/.test(await news()))) && (await news()).includes(`${await label(plan[4])} Annex 3 crate has shipped`) && (await A.isVisible("#tkAgain")), await news());
+  ok("…the step, the cursor and the button stay where they were", (await at1()) === "2 of 10" && Math.abs((await nextAt()) - y1) < 2 && (await A.evaluate(() => document.activeElement.id)) === "tkNext" && (await drawn()).later === 7, String([y1, await nextAt()]));
+  await A.screenshot({ path: SHOTS + "truck-phone-loading-news.png" });
+  await press("#tkKeepOn");
+  for (let k = 0; k < 3; k++) await press("#tkNext");
+  ok("Keep going: said once, and the steps go on past the one that shipped, on the numbers they had", (await news()) === "" && (await at1()) === "6 of 10", (await at1()) + (await news()));
+
+  // ---- stop, open the map again, and go on ----
+  await A.keyboard.press("Escape");
+  ok("Esc while loading goes back to the plan, not off the page", (await A.isVisible("#tkSide")) && (await A.isHidden("#tkSteps")) && /^4 of 9 loaded\./.test(await text(A, "#tkGot")) && (await text(A, "#tkStart")) === "Continue loading", await text(A, "#tkGot"));
+  await reopen(A);
+  await A.click('[data-pk="truck"]');
+  await until(async () => /^4 of 9 loaded\./.test(await text(A, "#tkGot")));
+  await A.click("#tkStart");
+  ok("Continue loading picks up where it was, the map opened again in between", (await at1()) === "6 of 10" && (await news()) === "", (await at1()) + (await news()));
+  await ship(plan[7]);
+  await until(news);
+  await press("#tkAgain");
+  const again = await at1();
+  ok("Start again with the new plan: what is loaded and stays in place counts, what moves is said to come off", / of 10$/.test(again) && (again === "5 of 10" || /Take off the truck first/.test(await news())), again + (await news()));
+  if (await A.isVisible("#tkKeepOn")) await press("#tkKeepOn");
+  // ---- what is loaded ships while the rest is loaded ----
+  while (+(await at1()).split(" ")[0] < 7) await press("#tkNext");
+  const inIt = await A.evaluate(() => { const g = [...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")]; return { on: g.filter(e => !e.matches(".later, .now")).map(e => e.dataset.tload), now: g.find(e => e.matches(".now")).dataset.tload }; });
+  await ship(inIt.on[0]);
+  await A.waitForTimeout(500);
+  ok("Something loaded ships: nothing to say, and it stays in the drawing", inIt.on.length === 6 && (await at1()) === "7 of 10" && (await news()) === "" && (await drawn()).solid === 7, (await at1()) + (await news()));
+  await ship(inIt.now);
+  await until(news);
+  ok("…then a new plan isn't offered, as it would put others in its place", (await at1()) === "8 of 10" && !(await A.isVisible("#tkAgain")) && (await A.isVisible("#tkKeepOn")) && /can't be made again/.test(await news()), (await at1()) + (await news()));
+  await press("#tkKeepOn");
+  await press("#tkStop");
+  ok("…and stopped half way, it is still remembered", /^6 of 9 loaded\./.test(await text(A, "#tkGot")), await text(A, "#tkGot"));
+  await A.click("#tkStart");
+  for (let k = 0; k < 10 && (await A.isVisible("#tkNext")); k++) await press("#tkNext");
+  ok("After the last one: all are loaded, and Close goes back to the plan", /^All 9 items are loaded/.test(await step()) && (await A.isVisible("#tkEnd")), await step());
+  await press("#tkEnd");
+  ok("…which still says so", /^9 of 9 loaded\./.test(await text(A, "#tkGot")) && (await A.isVisible("#tkOver")), await text(A, "#tkGot"));
+
+  // ---- the printed loading sheet ----
+  await A.evaluate(() => (window.print = () => (window.__sheet = document.querySelector("#printArea").innerHTML)));
+  await A.click("#tkOver"); // asks first
+  ok("Start over begins the plan as it is now, from the first item", /^1 of \d+$/.test(await at1()) && (await A.isDisabled("#tkBack")), await at1());
+  await press("#tkStop");
+  await A.click("#tkPrint");
+  const codes = await Promise.all((await rows()).map(label)),
+    sheet = await A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return { items: [...d.querySelectorAll("tbody tr:not(.shhead)")].map(r => r.cells[2].textContent.split(" ")[0]), heads: [...d.querySelectorAll(".shhead")].map(r => r.textContent) }; });
+  ok("The loading sheet has every item on the truck once, in order, under its stop", codes.length > 5 && sheet.items.join() === codes.join() && sheet.heads.join(" / ") === "Stop 2 · Annex 3 · Northside Demo / Stop 1 · Harbor Library · Test Builders", JSON.stringify(sheet));
+  // A normal truck, 17 items for three stops and three left out, is one letter page, with large text on this phone too.
+  const load = Array.from({ length: 17 }, (_, k) => { const [, l, w, h, weight] = [["crate", 60, 42, 40, 670], ["pallet", 48, 40, 48, 640], ["box", 40, 36, 30, 210]][k % 3]; return { id: `n${k}`, l, w, h, weight, stop: k % 3 }; }),
+    pack = packTruck({ truck: TRUCKS.box26, items: load, stops: [0, 1, 2], stackOn: load.map(i => i.id) }),
+    page1 = sheetHtml({
+      truck: TRUCKS.box26, totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
+      rows: pack.placed.map((p, k) => { const i = load.find(x => x.id === p.id); return { ...p, n: k + 1, stop: i.stop, label: `0A${10 + k}`, type: "Un-palletized", size: `${i.l}×${i.w}×${i.h}`, weight: i.weight, from: "Aisle C, Bottom level, bay 12", put: "Right side, 13 ft 10 in from front" }; }),
+    });
+  const pagesAt = async big => {
+    await S.evaluate(([h, b]) => { document.documentElement.dataset.text = b ? "big" : ""; document.querySelector("#printArea").innerHTML = h; document.body.classList.add("printing"); }, [page1, big]);
+    const pdf = (await S.pdf({ preferCSSPageSize: true })).toString("latin1");
+    await S.evaluate(() => { document.body.classList.remove("printing"); document.querySelector("#printArea").innerHTML = ""; });
+    return (pdf.match(/\/Type\s*\/Page\b/g) || []).length;
+  };
+  const sheets = [await pagesAt(false), await pagesAt(true)];
+  ok("A normal truck's loading sheet prints on one page, large text on or off", pack.placed.length === 17 && sheets.join() === "1,1", `${pack.placed.length} items, pages ${sheets}`);
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {
   ok("the test ran to its end", false, e.stack.split("\n").slice(0, 4).join(" "));

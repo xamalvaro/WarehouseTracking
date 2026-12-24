@@ -72,8 +72,9 @@ const EDGES = [0, 1, 2].flatMap(a =>
 );
 
 // host: the element to draw in (position: relative). plan: { truck, loads }: loads are packTruck's `placed`, each with
-// its colour c, and pallet: true for one that stands on a pallet. opts: { colors: { bg, accent }, still (reduced
-// motion), onPick(id), onLost() }.
+// its colour c, pallet: true for one that stands on a pallet, and later: true for one not loaded yet (TP:5), drawn as
+// an outline only. plan.fixed: a tap picks nothing. opts: { colors: { bg, accent }, still (reduced motion), onPick(id),
+// onLost() }.
 export function openTruck(host, plan, opts) {
   const ratio = Math.min(devicePixelRatio || 1, MAX_RATIO),
     gl = new WebGLRenderer({ antialias: true, powerPreference: "low-power" }),
@@ -98,6 +99,8 @@ export function openTruck(host, plan, opts) {
   let { truck: K, loads } = plan,
     C = opts.colors,
     loadMesh = null,
+    solid = [], // the items drawn whole, in loadMesh's order
+    fixed = !!plan.fixed,
     sel = null,
     looking = null, // which view it was last fitted to: "home" or "down"
     touched = false, // turned or zoomed by hand since then
@@ -312,16 +315,19 @@ export function openTruck(host, plan, opts) {
       axle(l - Math.min(80, l * 0.2));
       for (const z of [14, w - 20]) put(Math.min(96, l * 0.2), -40, z, 6, 36, 6, T.frame);
     }
-    for (const p of loads) if (p.pallet) put(p.x, p.z, across(p), p.l, Math.min(5, p.h), p.w, SKID);
+    solid = loads.filter(p => !p.later);
+    for (const p of solid) if (p.pallet) put(p.x, p.z, across(p), p.l, Math.min(5, p.h), p.w, SKID);
     batch(cube, body);
     // The drum is 1 across its half, a box's side is 1 whole: a wheel's length and height are halved.
     batch(
       drum,
       wheels.map(b => ({ ...b, x: b.x + b.l / 4, y: b.y + b.h / 4, l: b.l / 2, h: b.h / 2 })),
     );
-    const boxes = loads.map(boxOf);
+    const boxes = solid.map(boxOf),
+      later = loads.filter(p => p.later).map(boxOf);
     loadMesh = batch(cube, boxes);
     if (boxes.length) outline(boxes, EDGE, 0.55);
+    if (later.length) outline(later, T.line, 0.6);
     // See-through walls: only their far sides are drawn, so nothing is ever in front of the items.
     // Half an inch up, clear of the floor boards: two faces in one place flicker.
     const inside = { x: 0, y: 0.5, z: 0, l, h: h - 0.5, w },
@@ -374,13 +380,13 @@ export function openTruck(host, plan, opts) {
   let down = null;
   const onDown = e => (down = e.isPrimary ? [e.clientX, e.clientY] : null);
   const onUp = e => {
-    if (!down || !loadMesh || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+    if (!down || !loadMesh || fixed || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
     const r = gl.domElement.getBoundingClientRect();
     v.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, cam);
     const hit = ray.intersectObject(loadMesh)[0];
     if (!hit) return;
-    pick(loads[hit.instanceId].id);
+    pick(solid[hit.instanceId].id);
     opts.onPick(sel);
   };
   const onLost = e => {
@@ -401,6 +407,7 @@ export function openTruck(host, plan, opts) {
     update(next, colors) {
       const same = ["id", "l", "w", "h"].every(k => next.truck[k] === K[k]);
       ({ truck: K, loads } = next);
+      fixed = !!next.fixed;
       if (colors) C = colors;
       build();
       if (!same) home();
@@ -412,9 +419,10 @@ export function openTruck(host, plan, opts) {
     // For the browser test: how many items are drawn, which is picked, how many frames were drawn, in how many batches
     // and at what sharpness, and where the middle of an item's top shows on the page.
     count: () => loads.length,
+    later: () => loads.length - (loadMesh ? loadMesh.count : 0), // how many of them are outlines
     // The colour an item is drawn in, "#rrggbb".
     colorOf(id) {
-      const k = loads.findIndex(o => o.id === id),
+      const k = solid.findIndex(o => o.id === id),
         c = new Color();
       if (k < 0) return null;
       loadMesh.getColorAt(k, c);

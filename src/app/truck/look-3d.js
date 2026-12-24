@@ -23,8 +23,8 @@ export function leaveLook() {
   if (can3d) why = "";
 }
 // Shows the truck in 3D, or keeps it up to date. redraw: draws the page's drawing again, once the code has arrived or
-// when 3D can't go on. onPick: an item tapped in it.
-export function show3dTruck({ truck, loads, picked, typeOf }, { redraw, onPick }) {
+// when 3D can't go on. onPick: an item tapped in it. fixed: a tap picks nothing (loading step by step).
+export function show3dTruck({ truck, loads, picked, typeOf, fixed = false }, { redraw, onPick }) {
   const giveUp = words => {
     close3dTruck();
     why = words;
@@ -55,7 +55,7 @@ export function show3dTruck({ truck, loads, picked, typeOf }, { redraw, onPick }
   }
   $("#tk3dMsg").hidden = true;
   const colors = v3dColors(),
-    plan = { truck, loads: loads.map(p => ({ ...p, pallet: typeOf(p.id) === "pallet" })) },
+    plan = { truck, fixed, loads: loads.map(p => ({ ...p, pallet: typeOf(p.id) === "pallet" })) },
     key = JSON.stringify([plan, colors]);
   if (!T3.view) {
     try {
