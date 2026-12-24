@@ -66,7 +66,7 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 | TP:7 Move by hand | `src/app/truck/`, `src/truck3d.js`, `src/packer.js` | TP:6 |
 | TP:9 Tours and Help | `src/tour.js`, `src/clips.js`, `index.html` | TP:7. Asked by Alvaro, 2026-12-23 |
 | TP:10 Small phones | `src/truck.css` | QA sweep, findings 1 and 2 |
-| TP:8 Sprinter van | to be planned | **On hold** (Alvaro, 2026-12-24) until the box truck and trailer work. No design or building before then |
+| TP:8 Sprinter van | to be planned | **On hold** (Alvaro, 2026-12-24) until the weight on each axle is done (`docs/specs/truck-weight.md`). No design or building before then |
 
 The packer's tests and styles go in their own new files, so `tests/unit.test.js`, `tests/e2e.mjs` and `src/style.css` don't grow (Alvaro, 2026-12-23: those two test files are split after the packer).
 
