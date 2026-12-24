@@ -1,5 +1,5 @@
 # Sprinter van (SV, was TP:8)
-Asked by Alvaro 2026-12-23, taken off hold 2026-12-24 ("Yes, plan and draw the van"). **The plan and the look wait for Alvaro's OK: build nothing before it.** The rules of `truck-packer.md` and `truck-weight.md` hold for the van too; this file says only what differs.
+Asked by Alvaro 2026-12-23, taken off hold 2026-12-24 ("Yes, plan and draw the van"). Plan and look approved by Alvaro the same day ("Approve, rear doors only"). Briefs: `docs/briefs/van.md`. The rules of `truck-packer.md` and `truck-weight.md` hold for the van too; this file says only what differs.
 
 **The look:** project files, `van/mockup-van-phone.png`, `van/mockup-van-pick-and-form-phone.png`, `van/mockup-van-desktop-night.png`. Items and names in them are made up.
 
@@ -39,7 +39,7 @@ A van has no liftgate. "Partition" takes the place of "front wall" in every word
 ## Tickets
 | Ticket | Files | Waits for |
 |---|---|---|
-| SV:1 Van sums: wells in the packer and in places moved by hand, the van's axles, side to side | `src/packer.js`, `src/axles.js`, their tests | the OK |
+| SV:1 Van sums: wells in the packer and in places moved by hand, the van's axles, side to side | `src/packer.js`, `src/axles.js`, their tests | the driver's drop-off page |
 | SV:2 Van as a kind of truck: the form, saved plans, database rules | `src/ourtrucks.js`, `firestore.rules`, `our-trucks.js`, `index.html` | SV:1 |
 | SV:3 The van on the page: 3D, flat, words, loading steps, sheet, guide and tour | `src/truck3d.js`, `src/app/truck/`, `src/tour.js` | SV:2 |
 
