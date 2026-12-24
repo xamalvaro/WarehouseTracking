@@ -265,6 +265,10 @@ try {
   await press(D, "undo");
   ok("An Undo the database refuses says so, and who to call", !!(await says(D, "#failed", /is still marked as done\. Call Sample Storage Co to tell them it isn't\./)) && /is done/.test(await page1(D)), (await text(D, "#failed")) + (await page1(D)));
 
+  await ask("Bluebird");
+  await S.click("#tkTripAskGo");
+  ok("…and that goes away once staff have marked it not done", !!(await until(() => D.isHidden("#failed"))) && !!(await says(D, "#main", /Dropping off at ?Bluebird/)), (await text(D, "#failed")) + (await page1(D)));
+
   // ---- a stop done with an earlier link, marked not done: only a new link can have it ----
   await ask("Acme Steel");
   const off = await sentence();
@@ -272,7 +276,7 @@ try {
   const told = !!(await says(S, "#tkTripSay", /^Acme Steel is left to do again\. The driver's link doesn't have it: make a new one\./));
   await S.click("#tkTripNew");
   const t3 = await until(async () => (await list("trips")).find(t => !t.off && t.id !== t2.id));
-  ok("A stop done with an earlier link is marked not done: it says the driver's link doesn't have it, and a new one does", /doesn't show this stop any more/.test(off) && told && t3?.stops.map(s => s.name).join() === "Acme Steel" && !!(await until(async () => !/left to do again/.test(await news()))), `${off} ${told} ${JSON.stringify(t3?.stops)} ${await news()}`);
+  ok("A stop done with an earlier link is marked not done: it says the driver's link doesn't have it, and a new one does", /doesn't show this stop any more/.test(off) && told && t3?.stops.map(s => s.name.slice(0, 8)).join() === "Acme Ste,Bluebird" && !!(await until(async () => !/left to do again/.test(await news()))), `${off} ${told} ${JSON.stringify(t3?.stops)} ${await news()}`);
 
   // ---- a wrong link, and one opened for the first time with no signal ----
   const W = await (await phone()).newPage();

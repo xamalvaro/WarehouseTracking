@@ -83,21 +83,23 @@ export function requestEmail({ request, items, company, site }) {
 // Anyone with a trip's link can press as often as they like, and all copies share one email allowance.
 export const DELAY_EMAILS = 3, // about one stop's delays
   TRIP_EMAILS = 40; // about one trip, of any kind
+// How many of those may have been sent when a delay still is: the rest are kept for the drop-offs, one for each stop.
+export const delayRoom = trip => TRIP_EMAILS - Math.min(trip.stops.length, 30);
 const SENT_LATE = 10 * 60000; // a press that came in this much later says when it came in too
 
-// A name or a note on one line: a line break in it can't start a line of its own, or a new header in the subject.
-const oneLine = s => String(s ?? "").replace(/[\s\p{Cc}]+/gu, " ").trim();
+// A name or a note on one line: a line break in it can't start a line of its own, or a new header in the subject. Nor
+// can a sign that turns the writing around change how the rest of it reads.
+const oneLine = s => String(s ?? "").replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
 const small = s => s[0].toLowerCase() + s.slice(1);
 const tripLines = (trip, next = "") => [
   "",
   `Trip: ${oneLine(trip.name)}`,
   `${doneCount(trip)} of ${plural(trip.stops.length, "stop")} done.${next}`,
 ];
-const lastOne = yes => (yes ? ["", "This is the last email about this trip. Anything later shows on the truck plan only."] : []);
 
 // trip: as src/trips.js has it, times in ms; k: the stop's place in it; timeZone: the warehouse's (this machine's clock
-// is somewhere else). lastDelay, lastOfTrip: no more emails come after this one. Each gives { subject, text }.
-export function dropOffEmail({ trip, k, lastOfTrip, timeZone }) {
+// is somewhere else). last: no more emails of its kind come after this one. Each gives { subject, text }.
+export function dropOffEmail({ trip, k, last, timeZone }) {
   const m = markOf(trip, k),
     at = doneTime(m, trip.made),
     name = oneLine(trip.stops[k].name),
@@ -114,11 +116,11 @@ export function dropOffEmail({ trip, k, lastOfTrip, timeZone }) {
       ...tripLines(trip, next < 0 ? "" : ` Next: ${oneLine(trip.stops[next].name)}.`),
       "",
       "Pressed by mistake? Open the truck plan, then Driver, and press Mark not done.",
-      ...lastOne(lastOfTrip),
+      ...(last ? ["", "This is the last email about this trip. Anything later shows on the truck plan only."] : []),
     ].join("\n"),
   };
 }
-export function delayEmail({ trip, k, lastDelay, lastOfTrip, timeZone }) {
+export function delayEmail({ trip, k, last, timeZone }) {
   const { late, at } = markOf(trip, k),
     name = oneLine(trip.stops[k].name),
     note = oneLine(late.note),
@@ -134,9 +136,7 @@ export function delayEmail({ trip, k, lastDelay, lastOfTrip, timeZone }) {
       ...tripLines(trip),
       "",
       "The customer hasn't been told.",
-      ...(lastDelay && !lastOfTrip
-        ? ["", "This is the last email about a delay at this stop. Later changes show on the truck plan only."]
-        : lastOne(lastOfTrip)),
+      ...(last ? ["", "This is the last email about a delay at this stop. Later changes show on the truck plan only."] : []),
     ].join("\n"),
   };
 }

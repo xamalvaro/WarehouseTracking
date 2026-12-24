@@ -115,7 +115,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Link** (a trip's): what the driver opens, `/driver/#` and the trip's id. It **works** for 3 days, or until a day after the last stop is done, or until **Turn off link**.
 - **Driver**: whoever has a trip's link. No account, never on the allowed list.
 - **Driver's page**: what the link opens: one stop at a time. *Code:* `src/driver/`, `driver/index.html`.
-- **Drop-off**: a stop the driver marked done (**Drop-off done**). It doesn't ship items or tick the pick list. The company is emailed 90 seconds later, if it still stands. **Mark not done** (DR:2), under **This trip**: staff take back one marked by mistake; the stop is left to do again. *Code:* `functions/driver-alerts.js`; `markNotDone` in `src/sync.js`; `putBack` in `src/trips.js`.
+- **Drop-off**: a stop the driver marked done (**Drop-off done**). It doesn't ship items or tick the pick list. The company is emailed 90 seconds later, if it still stands. **Mark not done** (DR:2), under **This trip**: staff take back one marked by mistake; the stop is left to do again. *Code:* `functions/driver-alerts.js`; `markNotDone` in `src/sync.js`; `leftOut` in `src/trips.js`.
 - **Delay**: how late a stop will be and why, as the driver reported it (**Report a delay**). Only the company sees it, and is emailed at once (3 times at most for one stop).
 - **Trip leg**: the drive between two stops. A trip with 3 stops has 3: full, after the first stop, after the second. *Code:* `legs` in `src/axles.js`.
 

@@ -96,7 +96,7 @@ export const requestAlert = !EMAILS ? undefined : onDocumentCreated({ document: 
 });
 
 // What a driver pressed (driver-alerts.js). A drop-off is waited for inside the function: waiting costs next to nothing,
-// and one instance waits for 80 at once, so 2 are plenty, however often someone with the link presses.
+// and one instance waits for 80 at once.
 export const driverAlert = !EMAILS ? undefined : onDocumentWritten(
   { document: "trips/{id}/marks/{k}", secrets: [RESEND_API_KEY], timeoutSeconds: 180, memory: "256MiB", maxInstances: 2 },
   async event => {

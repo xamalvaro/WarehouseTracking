@@ -7,13 +7,13 @@ import {
   doneCount,
   doneTime,
   lateWords,
+  leftOut,
   linkEnds,
   linkWorks,
   loadedStops,
   markOf,
   nextStops,
   planChanged,
-  putBack,
   stoppedWords,
   whyWords,
 } from "../../trips.js";
@@ -101,7 +101,7 @@ const earlierRows = () =>
     );
 function sayWords(t, P, works) {
   if (!works) return stoppedWords(t);
-  const back = putBack(trips, whereIs).map(s => esc(s.name)),
+  const back = leftOut(onTruck(P), trips, whereIs).map(s => esc(s.name)),
     news = back.length
       ? `<b>${listWords(back)} ${back.length === 1 ? "is" : "are"} left to do again. The driver's link doesn't have ${back.length === 1 ? "it" : "them"}: make a new one.</b> `
       : planChanged(onTruck(P), trips, whereIs)
@@ -147,7 +147,7 @@ export function renderTrip(P, put) {
   if (panelOpen() !== "#tkTrip") return;
   if (!t) return showPanel(null);
   const works = linkWorks(t),
-    changed = putBack(trips, whereIs).length || planChanged(onTruck(P), trips, whereIs),
+    changed = leftOut(onTruck(P), trips, whereIs).length || planChanged(onTruck(P), trips, whereIs),
     no = numbersOf(t, P),
     on = document.activeElement;
   put("#tkTripSay", sayWords(t, P, works));

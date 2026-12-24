@@ -129,7 +129,7 @@ test("the words of a delay email; a line break in a name or a note stays on its 
   });
   t.stops[1].name = "Harbor\r\nBcc: x@example.com";
   t.marks[1].late = { min: null, why: "nobody", note: "Gate\n\nThe customer has been told" };
-  const m = delayEmail({ trip: t, k: 1, lastDelay: true, timeZone: LA });
+  const m = delayEmail({ trip: t, k: 1, last: true, timeZone: LA });
   assert.equal(m.subject, "Harbor Bcc: x@example.com: late, not sure how long, nobody there");
   assert.match(m.text, /\nDriver's note: Gate The customer has been told\nSaid at: /);
   assert.match(m.text, /This is the last email about a delay at this stop\. Later changes show on the truck plan only\.$/);
@@ -172,12 +172,31 @@ test("a delay is emailed at once, each change once, 3 times at most for a stop; 
   assert.ok(await until(() => mails(/^Harbor Library: dropped off/).length));
   assert.deepEqual(mails(/late/).map(e => e.subject), ["Acme Steel: 30 minutes late, traffic", "Acme Steel: 1 hour late, traffic", "Acme Steel: 2+ hours late, traffic"]);
   assert.match(mails(/2\+ hours/)[0].text, /This is the last email about a delay at this stop/);
-  // 40 for a trip, of any kind.
-  await put("trips/t2/staff/told", { total: 39, stops: {} });
+  // 40 for a trip, of any kind, one for each stop's drop-off kept out of the delays' reach.
+  await put("trips/t2/staff/told", { total: 37, waits: 0, stops: {} });
   await press("t2", 2, { late: late(30) });
-  assert.match((await until(() => mails(/^Bluebird/)[0]))?.text || "", /This is the last email about this trip/);
-  await press("t2", 2, { late: late(60) });
+  await quiet(1500);
+  assert.equal(mails(/^Bluebird/).length, 0);
+  await put("trips/t2/staff/told", { total: 39, waits: 0, stops: {} });
   await press("t2", 0, { done: Date.now() });
-  await quiet(4500);
+  assert.match((await until(() => mails(/^Acme Steel: dropped/)[0]))?.text || "", /This is the last email about this trip/);
+  await press("t2", 2, { done: Date.now() });
+  await quiet(4000);
   assert.equal(sent.length, 5);
+});
+
+test("a delay sent with a drop-off pressed by mistake is emailed when it is sent again; pressing over and over on one link is not waited for without end", async () => {
+  sent.length = 0;
+  await newTrip("t3");
+  const late = { min: 60, why: "truck", note: "" };
+  await press("t3", 0, { late, done: Date.now() });
+  await press("t3", 0, { late });
+  await quiet(4000);
+  assert.equal(sent.length, 0);
+  await press("t3", 0, { late });
+  assert.ok(await until(() => mails(/^Acme Steel: 1 hour late, truck trouble$/).length === 1));
+  await put("trips/t3/staff/told", { total: 0, waits: 100, stops: {} });
+  await press("t3", 1, { done: Date.now() });
+  await quiet(4500);
+  assert.equal(sent.length, 1);
 });

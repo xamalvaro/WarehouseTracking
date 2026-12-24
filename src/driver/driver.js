@@ -331,6 +331,12 @@ else {
     },
     onMarks(m) {
       marks = m;
+      // "Still marked as done, call them": they have marked it not done (DR:2).
+      const failed = kept.failed.filter(f => !(f.what === "undo" && m[f.k] && !m[f.k].waiting && m[f.k].done === null));
+      if (failed.length < kept.failed.length) {
+        kept.failed = failed;
+        save();
+      }
       draw();
     },
     onRefused(stopped) {
