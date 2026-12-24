@@ -122,6 +122,7 @@
 .tkaxle .prog i{background:var(--steel)}.tkaxle.ok .prog i{background:var(--good)}.tkaxle.close .prog i{background:#d08a1c}
 .tkaxle.over .prog i{background:var(--brick)}.tkaxle.over span{color:var(--brickT);font-weight:700}
 .tkaxover{margin-top:12px;padding:8px 12px;border:1px solid var(--brick);border-radius:10px}.tkaxover[hidden]{display:none}
+.tkaxstart{margin:12px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px}.tkaxstart[hidden]{display:none}
 .tkaxover b{display:block;color:var(--brickT)}.tkaxover p{margin:2px 0 0}
 .tkstack[hidden]{display:none}
 .tkwts{margin-top:8px}.tkwts form{display:flex;gap:8px}.tkwts input{width:92px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.tkwts input[aria-invalid]{border-color:var(--brickT)}
@@ -220,6 +221,7 @@
 .shstop{display:inline-grid;place-items:center;width:14pt;height:14pt;border:1pt solid #000;border-radius:50%;font:700 8.5pt Oxanium,sans-serif}
 /* What is over is in a frame: no colour on paper. */
 .tksheet .shaxles{display:flex;flex-wrap:wrap;align-items:baseline;gap:1pt 12pt;margin:0 0 3pt;font-size:8.5pt}.shover{padding:0 3pt;border:1pt solid #000}
+.tksheet .shstart{margin:0 0 3pt;font-size:8.5pt}
 .shaxles small{font-size:8pt;color:#444}
 .shdraw{margin:8pt auto 6pt}.shdraw svg{display:block;width:100%;height:auto}
 .shdraw text{fill:#000;font-weight:700;text-anchor:middle}.shdraw p{display:flex;justify-content:space-between;font-size:8.5pt}

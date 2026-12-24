@@ -590,7 +590,7 @@
    <div class="tktiles" id="tkTiles"></div>
    <div class="prog"><i id="tkBar"></i></div>
    <!-- Weight on each axle (WD:3, src/app/truck/axle-weights.js). -->
-   <div id="tkAxles" hidden><h3>Weight on each axle</h3><div class="tklegs" id="tkLegs" role="group" aria-label="Part of the trip" hidden></div><div id="tkAxleRows"></div><div class="tkaxover" id="tkAxOver" role="status" hidden></div>
+   <div id="tkAxles" hidden><h3>Weight on each axle</h3><div class="tklegs" id="tkLegs" role="group" aria-label="Part of the trip" hidden></div><div id="tkAxleRows"></div><div class="tkaxover" id="tkAxOver" role="status" hidden></div><p class="tkaxstart" id="tkAxStart" hidden></p>
     <div class="tkstack" id="tkNoWt" hidden><span id="tkNoWtSay" role="status"></span><button class="btn" id="tkEnter" type="button" aria-expanded="false" aria-controls="tkWts">Enter weights</button></div><ul class="ctlist tkwts" id="tkWts" aria-label="Items with no weight" hidden></ul>
     <p class="legend" id="tkAxSay"></p></div>
    <div class="tkbehind" id="tkBehind" role="status" hidden></div>
@@ -806,12 +806,12 @@
    <ol>
     <li>Put what's going out on the <b>Pick list</b>, then tap <b>Plan truck</b>. Everything that fits is already in its place. <b>3D</b> and <b>Flat</b> change how the truck is drawn.</li>
     <li>Tap <b>Truck</b> at the top and pick yours under <b>Which truck?</b>: one of our trucks, a 26 ft box truck or a 53 ft trailer. Admins can tap <b>Add a truck</b> there to add your own trucks with their real sizes.</li>
-    <li>More than one stop? Under <b>Stops</b>, choose <b>By job</b> or <b>By customer</b>, then use the arrows to put them in delivery order. The last stop loads first, by the front wall.</li>
+    <li>More than one stop? Under <b>Stops</b>, choose <b>By job</b> or <b>By customer</b>, then use the arrows to put them in delivery order. The last stop loads first, nearest the front wall.</li>
     <li>Nothing is stacked until you say what can take it. Tap <b>Choose</b> and tick what is <b>OK to stack on</b>. Both items need a weight entered, and nothing carries more than it weighs.</li>
     <li>Look at <b>Not on this truck</b>: it says why each item was left out. When the truck is too full, the first stop's items are the ones left behind. Items on hold never go on.</li>
     <li>Tap <b>Save plan</b> and give it a name. Everyone can then open it from <b>Saved plans</b>.</li>
    </ol>
-   <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
+   <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. A heavy load may start a few feet from the front wall, to take weight off the front: <b>hold it with a load bar or straps</b>, as nothing is in front of it. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
    <p class="tip"><b>Want something somewhere else?</b> Tap <b>Move items</b>, then an item. Drag it (in 3D or Flat), or use the arrows, <b>Turn</b>, <b>Put on top</b> and <b>Take off</b>. <b>Place it</b> puts on an item that isn't on the truck. After your first move, everything stays where it is until you tap <b>Pack again</b>. If you then pick a smaller truck and items need a place, <b>Pack again</b> is also beside <b>Not on this truck</b>. <b>Undo</b>, in Move items, takes back a move or Pack again.</p>
    <p class="tip">A saved plan keeps its own list of items, so opening one leaves the pick list as it is. Changed it? Tap <b>Save plan</b> again. With nothing on the pick list, tap <b>Saved truck plans</b> there. A plan is deleted 60 days after its last change.</p>
    <h4>Load it</h4>

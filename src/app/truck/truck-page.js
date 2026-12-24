@@ -17,6 +17,7 @@ import { printNow } from "../scan/print-labels.js";
 import { labelWords } from "../../storage.js";
 import { PL } from "../lists/pick-list.js";
 import { closeWeights, enteringWeights, mayLoad, renderAxles, resetAxles, wireAxles } from "./axle-weights.js";
+import { startHtml } from "./axle-words.js";
 import { flatView, typeColor } from "./flat-view.js";
 import { KEPT, OPEN, followList, idsNow, loadKept, saveKept } from "./kept.js";
 import { close3dTruck, leaveLook, renderLook, show3dTruck, wants3d, wireLook } from "./look-3d.js";
@@ -115,13 +116,16 @@ function planNow() {
     key = JSON.stringify([load, KEPT.held]);
   if (key !== TK.key) {
     TK.plan = KEPT.held ? heldPlan(load, KEPT.held) : packed(load);
-    TK.plan.weights = legWeights({ truck, placed: TK.plan.placed, items, stops: load.stops });
+    const trip = { ...load, placed: TK.plan.placed };
+    TK.plan.weights = legWeights(trip);
+    TK.plan.start = startHtml(trip);
     TK.key = key;
   }
-  const { placed, left, totals, trucks, weights, behind = [] } = TK.plan;
+  const { placed, left, totals, trucks, weights, start, behind = [] } = TK.plan;
   return {
     load,
     weights,
+    start,
     behind,
     truck,
     its,
@@ -264,16 +268,18 @@ function printSheet() {
         stop: P.stopAt.get(p.id),
       })),
     };
-  const lbsOf = it => (goodWeight(it.weight) ? it.weight : 0);
+  const lbsOf = it => (goodWeight(it.weight) ? it.weight : 0),
+    trip = {
+      truck,
+      placed: loads,
+      items: loads.map(p => ({ id: p.id, weight: lbsOf(p.it), stop: p.stop })),
+      stops: stops.map((s, k) => k),
+    };
   printNow(
     sheetHtml({
       truck,
-      weights: legWeights({
-        truck,
-        placed: loads,
-        items: loads.map(p => ({ id: p.id, weight: lbsOf(p.it), stop: p.stop })),
-        stops: stops.map((s, k) => k),
-      }),
+      weights: legWeights(trip),
+      start: startHtml(trip),
       totals,
       stops,
       left,
@@ -304,7 +310,7 @@ function renderLists(P) {
   $("#tkStopBox").hidden = !several && stopsOf(going, KEPT.by === "job" ? "customer" : "job").length < 2;
   for (const b of $("#tkBy").children) b.setAttribute("aria-pressed", String(b.dataset.tby === KEPT.by));
   $("#tkStopSay").textContent = several
-    ? "Put them in delivery order. The last stop loads first, by the front wall."
+    ? "Put them in delivery order. The last stop loads first, nearest the front wall."
     : "Everything goes to one stop.";
   put("#tkStops", several ? stopsHtml(stops, left, truck) : "");
   $("#tkStackBox").hidden = !going.length;

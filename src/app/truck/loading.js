@@ -13,7 +13,7 @@ import { mayLoad } from "./axle-weights.js";
 import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
 import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
 import { stopColor } from "./stops.js";
-import { carryOver, putWords, wayWords } from "./steps.js";
+import { carryOver, putWords, sameStart, wayWords } from "./steps.js";
 
 let on = false,
   shown = [], // the changes said on screen now, by key
@@ -67,7 +67,9 @@ export function forgetLoading() {
 const canStartAgain = (L, P) => P.loads.length > 0 && ![...L.done, ...L.off].some(id => goneWhy(id) === "shipped");
 function startAgain(P) {
   const was = KEPT.loading,
-    next = planOf(P);
+    // Places set by hand stay as they are.
+    loads = was.done.length && !KEPT.held ? sameStart(was.loads, { ...P.load, placed: P.loads }) : P.loads,
+    next = planOf({ ...P, loads });
   KEPT.loading = { ...next, ...carryOver(was.loads, was.done, next.loads) };
   // What had to come off before and is still not where the plan has it.
   const here = new Set(KEPT.loading.done);

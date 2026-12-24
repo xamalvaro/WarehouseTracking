@@ -6,7 +6,9 @@
 // How it works: the floor, and the top of every item marked OK to stack on, is a **deck**. A deck is filled from the
 // front wall toward the doors by always filling the gap nearest the front wall. An item only ever goes in front of
 // what is already there, so its way in from the doors is clear, and unloading in the opposite order is too. A few ways
-// of choosing the next item are tried (`WAYS`) and the best plan is kept.
+// of choosing the next item are tried (`WAYS`) and the best plan is kept. When that plan puts too much on an axle, the
+// whole load is slid toward the doors, or another of the plans is taken (`balanced`, WD:4).
+import { overAtEnds } from "./axles.js";
 
 export const TRUCKS = {
   box26: { id: "box26", name: "26 ft box truck", l: 311, w: 97, h: 99, doorW: 93, doorH: 82, maxLbs: 9700 },
@@ -162,7 +164,7 @@ function onePlan(t, groups, marked, { pick, first }) {
   }
   const used = volume(placed),
     end = Math.max(0, ...placed.map(p => p.x + p.l));
-  return { placed, lbs, used, score: [...byStop, -end] };
+  return { placed, lbs, used, end, byStop, score: [...byStop, -end] };
 }
 
 // More of the last stop in by volume, then more of its items, then the same for the stop before it, and so on: what is
@@ -170,6 +172,46 @@ function onePlan(t, groups, marked, { pick, first }) {
 function better(a, b) {
   const k = a.score.findIndex((n, i) => n !== b.score[i]);
   return k >= 0 && a.score[k] > b.score[k];
+}
+
+// ---------- Balance (WD:4, docs/specs/truck-weight.md) ----------
+// The fewest inches to slide the whole load toward the doors so that no axle is over its limit on any leg, or is over by
+// the least. Everything moves together, so what is on what, the order and the way out stay as they are.
+// load: { truck, items, stops }. Returns { slide, over: pounds, 0 when no axle is over }.
+function slideFor(load, { placed, end }) {
+  const at = overAtEnds({ ...load, placed }),
+    // Every inch takes weight off the front end and puts it on the rear one: this turns true once and stays so.
+    enough = s => {
+      const { front, rear } = at(s);
+      return front <= Math.max(0, rear);
+    },
+    over = s => Math.max(0, ...Object.values(at(s)));
+  if (enough(0)) return { slide: 0, over: over(0) }; // most loads; only the rear end can be over
+  let low = 0,
+    high = load.truck.l - end; // the first inch that is enough is after low and, if there is one, not after high
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (enough(mid)) high = mid;
+    else low = mid;
+  }
+  // There the rear end may be over instead: then an inch less may be over by less.
+  return over(high) < over(low) ? { slide: high, over: over(high) } : { slide: low, over: over(low) };
+}
+
+// The best plan, slid when an axle is over. When sliding isn't enough, another one that leaves no more behind (rule 5):
+// balance never costs a customer an item.
+function balanced(load, plans) {
+  const best = plans.reduce((a, b) => (better(b, a) ? b : a)),
+    slid = plan => ({ plan, ...slideFor(load, plan) });
+  let pick = slid(best);
+  if (pick.over)
+    for (const p of plans) {
+      if (p === best || !p.byStop.every((n, k) => n === best.byStop[k])) continue;
+      const other = slid(p);
+      if (other.over < pick.over || (other.over === pick.over && better(p, pick.plan))) pick = other;
+    }
+  const { plan, slide } = pick;
+  return slide ? { ...plan, placed: plan.placed.map(p => ({ ...p, x: p.x + slide })) } : plan;
 }
 
 // items: [{ id, l, w, h, weight?, stop? }]; stops: stop ids, first delivery first; stackOn: ids of the items marked OK
@@ -187,12 +229,11 @@ export function packTruck({ truck, items, stops = [], stackOn = [] }) {
   fits.sort((a, b) => marked.has(b.id) - marked.has(a.id) || b.lbs - a.lbs || b.h - a.h || byId(a, b));
   const groups = [-1, ...stops.map((_, k) => stops.length - 1 - k)].map(s => fits.filter(it => it.stop === s));
 
-  let plan = null;
-  for (const way of WAYS) {
-    if (way.first && !marked.size) continue;
-    const p = onePlan(truck, groups, marked, way);
-    if (!plan || better(p, plan)) plan = p;
-  }
+  const ways = WAYS.filter(way => marked.size || !way.first),
+    plan = balanced(
+      { truck, items, stops },
+      ways.map(way => onePlan(truck, groups, marked, way)),
+    );
 
   const inTruck = new Set(plan.placed.map(p => p.id));
   for (const it of fits)
