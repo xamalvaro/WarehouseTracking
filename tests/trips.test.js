@@ -12,7 +12,7 @@ const trip = (stops, done = [], o = {}) => ({
   marks: Object.fromEntries(done.map(k => [k, { done: T0 + HOUR, late: null, at: T0 + HOUR }])), ...o,
 });
 const names = l => l.map(s => `${s.name}: ${s.items.map(i => i.id)}`);
-const never = () => false;
+const here = () => "here", left = () => "shipped";
 
 test("only what is on the truck is sent: a stop with nothing on it is left out, one with no customer is kept", () => {
   const stops = [{ name: "Acme Steel", its: [it("a"), it("b")] }, { name: "Harbor Library", its: [it("c")] }, { name: "No customer", its: [it("d")] }];
@@ -41,21 +41,24 @@ test("a link stops 3 days after it was made, a day after its last stop, or when 
 
 test("a changed plan: another order or another item is one; what has shipped is not", () => {
   const sent = [stop("A", "a1", "a2"), stop("B", "b")], t = [trip(sent)];
-  assert.equal(planChanged([stop("A", "a2", "a1"), stop("B", "b")], t, never), false, "packed in another order");
-  assert.equal(planChanged([stop("B", "b"), stop("A", "a1", "a2")], t, never), true, "the stops the other way round");
-  assert.equal(planChanged([stop("A", "a1", "a2", "a3"), stop("B", "b")], t, never), true, "one more item");
+  assert.equal(planChanged([stop("A", "a2", "a1"), stop("B", "b")], t, here), false, "packed in another order");
+  assert.equal(planChanged([stop("B", "b"), stop("A", "a1", "a2")], t, here), true, "the stops the other way round");
+  assert.equal(planChanged([stop("A", "a1", "a2", "a3"), stop("B", "b")], t, here), true, "one more item");
+  const gone = id => (id === "a2" ? "gone" : "here");
+  assert.equal(planChanged([stop("B", "b"), stop("A", "a1")], t, gone), true, "one deleted, and turned round");
+  assert.deepEqual(names(nextStops([stop("B", "b"), stop("A", "a1")], t, gone)), ["B: b", "A: a1"], "…and the plan's stops are sent");
   // The truck's items ship, and an item there was no room for is packed for the next truck.
-  assert.equal(planChanged([stop("C", "c")], t, () => true), false);
+  assert.equal(planChanged([stop("C", "c")], t, left), false);
 });
 
 test("a new link: the plan's stops without those done already, or the truck's own once its items have shipped", () => {
   const sent = [stop("A", "a"), stop("B", "b")], first = trip(sent, [0]);
-  assert.deepEqual(names(nextStops([...sent, stop("C", "c")], [first], never)), ["B: b", "C: c"]);
-  assert.equal(planChanged(sent, [first], never), false, "a stop done isn't a change");
-  assert.deepEqual(names(nextStops([stop("C", "c")], [first], () => true)), ["B: b"], "shipped");
+  assert.deepEqual(names(nextStops([...sent, stop("C", "c")], [first], here)), ["B: b", "C: c"]);
+  assert.equal(planChanged(sent, [first], here), false, "a stop done isn't a change");
+  assert.deepEqual(names(nextStops([stop("C", "c")], [first], left)), ["B: b"], "shipped");
   // Done with the first link, left out of the second, and still left out of the third.
   const second = trip([stop("B", "b")]);
-  assert.deepEqual(names(nextStops(sent, [second, first], never)), ["B: b"]);
+  assert.deepEqual(names(nextStops(sent, [second, first], here)), ["B: b"]);
   // All done: what the plan has left is for another truck.
-  assert.deepEqual(names(nextStops([stop("C", "c")], [trip(sent, [0, 1])], () => true)), ["C: c"]);
+  assert.deepEqual(names(nextStops([stop("C", "c")], [trip(sent, [0, 1])], left)), ["C: c"]);
 });

@@ -63,7 +63,7 @@ try {
   await sCtx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE.slice(0, -1) });
   const S = await sCtx.newPage(), asked = { no: false, last: "" };
   watch(S, "staff");
-  S.on("dialog", d => { asked.last = d.message(); return asked.no ? d.dismiss() : d.accept(); });
+  S.on("dialog", async d => { asked.last = d.message(); await asked.meanwhile?.(); return asked.no ? d.dismiss() : d.accept(); });
   await S.goto(BASE);
   await S.waitForFunction(() => window.__testSignIn);
   await S.evaluate(() => window.__testSignIn("ana@example.com", "Ana Torres"));
@@ -130,8 +130,9 @@ try {
   await says(D, "#main", /can see it now/);
   await D.evaluate(() => { const n = Date.now; window.__put = () => (Date.now = n); Date.now = () => n() + 61000; });
   ok("…and is there for 1 minute only", !!(await until(async () => !(await D.isVisible('[data-do="undo"]')))) && /Go to next stop/.test(await page1(D)), await page1(D));
-  await D.evaluate(() => window.__put());
+  // The next tap comes after the phone's clock was set back a minute: it must still count.
   await press(D, "next");
+  await D.evaluate(() => window.__put());
 
   // ---- a delay ----
   await press(D, "late");
@@ -140,6 +141,17 @@ try {
   await D.fill("#note", "<b>I-10</b> is shut");
   await D.click('#lateForm [type="submit"]');
   const why = await text(D, "#lateMsg");
+  // The signal goes, but the phone still says it is online: the form stays, and what was typed.
+  await D.evaluate(() => {
+    Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true });
+    new MutationObserver(() => (window.__lost ||= !document.querySelector("#note"))).observe(document.querySelector("#main"), { childList: true });
+  });
+  await dCtx.setOffline(true);
+  const weak = !!(await until(() => D.isVisible("#signal"), 20000));
+  ok("Signal lost while the phone says it is online: it says so, and the half-filled delay stays on screen", weak && !(await D.evaluate(() => window.__lost)) && (await D.inputValue("#note")) === "<b>I-10</b> is shut", `${weak} ${await page1(D)}`);
+  await dCtx.setOffline(false);
+  await until(() => D.isHidden("#signal"), 40000);
+  await D.evaluate(() => delete navigator.onLine);
   await D.click('[data-pick="why"][data-v="traffic"]');
   const lateSize = await wrongSize(D);
   await D.screenshot({ path: SHOTS + "driver-phone-3-delay.png" });
@@ -156,6 +168,13 @@ try {
   await S.click("#tkSave");
   await S.click("#tkTripBtn");
   const after = await news(), offers = await S.isVisible("#tkTripNew");
+  // The driver marks a stop done while staff are asked if they are sure.
+  asked.meanwhile = () => put(`trips/${id1}/marks/2`, { done: Date.now(), late: null, at: new Date() });
+  await S.click("#tkTripNew");
+  ok("A stop marked done just as New link is pressed: no new link, or that stop would be sent again", !!(await says(S, "#toast", /The driver just marked a stop done/)) && (await list("trips")).length === 1, await text(S, "#toast"));
+  asked.meanwhile = null;
+  await put(`trips/${id1}/marks/2`, { done: null, late: null, at: new Date() });
+  await says(S, "#tkTripStops", /Bluebird.*Not yet$/);
   await S.click('#tkTrip [data-tkclose]');
   await S.click('[data-tmove="-1"][aria-label^="Move Harbor Library"]');
   await S.click("#tkSave");

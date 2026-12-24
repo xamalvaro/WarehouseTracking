@@ -58,15 +58,18 @@ export const stoppedWords = (trip, now = Date.now()) =>
 
 // ---------- A plan and the trips made from it ----------
 // now: the plan's loadedStops; trips: the plan's trips, newest first, each with items: [[item, …], …] by stop (null when
-// they couldn't be read); shipped(id): the item has left the warehouse.
-const undone = trip =>
-  trip.stops.map((s, k) => ({ name: s.name, items: trip.items[k] || [] })).filter((s, k) => !isDone(trip, k));
-const hasLeft = (trip, shipped) => trip.items.flat().some(it => shipped(it.id));
+// they couldn't be read); where(id): "here", "shipped", or "gone" when the item was deleted.
+const undone = (trip, where) =>
+  trip.stops
+    .map((s, k) => ({ name: s.name, items: (trip.items[k] || []).filter(it => where(it.id) !== "gone") }))
+    .filter((s, k) => !isDone(trip, k) && s.items.length);
+// From the first item shipped the truck is being loaded or has left. A deleted item says nothing about the truck.
+const hasLeft = (trip, where) => trip.items.flat().some(it => where(it.id) === "shipped");
 // The stops a new link would have. A stop already done isn't sent again, or its customer would be told twice. Once the
 // newest trip's items have shipped they are on that truck and gone from the plan, so its own stops left to do are sent.
-export function nextStops(now, trips, shipped) {
+export function nextStops(now, trips, where) {
   const last = trips[0];
-  if (last?.items && !allDone(last) && hasLeft(last, shipped)) return undone(last).filter(s => s.items.length);
+  if (last?.items && !allDone(last) && hasLeft(last, where)) return undone(last, where);
   const done = new Set(
     trips.flatMap(t => (t.items || []).flatMap((its, k) => (isDone(t, k) ? its.map(it => it.id) : []))),
   );
@@ -74,9 +77,11 @@ export function nextStops(now, trips, shipped) {
 }
 // The plan's stops aren't the ones the driver has. Once the truck's items have shipped, what the plan has left is for
 // another truck, and isn't a change.
-export function planChanged(now, trips, shipped) {
+export function planChanged(now, trips, where) {
   const last = trips[0];
-  if (!last?.items || allDone(last) || hasLeft(last, shipped)) return false;
-  const as = stops => JSON.stringify(stops.map(s => [s.name, s.items.map(it => it.id).sort()]));
-  return as(nextStops(now, trips, shipped)) !== as(undone(last));
+  if (!last?.items || allDone(last) || hasLeft(last, where)) return false;
+  // As sent, with a deleted item still in it: the driver's count is one too many.
+  const sent = undone(last, () => "here"),
+    as = stops => JSON.stringify(stops.map(s => [s.name, s.items.map(it => it.id).sort()]));
+  return as(nextStops(now, trips, where)) !== as(sent);
 }

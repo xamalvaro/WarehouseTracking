@@ -27,7 +27,8 @@ let trip = null, // { company, theme, name, stops, made, off, doneAt }; null unt
   broken = false,
   view = "stop", // "stop", "done", "late" or "pick", about stop k
   k = -1,
-  drawnAt = 0,
+  drawnAt = 0, // on the page's own clock: the phone's may be set back when signal returns
+  opened = false, // the trip has been on screen: from then on a slow answer never takes it away
   quietSince = Date.now(), // since when the database hasn't answered, or null
   timer = 0;
 // Kept through a reload: the stop on screen and when it was pressed; what was pressed and not answered yet; what the
@@ -70,7 +71,9 @@ function send(what, stop, late) {
 function answered(rec, taken) {
   if (!matters(rec)) return;
   kept.sent = kept.sent.filter(r => r !== rec);
-  if (!taken) kept.failed = [...kept.failed, { k: rec.k, what: rec.what }];
+  // Pressed again, and this time it went: there is nothing to call about any more.
+  kept.failed = kept.failed.filter(f => f.k !== rec.k || kind(f) !== kind(rec));
+  if (!taken) kept.failed.push({ k: rec.k, what: rec.what });
   save();
   draw();
 }
@@ -82,7 +85,8 @@ async function check(rec) {
   try {
     has = await markInDatabase(rec.k);
   } catch (e) {
-    /* the link stopped: nobody can say */
+    // No answer says nothing about the press: asked again. Refused: the link stopped, and nobody can say.
+    if (e.code !== "permission-denied") return void setTimeout(check, 5000, rec);
   }
   const same = (a, b) => a && a.min === b.min && a.why === b.why && a.note === b.note;
   answered(
@@ -113,7 +117,7 @@ function stopHtml(t) {
         : "Sending…"
       : "The warehouse can see it now.";
   return `<div class="stop"><p class="to">Dropping off at</p><h1 tabindex="-1">${esc(s.name)}</h1><p>${items(s.n)}</p>${
-    late ? `<p class="late" role="status"><b>${lateWords(late)}</b> · ${esc(whyWords(late))}<br>${said}</p>` : ""
+    late ? `<p class="late" data-say><b>${lateWords(late)}</b> · ${esc(whyWords(late))}<br>${said}</p>` : ""
   }</div><button class="big" type="button" data-do="done">${icon(CHECK)}Drop-off done</button><div class="foot"><button class="btn" type="button" data-do="late">Report a delay</button>${
     next >= 0 && next !== k
       ? `<button class="next" type="button" data-do="pick" aria-label="Next: ${esc(t.stops[next].name)}, ${items(t.stops[next].n)}. Go to another stop"><span>Next: ${esc(t.stops[next].name)}, ${items(t.stops[next].n)}</span></button>`
@@ -128,8 +132,8 @@ function doneHtml(t) {
     time = timeWords(doneTime(m, t.made)),
     saved = waits && noSignal();
   const card = saved
-    ? `<div class="card wait">${icon(CLOCK)}<h1 tabindex="-1">Saved on this phone</h1><p>${esc(s.name)}, done at ${time}. ${WAITING}</p></div>`
-    : `<div class="card ok">${icon(CHECKED)}<h1 tabindex="-1">${esc(s.name)} is done</h1><p>${time}. ${waits ? "Sending…" : "The warehouse can see it now."}</p></div>`;
+    ? `<div class="card wait">${icon(CLOCK)}<h1 tabindex="-1">Saved on this phone</h1><p data-say>${esc(s.name)}, done at ${time}. ${WAITING}</p></div>`
+    : `<div class="card ok">${icon(CHECKED)}<h1 tabindex="-1">${esc(s.name)} is done</h1><p data-say>${time}. ${waits ? "Sending…" : "The warehouse can see it now."}</p></div>`;
   return `${card}${canUndo() ? `<button class="btn" type="button" data-do="undo">Undo, pressed by mistake</button>` : ""}<div class="foot">${
     next >= 0
       ? `<div class="card then"><p class="to">Next stop</p><h2>${esc(t.stops[next].name)}</h2><p>${items(t.stops[next].n)}</p></div><button class="btn go" type="button" data-do="next">Go to next stop</button>`
@@ -165,7 +169,7 @@ function gateNow() {
       "This link doesn't work any more",
       `Ask the warehouse for a new one.${kept.sent.length + kept.failed.length ? " Something you pressed may not have been sent: call them to check." : ""}`,
     );
-  if (trip && marks && (!fromPhone || noSignal())) return "";
+  if (trip && marks && (opened || !fromPhone || noSignal())) return "";
   return noSignal() && !trip
     ? gate("No signal", "This page needs signal the first time it opens. It opens by itself when signal is back.")
     : `<div class="gate"><p>Loading…</p></div>`;
@@ -178,6 +182,7 @@ function draw() {
   $("failed").hidden = !!closed || !kept.failed.length;
   timer = setTimeout(draw, 1000);
   if (closed) return put($("main"), closed);
+  opened = true;
   const t = now();
   document.documentElement.dataset.theme = /^[a-z]+$/.test(t.theme) ? t.theme : "amber";
   if (k < 0) firstView(t);
@@ -202,11 +207,18 @@ function draw() {
       `<button class="btn" type="button" data-do="told">OK</button>`,
   );
   $("main").dataset.view = view;
-  // Drawn again under the driver's thumb (Undo goes, a press is confirmed): the cursor stays on its button.
-  const on = $("main").contains(document.activeElement) && document.activeElement.dataset.do;
+  // Drawn again under the driver's thumb (Undo goes, a press is confirmed): the cursor stays on its button, or goes to
+  // the heading when that is gone.
+  const was = document.activeElement,
+    inside = $("main").contains(was);
   put($("main"), VIEWS[view](t));
-  if (on && document.activeElement === document.body)
-    $("main").querySelector(`[data-do="${on}"]`)?.focus({ preventScroll: true });
+  if (inside && !$("main").contains(document.activeElement))
+    (
+      (was.dataset.do && $("main").querySelector(`[data-do="${was.dataset.do}"]`)) ||
+      $("main").querySelector("h1, h2")
+    )?.focus({ preventScroll: true });
+  // Sent, or saved on this phone: a line that is never drawn again, so a screen reader reads each change out.
+  put($("say"), $("main").querySelector("[data-say]")?.innerHTML || "");
 }
 // Opened again: the stop just pressed while Undo is there or while it waits to be sent, else the next one left.
 function firstView(t) {
@@ -223,7 +235,7 @@ function firstView(t) {
 function show(v, stop = k, focus = true) {
   view = v;
   k = stop;
-  drawnAt = Date.now();
+  drawnAt = performance.now();
   if (v === "stop") {
     kept.k = k;
     kept.at = 0;
@@ -262,7 +274,7 @@ const DO = {
 };
 document.addEventListener("click", e => {
   const b = e.target.closest("button");
-  if (!b || !trip || Date.now() - drawnAt < TWICE) return;
+  if (!b || !trip || performance.now() - drawnAt < TWICE) return;
   if (b.id === "back") return show("stop");
   if (b.dataset.do) {
     if (b.dataset.do === "undo" && !canUndo()) return draw();
@@ -273,7 +285,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("submit", e => {
   e.preventDefault();
-  if (Date.now() - drawnAt < TWICE) return;
+  if (performance.now() - drawnAt < TWICE) return;
   const picked = name => document.querySelector(`[data-pick="${name}"][aria-pressed="true"]`)?.dataset.v,
     min = picked("min"),
     why = picked("why");
@@ -298,6 +310,8 @@ addEventListener("online", draw);
 addEventListener("offline", draw);
 addEventListener("hashchange", () => location.reload()); // another trip's link opened in the same tab
 document.addEventListener("visibilitychange", () => document.hidden || draw());
+// The link opened in a second tab: the one left behind takes over what the new one keeps, and never writes over it.
+addEventListener("storage", e => e.key === KEEP && document.hidden && loadKept());
 
 loadKept();
 if (!/^[0-9A-Za-z]{22}$/.test(id)) refused = true;

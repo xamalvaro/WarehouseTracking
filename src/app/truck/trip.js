@@ -2,6 +2,7 @@
 // text, and This trip: what the driver pressed at each stop, live. The sums are src/trips.js; the driver's own page is
 // src/driver/. It is about the saved plan open on the page (OPEN), whose items may have shipped by now.
 import {
+  STOP_NAME_MAX,
   allDone,
   doneCount,
   doneTime,
@@ -53,18 +54,20 @@ function follow(id) {
 }
 const last = () => trips?.[0] || null;
 export const linkOn = () => !!last() && linkWorks(last());
+// Nobody can say yet whether a driver has a link: the database hasn't answered.
+export const linkUnknown = () => !!plan && !trips;
 
 // ---------- What would be sent ----------
-const hasShipped = id => {
+const whereIs = id => {
   const it = findAny(id);
-  return !it || !!it.shippedAt;
+  return !it ? "gone" : it.shippedAt ? "shipped" : "here";
 };
 const onTruck = P => loadedStops(P.stops, new Set(P.loads.map(p => p.id)));
-const toSend = P => nextStops(onTruck(P), trips || [], hasShipped);
+const toSend = P => nextStops(onTruck(P), trips || [], whereIs);
 const linkOf = id => `${location.origin}/driver/#${id}`;
 
 // ---------- The button and its panel ----------
-function stopRow(t, s, k) {
+function stopRow(t, s, k, no) {
   const m = markOf(t, k),
     [cls, words] =
       m.done !== null
@@ -73,7 +76,13 @@ function stopRow(t, s, k) {
           ? ["late", lateWords(m.late)]
           : ["notyet", "Not yet"],
     sub = m.done === null && m.late ? `${whyWords(m.late)} · said ${timeWords(m.at)}` : plural(s.n, "item", "items");
-  return `<li><i class="tkstop" style="background:${stopColor(k)}">${k + 1}</i><span>${esc(s.name)}<small>${esc(sub)}</small></span><b class="${cls}">${words}</b></li>`;
+  return `<li><i class="tkstop" style="background:${stopColor(no)}">${no + 1}</i><span>${esc(s.name)}<small>${esc(sub)}</small></span><b class="${cls}">${words}</b></li>`;
+}
+// Each stop's number and colour are the plan's, as on the drawing (a new link leaves out stops done already). Once some
+// have shipped and left the plan: their places in the trip.
+function numbersOf(t, P) {
+  const at = t.stops.map(s => P.stops.findIndex(x => x.name.slice(0, STOP_NAME_MAX) === s.name));
+  return at.includes(-1) ? t.stops.map((s, k) => k) : at;
 }
 // Stops done with an earlier link of this plan aren't in the newest one: they are listed first.
 const earlierRows = () =>
@@ -87,7 +96,7 @@ const earlierRows = () =>
     );
 function sayWords(t, P, works) {
   if (!works) return stoppedWords(t);
-  const news = planChanged(onTruck(P), trips, hasShipped)
+  const news = planChanged(onTruck(P), trips, whereIs)
     ? "<b>The plan has changed. The driver still has the stops from before.</b> "
     : "";
   return `${news}The driver points their camera at this, or you text them the link. It works until ${timeWords(linkEnds(t))}.`;
@@ -106,13 +115,14 @@ export function renderTrip(P, put) {
   if (panelOpen() !== "#tkTrip") return;
   if (!t) return showPanel(null);
   const works = linkWorks(t),
-    changed = planChanged(onTruck(P), trips, hasShipped),
+    changed = planChanged(onTruck(P), trips, whereIs),
+    no = numbersOf(t, P),
     on = document.activeElement;
   put("#tkTripSay", sayWords(t, P, works));
   put("#tkTripQr", works ? qrSvg(linkOf(t.id)) : "");
   $("#tkTripShare").hidden = $("#tkTripOff").hidden = !works;
   $("#tkTripNew").hidden = works ? !changed : !toSend(P).length;
-  put("#tkTripStops", [...earlierRows(), ...t.stops.map((s, k) => stopRow(t, s, k))].join(""));
+  put("#tkTripStops", [...earlierRows(), ...t.stops.map((s, k) => stopRow(t, s, k, no[k]))].join(""));
   if ($("#tkTrip").contains(on) && !on.checkVisibility()) $("#tkTripH").focus({ preventScroll: true });
 }
 
@@ -128,7 +138,9 @@ async function ask(go, failed) {
     toast(
       e?.code === "permission-denied"
         ? `${failed}: the database refused it.`
-        : `${failed}. Check the connection and try again.`,
+        : e?.message === "done-since"
+          ? "The driver just marked a stop done. Look at the list, then make the new link."
+          : `${failed}. Check the connection and try again.`,
     );
     return false;
   } finally {
@@ -144,7 +156,8 @@ async function makeLink() {
     );
   if (!planSaved()) return toast("Save the plan first, then send it to the driver.");
   if (refused) return toast("Links for drivers aren't switched on for this map yet.");
-  if (!trips) return toast("Still loading. Try again in a moment.");
+  // Without what was on a stop, one done already could be sent again.
+  if (!trips || trips.some(t => !t.items)) return toast("Still loading. Try again in a moment.");
   const stops = toSend(page.planNow()),
     old = last();
   if (!stops.length) return toast("Every stop of this plan is done already.");
@@ -155,10 +168,11 @@ async function makeLink() {
         `${listWords(done)} ${done.length === 1 ? "is" : "are"} done already, so the new one leaves ${done.length === 1 ? "it" : "them"} out.`,
     ].filter(Boolean);
   if (words.length && !confirm(`Make a new link? ${words.join(" ")}`)) return;
-  const { id, name } = OPEN;
+  const { id, name } = OPEN,
+    seen = trips.flatMap(t => t.stops.flatMap((s, k) => (markOf(t, k).done !== null ? [`${t.id}/${k}`] : [])));
   if (
     await ask(
-      () => Sync.sendTrip({ plan: id, name, company: COMPANY.name, theme: COMPANY.theme, stops }),
+      () => Sync.sendTrip({ plan: id, name, company: COMPANY.name, theme: COMPANY.theme, stops, seen }),
       "The link couldn't be made",
     )
   )

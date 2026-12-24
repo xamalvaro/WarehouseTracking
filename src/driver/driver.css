@@ -52,6 +52,14 @@ button {
   outline: 3px solid var(--accentT);
   outline-offset: 2px;
 }
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .signal {
   padding: 12px 20px;
   background: #1a2133;

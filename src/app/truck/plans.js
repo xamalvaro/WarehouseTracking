@@ -22,7 +22,7 @@ import { findAny } from "../base/item-lists.js";
 import { parseCode } from "../base/places.js";
 import { KEPT, OPEN, STEPS, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
-import { linkOn } from "./trip.js";
+import { linkOn, linkUnknown } from "./trip.js";
 
 const PAGE = 50, // plans listed at first, and how many more each Show older adds
   LATER = "will be saved for everyone when you're back online. Keep the map open until then.",
@@ -367,6 +367,7 @@ function deletePlan(d) {
   // Nobody could turn the link off any more, or see what the driver presses.
   if (linkOn())
     return toast("A driver has this plan's link. Tap Send to driver, then Turn off link, before you delete it.");
+  if (linkUnknown()) return toast("Still checking if a driver has this plan's link. Try again once you're connected.");
   const o = OPEN,
     { fit, of, stops } = d,
     back = recordOf({ name: d.name }, d.ids, baseOf(d), { fit, of, stops });

@@ -11,7 +11,7 @@ import { PLAN_VERSION } from "./layout.js";
 import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
 import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
-import { TRIP_KEEP_DAYS } from "./trips.js";
+import { LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -919,12 +919,16 @@ export function newTripId() {
 }
 const tripsOf = plan => query(collection(db, "trips"), where("plan", "==", plan));
 // Sends a plan: anyone on the list (a worker plans trucks). d: { plan, name, company, theme, stops: [{ name, items }] },
-// stops as loadedStops in src/trips.js makes them. The plan's earlier links are turned off in the same save, so at most one works. A
+// stops as loadedStops in src/trips.js makes them, and seen: the stops known to be done ("trip id/stop"): it fails with
+// "done-since" when the driver has marked another one meanwhile, which would be sent again. The plan's earlier links are turned off in the same save, so at most one works. A
 // transaction, so it is never kept for later: with no signal it fails, and nobody is shown a link that can't be opened.
 export async function sendTrip(d) {
   const id = newTripId(), ref = doc(db, "trips", id), old = await getDocsFromServer(tripsOf(d.plan));
   await runTransaction(db, async tx => {
-    for (const s of old.docs) if (!s.data().off) tx.update(s.ref, { off: true });
+    const on = old.docs.filter(s => !s.data().off);
+    const marks = await Promise.all(on.flatMap(s => s.data().stops.map((x, k) => tx.get(doc(s.ref, "marks", String(k))))));
+    if (marks.some(m => (m.data()?.done ?? null) !== null && !d.seen.includes(`${m.ref.parent.parent.id}/${m.id}`))) throw new Error("done-since");
+    for (const s of on) tx.update(s.ref, { off: true });
     tx.set(ref, {
       company: d.company, theme: d.theme, name: d.name, plan: d.plan, stops: d.stops.map(s => ({ name: s.name, n: s.items.length })),
       made: serverTimestamp(), off: false, doneAt: null,
@@ -956,15 +960,18 @@ export function listenTrips(plan, fn) {
   const start = id => {
     const t = { d: null, marks: null, items: undefined, stop: () => {} };
     open.set(id, t);
-    t.stop = onSnapshot(collection(db, "trips", id, "marks"), s => {
+    const marks = onSnapshot(collection(db, "trips", id, "marks"), s => {
       t.marks = Object.fromEntries(s.docs.map(x => { const m = x.data(); return [x.id, { done: m.done ?? null, late: m.late ?? null, at: msOf(m.at) }]; }));
       tell();
     }, () => { t.marks = t.marks || {}; tell(); });
-    getDoc(doc(db, "trips", id, "staff", "items")).then(s => (s.data()?.stops || []).map(x => x.items), () => []).then(its => { t.items = its.length ? its : null; tell(); });
+    // Listened to, though it never changes: with no signal the first time, it comes in once there is.
+    const items = onSnapshot(doc(db, "trips", id, "staff", "items"), s => { t.items = s.data()?.stops?.map(x => x.items) || null; tell(); }, () => { t.items = null; tell(); });
+    t.stop = () => { marks(); items(); };
     return t;
   };
-  const stop = onSnapshot(tripsOf(plan), s => {
-    heard = true;
+  const stop = onSnapshot(tripsOf(plan), { includeMetadataChanges: true }, s => {
+    // None on this phone, and the database hasn't answered: there may be one.
+    heard = heard || !s.empty || !s.metadata.fromCache;
     for (const c of s.docChanges()) {
       const { id } = c.doc;
       if (c.type === "removed") { open.get(id)?.stop(); open.delete(id); continue; }
@@ -995,7 +1002,10 @@ export async function cleanup(days = RETENTION_DAYS) {
   for (const d of reqs.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   // Saved truck plans (TP:6) last changed over 60 days ago.
   const plans = await getDocs(query(collection(db, "plans"), where("at", "<", Timestamp.fromMillis(Date.now() - PLAN_KEEP_DAYS * 864e5)))).catch(() => ({ docs: [] }));
-  for (const d of plans.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
+  // One whose driver's link may still work stays, or nobody could turn it off.
+  const sent = await getDocs(query(collection(db, "trips"), where("made", ">", Timestamp.fromMillis(Date.now() - LINK_DAYS * 864e5)))).catch(() => ({ docs: [] }));
+  const linked = new Set(sent.docs.map(d => d.data().plan));
+  for (const d of plans.docs.filter(d => !linked.has(d.id))) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   // Trips (DR:1) made over 60 days ago, each with its marks and staff part, in one batch.
   const trips = await getDocs(query(collection(db, "trips"), where("made", "<", Timestamp.fromMillis(Date.now() - TRIP_KEEP_DAYS * 864e5)))).catch(() => ({ docs: [] }));
   for (const d of trips.docs) {
