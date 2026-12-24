@@ -87,6 +87,7 @@ export function open3d(host, scene, opts) {
   head.position.y = 2.2;
   tip.rotation.x = Math.PI;
   tip.position.y = 0.8;
+  head.frustumCulled = tip.frustumCulled = false; // or the first frame would skip it, out of sight
   pin.add(head, tip);
   pin.visible = false;
   S.add(pin);
@@ -104,7 +105,11 @@ export function open3d(host, scene, opts) {
     movedAt = moving ? now : 0; // only frames that follow straight on: a finger held still draws none
     const want = held || moving || parting ? (late >= LATE_MAX ? 0.5 : Math.max(0.75, ratio * 0.5)) : ratio;
     if (gl.getPixelRatio() !== want) gl.setPixelRatio(want);
+    // The pin is drawn once with the very first frame, out of sight under the floor: the first time a shape is drawn the
+    // browser has to prepare it, which froze the first tap on a load or rack side (2026-12-24).
+    if (!warm) ((pin.visible = true), pin.position.set(0, -span(), 0));
     gl.render(S, cam);
+    if (!warm) ((warm = true), place());
     if (moving) draw();
   };
   const draw = () => {
@@ -114,6 +119,7 @@ export function open3d(host, scene, opts) {
     }
   };
   let held = false,
+    warm = false, // the pin has been drawn once
     late = 0, // frames that came late while it moved
     movedAt = 0, // when the last frame was drawn, if the next one was due straight after
     touched = false, // turned or zoomed by hand since the view was last fitted to the screen
