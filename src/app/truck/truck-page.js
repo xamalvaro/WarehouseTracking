@@ -38,6 +38,7 @@ import {
   movingEsc,
   movingKey,
   movingOn,
+  offerPack,
   paintDrag,
   place,
   renderMoving,
@@ -310,6 +311,10 @@ function renderLists(P) {
   tickBoxes(going);
   $("#tkOut").hidden = !out;
   $("#tkOutN").textContent = out;
+  const pack = $("#tkPackAgain"),
+    had = document.activeElement === pack;
+  pack.hidden = !offerPack(P);
+  if (had && pack.hidden) homeBtn().focus({ preventScroll: true });
   put(
     "#tkLeft",
     leftHtml({
@@ -545,4 +550,7 @@ export function wireTruck() {
   );
   wireLook(drawAgain);
   new ResizeObserver(drawAgain).observe($("#tkDraw"));
+  // The title's bar grows when the line under it wraps: the picked item's bar stays right under it (src/truck.css).
+  const head = $("#truck .tkhead");
+  new ResizeObserver(() => $("#truck").style.setProperty("--tkhead", `${head.offsetHeight}px`)).observe(head);
 }

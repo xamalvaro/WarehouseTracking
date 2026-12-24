@@ -6,7 +6,7 @@ import { $, esc, listWords, plural, toast } from "../base/dom.js";
 import { findAny } from "../base/item-lists.js";
 import { KEPT, STEPS, begun, saveKept } from "./kept.js";
 import { cancel3dDrag } from "./look-3d.js";
-import { nameHtml, shortName } from "./left-out.js";
+import { needsPlace, nameHtml, shortName } from "./left-out.js";
 import { setStackOk } from "./stacking.js";
 import { putWords } from "./steps.js";
 
@@ -56,15 +56,22 @@ function undo() {
   saveKept();
   page.draw();
 }
+// On the page too, by Not on this truck, when a place can't be held any more (another truck was picked, an item shipped).
+// Not once loading has begun: that plan stays.
+export const offerPack = P => !!KEPT.held && !MV.on && !begun(KEPT.loading) && P.left.some(x => needsPlace(x.why));
+// Pressed on the page, the way back is said: Undo is only in Move items.
 function packAgain() {
   if (!KEPT.held) return;
-  if (!confirm("Pack again? Every item goes back to where it is packed by itself. Undo brings your moves back."))
-    return;
+  const back = MV.on ? "Undo brings your moves back." : "To bring your moves back, tap Move items, then Undo.";
+  if (!confirm(`Pack again? Every item goes back to where it is packed by itself. ${back}`)) return;
   quiet();
   STEPS.push({ held: KEPT.held, mark: null });
   KEPT.held = null;
   saveKept();
   page.draw();
+  if (MV.on) return;
+  $("#tkMove").focus();
+  toast("Packed again. Undo is in Move items.");
 }
 
 // ---------- Why a move can't be made ----------
@@ -394,7 +401,7 @@ export function behindHtml(P) {
 export function showMoving(on) {
   if (MV.drag) callOff();
   MV.on = on;
-  STEPS.length = 0;
+  if (!on) STEPS.length = 0; // Pack again on the page can be undone once Move items is opened
   quiet();
   $("#truck").classList.toggle("moving", on);
   for (const el of ["#tkDone", "#tkMvTools", "#tkMoveBar"]) $(el).hidden = !on;
@@ -474,5 +481,5 @@ export function wireMoving(to) {
     if (ask) putOnTop(ask.under, true);
   });
   $("#tkUndo").addEventListener("click", undo);
-  $("#tkRepack").addEventListener("click", packAgain);
+  for (const b of ["#tkRepack", "#tkPackAgain"]) $(b).addEventListener("click", packAgain);
 }

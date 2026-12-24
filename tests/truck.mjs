@@ -390,6 +390,10 @@ try {
   await A.click("#tkStart");
   ok("Start loading: the first item, where to get it, where it goes, which way and its stop", (await at1()) === "1 of 10" && (await step()).includes(await label(plan[0])) && /Get it from ?Floor A.*Put it ?(Left|Right) side, against the front wall ?Which way ?Long side (along|across) the truck ?Stop ?2 ?Annex 3/.test(await step()), await step());
   ok("…the truck, its size and the stops can't be changed, Back can't be pressed yet, buttons at least 44 px", (await A.isVisible("#tkStop")) && !(await seen(A, "#tkTruckBtn, #tkPlanBtns, #tkSide, #truck .dclose")) && (await A.isDisabled("#tkBack")) && !(await small(A)).length, (await small(A)).join());
+  await A.setViewportSize({ width: 375, height: 667 });
+  const low = await A.evaluate(() => ({ foot: document.querySelector("#tkFoot").getBoundingClientRect().top, lines: [...document.querySelectorAll("#tkStep .tksthead, #tkStep dd")].map(e => e.getBoundingClientRect().bottom) }));
+  ok("On a small phone in Flat every line of the step is above the buttons, without scrolling (TP:10)", (await A.isVisible("#tkDraw svg")) && low.lines.length === 5 && low.lines.every(y => y <= low.foot), JSON.stringify(low));
+  await A.setViewportSize({ width: 412, height: 839 });
   await A.locator("#tkNext").dblclick();
   ok("…pressed twice at once, Loaded, next counts once", (await at1()) === "2 of 10", await at1());
   await press("#tkNext");
@@ -652,6 +656,26 @@ try {
   ok("Esc in the middle of a drag calls it off, and stays in Move items", /^Fits here/.test(called.say) && JSON.stringify(await spots(A)) === JSON.stringify(put1) && (await A.isVisible("#tkDone")), called.say);
   await A.click("#tkUndo");
   ok("Undo: where it was packed, nothing moved by hand", JSON.stringify(await spots(A)) === JSON.stringify(packed) && / · nothing moved yet$/.test(await text(A, "#tkSub")));
+
+  // ---- moved in a trailer, then a smaller truck is picked: Pack again is on the page (TP:10) ----
+  await A.click("#tkDone");
+  await pickTruck(A, "53 ft trailer");
+  await A.click("#tkMove");
+  const lone = (await rows()).at(-1), packHere = () => A.isVisible("#tkPackAgain"), lost = async () => /Needs a place/.test(await text(A, "#tkLeft"));
+  await A.click(`#tkOrder [data-tload="${lone}"]`);
+  await A.click('[data-tway="doors"]');
+  await A.click("#tkDone");
+  const early = await packHere();
+  await pickTruck(A, "26 ft box truck");
+  const stuck = (await lost()) && (await packHere()) && (await counts(A)).fit < 6;
+  await A.locator("#tkPackAgain").scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+  await A.screenshot({ path: SHOTS + "truck-phone-pack-again.png" });
+  await A.click("#tkPackAgain", { timeout: 2000 }).catch(() => {});
+  const whole = (await counts(A)).fit === 6 && !(await packHere()) && /Undo is in Move items/.test(await text(A, "#toast"));
+  await A.click("#tkMove");
+  await A.click("#tkUndo", { timeout: 2000 }).catch(() => {});
+  ok("A smaller truck leaves a moved item without a place: Pack again is offered then, packs it, and Undo in Move items brings the move back", !early && stuck && whole && (await lost()) && !(await packHere()), JSON.stringify({ early, stuck, whole }) + (await text(A, "#tkLeft")));
+  await A.click("#tkRepack");
 
   // ---- the arrows only, no dragging ----
   const xOf = async id => +(await spots(A))[id].split(",")[0], last1 = (await rows()).at(-1);
