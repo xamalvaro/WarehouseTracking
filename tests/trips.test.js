@@ -1,7 +1,7 @@
 // A trip (DR:1, src/trips.js): what is sent to a driver, what a press means, and when a plan is no longer what was sent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doneTime, linkEnds, linkWorks, loadedStops, nextStop, nextStops, planChanged } from "../src/trips.js";
+import { doneTime, leftOut, linkEnds, linkWorks, loadedStops, nextStop, nextStops, planChanged } from "../src/trips.js";
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR, T0 = Date.UTC(2026, 11, 24, 16);
 const it = id => ({ id });
@@ -61,4 +61,19 @@ test("a new link: the plan's stops without those done already, or the truck's ow
   assert.deepEqual(names(nextStops(sent, [second, first], here)), ["B: b"]);
   // All done: what the plan has left is for another truck.
   assert.deepEqual(names(nextStops([stop("C", "c")], [trip(sent, [0, 1])], left)), ["C: c"]);
+});
+
+test("a stop staff mark not done after a newer link was made is in no link: a new one has it again, also once everything has shipped", () => {
+  const [A, B] = [stop("A", "a"), stop("B", "b")],
+    marked = at => ({ 0: { done: null, late: null, at } }),
+    old = at => trip([A, B], [], { off: true, marks: marked(at) }),
+    newer = (done = []) => trip([B], done, { made: T0 + HOUR });
+  assert.deepEqual(names(leftOut([], [newer(), old(T0 + 2 * HOUR)], left)), ["A: a"]);
+  assert.deepEqual(names(leftOut([B], [newer(), old(T0 + 2 * HOUR)], here)), [], "taken off the plan before it left: a new link wouldn't have it");
+  assert.deepEqual(names(leftOut([], [newer(), old(T0 + HOUR / 2)], left)), [], "undone before the newer link was made, which left it out for another reason");
+  for (const done of [[], [0]]) assert.deepEqual(names(nextStops([], [newer(done), old(T0 + 2 * HOUR)], left)), done.length ? ["A: a"] : ["A: a", "B: b"]);
+  assert.equal(planChanged([A, B], [newer(), old(T0 + 2 * HOUR)], here), true, "still in the warehouse: the plan has it, the link doesn't");
+  assert.deepEqual(names(nextStops([B], [newer(), old(T0 + 2 * HOUR)], id => (id === "a" ? "shipped" : "here"))), ["A: a", "B: b"], "only that stop's items have shipped");
+  const more = trip([stop("A", "a2"), B], [], { made: T0 + HOUR });
+  assert.deepEqual(names(nextStops([], [more, old(T0 + 2 * HOUR)], left)), ["A: a,a2", "B: b"], "more for the same stop on the newer link: one stop");
 });

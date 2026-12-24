@@ -65,11 +65,34 @@ const undone = (trip, where) =>
     .filter((s, k) => !isDone(trip, k) && s.items.length);
 // From the first item shipped the truck is being loaded or has left. A deleted item says nothing about the truck.
 const hasLeft = (trip, where) => trip.items.flat().some(it => where(it.id) === "shipped");
+// Stops done with an earlier link that staff have marked not done since the newest one was made, so no link has them. An
+// earlier link is off and takes nothing from a driver: a mark changed after the newest trip was made is staff's.
+const putBack = (trips, where) =>
+  trips
+    .slice(1)
+    .flatMap(t =>
+      t.items
+        ? undone({ ...t, items: t.items.map((its, k) => (markOf(t, k).at > trips[0].made ? its : [])) }, where)
+        : [],
+    );
+// A stop put back and the newest link's stop of the same name are one stop.
+const oneOfEach = stops =>
+  [...new Set(stops.map(s => s.name))].map(name => ({
+    name,
+    items: stops.filter(s => s.name === name).flatMap(s => s.items),
+  }));
+// Those a new link would have: one whose items were taken off the plan has nowhere to come from.
+export function leftOut(now, trips, where) {
+  const ids = new Set(nextStops(now, trips, where).flatMap(s => s.items.map(it => it.id)));
+  return putBack(trips, where).filter(s => s.items.some(it => ids.has(it.id)));
+}
 // The stops a new link would have. A stop already done isn't sent again, or its customer would be told twice. Once the
 // newest trip's items have shipped they are on that truck and gone from the plan, so its own stops left to do are sent.
 export function nextStops(now, trips, where) {
   const last = trips[0];
-  if (last?.items && !allDone(last) && hasLeft(last, where)) return undone(last, where);
+  const back = putBack(trips, where);
+  if (last?.items && (back.length || !allDone(last)) && [last, ...back].some(t => hasLeft(t, where)))
+    return oneOfEach([...back, ...undone(last, where)]);
   const done = new Set(
     trips.flatMap(t => (t.items || []).flatMap((its, k) => (isDone(t, k) ? its.map(it => it.id) : []))),
   );
