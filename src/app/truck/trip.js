@@ -1,5 +1,5 @@
 // Send to driver (DR:1, ADR 0032): a saved plan's link for its driver, as a code to point a camera at or a link to
-// text, and This trip: what the driver pressed at each stop, live. The sums are src/trips.js; the driver's own page is
+// text, and This trip: what the driver pressed at each stop, live, with Mark not done for a wrong press (DR:2). The sums are src/trips.js; the driver's own page is
 // src/driver/. It is about the saved plan open on the page (OPEN), whose items may have shipped by now.
 import {
   STOP_NAME_MAX,
@@ -7,6 +7,7 @@ import {
   doneCount,
   doneTime,
   lateWords,
+  leftOut,
   linkEnds,
   linkWorks,
   loadedStops,
@@ -30,7 +31,8 @@ import { stopColor } from "./stops.js";
 let plan = "", // the saved plan listened to
   trips = null, // its trips, newest first; null until heard
   refused = false,
-  busy = false, // a link is being made or turned off
+  busy = false, // a link is being made or turned off, or a stop marked not done
+  asked = null, // the stop Mark not done was pressed for: { id: its trip's, k, at: when it was marked, as shown, again }
   stopListening = null,
   page = { planNow: () => null, draw: () => {} };
 
@@ -40,6 +42,7 @@ export function leaveTrip() {
   plan = "";
   trips = null;
   refused = false;
+  asked = null;
 }
 function follow(id) {
   if (id === plan) return;
@@ -67,6 +70,8 @@ const toSend = P => nextStops(onTruck(P), trips || [], whereIs);
 const linkOf = id => `${location.origin}/driver/#${id}`;
 
 // ---------- The button and its panel ----------
+const undoBtn = (t, s, k) =>
+  `<button class="btn" type="button" data-tundo="${t.id}/${k}" aria-label="Mark ${esc(s.name)} not done">Mark not done</button>`;
 function stopRow(t, s, k, no) {
   const m = markOf(t, k),
     [cls, words] =
@@ -76,7 +81,7 @@ function stopRow(t, s, k, no) {
           ? ["late", lateWords(m.late)]
           : ["notyet", "Not yet"],
     sub = m.done === null && m.late ? `${whyWords(m.late)} · said ${timeWords(m.at)}` : plural(s.n, "item", "items");
-  return `<li><i class="tkstop" style="background:${stopColor(no)}">${no + 1}</i><span>${esc(s.name)}<small>${esc(sub)}</small></span><b class="${cls}">${words}</b></li>`;
+  return `<li><i class="tkstop" style="background:${stopColor(no)}">${no + 1}</i><span>${esc(s.name)}<small>${esc(sub)}</small></span><b class="${cls}">${words}</b>${m.done !== null ? undoBtn(t, s, k) : ""}</li>`;
 }
 // Each stop's number and colour are the plan's, as on the drawing (a new link leaves out stops done already). Once some
 // have shipped and left the plan: their places in the trip.
@@ -89,17 +94,44 @@ const earlierRows = () =>
   trips
     .slice(1)
     .reverse()
-    .flatMap(t => t.stops.map((s, k) => ({ s, m: markOf(t, k), t })).filter(x => x.m.done !== null))
+    .flatMap(t => t.stops.map((s, k) => ({ s, m: markOf(t, k), t, k })).filter(x => x.m.done !== null))
     .map(
-      ({ s, m, t }) =>
-        `<li><span>${esc(s.name)}<small>With an earlier link</small></span><b class="ok">Done ${timeWords(doneTime(m, t.made))}</b></li>`,
+      ({ s, m, t, k }) =>
+        `<li><span>${esc(s.name)}<small>With an earlier link</small></span><b class="ok">Done ${timeWords(doneTime(m, t.made))}</b>${undoBtn(t, s, k)}</li>`,
     );
 function sayWords(t, P, works) {
   if (!works) return stoppedWords(t);
-  const news = planChanged(onTruck(P), trips, whereIs)
-    ? "<b>The plan has changed. The driver still has the stops from before.</b> "
-    : "";
+  const back = leftOut(onTruck(P), trips, whereIs).map(s => esc(s.name)),
+    news = back.length
+      ? `<b>${listWords(back)} ${back.length === 1 ? "is" : "are"} left to do again. The driver's link doesn't have ${back.length === 1 ? "it" : "them"}: make a new one.</b> `
+      : planChanged(onTruck(P), trips, whereIs)
+        ? "<b>The plan has changed. The driver still has the stops from before.</b> "
+        : "";
   return `${news}The driver points their camera at this, or you text them the link. It works until ${timeWords(linkEnds(t))}.`;
+}
+// The question Mark not done asks, about the stop as it was shown (standard 24). A stop no longer done has nothing to ask.
+const askedStop = () => {
+  const t = asked && trips?.find(x => x.id === asked.id);
+  return t ? { t, name: t.stops[asked.k].name, m: markOf(t, asked.k) } : null;
+};
+function drawAsked(put) {
+  let a = askedStop();
+  if (asked && !busy && a?.m.done == null) {
+    if (a) toast(`${a.name} isn't marked done any more.`);
+    a = asked = null;
+  }
+  $("#tkTripAsk").hidden = !a;
+  if (!a || busy) return;
+  const sees = a.t === last() && linkWorks({ ...a.t, doneAt: null });
+  put("#tkTripAskH", `Mark ${esc(a.name)} not done?`);
+  put(
+    "#tkTripAskSay",
+    `${asked.again ? `<b>The driver changed it since you were asked: done ${timeWords(doneTime(a.m, a.t.made))}.</b> ` : ""}${
+      sees
+        ? "The driver sees it as a stop left to do."
+        : "The driver's link doesn't show this stop any more. To send it again, make a new link."
+    }`,
+  );
 }
 // P: the plan on the page. Called by renderTruck, after the plans are drawn.
 export function renderTrip(P, put) {
@@ -115,7 +147,7 @@ export function renderTrip(P, put) {
   if (panelOpen() !== "#tkTrip") return;
   if (!t) return showPanel(null);
   const works = linkWorks(t),
-    changed = planChanged(onTruck(P), trips, whereIs),
+    changed = leftOut(onTruck(P), trips, whereIs).length || planChanged(onTruck(P), trips, whereIs),
     no = numbersOf(t, P),
     on = document.activeElement;
   put("#tkTripSay", sayWords(t, P, works));
@@ -123,6 +155,10 @@ export function renderTrip(P, put) {
   $("#tkTripShare").hidden = $("#tkTripOff").hidden = !works;
   $("#tkTripNew").hidden = works ? !changed : !toSend(P).length;
   put("#tkTripStops", [...earlierRows(), ...t.stops.map((s, k) => stopRow(t, s, k, no[k]))].join(""));
+  drawAsked(put);
+  // Drawn again because the driver pressed something: the cursor stays on the button it was on (standard 23).
+  if (on.dataset.tundo && !on.isConnected)
+    ($(`[data-tundo="${on.dataset.tundo}"]`) || $("#tkTripH")).focus({ preventScroll: true });
   if ($("#tkTrip").contains(on) && !on.checkVisibility()) $("#tkTripH").focus({ preventScroll: true });
 }
 
@@ -140,7 +176,9 @@ async function ask(go, failed) {
         ? `${failed}: the database refused it.`
         : e?.message === "done-since"
           ? "The driver just marked a stop done. Look at the list, then make the new link."
-          : `${failed}. Check the connection and try again.`,
+          : e?.message === "undone-since"
+            ? "A stop was just marked not done. Look at the list, then make the new link."
+            : `${failed}. Check the connection and try again.`,
     );
     return false;
   } finally {
@@ -198,6 +236,54 @@ async function turnOff() {
   const ids = trips.filter(t => !t.off).map(t => t.id);
   if (await ask(() => Sync.turnOffTrips(ids), "The link couldn't be turned off")) toast("The link is turned off.");
 }
+// Mark not done asks first; then only what was shown is changed.
+function askNotDone(id, k) {
+  if (busy) return;
+  asked = {
+    id,
+    k,
+    at: markOf(
+      trips.find(t => t.id === id),
+      k,
+    ).at,
+  };
+  page.draw();
+  $("#tkTripAskH").focus({ preventScroll: true });
+  $("#tkTripAsk").scrollIntoView({ block: "nearest" });
+}
+function closeAsked(was = asked) {
+  asked = null;
+  page.draw();
+  ($(`[data-tundo="${was.id}/${was.k}"]`) || $("#tkTripH")).focus({ preventScroll: true });
+}
+async function notDone() {
+  if (busy || !asked) return;
+  if (!navigator.onLine)
+    return toast("You're offline. Marking a stop not done needs a connection. Try again once you're connected.");
+  const was = asked,
+    { name, m } = askedStop();
+  // Pressed again since this was drawn: asked again, about what is there now.
+  if (m.at !== was.at) return askAgain();
+  let since = false;
+  const mark = async () => {
+    try {
+      await Sync.markNotDone(was.id, was.k, was.at);
+      asked = null;
+    } catch (e) {
+      if (e?.message !== "changed-since") throw e;
+      since = true;
+    }
+  };
+  if (!(await ask(mark, `${name} is still marked done`))) return;
+  if (since) return askAgain();
+  if (panelOpen() === "#tkTrip") closeAsked(was);
+  toast(`${name} is marked not done.`);
+}
+function askAgain() {
+  const m = askedStop()?.m;
+  if (m) asked = { ...asked, at: m.at, again: true };
+  page.draw();
+}
 async function share() {
   const url = linkOf(last().id);
   if (navigator.share) {
@@ -220,10 +306,17 @@ export function wireTrip(to) {
   page = to;
   $("#tkTripBtn").addEventListener("click", () => {
     if (!last()) return makeLink();
+    asked = null;
     showPanel(panelOpen() === "#tkTrip" ? null : "#tkTrip");
     page.draw();
   });
   $("#tkTripNew").addEventListener("click", makeLink);
   $("#tkTripOff").addEventListener("click", turnOff);
   $("#tkTripShare").addEventListener("click", share);
+  $("#tkTripStops").addEventListener("click", e => {
+    const [id, k] = e.target.closest("[data-tundo]")?.dataset.tundo.split("/") || [];
+    if (id) askNotDone(id, +k);
+  });
+  $("#tkTripAskGo").addEventListener("click", notDone);
+  $("#tkTripAskNo").addEventListener("click", () => closeAsked());
 }

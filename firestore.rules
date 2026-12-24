@@ -376,6 +376,9 @@ service cloud.firestore {
       // Anyone on the list turns it off, for good. The driver's page only sets doneAt.
       allow update: if (allowed() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['off'])
             && request.resource.data.off == true)
+        // Mark not done on the truck page (DR:2), anyone on the list: the last stop is left to do again.
+        || (allowed() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doneAt'])
+            && request.resource.data.doneAt == null)
         || (takesPresses(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doneAt'])
             && (request.resource.data.doneAt == null || request.resource.data.doneAt == request.time));
       // The 60-day cleanup, on anyone's phone.
@@ -398,15 +401,22 @@ service cloud.firestore {
         || (d.get('done', null) == null && d.get('late', null) == before.get('late', null)
             && request.time < before.at + duration.value(75, 's'));
     }
+    // Mark not done on the truck page (DR:2): anyone on the list, at any time, the link working or not. The delay stays.
+    function marksNotDone(d, before) {
+      return allowed() && before.get('done', null) != null && d.diff(before).affectedKeys().hasOnly(['done', 'at'])
+        && d.done == null && d.at == request.time;
+    }
     match /trips/{id}/marks/{k} {
       allow read: if allowed() || linkWorks(tripOf(id));
       allow create: if takesPresses(tripOf(id)) && k.matches('0|[1-9][0-9]{0,2}') && int(k) < tripOf(id).stops.size()
         && validMarkOf(request.resource.data);
-      allow update: if takesPresses(tripOf(id)) && validMarkOf(request.resource.data) && keepsDone(request.resource.data, resource.data);
+      allow update: if takesPresses(tripOf(id)) && validMarkOf(request.resource.data) && keepsDone(request.resource.data, resource.data)
+        || marksNotDone(request.resource.data, resource.data);
       allow delete: if allowed() && !existsAfter(/databases/$(database)/documents/trips/$(id));
     }
     // The staff part: { stops: [{ items: [{ id, code, job, customer, view }] }], who: the staff member who sent it }. Never
     // for the driver. Saved with its trip by anyone on the list; nobody changes it.
+    // staff/told beside it, what was emailed about each stop (DR:2), is written by the server part only.
     match /trips/{id}/staff/{part} {
       allow read: if allowed();
       allow create: if allowed() && part == 'items' && !exists(/databases/$(database)/documents/trips/$(id))

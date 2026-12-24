@@ -46,6 +46,8 @@
 .tkqr{width:min(210px,70%);margin:12px auto}.tkqr svg{display:block;width:100%;height:auto;border-radius:10px}.tkqr:empty{display:none}
 #tkTrip h4{margin-top:16px;font-size:16px}#tkTrip .btns:has(#tkTripShare) .btn{flex:1;justify-content:center}
 #tkTripStops li>b{flex:none;max-width:45%;text-align:right;font-weight:600}#tkTripStops .ok{color:var(--goodT)}#tkTripStops .late{color:var(--brickT)}#tkTripStops .notyet{color:var(--mist);font-weight:400}
+#tkTripStops li:has([data-tundo]){flex-wrap:wrap}#tkTripStops li:has([data-tundo])>span{flex:1 1 0}#tkTripStops [data-tundo]{flex:1 0 100%;justify-content:center;margin:2px 0}
+.tkask{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px}#tkTrip .tkask h4{margin:0;outline:none}.tkask p{margin:6px 0 10px}.tkask .btn{flex:1;justify-content:center}
 
 .tkdraw{flex:1;min-height:0;padding:4px 16px;overflow:auto;display:flex;flex-direction:column}
 .tkflat{margin:auto;max-width:100%}
