@@ -171,7 +171,13 @@ try {
   const after = await news(), offers = await S.isVisible("#tkTripNew");
   // The driver marks a stop done while staff are asked if they are sure.
   asked.meanwhile = () => put(`trips/${id1}/marks/2`, { done: Date.now(), late: null, at: new Date() });
-  await S.click("#tkTripNew");
+  // The save just before may still be on its way, and then a press only says to save first: pressed again until it is in.
+  await until(async () => {
+    await S.evaluate(() => (document.querySelector("#toast").textContent = ""));
+    await S.click("#tkTripNew");
+    await says(S, "#toast", /./);
+    return !/Save the plan first/.test(await text(S, "#toast"));
+  });
   ok("A stop marked done just as New link is pressed: no new link, or that stop would be sent again", !!(await says(S, "#toast", /The driver just marked a stop done/)) && (await list("trips")).length === 1, await text(S, "#toast"));
   asked.meanwhile = null;
   await put(`trips/${id1}/marks/2`, { done: null, late: null, at: new Date() });

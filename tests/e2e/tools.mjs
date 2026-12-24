@@ -133,6 +133,9 @@ async function person(email, name, ctxOpts = {}, { signIn = true, tour = false }
   // A write the database emulator refuses as malformed (400 on :commit) has shown up now and then (P5, ticket 3):
   // say which write it was, so the cause can be found when it happens again.
   page.on("response", async r => {
+    // A listen channel refused has failed "no errors in the console" once (2026-12-24, sideways, just back from offline):
+    // the emulator's own words go in the log, so the cause can be found when it happens again.
+    if (r.status() === 400 && /Firestore\/Listen\/channel/.test(r.url())) console.log("   (listen channel refused: " + (await r.text().catch(() => "")).slice(0, 200) + ")");
     if (!REFUSED.includes(r.status()) || !COMMIT.test(r.url())) return;
     const sent = String(r.request().postData() || ""), body = await r.text().catch(() => "");
     if (!RETRIED(body, sent)) errors.push("refused write: " + sent.slice(0, 600) + " -> " + body.slice(0, 200));
