@@ -18,7 +18,7 @@ export const WORKER_STOPS = [
     id: "hi",
     title: "Hi {name}, welcome to the warehouse map",
     words:
-      "<p>A one-minute tour of your day here:</p><ul><li>Scan to put away and move</li><li>Find any item</li><li>The floor plan and aisles</li><li>Pick and ship</li><li>What needs attention</li><li>Your menu and Help</li></ul>",
+      "<p>A one-minute tour of your day here:</p><ul><li>Scan to put away and move</li><li>Find any item</li><li>The floor plan and aisles</li><li>Pick and ship</li><li>Plan a truck</li><li>What needs attention</li><li>Your menu and Help</li></ul>",
   },
   {
     id: "scan",
@@ -51,6 +51,15 @@ export const WORKER_STOPS = [
     clip: "ship",
   },
   {
+    id: "truck",
+    // Plan truck itself is only there once something is on the list.
+    at: ["#pickOv"],
+    title: "Plan a truck",
+    words:
+      "<p>With items on the pick list, press <b>Plan truck</b> there. See in 3D how they fit in your truck, and put the stops in order.</p><p><b>Start loading</b> then goes item by item, or print the loading sheet.</p>",
+    clip: "truck",
+  },
+  {
     id: "attn",
     at: ["#attnCard"],
     title: "Needs attention",
@@ -73,7 +82,7 @@ export const ADMIN_STOPS = [
     id: "admin",
     title: "Now what only admins can do",
     words:
-      "<p>You've seen the daily work. As an admin you can also:</p><ul><li>Change racks and the floor plan</li><li>See bills and set prices</li><li>Add people and give customers access</li><li>Company, alerts, import and backups</li><li>Hold or delete an item</li></ul>",
+      "<p>You've seen the daily work. As an admin you can also:</p><ul><li>Change racks and the floor plan</li><li>See bills and set prices</li><li>Add people and give customers access</li><li>Company, alerts, import and backups</li><li>Hold or delete an item</li><li>Add your own trucks and their sizes on the truck page</li></ul>",
   },
   {
     id: "edit",
@@ -142,7 +151,7 @@ export function tourStops(admin, part = "all", demo = false) {
   const w = WORKER_STOPS.map(s => ({ ...s }));
   if (admin)
     w[0].words =
-      "<p>A two-minute tour: first the daily work everyone does, then what only admins can do.</p><ul><li>Scan, find, the floor plan</li><li>Pick, ship, needs attention</li><li>Then: editing the floor plan, bills, people, settings</li>" +
+      "<p>A two-minute tour: first the daily work everyone does, then what only admins can do.</p><ul><li>Scan, find, the floor plan</li><li>Pick, ship, plan a truck, needs attention</li><li>Then: editing the floor plan, bills, people, settings</li>" +
       (demo ? "<li>Last: import 6 sample items to try things with</li>" : "") +
       "</ul>";
   return [...w, ...adm];

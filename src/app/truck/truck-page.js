@@ -527,6 +527,7 @@ export function wireTruck() {
   addEventListener(
     "keydown",
     e => {
+      if (!$("#guide").hidden) return; // the guide is open over the page: the keys are its own
       const panel = panelOpen();
       if (truckShown()) movingKey(e);
       if (e.key !== "Escape" || !truckShown() || !(panel || TK.choose || loadingOn() || movingOn())) return;
