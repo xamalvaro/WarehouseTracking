@@ -3,7 +3,7 @@ Approved by Alvaro, 2026-12-22 (the Claude Doc "3D truck packer plan"); file nam
 
 **Plan truck** on the Pick list opens a truck, drawn in 3D, with every listed item already placed in it. Trucks: a **26 ft box truck** and a **53 ft trailer**. The page shows what fits, what doesn't and why, the floor and space used, and the weight.
 
-Not in this version: other truck sizes, legal axle weights, tying down, booking carriers, showing plans to customers.
+Not in this version: other kinds of truck (a Sprinter van is TP:8, on hold), legal axle weights, tying down, booking carriers, showing plans to customers.
 
 ## Words (into GLOSSARY.md with TP:1)
 - **Truck**: what a load goes in: a 26 ft box truck or a 53 ft trailer. Never "vehicle" or "container".
@@ -62,9 +62,12 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 | TP:5 Loading steps and printed sheet | `src/app/truck/`, `src/truck.css` | TP:4 |
 | TP:6 Saved plans and own truck sizes | `src/sync.js`, `firestore.rules`, `tests/emulator.test.js`, `src/app/truck/`, an ADR | TP:5 |
 | TP:7 Move by hand | `src/app/truck/`, `src/truck3d.js`, `src/packer.js` | TP:6 |
+| TP:8 Sprinter van | to be planned | **On hold** (Alvaro, 2026-12-24) until the box truck and trailer work. No design or building before then |
 
 The packer's tests and styles go in their own new files, so `tests/unit.test.js`, `tests/e2e.mjs` and `src/style.css` don't grow (Alvaro, 2026-12-23: those two test files are split after the packer).
 
-Waves: TP:1 with the mock-up · TP:2 with TP:3 (TP:3 merges first) · TP:4 · TP:5 · TP:6 alone · TP:7 · QA sweep, then one real truck loaded from a plan.
+TP:6, own truck sizes: not all trucks are the same (Alvaro, 2026-12-24). Every size can already be typed under Truck size, but there is one set of sizes for the box truck and one for the trailer, kept on that phone only. TP:6 lets a truck be saved under its own name ("Box truck 2") with its own length, width, height, door and weight limit, for everyone in the company to pick.
+
+Waves: TP:1 with the mock-up · TP:2 with TP:3 (TP:3 merges first) · TP:4 · TP:5 · TP:6 alone · TP:7 · QA sweep, then one real truck loaded from a plan · TP:8 when Alvaro takes it off hold.
 
 Watch for in TP:2: `three` is then imported by two lazy files, so Vite may move it to a shared chunk that the service worker's `floor3d-` pattern misses. It must stay out of what is saved ahead (ADR 0019).
