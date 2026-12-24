@@ -63,9 +63,11 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 41. Anything that picks a "best" answer (the truck packer, a spot to suggest) gets a test, with a small case whose best answer is plain to see, for each thing that can run out (floor, weight, space on top): checking that no rule is broken doesn't show the answer is a good one. (Added 2026-12-23, TP:1 retro: every plan kept the rules, but one heavy item used up the weight limit and twelve others stayed behind.)
 
-42. A new page or pop-up that covers the screen is tried with a scanner gun: with it open, scan an item label, a rack label and a dock label. Each does something the person can see on that page, or is refused with a message; none may act behind it. (Added 2026-12-23, TP:3 retro: with the truck page open, a dock label could have shipped what was in hand, out of sight.)
+42. A new page or pop-up that covers the screen is tried with a scanner gun: with it open, scan an item label, a rack label and a dock label. Each does something the person can see on that page, or is refused with a message; none may act behind it. (Added 2026-12-23, TP:3 retro: with the truck page open, a dock label could have shipped what was in hand, out of sight.) A page with tick boxes is also scanned at with the cursor on one, straight after ticking it. (Widened 2026-12-24, TP:4 retro: a scan with the cursor on a tick box in Choose did nothing and said nothing.)
 
 43. Anything loaded in the background (code, a file, a picture) checks, when it arrives or fails, that the person still wants it before it changes the screen or says anything. (Added 2026-12-24, TP:2 retro: closing the truck page while its 3D was loading could leave it flat, with an old message, the next time it opened.)
+
+44. What a phone keeps for itself (`localStorage`) is tidied against shared data only once that data has come in: until then a list looks empty, and everything kept for it looks out of date. (Added 2026-12-24, TP:4 retro: reloading the map wiped the truck's stop order and ticks, because the pick list was empty for a moment.)
 
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.

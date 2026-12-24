@@ -7,3 +7,4 @@
 - Different from the picture: the stops' colours are a little darker, so the white number on each is readable (4.5 to 1).
 - Evidence: see the pull request.
 - Merge danger: **two-way door** (nothing goes to the database).
+- Retro, approved by Alvaro (2026-12-24): coding standard 44, what a phone keeps is tidied only once its data has come in; and 42 widened, scan with the cursor on a tick box.
