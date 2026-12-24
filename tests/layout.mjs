@@ -176,7 +176,9 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
     if (!(await p.isVisible('[data-pk="truck"]'))) { await p.fill("#pickIn", "Job 4100, Job 4101, Job 4110"); await p.click('#pickAdd [type="submit"]'); }
     await p.click('[data-pk="truck"]');
     await p.locator("#tkOrder [data-tload]").first().click();
+    if (await p.isVisible("#tk3dBox")) await p.waitForFunction(() => window.__app.truck3d()?.count() > 0, null, { timeout: 20000 });
   }, { close: false });
+  await look("truck page, flat", async () => { if (await p.isVisible("#tkFlat")) await p.click("#tkFlat"); }, { close: false });
   await look("truck size", () => p.click("#tkSizeBtn"));
   await p.keyboard.press("Escape").catch(() => {}); // the truck page
   await p.keyboard.press("Escape").catch(() => {}); // the pick list

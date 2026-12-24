@@ -918,12 +918,14 @@ await sectionClean("raised map (3D) and the Lights slider");
   const step = f => f().catch(e => console.log("    3D view step: " + String(e.message).split("\n")[0]));
   const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
   const drop = id => fetch(`http://${FS}/v1/projects/demo-warehouse/databases/(default)/documents/items/${id}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
+  // The 3D view and the 3D truck share three.js, in a file of its own (vite.config.js).
+  const LAZY3D = /\b(three|floor3d|truck3d)-/;
   const files = readdirSync(join(DIST, "assets")),
-    mainJs = files.filter(f => f.endsWith(".js") && !f.startsWith("floor3d-")),
+    mainJs = files.filter(f => f.endsWith(".js") && !LAZY3D.test(f)),
     withThree = mainJs.filter(f => /WebGLRenderer/.test(readFileSync(join(DIST, "assets", f), "utf8"))),
     swText = readFileSync(join(DIST, "sw.js"), "utf8");
-  ok("3D view: three.js is in its own file only, never in the map's download nor saved ahead by the service worker", files.some(f => f.startsWith("floor3d-")) && withThree.length === 0 && !/floor3d-/.test(readFileSync(join(DIST, "index.html"), "utf8")) && !/floor3d-/.test(swText), JSON.stringify(withThree));
-  const fetched3d = p => p.evaluate(() => performance.getEntriesByType("resource").some(r => /floor3d-/.test(r.name))).catch(() => null);
+  ok("3D view: three.js is in its own file only, never in the map's download nor saved ahead by the service worker", ["three-", "floor3d-"].every(n => files.some(f => f.startsWith(n))) && withThree.length === 0 && !LAZY3D.test(readFileSync(join(DIST, "index.html"), "utf8")) && !LAZY3D.test(swText), JSON.stringify(withThree));
+  const fetched3d = p => p.evaluate(() => performance.getEntriesByType("resource").some(r => /\b(three|floor3d|truck3d)-/.test(r.name))).catch(() => null);
   ok("…and neither phone has fetched it before the 3D view is opened", (await fetched3d(P)) === false && (await fetched3d(A)) === false);
   ok("3D view: its button shows on both phones, 44 px tall on a phone", (await P.isVisible("#open3d")) && (await A.isVisible("#open3d")) && tall44(await tapSizes(A, "#open3d")), JSON.stringify(await tapSizes(A, "#open3d")));
   const v3d = (p, f, a) => p.evaluate(f, a).catch(e => ({ error: e.message }));

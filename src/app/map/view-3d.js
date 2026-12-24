@@ -30,7 +30,7 @@ import { modalOpen, leaveSettings } from "../settings/settings.js";
 // an item moved on any phone moves in the model. Tap a load, a rack side, a shelf or a floor storage: the pin moves to
 // it and the bar under the model says what it is, with a button that opens it as a tap on the map does.
 const V3D = { view: null, loading: null, picked: null, inert: null };
-const can3d = (() => {
+export const can3d = (() => {
   try {
     if (navigator.deviceMemory && navigator.deviceMemory < 4) return false;
     const c = document.createElement("canvas");
@@ -42,7 +42,7 @@ const can3d = (() => {
 const v3dOpen = () => !$("#v3d").hidden;
 const v3dFull = () => $("#v3d").classList.contains("full");
 // The model's colours: the page's own, so it follows the Lights and the theme.
-const v3dColors = () => {
+export const v3dColors = () => {
   const cs = getComputedStyle(html),
     v = n => cs.getPropertyValue("--" + n).trim();
   return {

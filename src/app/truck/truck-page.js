@@ -8,6 +8,7 @@ import { findAny } from "../base/item-lists.js";
 import { goToItem } from "../items/search.js";
 import { PL } from "../lists/pick-list.js";
 import { colored, flatView } from "./flat-view.js";
+import { close3dTruck, leaveLook, renderLook, show3dTruck, wants3d, wireLook } from "./look-3d.js";
 import { emptyWords, leftHtml, nameHtml, sizeWords } from "./left-out.js";
 
 // It covers the pick list, which stays open underneath as it was. Nothing here is saved to the database: the plan is
@@ -125,7 +126,24 @@ export function renderTruck() {
 }
 // The drawing, at the size of the space it has: again when that changes (the window, a phone turned, Truck size opened).
 const TALL = matchMedia("(max-width: 760px), (max-height: 500px)"); // the page is one column that scrolls (src/truck.css)
+const drawAgain = () => truckShown() && renderDrawing(planNow());
+function pickItem(id) {
+  TK.picked = id;
+  renderTruck();
+}
 function renderDrawing({ truck, loads, left, held }) {
+  const in3d = wants3d() && loads.length > 0; // an empty truck says why instead
+  // 3D going away by itself (it stopped, the last item shipped) doesn't lose the cursor from its buttons.
+  if (!in3d && $("#tk3dBox").contains(document.activeElement)) $("#truck .dclose").focus({ preventScroll: true });
+  $("#tkDraw").hidden = in3d;
+  $("#tk3dBox").hidden = !in3d;
+  renderLook();
+  if (in3d)
+    return show3dTruck(
+      { truck, loads, picked: TK.picked, typeOf: id => findAny(id).type },
+      { redraw: drawAgain, onPick: pickItem },
+    );
+  close3dTruck();
   const host = $("#tkDraw"),
     cs = getComputedStyle(host),
     width = host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
@@ -212,6 +230,7 @@ function saveSizes() {
 export function wireTruck() {
   loadKept();
   dlgClosed.truck = () => {
+    leaveLook();
     $("#pick").inert = false;
     // The pick list may have been drawn again meanwhile, its Plan truck button with it (or gone: nothing left to pick).
     ($('#pickBody [data-pk="truck"]') || $("#pick .dclose")).focus({ preventScroll: true });
@@ -258,5 +277,6 @@ export function wireTruck() {
     },
     true,
   );
-  new ResizeObserver(() => truckShown() && renderDrawing(planNow())).observe($("#tkDraw"));
+  wireLook(drawAgain);
+  new ResizeObserver(drawAgain).observe($("#tkDraw"));
 }

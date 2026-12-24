@@ -65,6 +65,8 @@ Draft written by Claude on 2026-12-06. **Alvaro owns this file:** read it, cross
 
 42. A new page or pop-up that covers the screen is tried with a scanner gun: with it open, scan an item label, a rack label and a dock label. Each does something the person can see on that page, or is refused with a message; none may act behind it. (Added 2026-12-23, TP:3 retro: with the truck page open, a dock label could have shipped what was in hand, out of sight.)
 
+43. Anything loaded in the background (code, a file, a picture) checks, when it arrives or fails, that the person still wants it before it changes the screen or says anything. (Added 2026-12-24, TP:2 retro: closing the truck page while its 3D was loading could leave it flat, with an old message, the next time it opened.)
+
 ## Publishing
 18. Publish by merging into `main` (GitHub publishes once every test passes). By hand: `npx firebase deploy` from an up-to-date `main` only; it builds first and refuses to publish without the Firebase settings.
 39. A pull request's progress note is a new file in `progress/` (`YYYY-MM-DD-short-title.md`, the same headings as the others), never an edit to another entry or a log in `PROGRESS.md`; it edits **Now** in `PROGRESS.md` only when the state of the work changes. (Added 2026-12-18: every PR adding to the end of one shared log made any two open PRs clash there.)

@@ -26,6 +26,15 @@
 .tkring{fill:none;stroke:var(--accent);pointer-events:none}
 .tkempty{margin:auto;max-width:420px;padding:24px 8px;text-align:center;color:var(--mist)}
 
+/* 3D (TP:2, src/truck3d.js): the drawing fills the stage, the two ends' names over it, its buttons at the bottom right. */
+.tkwhy{margin:0;padding:0 14px 6px}
+.tk3dbox{position:relative;flex:1;min-height:0;overflow:hidden}
+.tk3dstage{position:absolute;inset:0;overflow:hidden}
+.tk3dcanvas{display:block;width:100%;height:100%;outline:none}
+.tk3dtag{position:absolute;left:0;top:0;padding:3px 8px;border-radius:6px;background:var(--panel);opacity:.9;font:700 13px Oxanium,sans-serif;white-space:nowrap;pointer-events:none}
+.tk3dmsg{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--mist)}
+.tk3dbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
+
 .tkbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:84px;padding:10px 14px;background:var(--panel);border-top:2px solid var(--accent)}
 .tkbar>span{min-width:0;overflow-wrap:anywhere}.tkbar small{display:block;color:var(--mist)}.tkbar .btn{flex:none}
 
@@ -51,6 +60,8 @@
  .tkmain,.tkstage{display:block}
  .tkstage{display:contents}
  .tkdraw{display:block;overflow:visible;padding:4px 14px 8px}
+ /* Shorter than the screen, so there is page beside it to scroll by: a finger on the drawing turns the truck. */
+ .tk3dbox{height:min(360px,calc(100vh - 110px));min-height:220px}
  .tkbar{position:sticky;top:66px;z-index:1;border-bottom:1px solid var(--line)}
  /* An item picked in the drawing before the bar has been scrolled to: it shows at the bottom of the screen. */
  .tkbar.on{bottom:0}.tksize:not([hidden])~.tkbar{bottom:auto}
@@ -59,6 +70,7 @@
 @media (max-width:760px){
  .tktools{padding:8px 10px}.tktools .btn{padding:8px 9px;font-size:13px}
  .tklook{margin-left:0}.tkszbtn{order:3;margin-left:auto}
+ .tk3dbtns .btn{padding:6px 10px;font-size:13px}
  .tklong{display:none}.tkshort{display:inline}
 }
 @media (max-height:500px){.tkhead{position:static}.tkbar{top:0;min-height:0}}
