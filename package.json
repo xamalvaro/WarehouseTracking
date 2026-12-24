@@ -9,7 +9,7 @@
     "test:rules": "firebase emulators:exec --only auth,firestore --project demo-warehouse \"node --test tests/emulator.test.js\"",
     "test:functions": "node scripts/functions-shared.mjs --test && firebase emulators:exec --only firestore,functions --project demo-warehouse \"node --test tests/functions.test.mjs\"",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-warehouse",
-    "test:unit": "node --test \"tests/unit/*.test.js\" tests/publish.test.js tests/packer.test.js tests/loading.test.js tests/ourtrucks.test.js",
+    "test:unit": "node --test \"tests/unit/*.test.js\" tests/publish.test.js tests/packer.test.js tests/axles.test.js tests/loading.test.js tests/ourtrucks.test.js",
     "build:emu": "vite build --mode emu --outDir dist-emu",
     "test:e2e": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/e2e.mjs\"",
     "test:prove": "node tests/prove.mjs",
