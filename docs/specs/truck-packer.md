@@ -62,12 +62,13 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 | TP:5 Loading steps and printed sheet | `src/app/truck/`, `src/truck.css` | TP:4 |
 | TP:6 Saved plans and own truck sizes | `src/sync.js`, `firestore.rules`, `tests/emulator.test.js`, `src/app/truck/`, an ADR | TP:5 |
 | TP:7 Move by hand | `src/app/truck/`, `src/truck3d.js`, `src/packer.js` | TP:6 |
+| TP:9 Tours and Help | `src/tour.js`, `src/clips.js`, `index.html` | TP:7. Asked by Alvaro, 2026-12-23 |
 | TP:8 Sprinter van | to be planned | **On hold** (Alvaro, 2026-12-24) until the box truck and trailer work. No design or building before then |
 
 The packer's tests and styles go in their own new files, so `tests/unit.test.js`, `tests/e2e.mjs` and `src/style.css` don't grow (Alvaro, 2026-12-23: those two test files are split after the packer).
 
 TP:6, own truck sizes: not all trucks are the same (Alvaro, 2026-12-24). Every size can already be typed under Truck size, but there is one set of sizes for the box truck and one for the trailer, kept on that phone only. TP:6 lets a truck be saved under its own name ("Box truck 2") with its own length, width, height, door and weight limit, for everyone in the company to pick.
 
-Waves: TP:1 with the mock-up · TP:2 with TP:3 (TP:3 merges first) · TP:4 · TP:5 · TP:6 alone · TP:7 · QA sweep, then one real truck loaded from a plan · TP:8 when Alvaro takes it off hold.
+Waves: TP:1 with the mock-up · TP:2 with TP:3 (TP:3 merges first) · TP:4 · TP:5 · TP:6 alone · TP:7 · TP:9 · QA sweep, then one real truck loaded from a plan · TP:8 when Alvaro takes it off hold.
 
 Watch for in TP:2: `three` is then imported by two lazy files, so Vite may move it to a shared chunk that the service worker's `floor3d-` pattern misses. It must stay out of what is saved ahead (ADR 0019).
