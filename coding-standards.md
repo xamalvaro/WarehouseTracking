@@ -24,6 +24,7 @@ The rules shared by all of Alvaro's projects are in `standards.md`. This file ad
 35. Calculations to reuse (`standards.md` 9: days, square feet, weight, sizes) are in `src/model.js`, `src/storage.js` and `src/space.js`.
 37. A map or list kept beside another in a shared document (like the pick list's `asked` beside its `ids`) is cleaned by the writer against everything saved, not the copy it shows: an entry left behind by an older app or two phones at once is deleted on the next save, so it never piles up to the size `firestore.rules` allows and blocks every save.
 44. What a phone keeps for itself (`localStorage`) is tidied against shared data only once that data has come in: until then a list looks empty, and everything kept for it looks out of date.
+45. A save the database refuses after its page, or the map itself, was closed (made with no signal, sent later) is kept or reported, never dropped, because by then nobody is there to be asked. For anything new that saves to the database.
 
 ## Screens
 9. No technical words on screen ("sync", "Firestore", "cache"), and buttons say exactly what they do: `standards.md` 29.
@@ -49,6 +50,7 @@ The rules shared by all of Alvaro's projects are in `standards.md`. This file ad
 38. A date on screen is written by `dateWords` in `src/storage.js` ("Aug 18", with the year when it isn't this year), and a label by `labelWords` ("0C1S", no "I-"); a new or changed screen doesn't write its own (older screens that still use `code.slice(2)` move over when next changed). Excel files keep real dates and whole codes.
 42. A new page or pop-up that covers the screen is tried with a scanner gun: with it open, scan an item label, a rack label and a dock label. Each does something the person can see on that page, or is refused with a message; none may act behind it. A page with tick boxes is also scanned at with the cursor on one, straight after ticking it.
 43. Anything loaded in the background (code, a file, a picture) checks, when it arrives or fails, that the person still wants it before it changes the screen or says anything.
+46. A 3D view keeps the materials it uses again (colours and surfaces) until it closes, and doesn't throw them away when it redraws, because making them again freezes a phone for a moment (`paint`, `glass` and `pens` in `src/truck3d.js`). An older view moves over when its drawing is next changed.
 
 ## Tests
 12. Every new thing a person can do gets a browser check that does it through the screen (`tests/e2e/`, a file per area, run in the order listed in `tests/e2e.mjs`), not through internal functions.
