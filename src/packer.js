@@ -14,7 +14,7 @@ export const TRUCKS = {
 };
 
 // Typed sizes: whole numbers a road truck could have, and a door no bigger than the inside.
-const LIMITS = { l: [60, 720], w: [36, 120], h: [36, 132], doorW: [24, 120], doorH: [24, 132], maxLbs: [1, 100000] };
+export const LIMITS = { l: [60, 720], w: [36, 120], h: [36, 132], doorW: [24, 120], doorH: [24, 132], maxLbs: [1, 100000] };
 export const goodTruck = t =>
   !!t &&
   Object.entries(LIMITS).every(([k, [min, max]]) => Number.isInteger(t[k]) && t[k] >= min && t[k] <= max) &&

@@ -41,6 +41,9 @@ export function handleCode(raw, src) {
       return;
     }
   }
+  // Any other label with the truck page open (TP:3): the scan sheet would open under it, and a dock label would ship
+  // what is in hand out of sight.
+  if (!$("#truck").hidden) return toast("Close the truck page first, then scan that label.");
   if ($("#scan").hidden) openScan({ camera: false });
   if (p && p.code === lastScan && Date.now() - lastScanT < 2500 && src === "camera") return;
   if (p) {
