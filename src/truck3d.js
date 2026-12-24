@@ -8,6 +8,8 @@
 import {
   WebGLRenderer,
   Scene,
+  Group,
+  Plane,
   PerspectiveCamera,
   BoxGeometry,
   CylinderGeometry,
@@ -73,8 +75,9 @@ const EDGES = [0, 1, 2].flatMap(a =>
 
 // host: the element to draw in (position: relative). plan: { truck, loads }: loads are packTruck's `placed`, each with
 // its colour c, pallet: true for one that stands on a pallet, and later: true for one not loaded yet (TP:5), drawn as
-// an outline only. plan.fixed: a tap picks nothing. opts: { colors: { bg, accent }, still (reduced motion), onPick(id),
-// onLost() }.
+// an outline only. plan.fixed: a tap picks nothing. plan.moving: the picked item can be dragged along the floor (TP:7).
+// opts: { colors: { bg, accent, bad }, still (reduced motion), onPick(id), onLost(), drag: { start() → the ids that move,
+// or null; move(dx, dy) → { dx, dy, dz, bad }, how far to draw them from their place; end(drop) } }, in packTruck's x and y.
 export function openTruck(host, plan, opts) {
   const ratio = Math.min(devicePixelRatio || 1, MAX_RATIO),
     gl = new WebGLRenderer({ antialias: true, powerPreference: "low-power" }),
@@ -101,6 +104,8 @@ export function openTruck(host, plan, opts) {
     loadMesh = null,
     solid = [], // the items drawn whole, in loadMesh's order
     fixed = !!plan.fixed,
+    moving = !!plan.moving,
+    drag = null, // the item being dragged: { from: where it was taken hold of, x, y: on screen, ids: once it moves, bad }
     sel = null,
     looking = null, // which view it was last fitted to: "home" or "down"
     touched = false, // turned or zoomed by hand since then
@@ -246,35 +251,47 @@ export function openTruck(host, plan, opts) {
     );
   }
 
-  const add = o => (S.add(o), owned.add(o), o);
+  // What is being dragged is drawn in batches of its own, so a move only shifts them.
+  const lifted = new Group();
+  S.add(lifted);
+  // Kept until it closes: three.js throws a material's drawing program away with the last one that uses it, and making it
+  // again freezes a phone for a moment each time the truck is built again, at the start and end of every drag too.
+  const paint = new MeshLambertMaterial(),
+    glass = new MeshLambertMaterial({ side: BackSide, transparent: true, depthWrite: false }),
+    pens = new Map(), // a line's material, by its colour and opacity
+    pen = (color, opacity) => {
+      const key = `${color} ${opacity}`;
+      if (!pens.has(key)) pens.set(key, new LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+      return pens.get(key);
+    };
+  const add = (o, to = S) => (to.add(o), owned.add(o), o);
   // Many boxes (or wheels) as one batch. list: { x, y, z: the corner nearest zero, l, h, w, c }, x and z from the truck's corner.
-  function batch(shape, list) {
+  function batch(shape, list, to) {
     if (!list.length) return null;
-    const m = new InstancedMesh(shape, new MeshLambertMaterial(), list.length);
+    const m = new InstancedMesh(shape, paint, list.length);
     list.forEach((b, i) => {
       setBox(o3, b);
       o3.updateMatrix();
       m.setMatrixAt(i, o3.matrix);
       m.setColorAt(i, new Color(b.c));
     });
-    return add(m);
+    return add(m, to);
   }
   function setBox(o, b, grow = 0) {
     o.position.set(b.x + b.l / 2 - K.l / 2, b.y + b.h / 2, b.z + b.w / 2 - K.w / 2);
     o.scale.set(b.l + grow, b.h + grow, b.w + grow);
   }
   // The edges of many boxes as one batch of lines.
-  function outline(list, color, opacity = 1) {
+  function outline(list, color, opacity = 1, to = S) {
     const pos = list.flatMap(b =>
       EDGES.flatMap(([x, y, z]) => [b.x + x * b.l - K.l / 2, b.y + y * b.h, b.z + z * b.w - K.w / 2]),
     );
     const g = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(pos, 3));
-    add(new LineSegments(g, new LineBasicMaterial({ color, transparent: opacity < 1, opacity })));
+    add(new LineSegments(g, pen(color, opacity)), to);
   }
   function free(o) {
-    S.remove(o);
+    o.removeFromParent();
     if (o.geometry !== cube && o.geometry !== drum) o.geometry.dispose();
-    o.material.dispose();
     if (o.isInstancedMesh) o.dispose();
   }
 
@@ -315,8 +332,15 @@ export function openTruck(host, plan, opts) {
       axle(l - Math.min(80, l * 0.2));
       for (const z of [14, w - 20]) put(Math.min(96, l * 0.2), -40, z, 6, 36, 6, T.frame);
     }
-    solid = loads.filter(p => !p.later);
-    for (const p of solid) if (p.pallet) put(p.x, p.z, across(p), p.l, Math.min(5, p.h), p.w, SKID);
+    const up = loads.filter(p => drag?.ids?.includes(p.id)),
+      skid = p => ({ x: p.x, y: p.z, z: across(p), l: p.l, h: Math.min(5, p.h), w: p.w, c: SKID });
+    solid = loads.filter(p => !p.later && !up.includes(p));
+    body.push(...solid.filter(p => p.pallet).map(skid));
+    batch(cube, [...up.map(boxOf), ...up.filter(p => p.pallet).map(skid)], lifted);
+    if (up.length) {
+      outline(up.map(boxOf), EDGE, 0.55, lifted);
+      outline(up.filter(p => p.id === sel).map(boxOf), T.line); // where it was
+    } else lifted.position.set(0, 0, 0);
     batch(cube, body);
     // The drum is 1 across its half, a box's side is 1 whole: a wheel's length and height are halved.
     batch(
@@ -331,29 +355,20 @@ export function openTruck(host, plan, opts) {
     // See-through walls: only their far sides are drawn, so nothing is ever in front of the items.
     // Half an inch up, clear of the floor boards: two faces in one place flicker.
     const inside = { x: 0, y: 0.5, z: 0, l, h: h - 0.5, w },
-      walls = add(
-        new Mesh(
-          cube,
-          new MeshLambertMaterial({
-            color: T.body,
-            side: BackSide,
-            transparent: true,
-            opacity: T.wall,
-            depthWrite: false,
-          }),
-        ),
-      );
+      walls = add(new Mesh(cube, glass));
+    glass.color.set(T.body);
+    glass.opacity = T.wall;
     setBox(walls, inside);
     outline([inside], T.line);
-    glow.material.color.set(C.accent);
-    glow.material.emissive.set(C.accent);
     light();
   }
   // The glow over the item picked, or none when it isn't in the truck.
   function light() {
     const p = loads.find(o => o.id === sel);
     glow.visible = !!p;
+    for (const c of [glow.material.color, glow.material.emissive]) c.set(drag?.bad ? C.bad : C.accent);
     if (p) setBox(glow, boxOf(p), 0.9);
+    glow.position.add(lifted.position);
   }
   function pick(id) {
     sel = id;
@@ -377,13 +392,69 @@ export function openTruck(host, plan, opts) {
   // A tap (not a drag) on an item picks it.
   const ray = new Raycaster(),
     v = new Vector2();
+  const aim = e => {
+    const r = gl.domElement.getBoundingClientRect();
+    v.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(v, cam);
+  };
+  // A drag that starts on the picked item moves it along the floor; any other turns the truck. Heard before the controls.
+  const level = new Plane(),
+    spot = new Vector3();
+  const takeHold = e => {
+    if (drag) return e.stopPropagation(); // a second finger
+    if (!moving || !sel || !loadMesh || !e.isPrimary || e.button || e.target !== gl.domElement) return;
+    aim(e);
+    const hit = ray.intersectObject(loadMesh)[0];
+    if (!hit || solid[hit.instanceId].id !== sel) return;
+    e.stopPropagation();
+    host.setPointerCapture(e.pointerId);
+    drag = { from: hit.point, x: e.clientX, y: e.clientY, pointer: e.pointerId, ids: null, bad: false };
+  };
+  const pull = e => {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    if (!drag.ids) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      drag.ids = opts.drag.start();
+      if (!drag.ids) return (drag = null);
+      held = true;
+      build();
+    }
+    // As far as the finger went at the height it took hold of the item.
+    level.set(DOWN, -drag.from.y);
+    aim(e);
+    if (!ray.ray.intersectPlane(level, spot)) return; // above the horizon
+    const far = (n, max) => Math.max(-max, Math.min(max, n)),
+      to = opts.drag.move(far(spot.x - drag.from.x, K.l), far(drag.from.z - spot.z, K.l));
+    drag.bad = to.bad;
+    lifted.position.set(to.dx, to.dz, -to.dy);
+    light();
+    draw();
+  };
+  const letGo = drop => {
+    const was = drag;
+    if (!was) return;
+    drag = null;
+    if (!was.ids) return;
+    held = false;
+    build();
+    draw();
+    opts.drag.end(drop);
+  };
+  const onLift = e => drag && e.pointerId === drag.pointer && letGo(true),
+    onCancel = e => drag && e.pointerId === drag.pointer && letGo(false);
+  const DRAGS = [
+    ["pointerdown", takeHold],
+    ["pointermove", pull],
+    ["pointerup", onLift],
+    ["pointercancel", onCancel],
+  ];
+  for (const [ev, f] of DRAGS) host.addEventListener(ev, f, true);
+
   let down = null;
   const onDown = e => (down = e.isPrimary ? [e.clientX, e.clientY] : null);
   const onUp = e => {
     if (!down || !loadMesh || fixed || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
-    const r = gl.domElement.getBoundingClientRect();
-    v.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(v, cam);
+    aim(e);
     const hit = ray.intersectObject(loadMesh)[0];
     if (!hit) return;
     pick(solid[hit.instanceId].id);
@@ -408,6 +479,7 @@ export function openTruck(host, plan, opts) {
       const same = ["id", "l", "w", "h"].every(k => next.truck[k] === K[k]);
       ({ truck: K, loads } = next);
       fixed = !!next.fixed;
+      moving = !!next.moving;
       if (colors) C = colors;
       build();
       if (!same) home();
@@ -416,6 +488,7 @@ export function openTruck(host, plan, opts) {
     pick,
     home,
     lookDown,
+    cancelDrag: () => letGo(false),
     // For the browser test: how many items are drawn, which is picked, how many frames were drawn, in how many batches
     // and at what sharpness, and where the middle of an item's top shows on the page.
     count: () => loads.length,
@@ -432,10 +505,11 @@ export function openTruck(host, plan, opts) {
     frames: () => gl.info.render.frame,
     calls: () => gl.info.render.calls,
     ratio: () => gl.getPixelRatio(),
-    screenOf(id) {
+    // Moved dx, dy inches along and across the truck, where it would be.
+    screenOf(id, dx = 0, dy = 0) {
       const p = loads.find(o => o.id === id);
       if (!p) return null;
-      const q = new Vector3(p.x + p.l / 2 - K.l / 2, p.z + p.h, across(p) + p.w / 2 - K.w / 2).project(cam),
+      const q = new Vector3(p.x + dx + p.l / 2 - K.l / 2, p.z + p.h, across(p) - dy + p.w / 2 - K.w / 2).project(cam),
         r = gl.domElement.getBoundingClientRect();
       return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
     },
@@ -443,12 +517,13 @@ export function openTruck(host, plan, opts) {
       closed = true;
       watch.disconnect();
       ctl.dispose();
+      for (const [ev, f] of DRAGS) host.removeEventListener(ev, f, true);
       gl.domElement.removeEventListener("pointerdown", onDown);
       gl.domElement.removeEventListener("pointerup", onUp);
       gl.domElement.removeEventListener("webglcontextlost", onLost);
       for (const o of owned) free(o);
       owned.clear();
-      glow.material.dispose();
+      for (const m of [glow.material, paint, glass, ...pens.values()]) m.dispose();
       cube.dispose();
       drum.dispose();
       gl.dispose();

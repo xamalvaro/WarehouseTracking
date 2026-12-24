@@ -6,6 +6,7 @@ import { goodWeight } from "../../model.js";
 import { labelWords } from "../../storage.js";
 import { $, esc, listWords, plural } from "../base/dom.js";
 import { TYPES } from "../base/items.js";
+import { sameHeld } from "../../ourtrucks.js";
 import { findAny } from "../base/item-lists.js";
 import { placeText, whereText } from "../base/places.js";
 import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
@@ -28,7 +29,7 @@ function setOn(v) {
 const FACTS = ["code", "type", "l", "w", "h", "weight", "job", "customer", "unknown"];
 const factsOf = it => Object.fromEntries(FACTS.filter(k => it[k] != null).map(k => [k, it[k]]));
 // What a person chose for the plan, to tell when it was changed here since.
-const setupOf = truck => ({ truck, by: KEPT.by, order: KEPT.order[KEPT.by], stackOn: KEPT.stackOn });
+const setupOf = truck => ({ truck, by: KEPT.by, order: KEPT.order[KEPT.by], stackOn: KEPT.stackOn, held: KEPT.held });
 // P: planNow() in truck-page.js. The items' own facts are kept too: one shipped long ago is still in the drawing.
 function planOf(P) {
   return {
@@ -97,7 +98,12 @@ function sameSetup(L, P) {
     JSON.stringify(was.truck) === JSON.stringify(now.truck) &&
     was.by === now.by &&
     sameOrder(was.order, now.order) &&
-    JSON.stringify(ticked(was)) === JSON.stringify(ticked(now))
+    JSON.stringify(ticked(was)) === JSON.stringify(ticked(now)) &&
+    sameHeld(
+      was.held,
+      now.held,
+      [...L.loads, ...L.left].map(p => p.id).filter(id => !goneWhy(id)),
+    )
   );
 }
 const resized = p => ["l", "w", "h", "weight"].some(k => (itemOf(p)[k] || 0) !== (p.it[k] || 0));
@@ -114,7 +120,11 @@ function changesOf(L, P, { noPlace }) {
       `Take off the truck first, the plan has ${L.off.length === 1 ? "it" : "them"} somewhere else now: ${listWords(L.off.map(id => (findAny(id) ? shortName(findAny(id)) : "an item no longer on the map")))}`,
     );
   if (!sameSetup(L, P))
-    say(JSON.stringify(setupOf(P.truck)), "setup", "The truck, the stops or what is stacked was changed");
+    say(
+      JSON.stringify(setupOf(P.truck)),
+      "setup",
+      "The truck, the stops, what is stacked or where items go was changed",
+    );
   for (const p of L.loads) {
     const it = itemOf(p),
       why = goneWhy(p.id),

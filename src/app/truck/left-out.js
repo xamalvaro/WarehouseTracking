@@ -36,7 +36,22 @@ const alone = (x, t) => x.why === "door" || x.why === "size" || (x.why === "weig
 const GROUPS = [
   ["room", "No room left on the floor"],
   ["weight", "Would go over the weight limit"],
+  // Only once items were moved by hand (TP:7): what a person did, and why a place can't be held any more.
+  ["packed", "Didn't fit when the truck was packed"],
+  ["hand", "Taken off by hand"],
+  ["new", "Added since"],
+  ["under", "Needs a place: what it was on is gone"],
+  ["overlap", "Needs a place: another item is in the way of its size now"],
+  ["out", "Needs a place: it would stick out of the truck now"],
+  ["off", "Needs a place: it is bigger now than what it was on"],
+  ["tall", "Needs a place: it would be higher than the inside now"],
+  ["turn", "Needs a place: that way round it doesn't go through the door"],
+  ["mark", "Needs a place: what it was on isn't OK to stack on any more"],
+  ["noweight", "Needs a place: it was stacked, and a weight is missing now"],
+  ["heavy", "Needs a place: too heavy now for what it was on"],
 ];
+export const isWhy = why => GROUPS.some(([w]) => w === why);
+export const NO_ROOM = ["room", "weight", "packed"]; // another truck would take these
 // The same for the printed sheet (TP:5): [{ why, names }], one for each reason.
 export function leftReasons({ left, held, truck }) {
   const by = new Map(),
@@ -47,28 +62,43 @@ export function leftReasons({ left, held, truck }) {
   return [...by].map(([why, names]) => ({ why, names }));
 }
 // left: [{ it, why }] from packTruck; held: items on hold; trucks: how many trucks the ones that can go would take;
-// open: the groups showing their items; stopOf: an item's stop, by name, when there are several.
-export function leftHtml({ left, held, truck, trucks, open, stopOf }) {
+// open: the groups showing their items; stopOf: an item's stop, by name, when there are several. place: with Place it on
+// each item that can go (TP:7); then a few alike are listed one by one.
+export function leftHtml({ left, held, truck, trucks, open, stopOf, place = false }) {
   const one = left.filter(x => alone(x, truck)),
     rest = left.filter(x => !alone(x, truck)),
     groups = GROUPS.map(([why, words]) => ({ why, words, its: rest.filter(x => x.why === why).map(x => x.it) })).filter(
       g => g.its.length,
     ),
-    them = groups.length > 1 ? `all ${rest.length}` : rest.length === 1 ? "it" : "them",
+    noRoom = rest.filter(x => NO_ROOM.includes(x.why)).length,
+    last = groups.findLast(g => NO_ROOM.includes(g.why)),
+    them = noRoom > (last?.its.length || 0) ? `all ${noRoom}` : noRoom === 1 ? "it" : "them",
     more = trucks === 2 ? `A second truck would take ${them}.` : `It would take ${trucks} trucks in all.`;
   return [
     ...one.map(
       x => `<li class="miss"><span>${nameHtml(x.it)}<small>${esc(whyWords(x.it, x.why, truck))}</small></span></li>`,
     ),
-    ...groups.map(({ why, words, its }, k) => {
+    ...groups.map(g => {
+      const { why, words, its } = g,
+        btn = it =>
+          place
+            ? `<button class="btn" type="button" data-tplace="${esc(it.id)}" aria-label="Place ${esc(shortName(it))}">Place it</button>`
+            : "";
+      if (place && its.length <= 3)
+        return its
+          .map(
+            (it, n) =>
+              `<li class="miss"><span>${nameHtml(it)}<small>${words}${g === last && n === its.length - 1 ? `. ${more}` : ""}</small></span>${btn(it)}</li>`,
+          )
+          .join("");
       const on = open.has(why),
         names = stopOf
           ? [...new Set(its.map(stopOf))]
           : its.map(it => `${jobOf(it)} ${TYPES[it.type].name.toLowerCase()}`),
         say = names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "") + ".";
-      return `<li class="miss"><span><b>${plural(its.length, "item", "items")}</b> · ${words}<small>${esc(say)}${k === groups.length - 1 ? ` ${more}` : ""}</small></span><button class="btn" type="button" data-tshow="${why}" aria-expanded="${on}">${on ? "Hide" : "Show"}</button>${
+      return `<li class="miss"><span><b>${plural(its.length, "item", "items")}</b> · ${words}<small>${esc(say)}${g === last ? ` ${more}` : ""}</small></span><button class="btn" type="button" data-tshow="${why}" aria-expanded="${on}">${on ? "Hide" : "Show"}</button>${
         on
-          ? `<ul class="tkmore">${its.map(it => `<li>${nameHtml(it)}<small>${sizeWords(it)}</small></li>`).join("")}</ul>`
+          ? `<ul class="tkmore">${its.map(it => `<li><span>${nameHtml(it)}<small>${sizeWords(it)}</small></span>${btn(it)}</li>`).join("")}</ul>`
           : ""
       }</li>`;
     }),
@@ -79,10 +109,13 @@ export function leftHtml({ left, held, truck, trucks, open, stopOf }) {
 // Nothing goes on the truck: why, instead of an empty drawing.
 // noList: the pick list has nothing on it (the page was opened for its saved plans, TP:6).
 // saved: a saved plan is open.
-export function emptyWords({ left, held, truck, noList, saved }) {
+// byHand: places are held, and all of them were taken off.
+export function emptyWords({ left, held, truck, noList, saved, byHand }) {
   if (noList) return "The pick list is empty. Open a saved plan, or close this page and add a job to the list.";
   if (!left.length && !held.length)
     return `Nothing left to load: everything ${saved ? "in this plan has shipped or been deleted" : "on the pick list has shipped or was taken off it"}.`;
+  if (byHand && left.some(x => !alone(x, truck)))
+    return "The truck is empty. In Move items, place items from the list, or press Pack again.";
   const n = f => left.filter(f).length,
     why = [
       [n(x => x.why === "door"), "too big for the door"],

@@ -27,6 +27,8 @@ const PROVE = process.argv.includes("--prove");
 await clearAll(); await clearAuth(); await allow("sam@example.com"); await putMany(warehouse());
 // A full floor storage (BA:5): 30 loads on Floor A of the built-in plan, every fifth one stacked.
 await putMany(Array.from({ length: 30 }, (_, k) => [`items/fload${k}`, { code: "I-F" + String(k).padStart(3, "0"), customer: "Test Builders", job: "Floor " + (5000 + k), po: "", type: k % 3 ? "pallet" : "crate", l: 40 + (k % 4) * 12, w: 48, h: 40, rack: null, floor: "A", stacked: k % 5 === 4 || undefined, flag: k === 7, by: "Lee K.", note: "", t: 1000 + k, status: "stored" }]).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined))]));
+// 60 small crates for one truck, to move one of them by hand (TP:7).
+await putMany(Array.from({ length: 60 }, (_, k) => [`items/tload${k}`, { code: "I-T" + String(k).padStart(3, "0"), customer: "Test Builders", job: "Truck load", po: "", type: "crate", l: 36, w: 24, h: 40, rack: null, floor: "OTHER", floorNote: "by Dock 1", seenAt: Date.now(), flag: false, by: "Lee K.", note: "", t: 2000 + k, status: "stored" }]));
 // Pinned loads On the floor – other (FP:2): 20 pins in front of the docks and along the walkway by Rack 3, drawn on the
 // overview plan in every step below; then a search that zooms the map to one.
 {
@@ -207,7 +209,22 @@ async function run(name, ctxOpts, throttle) {
     await p.waitForTimeout(500);
     const frames = () => p.evaluate(() => window.__app.truck3d().frames());
     await measure("turning the 3D truck", async () => { const a = await frames(); await turn("#tk3dStage canvas"); return await frames() - a; }, 900);
-    await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
+    // An item dragged along the floor by hand (TP:7), with 60 in the truck. The last column is how far it went, in pixels.
+    await p.click('#truck [data-close="truck"]'); p.once("dialog", d => d.accept()); await p.click('[data-pk="clear"]');
+    await p.fill("#pickIn", "Truck load"); await p.click('#pickAdd [type="submit"]'); await p.click('[data-pk="truck"]');
+    await p.waitForFunction(() => window.__app.truck3d()?.count() === 60, null, { timeout: 20000 });
+    await p.click("#tkMove"); await p.locator("#tkOrder [data-tload]").last().click(); await p.evaluate(() => { document.querySelector("#truck").scrollTop = 0; });
+    await p.waitForTimeout(700);
+    const where = x => p.evaluate(x => window.__app.truck3d().screenOf(document.querySelector('#tkOrder [aria-pressed="true"]').dataset.tload, x), x);
+    await measure("dragging an item in the 3D truck", async () => {
+      const a = await where(0), b = await where(50), n = 50, at = k => { const s = Math.sin((k / n) * Math.PI * 2.5); return { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s }; };
+      const go = (type, k) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [at(k)] });
+      if (touch) await go("touchStart", 0); else { await p.mouse.move(a.x, a.y); await p.mouse.down(); }
+      for (let k = 1; k <= n; k++) { if (touch) await go("touchMove", k); else await p.mouse.move(at(k).x, at(k).y); await p.waitForTimeout(16); }
+      if (touch) await go("touchEnd"); else await p.mouse.up();
+      const c = await where(0); return Math.round(Math.hypot(c.x - a.x, c.y - a.y));
+    }, 900);
+    await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
   }
 
   console.log(`\n${name}`);
@@ -221,7 +238,7 @@ async function run(name, ctxOpts, throttle) {
 // judged on its middle run: a freeze in one run doesn't fail it, jank in two of the three does. (All the frames used to be
 // judged together, but one 300 ms freeze sank a step even with every other frame on time: 2026-12-24.) With no graphics
 // chip the page waits for the picture of each 3D frame (ReadPixels), so there a stall shows as one long task.
-const REPORT_ONLY_RUN = { "Desktop 1280×800": ["turning the 3D view", "gliding from 3D into a rack side", "turning the 3D truck"] };
+const REPORT_ONLY_RUN = { "Desktop 1280×800": ["turning the 3D view", "gliding from 3D into a rack side", "turning the 3D truck", "dragging an item in the 3D truck"] };
 async function judged(name, opts) {
   const runs = [await run(name, opts)];
   const missed = r => r.smooth < 95 && !(REPORT_ONLY_RUN[name] || []).includes(r.label);
@@ -239,10 +256,10 @@ const all = {
 };
 // Pass: desktop and phone keep at least 95% of frames on time everywhere, and every scroll really moved.
 // The slowed-down phone is reported only: it stands in for an older phone, not a target.
-// Turning the 3D view or the 3D truck and gliding out of the 3D view on the desktop are reported only too: this browser has no graphics chip and draws 3D on the CPU,
+// Turning the 3D view or the 3D truck, dragging in it and gliding out of the 3D view on the desktop are reported only too: this browser has no graphics chip and draws 3D on the CPU,
 // where drawing an empty 1280-wide model alone takes about 16 ms a frame. The phone's turn (fewer pixels: at most 1.5 per CSS
 // pixel) is judged, and stands in for both (ADR 0019).
-const REPORT_ONLY = { desktop: ["turning the 3D view", "gliding from 3D into a rack side", "turning the 3D truck"] };
+const REPORT_ONLY = { desktop: ["turning the 3D view", "gliding from 3D into a rack side", "turning the 3D truck", "dragging an item in the 3D truck"] };
 let bad = 0;
 for (const k of ["desktop", "phone"]) for (const r of all[k]) {
   if (r.smooth < 95 && (REPORT_ONLY[k] || []).includes(r.label)) { console.log(`(reported only) ${k}: ${r.label} kept ${r.smooth}% of frames on time, drawn without a graphics chip`); continue; }

@@ -12,7 +12,10 @@ let look = "3d",
 
 export const wants3d = () => can3d && look === "3d" && !why;
 
+// Calls off a drag in it (TP:7).
+export const cancel3dDrag = () => T3.view?.cancelDrag();
 export function close3dTruck() {
+  cancel3dDrag();
   if (T3.view) T3.view.close();
   T3.view = null;
   T3.key = "";
@@ -23,8 +26,9 @@ export function leaveLook() {
   if (can3d) why = "";
 }
 // Shows the truck in 3D, or keeps it up to date. redraw: draws the page's drawing again, once the code has arrived or
-// when 3D can't go on. onPick: an item tapped in it. fixed: a tap picks nothing (loading step by step).
-export function show3dTruck({ truck, loads, picked, typeOf, fixed = false }, { redraw, onPick }) {
+// when 3D can't go on. onPick: an item tapped in it. fixed: a tap picks nothing (loading step by step). moving: the picked
+// item can be dragged, drag: what happens then (TP:7, moving.js).
+export function show3dTruck({ truck, loads, picked, typeOf, fixed = false, moving = false }, { redraw, onPick, drag }) {
   const giveUp = words => {
     close3dTruck();
     why = words;
@@ -54,8 +58,8 @@ export function show3dTruck({ truck, loads, picked, typeOf, fixed = false }, { r
     return;
   }
   $("#tk3dMsg").hidden = true;
-  const colors = v3dColors(),
-    plan = { truck, fixed, loads: loads.map(p => ({ ...p, pallet: typeOf(p.id) === "pallet" })) },
+  const colors = { ...v3dColors(), bad: getComputedStyle(html).getPropertyValue("--brick").trim() },
+    plan = { truck, fixed, moving, loads: loads.map(p => ({ ...p, pallet: typeOf(p.id) === "pallet" })) },
     key = JSON.stringify([plan, colors]);
   if (!T3.view) {
     try {
@@ -63,6 +67,7 @@ export function show3dTruck({ truck, loads, picked, typeOf, fixed = false }, { r
         colors,
         still: RM.matches,
         onPick,
+        drag,
         onLost: () => giveUp("The 3D view stopped, so the truck is drawn flat."),
       });
     } catch (e) {

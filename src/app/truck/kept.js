@@ -1,6 +1,7 @@
 // What a person set for the truck, for the pick list as it is now: the stops' order, by job or by customer, and what is
 // OK to stack on (TP:4); and how far loading step by step got (TP:5, loading.js). Kept on this phone only. What leaves the pick list is forgotten, whether or not the truck page
 // is open, so tomorrow's list doesn't start from today's choices.
+// Items moved by hand (TP:7, moving.js) hold every place: `held`, null while the plan is packed by itself.
 // A saved plan open on the page (TP:6, plans.js) has choices of its own in place of the pick list's: KEPT is whichever
 // is on the page. How far its loading got is kept on this phone too, by plan; its other choices only once it is saved.
 import { PL } from "../lists/pick-list.js";
@@ -11,13 +12,17 @@ import { stepsOf } from "./steps.js";
 const KEEP = "ns-truck-stops",
   KEEP_LOADS = "ns-truck-loads", // { plan id: { t: when it last changed, loading } }
   LOADS_FOR = 60 * 864e5; // as long as a saved plan is kept after its last change
-export const fresh = () => ({ by: "job", order: { job: [], customer: [] }, stackOn: [], loading: null });
+export const fresh = () => ({ by: "job", order: { job: [], customer: [] }, stackOn: [], held: null, loading: null });
 let LIST = fresh(), // the pick list's
   LOADS = {};
 export let KEPT = LIST;
 // The saved plan open on the page, or null for the pick list's plan: { id, name, truck, ids, kept, … } (plans.js).
 export let OPEN = null;
+// What each move made by hand can be undone to, since Move items was opened: [{ held, mark }] (moving.js). Another plan on
+// the page has none.
+export const STEPS = [];
 export function setOpen(o) {
+  STEPS.length = 0;
   saveKept();
   OPEN = o;
   // A copy: it changes as items are loaded, and saveKept writes it only when it differs from what is in LOADS.
@@ -69,6 +74,10 @@ export function saveKept() {
     localStorage.setItem(KEEP, s);
   } catch (e) {} // private mode: this visit only
 }
+const goodHeld = h =>
+  !!h?.off &&
+  Array.isArray(h.at) &&
+  h.at.every(p => typeof p?.id === "string" && ["x", "y", "l", "w"].every(k => Number.isInteger(p[k])));
 const LISTS = ["stops", "loads", "left", "held", "done", "off", "seen"];
 const goodLoading = L => !!L?.truck && !!L.setup && LISTS.every(k => Array.isArray(L[k]));
 export function loadKept() {
@@ -86,6 +95,7 @@ export function loadKept() {
     by: d?.by === "customer" ? "customer" : "job",
     order: { job: words(d?.order?.job), customer: words(d?.order?.customer) },
     stackOn: words(d?.stackOn),
+    held: goodHeld(d?.held) ? d.held : null,
     loading: goodLoading(d?.loading) ? d.loading : null,
   };
   KEPT = LIST;
@@ -98,6 +108,7 @@ export function followList() {
   else LIST = loadingOpen && !OPEN ? { ...fresh(), by: LIST.by, loading: LIST.loading } : fresh();
   if (OPEN) {
     follow(OPEN.kept, OPEN.ids);
+    if (!OPEN.kept.held && OPEN.base.held && spent(OPEN.base.held, OPEN.ids)) OPEN.base.held = null;
     // What it is compared with to say "saved" takes new stops the same way: only one a person moves is a change.
     OPEN.base.order = withStops(OPEN.base.order, OPEN.ids.map(findAny).filter(Boolean), OPEN.base.by);
   }
@@ -109,12 +120,24 @@ function withStops(order, here, by) {
   const now = new Set(here.map(stopKey[by]));
   return here.length ? [...new Set([...order.filter(k => now.has(k)), ...now])] : order;
 }
+// Every item that had a place has shipped or left the list: that truck is gone, and what is left is packed for the next.
+// Nothing had one: a person took them all off, and may be placing them again.
+const spent = (held, ids) => held.at.length > 0 && held.at.every(p => !["", "hold"].includes(goneWhy(p.id, ids)));
 function follow(K, ids) {
   // An id not found is an item shipped long ago. None found: the items haven't come in, and nothing is known to be gone.
   const here = ids.map(findAny).filter(Boolean);
   if (!here.length) return;
   for (const by of ["job", "customer"]) K.order[by] = withStops(K.order[by], here, by);
   K.stackOn = K.stackOn.filter(id => ids.includes(id));
+  // An item off the list leaves its place empty.
+  if (K.held && !(loadingOpen && K === KEPT) && spent(K.held, ids)) K.held = null;
+  if (K.held) {
+    const { at, off } = K.held,
+      stay = at.filter(p => ids.includes(p.id)),
+      out = Object.entries(off).filter(([id]) => ids.includes(id));
+    if (stay.length < at.length || out.length < Object.keys(off).length)
+      K.held = stay.length || out.length ? { at: stay, off: Object.fromEntries(out) } : null;
+  }
   // Loaded to the end, and all of it has shipped or left the list: that truck is gone, and the next one starts afresh.
   // One with items still to load is kept, whatever has shipped: the truck may still be here (Start over is offered).
   const L = K.loading;

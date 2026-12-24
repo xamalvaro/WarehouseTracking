@@ -33,7 +33,7 @@ const waysRound = (it, t) =>
   ].filter((o, k) => (!k || it.l !== it.w) && o.across <= t.doorW && o.across <= t.w && o.along <= t.l);
 
 // Why no truck of this kind can take the item, or null: no size, too big for the inside, for the door, or too heavy by itself.
-function neverFits(it, t) {
+export function neverFits(it, t) {
   const inside = (l, w) => l <= t.l && w <= t.w && it.h <= t.h;
   if (!(it.l > 0 && it.w > 0 && it.h > 0)) return "size"; // a size missing
   if (!inside(it.l, it.w) && !inside(it.w, it.l)) return "size";
@@ -215,6 +215,113 @@ function totals(t, { placed, lbs, used }) {
     noWeight: placed.filter(p => !p.lbs).length,
     balance: lbs ? turn / lbs / t.l : null,
   };
+}
+
+// ---------- Places held as they are (TP:7) ----------
+// Checks a whole set of places: the ones a person moved items to, a saved plan's, or packTruck's own.
+// places: [{ id, x, y, l, w, turned, on }], in loading order, as packTruck hands them back; l and w are the size the item
+// had then. An item takes the room of the size it has now, and one whose size changed is looked at after the others, so
+// it is the one that gives way. Of two that can't both stay, the one later in `places` comes off.
+// Returns { placed: the ones that hold, with z, l, w and h, in the order to load them,
+//   bad: [{ id, why, other }]: "size" | "door" | "weight" as in packTruck, or
+//     "turn": that way round it doesn't go through the door · "out": outside the truck · "off": over the edge of `other`,
+//     the item under it · "tall": higher than the inside · "overlap": where `other` is · "mark": `other` isn't OK to stack
+//     on · "noweight": `other` has no weight · "heavy": too much on `other` · "under": what it was on isn't there,
+//   behind: [{ id, by }]: only a warning: the items (`by`) of later stops in the way of this one,
+//   totals: as packTruck's }.
+export function checkPlaces({ truck, items, places, stops = [], stackOn = [] }) {
+  const item = new Map(items.map(it => [it.id, it])),
+    at = new Map(places.filter(p => item.has(p.id)).map(p => [p.id, p])),
+    marked = new Set(stackOn),
+    done = new Map(), // id → the place it holds
+    bad = new Map(),
+    onDeck = new Map(), // what is on the floor (null) or on an item: its id → the places there
+    lbsOn = new Map(); // id → the pounds on it, all the way up
+  let lbs = 0;
+  const resized = ({ id, l, w, turned }) => {
+    const it = item.get(id);
+    return l !== (turned ? it.w : it.l) || w !== (turned ? it.l : it.w);
+  };
+  // An item goes after what it stands on, so a stack waits for its changed item. steps: a ring of items can't loop here.
+  const waits = (p, steps = 0) => !!p && steps <= at.size && (resized(p) || waits(at.get(p.on), steps + 1));
+  const problem = p => {
+    const it = item.get(p.id),
+      never = neverFits(it, truck),
+      base = p.on === null ? null : done.get(p.on);
+    if (never) return { why: never };
+    if (base === undefined) return { why: "under", other: p.on };
+    if (p.w > truck.doorW) return { why: "turn" };
+    const deck = base || { x: 0, y: 0, l: truck.l, w: truck.w };
+    if (p.x < deck.x || p.y < deck.y || p.x + p.l > deck.x + deck.l || p.y + p.w > deck.y + deck.w)
+      return base ? { why: "off", other: p.on } : { why: "out" };
+    if (base) {
+      if (!lbsOf(it)) return { why: "noweight", other: p.id };
+      if (!base.lbs) return { why: "noweight", other: p.on };
+      if (!marked.has(p.on)) return { why: "mark", other: p.on };
+      for (let b = base; b; b = done.get(b.on))
+        if ((lbsOn.get(b.id) || 0) + p.lbs > b.lbs) return { why: "heavy", other: b.id };
+    }
+    if (p.z + p.h > truck.h) return { why: "tall" };
+    // Only what stands on the same thing can be in its place: whatever is on top of an item is wholly on it.
+    const hit = (onDeck.get(p.on) || []).find(q => over(p, q));
+    if (hit) return { why: "overlap", other: hit.id };
+    return lbs + p.lbs > truck.maxLbs ? { why: "weight" } : null;
+  };
+  const seen = new Set();
+  const settle = ({ id, x, y, turned, on = null }) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    if (at.has(on)) settle(at.get(on));
+    const it = item.get(id),
+      base = done.get(on),
+      z = base ? base.z + base.h : 0,
+      p = { id, x, y, z, l: turned ? it.w : it.l, w: turned ? it.l : it.w, h: it.h, turned: !!turned, on, lbs: lbsOf(it) },
+      no = problem(p);
+    if (no) return bad.set(id, { id, ...no });
+    done.set(id, p);
+    onDeck.set(on, [...(onDeck.get(on) || []), p]);
+    lbs += p.lbs;
+    for (let b = base; b; b = done.get(b.on)) lbsOn.set(b.id, (lbsOn.get(b.id) || 0) + p.lbs);
+  };
+  const all = [...at.values()];
+  for (const p of all) if (!waits(p)) settle(p);
+  for (const p of all) settle(p);
+
+  // The order to load them: from the front wall, each with what is on it before the next. Nothing loaded earlier is then
+  // nearer the doors in an item's way, since whatever that is starts farther from the front wall.
+  const placed = [],
+    load = on => {
+      for (const p of [...(onDeck.get(on) || [])].sort((a, b) => a.x - b.x || a.y - b.y)) {
+        placed.push(p);
+        load(p.id);
+      }
+    };
+  load(null);
+  return {
+    placed: placed.map(({ lbs, ...p }) => p),
+    bad: [...bad.values()],
+    behind: stops.length > 1 ? behind(placed, new Map(items.map(it => [it.id, stops.indexOf(it.stop)]))) : [],
+    totals: totals(truck, { placed, lbs, used: volume(placed) }),
+  };
+}
+const over = (p, q) => p.x < q.x + q.l && q.x < p.x + p.l && p.y < q.y + q.w && q.y < p.y + p.w;
+// Which items have one of a later stop in their way out: nearer the doors and across from it, or on top of it.
+function behind(placed, stopOf) {
+  const at = new Map(placed.map(p => [p.id, p])),
+    isOn = (q, id) => q.on !== null && (q.on === id || isOn(at.get(q.on), id));
+  return placed
+    .map(p => ({
+      id: p.id,
+      by: placed
+        .filter(
+          q =>
+            stopOf.get(q.id) > stopOf.get(p.id) &&
+            stopOf.get(p.id) >= 0 &&
+            ((q.x >= p.x + p.l && q.y < p.y + p.w && p.y < q.y + q.w) || isOn(q, p.id)),
+        )
+        .map(q => q.id),
+    }))
+    .filter(x => x.by.length);
 }
 
 // How many trucks of this kind the items need, each packed with what the one before left. Items no truck can take

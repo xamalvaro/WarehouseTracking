@@ -14,7 +14,7 @@ function drawing({ truck, loads, picked, px, side }) {
   const H = side ? truck.h : truck.w,
     at = p => ({ x: p.x, y: side ? H - p.z - p.h : H - p.y - p.w, w: p.l, h: side ? p.h : p.w }),
     order = loads
-      .map((p, k) => ({ n: k + 1, ...p }))
+      .map((p, k) => ({ n: k + 1, ...p, sel: p.id === picked }))
       // What is nearest is drawn last: on top from above, at the left wall from the side.
       .sort((a, b) => (side ? b.y - a.y : a.z - b.z)),
     above = side ? new Map() : numbersAbove(order.filter(p => !p.later)),
@@ -28,7 +28,7 @@ function drawing({ truck, loads, picked, px, side }) {
         [say, size] =
           [all, String(p.n)].map(t => [t, all && numberSize(t, b.w, b.h, px, WORD)]).find(([, z]) => z) || [];
       return (
-        `<g class="tkitem${p.later ? " later" : p.now ? " now" : ""}" data-tload="${esc(p.id)}"><rect x="${b.x + 0.4}" y="${b.y + 0.4}" width="${Math.max(0.2, b.w - 0.8)}" height="${Math.max(0.2, b.h - 0.8)}" rx="${Math.min(2, b.w / 4, b.h / 4)}" fill="${p.c}" stroke-width="${line}"/>` +
+        `<g class="tkitem${p.later ? " later" : p.now ? " now" : ""}${p.sel ? " sel" : ""}" data-tload="${esc(p.id)}"><rect x="${b.x + 0.4}" y="${b.y + 0.4}" width="${Math.max(0.2, b.w - 0.8)}" height="${Math.max(0.2, b.h - 0.8)}" rx="${Math.min(2, b.w / 4, b.h / 4)}" fill="${p.c}" stroke-width="${line}"/>` +
         (size
           ? `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" dy=".35em" font-size="${size.toFixed(2)}" stroke-width="${(size * 0.2).toFixed(2)}">${say}</text>`
           : "") +

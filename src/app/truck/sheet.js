@@ -50,8 +50,13 @@ export function sheetHtml({ truck, rows, stops, left, totals, name = "", logo = 
     lbs = n => n.toLocaleString("en-US"),
     row = r =>
       `<tr><td><i class="shbox"></i></td><td class="shn">${r.n}</td><td>${esc(r.label)} ${esc(r.type)}</td><td class="shsize">${esc(r.size)}</td><td class="shlbs">${r.weight ? lbs(r.weight) : ""}</td><td>${esc(r.from)}</td><td>${esc(r.put)}</td></tr>`,
-    // The last stop loads first, so its heading comes first.
-    groups = stops.map((s, k) => ({ s, k, own: rows.filter(r => r.stop === k) })).reverse(),
+    // In loading order, a heading each time the stop changes: the last stop comes first, and items moved by hand (TP:7)
+    // can put one stop's between another's.
+    groups = rows.reduce((all, r) => {
+      if (all.at(-1)?.k !== r.stop) all.push({ s: stops[r.stop], k: r.stop, own: [] });
+      all.at(-1).own.push(r);
+      return all;
+    }, []),
     head = ({ s, k }) =>
       several
         ? `<tr class="shhead"><th colspan="7" scope="colgroup">Stop ${k + 1} · ${esc([s.name, s.who].filter(Boolean).join(" · "))}</th></tr>`
@@ -62,7 +67,6 @@ export function sheetHtml({ truck, rows, stops, left, totals, name = "", logo = 
 ${several ? `<p class="shstops">${stops.map((s, k) => `<span>${badge(k)} ${esc(s.name)}</span>`).join("")}</p>` : ""}
 ${drawing(truck, rows)}
 <table><thead><tr><th></th><th>#</th><th>Item</th><th>Size (in)</th><th class="shlbs">Lbs</th><th>Get it from</th><th>Put it</th></tr></thead>${groups
-    .filter(g => g.own.length)
     .map(g => `<tbody>${head(g)}${g.own.map(row).join("")}</tbody>`)
     .join("")}</table>
 ${out ? `<div class="shout"><b>Not on this truck (${out}):</b> ${left.map(g => `${esc(g.names.join(", "))}. ${esc(g.why)}.`).join(" ")}</div>` : ""}

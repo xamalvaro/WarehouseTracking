@@ -863,12 +863,13 @@ export function saveTruck(id, ch, key) {
     ...(ch && !key ? {} : { names: { [id]: ch ? key : deleteField() } }),
   }, { merge: true });
 }
-// A saved plan as the screens use it: { id, name, truck, ids, by, order, stackOn, fit, of, stops, who, at (ms), save }.
+// A saved plan as the screens use it: { id, name, truck, ids, by, order, stackOn, places, fit, of, stops, who, at (ms), save }.
+// places: { at, off } when items were moved by hand (TP:7, placesDoc in src/ourtrucks.js), else null.
 function planDocOf(s) {
   const d = s.data({ serverTimestamps: "estimate" }), words = a => (Array.isArray(a) ? a.filter(x => typeof x === "string") : []), num = v => (Number.isInteger(v) ? v : 0);
   return {
     id: s.id, name: String(d.name || ""), truck: d.truck && typeof d.truck === "object" ? d.truck : {}, ids: words(d.ids), by: d.by === "customer" ? "customer" : "job",
-    order: words(d.order), stackOn: words(d.stackOn), fit: num(d.fit), of: num(d.of), stops: num(d.stops),
+    order: words(d.order), stackOn: words(d.stackOn), places: d.places && typeof d.places === "object" ? { at: words(d.places.at), off: words(d.places.off) } : null, fit: num(d.fit), of: num(d.of), stops: num(d.stops),
     who: String(d.who || "Someone"), at: d.at && d.at.toMillis ? d.at.toMillis() : 0, save: String(d.save || ""),
   };
 }
@@ -883,11 +884,15 @@ export function listenPlan(id, fn) {
     else if (!s.metadata.fromCache) fn(null);
   }, () => {});
 }
-// Made, changed and deleted by anyone on the list (a worker plans trucks). d: { name, truck, ids, by, order, stackOn, fit, of,
-// stops }, or for a rename only { name }. save: this save's own id; was: the save it was made from, "" for a new plan.
-// The rules refuse one made from an older save than the one there: the promise rejects. Offline it waits.
+// Made, changed and deleted by anyone on the list (a worker plans trucks). d: { name, truck, ids, by, order, stackOn, places,
+// fit, of, stops }, or for a rename only { name }. save: this save's own id; was: the save it was made from, "" for a new plan.
+// The rules refuse one made from an older save than the one there: the promise rejects. Offline it waits. d.places: null
+// takes them out. They carry the save they came with, so an app from before them can't change a plan and leave them there.
 export function savePlan(id, d, { save, was }) {
   const ref = doc(db, "plans", id), out = { ...d, who: me().slice(0, 60), at: serverTimestamp(), save, was };
+  if (d.places) out.places = { ...d.places, save };
+  else if (was && d.places === null) out.places = deleteField();
+  else delete out.places;
   return was ? updateDoc(ref, out) : setDoc(ref, out);
 }
 export const deletePlan = id => deleteDoc(doc(db, "plans", id));
