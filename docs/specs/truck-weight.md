@@ -57,4 +57,6 @@ legWeights({ truck, placed, items, stops }) → {
 | WD:5 Straps, load bars and liftgate | `src/app/truck/`, the loading sheet | WD:4 |
 | TP:8 Sprinter van | wheel wells, side door, its own limits | **On hold** (Alvaro, 2026-12-24) until WD is done |
 
-One at a time: they share files. WD:2 changes the database rules, so it is merged only with Alvaro's yes.
+One at a time: they share files. **Each one asks Alvaro before it merges** (2026-12-24).
+
+The look for WD:2 and WD:3 is approved (Alvaro, 2026-12-24): project files, `truck-weight/`. Briefs: `docs/briefs/truck-weight-wave-1.md` to `-wave-3.md`.

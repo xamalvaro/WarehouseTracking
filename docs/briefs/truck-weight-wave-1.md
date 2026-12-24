@@ -18,4 +18,6 @@ Read first: `docs/specs/truck-weight.md` (the sums, the starting numbers, the ru
 - 14 pallets of 700 lbs in the box truck, those nearest the doors for the first stop: the front axle weighs more after that stop than before it.
 - The axle weights add up to the total on every leg, and a missing weight is counted.
 
+**Ask Alvaro before merging** (2026-12-24: ask before each merge).
+
 **Hand back:** a review in a fresh context, a `progress/` entry, "Now" in `PROGRESS.md` left alone, retro suggestions in the project's four-part format, and a message to the planner's thread when it merges.
