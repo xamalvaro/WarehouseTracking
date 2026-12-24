@@ -1,8 +1,9 @@
 // The truck page (TP:3): what on the pick list fits in a truck, what doesn't and why, and the order to load it in. Its
 // stops and what is OK to stack on (TP:4) are in stops.js and stacking.js; loading step by step and the
 // printed sheet (TP:5) in loading.js and sheet.js; our trucks and saved plans (TP:6) in our-trucks.js and plans.js;
-// moving items by hand (TP:7) in moving.js.
+// moving items by hand (TP:7) in moving.js; the weight on each axle (WD:3) in axle-weights.js.
 import "../../truck.css";
+import { legWeights } from "../../axles.js";
 import { checkPlaces, neverFits, packTruck, trucksNeeded } from "../../packer.js";
 import { goodWeight, onHold } from "../../model.js";
 import { $, esc, plural, toast } from "../base/dom.js";
@@ -15,6 +16,7 @@ import { COMPANY } from "../base/company-now.js";
 import { printNow } from "../scan/print-labels.js";
 import { labelWords } from "../../storage.js";
 import { PL } from "../lists/pick-list.js";
+import { closeWeights, enteringWeights, mayLoad, renderAxles, resetAxles, wireAxles } from "./axle-weights.js";
 import { flatView, typeColor } from "./flat-view.js";
 import { KEPT, OPEN, followList, idsNow, loadKept, saveKept } from "./kept.js";
 import { close3dTruck, leaveLook, renderLook, show3dTruck, wants3d, wireLook } from "./look-3d.js";
@@ -113,11 +115,13 @@ function planNow() {
     key = JSON.stringify([load, KEPT.held]);
   if (key !== TK.key) {
     TK.plan = KEPT.held ? heldPlan(load, KEPT.held) : packed(load);
+    TK.plan.weights = legWeights({ truck, placed: TK.plan.placed, items, stops: load.stops });
     TK.key = key;
   }
-  const { placed, left, totals, trucks, behind = [] } = TK.plan;
+  const { placed, left, totals, trucks, weights, behind = [] } = TK.plan;
   return {
     load,
+    weights,
     behind,
     truck,
     its,
@@ -148,7 +152,7 @@ const homeBtn = () => $(movingOn() ? "#tkDone" : "#truck .dclose");
 // same row, else whatever took its place in the list, else Close.
 function keepCursor(drawLists) {
   const on = document.activeElement,
-    list = on?.closest?.("#tkOrder, #tkLeft, #tkStops, #tkPick, #tkTruckList, #tkPlanList"),
+    list = on?.closest?.("#tkOrder, #tkLeft, #tkStops, #tkPick, #tkTruckList, #tkPlanList, #tkLegs, #tkWts"),
     all = () => [...list.querySelectorAll("button, input")],
     k = list ? all().indexOf(on) : -1,
     name = on && JSON.stringify(on.dataset);
@@ -157,11 +161,7 @@ function keepCursor(drawLists) {
   const now = all(),
     same = now.find(b => JSON.stringify(b.dataset) === name),
     can = b => b && !b.disabled && b.checkVisibility(),
-    to = [
-      same,
-      ...(same ? same.closest("li").querySelectorAll("button, input") : []),
-      now[Math.min(k, now.length - 1)],
-    ];
+    to = [same, ...(same?.closest("li")?.querySelectorAll("button, input") || []), now[Math.min(k, now.length - 1)]];
   (to.find(can) || homeBtn()).focus({ preventScroll: true });
 }
 // Draws again with the list where it was on screen: what comes and goes above it (a stop from another phone, a line that
@@ -264,9 +264,16 @@ function printSheet() {
         stop: P.stopAt.get(p.id),
       })),
     };
+  const lbsOf = it => (goodWeight(it.weight) ? it.weight : 0);
   printNow(
     sheetHtml({
       truck,
+      weights: legWeights({
+        truck,
+        placed: loads,
+        items: loads.map(p => ({ id: p.id, weight: lbsOf(p.it), stop: p.stop })),
+        stops: stops.map((s, k) => k),
+      }),
       totals,
       stops,
       left,
@@ -275,7 +282,7 @@ function printSheet() {
         label: labelWords(it.code),
         type: TYPES[it.type].name,
         size: `${it.l}×${it.w}×${it.h}`,
-        weight: goodWeight(it.weight) ? it.weight : 0,
+        weight: lbsOf(it),
         from: whereText(it),
         put: putWords(p, truck, under, true),
       })),
@@ -292,9 +299,7 @@ function renderLists(P) {
     `<div><b>${loads.length}<i> of ${P.count}</i></b> <span>${P.count === 1 ? "item fits" : "items fit"}</span></div><div><b>${Math.round(totals.floorPct)}%</b> <span>floor used</span></div><div><b>${totals.lbs.toLocaleString("en-US")}</b> <span>lbs of ${truck.maxLbs.toLocaleString("en-US")}</span></div>`,
   );
   $("#tkBar").style.width = `${Math.min(100, (100 * totals.lbs) / truck.maxLbs).toFixed(1)}%`;
-  $("#tkNoWt").hidden = !totals.noWeight;
-  $("#tkNoWt").textContent =
-    `${plural(totals.noWeight, "item has", "items have")} no weight entered, so the real total is higher.`;
+  renderAxles(P);
   // By job or by customer stays in reach while either makes several stops.
   $("#tkStopBox").hidden = !several && stopsOf(going, KEPT.by === "job" ? "customer" : "job").length < 2;
   for (const b of $("#tkBy").children) b.setAttribute("aria-pressed", String(b.dataset.tby === KEPT.by));
@@ -432,6 +437,7 @@ function startOver() {
   TK.picked = null;
   TK.open.clear();
   TK.choose = false;
+  resetAxles();
   showPanel(null);
   setMoving(false);
 }
@@ -508,9 +514,9 @@ export function wireTruck() {
     goToItem(id);
   });
   for (const b of $("#tkPanels").querySelectorAll("[data-tkclose]")) b.addEventListener("click", closePanel);
-  $("#tkStart").addEventListener("click", enterSteps);
+  $("#tkStart").addEventListener("click", () => (loadedWords() || mayLoad(planNow())) && enterSteps());
   $("#tkOver").addEventListener("click", () => {
-    if (!confirm("Start over? What is marked as loaded is forgotten.")) return;
+    if (!mayLoad(planNow(), "Start over? What is marked as loaded is forgotten.")) return;
     forgetLoading();
     enterSteps();
   });
@@ -526,8 +532,9 @@ export function wireTruck() {
     },
     picked: () => TK.picked,
   });
+  wireAxles({ planNow, draw: () => truckShown() && renderTruck() });
   wireLoading({ planNow, draw: renderTruck, stop: leaveSteps });
-  // Esc with a panel or Choose open closes only that, and while loading or moving items it goes back to the plan. Heard before
+  // Esc with a panel, Choose or Enter weights open closes only that, and while loading or moving items it goes back to the plan. Heard before
   // the page's own Esc, which closes the truck page.
   addEventListener(
     "keydown",
@@ -535,12 +542,22 @@ export function wireTruck() {
       if (!$("#guide").hidden) return; // the guide is open over the page: the keys are its own
       const panel = panelOpen();
       if (truckShown()) movingKey(e);
-      if (e.key !== "Escape" || !truckShown() || !(panel || TK.choose || loadingOn() || movingOn())) return;
+      if (
+        e.key !== "Escape" ||
+        !truckShown() ||
+        !(panel || TK.choose || enteringWeights() || loadingOn() || movingOn())
+      )
+        return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (loadingOn()) return leaveSteps();
       if (panel) return closePanel();
       if (movingOn() && movingEsc()) return;
+      if (enteringWeights()) {
+        closeWeights();
+        renderTruck();
+        return $("#tkEnter").focus({ preventScroll: true });
+      }
       if (movingOn() && !TK.choose) return leaveMoving();
       TK.choose = false;
       renderTruck();

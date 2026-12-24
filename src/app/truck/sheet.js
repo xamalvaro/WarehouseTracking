@@ -3,6 +3,7 @@
 // handed. Its styles are in src/truck.css under `.tksheet`. Black on white only: a stop is told apart by its number, and
 // by a grey that its items' numbers can still be read on (5 to 1 at least).
 import { dateWords } from "../../storage.js";
+import { estimateWords, legOver, linesOf, missingWords, oversOf } from "./axle-words.js";
 import { numberSize, numbersAbove } from "./steps.js";
 
 const GREYS = ["#ffffff", "#d9d9d9", "#a6a6a6", "#7d7d7d"]; // a fifth stop starts over
@@ -15,9 +16,9 @@ const esc = s =>
 const count = n => (n === 1 ? "1 item" : `${n} items`);
 const badge = k => `<i class="shstop" style="background:${grey(k)}">${k + 1}</i>`;
 
-// The truck from above, as big as fits a box 650 by 185 pixels.
+// The truck from above, as big as fits a box 650 by 165 pixels.
 function drawing(truck, rows) {
-  const px = Math.min(650 / truck.l, 185 / truck.w),
+  const px = Math.min(650 / truck.l, 165 / truck.w),
     line = 1.5 / px,
     say = numbersAbove(rows);
   const items = [...rows]
@@ -40,10 +41,29 @@ function drawing(truck, rows) {
   return `<div class="shdraw" style="width:${Math.round(truck.l * px)}px"><svg viewBox="${-edge} ${-edge} ${truck.l + 2 * edge} ${truck.w + 2 * edge}" role="img" aria-label="The truck from above, items numbered in loading order">${items}<rect width="${truck.l}" height="${truck.w}" fill="none" stroke="#000" stroke-width="${edge.toFixed(2)}"/></svg><p><span>Front wall</span><span>Doors</span></p></div>`;
 }
 
-// truck: its name and sizes. rows: the items in loading order, each { n, id, label, type, size, weight, from, put, stop }
+// The weight on each axle of the full truck, what is over on a later leg, and how many weights are missing (WD:3). What
+// is over is in a frame, as there is no colour. w: from legWeights in src/axles.js.
+function axles(truck, w) {
+  const over = words => `<b class="shover">${words}</b>`,
+    line = l => `<span>${l.name} ${l.state === "over" ? over(l.words) : l.words}</span>`,
+    later = w.legs.flatMap((leg, k) => (k && legOver(leg) ? oversOf(w, k) : []));
+  return `<p class="shaxles">${linesOf(w, 0).map(line).join("")}${later.map(over).join("")}${w.noWeight ? `<b>${missingWords(w)}</b>` : ""}<small>${estimateWords(truck)}</small></p>`;
+}
+
+// truck: its name and sizes. weights: legWeights for what is on it. rows: the items in loading order, each { n, id, label, type, size, weight, from, put, stop }
 // with its place in the truck (x, y, z, l, w, on); stop: its stop's place in `stops`. stops: [{ key, name, who }], first
 // delivery first: one stop has no headings. left: [{ why, names }]. totals: packTruck's.
-export function sheetHtml({ truck, rows, stops, left, totals, name = "", logo = null, printedAt = Date.now() }) {
+export function sheetHtml({
+  truck,
+  weights,
+  rows,
+  stops,
+  left,
+  totals,
+  name = "",
+  logo = null,
+  printedAt = Date.now(),
+}) {
   const several = stops.length > 1,
     d = new Date(printedAt),
     day = `${d.toLocaleDateString("en-US", { weekday: "short" })}, ${dateWords(printedAt, 0)}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
@@ -64,6 +84,7 @@ export function sheetHtml({ truck, rows, stops, left, totals, name = "", logo = 
     out = left.reduce((n, g) => n + g.names.length, 0);
   return `<section class="tksheet"><header class="shtop"><div><h1>Loading sheet</h1><p>${esc([truck.name, !several && stops[0]?.key && stops[0].name, day].filter(Boolean).join(" · "))}</p></div>${logo ? `<img src="${esc(logo)}" alt="${esc(name)}">` : `<b>${esc(name)}</b>`}</header>
 <p class="shsum"><b>${count(rows.length)}</b><b>${lbs(totals.lbs)} lbs of ${lbs(truck.maxLbs)}</b>${totals.noWeight ? `<span>${totals.noWeight} not weighed</span>` : ""}</p>
+${rows.length ? axles(truck, weights) : ""}
 ${several ? `<p class="shstops">${stops.map((s, k) => `<span>${badge(k)} ${esc(s.name)}</span>`).join("")}</p>` : ""}
 ${drawing(truck, rows)}
 <table><thead><tr><th></th><th>#</th><th>Item</th><th>Size (in)</th><th class="shlbs">Lbs</th><th>Get it from</th><th>Put it</th></tr></thead>${groups

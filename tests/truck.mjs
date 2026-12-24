@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, put, putMany, get, list } from "./seed.mjs";
 import { codeFor } from "../src/model.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
-import { AXLES } from "../src/axles.js";
+import { AXLES, legWeights } from "../src/axles.js";
 import { sheetHtml } from "../src/app/truck/sheet.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
@@ -50,9 +50,11 @@ const STOPS = [
   ...Array.from({ length: 6 }, (_, k) => crate(20 + k, ["Test Builders", "Harbor Library"])),
   ...Array.from({ length: 6 }, (_, k) => crate(30 + k, ["Northside Demo", "Annex 3"])),
   item(40, ["pallet", 48, 40, 48, 0], ["Test Builders", "Depot 9"]),
+  item(41, ["box", 12, 12, 12, 0], ["Test Builders", "Attic 2"]), // added for a moment, to have its weight entered elsewhere
 ];
-// For moving items by hand (TP:7): two jobs of three crates, which leave most of the floor free.
-const BYHAND = [...[50, 51, 52].map(k => crate(k, ["Test Builders", "Pier 5"])), ...[53, 54, 55].map(k => crate(k, ["Northside Demo", "Gate 2"]))];
+// For moving items by hand (TP:7): two jobs of three crates, which leave most of the floor free. Packed from the front
+// wall, they are too much for the front axle (WD:3).
+const BYHAND = [...[50, 51, 52].map(k => crate(k, ["Test Builders", "Pier 5"], 1500)), ...[53, 54, 55].map(k => crate(k, ["Northside Demo", "Gate 2"], 1500))];
 const JOBS = WHO.map(w => w[1]).join(", ");
 
 const browser = await chromium.launch();
@@ -151,7 +153,7 @@ try {
   const box = await counts(A);
   ok("Plan truck: how many of the pick list's items fit, the one on hold counted", box?.of === 17 && box.fit > 5 && box.fit < 16, JSON.stringify(box));
   ok("…the ones left out add up, each with why", (await text(A, "#tkOutN")) === String(17 - box.fit) && /Too tall for the door: 88 in, the door is 82 in/.test(await text(A, "#tkLeft")) && /On hold: Unpaid/.test(await text(A, "#tkLeft")) && /No room left on the floor.*A second truck would take (them|it)\./.test(await text(A, "#tkLeft")), await text(A, "#tkLeft"));
-  ok("…the ones with no weight are counted", /\d+ items? ha(s|ve) no weight entered/.test(await text(A, "#tkNoWt")));
+  ok("…while some have no weight, no axle is said to be OK (WD:3)", /^Can't tell: \d+ items? ha(s|ve) no weight/.test(await text(A, "#tkNoWt")) && /can't tell/.test(await text(A, "#tkAxleRows")) && !/OK|close/.test(await text(A, "#tkAxleRows")), (await text(A, "#tkNoWt")) + (await text(A, "#tkAxleRows")));
   ok("…every button is at least 44 px tall", !(await small(A)).length, (await small(A)).join());
   const flat = await numbers(A);
   ok("…numbers in the drawing are inside their items and not covered", flat.n > 5 && !flat.bad.length, JSON.stringify(flat));
@@ -382,6 +384,21 @@ try {
   await reopen(A);
   await A.click('[data-pk="truck"]');
   ok("The order and the ticks are kept on this phone", (await stops(A)) === "Annex 3 / Harbor Library / Depot 9" && /^12 items OK/.test(await text(A, "#tkStackN")), (await stops(A)) + (await text(A, "#tkStackN")));
+  // The one with no weight, entered here (WD:3). What is being typed stays when another phone's change is drawn.
+  await add(S, "Attic 2");
+  await until(async () => /2 items have no weight/.test(await text(A, "#tkNoWt")));
+  await A.click("#tkEnter");
+  await A.fill('[data-twt="truck40"]', "0");
+  await A.keyboard.press("Enter");
+  const refused = /whole pounds from 1 to 10,000/.test(await text(A, "#tkWts")) && !(await small(A)).length;
+  await A.fill('[data-twt="truck40"]', "64");
+  await put("items/truck41", { ...(await get("items/truck41")), weight: 51, ch: new Date() });
+  await until(async () => (await seen(A, "[data-twt]")) === 1);
+  await A.locator('[data-twt="truck40"]').press("End");
+  await A.keyboard.type("0");
+  await A.keyboard.press("Enter");
+  const weighed = await until(async () => { const i = await get("items/truck40"); return i.weight && i; });
+  ok("A weight that's missing is entered on the page, and then the axles are OK", refused && weighed?.weight === 640 && weighed.hist?.at(-1).what === "weight" && (await A.isHidden("#tkNoWt")) && /Front axle .* OK.*Whole truck .* OK/.test(await text(A, "#tkAxleRows")), JSON.stringify(weighed) + (await text(A, "#tkAxleRows")) + (await small(A)).join());
   await A.click('#truck [data-close="truck"]');
   await A.click('[data-pk="clear"]');
   await add(A, "Harbor Library, Annex 3");
@@ -478,7 +495,7 @@ try {
   const load = Array.from({ length: 17 }, (_, k) => { const [, l, w, h, weight] = [["crate", 60, 42, 40, 670], ["pallet", 48, 40, 48, 640], ["box", 40, 36, 30, 210]][k % 3]; return { id: `n${k}`, l, w, h, weight, stop: k % 3 }; }),
     pack = packTruck({ truck: TRUCKS.box26, items: load, stops: [0, 1, 2], stackOn: load.map(i => i.id) }),
     page1 = sheetHtml({
-      truck: TRUCKS.box26, totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
+      truck: TRUCKS.box26, weights: legWeights({ truck: TRUCKS.box26, placed: pack.placed, items: load, stops: [0, 1, 2] }), totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
       rows: pack.placed.map((p, k) => { const i = load.find(x => x.id === p.id); return { ...p, n: k + 1, stop: i.stop, label: `0A${10 + k}`, type: "Un-palletized", size: `${i.l}×${i.w}×${i.h}`, weight: i.weight, from: "Aisle C, Bottom level, bay 12", put: "Right side, 13 ft 10 in from front" }; }),
     });
   const pagesAt = async big => {
@@ -626,6 +643,18 @@ try {
   await A.click('[data-pk="truck"]');
   await pickTruck(A, "26 ft box truck");
   await A.click("#tkFlat");
+  // The weight on each axle (WD:3): 9,000 lbs by the front wall is too much on the front axle, until stop 1 is off.
+  const axles = () => text(A, "#tkAxleRows"), full = await axles(), overBox = await text(A, "#tkAxOver");
+  await A.evaluate(() => (window.print = () => (window.__sheet = document.querySelector("#printArea").innerHTML)));
+  await A.click("#tkPrint");
+  const onPaper = await A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return d.querySelector(".shaxles")?.textContent || ""; });
+  await A.locator("#tkAxles").scrollIntoViewIfNeeded();
+  await A.screenshot({ path: SHOTS + "truck-phone-day-axles.png" });
+  await A.click('[data-tleg="1"]');
+  const after1 = await axles();
+  ok("Too much on the front axle: it says so in words, by how much and which way to move it, and what is left after stop 1", /^Front axle 10,\d\d0 of 10,000 lbs · over ?Rear axle .* · OK ?Whole truck 25,300 of 26,000 lbs · close$/.test(full) && /^Front axle over by \d+ lbs ?A weigh station can make you reload\. Move heavy items toward the doors\.$/.test(overBox) && /over/.test(await text(A, '[data-tleg="0"]')) && !/over/.test(await text(A, '[data-tleg="1"]')) && /Front axle 9,\d\d0 of 10,000 lbs · close.*Whole truck 20,800/.test(after1), [full, overBox, after1].join(" | "));
+  ok("…and the loading sheet has it", onPaper.includes(/Front axle (.*? over)/.exec(full)?.[1]) && /Weigh a heavy load/.test(onPaper), onPaper);
+  await A.click('[data-tleg="0"]');
   // Where each item is in the view from above, as drawn: "x,y" in inches.
   const spots = p => p.evaluate(() => Object.fromEntries([...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")].map(g => { const r = g.querySelector("rect"); return [g.dataset.tload, [r, r].map((e, k) => Math.round(e.getAttribute("xy"[k]) - 0.4)).join()]; })));
   const others = (o, id) => JSON.stringify(Object.entries(o).filter(([k]) => k !== id).sort());
@@ -654,6 +683,7 @@ try {
   ok("A finger drags the picked item in the view from above: it says it fits, goes flush against the doors' end, and the page doesn't scroll", /^Fits here: left side, \d+ ft/.test(fine.say) && !fine.bad && fine.scroll === 0 && put1[first1] === `${311 - size[0]},${y0}` && others(put1, first1) === others(packed, first1), JSON.stringify({ fine, packed, put1 }));
   ok("…every place is held, and says so", / · 1 item moved by hand$/.test(await text(A, "#tkSub")) && (await rows()).at(-1) === first1);
   ok("…and it warns that the last stop's item is in the way of the first's", (await text(A, "#tkBehind")) === "Stop 1 is behind stop 2Gate 2 item 6 has to come off before Pier 5 item 4.", await text(A, "#tkBehind"));
+  ok("…the front axle isn't over any more, and that is in sight while moving (WD:3)", !/over/.test(await axles()) && (await A.isHidden("#tkAxOver")) && /^Front close · Rear OK · Total close$/.test(await text(A, "#tkMvAxles")) && (await A.isVisible("#tkMvAxles")), (await axles()) + (await text(A, "#tkMvAxles")));
   await A.screenshot({ path: SHOTS + "truck-phone-day-moving.png" });
   const [sx, sy] = put1[second1].split(",").map(Number), over = await drag(first1, sx + 10 - (311 - size[0]), y0 - sy), back1 = await spots(A);
   ok("Dropped over another item it is refused, says why and goes back", /^It doesn't fit here: it would overlap another item\. Let go and it goes back\.$/.test(over.say) && over.bad && /^It went back: it would overlap/.test(await fits(A)) && JSON.stringify(back1) === JSON.stringify(put1), JSON.stringify({ over, back1 }) + (await fits(A)));
