@@ -95,7 +95,7 @@ Each rule lives in one place: a rule that belongs to every project goes here, an
 ## Learning from mistakes
 
 57. After a review finding, a correction from me or a bug, ask how to stop it happening again, in this order: a check (test, lint rule, type, CI step), a line in the repo's `coding-standards.md`, a glossary line or ADR, a change to a skill.
-58. A new rule states what must be true and why, in the present tense: "A form sends only the fields changed since it opened, because a form held open can overwrite someone else's newer save." The story of the bug that led to it goes in its log entry or PR, not in the rule.
+58. A new rule states what must be true and why, in the present tense: "A form sends only the fields changed since it opened, because a form held open can overwrite someone else's newer save." The story of the bug that led to it goes in the repo's `docs/why-the-standards.md`, under the rule's number, not in the rule.
 59. Before adding a rule, check that it would have helped most sessions, not just the one that hit the problem. If a check can enforce it, write the check instead.
 60. A hard-to-reverse decision gets an ADR in `docs/adr/` (context, decision, consequences), so it isn't undone by someone who never saw the reason.
 
