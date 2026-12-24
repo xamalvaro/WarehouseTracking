@@ -6,4 +6,5 @@
   3. **A smaller truck after moving items by hand leaves most items without a place.** Places are kept on purpose, so a 26 ft plan put in a 20 ft truck kept 4 of 17 items, and Pack again is only inside Move items. Offering Pack again next to the items without a place would help. Small; Alvaro to pick.
 - Evidence: `npm run test:truck` 118 passed, 0 failed; no errors on either page in the sweep; the worker isn't offered Add a truck; the opened plan had the same numbers on both devices.
 - Not tested: a real phone, Safari, printing from a phone, a real truck.
-- Merge danger: none, documents only.
+- Merge danger: two-way door, documents and one check; nothing on the site changes.
+- Also fixed: the check "How it works opens the guide" failed once on GitHub (PR 153). It looked before the guide had scrolled, which happens a frame later. It now waits. Shown with that frame held back 400 ms: the old check fails, the new one passes.
