@@ -7,6 +7,7 @@ import { readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { CLOSED_STREAM, COMMIT, RETRIED } from "./emulator-400s.mjs";
 import { clearAll, clearAuth, allow, disallow, remove, put, putMany, get, list, warehouse } from "./seed.mjs";
 import { codeFor, BLANK_START, toDoc } from "../src/model.js";
 import { toXlsx } from "../src/xlsx.js";
@@ -103,15 +104,6 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { let v;
 // An item's details keep Edit details, Find a spot, Delete item and the rest under More (UX 8): opened first, once.
 const openMore = async p => { if ((await p.isVisible('#side [data-act="more"]')) && (await p.isHidden("#itemMore"))) await p.click('#side [data-act="more"]'); };
 const editDetails = async (p, o) => { await openMore(p); await p.click('#side [data-act="details"]', o); };
-// The emulator answers 400 to a phone closing its write stream (TYPE=terminate) when it has already dropped that stream;
-// nothing is lost, the phone is leaving it anyway. It made "no page errors" checks fail now and then (BA:1 to PR 65).
-const CLOSED_STREAM = /Firestore\/Write\/channel\?[^ ]*TYPE=terminate/;
-// A transaction (label numbers, meta/seq) sent while another phone's changed the same document is answered 400
-// FAILED_PRECONDITION (its currentDocument no longer matches) and the phone runs it again: nothing is refused or lost.
-// Two phones opening at once both reserve label numbers, so "no page errors" failed now and then (P5, ticket 3; found
-// 2026-12-18, billing wave 2A). Every other 400 on a commit is still reported, by the response listener below.
-const COMMIT = /\/documents:commit/;
-const RETRIED = (body, sent) => /FAILED_PRECONDITION/.test(body) && /"currentDocument"/.test(sent);
 const OFFLINE_NOISE = /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED|Failed to fetch|net::ERR|WebChannelConnection|transport errored|Failed to load resource/i;
 
 const browser = await chromium.launch();
