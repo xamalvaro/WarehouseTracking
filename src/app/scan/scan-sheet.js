@@ -33,7 +33,7 @@ import { SLIPS, slipOfItem } from "../lists/packing-slips.js";
 
 let scanOpener = null;
 export function openScan(o = {}) {
-  Sync.refillSlips();
+  setTimeout(() => Sync.refillSlips(), 400); // after the sheet has opened: it talks to the server, which made frames late
   const sh = $("#scan");
   if (sh.hidden) {
     scanOpener = document.activeElement;
