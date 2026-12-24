@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AXLES, legWeights } from "../src/axles.js";
-import { TRUCKS, packTruck } from "../src/packer.js";
+import { TRUCKS, VANS, packTruck } from "../src/packer.js";
 import { linesOf, overBox, shortLine } from "../src/app/truck/axle-words.js";
 
 const { box26, trailer53 } = TRUCKS;
@@ -97,6 +97,25 @@ test("axles: a missing weight is counted, and a truck's own numbers win over its
   addsUp(w, 16300, [1000]);
   const own = { ...AXLES.box26, empty: { front: 7000, rear: 8000 } };
   assert.deepEqual(lbs(one({ ...box26, axles: own }, 200, 1000).legs[0]), { front: 7000, rear: 9000 });
+});
+
+test("axles: a van, side to side: OK up to 52% of the whole weight, past it the side is named; a missing weight can't tell", () => {
+  // 40 in wide against a wall: its middle is 15 in off the van's. 538 lbs is 51.9986% on that side, 539 is 52.002%.
+  const van = VANS.sprinter2500,
+    side = (y, weight, more = []) =>
+      legWeights({
+        truck: van,
+        stops: ["a", "b"],
+        items: [{ id: "a", weight, stop: "b" }, ...more],
+        placed: [{ id: "a", x: 0, y, l: 40, w: 40 }, ...more.map(it => ({ id: it.id, x: 0, y: 40, l: 30, w: 30 }))],
+      }).legs.map(leg => leg.side);
+  near(side(0, 538)[0].left, 51.9986, 0.0001, "left share");
+  near(side(30, 538)[0].left, 48.0014, 0.0001, "left share");
+  assert.deepEqual([side(0, 538), side(0, 539), side(30, 538), side(30, 539)].map(s => s[0].state), ["ok", "left", "ok", "right"]);
+  // Evened out until the first stop's item comes off.
+  assert.deepEqual(side(0, 700, [{ id: "b", weight: 500, stop: "a" }]).map(s => s.state), ["ok", "left"]);
+  assert.ok(side(0, 700, [{ id: "b", stop: "a" }]).every(s => s.state === "unknown"));
+  assert.ok(!("side" in one(box26, 200, 1000).legs[0]), "for vans only");
 });
 
 // ---- The words on the page and the sheet (WD:3) ----

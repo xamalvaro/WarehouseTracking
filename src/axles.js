@@ -24,7 +24,27 @@ export const AXLES = {
     max: { steer: 12000, drive: 34000, trailer: 34000 },
     maxTotal: 80000,
   },
+  // The vans, with no liftgate (SV:1, docs/specs/van.md).
+  sprinter2500: {
+    front: -58,
+    rear: 112,
+    empty: { front: 3000, rear: 2400 },
+    max: { front: 4100, rear: 5360 },
+    maxTotal: 9050,
+  },
+  sprinter3500: {
+    front: -58,
+    rear: 112,
+    empty: { front: 3050, rear: 2850 },
+    max: { front: 4070, rear: 7710 },
+    maxTotal: 9990,
+  },
 };
+
+// Side to side, for vans only (SV:1): inches between the left and the right wheels, and the most of the whole van's
+// weight one side may carry, in percent. The empty van counts as the same on both sides.
+const TRACK = 68,
+  SIDE_MAX = 52;
 
 // Of what rests on the kingpin, 1/20 (5%) goes to the steer axle and the rest to the drive axles.
 const STEER_PART = 20;
@@ -59,13 +79,25 @@ function tripOf({ truck, placed, items, stops = [] }) {
   const item = new Map(items.map(it => [it.id, it])),
     load = placed.map(p => {
       const { weight, stop } = item.get(p.id);
-      return { x: p.x, l: p.l, lbs: weight > 0 ? weight : 0, stop: stops.indexOf(stop) };
+      return { x: p.x, y: p.y, l: p.l, w: p.w, lbs: weight > 0 ? weight : 0, stop: stops.indexOf(stop) };
     });
   return {
     ax: truck.axles || AXLES[truck.id],
     load,
     legs: [null, ...stops.slice(0, -1)].map((after, leg) => ({ after, still: load.filter(p => p.stop < 0 || p.stop >= leg) })),
   };
+}
+
+// How the whole van's weight is shared, left and right, with this load. As in loadOn, the sums stay whole to the end.
+function sideOf(truck, ax, load, noWeight) {
+  let lbs = Object.values(ax.empty).reduce((n, e) => n + e, 0),
+    turn = 0; // pounds times twice the distance left of the middle
+  for (const p of load) {
+    lbs += p.lbs;
+    turn += p.lbs * (truck.w - 2 * p.y - p.w);
+  }
+  const tooMuch = Math.abs(turn) * 100 > 2 * TRACK * (SIDE_MAX - 50) * lbs;
+  return { left: 50 + (100 * turn) / (2 * TRACK * lbs), state: noWeight ? "unknown" : !tooMuch ? "ok" : turn > 0 ? "left" : "right" };
 }
 
 // For the packer (WD:4): how far past its limit the worst axle at each end is, on any leg, with the whole load slid
@@ -90,12 +122,15 @@ export function overAtEnds(plan) {
 // truck, items and stops: as packTruck (src/packer.js) takes them; placed: as it hands them back. truck.axles: the
 // truck's own numbers, in the shape of AXLES' entries; without them, its kind's.
 // Returns { legs: [{ after: null for the full truck or the stop just delivered, axles: [{ key, lbs, max, state }],
-//   total: { lbs, max, state } }],
+//   total: { lbs, max, state },
+//   side, for a van only: { left: the percent of the whole weight on the left wheels, not rounded, state: "ok", the side
+//     with too much, "left" or "right", or "unknown" while a placed item has no weight: it could tip it either way } }],
 //   noWeight: how many placed items have no weight. They count as 0 lbs, so while there are any, "ok" and "close" only
 //     mean "not over yet" and must not be shown as OK,
 //   worst: { leg: its place in legs, key: an axle's or "total", over: pounds } for the most over its limit, or null }.
 export function legWeights(plan) {
-  const { ax, load, legs: trip } = tripOf(plan);
+  const { ax, load, legs: trip } = tripOf(plan),
+    noWeight = load.filter(p => !p.lbs).length;
   let worst = null;
 
   const legs = trip.map(({ after, still }, leg) => {
@@ -107,11 +142,11 @@ export function legWeights(plan) {
       keys = Object.keys(ax.empty),
       axles = keys.map(key => ({ key, ...check(key, ax.empty[key] + on[key], ax.max[key]) })),
       all = [...Object.values(ax.empty), ...still.map(p => p.lbs)].reduce((n, lbs) => n + lbs, 0);
-    return { after, axles, total: check("total", all, ax.maxTotal) };
+    return { after, axles, total: check("total", all, ax.maxTotal), ...(plan.truck.between !== undefined && { side: sideOf(plan.truck, ax, still, noWeight) }) };
   });
   return {
     legs,
-    noWeight: load.filter(p => !p.lbs).length,
+    noWeight,
     worst: worst && { ...worst, over: Math.round(worst.over) },
   };
 }

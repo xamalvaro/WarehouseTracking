@@ -8,11 +8,17 @@
 // what is already there, so its way in from the doors is clear, and unloading in the opposite order is too. A few ways
 // of choosing the next item are tried (`WAYS`) and the best plan is kept. When that plan puts too much on an axle, the
 // whole load is slid toward the doors, or another of the plans is taken (`balanced`, WD:4).
-import { overAtEnds } from "./axles.js";
+import { AXLES, overAtEnds } from "./axles.js";
 
 export const TRUCKS = {
   box26: { id: "box26", name: "26 ft box truck", l: 311, w: 97, h: 99, doorW: 93, doorH: 82, maxLbs: 9700 },
   trailer53: { id: "trailer53", name: "53 ft trailer", l: 630, w: 98, h: 108, doorW: 98, doorH: 105, maxLbs: 42000 },
+};
+// The usual vans (SV:1, docs/specs/van.md). On their own until SV:3: the page's list of trucks is every entry of TRUCKS.
+// between: inches between the wheel wells. A truck without it has none.
+export const VANS = {
+  sprinter2500: { id: "sprinter2500", name: "Sprinter 2500", l: 174, w: 70, h: 79, doorW: 61, doorH: 73, maxLbs: 3650, between: 53 },
+  sprinter3500: { id: "sprinter3500", name: "Sprinter 3500", l: 174, w: 70, h: 79, doorW: 61, doorH: 73, maxLbs: 4090, between: 39 },
 };
 
 // Typed sizes: whole numbers a road truck could have, and a door no bigger than the inside.
@@ -26,6 +32,42 @@ export const goodTruck = t =>
 const lbsOf = it => (it.weight > 0 ? it.weight : 0); // 0: no weight entered
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+// ---------- Wheel wells (SV:1): the boxes over a van's rear wheels, in the way on the floor ----------
+const WELL_L = 36,
+  WELL_H = 12;
+// The left one, then the right one, centred on the rear axle: [{ x, y, l, w, h }], or [] for a truck with none. An odd
+// inch goes to the right one, so the room between them is exact.
+export function wellsOf(t) {
+  if (t.between === undefined) return [];
+  const x = (t.axles || AXLES[t.id]).rear - WELL_L / 2,
+    left = Math.floor((t.w - t.between) / 2),
+    right = left + t.between;
+  return [
+    { x, y: 0, l: WELL_L, w: left, h: WELL_H },
+    { x, y: right, l: WELL_L, w: t.w - right, h: WELL_H },
+  ];
+}
+// Why an item can't stand on the floor at p ({ x, y, l, w }), or null. "pass": it is wider than the room between the
+// wells and not wholly behind them, and it couldn't be rolled past; "well": it would be on one.
+export function wellWhy(wells, p) {
+  if (!wells.length) return null;
+  const [left, right] = wells;
+  if (p.w > right.y - left.w && p.x < left.x + left.l) return "pass";
+  return wells.some(q => over(p, q)) ? "well" : null;
+}
+// Whether p, in front of a wheel well, can be rolled there between the wells, past what stands between them already.
+// before: what is loaded, any of it.
+function rollsPast(wells, before, p) {
+  const [left, right] = wells,
+    from = left.w,
+    to = right.y - p.w;
+  if (p.x >= left.x || (p.y >= from && p.y <= to)) return true; // straight in, like in any truck
+  const there = before.filter(q => q.on === null && q.x + q.l > left.x);
+  return [from, ...there.map(q => q.y + q.w)].some(
+    y => y >= from && y <= to && !there.some(q => q.y < y + p.w && y < q.y + q.w),
+  );
+}
+
 // The ways an item can stand in this truck: `along` it and `across` it. It keeps the way round it came through the
 // door: one too wide for the door that way couldn't be turned to it inside either.
 const waysRound = (it, t) =>
@@ -34,12 +76,16 @@ const waysRound = (it, t) =>
     { along: it.w, across: it.l, turned: true },
   ].filter((o, k) => (!k || it.l !== it.w) && o.across <= t.doorW && o.across <= t.w && o.along <= t.l);
 
-// Why no truck of this kind can take the item, or null: no size, too big for the inside, for the door, or too heavy by itself.
+// Why no truck of this kind can take the item, or null: no size, too big for the inside, for the door, to go past the
+// wheel wells ("between": nor is there room for it behind them), or too heavy by itself.
 export function neverFits(it, t) {
   const inside = (l, w) => l <= t.l && w <= t.w && it.h <= t.h;
   if (!(it.l > 0 && it.w > 0 && it.h > 0)) return "size"; // a size missing
   if (!inside(it.l, it.w) && !inside(it.w, it.l)) return "size";
-  if (it.h > t.doorH || !waysRound(it, t).length) return "door";
+  const ways = waysRound(it, t);
+  if (it.h > t.doorH || !ways.length) return "door";
+  const wells = wellsOf(t);
+  if (wells.length && !ways.some(o => o.across <= t.between || wells[0].x + wells[0].l + o.along <= t.l)) return "between";
   return lbsOf(it) > t.maxLbs ? "weight" : null;
 }
 
@@ -98,12 +144,26 @@ const WAYS = TOPS.flatMap(first => PICKS.map(pick => ({ pick, first })));
 
 // groups: the items by stop, the last stop first, each in the order ties are settled.
 function onePlan(t, groups, marked, { pick, first }) {
-  const placed = [],
+  const wells = wellsOf(t),
+    placed = [],
     decks = [{ x: 0, y: 0, z: 0, l: t.l, w: t.w, edge: [{ y: 0, w: t.w, x: 0 }], base: null, under: null }];
   let lbs = 0;
 
-  // The best item for a gap on this deck, or null.
-  const choose = (deck, gap, items) => {
+  // Where across a gap an item goes: against its `right` side or its left one, so that what is left of the gap is in one
+  // piece; on the floor of a van, else against a wheel well, and only where it can stand and be rolled to. undefined:
+  // nowhere.
+  const acrossGap = (deck, gap, o, right) => {
+    const from = gap.y,
+      to = gap.y + gap.w - o.across,
+      sides = right ? [to, from] : [from, to];
+    if (deck.base || !wells.length) return sides[0];
+    return [...sides, wells[0].w, wells[1].y - o.across].find(y => {
+      const p = { x: gap.x, y, l: o.along, w: o.across };
+      return y >= from && y <= to && !wellWhy(wells, p) && rollsPast(wells, placed, p);
+    });
+  };
+  // The best item for a gap on this deck and where across it goes (y), or null.
+  const choose = (deck, gap, items, right) => {
     const spare = spareLbs(deck);
     let best = null;
     for (const it of items) {
@@ -114,7 +174,8 @@ function onePlan(t, groups, marked, { pick, first }) {
         const [a, b] = pick(o.along, o.across, it.h, it.lbs),
           c = deck.base && first ? first(it, spare, marked.has(it.id)) : 0;
         if (best && (c - best.c || a - best.a || b - best.b) <= 0) continue;
-        best = { it, o, a, b, c };
+        const y = acrossGap(deck, gap, o, right);
+        if (y !== undefined) best = { it, o, a, b, c, y };
       }
     }
     return best;
@@ -128,16 +189,17 @@ function onePlan(t, groups, marked, { pick, first }) {
       const at = edge.reduce((m, s, k) => (s.x < edge[m].x ? k : m), 0),
         gap = edge[at];
       if (gap.x >= deck.x + deck.l) return;
-      const best = choose(deck, gap, items),
-        left = at ? edge[at - 1].x : Infinity,
-        right = at < edge.length - 1 ? edge[at + 1].x : Infinity;
+      const left = at ? edge[at - 1].x : Infinity,
+        right = at < edge.length - 1 ? edge[at + 1].x : Infinity,
+        // Against whichever side of the gap reaches farther.
+        best = choose(deck, gap, items, right > left);
       if (!best) {
-        edge = fillTo(edge, gap.y, gap.w, Math.min(left, right, deck.x + deck.l));
+        // Behind the wheel wells there may be room again.
+        const past = deck.base ? [] : wells.map(q => q.x + q.l).filter(x => x > gap.x);
+        edge = fillTo(edge, gap.y, gap.w, Math.min(left, right, deck.x + deck.l, ...past));
         continue;
       }
-      const { it, o } = best,
-        // Against whichever side of the gap reaches farther, so what is left of the gap is in one piece.
-        y = right > left ? gap.y + gap.w - o.across : gap.y,
+      const { it, o, y } = best,
         p = { id: it.id, x: gap.x, y, z: deck.z, l: o.along, w: o.across, h: it.h, turned: o.turned };
       placed.push({ ...p, on: deck.base ? deck.base.id : null, lbs: it.lbs });
       lbs += it.lbs;
@@ -177,6 +239,7 @@ function better(a, b) {
 // ---------- Balance (WD:4, docs/specs/truck-weight.md) ----------
 // The fewest inches to slide the whole load toward the doors so that no axle is over its limit on any leg, or is over by
 // the least. Everything moves together, so what is on what, the order and the way out stay as they are.
+// In a van nothing slides onto a wheel well: then the nearest inches either way that are free, whichever is over by less.
 // load: { truck, items, stops }. Returns { slide, over: pounds, 0 when no axle is over }.
 function slideFor(load, { placed, end }) {
   const at = overAtEnds({ ...load, placed }),
@@ -195,7 +258,18 @@ function slideFor(load, { placed, end }) {
     else low = mid;
   }
   // There the rear end may be over instead: then an inch less may be over by less.
-  return over(high) < over(low) ? { slide: high, over: over(high) } : { slide: low, over: over(low) };
+  const room = load.truck.l - end;
+  while (low && !clearOfWells(load.truck, placed, low)) low--;
+  while (high <= room && !clearOfWells(load.truck, placed, high)) high++;
+  return high <= room && over(high) < over(low) ? { slide: high, over: over(high) } : { slide: low, over: over(low) };
+}
+
+// Whether a whole load, in loading order, can stand `slide` inches nearer the doors as far as the wheel wells go.
+export function clearOfWells(truck, placed, slide) {
+  const wells = wellsOf(truck);
+  if (!wells.length) return true;
+  const moved = placed.filter(p => p.on === null).map(p => ({ ...p, x: p.x + slide }));
+  return moved.every((p, k) => !wellWhy(wells, p) && rollsPast(wells, moved.slice(0, k), p));
 }
 
 // The best plan, slid when an axle is over. When sliding isn't enough, another one that leaves no more behind (rule 5):
@@ -264,9 +338,9 @@ function totals(t, { placed, lbs, used }) {
 // had then. An item takes the room of the size it has now, and one whose size changed is looked at after the others, so
 // it is the one that gives way. Of two that can't both stay, the one later in `places` comes off.
 // Returns { placed: the ones that hold, with z, l, w and h, in the order to load them,
-//   bad: [{ id, why, other }]: "size" | "door" | "weight" as in packTruck, or
-//     "turn": that way round it doesn't go through the door · "out": outside the truck · "off": over the edge of `other`,
-//     the item under it · "tall": higher than the inside · "overlap": where `other` is · "mark": `other` isn't OK to stack
+//   bad: [{ id, why, other }]: "size" | "door" | "between" | "weight" as in packTruck, or
+//     "turn": that way round it doesn't go through the door · "well" | "pass" as in wellWhy · "out": outside the truck ·
+//     "off": over the edge of `other`, the item under it · "tall": higher than the inside · "overlap": where `other` is · "mark": `other` isn't OK to stack
 //     on · "noweight": `other` has no weight · "heavy": too much on `other` · "under": what it was on isn't there,
 //   behind: [{ id, by }]: only a warning: the items (`by`) of later stops in the way of this one,
 //   totals: as packTruck's }.
@@ -277,7 +351,8 @@ export function checkPlaces({ truck, items, places, stops = [], stackOn = [] }) 
     done = new Map(), // id → the place it holds
     bad = new Map(),
     onDeck = new Map(), // what is on the floor (null) or on an item: its id → the places there
-    lbsOn = new Map(); // id → the pounds on it, all the way up
+    lbsOn = new Map(), // id → the pounds on it, all the way up
+    wells = wellsOf(truck);
   let lbs = 0;
   const resized = ({ id, l, w, turned }) => {
     const it = item.get(id);
@@ -295,6 +370,8 @@ export function checkPlaces({ truck, items, places, stops = [], stackOn = [] }) 
     const deck = base || { x: 0, y: 0, l: truck.l, w: truck.w };
     if (p.x < deck.x || p.y < deck.y || p.x + p.l > deck.x + deck.l || p.y + p.w > deck.y + deck.w)
       return base ? { why: "off", other: p.on } : { why: "out" };
+    const well = base ? null : wellWhy(wells, p);
+    if (well) return { why: well };
     if (base) {
       if (!lbsOf(it)) return { why: "noweight", other: p.id };
       if (!base.lbs) return { why: "noweight", other: p.on };

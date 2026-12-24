@@ -25,13 +25,15 @@ function whyWords(it, why, t) {
     if (short > t.doorW) return `Too wide for the door: ${short} in, the door is ${t.doorW} in`;
     return `Doesn't go through the door: ${it.l} × ${it.w} in, the door is ${t.doorW} in wide`;
   }
+  if (why === "between")
+    return `Too big to go past the wheel wells: ${it.l} × ${it.w} in, there are ${t.between} in between them`;
   if (it.h > t.h) return `Too tall for the truck: ${it.h} in, it is ${t.h} in inside`;
   if (long > t.l) return `Too long for the truck: ${long} in, it is ${t.l} in inside`;
   if (short > t.w) return `Too wide for the truck: ${short} in, it is ${t.w} in inside`;
   return `Too big for the truck: ${it.l} × ${it.w} in, it is ${t.l} × ${t.w} in inside`;
 }
 // Too heavy by itself: no truck of this kind takes it, so it is listed on its own, not with those another truck takes.
-const alone = (x, t) => x.why === "door" || x.why === "size" || (x.why === "weight" && x.it.weight > t.maxLbs);
+const alone = (x, t) => ["door", "size", "between"].includes(x.why) || (x.why === "weight" && x.it.weight > t.maxLbs);
 
 const GROUPS = [
   ["room", "No room left on the floor"],
@@ -45,6 +47,8 @@ const GROUPS = [
   ["out", "Needs a place: it would stick out of the truck now"],
   ["off", "Needs a place: it is bigger now than what it was on"],
   ["tall", "Needs a place: it would be higher than the inside now"],
+  ["well", "Needs a place: a wheel well is in the way of it now"],
+  ["pass", "Needs a place: it is too wide now to go past the wheel wells"],
   ["turn", "Needs a place: that way round it doesn't go through the door"],
   ["mark", "Needs a place: what it was on isn't OK to stack on any more"],
   ["noweight", "Needs a place: it was stacked, and a weight is missing now"],
@@ -121,6 +125,7 @@ export function emptyWords({ left, held, truck, noList, saved, byHand }) {
   const n = f => left.filter(f).length,
     why = [
       [n(x => x.why === "door"), "too big for the door"],
+      [n(x => x.why === "between"), "too big to go past the wheel wells"],
       [n(x => x.why === "size" && sized(x.it)), "too big for the truck"],
       [n(x => x.why === "size" && !sized(x.it)), "missing a size"],
       [n(x => x.why === "weight" && x.it.weight > truck.maxLbs), "over the weight limit"],
