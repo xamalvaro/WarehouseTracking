@@ -1,0 +1,29 @@
+name: Diagnose the 3D freeze (temporary)
+on:
+  push:
+    branches: [claude/project-thread-cxrqj0]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:emu
+      - run: lscpu | head -20; npx firebase emulators:exec --only auth,firestore --project demo-warehouse "node tests/diag-stall.mjs 360 x m${{ matrix.n }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "diag-${{ matrix.n }}", path: diag, retention-days: 3 }
