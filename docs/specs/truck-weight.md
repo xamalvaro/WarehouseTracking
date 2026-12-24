@@ -58,7 +58,7 @@ legWeights({ truck, placed, items, stops }) → {
 | WD:3 Show it on the page and the sheet | `src/app/truck/`, `src/truck.css`, `tests/truck.mjs` | WD:2 |
 | WD:4 Pack for balance | `src/packer.js`, `tests/packer.test.js` | WD:3 |
 | WD:5 Straps, load bars and liftgate | `src/app/truck/holding.js`, `hold-list.js`, the loading sheet, `src/ourtrucks.js`, `firestore.rules` | WD:4 |
-| TP:8 Sprinter van | wheel wells, side door, its own limits | **On hold** (Alvaro, 2026-12-24) until WD is done |
+| TP:8 Sprinter van | wheel wells, side door, its own limits | Off hold (Alvaro, 2026-12-24): planned in `docs/specs/van.md` |
 
 One at a time: they share files. **Each one asks Alvaro before it merges** (2026-12-24).
 

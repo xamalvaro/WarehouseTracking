@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 // model.js and the files it imports; the demo's sample (demo.js, 9C) and the files it imports; errors.js (reportError).
-const SHARED = ["model.js", "storage.js", "space.js", "layout.js", "racks.js", "copy.js", "demo.js", "setup.js", "shipments.js", "fields.js", "slip.js", "errors.js"];
+const SHARED = ["model.js", "storage.js", "dates.js", "space.js", "layout.js", "racks.js", "copy.js", "demo.js", "setup.js", "shipments.js", "fields.js", "slip.js", "errors.js"];
 
 rmSync(ROOT + "functions/shared", { recursive: true, force: true });
 mkdirSync(ROOT + "functions/shared");

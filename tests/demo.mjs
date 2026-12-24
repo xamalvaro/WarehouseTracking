@@ -97,6 +97,11 @@ try {
   // A visitor's changes: a new item, the company renamed, someone added to the list, a password sign-in of their own.
   await put("items/visitor1", { code: "I-ZZZZ", customer: "Visitor Co", job: "Test job", po: "", type: "box", l: 20, w: 20, h: 20, rack: null, flag: false, by: "Demo", t: Date.now(), status: "needsSpot", addedAt: Date.now(), addedBy: DEMO_EMAIL });
   await put("meta/company", { name: "Renamed By A Visitor" });
+  // A trip they sent to a driver, with what is under it (DR:1).
+  const TRIP = "trips/Ab3dEf6hIj9kLm2nOp5qRs";
+  await put(TRIP, { company: "Visitor Co", theme: "amber", name: "Test", plan: "p1", stops: [{ name: "Test job", n: 1 }], made: new Date(), off: false, doneAt: null });
+  await put(TRIP + "/marks/0", { done: Date.now(), at: new Date() });
+  await put(TRIP + "/staff/items", { who: "Demo", stops: [{ items: [] }] });
   await put("allowed/someone@example.com", { admin: true });
   await auth.createUser({ email: "visitor@example.com", password: "visitor-pass-1" });
   await until(() => P.evaluate(() => !!window.__app.peek("visitor1")), 5000);
@@ -105,6 +110,7 @@ try {
   ok("9C: the reset refuses a copy that isn't marked demo in copies.json, deleting nothing", /isn't a demo copy/.test(refused) && !!(await get("items/visitor1")) && (await get("meta/company")).name === "Renamed By A Visitor", refused);
   const said = await resetDemo({ auth, db, copies: DEMO_COPIES, project: PROJECT });
   const users = (await auth.listUsers()).users.map(u => u.uid);
+  ok("9C: …a trip sent to a driver and what is under it goes too (DR:1)", !(await list("trips")).length && !(await get(TRIP + "/marks/0")) && !(await get(TRIP + "/staff/items")));
   ok("9C: the reset puts the sample back: the visitor's item gone (with a deleted note), the company and the list as the sample has them, only the demo sign-in left", !(await get("items/visitor1")) && !!(await get("deleted/visitor1")) && !(await get("meta/company")).name && !(await get("allowed/someone@example.com")) && (await get(`allowed/${DEMO_EMAIL}`)).admin === true && users.length === 1 && users[0] === DEMO_UID, said + " " + JSON.stringify(users));
   // The phone that had the demo open comes back to it (a reload: its saved copy catches up).
   await P.reload();

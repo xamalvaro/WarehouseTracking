@@ -7,10 +7,11 @@ import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
 import {
   getFirestore, initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, connectFirestoreEmulator, collection, doc, query, where, getDoc, getDocs, setDoc as rawSet, updateDoc as rawUpdate, deleteDoc as rawDelete,
-  deleteField, terminate, serverTimestamp, writeBatch
+  deleteField, terminate, serverTimestamp, writeBatch, collectionGroup, getDocFromServer, getDocsFromServer
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { AXLES } from "../src/axles.js";
+import { BACKUP_UNDER } from "../src/backup.js";
 import { changesTo } from "../src/ourtrucks.js";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
 import { viewKey, VIEW_FIELDS } from "../src/storage.js";
@@ -1288,6 +1289,118 @@ describe("warehouse map against the emulators", () => {
       const stop2 = alice.sync.listenBills("2026-12", from, d => Object.assign(again, d));
       await wait(() => again.closed && again.closed.size === 1);
       stop2();
+    });
+  });
+
+  // Trips (DR:1, ADR 0032): the only part of the database open to someone who isn't signed in. Standard 32: a trip is made
+  // and turned off by a worker (the truck page), and what the driver presses is written by someone signed out with its id.
+  describe("a trip sent to a driver (DR:1)", () => {
+    const ID = "Ab3dEf6hIj9kLm2nOp5qRs", MARK = "trips/" + ID + "/marks/", late = { min: 60, why: "traffic", note: "" };
+    const trip = (o = {}) => ({ company: "Sample Storage Co", theme: "teal", name: "North route", plan: "p1", stops: [{ name: "Acme Steel", n: 7 }, { name: "Harbor Library", n: 5 }], made: new Date(), off: false, doneAt: null, ...o });
+    const ref = (c, ...more) => doc(c.db, "trips", ID, ...more);
+    const press = (c, k, change, o) => rawSet(ref(c, "marks", String(k)), { ...change, at: serverTimestamp() }, o || { merge: true });
+    const send = (c, o = {}) => c.sync.sendTrip({ plan: "p1", name: "North route", company: "Sample Storage Co", theme: "teal", stops: [{ name: "Acme Steel", items: [{ id: "a", code: "I-7F3K", job: "Tower B", customer: "Acme Steel" }] }], ...o });
+    const ago = ms => new Date(Date.now() - ms);
+
+    test("a worker sends it and turns it off, a new link turns the old one off, and the open part names nobody on the staff", async () => {
+      await send(ana);
+      await send(ana);
+      const all = await list("trips"), t = all.find(x => !x.off);
+      assert.equal(all.length, 2);
+      assert.ok(t && all.find(x => x.off), "at most one link works");
+      assert.match(t.id, /^[0-9A-Za-z]{22}$/);
+      assert.deepEqual(Object.keys(t).sort(), ["company", "doneAt", "id", "made", "name", "off", "plan", "stops", "theme"]);
+      assert.deepEqual(t.stops, [{ name: "Acme Steel", n: 1 }]);
+      const { who, stops } = await get(`trips/${t.id}/staff/items`);
+      assert.match(who, /^\w+ T\.$/);
+      assert.deepEqual({ stops }, { stops: [{ items: [{ id: "a", code: "I-7F3K", job: "Tower B", customer: "Acme Steel", view: viewKey("Acme Steel") }] }] });
+      await ana.sync.turnOffTrips([t.id]);
+      assert.equal((await get("trips/" + t.id)).off, true);
+      await assert.rejects(rawUpdate(doc(ana.db, "trips", t.id), { off: false }), DENIED, "for good");
+    });
+    test("nobody else makes one, and a broken one is refused", async () => {
+      const make = (c, id, o = {}, staff = { who: "Ana T.", stops: [{ items: [] }, { items: [] }] }) => {
+        const b = writeBatch(c.db);
+        b.set(doc(c.db, "trips", id), trip({ made: serverTimestamp(), ...o }));
+        if (staff) b.set(doc(c.db, "trips", id, "staff", "items"), staff);
+        return b.commit();
+      };
+      for (const c of [bob, nobody]) await assert.rejects(make(c, ID), DENIED);
+      for (const [why, o] of [["another field", { who: "Ana T." }], ["made on another day", { made: ago(DAY) }], ["no stops", { stops: [] }], ["another theme", { theme: "red" }], ["off already", { off: true }]])
+        await assert.rejects(make(ana, ID, o), DENIED, why);
+      await assert.rejects(make(ana, "short"), DENIED, "an id that could be guessed");
+      await assert.rejects(make(ana, ID, {}, null), DENIED, "without its staff part");
+      await make(ana, ID);
+      await assert.rejects(rawSet(ref(ana, "staff", "items"), { who: "Ana T.", stops: [] }), DENIED, "nobody changes the staff part");
+    });
+    test("someone signed out with the link reads it, marks a stop, undoes it, reports a delay and marks the last one", async () => {
+      await put("trips/" + ID, trip());
+      const d = nobody;
+      assert.equal((await getDoc(ref(d))).data().stops.length, 2);
+      await press(d, 0, { late });
+      await press(d, 0, { done: Date.now() });
+      assert.deepEqual((await get(MARK + 0)).late, late, "the delay stays");
+      await press(d, 0, { done: null });
+      await press(d, 0, { late: { min: null, why: "nobody", note: "Gate is shut" } });
+      await press(d, 0, { done: 5 }); // a wrong phone clock is taken: doneTime in src/trips.js shows the database's time
+      const b = writeBatch(d.db);
+      b.set(ref(d, "marks", "1"), { done: Date.now(), at: serverTimestamp() }, { merge: true });
+      b.update(ref(d), { doneAt: serverTimestamp() });
+      await b.commit();
+      assert.ok((await get("trips/" + ID)).doneAt);
+      await rawUpdate(ref(d), { doneAt: null });
+      assert.equal((await getDocs(collection(d.db, "trips", ID, "marks"))).size, 2);
+    });
+    test("…and nothing else, nor does a customer or a stranger", async () => {
+      await put("trips/" + ID, trip());
+      await put(`trips/${ID}/staff/items`, { who: "Ana T.", stops: [] });
+      await put(MARK + 1, { done: Date.now() - 80000, late, at: ago(80000) });
+      await put("customers/dana@example.com", { view: viewKey("Acme Steel"), name: "Acme Steel" });
+      const dana = await client("dana", "dana@example.com");
+      for (const c of [nobody, bob, dana]) {
+        assert.ok((await getDoc(ref(c))).exists(), "with the link");
+        await assert.rejects(getDocs(collection(c.db, "trips")), DENIED, "list");
+        await assert.rejects(getDocs(query(collection(c.db, "trips"), where("plan", "==", "p1"))), DENIED, "find by plan");
+        await assert.rejects(getDocs(collectionGroup(c.db, "marks")), DENIED, "every trip's marks");
+        await assert.rejects(getDoc(ref(c, "staff", "items")), DENIED);
+        await assert.rejects(rawSet(ref(c, "staff", "items"), { who: "x", stops: [] }), DENIED);
+        for (const x of [{ name: "Other" }, { stops: [] }, { off: true }, { made: serverTimestamp() }, { doneAt: ago(-DAY) }, { note: "x" }]) await assert.rejects(rawUpdate(ref(c), x), DENIED, JSON.stringify(x));
+        for (const k of ["2", "-1", "01", "x", "1.0"]) await assert.rejects(press(c, k, { done: 1 }), DENIED, "no stop " + k);
+        for (const x of [{ done: "now" }, { done: 1.5 }, { done: 1, told: true }, { late: "late" }, { late: { ...late, min: 45 } }, { late: { ...late, why: "x" } }, { late: { ...late, note: "x".repeat(201) } }, { late: { min: 60, why: "traffic" } }, { late: { ...late, more: 1 } }])
+          await assert.rejects(press(c, 0, x), DENIED, JSON.stringify(x));
+        await assert.rejects(rawSet(ref(c, "marks", "0"), { done: 1, at: ago(HOUR) }), DENIED, "another time");
+        await assert.rejects(press(c, 1, { done: null }), DENIED, "undo after 75 seconds");
+        await assert.rejects(press(c, 1, { done: Date.now() }), DENIED, "a done stop's time");
+        await assert.rejects(press(c, 1, { late: { ...late, min: 30 } }), DENIED, "a done stop's delay, which would start its Undo again");
+        await assert.rejects(rawDelete(ref(c, "marks", "1")), DENIED);
+        await assert.rejects(rawDelete(ref(c)), DENIED); // standard 8
+      }
+      await terminate(dana.db); await deleteApp(dana.app);
+    });
+    test("a link that has stopped shows nothing; a press kept with no signal is taken up to 7 days, unless it is off", async () => {
+      for (const [why, o, reads, writes] of [["off", { off: true }, false, false], ["3 days old", { made: ago(3 * DAY + 60000) }, false, true], ["a day after its last stop", { made: ago(2 * DAY), doneAt: ago(DAY + 60000) }, false, true],
+        ["7 days old", { made: ago(7 * DAY + 60000) }, false, false], ["almost 3 days old", { made: ago(3 * DAY - 60000) }, true, true]]) {
+        await clearAll(); await allow("ana@example.com");
+        await put("trips/" + ID, trip(o));
+        for (const read of [() => getDocFromServer(ref(nobody)), () => getDocsFromServer(collection(nobody.db, "trips", ID, "marks"))])
+          if (reads) await read(); else await assert.rejects(read(), DENIED, why);
+        if (writes) await press(nobody, 0, { done: Date.now() }); else await assert.rejects(press(nobody, 0, { done: Date.now() }), DENIED, why);
+        assert.ok((await getDocFromServer(ref(ana))).exists(), "staff still see it");
+      }
+    });
+    test("the 60-day cleanup deletes a trip with what is under it, and never sooner; the download has all of it", async () => {
+      for (const [id, days] of [["old", 61], ["kept", 59]]) {
+        await put("trips/" + id, trip({ made: ago(days * DAY) }));
+        await put(`trips/${id}/marks/0`, { done: 1, late: null, at: ago(days * DAY) });
+        await put(`trips/${id}/staff/items`, { who: "Ana T.", stops: [] });
+      }
+      await assert.rejects(rawDelete(doc(ana.db, "trips", "kept")), DENIED);
+      await assert.rejects(rawDelete(doc(ana.db, "trips", "kept", "marks", "0")), DENIED);
+      await ana.sync.cleanup();
+      assert.deepEqual((await list("trips")).map(t => t.id), ["kept"]);
+      assert.deepEqual([(await list("trips/old/marks")).length, (await list("trips/old/staff")).length, (await list("trips/kept/marks")).length], [0, 0, 1]);
+      const { trips } = await alice.sync.readEverything(["trips"], [], BACKUP_UNDER);
+      assert.deepEqual(Object.keys(trips).sort(), ["kept", "kept/marks/0", "kept/staff/items"]);
     });
   });
 

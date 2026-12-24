@@ -9,7 +9,7 @@
     "test:rules": "firebase emulators:exec --only auth,firestore --project demo-warehouse \"node --test tests/emulator.test.js\"",
     "test:functions": "node scripts/functions-shared.mjs --test && firebase emulators:exec --only firestore,functions --project demo-warehouse \"node --test tests/functions.test.mjs\"",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-warehouse",
-    "test:unit": "node --test \"tests/unit/*.test.js\" tests/publish.test.js tests/packer.test.js tests/axles.test.js tests/holding.test.js tests/loading.test.js tests/ourtrucks.test.js",
+    "test:unit": "node --test \"tests/unit/*.test.js\" tests/publish.test.js tests/packer.test.js tests/axles.test.js tests/holding.test.js tests/loading.test.js tests/ourtrucks.test.js tests/trips.test.js",
     "build:emu": "vite build --mode emu --outDir dist-emu",
     "test:e2e": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/e2e.mjs\"",
     "test:prove": "node tests/prove.mjs",
@@ -17,10 +17,11 @@
     "test:copy": "npm run build:copy && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/new-copy.mjs\"",
     "test:demo": "node scripts/build-copy.mjs --demo && node scripts/functions-shared.mjs --test && firebase emulators:exec --only auth,firestore,functions --project demo-warehouse \"node tests/demo.mjs\"",
     "test:truck": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/truck.mjs\"",
+    "test:driver": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/driver.mjs\"",
     "test:layout": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/layout.mjs\"",
     "test:fps": "npm run build:emu && firebase emulators:exec --only auth,firestore --project demo-warehouse \"node tests/fps.mjs\"",
-    "format": "prettier --write src/app.js src/app src/editor.js src/xlsx.js src/export.js src/labels.js src/floor3d.js src/truck3d.js src/scene3d.js src/clips.js src/tour.js .github/workflows",
-    "format:check": "prettier --check src/app.js src/app src/editor.js src/xlsx.js src/export.js src/labels.js src/floor3d.js src/truck3d.js src/scene3d.js src/clips.js src/tour.js .github/workflows"
+    "format": "prettier --write src/app.js src/app src/editor.js src/xlsx.js src/export.js src/labels.js src/floor3d.js src/truck3d.js src/scene3d.js src/clips.js src/tour.js src/trips.js src/dates.js src/driver .github/workflows",
+    "format:check": "prettier --check src/app.js src/app src/editor.js src/xlsx.js src/export.js src/labels.js src/floor3d.js src/truck3d.js src/scene3d.js src/clips.js src/tour.js src/trips.js src/dates.js src/driver .github/workflows"
   },
   "dependencies": {
     "firebase": "^12.0.0",

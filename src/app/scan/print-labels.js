@@ -34,7 +34,7 @@ export const LB = {
 const hosted = () => /^https?:$/.test(location.protocol) && location.hostname !== "";
 const qrText = code => (hosted() ? `${location.origin}${location.pathname}#s=${code}` : code);
 const QRC = new Map();
-function qrSvg(text) {
+export function qrSvg(text) {
   if (QRC.has(text)) return QRC.get(text);
   const q = qrcode(0, "M");
   q.addData(text);
