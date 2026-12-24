@@ -51,6 +51,8 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 - `on`: the id of the item it sits on, or null.
 - `balance`: the entered weight's middle, 0 at the front wall to 1 at the doors; null with no weights. A guide only.
 
+`checkPlaces({ truck, items, places, stops, stackOn })` (TP:7) checks a whole set of places against the same rules and hands back `{ placed, bad: [{ id, why, other }], behind: [{ id, by }], totals }`: `placed` in loading order (from the front wall, each item with what is on it), `bad` the ones that can't stay there, `behind` the items a later stop's stand in the way of (a warning only). Where a move ends up (flush within 3 inches, the arrows, a turn, on top, the first free place) is in `src/moves.js`.
+
 ## Tickets
 | Ticket | Main files | Waits on |
 |---|---|---|

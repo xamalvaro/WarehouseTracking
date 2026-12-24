@@ -1,15 +1,26 @@
 // Saved plans (TP:6): a truck plan kept for everyone, by name (plans/{id}, ADR 0030). What is saved is what the plan is
-// worked out from: opened, it is packed again from the items as they are now. The plan open on the page is OPEN in
+// worked out from: opened, it is packed again from the items as they are now, unless a person moved items by hand (TP:7):
+// then the places are saved too. The plan open on the page is OPEN in
 // kept.js. Its changes are saved only with Save plan, and never over someone else's save: the database refuses a save
 // made from an older one (save, was), and the person chooses.
 import { TRUCKS } from "../../packer.js";
-import { PLAN_ITEMS_MAX, PLAN_NAME_MAX, cleanName, goneSince, samePlan, truckDoc, truckFrom } from "../../ourtrucks.js";
+import {
+  PLAN_ITEMS_MAX,
+  PLAN_NAME_MAX,
+  cleanName,
+  goneSince,
+  placesDoc,
+  placesFrom,
+  samePlan,
+  truckDoc,
+  truckFrom,
+} from "../../ourtrucks.js";
 import * as Sync from "../../sync.js";
 import { $, ME, esc, plural, toast } from "../base/dom.js";
 import { when } from "../base/items.js";
 import { findAny } from "../base/item-lists.js";
 import { parseCode } from "../base/places.js";
-import { KEPT, OPEN, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
+import { KEPT, OPEN, STEPS, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
 
 const PAGE = 50, // plans listed at first, and how many more each Show older adds
@@ -43,12 +54,18 @@ export function leaveSaved() {
 // ---------- The plan on the page ----------
 // What a person chose for it, as it is saved. P.its: its items that haven't shipped, those on hold too.
 function chosen() {
-  const keys = new Set(P.its.map(stopKey[KEPT.by]));
+  const keys = new Set(P.its.map(stopKey[KEPT.by])),
+    ids = new Set(P.its.map(it => it.id)),
+    here = id => ids.has(id);
   return {
     truck: P.truck,
     by: KEPT.by,
     order: KEPT.order[KEPT.by].filter(k => keys.has(k)),
-    stackOn: KEPT.stackOn.filter(id => P.its.some(it => it.id === id)),
+    stackOn: KEPT.stackOn.filter(here),
+    held: KEPT.held && {
+      at: KEPT.held.at.filter(p => here(p.id)),
+      off: Object.fromEntries(Object.entries(KEPT.held.off).filter(([id]) => here(id))),
+    },
   };
 }
 const isChanged = () =>
@@ -65,13 +82,20 @@ export function mayLeave() {
   P = page.planNow();
   return !unsaved() || confirm(`Leave without saving? Your changes to ${OPEN.name} will be lost.`);
 }
-const baseOf = d => ({ truck: truckFrom(d.truck) || TRUCKS.box26, by: d.by, order: d.order, stackOn: d.stackOn });
+const baseOf = d => ({
+  truck: truckFrom(d.truck) || TRUCKS.box26,
+  by: d.by,
+  order: d.order,
+  stackOn: d.stackOn,
+  held: placesFrom(d.places),
+});
 // The choices of a saved plan in the shape the page keeps them.
 const keptOf = b => ({
   ...fresh(),
   by: b.by,
   order: { ...fresh().order, [b.by]: [...b.order] },
   stackOn: [...b.stackOn],
+  held: b.held,
 });
 // Puts a saved plan on the page, or the pick list's again (null).
 function show(d) {
@@ -145,6 +169,7 @@ function take(o, d, choices) {
   if (!choices) return;
   o.base = baseOf(d);
   o.truck = o.base.truck;
+  STEPS.length = 0;
   Object.assign(o.kept, keptOf(o.base), { loading: o.kept.loading });
 }
 
@@ -156,6 +181,7 @@ const recordOf = (o, ids, c, fit) => ({
   by: c.by,
   order: c.order,
   stackOn: c.stackOn,
+  places: c.held ? placesDoc(c.held) : null,
   ...fit,
 });
 const recordNow = o =>

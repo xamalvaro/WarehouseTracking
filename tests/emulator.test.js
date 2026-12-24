@@ -1337,6 +1337,21 @@ describe("warehouse map against the emulators", () => {
       const p = await get("plans/p1");
       assert.deepEqual([p.name, p.who, p.ids], ["Friday", "Alice T.", ["a", "b"]]);
     });
+    test("a plan with items moved by hand (TP:7) keeps their places, and no save can leave them beside another plan", async () => {
+      const id = "Ab3dEf6hIj9kLm2nOp5q", places = { at: Array.from({ length: 500 }, (_, k) => `${k}/0/48/40/1/0/${k ? id : ""}/${id}`), off: ["hand/b", "new/c"] };
+      for (const [why, o] of [["a part inch", { at: ["1.5/0/48/40/0/0//a"] }], ["a word for a number", { at: ["0/0/48/40/0/0//a", "0/x/48/40/0/0//b"] }], ["over 500", { at: [...places.at, places.at[0]] }], ["another field", { note: "x" }]])
+        await assert.rejects(save(ana, "p1", { places: { ...places, ...o } }), DENIED, why);
+      await ana.sync.savePlan("p1", plan6({ places }), { save: "one", was: "" });
+      assert.deepEqual((await get("plans/p1")).places, { ...places, save: "one" });
+      await alice.sync.savePlan("p1", { name: "Friday" }, { save: "two", was: "one" });
+      assert.equal((await get("plans/p1")).places.at.length, 500, "a new name leaves them");
+      // As an app from before them saves: everything but the places.
+      for (const o of [{ truck: truck({ l: 300 }) }, { ids: ["a"] }, { order: ["4200"] }, { by: "customer" }, { stackOn: [] }])
+        await assert.rejects(ana.sync.savePlan("p1", plan6(o), { save: "three", was: "two" }), DENIED, JSON.stringify(o));
+      await ana.sync.savePlan("p1", plan6({ order: ["4200"], places }), { save: "three", was: "two" });
+      await ana.sync.savePlan("p1", plan6({ places: null }), { save: "four", was: "three" });
+      assert.equal((await get("plans/p1")).places, undefined, "packed again");
+    });
     test("the 60-day cleanup deletes plans 60 days after their last change", async () => {
       for (const [id, days] of [["old", 61], ["kept", 59]]) await put("plans/" + id, { ...plan6(), who: "Ana T.", at: new Date(Date.now() - days * DAY), save: "s", was: "" });
       await ana.sync.cleanup();

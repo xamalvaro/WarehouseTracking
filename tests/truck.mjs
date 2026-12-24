@@ -50,6 +50,8 @@ const STOPS = [
   ...Array.from({ length: 6 }, (_, k) => crate(30 + k, ["Northside Demo", "Annex 3"])),
   item(40, ["pallet", 48, 40, 48, 0], ["Test Builders", "Depot 9"]),
 ];
+// For moving items by hand (TP:7): two jobs of three crates, which leave most of the floor free.
+const BYHAND = [...[50, 51, 52].map(k => crate(k, ["Test Builders", "Pier 5"])), ...[53, 54, 55].map(k => crate(k, ["Northside Demo", "Gate 2"]))];
 const JOBS = WHO.map(w => w[1]).join(", ");
 
 const browser = await chromium.launch();
@@ -94,7 +96,7 @@ try {
   await clearAuth();
   await allow("ana@example.com");
   await allow("sam@example.com", { admin: true });
-  await putMany([...ITEMS, ...STOPS]);
+  await putMany([...ITEMS, ...STOPS, ...BYHAND]);
   const [{ page: A, errors: aErr, ctx: aCtx }, { page: S, errors: sErr, says }] = await Promise.all([
     person("ana@example.com", "Ana Torres", { ...devices["Pixel 7"], colorScheme: "light" }),
     person("sam@example.com", "Sam Rivera", { viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2, colorScheme: "dark" }),
@@ -604,6 +606,140 @@ try {
   await aCtx.setOffline(false);
   const kept = await until(async () => (await planDocs()).find(p => p.name === `${NAME} (mine)`), 40000);
   ok("Saved offline while someone else saved it: theirs stays, and mine is kept beside it", /will be saved for everyone when you're back online/.test(later) && (await thursday()).truck.kind === "box" && kept?.truck.kind === "trailer" && kept.order[0] === mineNow, later + JSON.stringify(kept));
+
+  // ---- moving items by hand (TP:7): a finger, the arrows only, one on another, and someone else opens the plan ----
+  await A.click('[data-pk="clear"]');
+  await add(A, "Pier 5, Gate 2");
+  await A.click('[data-pk="truck"]');
+  await pickTruck(A, "26 ft box truck");
+  await A.click("#tkFlat");
+  // Where each item is in the view from above, as drawn: "x,y" in inches.
+  const spots = p => p.evaluate(() => Object.fromEntries([...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")].map(g => { const r = g.querySelector("rect"); return [g.dataset.tload, [r, r].map((e, k) => Math.round(e.getAttribute("xy"[k]) - 0.4)).join()]; })));
+  const others = (o, id) => JSON.stringify(Object.entries(o).filter(([k]) => k !== id).sort());
+  const packed = await spots(A), [first1, second1, third1] = await rows(), fits = p => text(p, "#tkFits");
+  await A.click("#tkMove");
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  ok("Move items: Done in place of Close, nothing picked yet, every button at least 44 px", (await text(A, "#truckTitle")) === "Move items" && (await A.isVisible("#tkDone")) && (await A.isHidden('#truck [data-close="truck"]')) && (await A.getAttribute("#tkOnto", "aria-disabled")) === "true" && !(await small(A)).length, (await small(A)).join());
+  const inDraw = id => A.locator("#tkDraw svg").first().locator(`[data-tload="${id}"]`);
+  const inch = await A.evaluate(() => document.querySelector("#tkDraw .tkwall").getBoundingClientRect().width / 311);
+  await inDraw(first1).click();
+  // A finger from the middle of an item, by inches toward the doors and up the drawing. mid: what is said before it is let go.
+  const drag = async (id, dx, dy, cancel = false) => {
+    const b = await inDraw(id).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2,
+      send = (type, k) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: k === null ? [] : [{ x: x + dx * inch * k, y: y - dy * inch * k }] });
+    await send("touchStart", 0);
+    for (let k = 1; k <= 6; k++) await send("touchMove", k / 6);
+    const mid = { say: await fits(A), bad: await A.evaluate(() => document.querySelector("#tkDraw svg").matches(".bad")), scroll: await A.evaluate(() => document.querySelector("#truck").scrollTop) };
+    if (cancel) await A.keyboard.press("Escape");
+    await send("touchEnd", null);
+    await A.waitForTimeout(80);
+    return mid;
+  };
+  const [x0, y0] = packed[first1].split(",").map(Number), size = await A.evaluate(id => { const r = document.querySelector(`#tkDraw [data-tload="${id}"] rect`); return [r.getAttribute("width"), r.getAttribute("height")].map(n => Math.round(+n + 0.8)); }, first1);
+  // Let go 2 inches short of the doors: flush against them.
+  const fine = await drag(first1, 311 - size[0] - x0 - 2, 0), put1 = await spots(A);
+  ok("A finger drags the picked item in the view from above: it says it fits, goes flush against the doors' end, and the page doesn't scroll", /^Fits here: left side, \d+ ft/.test(fine.say) && !fine.bad && fine.scroll === 0 && put1[first1] === `${311 - size[0]},${y0}` && others(put1, first1) === others(packed, first1), JSON.stringify({ fine, packed, put1 }));
+  ok("…every place is held, and says so", / · 1 item moved by hand$/.test(await text(A, "#tkSub")) && (await rows()).at(-1) === first1);
+  ok("…and it warns that the last stop's item is in the way of the first's", (await text(A, "#tkBehind")) === "Stop 1 is behind stop 2Gate 2 item 6 has to come off before Pier 5 item 4.", await text(A, "#tkBehind"));
+  await A.screenshot({ path: SHOTS + "truck-phone-day-moving.png" });
+  const [sx, sy] = put1[second1].split(",").map(Number), over = await drag(first1, sx + 10 - (311 - size[0]), y0 - sy), back1 = await spots(A);
+  ok("Dropped over another item it is refused, says why and goes back", /^It doesn't fit here: it would overlap another item\. Let go and it goes back\.$/.test(over.say) && over.bad && /^It went back: it would overlap/.test(await fits(A)) && JSON.stringify(back1) === JSON.stringify(put1), JSON.stringify({ over, back1 }) + (await fits(A)));
+  const called = await drag(first1, -60, 0, true);
+  ok("Esc in the middle of a drag calls it off, and stays in Move items", /^Fits here/.test(called.say) && JSON.stringify(await spots(A)) === JSON.stringify(put1) && (await A.isVisible("#tkDone")), called.say);
+  await A.click("#tkUndo");
+  ok("Undo: where it was packed, nothing moved by hand", JSON.stringify(await spots(A)) === JSON.stringify(packed) && / · nothing moved yet$/.test(await text(A, "#tkSub")));
+
+  // ---- the arrows only, no dragging ----
+  const xOf = async id => +(await spots(A))[id].split(",")[0], last1 = (await rows()).at(-1);
+  await A.click(`#tkOrder [data-tload="${last1}"]`);
+  await A.click('[data-tway="doors"]');
+  const atEnd = await xOf(last1);
+  await A.locator('[data-tway="front"]').click({ delay: 520 });
+  const inch1 = await xOf(last1);
+  await A.keyboard.press("Shift+ArrowLeft");
+  const inch2 = await xOf(last1);
+  await A.keyboard.press("ArrowRight");
+  ok("The arrows: to the doors, an inch back with a long press or Shift, and the arrow keys do the same", atEnd === 311 - size[0] && inch1 === atEnd - 1 && inch2 === atEnd - 2 && (await xOf(last1)) === atEnd, JSON.stringify([atEnd, inch1, inch2, await xOf(last1)]));
+  await A.click('[data-tway="doors"]');
+  ok("…it says when it can go no farther", /^It can't go farther toward the doors\.$/.test(await fits(A)), await fits(A));
+  await A.focus("#tkOnto");
+  await A.keyboard.type("D-2");
+  await A.keyboard.press("Enter");
+  ok("…a dock label scanned with the cursor on a button only says to close the page first (standard 42)", !!(await until(async () => /Close the truck page first/.test(await text(A, "#toast")), 3000)) && (await A.getAttribute("#tkOnto", "aria-pressed")) === "false");
+
+  // ---- one on another, which isn't marked OK to stack on yet ----
+  await A.click("#tkOnto");
+  await A.click(`#tkOrder [data-tload="${second1}"]`);
+  const asked = await fits(A);
+  await A.click("#tkMark");
+  ok("Put on top asks before marking the one under it OK to stack on, then puts it there", /isn't marked OK to stack on/.test(asked) && /^On top of \d+$/.test(await fits(A)) && /^1 item OK to stack on/.test(await text(A, "#tkStackN")) && (await spots(A))[last1] === packed[second1], asked + (await fits(A)));
+  await A.click("#tkDone");
+  ok("Done goes back to the plan, the cursor on Move items", (await text(A, "#truckTitle")) === "Plan truck" && (await A.evaluate(() => document.activeElement.id)) === "tkMove" && /^1 item moved by hand\./.test(await text(A, "#tkHand")), await text(A, "#tkHand"));
+
+  // ---- another phone ships the one under it ----
+  const held1 = await spots(A);
+  await put(`items/${second1}`, { ...(await get(`items/${second1}`)), status: "shipped", rack: null, shippedAt: Date.now(), ch: new Date() });
+  await until(async () => !(await rows()).includes(second1));
+  const left1 = await spots(A);
+  ok("The one under it ships: its place stays empty, what was on it needs a place, and nothing else moves", !left1[last1] && Object.keys(left1).length === 4 && Object.entries(left1).every(([k, v]) => held1[k] === v) && /Needs a place: what it was on is gone/.test(await text(A, "#tkLeft")), JSON.stringify({ held1, left1 }) + (await text(A, "#tkLeft")));
+  await A.click(`[data-tplace="${last1}"]`);
+  ok("…Place it puts it at the first free place from the front wall", (await spots(A))[last1] === packed[second1] && (await A.isVisible("#tkDone")), JSON.stringify(await spots(A)));
+
+  // ---- one drag in 3D, along the floor ----
+  // How far from the front wall an item is, as kept on this phone.
+  const xAt = id => A.evaluate(i => JSON.parse(localStorage.getItem("ns-truck-stops")).held.at.find(p => p.id === i).x, id);
+  await A.click("#tk3d");
+  await until(() => in3d(A, () => window.__app.truck3d()?.count() === 5), 20000);
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  await A.waitForTimeout(300);
+  const farthest = (await rows()).at(-1), pull = async (from, to) => {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    for (let k = 1; k <= 6; k++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + ((to.x - from.x) * k) / 6, y: from.y + ((to.y - from.y) * k) / 6 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await A.waitForTimeout(500);
+  };
+  const see = (id, dx = 0) => A.evaluate(([i, x]) => window.__app.truck3d().screenOf(i, x), [id, dx]), near3 = await see(farthest);
+  await A.touchscreen.tap(near3.x, near3.y);
+  await until(async () => (await in3d(A, () => window.__app.truck3d().picked())) === farthest);
+  const rest3 = await see(first1), from3 = await xAt(farthest);
+  await pull(await see(farthest), await see(farthest, 50));
+  const to3 = await xAt(farthest), rest4 = await see(first1);
+  ok("In 3D a drag that starts on the picked item moves it along the floor, and the truck doesn't turn", Math.abs(to3 - from3 - 50) <= 2 && moved([rest3.x, rest3.y], [rest4.x, rest4.y]) < 0.5, JSON.stringify({ from3, to3, rest3, rest4 }) + (await fits(A)));
+  await A.click("#tkFlat");
+  const flat3 = await spots(A);
+  await A.click("#tkDone");
+
+  // ---- saved, and opened by someone else ----
+  await A.click("#tkSave");
+  await A.fill("#tkNameIn", "By hand");
+  await A.keyboard.press("Enter");
+  await until(async () => (await planDocs()).some(p => p.name === "By hand"));
+  if (!(await S.isVisible("#tkPlans"))) await S.click("#tkPlansBtn");
+  await until(() => planRow(S, "By hand").isVisible());
+  await planRow(S, "By hand").locator("button").first().click();
+  if (await S.isVisible("#tk3dBox")) await S.click("#tkFlat");
+  ok("Saved and opened by someone else: every item in the same place, as many moved by hand", JSON.stringify(Object.entries(await spots(S)).sort()) === JSON.stringify(Object.entries(flat3).sort()) && (await text(S, "#tkHand")) === (await text(A, "#tkHand")) && / saved$/.test(await sub(S)), JSON.stringify({ a: flat3, s: await spots(S) }) + (await sub(S)));
+  await S.click("#tkMove");
+  await S.click("#tkRepack");
+  const again1 = await text(S, "#tkSub");
+  await S.click("#tkUndo");
+  ok("Pack again asks and packs as usual, and Undo brings the moves back", /^Pack again\?/.test(says.last) && / · nothing moved yet$/.test(again1) && JSON.stringify(Object.entries(await spots(S)).sort()) === JSON.stringify(Object.entries(flat3).sort()), says.last + again1);
+  await S.click("#tkDone");
+  await S.click("#tkStart");
+  await S.click("#tkNext");
+  await S.click("#tkStop");
+  await S.click("#tkMove", { force: true });
+  ok("Not while a loading is under way: it says to start over first", /Press Start over first/.test(await text(S, "#toast")) && (await S.isHidden("#tkDone")), await text(S, "#toast"));
+
+  // ---- the truck leaves, one item left behind ----
+  await A.click("#tkMove");
+  const [stays, ...go] = await rows();
+  await A.click(`#tkOrder [data-tload="${stays}"]`);
+  await A.click('[data-tact="off"]');
+  const off1 = await text(A, "#tkLeft");
+  await A.click("#tkDone");
+  for (const id of go) await put(`items/${id}`, { ...(await get(`items/${id}`)), status: "shipped", rack: null, shippedAt: Date.now(), ch: new Date() });
+  ok("Everything that had a place has shipped: what was taken off is packed for the next truck, not left off an empty one", /Taken off by hand/.test(off1) && !!(await until(async () => { const c = await counts(A); return c.fit === 1 && c.of === 1; })) && (await A.isHidden("#tkHand")), off1 + (await text(A, "#tkTiles")));
 
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {

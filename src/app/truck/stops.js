@@ -51,6 +51,9 @@ const WHY = {
   door: "too big for the door",
   size: "too big for the truck",
   none: "no size entered",
+  packed: "no room left",
+  hand: "taken off by hand",
+  new: "added since",
 };
 // "Short 4 items: no room left"; several reasons each say how many. left: the stop's own [{ it, why }].
 function shortWords(left, truck) {
@@ -61,7 +64,7 @@ function shortWords(left, truck) {
         ? WHY.none
         : why === "weight" && goodWeight(it.weight) && it.weight > truck.maxLbs
           ? "too heavy for this truck"
-          : WHY[why];
+          : WHY[why] || "without a place";
     n[w] = (n[w] || 0) + 1;
   }
   const all = Object.entries(n);

@@ -55,7 +55,27 @@ export function sizeProblem(t) {
   };
 }
 
-// Whether a person's choices are the same in two plans: { truck, by, order, stackOn }. Only what is still there counts
+// Places held by hand (TP:7) as a plan keeps them, and back. held: { at: [{ id, x, y, l, w, turned, on, hand }], off: { id:
+// why } }: hand: a person moved it; off: why the others aren't on the truck (src/app/truck/moving.js). Each is one line
+// of text, so the database rules can check every number; an id never has a "/" in it.
+export const placesDoc = held => ({
+  at: held.at.map(p => [p.x, p.y, p.l, p.w, p.turned ? 1 : 0, p.hand ? 1 : 0, p.on ?? "", p.id].join("/")),
+  off: Object.entries(held.off).map(([id, why]) => `${why}/${id}`),
+});
+export function placesFrom(d) {
+  if (!d) return null;
+  const at = d.at.map(s => s.split("/")).filter(a => a.length === 8 && a[7] && a.slice(0, 6).every(n => /^\d{1,3}$/.test(n)));
+  return {
+    at: at.map(([x, y, l, w, turned, hand, on, id]) => ({ id, x: +x, y: +y, l: +l, w: +w, turned: turned === "1", on: on || null, hand: hand === "1" })),
+    off: Object.fromEntries(d.off.map(s => s.split("/")).filter(a => a.length === 2 && a[1]).map(([why, id]) => [id, why])),
+  };
+}
+// Where the items in `ids` were put, to tell whether two are the same: null when they are packed, not held.
+const heldAs = (held, ids) =>
+  held ? held.at.filter(p => ids.includes(p.id)).map(p => [p.id, p.x, p.y, p.turned, p.on].join("/")).sort() : null;
+export const sameHeld = (a, b, ids) => JSON.stringify(heldAs(a, ids)) === JSON.stringify(heldAs(b, ids));
+
+// Whether a person's choices are the same in two plans: { truck, by, order, stackOn, held }. Only what is still there counts
 // (keys: the stops there now, ids: the items): one that shipped since, or a job renamed, isn't a change someone made.
 export function samePlan(a, b, keys, ids) {
   const both = (x, y, now) => x.filter(k => y.includes(k) && now.includes(k)),
@@ -64,7 +84,8 @@ export function samePlan(a, b, keys, ids) {
     sameTruck(a.truck, b.truck) &&
     a.by === b.by &&
     JSON.stringify(both(a.order, b.order, keys)) === JSON.stringify(both(b.order, a.order, keys)) &&
-    JSON.stringify(ticked(a)) === JSON.stringify(ticked(b))
+    JSON.stringify(ticked(a)) === JSON.stringify(ticked(b)) &&
+    sameHeld(a.held, b.held, ids)
   );
 }
 

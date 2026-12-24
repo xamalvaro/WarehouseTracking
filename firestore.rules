@@ -284,14 +284,28 @@ service cloud.firestore {
       allow read: if allowed();
       allow create, update: if admin() && validTrucks(request.resource.data, resource == null ? {} : resource.data);
     }
-    // Saved truck plans (TP:6, ADR 0030): what a plan is worked out from, never the places. { name, truck: its own copy
+    // Saved truck plans (TP:6, ADR 0030): what a plan is worked out from, and the places only once a person moved items
+    // (TP:7, validPlaces). { name, truck: its own copy
     // of the truck, ids: the items (at most 500, as the pick list), by: a stop for each job or customer, order: the stops
     // in delivery order, stackOn: the items OK to stack on, fit, of and stops: what the list says of it, who and at: the
     // last change, save: this save's own id, was: the save it was made from }. Anyone on the list saves, changes and
     // deletes one (workers plan trucks). A change made from an older save than the one there is refused, so nobody
     // overwrites someone else's without seeing it. The 60-day cleanup deletes them too, on anyone's phone.
+    // places: { at: where each item was put, "x/y/l/w/turned/hand/on/id" in whole inches, off: why the others aren't on the
+    // truck, "why/id", save: the save they came with }. A save that changes anything but the name brings its places or
+    // takes them out: an app from before them would leave them there beside another truck or other items, and is refused.
+    // The rules can't go through a list one by one, so its lines are checked joined into one.
+    function validPlaces(p) {
+      return p.keys().hasOnly(['at', 'off', 'save']) && p.at is list && p.at.size() <= 500 && p.off is list && p.off.size() <= 500
+        && (p.at.size() == 0 || p.at.join('/').matches('([0-9]{1,3}/){4}[01]/[01]/[^/]*/[^/]+(/([0-9]{1,3}/){4}[01]/[01]/[^/]*/[^/]+)*'))
+        && (p.off.size() == 0 || p.off.join('/').matches('[a-z]{1,10}/[^/]+(/[a-z]{1,10}/[^/]+)*'));
+    }
+    function placesKept(d, was) {
+      return !('places' in d) || (validPlaces(d.places)
+        && (d.places.save == d.save || d.diff(was).affectedKeys().hasOnly(['name', 'who', 'at', 'save', 'was'])));
+    }
     function validTruckPlan(d) {
-      return d.keys().hasOnly(['name', 'truck', 'ids', 'by', 'order', 'stackOn', 'fit', 'of', 'stops', 'who', 'at', 'save', 'was'])
+      return d.keys().hasOnly(['name', 'truck', 'ids', 'by', 'order', 'stackOn', 'places', 'fit', 'of', 'stops', 'who', 'at', 'save', 'was'])
         && str(d.name, 1, 60) && d.name.matches('(?s).*\\S.*') && ourTruck(d.truck)
         && d.ids is list && d.ids.size() >= 1 && d.ids.size() <= 500 && d.by in ['job', 'customer']
         && d.order is list && d.order.size() <= 500 && d.stackOn is list && d.stackOn.size() <= 500
@@ -300,8 +314,8 @@ service cloud.firestore {
     }
     match /plans/{id} {
       allow read: if allowed();
-      allow create: if allowed() && validTruckPlan(request.resource.data);
-      allow update: if allowed() && validTruckPlan(request.resource.data)
+      allow create: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, {});
+      allow update: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, resource.data)
         && request.resource.data.was == resource.data.save && request.resource.data.save != resource.data.save;
       allow delete: if allowed();
     }

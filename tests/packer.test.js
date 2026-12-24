@@ -1,7 +1,8 @@
 // The truck packer (src/packer.js), against the rules in docs/specs/truck-packer.md: npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TRUCKS, goodTruck, packTruck, trucksNeeded } from "../src/packer.js";
+import { TRUCKS, checkPlaces, goodTruck, packTruck, trucksNeeded } from "../src/packer.js";
+import { dropAt, placeIt, putOn, stepTo, turned } from "../src/moves.js";
 
 const { box26, trailer53 } = TRUCKS;
 const pallets = (n, more = {}) => Array.from({ length: n }, (_, k) => ({ id: `p${k}`, l: 48, w: 40, h: 48, ...more }));
@@ -43,6 +44,10 @@ function pack(input) {
     }
   });
   assert.ok(plan.totals.lbs <= truck.maxLbs, "under the weight limit");
+  // Held as it is, the plan stays as it is: every place passes, and nobody is in an earlier stop's way (TP:7).
+  const held = checkPlaces({ ...input, places: plan.placed });
+  assert.deepEqual([held.bad, held.behind], [[], []]);
+  assert.deepEqual(new Map(held.placed.map(p => [p.id, p])), new Map(plan.placed.map(p => [p.id, p])));
   return plan;
 }
 
@@ -169,4 +174,100 @@ test("packer: totals, trucks needed, typed sizes, and an empty or one-item list"
   assert.ok(Object.values(TRUCKS).every(goodTruck));
   for (const bad of [null, {}, { ...box26, l: 0 }, { ...box26, w: 97.5 }, { ...box26, doorH: 100 }, { ...box26, doorW: 98 }, { ...box26, maxLbs: "10000" }])
     assert.equal(goodTruck(bad), false);
+});
+
+// ---------- Places held by hand (TP:7) ----------
+// A small truck, 100 long and 80 wide, with two 40 × 40 boxes by the front wall and one on top of the first.
+const small = { ...box26, l: 100, w: 80, h: 60, doorW: 60, doorH: 50, maxLbs: 1000 },
+  box = (id, more = {}) => ({ id, l: 40, w: 40, h: 30, weight: 100, ...more }),
+  spot = (id, x, y, more = {}) => ({ id, x, y, l: 40, w: 40, turned: false, on: null, ...more }),
+  load = (o = {}) => ({
+    truck: small,
+    items: [box("a"), box("b"), box("up", { l: 20, w: 20, h: 20, weight: 50 }), box("long", { l: 60, w: 20 })],
+    places: [spot("a", 0, 0), spot("b", 0, 40), spot("up", 10, 10, { l: 20, w: 20, on: "a" })],
+    stackOn: ["a"],
+    ...o,
+  }),
+  at = (r, id) => { const p = r.places?.find(q => q.id === id); return p ? [p.x, p.y, p.on] : r?.why; };
+
+test("places: each way one can't stay, once, the rest staying", () => {
+  const bad = (o, items = {}) => {
+    const L = load(o);
+    L.items = L.items.map(it => ({ ...it, ...items[it.id] }));
+    return checkPlaces(L).bad.map(b => `${b.id} ${b.why} ${b.other ?? ""}`.trim()).join(", ");
+  };
+  const move = (id, to) => ({ places: load().places.map(p => (p.id === id ? { ...p, ...to } : p)) });
+  assert.equal(bad(), "");
+  assert.equal(bad(move("b", { x: 39, y: 30 })), "b overlap a");
+  assert.equal(bad(move("b", { x: 61 })), "b out");
+  assert.equal(bad(move("up", { x: 25 })), "up off a");
+  assert.equal(bad({ stackOn: [] }), "up mark a");
+  assert.equal(bad({}, { up: { weight: 0 } }), "up noweight up");
+  assert.equal(bad({}, { a: { weight: 0 } }), "up noweight a");
+  assert.equal(bad({}, { up: { weight: 101 } }), "up heavy a");
+  assert.equal(bad({}, { up: { h: 31 } }), "up tall");
+  assert.equal(bad({}, { b: { h: 51 } }), "b door");
+  assert.equal(bad({}, { b: { l: 0 } }), "b size");
+  assert.equal(bad({ truck: { ...small, maxLbs: 249 } }), "up weight");
+  assert.equal(bad({ truck: { ...small, doorW: 39 }, ...move("b", {}) }, { b: { l: 30 } }), "a door, up under a, b turn");
+  assert.equal(bad({ items: load().items.filter(it => it.id !== "a") }), "up under a", "a shipped: its place is empty, b stays");
+  // The one measured again gives way, not the one after it.
+  assert.equal(bad({}, { a: { w: 41 } }), "a overlap b, up under a");
+});
+
+test("places: loaded from the front wall, below before on top, nobody shut in, and a later stop in the way is said", () => {
+  const items = ["p", "q", "r", "s"].map((id, k) => box(id, { stop: k % 2 ? "first" : "last" })),
+    L = { truck: small, items, stops: ["first", "last"], stackOn: ["q"], places: [spot("s", 60, 40), spot("r", 45, 0), spot("p", 0, 40, { on: "q", x: 0 }), spot("q", 0, 40)] },
+    c = checkPlaces({ ...L, items: items.map(it => ({ ...it, h: 20 })) });
+  assert.deepEqual(c.placed.map(p => p.id), ["q", "p", "r", "s"]);
+  assert.deepEqual(c.behind, [{ id: "q", by: ["p"] }], "p, for the last stop, is on top of the first stop's q");
+  const side = checkPlaces({ ...L, places: [spot("q", 0, 0), spot("r", 45, 0), spot("s", 0, 40)] });
+  assert.deepEqual(side.behind, [{ id: "q", by: ["r"] }], "nearer the doors and across from it; s is beside it");
+});
+
+test("moves: dropped near a wall or an item it goes flush, what is on it with it; dropped over another it is refused", () => {
+  assert.deepEqual(at(dropAt(load(), "b", 42, 2), "b"), [40, 0, null]);
+  assert.deepEqual(at(dropAt(load(), "b", 50, 30), "b"), [50, 30, null], "near nothing: where it was dropped");
+  assert.deepEqual(at(dropAt(load(), "a", 58, 3), "a"), [60, 0, null]);
+  assert.deepEqual(at(dropAt(load(), "a", 58, 3), "up"), [70, 10, "a"]);
+  assert.equal(at(dropAt(load(), "b", 20, 20), "b"), "overlap");
+  assert.equal(at(dropAt(load(), "b", 70, 40), "b"), "out");
+  assert.deepEqual(at(dropAt(load(), "up", 18, 2), "up"), [20, 0, "a"], "still on top");
+  assert.deepEqual(at(dropAt(load(), "up", 60, 30), "up"), [60, 30, null], "off it, on the floor");
+});
+
+test("moves: an arrow goes to the next thing it meets, one inch, or past what it is against", () => {
+  const L = load({ places: [spot("a", 0, 0), spot("b", 60, 0)], items: [box("a"), box("b"), box("c", { l: 20, w: 20 })] }),
+    go = (l, id, way, by) => { const r = stepTo(l, id, way, by); return r && at(r, id); };
+  assert.deepEqual(go(L, "a", "doors"), [20, 0, null]);
+  assert.deepEqual(go(L, "a", "doors", 1), [1, 0, null]);
+  assert.deepEqual(go(L, "a", "right"), [0, 40, null]);
+  assert.equal(go(L, "a", "front"), null);
+  assert.equal(go({ ...L, places: [spot("a", 20, 0), spot("b", 60, 0)] }, "a", "doors"), null, "no place past it");
+  const small3 = { ...L, places: [spot("c", 0, 0, { l: 20, w: 20 }), spot("a", 20, 0)] };
+  assert.deepEqual(go(small3, "c", "doors"), [60, 0, null], "past the one it is against");
+});
+
+test("moves: a turn against the wall, onto another, and the first free place", () => {
+  const long = load({ places: [spot("long", 0, 0, { l: 60, w: 20 }), spot("b", 0, 40)] });
+  const t = turned(long, "long");
+  assert.equal(at(turned({ ...long, truck: { ...small, doorW: 59 } }, "long"), "long"), "turn");
+  assert.deepEqual([at(t, "long"), t.places.find(p => p.id === "long").w], [[40, 0, null], 60]);
+  assert.equal(at(putOn(load(), "b", "a"), "b"), "heavy");
+  assert.equal(at(putOn(load({ items: load().items.map(it => (it.id === "b" ? { ...it, weight: 40 } : it)) }), "b", "a"), "b"), "full");
+  const tall = load({ truck: { ...small, h: 99 } });
+  assert.deepEqual(at(putOn({ ...tall, places: tall.places.slice(0, 2) }, "b", "a"), "b"), [0, 0, "a"]);
+  assert.equal(at(putOn({ ...tall, places: tall.places.slice(0, 2) }, "a", "b"), "a"), "mark");
+  assert.deepEqual(at(putOn({ ...tall, places: tall.places.slice(0, 2) }, "a", "b", true), "a"), [0, 40, "b"]);
+  assert.equal(at(putOn(tall, "a", "up"), "a"), "itself");
+  // The way it stands before a turned place nearer the front wall, as what is on it can't stay when it turns alone.
+  const wide = { truck: { ...small, l: 200, h: 99, maxLbs: 5000 }, stackOn: ["b", "x"], items: [box("b", { l: 96, w: 48, weight: 900 }), box("a", { w: 20 }), box("x", { l: 24 }), box("t", { l: 10, w: 10, h: 10, weight: 9 })],
+    places: [spot("b", 0, 0, { l: 96, w: 48 }), spot("a", 0, 0, { w: 20, on: "b" }), spot("x", 100, 0, { l: 24 }), spot("t", 100, 0, { l: 10, w: 10, on: "x" })] };
+  assert.deepEqual([at(putOn(wide, "x", "b"), "x"), at(putOn(wide, "x", "b"), "t")], [[40, 0, "b"], [40, 0, "x"]]);
+  assert.deepEqual(at(placeIt(load(), "long"), "long"), [40, 0, null]);
+  assert.equal(at(placeIt(load({ truck: { ...small, maxLbs: 300 } }), "long"), "long"), "weight");
+  assert.equal(at(placeIt(load({ truck: { ...small, l: 59 } }), "long"), "long"), "room");
+  // Turned with something on it: that turns too, about the same middle.
+  const stack = turned(load({ places: [spot("long", 20, 10, { l: 60, w: 20 }), spot("up", 20, 10, { l: 20, w: 20, on: "long" })], stackOn: ["long"] }), "long");
+  assert.deepEqual([at(stack, "long"), at(stack, "up")], [[40, 0, null], [40, 0, "long"]]);
 });
