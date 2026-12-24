@@ -51,6 +51,8 @@ const GROUPS = [
   ["heavy", "Needs a place: too heavy now for what it was on"],
 ];
 export const isWhy = why => GROUPS.some(([w]) => w === why);
+// It had a place, and can't be there any more: packing again may give it another.
+export const needsPlace = why => /^Needs a place/.test(GROUPS.find(([w]) => w === why)?.[1]);
 export const NO_ROOM = ["room", "weight", "packed"]; // another truck would take these
 // The same for the printed sheet (TP:5): [{ why, names }], one for each reason.
 export function leftReasons({ left, held, truck }) {

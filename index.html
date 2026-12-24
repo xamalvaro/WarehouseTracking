@@ -592,7 +592,7 @@
    <div id="tkStopBox" hidden><div class="tkstophead"><h3>Stops</h3><div class="cuseg" id="tkBy" role="group" aria-label="One stop for each"><button class="btn" type="button" data-tby="job">By job</button><button class="btn" type="button" data-tby="customer">By customer</button></div></div><p class="legend" id="tkStopSay"></p><ol class="ctlist" id="tkStops"></ol></div>
    <div class="tkstack" id="tkStackBox" hidden><span id="tkStackN" role="status"></span><button class="btn" id="tkChoose" type="button" aria-expanded="false" aria-controls="tkPick" aria-describedby="tkStackN">Choose</button></div>
    <ul class="ctlist" id="tkPick" aria-label="OK to stack on" hidden></ul>
-   <div id="tkOut" hidden><h3>Not on this truck <em id="tkOutN"></em></h3><ul class="ctlist" id="tkLeft"></ul></div>
+   <div id="tkOut" hidden><div class="tkstophead"><h3>Not on this truck <em id="tkOutN"></em></h3><button class="btn" id="tkPackAgain" type="button" data-tpack hidden>Pack again</button></div><ul class="ctlist" id="tkLeft"></ul></div>
    <div id="tkLoad" hidden><h3>Load in this order</h3><p class="legend" id="tkGot" hidden></p><p class="legend" id="tkHand" hidden></p><div class="btns tkgo"><button class="btn go" id="tkStart" type="button">Start loading</button><button class="btn" id="tkMove" type="button">Move items</button><button class="btn" id="tkOver" type="button" hidden>Start over</button><button class="btn" id="tkPrint" type="button">Print loading sheet</button></div><ol class="ctlist tkorder" id="tkOrder"></ol></div>
   </aside>
   <!-- Loading step by step (TP:5, src/app/truck/loading.js), in the plan's place. -->
@@ -806,7 +806,7 @@
     <li>Look at <b>Not on this truck</b>: it says why each item was left out. When the truck is too full, the first stop's items are the ones left behind. Items on hold never go on.</li>
     <li>Tap <b>Save plan</b> and give it a name. Everyone can then open it from <b>Saved plans</b>.</li>
    </ol>
-   <p class="tip"><b>Want something somewhere else?</b> Tap <b>Move items</b>, then an item. Drag it (in 3D or Flat), or use the arrows, <b>Turn</b>, <b>Put on top</b> and <b>Take off</b>. <b>Place it</b> puts on an item that isn't on the truck. After your first move, everything stays where it is until you tap <b>Pack again</b>. <b>Undo</b> takes back a move.</p>
+   <p class="tip"><b>Want something somewhere else?</b> Tap <b>Move items</b>, then an item. Drag it (in 3D or Flat), or use the arrows, <b>Turn</b>, <b>Put on top</b> and <b>Take off</b>. <b>Place it</b> puts on an item that isn't on the truck. After your first move, everything stays where it is until you tap <b>Pack again</b>. If you then pick a smaller truck and items need a place, <b>Pack again</b> is also beside <b>Not on this truck</b>. <b>Undo</b>, in Move items, takes back a move or Pack again.</p>
    <p class="tip">A saved plan keeps its own list of items, so opening one leaves the pick list as it is. Changed it? Tap <b>Save plan</b> again. With nothing on the pick list, tap <b>Saved truck plans</b> there. A plan is deleted 60 days after its last change.</p>
    <h4>Load it</h4>
    <div class="clipslot" data-clip="load"></div>

@@ -129,13 +129,14 @@
 /* A phone, upright or sideways: one column that scrolls. The bar stays in reach under the title while the list scrolls. */
 @media (max-width:760px),(max-height:500px){
  .truck{display:block;overflow-y:auto}
- .tkhead{position:sticky;top:0;z-index:2;height:66px;padding:0 16px}
+ /* It grows when the line under the title wraps; truck-page.js says how tall it is, for the bar under it. */
+ .tkhead{position:sticky;top:0;z-index:2;min-height:66px;padding:6px 16px}
  .tkmain,.tkstage{display:block}
  .tkstage{display:contents}
  .tkdraw{display:block;overflow:visible;padding:4px 14px 8px}
  /* Shorter than the screen, so there is page beside it to scroll by: a finger on the drawing turns the truck. */
  .tk3dbox{height:min(360px,calc(100vh - 110px));min-height:220px}
- .tkbar{position:sticky;top:66px;z-index:1;border-bottom:1px solid var(--line)}
+ .tkbar{position:sticky;top:var(--tkhead,66px);z-index:1;border-bottom:1px solid var(--line)}
  /* An item picked in the drawing before the bar has been scrolled to: it shows at the bottom of the screen. */
  .tkbar.on{bottom:0}.tkpanels:has(>:not([hidden]))~.tkbar{bottom:auto}
  .tkpanels{height:auto}
@@ -170,10 +171,14 @@
  .loading .tktools{flex-wrap:nowrap}
  .loading .tkfoot{bottom:0;margin:0 -14px;padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
 }
+/* A short one: only the view from above, or where the item goes would be under the buttons. From the side is in 3D. */
+@media (max-width:760px) and (min-height:501px) and (max-height:799px){
+ .loading .tkcap~.tkcap,.loading .tkcap~.tkcap~*{display:none}
+}
 /* Held sideways: the drawing beside the steps, as on a computer. */
 @media (max-height:500px){
  .truck.loading{display:flex;overflow:hidden}
- .loading .tkhead{flex:none;height:52px}
+ .loading .tkhead{flex:none;height:52px;min-height:0}
  .loading .tkmain{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  .loading .tkstage{display:flex}
  .loading .tk3dbox{height:auto;min-height:0}

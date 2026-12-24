@@ -18,7 +18,7 @@ let LIST = fresh(), // the pick list's
 export let KEPT = LIST;
 // The saved plan open on the page, or null for the pick list's plan: { id, name, truck, ids, kept, … } (plans.js).
 export let OPEN = null;
-// What each move made by hand can be undone to, since Move items was opened: [{ held, mark }] (moving.js). Another plan on
+// What each move made by hand, or Pack again, can be undone to, until Move items is closed: [{ held, mark }] (moving.js). Another plan on
 // the page has none.
 export const STEPS = [];
 export function setOpen(o) {
