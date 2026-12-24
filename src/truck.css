@@ -42,6 +42,11 @@
 .tkaxboxes label:has([name=boxTotal]){grid-column:1/-1}
 #tkSize input{min-height:44px}#tkSize input[aria-invalid=true]{border-color:var(--brickT)}
 
+/* The driver's link (DR:1). The code is dark on white in both Lights, or some cameras can't read it. */
+.tkqr{width:min(210px,70%);margin:12px auto}.tkqr svg{display:block;width:100%;height:auto;border-radius:10px}.tkqr:empty{display:none}
+#tkTrip h4{margin-top:16px;font-size:16px}#tkTrip .btns:has(#tkTripShare) .btn{flex:1;justify-content:center}
+#tkTripStops li>b{flex:none;max-width:45%;text-align:right;font-weight:600}#tkTripStops .ok{color:var(--goodT)}#tkTripStops .late{color:var(--brickT)}#tkTripStops .notyet{color:var(--mist);font-weight:400}
+
 .tkdraw{flex:1;min-height:0;padding:4px 16px;overflow:auto;display:flex;flex-direction:column}
 .tkflat{margin:auto;max-width:100%}
 .tkflat svg{display:block;width:100%;height:auto}
@@ -165,7 +170,7 @@
  /* Under the title when the page scrolls, and opened with its heading below it. */
  .tkpanels{height:auto;z-index:1}
  .tkpanel{scroll-margin-top:calc(var(--tkhead,66px) + 10px);position:static;width:auto;max-height:none;margin:0 12px 10px;box-shadow:none}
- .tkplanbtns{margin:0;padding:0 10px 8px}.tkplanbtns .btn{flex:1 1 auto;justify-content:center}
+ .tkplanbtns{flex-wrap:wrap;margin:0;padding:0 10px 8px}.tkplanbtns .btn{flex:1 1 auto;justify-content:center}
  .tkside{border:0;overflow:visible;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
 @media (max-width:760px){

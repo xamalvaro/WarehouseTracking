@@ -1,24 +1,5 @@
 
-:root{color-scheme:dark;--bg:#0e1320;--panel:#1a2133;--floor:#1f2638;--line:#2f3a55;--steel:#8794b3;--steel2:#6b7896;--ink:#e9edf5;--mist:#8d97ad;--accent:#ffb547;--accentT:#ffb547;--onAccent:#1a1206;--brick:#d0573f;--brickT:#ff8a73;--violet:#5a4a8a;--good:#4cc38a;--goodT:#4cc38a;--rackInk:#0e1320;--elev:#141a29;--lift:0 1px 0 rgba(255,255,255,.04) inset,0 12px 32px rgba(0,0,0,.35)}
-[data-lights=day]{color-scheme:light;--bg:#eef1f5;--panel:#ffffff;--floor:#dde3ea;--line:#c3ccd9;--steel:#5f6b86;--steel2:#7d89a3;--ink:#1a2133;--mist:#566179;--accentT:#8a5300;--brick:#c2452e;--brickT:#a3321d;--violet:#6a5aa0;--goodT:#1f7a4d;--rackInk:#ffffff;--elev:#f7f9fb;--lift:0 1px 2px rgba(26,33,51,.08),0 8px 24px rgba(26,33,51,.08)}
-/* Themes (SU:2c, THEMES in src/company.js): the accent colour, in both Lights. --accent fills buttons and marks,
-   --onAccent is the writing on it, --accentT is accent-coloured writing on the page. Amber (also in :root) is the
-   starting theme. A swatch is drawn with its own data-theme, so it shows that theme's colour whatever the page's is.
-   Each pair keeps 4.5:1 contrast (browser test "themes (SU:2c)"). A new theme needs its id in THEMES and firestore.rules. */
-[data-theme=amber]{--accent:#ffb547;--accentT:#ffb547;--onAccent:#1a1206}
-[data-theme=amber][data-lights=day]{--accentT:#8a5300}
-[data-theme=blue]{--accent:#6aaeff;--accentT:#6aaeff;--onAccent:#0a1a33}
-[data-theme=blue][data-lights=day]{--accentT:#1f56b8}
-[data-theme=teal]{--accent:#3ccfc6;--accentT:#3ccfc6;--onAccent:#03211f}
-[data-theme=teal][data-lights=day]{--accentT:#0b6e69}
-[data-theme=purple]{--accent:#b89dff;--accentT:#b89dff;--onAccent:#1d1033}
-[data-theme=purple][data-lights=day]{--accentT:#6b3fc6}
-[data-theme=indigo]{--accent:#9aa2ff;--accentT:#9aa2ff;--onAccent:#10133d}
-[data-theme=indigo][data-lights=day]{--accentT:#4049c9}
-[data-theme=pink]{--accent:#ff8fc8;--accentT:#ff8fc8;--onAccent:#2e0a1c}
-[data-theme=pink][data-lights=day]{--accentT:#b3246e}
-[data-theme=yellow]{--accent:#f2d64b;--accentT:#f2d64b;--onAccent:#2a2300}
-[data-theme=yellow][data-lights=day]{--accentT:#6e5800}
+@import "./theme.css"; /* the colours, by Lights and theme */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation} /* a tap counts at once: without it Safari waits a third of a second for a second tap whenever the page is zoomed in. Pinching still zooms. */

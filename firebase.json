@@ -36,6 +36,23 @@
         ]
       },
       {
+        "source": "/driver/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "DENY"
+          }
+        ]
+      },
+      {
         "source": "/sw.js",
         "headers": [
           {

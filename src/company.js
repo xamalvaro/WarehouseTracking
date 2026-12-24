@@ -44,7 +44,7 @@ export const logoBytes = url => {
 };
 
 // Themes (SU:2c): the accent colour, made for both Lights (night and day stay each phone's own switch). The colours
-// are in src/style.css ([data-theme=…]); firestore.rules lists the same ids (the unit test checks all three agree).
+// are in src/theme.css ([data-theme=…]); firestore.rules lists the same ids (the unit test checks all three agree).
 // Amber, today's look, is the starting theme. No red or green: in the app red means a problem and green means OK.
 export const THEMES = [
   { id: "amber", name: "Amber" },

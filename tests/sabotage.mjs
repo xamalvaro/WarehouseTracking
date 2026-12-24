@@ -869,7 +869,7 @@ export const SABOTAGE = [
   },
   {
     name: "a theme's day writing colour is too light to read (SU:2c)",
-    file: "src/style.css",
+    file: "src/theme.css",
     find: "[data-theme=teal][data-lights=day]{--accentT:#0b6e69}",
     put: "[data-theme=teal][data-lights=day]{--accentT:#3ccfc6}",
     fails: ["themes: every theme in night and day keeps 4.5:1 text contrast (writing on a Save button, accent writing on a card, the page and the floor)"],

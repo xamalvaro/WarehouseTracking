@@ -143,7 +143,7 @@ test("download everything: reads every collection and meta document firestore.ru
   const rules = readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8"),
     found = re => [...rules.matchAll(re)].map(m => m[1]).sort();
   // Top-level collections only: views/{key}/shipped (6B) is each shipping record's customer copy, made again from
-  // shipments (customerCopyOf), so the file leaves it out.
+  // shipments (customerCopyOf), so the file leaves it out. What is under a trip is in it (BACKUP_UNDER).
   assert.deepEqual(found(/match \/(\w+)\/\{\w+\}\s*\{/g).filter(c => c !== "databases"), [...BACKUP_COLLECTIONS].sort(), "collections");
   assert.deepEqual(found(/match \/meta\/(\w+)\s*\{/g), [...BACKUP_META].sort(), "meta documents");
 });
@@ -163,6 +163,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, Shipping rec
       bills: {},
       sent: {},
       plans: {},
+      trips: {},
       meta: { layout: { rev: 3, items: [{ id: "R1", kind: "rack" }] }, seq: { item: 5002 } },
     },
     xlsx = everythingWorkbook({
@@ -177,7 +178,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, Shipping rec
   const j = JSON.parse(files["data.json"].toString("utf8"));
   assert.deepEqual([j.format, j.version, j.project, j.madeBy], ["warehouse-backup", 1, "demo-warehouse", "sam@example.com"]);
   assert.deepEqual(j.collections, data, "every document, field for field");
-  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, requests: 1, shipments: 1, charges: 1, bills: 0, sent: 0, plans: 0, meta: 2 });
+  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, requests: 1, shipments: 1, charges: 1, bills: 0, sent: 0, plans: 0, trips: 0, meta: 2 });
   const { sheets } = readXlsx(files["warehouse.xlsx"]);
   assert.deepEqual(sheets.map(s => s.name), ["Items", "Shipped", "Shipping record", "History", "People", "Space"]);
   const shipped = values(sheets[1]);
