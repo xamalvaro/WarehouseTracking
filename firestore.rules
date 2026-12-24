@@ -258,7 +258,7 @@ service cloud.firestore {
         && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
         && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
     }
-    // Our trucks (TP:6, ADR 0030): { trucks: { id: { name, kind, l, w, h, doorW, doorH, maxLbs, axles } }, names: { id: the name
+    // Our trucks (TP:6, ADR 0030): { trucks: { id: { name, kind, l, w, h, doorW, doorH, maxLbs, axles, liftgate } }, names: { id: the name
     // in small letters }, last: the id this save is about }. Admins add, change and delete them; everyone on the list
     // picks one. One truck a save, so rules (which can't loop) can check the one that changed. Sizes: whole inches and
     // pounds, the same limits as LIMITS in src/packer.js, the door no bigger than the inside. names is there so that no
@@ -267,6 +267,7 @@ service cloud.firestore {
     // wall, empty and max: pounds on each axle, maxTotal }, the axles those of its kind. An app from before them that turns
     // a box truck with them into a trailer is refused, rather than leave the wrong axles there. The same limits as
     // AXLE_LIMITS in src/ourtrucks.js.
+    // liftgate (WD:5, optional): the most its liftgate takes, in whole pounds, 0 for none (LIFTGATE_MAX in src/ourtrucks.js).
     function goodAxle(a, k) {
       return a.empty[k] is int && num(a.empty[k], 500, 40000) && a.max[k] is int && num(a.max[k], 1000, 60000)
         && a.empty[k] < a.max[k];
@@ -283,7 +284,8 @@ service cloud.firestore {
                  && goodAxle(a, 'steer') && goodAxle(a, 'drive') && goodAxle(a, 'trailer')));
     }
     function ourTruck(t) {
-      return t is map && t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs', 'axles'])
+      return t is map && t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs', 'axles', 'liftgate'])
+        && (!('liftgate' in t) || (t.liftgate is int && num(t.liftgate, 0, 10000)))
         && (!('axles' in t) || goodAxles(t.axles, t.kind))
         && str(t.name, 1, 40) && t.name.matches('(?s).*\\S.*') && t.kind in ['box', 'trailer']
         && t.l is int && num(t.l, 60, 720) && t.w is int && num(t.w, 36, 120) && t.h is int && num(t.h, 36, 132)
@@ -324,10 +326,10 @@ service cloud.firestore {
       return !('places' in d) || (validPlaces(d.places)
         && (d.places.save == d.save || d.diff(was).affectedKeys().hasOnly(['name', 'who', 'at', 'save', 'was'])));
     }
-    // This app always saves a plan's truck with its axle numbers, so one without them, over one that has them, is from an
-    // app that doesn't know them: refused, or an admin's numbers would go from the plan without a word.
-    function axlesKept(d, was) {
-      return 'axles' in d.truck || !('axles' in was.truck);
+    // This app always saves a plan's truck with its axle numbers and its liftgate, so one without either, over one that has
+    // it, is from an app that doesn't know it: refused, or an admin's numbers would go from the plan without a word.
+    function numbersKept(d, was) {
+      return ('axles' in d.truck || !('axles' in was.truck)) && ('liftgate' in d.truck || !('liftgate' in was.truck));
     }
     function validTruckPlan(d) {
       return d.keys().hasOnly(['name', 'truck', 'ids', 'by', 'order', 'stackOn', 'places', 'fit', 'of', 'stops', 'who', 'at', 'save', 'was'])
@@ -341,7 +343,7 @@ service cloud.firestore {
       allow read: if allowed();
       allow create: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, {});
       allow update: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, resource.data)
-        && axlesKept(request.resource.data, resource.data)
+        && numbersKept(request.resource.data, resource.data)
         && request.resource.data.was == resource.data.save && request.resource.data.save != resource.data.save;
       allow delete: if allowed();
     }

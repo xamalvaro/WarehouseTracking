@@ -12,8 +12,9 @@ import { placeText, whereText } from "../base/places.js";
 import { mayLoad } from "./axle-weights.js";
 import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
 import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
+import { HOLD_IT } from "./holding.js";
 import { stopColor } from "./stops.js";
-import { carryOver, putWords, sameStart, wayWords } from "./steps.js";
+import { carryOver, putWords, sameStart, startOf, wayWords } from "./steps.js";
 
 let on = false,
   shown = [], // the changes said on screen now, by key
@@ -186,18 +187,26 @@ function put(sel, h) {
   if (el.shown !== h) el.innerHTML = el.shown = h;
 }
 const stopBadge = k => `<i class="tkstop" style="background:${stopColor(k)}">${k + 1}</i>`;
-function stepHtml(L, p) {
+function stepHtml(L, p, steps) {
   const it = itemOf(p),
     way = wayWords(p),
     under = p.on === null ? 0 : L.loads.find(q => q.id === p.on).n,
     lines = [
       ["Get it from", esc(placeText(it))],
-      ["Put it", `<b>${putWords(p, L.truck, under)}</b>`],
+      ["Put it", `<b>${putWords(p, L.truck, under)}</b>`, p === steps[0] && startOf(steps) > 0 && HOLD_IT],
       way && ["Which way", way],
       L.stops.length && ["Stop", `${stopBadge(p.stop)} ${esc(L.stops[p.stop].name)}`],
     ].filter(Boolean);
-  return `<div class="tksthead"><u>${p.n}</u><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · ${sizeWords(it)}</small></span></div><dl class="tkstdl">${lines.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  return `<div class="tksthead"><u>${p.n}</u><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · ${sizeWords(it)}</small></span></div><dl class="tkstdl">${lines.map(([k, v, more]) => `<dt>${k}</dt><dd>${v}</dd>${more ? `<dd class="tkholdit">${more}.</dd>` : ""}`).join("")}</dl>`;
 }
+const withItems = steps => steps.map(p => ({ ...p, it: itemOf(p) }));
+// What is on the truck as legWeights and holdingOf take it. loads: the items in loading order, each with its item, `it`.
+export const tripOf = ({ truck, stops, loads }) => ({
+  truck,
+  placed: loads,
+  items: loads.map(p => ({ id: p.id, weight: goodWeight(p.it.weight) ? p.it.weight : 0, stop: p.stop })),
+  stops: stops.map((s, k) => k),
+});
 // What isn't on the truck: left out of the plan, on hold, and with no place in it (come too late, or a size changed).
 function notOn(L, P, noPlace) {
   const out = L.left.filter(x => !goneWhy(x.id) && findAny(x.id));
@@ -217,7 +226,8 @@ export function loadingSheet(P) {
   return {
     truck: L.truck,
     stops: L.stops.length ? L.stops : [{ key: "", name: "", who: "" }],
-    loads: steps.map(p => ({ ...p, it: itemOf(p), under: p.on === null ? 0 : L.loads.find(q => q.id === p.on).n })),
+    byHand: !!L.setup.held,
+    loads: withItems(steps).map(p => ({ ...p, under: p.on === null ? 0 : L.loads.find(q => q.id === p.on).n })),
     left: [
       ...(late.length ? [{ why: "No place in this plan", names: late.map(shortName) }] : []),
       ...leftReasons({ left, held, truck: L.truck }),
@@ -263,7 +273,7 @@ export function renderLoading(P, open) {
   if (nowId !== undefined && !pressing && nowId !== (now?.id ?? null)) movedAt = performance.now();
   nowId = now?.id ?? null;
   const show = $("#tkStep").contains(document.activeElement) && document.activeElement.dataset.tshow;
-  put("#tkStep", now ? stepHtml(L, now) : endHtml(L, P, S, open));
+  put("#tkStep", now ? stepHtml(L, now, steps) : endHtml(L, P, S, open));
   if (show) ($(`#tkStep [data-tshow="${show}"]`) || $("#tkEnd")).focus({ preventScroll: true });
   const foot = $("#tkFoot").contains(document.activeElement);
   $("#tkBack").disabled = !k || goneWhy(L.done[k - 1]) === "shipped"; // that one can't come off the truck here

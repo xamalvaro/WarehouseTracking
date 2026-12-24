@@ -122,9 +122,11 @@
 .tkaxle .prog i{background:var(--steel)}.tkaxle.ok .prog i{background:var(--good)}.tkaxle.close .prog i{background:#d08a1c}
 .tkaxle.over .prog i{background:var(--brick)}.tkaxle.over span{color:var(--brickT);font-weight:700}
 .tkaxover{margin-top:12px;padding:8px 12px;border:1px solid var(--brick);border-radius:10px}.tkaxover[hidden]{display:none}
-.tkaxstart{margin:12px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px}.tkaxstart[hidden]{display:none}
 .tkaxover b{display:block;color:var(--brickT)}.tkaxover p{margin:2px 0 0}
 .tkstack[hidden]{display:none}
+/* Hold it in place, and Too heavy for the liftgate (WD:5). */
+.tkhold li{flex-wrap:nowrap;gap:12px;padding:10px 12px}.tkhold li>span{min-width:0}.tkhold svg{flex:none}
+.tkhold b{display:block}.tkhold small{color:var(--ink)}.tkhold .miss b{color:var(--brickT)}
 .tkwts{margin-top:8px}.tkwts form{display:flex;gap:8px}.tkwts input{width:92px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.tkwts input[aria-invalid]{border-color:var(--brickT)}
 .tkwts .msg{flex:1 1 100%;margin:0}
 .truck .tkmvaxles{flex:1 1 100%;margin:0;font-size:13px;line-height:1.35;color:var(--mist)}.tkmvaxles b{color:var(--brickT)}
@@ -138,7 +140,7 @@
 .tksthead small{display:block;font-size:14px;color:var(--mist)}
 .tksthead u{flex:none;display:grid;place-items:center;min-width:46px;height:46px;padding:0 6px;border-radius:10px;background:var(--accent);color:var(--onAccent);font:700 22px Oxanium,sans-serif;text-decoration:none}
 .tkstdl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:14px 0;font-size:15px}
-.tkstdl dt{color:var(--mist)}.tkstdl dd{margin:0}.tkstdl .tkstop{display:inline-grid;width:24px;height:24px;font-size:13px}
+.tkstdl .tkholdit{grid-column:1/-1;font-weight:700}.tkstdl dt{color:var(--mist)}.tkstdl dd{margin:0}.tkstdl .tkstop{display:inline-grid;width:24px;height:24px;font-size:13px}
 .tkstep h3{margin-top:0;font-size:20px}.tkstep h4{margin:14px 0 0}.tkstep em{font:600 13px "IBM Plex Sans",sans-serif;color:var(--brickT)}
 .tkfoot{position:sticky;bottom:-14px;margin:0 -16px -14px;padding:10px 16px 14px;background:var(--panel)}
 .tkfoot .btns{display:grid;grid-template-columns:1fr 2fr;gap:10px}
@@ -196,6 +198,7 @@
 /* A short one: only the view from above, or where the item goes would be under the buttons. From the side is in 3D. */
 @media (max-width:760px) and (min-height:501px) and (max-height:799px){
  .loading .tkcap~.tkcap,.loading .tkcap~.tkcap~*{display:none}
+ .tkstdl{gap:7px 16px;margin:12px 0}
 }
 /* Held sideways: the drawing beside the steps, as on a computer. */
 @media (max-height:500px){
@@ -207,6 +210,7 @@
  .loading .tkdraw{overflow:auto}
  .loading .tksteps{padding:10px 14px 0;border-left:1px solid var(--line);overflow:auto}
  .loading .tkfoot{bottom:0;margin:0 -14px;padding:8px 14px}
+ .tkstdl{gap:5px 16px;margin:8px 0}
 }
 
 /* The printed loading sheet (TP:5, src/app/truck/sheet.js): letter, on more pages when it is long. Labels print with no
@@ -221,7 +225,7 @@
 .shstop{display:inline-grid;place-items:center;width:14pt;height:14pt;border:1pt solid #000;border-radius:50%;font:700 8.5pt Oxanium,sans-serif}
 /* What is over is in a frame: no colour on paper. */
 .tksheet .shaxles{display:flex;flex-wrap:wrap;align-items:baseline;gap:1pt 12pt;margin:0 0 3pt;font-size:8.5pt}.shover{padding:0 3pt;border:1pt solid #000}
-.tksheet .shstart{margin:0 0 3pt;font-size:8.5pt}
+.shhold{margin:0 0 6pt;padding:4pt 6pt;border:1pt solid #000;font-size:9pt;break-inside:avoid}
 .shaxles small{font-size:8pt;color:#444}
 .shdraw{margin:8pt auto 6pt}.shdraw svg{display:block;width:100%;height:auto}
 .shdraw text{fill:#000;font-weight:700;text-anchor:middle}.shdraw p{display:flex;justify-content:space-between;font-size:8.5pt}

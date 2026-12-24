@@ -11,9 +11,12 @@ import {
   axleBoxes,
   axleProblem,
   axlesOf,
-  changesTo,
   cleanName,
+  liftgateOf,
+  liftgateProblem,
   nameKey,
+  numbersTo,
+  ownLiftgate,
   sameTruck,
   sizeProblem,
   truckDoc,
@@ -173,6 +176,7 @@ function setKind(kind) {
   for (const b of form().querySelectorAll("[data-tkind]"))
     b.setAttribute("aria-pressed", String(b.dataset.tkind === kind));
   for (const g of form().querySelectorAll("[data-taxles]")) g.hidden = g.dataset.taxles !== kind;
+  for (const g of form().querySelectorAll("[data-tlift]")) g.hidden = g.dataset.tlift !== kind;
   const { axles, kind: was } = T.form.from;
   $("#tkAxlesSay").textContent =
     (axles && was === kind
@@ -206,9 +210,13 @@ function say(words, bad = []) {
   $("#tkSizeMsg").textContent = words;
 }
 // id: one of ours, or null for a new one; from: what the boxes start with; mine: the kind whose typed size it was.
-// boxes: what the axles' boxes start with, for each kind.
+// boxes: what the axles' and the liftgate's boxes start with, for each kind.
 function openForm(id, from, mine = null) {
-  const start = kind => axleBoxes(kind, from.kind === kind ? from.axles : null);
+  // Its own numbers for its own kind; the other kind's boxes have the usual ones.
+  const start = kind => ({
+    ...axleBoxes(kind, from.kind === kind ? from.axles : null),
+    [`${kind}Lift`]: liftgateOf({ id: KINDS[kind], liftgate: from.kind === kind ? from.liftgate : undefined }),
+  });
   T.form = { id, from, mine, boxes: { box: start("box"), trailer: start("trailer") } };
   fill(from);
   say("");
@@ -246,25 +254,31 @@ function saveForm() {
     was = now ? truckDoc(now) : null,
     all = { ...was, ...ch },
     { kind } = all,
-    // The axles' boxes the same way, over what is saved now.
+    // The axles' boxes and the liftgate's the same way, over what is saved now.
     retyped = kd => Object.keys(F.boxes[kd]).filter(k => !F.id || num(box(k).value) !== F.boxes[kd][k]),
-    axNow = was?.kind === kind ? was.axles : null,
-    axBoxes = { ...axleBoxes(kind, axNow), ...Object.fromEntries(retyped(kind).map(k => [k, num(box(k).value)])) },
+    same = was?.kind === kind ? was : null,
+    lift = `${kind}Lift`,
+    { [lift]: liftgate, ...axBoxes } = {
+      ...axleBoxes(kind, same?.axles),
+      [lift]: liftgateOf({ id: KINDS[kind], liftgate: same?.liftgate }),
+      ...Object.fromEntries(retyped(kind).map(k => [k, num(box(k).value)])),
+    },
     key = nameKey(all.name),
     like = Object.entries(T.ours).find(([id, o]) => id !== F.id && nameKey(o.name) === key);
   if (!all.name) return say("Give the truck a name, like Box truck 2.", ["name"]);
   if (parseCode(all.name)) return say("That's a label, not a name. Type the truck's name.", ["name"]);
   if (like) return say(`There is already a truck called ${like[1].name}.`, ["name"]);
-  // Another admin changed its kind while this form was open: the axles typed here aren't the ones it has.
+  // Another admin changed its kind while this form was open: the axles and the liftgate typed here aren't the ones it has.
   if (kind !== t.kind && retyped(t.kind).length)
     return say(
-      `Someone else made this a ${kind === "box" ? "box truck" : "trailer"} just now. Press Cancel, then Change, to type its axle numbers.`,
+      `Someone else made this a ${kind === "box" ? "box truck" : "trailer"} just now. Press Cancel, then Change, to type its axle numbers or liftgate limit.`,
     );
-  const wrong = sizeProblem(all) || axleProblem(kind, axBoxes);
+  const badLift = liftgateProblem(liftgate),
+    wrong = sizeProblem(all) || (badLift && { words: badLift, bad: [lift] }) || axleProblem(kind, axBoxes);
   if (wrong) return say(wrong.words, wrong.bad);
-  all.axles = axlesOf(kind, axBoxes, axNow);
-  const axles = changesTo(was?.axles, all.axles);
-  if (axles !== undefined) ch.axles = axles;
+  all.axles = axlesOf(kind, axBoxes, same?.axles);
+  all.liftgate = ownLiftgate(kind, liftgate);
+  Object.assign(ch, numbersTo(was, all));
   if (!F.id && Object.keys(T.ours).length >= TRUCKS_MAX) return say(`There can be ${TRUCKS_MAX} trucks at most.`);
   const id = F.id || Sync.newId(),
     truck = truckFrom(all),

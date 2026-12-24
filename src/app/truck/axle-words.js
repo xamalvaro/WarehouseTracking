@@ -1,7 +1,7 @@
 // The words for the weight on each axle (WD:3), from the sums in src/axles.js: `w` below is what legWeights hands back.
 // No page and no Firebase here, so tests/axles.test.js checks them, and the printed sheet (sheet.js) uses the same ones.
 import { FRONT_AXLES, legWeights } from "../../axles.js";
-import { feetWords, startOf } from "./steps.js";
+import { startOf } from "./steps.js";
 
 const NAMES = {
   front: "Front axle",
@@ -71,19 +71,16 @@ export function overBox(w, k) {
 }
 export const missingWords = w => (w.noWeight ? `Can't tell: ${items(w.noWeight)} no weight` : "");
 
-// A load that starts away from the front wall (WD:4), in HTML; "" when it doesn't. It names the axle that would be over
-// with the load against the wall, when one would. That it has to be held is always said: braking slides it forward.
-// trip: { truck, placed, items, stops }, as legWeights takes them.
-export function startHtml(trip) {
-  const from = startOf(trip.placed);
-  if (!from) return "";
-  const against = legWeights({ ...trip, placed: trip.placed.map(p => ({ ...p, x: p.x - from })) }),
+// The axle a load that starts away from the front wall was slid back for (WD:4): the one the most over its limit with the
+// load against the wall, "front axle"; "" when none would be. trip: { truck, placed, items, stops }, as legWeights takes them.
+export function axleOff(trip) {
+  const from = startOf(trip.placed),
+    against = legWeights({ ...trip, placed: trip.placed.map(p => ({ ...p, x: p.x - from })) }),
     [most] = against.legs
       .flatMap(leg => leg.axles)
       .filter(c => isOver(c) && FRONT_AXLES.includes(c.key))
-      .sort((a, b) => b.lbs - b.max - (a.lbs - a.max)),
-    why = most ? `, to take weight off the ${lower(NAMES[most.key])}` : "";
-  return `Starts ${feetWords(from)} from the front wall${why}. <b>Hold it with a load bar or straps:</b> nothing is in front of it.`;
+      .sort((a, b) => b.lbs - b.max - (a.lbs - a.max));
+  return most ? lower(NAMES[most.key]) : "";
 }
 
 // The same in one line, in sight while items are moved by hand: [{ words, over }].

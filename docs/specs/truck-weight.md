@@ -28,7 +28,7 @@ The box truck has a liftgate in these numbers. Alvaro works with two regular dri
 4. Dimensional weight is never used as a weight: it comes from an item's size, and is about twice the real weight for an ATOSA fridge.
 5. Over is a strong warning, not a block, for places set by hand: the person may know the truck better. The packer itself (WD:4) never makes a plan that is over when it can be avoided.
    - **How it balances (WD:4):** a plan with no axle over stays as it is. Otherwise the whole load slides toward the doors, by the fewest inches that leave no axle over on any leg. If that isn't enough, another plan the packer tried is taken, only if it leaves no more behind; and if none does it, the one over by the least.
-   - A load that starts away from the front wall can slide forward when braking, so the page and the sheet always say to hold it with a load bar or straps.
+   - A load that starts away from the front wall can slide forward when braking, so the page and the sheet always say to hold it with a load bar or straps (WD:5: **Hold it in place**, with where the bars go and what the straps must be rated for).
    - Started again part way (**Start again with the new plan**), the load still starts where it did, unless that is worse for an axle: what is loaded doesn't come off for an inch.
 6. It is an estimate. The page and the sheet say to weigh a heavy load before the highway.
 7. The same items, truck and choices always give the same numbers.
@@ -57,7 +57,7 @@ legWeights({ truck, placed, items, stops }) → {
 | WD:2 Axle numbers on each truck | `src/ourtrucks.js`, `src/sync.js`, `firestore.rules`, `tests/emulator.test.js`, `src/app/truck/panels.js`, `index.html` | WD:1, mock-up |
 | WD:3 Show it on the page and the sheet | `src/app/truck/`, `src/truck.css`, `tests/truck.mjs` | WD:2 |
 | WD:4 Pack for balance | `src/packer.js`, `tests/packer.test.js` | WD:3 |
-| WD:5 Straps, load bars and liftgate | `src/app/truck/`, the loading sheet | WD:4 |
+| WD:5 Straps, load bars and liftgate | `src/app/truck/holding.js`, `hold-list.js`, the loading sheet, `src/ourtrucks.js`, `firestore.rules` | WD:4 |
 | TP:8 Sprinter van | wheel wells, side door, its own limits | **On hold** (Alvaro, 2026-12-24) until WD is done |
 
 One at a time: they share files. **Each one asks Alvaro before it merges** (2026-12-24).

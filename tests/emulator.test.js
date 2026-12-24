@@ -1351,6 +1351,20 @@ describe("warehouse map against the emulators", () => {
       await save(ana, "p1", { truck: truck({ kind: "trailer", axles: trailer53 }) }, "new");
       assert.deepEqual((await get("plans/p1")).truck.axles, trailer53);
     });
+    test("a liftgate limit (WD:5): an admin saves it, and an app from before it can't lose it", async () => {
+      await saveTruck(alice, "t0", truck({ name: "Van" })); // none: as good as before
+      await saveTruck(alice, "t1", truck({ liftgate: 1250 }));
+      await assert.rejects(ana.sync.saveTruck("t1", { liftgate: 5000 }), DENIED, "a worker");
+      await assert.rejects(alice.sync.saveTruck("t1", { liftgate: 10001 }), DENIED, "more than any takes");
+      // As an app from before it changes a truck, then a plan's own copy.
+      await alice.sync.saveTruck("t1", { maxLbs: 9000 });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, truck({ liftgate: 1250, maxLbs: 9000 }));
+      await save(ana, "p1", { truck: truck({ liftgate: 1250 }) });
+      const { save: was } = await get("plans/p1");
+      await assert.rejects(save(ana, "p1", {}, was), DENIED, "dropped from a plan");
+      await save(ana, "p1", { truck: truck({ liftgate: 0 }) }, was);
+      assert.equal((await get("plans/p1")).truck.liftgate, 0);
+    });
     test("a broken plan is refused, and one saved from an older save than the one there", async () => {
       for (const [why, o] of [["a long name", { name: "x".repeat(61) }], ["no items", { ids: [] }], ["too many items", { ids: Array(501).fill("a") }],
         ["a bad truck", { truck: truck({ doorH: 91 }) }], ["another field", { note: "x" }]])

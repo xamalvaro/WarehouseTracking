@@ -10,7 +10,7 @@ import { clearAll, clearAuth, allow, put, putMany, get, list } from "./seed.mjs"
 import { codeFor } from "../src/model.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
 import { AXLES, legWeights } from "../src/axles.js";
-import { startHtml } from "../src/app/truck/axle-words.js";
+import { holdingOf } from "../src/app/truck/holding.js";
 import { sheetHtml } from "../src/app/truck/sheet.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
@@ -189,11 +189,15 @@ try {
   const usual = await S.inputValue('#tkSize [name="driveMax"]');
   await typeTruck(S, { doorH: 71, driveEmpty: 34000 });
   ok("Weight on the axles has a trailer's usual numbers; an axle too heavy empty is refused, and the boxes are at least 44 px", usual === "34000" && !(await seen(S, '#tkSize [name="frontMax"]')) && /Drive axles, empty: this must be less than its limit/.test(await text(S, "#tkSizeMsg")) && !(await small(S)).length && !(await get("meta/trucks")), usual + (await text(S, "#tkSizeMsg")) + (await small(S)).join());
-  await typeTruck(S, { driveEmpty: 14000 });
+  // Its liftgate (WD:5): none on a usual trailer, so nothing is too heavy for it until a limit is typed.
+  const noLift = await S.inputValue('#tkSize [name="trailerLift"]');
+  await typeTruck(S, { driveEmpty: 14000, trailerLift: 1100 });
   await until(async () => (await truckRows(A)).includes("Reefer trailer"));
   const canChange = await seen(A, "#tkAddTruck, [data-tchange]");
   await pickTruck(A, "Reefer trailer");
   ok("…saved, a worker's phone can pick it, and what is too tall for its door is left out", (await text(A, "#tkTruckName")) === "Reefer trailer" && /72 in, the door is 71 in/.test(await text(A, "#tkLeft")) && (await counts(A)).fit === 14 && !canChange, canChange + (await text(A, "#tkLeft")));
+  const lift = await text(A, "#tkLiftList");
+  ok("…with its liftgate limit, and what is heavier is listed: use a dock or a forklift (WD:5)", noLift === "0" && (await get("meta/trucks").then(d => Object.values(d.trucks)[0].liftgate)) === 1100 && /^Suite 410 · crate, 1,150 lbs ?This truck's liftgate takes 1,100\. Use a dock or a forklift at both ends\.$/.test(lift), noLift + lift);
   // Standard 7: Change held open while another admin saves the same truck.
   await S.click("#tkTruckBtn");
   await S.click("[data-tchange]");
@@ -496,7 +500,8 @@ try {
   const load = Array.from({ length: 17 }, (_, k) => { const [, l, w, h, weight] = [["crate", 60, 42, 40, 670], ["pallet", 48, 40, 48, 640], ["box", 40, 36, 30, 210]][k % 3]; return { id: `n${k}`, l, w, h, weight, stop: k % 3 }; }),
     pack = packTruck({ truck: TRUCKS.box26, items: load, stops: [0, 1, 2], stackOn: load.map(i => i.id) }),
     page1 = sheetHtml({
-      truck: TRUCKS.box26, weights: legWeights({ truck: TRUCKS.box26, placed: pack.placed, items: load, stops: [0, 1, 2] }), start: startHtml({ truck: TRUCKS.box26, placed: [{ id: "a", x: 46, l: 40 }], items: [{ id: "a", weight: 9000 }] }), totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
+      truck: TRUCKS.box26, weights: legWeights({ truck: TRUCKS.box26, placed: pack.placed, items: load, stops: [0, 1, 2] }), // The longest box: both bars, straps and a liftgate that takes none of them.
+      holding: holdingOf({ truck: { ...TRUCKS.box26, liftgate: 1 }, placed: pack.placed.map(p => ({ ...p, x: p.x + 1 })), items: load, stops: [0, 1, 2] }), totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
       rows: pack.placed.map((p, k) => { const i = load.find(x => x.id === p.id); return { ...p, n: k + 1, stop: i.stop, label: `0A${10 + k}`, type: "Un-palletized", size: `${i.l}×${i.w}×${i.h}`, weight: i.weight, from: "Aisle C, Bottom level, bay 12", put: "Right side, 13 ft 10 in from front" }; }),
     });
   const pagesAt = async big => {
@@ -647,14 +652,14 @@ try {
   // Balance (WD:4): 9,000 lbs by the front wall is too much on the front axle, so the load starts farther back.
   const axles = () => text(A, "#tkAxleRows");
   await A.evaluate(() => (window.print = () => (window.__sheet = document.querySelector("#printArea").innerHTML)));
-  const paper = async () => { await A.click("#tkPrint"); return A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return [".shaxles", ".shstart"].map(s => d.querySelector(s)?.textContent || "").join(" "); }); };
-  const slid = await text(A, "#tkAxStart"), feet = /^Starts (\d ft(?: \d+ in)?) from/.exec(slid)?.[1], slidOver = await axles(), slidPaper = await paper();
+  const paper = async () => { await A.click("#tkPrint"); return A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return [".shaxles", ".shhold"].map(s => d.querySelector(s)?.textContent || "").join(" "); }); };
+  const slid = await text(A, "#tkHoldList"), feet = /^Bar at (\d ft(?: \d+ in)?) from the front wall/.exec(slid)?.[1], slidOver = await axles(), slidPaper = await paper();
   await A.locator("#tkAxles").scrollIntoViewIfNeeded();
   await A.screenshot({ path: SHOTS + "truck-phone-day-slid.png" });
   await A.click("#tkStart");
   const step1 = await step();
   await press("#tkStop");
-  ok("A load too heavy by the front wall starts farther back: the page and the sheet say how far and to hold it, and the first loading step says the distance", !!feet && / to take weight off the front axle\. Hold it with a load bar or straps: nothing is in front of it\.$/.test(slid) && !/over/.test(slidOver) && slidPaper.endsWith(slid) && new RegExp(`Put it ?(Left|Right) side, ${feet} from the front wall`).test(step1), [slid, slidOver, slidPaper, step1].join(" | "));
+  ok("A load too heavy by the front wall starts farther back: the page and the sheet say where the bars go and how strong the straps are (WD:5), and the first loading step says the distance and to hold it", !!feet && /^Bar at .*In front of items? 1\b.*: the load starts here, to take weight off the front axle\. ?Bar at .* from the front wall ?Behind items? .*\d\. Move it up after each stop\. ?Straps rated for 4,500 lbs in all ?Half of the 9,000 lbs/.test(slid) && !/over/.test(slidOver) && slidPaper.includes(`a bar at ${feet} from the front wall, in front of`) && /moved up after each stop · straps rated for 4,500 lbs in all\./.test(slidPaper) && /from the front wall ?Hold it with a load bar or straps\./.test(step1) && new RegExp(`Put it ?(Left|Right) side, ${feet} from the front wall`).test(step1), [slid, slidOver, slidPaper, step1].join(" | "));
   // Too much on the front axle (WD:3), until stop 1 is off: every crate moved to the front wall by hand.
   const go1 = async (id, way) => { await A.click(`#tkOrder [data-tload="${id}"]`); await A.click(`[data-tway="${way}"]`); };
   const six = await rows();
@@ -673,7 +678,7 @@ try {
   await A.click('[data-tleg="0"]');
   await A.click("#tkMove");
   for (const id of six.slice(-2)) await go1(id, "doors");
-  ok("Moved toward the doors, the front axle isn't over any more, and that is in sight while moving (WD:3)", /^Front over by/.test(mvOver) && !/over/.test(await axles()) && (await A.isHidden("#tkAxOver")) && (await A.isHidden("#tkAxStart")) && /^Front (OK|close) · Rear OK · Total close$/.test(await text(A, "#tkMvAxles")) && (await A.isVisible("#tkMvAxles")), mvOver + (await axles()) + (await text(A, "#tkMvAxles")));
+  ok("Moved toward the doors, the front axle isn't over any more, and that is in sight while moving (WD:3)", /^Front over by/.test(mvOver) && !/over/.test(await axles()) && (await A.isHidden("#tkAxOver")) && !/In front of/.test(await text(A, "#tkHoldList")) && /^Front (OK|close) · Rear OK · Total close$/.test(await text(A, "#tkMvAxles")) && (await A.isVisible("#tkMvAxles")), mvOver + (await axles()) + (await text(A, "#tkMvAxles")));
   await A.click("#tkRepack");
   await A.click("#tkDone");
   // Where each item is in the view from above, as drawn: "x,y" in inches.

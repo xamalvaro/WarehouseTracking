@@ -1,7 +1,8 @@
 // The truck page (TP:3): what on the pick list fits in a truck, what doesn't and why, and the order to load it in. Its
 // stops and what is OK to stack on (TP:4) are in stops.js and stacking.js; loading step by step and the
 // printed sheet (TP:5) in loading.js and sheet.js; our trucks and saved plans (TP:6) in our-trucks.js and plans.js;
-// moving items by hand (TP:7) in moving.js; the weight on each axle (WD:3) in axle-weights.js.
+// moving items by hand (TP:7) in moving.js; the weight on each axle (WD:3) in axle-weights.js; what
+// holds the load, and the liftgate (WD:5), in holding.js and hold-list.js.
 import "../../truck.css";
 import { legWeights } from "../../axles.js";
 import { checkPlaces, neverFits, packTruck, trucksNeeded } from "../../packer.js";
@@ -17,8 +18,9 @@ import { printNow } from "../scan/print-labels.js";
 import { labelWords } from "../../storage.js";
 import { PL } from "../lists/pick-list.js";
 import { closeWeights, enteringWeights, mayLoad, renderAxles, resetAxles, wireAxles } from "./axle-weights.js";
-import { startHtml } from "./axle-words.js";
 import { flatView, typeColor } from "./flat-view.js";
+import { renderHolding } from "./hold-list.js";
+import { holdingOf } from "./holding.js";
 import { KEPT, OPEN, followList, idsNow, loadKept, saveKept } from "./kept.js";
 import { close3dTruck, leaveLook, renderLook, show3dTruck, wants3d, wireLook } from "./look-3d.js";
 import { NO_ROOM, emptyWords, isWhy, leftHtml, leftReasons, nameHtml, sizeWords } from "./left-out.js";
@@ -31,6 +33,7 @@ import {
   renderLoading,
   startLoading,
   stopLoading,
+  tripOf,
   wireLoading,
 } from "./loading.js";
 import {
@@ -118,14 +121,14 @@ function planNow() {
     TK.plan = KEPT.held ? heldPlan(load, KEPT.held) : packed(load);
     const trip = { ...load, placed: TK.plan.placed };
     TK.plan.weights = legWeights(trip);
-    TK.plan.start = startHtml(trip);
+    TK.plan.holding = holdingOf(trip, !!KEPT.held);
     TK.key = key;
   }
-  const { placed, left, totals, trucks, weights, start, behind = [] } = TK.plan;
+  const { placed, left, totals, trucks, weights, holding, behind = [] } = TK.plan;
   return {
     load,
     weights,
-    start,
+    holding,
     behind,
     truck,
     its,
@@ -257,8 +260,9 @@ function leaveMoving() {
 }
 function printSheet() {
   const P = planNow(),
-    { truck, stops, loads, left, totals } = loadingSheet(P) || {
+    { truck, stops, loads, left, totals, byHand } = loadingSheet(P) || {
       ...P,
+      byHand: !!KEPT.held,
       left: leftReasons(P),
       loads: P.loads.map((p, k) => ({
         ...p,
@@ -268,18 +272,12 @@ function printSheet() {
         stop: P.stopAt.get(p.id),
       })),
     };
-  const lbsOf = it => (goodWeight(it.weight) ? it.weight : 0),
-    trip = {
-      truck,
-      placed: loads,
-      items: loads.map(p => ({ id: p.id, weight: lbsOf(p.it), stop: p.stop })),
-      stops: stops.map((s, k) => k),
-    };
+  const trip = tripOf({ truck, stops, loads });
   printNow(
     sheetHtml({
       truck,
       weights: legWeights(trip),
-      start: startHtml(trip),
+      holding: holdingOf(trip, byHand),
       totals,
       stops,
       left,
@@ -288,7 +286,7 @@ function printSheet() {
         label: labelWords(it.code),
         type: TYPES[it.type].name,
         size: `${it.l}×${it.w}×${it.h}`,
-        weight: lbsOf(it),
+        weight: goodWeight(it.weight) ? it.weight : 0,
         from: whereText(it),
         put: putWords(p, truck, under, true),
       })),
@@ -306,6 +304,7 @@ function renderLists(P) {
   );
   $("#tkBar").style.width = `${Math.min(100, (100 * totals.lbs) / truck.maxLbs).toFixed(1)}%`;
   renderAxles(P);
+  renderHolding(P.holding, put);
   // By job or by customer stays in reach while either makes several stops.
   $("#tkStopBox").hidden = !several && stopsOf(going, KEPT.by === "job" ? "customer" : "job").length < 2;
   for (const b of $("#tkBy").children) b.setAttribute("aria-pressed", String(b.dataset.tby === KEPT.by));
