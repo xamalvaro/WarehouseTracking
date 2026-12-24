@@ -94,6 +94,8 @@ try {
   ok("3D that can't be fetched: the flat view, with a line saying so", !!(await until(() => A.isVisible("#tkDraw svg"))) && /3D view couldn't load/.test(await text(A, "#tkWhyFlat")));
   no3d = false;
   // The map opened again, not 3D pressed: some browsers remember a file they couldn't fetch until then.
+  // Once the pick list is saved: opened again within half a second of adding to it, the map had not saved it yet.
+  await until(async () => (await get("meta/picklist"))?.ids?.length === ITEMS.length);
   await A.reload();
   await A.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 });
   await A.click("#pickOv");
