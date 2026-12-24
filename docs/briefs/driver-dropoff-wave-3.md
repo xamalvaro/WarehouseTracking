@@ -1,5 +1,5 @@
 # Driver drop-off, wave 3: DR:3 Emails to the customer, and their Shipped tab
-One thread, one branch, one pull request. It starts once DR:2 is merged. **Not approved yet: the look and who starts ticked wait for Alvaro.**
+One thread, one branch, one pull request. It starts once DR:2 is merged. **Approved by Alvaro, 2026-12-24**, with every contact starting ticked.
 
 Read first: `docs/specs/driver-dropoff.md`, ADRs 0018, 0021, 0025 and 0032, `standards.md`, `coding-standards.md`, what DR:2 added to `functions/`, `src/app/truck/trip.js`, `src/app/settings/customer-access.js`, `src/shippedlist.js`, `src/customer.js`, `customers`, `views` and `trips` in `firestore.rules`.
 
@@ -15,8 +15,8 @@ Read first: `docs/specs/driver-dropoff.md`, ADRs 0018, 0021, 0025 and 0032, `sta
 7. **Correction:** when staff mark a stop not done after its customer was emailed, those customers get the second email. The question on the truck page says so first, from `staff/told`. Marked not done before any email: nothing is sent and the question stays as DR:2 has it.
 
 ## The tick (Settings › Customer access, admins)
-1. **Email them drop-offs** on each contact's row, saved at once. Which way it starts: Alvaro's answer.
-2. One optional field on `customers/{email}`, true or false. A contact without it follows the starting choice. Only admins change it; the contact can read it.
+1. **Email them drop-offs** on each contact's row, saved at once. It starts ticked for everyone, contacts from before this too (Alvaro, 2026-12-24).
+2. One optional field on `customers/{email}`, true or false. A contact without it is ticked. Only admins change it; the contact can read it.
 3. `addCustomer` writes the whole entry, so giving a contact another customer would lose the tick: keep it. An older app's save still may; say so in the ADR.
 
 ## The Shipped tab
