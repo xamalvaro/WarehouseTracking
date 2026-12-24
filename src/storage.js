@@ -1,6 +1,6 @@
 // The Storage report (SR): what each customer has in the warehouse now, for billing. Per customer: its items, the
 // square feet they take and how long each has been stored. Worked out from the items the phone already has (no reads).
-// No Firebase and no page here, so it is unit-tested (tests/unit.test.js).
+// No Firebase and no page here, so it is unit-tested (tests/unit/).
 
 import { goodWeight } from "./model.js";
 
@@ -79,7 +79,7 @@ export function storageReport(items, now = Date.now()) {
 // ---- Customer views (CV, ADR 0018) ----
 // A customer contact signs in and reads one document: their customer's view, made here from the items a staff phone
 // already holds (src/sync.js saves it; firestore.rules, /views). Only the fields below go in: never who moved an item,
-// its notes, history, flag or where it is (rack, side, floor). tests/unit.test.js checks every row holds only these.
+// its notes, history, flag or where it is (rack, side, floor). tests/unit/ checks every row holds only these.
 // damage (7A) only on a row whose item was marked damaged on arrival: what was damaged.
 export const VIEW_FIELDS = ["code", "job", "po", "itemNo", "type", "l", "w", "h", "lbs", "sqft", "since", "spot", "pick", "damage"];
 // A customer's request (CR, ADR 0020): at most this many labels, and a note this long (firestore.rules, /requests).

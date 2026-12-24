@@ -1,5 +1,5 @@
 // What the server part's emails say (ADR 0021), and sending one through Resend. No Firebase here, so it is unit-tested
-// (tests/unit.test.js). Plain text only: nothing a customer typed can become a link or markup in an admin's inbox.
+// (tests/unit/). Plain text only: nothing a customer typed can become a link or markup in an admin's inbox.
 // Stored too long and Still here? come from the map's own src/model.js (copied to shared/ by
 // scripts/functions-shared.mjs), so the email and the Needs attention card count them the same way (standard 35).
 import { goodTooLong, TOO_LONG_DAYS, onFloor, storedTooLong, storedTooLongWords, stillHereDue, stillHereWords } from "./shared/model.js";

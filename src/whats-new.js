@@ -7,7 +7,7 @@
 //   map:      lines for people who use the map (workers and admins). Plain, short, sentence case, at most 90 characters.
 //   customer: lines for customer contacts on their own page. Leave it out when the change isn't on their page.
 // One to three lines in all. Say what someone can now do, not how it was built ("Admins can delete an item", not
-// "Added a delete rule"). tests/unit.test.js checks the shape.
+// "Added a delete rule"). tests/unit/ checks the shape.
 
 // The entries, newest first, from the files: { "<path>/<n>.json": { map, customer } } (Vite's import.meta.glob in the
 // app, a folder read in the tests).

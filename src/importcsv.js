@@ -1,5 +1,5 @@
 // Import items (SU:1): reading a CSV file of items and checking each row. Loaded only when an admin chooses a file
-// (src/app/settings/import-items.js). No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
+// (src/app/settings/import-items.js). No page and no Firebase here, so all of it is unit-tested (tests/unit/).
 //
 // A row is either ready, refused (with why) or skipped (it may already be on the map: same customer, job, PO and item #
 // as an item not shipped). Real stock sheets are messy (II, Alvaro 2026-12-14), so a ready row may have been read

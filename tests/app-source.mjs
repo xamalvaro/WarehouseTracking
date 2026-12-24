@@ -11,3 +11,8 @@ export const appSource = () =>
     .filter(f => /^src\/app[./]/.test(f))
     .map(f => readFileSync(new URL(f, root), "utf8"))
     .join("\n");
+// The whole browser test as one text: tests/e2e.mjs and its parts in tests/e2e/.
+export const e2eSource = () =>
+  ["e2e.mjs", ...readdirSync(new URL("tests/e2e/", root)).map(f => "e2e/" + f)]
+    .map(f => readFileSync(new URL("tests/" + f, root), "utf8"))
+    .join("\n");

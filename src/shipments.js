@@ -2,7 +2,7 @@
 // themselves are deleted 60 days after they ship (the 60-day cleanup); this record stays.
 // One record per customer each time items ship (the pick list's Ship, or a dock label scanned), so one record is what
 // one packing slip lists (wave 6, PS-date-count) and a customer's shipped history (wave 6) is their own records.
-// No page and no Firebase here, so it is unit-tested (tests/unit.test.js). src/sync.js saves what it makes.
+// No page and no Firebase here, so it is unit-tested (tests/unit/). src/sync.js saves what it makes.
 import { SLOTS } from "./model.js";
 import { fieldValue } from "./fields.js";
 import { viewKey } from "./storage.js";

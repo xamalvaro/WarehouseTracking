@@ -1,6 +1,6 @@
 // The racks as data: each rack's length, levels and the aisle letter on each long side. buildRacks() turns
 // this into the tables the screens use, working out the walkways from where the racks stand on the floor plan.
-// No Firebase and no page here, so it is unit-tested (tests/unit.test.js).
+// No Firebase and no page here, so it is unit-tested (tests/unit/).
 //
 // Aisle letters are printed inside every rack label (L-B2-03 = aisle B, level 2, section 3), so a letter
 // must never change while its labels are up. Rack ids (R1...) are stored on every item, so they never change either.

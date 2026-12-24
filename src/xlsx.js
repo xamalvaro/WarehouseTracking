@@ -1,6 +1,6 @@
 // Writes a real Excel file (.xlsx) with no outside library (BA:2b). An .xlsx is a zip of a few XML files; this
 // makes the XML and zips it without compressing (allowed by the zip format, and the files are small).
-// No page and no Firebase here, so it is unit-tested (tests/unit.test.js reads the file back cell by cell).
+// No page and no Firebase here, so it is unit-tested (tests/unit/ reads the file back cell by cell).
 //
 // sheets: [{ name, rows: [[cell, ...], ...], widths: [characters per column], freeze: true to keep row 1 in view }]
 // A cell is:

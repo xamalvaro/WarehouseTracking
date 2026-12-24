@@ -2,7 +2,7 @@
 // (with Reprint slip) and its items. The customer page lists its own customer's copies of the shipping record
 // (src/customer.js, views/{key}/shipped); staff list every customer's records (Account menu › Shipped, src/app.js,
 // shipments). Staff also see whose it is and who shipped it; a customer never does (ADR 0018).
-// No page and no Firebase here, so tests/unit.test.js checks the search. Styles: the .cu* rules in src/style.css.
+// No page and no Firebase here, so tests/unit/ checks the search. Styles: the .cu* rules in src/style.css.
 import { dateWords, labelWords } from "./storage.js";
 
 // How many shipments are asked for at first, and how many more each Show older adds.

@@ -1,6 +1,6 @@
 // Pure helpers for the warehouse data: label codes, what an item looks like in the database,
 // what changed since the last save, rack sizes and the 60-day cleanup.
-// No Firebase and no page here, so all of it is unit-tested (tests/unit.test.js).
+// No Firebase and no page here, so all of it is unit-tested (tests/unit/).
 
 import { goodDepth } from "./space.js";
 import { RACK_LEN_MIN, RACK_LEN_MAX, goodBay } from "./racks.js";

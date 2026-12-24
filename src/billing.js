@@ -1,5 +1,5 @@
 // Billing (wave 1, ADR 0027): each customer's bill for a month, worked out from the warehouse's own rates in
-// Settings › Billing (meta/billing). No Firebase and no page here, so it is unit-tested (tests/unit.test.js).
+// Settings › Billing (meta/billing). No Firebase and no page here, so it is unit-tested (tests/unit/).
 //
 // A bill has sections (SECTIONS). Two sorts:
 //   - worked out: from the items (Storage). Worked out live while a month is open; saved whole when it is closed

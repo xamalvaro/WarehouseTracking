@@ -1,5 +1,5 @@
 // Space in square feet (BA:2): rack space (the shelf area on every level of the racks) and floor space.
-// No Firebase and no page here, so it is unit-tested (tests/unit.test.js). The floor plan's part (tenant space,
+// No Firebase and no page here, so it is unit-tested (tests/unit/). The floor plan's part (tenant space,
 // not usable, shelves) is spaceOf in src/layout.js.
 import { spaceOf, isMeasured } from "./layout.js";
 

@@ -1,6 +1,6 @@
 // Standard 14 as a command (retro 2026-12-10, BA:6b): ways to break the app on purpose, each with the browser checks
 // that must fail when it is broken that way. `npm run test:prove` applies them all, runs the browser test once and
-// says which were caught (tests/prove.mjs). Each `find` must be in its file exactly once: tests/unit.test.js checks
+// says which were caught (tests/prove.mjs). Each `find` must be in its file exactly once: tests/unit/ checks
 // that, so a reformatted line (Prettier) is caught at once instead of silently not breaking anything. Each name in
 // `fails` is a browser check's name, exactly as tests/e2e.mjs prints it; the unit test checks they exist.
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in

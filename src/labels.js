@@ -1,5 +1,5 @@
 // Reading a label's code (BA:6b): scanned from its QR code, or typed by hand. No Firebase and no page here, so it is
-// unit-tested (tests/unit.test.js). Which letters a rack or shelf label can start with comes from the rack setup and
+// unit-tested (tests/unit/). Which letters a rack or shelf label can start with comes from the rack setup and
 // the shelves' setup (labelLetters in src/racks.js), so a shelf added in Edit floor plan is read at once.
 //
 // Codes: I-7KQ2 (an item label), L-B2-03 (aisle B or a shelf's letter, level 2, section 3), D-1 (Dock 1),
