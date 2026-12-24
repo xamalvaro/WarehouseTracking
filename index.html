@@ -565,7 +565,7 @@
      <h3 id="tkSizeH" tabindex="-1">Add a truck</h3>
      <label>Name<input name="name" type="text" maxlength="40" autocomplete="off" placeholder="Box truck 2"></label>
      <div class="tkkind" role="group" aria-label="Kind"><span aria-hidden="true">Kind</span><input name="kind" type="hidden" value="box"><div class="cuseg"><button class="btn" type="button" data-tkind="box" aria-pressed="true">Box truck</button><button class="btn" type="button" data-tkind="trailer" aria-pressed="false">Trailer</button></div></div>
-     <div class="tkboxes"><label>Inside length (in)<input name="l" type="number" inputmode="numeric" step="1"></label><label>Inside width (in)<input name="w" type="number" inputmode="numeric" step="1"></label><label>Inside height (in)<input name="h" type="number" inputmode="numeric" step="1"></label><label>Door width (in)<input name="doorW" type="number" inputmode="numeric" step="1"></label><label>Door height (in)<input name="doorH" type="number" inputmode="numeric" step="1"></label><label>Weight limit (lbs)<input name="maxLbs" type="number" inputmode="numeric" step="1"></label></div>
+     <div class="tkboxes"><label>Inside length (in)<input name="l" type="number" inputmode="numeric" step="1"></label><label>Inside width (in)<input name="w" type="number" inputmode="numeric" step="1"></label><label>Inside height (in)<input name="h" type="number" inputmode="numeric" step="1"></label><label>Door width (in)<input name="doorW" type="number" inputmode="numeric" step="1"></label><label>Door height (in)<input name="doorH" type="number" inputmode="numeric" step="1"></label><label>Weight limit (lbs)<input name="maxLbs" type="number" inputmode="numeric" step="1"></label><!-- One for each kind, as the axles. 0: no liftgate. --><label data-tlift="box">Liftgate limit (lbs)<input name="boxLift" type="number" inputmode="numeric" step="1"></label><label data-tlift="trailer" hidden>Liftgate limit (lbs)<input name="trailerLift" type="number" inputmode="numeric" step="1"></label></div>
      <!-- Its boxes are drawn from AXLE_BOXES (src/ourtrucks.js), a set for each kind. -->
      <div class="tkaxles" role="group" aria-labelledby="tkAxlesH" aria-describedby="tkAxlesSay"><h4 id="tkAxlesH">Weight on the axles</h4><p class="legend" id="tkAxlesSay"></p><div class="tkaxboxes" data-taxles="box"></div><div class="tkaxboxes" data-taxles="trailer" hidden></div></div>
      <p class="msg bad" id="tkSizeMsg" role="status"></p>
@@ -590,9 +590,12 @@
    <div class="tktiles" id="tkTiles"></div>
    <div class="prog"><i id="tkBar"></i></div>
    <!-- Weight on each axle (WD:3, src/app/truck/axle-weights.js). -->
-   <div id="tkAxles" hidden><h3>Weight on each axle</h3><div class="tklegs" id="tkLegs" role="group" aria-label="Part of the trip" hidden></div><div id="tkAxleRows"></div><div class="tkaxover" id="tkAxOver" role="status" hidden></div><p class="tkaxstart" id="tkAxStart" hidden></p>
+   <div id="tkAxles" hidden><h3>Weight on each axle</h3><div class="tklegs" id="tkLegs" role="group" aria-label="Part of the trip" hidden></div><div id="tkAxleRows"></div><div class="tkaxover" id="tkAxOver" role="status" hidden></div>
     <div class="tkstack" id="tkNoWt" hidden><span id="tkNoWtSay" role="status"></span><button class="btn" id="tkEnter" type="button" aria-expanded="false" aria-controls="tkWts">Enter weights</button></div><ul class="ctlist tkwts" id="tkWts" aria-label="Items with no weight" hidden></ul>
     <p class="legend" id="tkAxSay"></p></div>
+   <!-- What holds the load, and what the liftgate can't take (WD:5, src/app/truck/hold-list.js). -->
+   <div id="tkHold" hidden><h3>Hold it in place</h3><ul class="ctlist tkhold" id="tkHoldList"></ul></div>
+   <div id="tkLift" hidden><h3>Too heavy for the liftgate</h3><ul class="ctlist tkhold" id="tkLiftList"></ul></div>
    <div class="tkbehind" id="tkBehind" role="status" hidden></div>
    <div id="tkStopBox" hidden><div class="tkstophead"><h3>Stops</h3><div class="cuseg" id="tkBy" role="group" aria-label="One stop for each"><button class="btn" type="button" data-tby="job">By job</button><button class="btn" type="button" data-tby="customer">By customer</button></div></div><p class="legend" id="tkStopSay"></p><ol class="ctlist" id="tkStops"></ol></div>
    <div class="tkstack" id="tkStackBox" hidden><span id="tkStackN" role="status"></span><button class="btn" id="tkChoose" type="button" aria-expanded="false" aria-controls="tkPick" aria-describedby="tkStackN">Choose</button></div>
@@ -811,7 +814,8 @@
     <li>Look at <b>Not on this truck</b>: it says why each item was left out. When the truck is too full, the first stop's items are the ones left behind. Items on hold never go on.</li>
     <li>Tap <b>Save plan</b> and give it a name. Everyone can then open it from <b>Saved plans</b>.</li>
    </ol>
-   <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. A heavy load may start a few feet from the front wall, to take weight off the front: <b>hold it with a load bar or straps</b>, as nothing is in front of it. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
+   <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. A heavy load may start a few feet from the front wall, to take weight off the front. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
+   <p class="tip"><b>Hold it in place</b> says where a load bar goes and what your straps must be rated for in all. The rating is on each strap's or bar's label. A strap that goes from the truck to the cargo, or back to the same side of the truck, counts for only half of its rating. <b>Too heavy for the liftgate</b> lists what weighs more than this truck's liftgate takes: load and unload it at a dock or with a forklift. An admin sets <b>Liftgate limit</b> under <b>Truck</b> (0 means no liftgate).</p>
    <p class="tip"><b>Want something somewhere else?</b> Tap <b>Move items</b>, then an item. Drag it (in 3D or Flat), or use the arrows, <b>Turn</b>, <b>Put on top</b> and <b>Take off</b>. <b>Place it</b> puts on an item that isn't on the truck. After your first move, everything stays where it is until you tap <b>Pack again</b>. If you then pick a smaller truck and items need a place, <b>Pack again</b> is also beside <b>Not on this truck</b>. <b>Undo</b>, in Move items, takes back a move or Pack again.</p>
    <p class="tip">A saved plan keeps its own list of items, so opening one leaves the pick list as it is. Changed it? Tap <b>Save plan</b> again. With nothing on the pick list, tap <b>Saved truck plans</b> there. A plan is deleted 60 days after its last change.</p>
    <h4>Load it</h4>
@@ -820,7 +824,7 @@
     <li>Tap <b>Start loading</b>. It shows one item at a time: where to get it, and where to put it in the truck.</li>
     <li>Put it there, then tap <b>Loaded, next</b>. Pressed it too soon? Tap <b>Back</b>.</li>
     <li>Called away? Tap <b>Stop loading</b>, and later <b>Continue loading</b> on the same phone.</li>
-    <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item and the weight on each axle.</li>
+    <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item and the weight on each axle, and where the load bars go.</li>
    </ol>
    <p class="tip"><b>Loaded, next</b> doesn't ship anything or tick the pick list. When the truck is loaded, ship from the pick list as usual.</p>
   </details>

@@ -113,23 +113,37 @@ export function changesTo(was, now) {
   return out.length ? Object.fromEntries(out) : undefined;
 }
 
+// ---------- The liftgate (WD:5) ----------
+// The most it takes, in pounds; 0: the truck has none. A truck's own is `liftgate`, there only when it isn't the usual one
+// of its kind, as `axles`.
+export const LIFTGATE_MAX = 10000; // the same number in firestore.rules
+const usualLiftgate = { box: 3000, trailer: 0 };
+export const liftgateOf = t => t.liftgate ?? usualLiftgate[kindOf(t)];
+export const ownLiftgate = (kind, lbs) => (lbs === usualLiftgate[kind] ? undefined : lbs);
+const goodLiftgate = n => Number.isInteger(n) && n >= 0 && n <= LIFTGATE_MAX;
+export const liftgateProblem = n =>
+  goodLiftgate(n) ? "" : `Liftgate limit: whole pounds from 0 to ${LIFTGATE_MAX.toLocaleString("en-US")}. 0 means no liftgate.`;
+
 // A truck as it is saved, and back: null for one with numbers no truck has (nothing the rules let in).
 export const truckDoc = t => ({
   name: t.name,
   kind: kindOf(t),
   ...sizesOf(t),
   ...(t.axles && { axles: t.axles }),
+  ...(t.liftgate !== undefined && { liftgate: t.liftgate }),
 });
-// A plan's own copy always says its axle numbers, the usual ones too. So a copy without them, over one that has them, can
+// A plan's own copy always says its axle numbers and liftgate, the usual ones too. So a copy without them, over one that has them, can
 // only be from an app that doesn't know them, and the rules refuse it (ADR 0030).
-export const planTruckDoc = t => ({ ...truckDoc(t), axles: t.axles || AXLES[t.id] });
+export const planTruckDoc = t => ({ ...truckDoc(t), axles: t.axles || AXLES[t.id], liftgate: liftgateOf(t) });
 export function truckFrom(d) {
   if (!d) return null;
   const t = { ...TRUCKS[KINDS[d.kind] || KINDS.box], name: cleanName(d.name, TRUCK_NAME_MAX), ...sizesOf(d) },
     kind = kindOf(t),
-    axles = d.axles && ownAxles(kind, d.axles);
+    axles = d.axles && ownAxles(kind, d.axles),
+    liftgate = ownLiftgate(kind, d.liftgate ?? undefined);
   if (!t.name || !goodTruck(t) || (axles && axleProblem(kind, axleBoxes(kind, axles)))) return null;
-  return axles ? { ...t, axles } : t;
+  if (liftgate !== undefined && !goodLiftgate(liftgate)) return null;
+  return { ...t, ...(axles && { axles }), ...(liftgate !== undefined && { liftgate }) };
 }
 export const sameTruck = (a, b) => JSON.stringify(truckDoc(a)) === JSON.stringify(truckDoc(b));
 

@@ -4,6 +4,7 @@
 // by a grey that its items' numbers can still be read on (5 to 1 at least).
 import { dateWords } from "../../storage.js";
 import { estimateWords, legOver, linesOf, missingWords, oversOf } from "./axle-words.js";
+import { holdSheetHtml } from "./holding.js";
 import { numberSize, numbersAbove } from "./steps.js";
 
 const GREYS = ["#ffffff", "#d9d9d9", "#a6a6a6", "#7d7d7d"]; // a fifth stop starts over
@@ -17,7 +18,7 @@ const count = n => (n === 1 ? "1 item" : `${n} items`);
 const badge = k => `<i class="shstop" style="background:${grey(k)}">${k + 1}</i>`;
 
 // The truck from above, as big as fits a box 650 by 165 pixels.
-function drawing(truck, rows) {
+function drawing(truck, rows, holding) {
   const px = Math.min(650 / truck.l, 165 / truck.w),
     line = 1.5 / px,
     say = numbersAbove(rows);
@@ -37,26 +38,35 @@ function drawing(truck, rows) {
       );
     })
     .join("");
+  // The load bars: a thick dashed line across the floor, in the space it stands in.
+  const thick = 9 / px,
+    bar = (x, wide) =>
+      `<path d="M${x} 0V${truck.w}" stroke="#000" stroke-width="${wide.toFixed(2)}" stroke-dasharray="${15 / px} ${7 / px}"/>`,
+    ahead = holding?.front && Math.min(thick, holding.front.at),
+    after = holding?.back && Math.min(thick, truck.l - holding.back.at),
+    bars =
+      (ahead ? bar(holding.front.at - ahead / 2, ahead) : "") + (after ? bar(holding.back.at + after / 2, after) : "");
   const edge = 2 * line;
-  return `<div class="shdraw" style="width:${Math.round(truck.l * px)}px"><svg viewBox="${-edge} ${-edge} ${truck.l + 2 * edge} ${truck.w + 2 * edge}" role="img" aria-label="The truck from above, items numbered in loading order">${items}<rect width="${truck.l}" height="${truck.w}" fill="none" stroke="#000" stroke-width="${edge.toFixed(2)}"/></svg><p><span>Front wall</span><span>Doors</span></p></div>`;
+  return `<div class="shdraw" style="width:${Math.round(truck.l * px)}px"><svg viewBox="${-edge} ${-edge} ${truck.l + 2 * edge} ${truck.w + 2 * edge}" role="img" aria-label="The truck from above, items numbered in loading order">${items}${bars}<rect width="${truck.l}" height="${truck.w}" fill="none" stroke="#000" stroke-width="${edge.toFixed(2)}"/></svg><p><span>Front wall</span><span>Doors</span></p></div>`;
 }
 
 // The weight on each axle of the full truck, what is over on a later leg, and how many weights are missing (WD:3). What
-// is over is in a frame, as there is no colour. w: from legWeights in src/axles.js. start: from startHtml in axle-words.js.
-function axles(truck, w, start) {
+// is over is in a frame, as there is no colour. w: from legWeights in src/axles.js.
+function axles(truck, w) {
   const over = words => `<b class="shover">${words}</b>`,
     line = l => `<span>${l.name} ${l.state === "over" ? over(l.words) : l.words}</span>`,
     later = w.legs.flatMap((leg, k) => (k && legOver(leg) ? oversOf(w, k) : []));
-  return `<p class="shaxles">${linesOf(w, 0).map(line).join("")}${later.map(over).join("")}${w.noWeight ? `<b>${missingWords(w)}</b>` : ""}<small>${estimateWords(truck)}</small></p>${start ? `<p class="shstart">${start}</p>` : ""}`;
+  return `<p class="shaxles">${linesOf(w, 0).map(line).join("")}${later.map(over).join("")}${w.noWeight ? `<b>${missingWords(w)}</b>` : ""}<small>${estimateWords(truck)}</small></p>`;
 }
 
-// truck: its name and sizes. weights: legWeights for what is on it. start: where the load starts, from startHtml. rows: the items in loading order, each { n, id, label, type, size, weight, from, put, stop }
+// truck: its name and sizes. weights: legWeights for what is on it. holding: from holdingOf in holding.js.
+// rows: the items in loading order, each { n, id, label, type, size, weight, from, put, stop }
 // with its place in the truck (x, y, z, l, w, on); stop: its stop's place in `stops`. stops: [{ key, name, who }], first
 // delivery first: one stop has no headings. left: [{ why, names }]. totals: packTruck's.
 export function sheetHtml({
   truck,
   weights,
-  start = "",
+  holding = null,
   rows,
   stops,
   left,
@@ -85,9 +95,10 @@ export function sheetHtml({
     out = left.reduce((n, g) => n + g.names.length, 0);
   return `<section class="tksheet"><header class="shtop"><div><h1>Loading sheet</h1><p>${esc([truck.name, !several && stops[0]?.key && stops[0].name, day].filter(Boolean).join(" · "))}</p></div>${logo ? `<img src="${esc(logo)}" alt="${esc(name)}">` : `<b>${esc(name)}</b>`}</header>
 <p class="shsum"><b>${count(rows.length)}</b><b>${lbs(totals.lbs)} lbs of ${lbs(truck.maxLbs)}</b>${totals.noWeight ? `<span>${totals.noWeight} not weighed</span>` : ""}</p>
-${rows.length ? axles(truck, weights, start) : ""}
+${rows.length ? axles(truck, weights) : ""}
 ${several ? `<p class="shstops">${stops.map((s, k) => `<span>${badge(k)} ${esc(s.name)}</span>`).join("")}</p>` : ""}
-${drawing(truck, rows)}
+${drawing(truck, rows, holding)}
+${holding ? holdSheetHtml(holding) : ""}
 <table><thead><tr><th></th><th>#</th><th>Item</th><th>Size (in)</th><th class="shlbs">Lbs</th><th>Get it from</th><th>Put it</th></tr></thead>${groups
     .map(g => `<tbody>${head(g)}${g.own.map(row).join("")}</tbody>`)
     .join("")}</table>

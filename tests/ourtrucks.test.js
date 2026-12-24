@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TRUCKS, LIMITS } from "../src/packer.js";
 import { AXLES } from "../src/axles.js";
-import { AXLE_LIMITS, PLAN_ITEMS_MAX, PLAN_NAME_MAX, TRUCKS_MAX, TRUCK_NAME_MAX, axleBoxes, axleProblem, axlesOf, changesTo, goneSince, nameKey, placesDoc, placesFrom, planTruckDoc, samePlan, truckDoc, truckFrom } from "../src/ourtrucks.js";
+import { AXLE_LIMITS, PLAN_ITEMS_MAX, PLAN_NAME_MAX, TRUCKS_MAX, TRUCK_NAME_MAX, axleBoxes, axleProblem, axlesOf, changesTo, goneSince, liftgateOf, liftgateProblem, LIFTGATE_MAX, nameKey, ownLiftgate, placesDoc, placesFrom, planTruckDoc, samePlan, truckDoc, truckFrom } from "../src/ourtrucks.js";
 
 const plan = (o = {}) => ({ truck: TRUCKS.box26, by: "job", order: ["a", "b", "c"], stackOn: ["1", "2"], ...o });
 
@@ -43,6 +43,18 @@ test("axle numbers no truck has are refused in words, and only what changed is s
   assert.deepEqual([changesTo(more, more), changesTo(undefined, more), changesTo(box26, more), changesTo(more, undefined)], [undefined, more, { max: { rear: 20000 } }, null]);
   assert.deepEqual(changesTo(box26, trailer53).max, { front: null, rear: null, ...trailer53.max });
 });
+test("a liftgate limit goes to the database and back; the usual one isn't a truck's own, but a plan's copy says it", () => {
+  const t = { ...TRUCKS.box26, liftgate: 1250 };
+  assert.deepEqual(truckFrom(truckDoc(t)), t);
+  assert.deepEqual(truckFrom(truckDoc({ ...t, liftgate: 0 })), { ...t, liftgate: 0 });
+  assert.ok(!samePlan(plan({ truck: t }), plan(), [], []));
+  assert.deepEqual([ownLiftgate("box", 3000), ownLiftgate("box", 0), ownLiftgate("trailer", 0)], [undefined, 0, undefined]);
+  assert.deepEqual([planTruckDoc(TRUCKS.box26).liftgate, planTruckDoc(TRUCKS.trailer53).liftgate, liftgateOf(t)], [3000, 0, 1250]);
+  assert.deepEqual(truckFrom(planTruckDoc(t)), t);
+  assert.equal(truckFrom({ ...truckDoc(t), liftgate: 10001 }), null);
+  assert.deepEqual([0, 10000].map(liftgateProblem), ["", ""]);
+  for (const n of [NaN, -1, 10001, 99.5]) assert.equal(liftgateProblem(n), "Liftgate limit: whole pounds from 0 to 10,000. 0 means no liftgate.");
+});
 test("a plan has changed when a person changed it, not when an item shipped or a stop went or came", () => {
   const same = (o, keys = ["a", "b", "c"], ids = ["1", "2", "3"]) => samePlan(plan(), plan(o), keys, ids);
   assert.ok(same({}));
@@ -76,5 +88,5 @@ test("firestore.rules has the same limits", () => {
   for (const [what, range] of [["a.max[k]", max], ["a.empty[k]", empty], ["a.maxTotal", maxTotal], ["a.rear", box.rear], ["a.rear - a.front", box.apart], ["a.front", trailer.front], ["a.rear - a.front", trailer.apart]])
     assert.ok(rules.includes(`num(${what}, ${range.join(", ")})`), what);
   assert.deepEqual([LIMITS.l[1], LIMITS.w[1], LIMITS.h[1], LIMITS.maxLbs[1]], [720, 120, 132, 100000]);
-  for (const w of [`str(t.name, 1, ${TRUCK_NAME_MAX})`, `d.trucks.size() <= ${TRUCKS_MAX}`, `str(d.name, 1, ${PLAN_NAME_MAX})`, `d.ids.size() <= ${PLAN_ITEMS_MAX}`]) assert.ok(rules.includes(w), w);
+  for (const w of [`num(t.liftgate, 0, ${LIFTGATE_MAX})`, `str(t.name, 1, ${TRUCK_NAME_MAX})`, `d.trucks.size() <= ${TRUCKS_MAX}`, `str(d.name, 1, ${PLAN_NAME_MAX})`, `d.ids.size() <= ${PLAN_ITEMS_MAX}`]) assert.ok(rules.includes(w), w);
 });
