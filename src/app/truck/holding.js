@@ -5,15 +5,15 @@ import { liftgateOf } from "../../ourtrucks.js";
 import { axleOff } from "./axle-words.js";
 import { feetWords, startOf } from "./steps.js";
 
-// trip: { truck, placed, items, stops }, as legWeights takes them. hand: the ids of the items a person moved.
+// trip: { truck, placed, items, stops }, as legWeights takes them. byHand: a person moved items, so the places are held (TP:7).
 // Returns null for an empty truck, else, items as their numbers in loading order:
 //   front: { at, items, axle } for a bar in front of the load, null when it starts at the front wall. axle: the one the
-//     packer slid the load back for (WD:4), "" when a person put it there,
+//     packer slid the load back for (WD:4), "" once a person moved items: the load may start there because of that,
 //   back: { at, items, moves } for a bar behind it, null with no floor left there. moves: up after each stop,
 //   straps: { lbs, of, noWeight, count }: what they must be rated for in all, of what weight; how many of the items
 //     have no weight,
 //   lift: { max, ids, items } for what weighs more than the liftgate takes, null when nothing does.
-export function holdingOf(trip, hand = []) {
+export function holdingOf(trip, byHand = false) {
   const { truck, placed, items } = trip;
   if (!placed.length) return null;
   const item = new Map(items.map(it => [it.id, it])),
@@ -31,9 +31,7 @@ export function holdingOf(trip, hand = []) {
     max = liftgateOf(truck),
     heavy = max ? rows.filter(p => p.lbs > max) : [];
   return {
-    front: from
-      ? { at: from, items: numbers(first), axle: first.some(p => hand.includes(p.id)) ? "" : axleOff(trip) }
-      : null,
+    front: from ? { at: from, items: numbers(first), axle: byHand ? "" : axleOff(trip) } : null,
     back:
       end < truck.l
         ? {

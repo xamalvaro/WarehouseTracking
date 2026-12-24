@@ -113,6 +113,14 @@ export function changesTo(was, now) {
   return out.length ? Object.fromEntries(out) : undefined;
 }
 
+// The same for a truck's axle numbers and liftgate. Made the other kind, its liftgate is always sent: one an older app left
+// there can be the usual one of the kind it was, which truckFrom doesn't show.
+export function numbersTo(was, now) {
+  const axles = changesTo(was?.axles, now.axles),
+    liftgate = was && was.kind !== now.kind ? (now.liftgate ?? null) : changesTo(was?.liftgate, now.liftgate);
+  return { ...(axles !== undefined && { axles }), ...(liftgate !== undefined && { liftgate }) };
+}
+
 // ---------- The liftgate (WD:5) ----------
 // The most it takes, in pounds; 0: the truck has none. A truck's own is `liftgate`, there only when it isn't the usual one
 // of its kind, as `axles`.

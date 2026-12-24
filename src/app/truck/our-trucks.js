@@ -11,11 +11,11 @@ import {
   axleBoxes,
   axleProblem,
   axlesOf,
-  changesTo,
   cleanName,
   liftgateOf,
   liftgateProblem,
   nameKey,
+  numbersTo,
   ownLiftgate,
   sameTruck,
   sizeProblem,
@@ -278,10 +278,7 @@ function saveForm() {
   if (wrong) return say(wrong.words, wrong.bad);
   all.axles = axlesOf(kind, axBoxes, same?.axles);
   all.liftgate = ownLiftgate(kind, liftgate);
-  for (const k of ["axles", "liftgate"]) {
-    const now = changesTo(was?.[k], all[k]);
-    if (now !== undefined) ch[k] = now;
-  }
+  Object.assign(ch, numbersTo(was, all));
   if (!F.id && Object.keys(T.ours).length >= TRUCKS_MAX) return say(`There can be ${TRUCKS_MAX} trucks at most.`);
   const id = F.id || Sync.newId(),
     truck = truckFrom(all),

@@ -7,13 +7,13 @@ import { holdLines, holdSheetHtml, holdingOf } from "../src/app/truck/holding.js
 
 const { box26, trailer53 } = TRUCKS;
 // Pallets two abreast from `x` inches on: [weight, stop] each.
-const load = (truck, x, list, hand) =>
+const load = (truck, x, list, byHand) =>
   holdingOf({
     truck,
     placed: list.map((_, k) => ({ id: `p${k}`, x: x + 48 * (k >> 1), l: 48 })),
     items: list.map(([weight, stop], k) => ({ id: `p${k}`, weight, stop })),
     stops: [...new Set(list.map(([, stop]) => stop))].filter(Boolean),
-  }, hand);
+  }, byHand);
 const eight = Array.from({ length: 8 }, (_, k) => [1125, k < 4 ? "far" : "near"]);
 const lines = h => holdLines(h).map(l => `${l.head} | ${l.say}`);
 
@@ -25,8 +25,8 @@ test("holding: a load at the front wall has no bar in front; one slid back has, 
     "Straps rated for 4,500 lbs in all | Half of the 9,000 lbs on the truck. The rating is on the strap's label.",
   ]);
   assert.equal(load(trailer53, 33, Array(20).fill([2000])).front.axle, "drive axles");
-  // Put there by a person, whatever the axles would be.
-  assert.match(lines(load(box26, 33, eight, ["p1"]))[0], /the load starts here\.$/);
+  // Items were moved by a person: the load may start there because of that, whatever the axles would be.
+  assert.match(lines(load(box26, 33, eight, true))[0], /the load starts here\.$/);
   assert.match(lines(load(box26, 33, [[500]]))[0], /In front of item 1: the load starts here\.$/);
 });
 test("holding: a bar behind only with floor left there, moved up only with more than one stop on the truck", () => {

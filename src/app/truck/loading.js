@@ -207,8 +207,6 @@ export const tripOf = ({ truck, stops, loads }) => ({
   items: loads.map(p => ({ id: p.id, weight: goodWeight(p.it.weight) ? p.it.weight : 0, stop: p.stop })),
   stops: stops.map((s, k) => k),
 });
-// The items a person moved, of places held by hand (TP:7).
-export const movedIds = held => (held?.at || []).filter(p => p.hand).map(p => p.id);
 // What isn't on the truck: left out of the plan, on hold, and with no place in it (come too late, or a size changed).
 function notOn(L, P, noPlace) {
   const out = L.left.filter(x => !goneWhy(x.id) && findAny(x.id));
@@ -228,7 +226,7 @@ export function loadingSheet(P) {
   return {
     truck: L.truck,
     stops: L.stops.length ? L.stops : [{ key: "", name: "", who: "" }],
-    held: L.setup.held,
+    byHand: !!L.setup.held,
     loads: withItems(steps).map(p => ({ ...p, under: p.on === null ? 0 : L.loads.find(q => q.id === p.on).n })),
     left: [
       ...(late.length ? [{ why: "No place in this plan", names: late.map(shortName) }] : []),

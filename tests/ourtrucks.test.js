@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TRUCKS, LIMITS } from "../src/packer.js";
 import { AXLES } from "../src/axles.js";
-import { AXLE_LIMITS, PLAN_ITEMS_MAX, PLAN_NAME_MAX, TRUCKS_MAX, TRUCK_NAME_MAX, axleBoxes, axleProblem, axlesOf, changesTo, goneSince, liftgateOf, liftgateProblem, LIFTGATE_MAX, nameKey, ownLiftgate, placesDoc, placesFrom, planTruckDoc, samePlan, truckDoc, truckFrom } from "../src/ourtrucks.js";
+import { AXLE_LIMITS, PLAN_ITEMS_MAX, PLAN_NAME_MAX, TRUCKS_MAX, TRUCK_NAME_MAX, axleBoxes, axleProblem, axlesOf, changesTo, goneSince, liftgateOf, liftgateProblem, LIFTGATE_MAX, nameKey, numbersTo, ownLiftgate, placesDoc, placesFrom, planTruckDoc, samePlan, truckDoc, truckFrom } from "../src/ourtrucks.js";
 
 const plan = (o = {}) => ({ truck: TRUCKS.box26, by: "job", order: ["a", "b", "c"], stackOn: ["1", "2"], ...o });
 
@@ -52,6 +52,9 @@ test("a liftgate limit goes to the database and back; the usual one isn't a truc
   assert.deepEqual([planTruckDoc(TRUCKS.box26).liftgate, planTruckDoc(TRUCKS.trailer53).liftgate, liftgateOf(t)], [3000, 0, 1250]);
   assert.deepEqual(truckFrom(planTruckDoc(t)), t);
   assert.equal(truckFrom({ ...truckDoc(t), liftgate: 10001 }), null);
+  // An older app made a trailer with a limit of 3,000 a box truck, where that is the usual one: a trailer again, it goes.
+  const box = truckDoc(truckFrom({ ...truckDoc(TRUCKS.box26), liftgate: 3000 }));
+  assert.deepEqual([numbersTo(box, box), numbersTo(box, { ...box, kind: "trailer" }), numbersTo(null, box), numbersTo(box, { ...box, liftgate: 0 })], [{}, { liftgate: null }, {}, { liftgate: 0 }]);
   assert.deepEqual([0, 10000].map(liftgateProblem), ["", ""]);
   for (const n of [NaN, -1, 10001, 99.5]) assert.equal(liftgateProblem(n), "Liftgate limit: whole pounds from 0 to 10,000. 0 means no liftgate.");
 });

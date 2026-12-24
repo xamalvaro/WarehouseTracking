@@ -30,7 +30,6 @@ import {
   loadedWords,
   loadingOn,
   loadingSheet,
-  movedIds,
   renderLoading,
   startLoading,
   stopLoading,
@@ -122,7 +121,7 @@ function planNow() {
     TK.plan = KEPT.held ? heldPlan(load, KEPT.held) : packed(load);
     const trip = { ...load, placed: TK.plan.placed };
     TK.plan.weights = legWeights(trip);
-    TK.plan.holding = holdingOf(trip, movedIds(KEPT.held));
+    TK.plan.holding = holdingOf(trip, !!KEPT.held);
     TK.key = key;
   }
   const { placed, left, totals, trucks, weights, holding, behind = [] } = TK.plan;
@@ -261,9 +260,9 @@ function leaveMoving() {
 }
 function printSheet() {
   const P = planNow(),
-    { truck, stops, loads, left, totals, held } = loadingSheet(P) || {
+    { truck, stops, loads, left, totals, byHand } = loadingSheet(P) || {
       ...P,
-      held: KEPT.held,
+      byHand: !!KEPT.held,
       left: leftReasons(P),
       loads: P.loads.map((p, k) => ({
         ...p,
@@ -278,7 +277,7 @@ function printSheet() {
     sheetHtml({
       truck,
       weights: legWeights(trip),
-      holding: holdingOf(trip, movedIds(held)),
+      holding: holdingOf(trip, byHand),
       totals,
       stops,
       left,
