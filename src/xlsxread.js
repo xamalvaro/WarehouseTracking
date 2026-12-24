@@ -1,7 +1,7 @@
 // Reads the first sheet of an Excel file (.xlsx) as CSV text, for Import items (II, Alvaro 2026-12-16: import a
 // stock sheet without saving it as CSV first). No outside library: an .xlsx is a zip of XML files, unzipped with the
 // browser's own DecompressionStream. Loaded only when an admin chooses an .xlsx (src/app.js). No page and no Firebase
-// here, so it is unit-tested (tests/unit.test.js, with files made by src/xlsx.js and by hand, compressed as Excel does).
+// here, so it is unit-tested (tests/unit/, with files made by src/xlsx.js and by hand, compressed as Excel does).
 //
 // The CSV it gives is then read by readItems (src/importcsv.js) exactly like a CSV file, so the two can't disagree.
 // Text cells stay as typed ("00123" keeps its zeros), numbers as Excel shows them unformatted (48.5, 1200), dates

@@ -6,7 +6,7 @@
 // A field turned off is hidden from the forms, the item's details, search and Export, but what items hold is kept,
 // so turning it back on shows it again. An own field is removed only while no item holds a value for it, so a slot
 // given to a new field never shows an older field's values under the new name.
-// No Firebase and no page here, so it is unit-tested (tests/unit.test.js).
+// No Firebase and no page here, so it is unit-tested (tests/unit/).
 import { MAX_ITEM_NO, SLOTS } from "./model.js";
 export { SLOTS };
 

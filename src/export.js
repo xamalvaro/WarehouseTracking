@@ -1,6 +1,6 @@
 // Export to Excel (BA:2b): the two sheets of the file, Items and Space; Download everything adds Shipped, Shipping
 // record, History and People. Loaded only when Export to Excel or Download everything is pressed (src/app.js), and kept by the service worker like every built file, so it works offline.
-// No page and no Firebase here, so it is unit-tested (tests/unit.test.js opens the file and checks it cell by cell).
+// No page and no Firebase here, so it is unit-tested (tests/unit/ opens the file and checks it cell by cell).
 import { toXlsx } from "./xlsx.js";
 import { MEASURE_WORDS } from "./space.js";
 

@@ -3,7 +3,7 @@
 // for the shipper, the consignee and the driver, plus the carrier or truck number. Approved design: project files
 // packing-slip/mockup-v4.png.
 // No page, no Firebase and nothing from src/app.js here, so the customer page can reprint a slip from its own copy of
-// a record (6B) and tests/unit.test.js can check it. Its styles are in src/style.css under `.slip`.
+// a record (6B) and tests/unit/ can check it. Its styles are in src/style.css under `.slip`.
 import { dateWords, labelWords } from "./storage.js";
 
 // The day a slip is counted in, on this phone's clock: "20261217".

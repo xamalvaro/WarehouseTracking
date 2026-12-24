@@ -1,6 +1,6 @@
 // Today's activity: everything moved, added or shipped today, grouped by the person who did it. Worked out from what
 // every item already carries (its history, addedAt and addedBy), so it reads nothing from the database of its own.
-// No page and no Firebase here, so all of it is unit-tested (tests/unit.test.js).
+// No page and no Firebase here, so all of it is unit-tested (tests/unit/).
 
 // Not moves: details changed, Still here (FP:1) and pins (FP:2). As in the Trends chart (trendData in src/app/map/trends.js).
 const NOT_MOVES = ["details", "seen", "pin", "damage", "hold"];
