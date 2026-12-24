@@ -10,7 +10,7 @@ export const stopColor = k => COLORS[k % COLORS.length];
 
 const NONE = { job: "No job", customer: "No customer" };
 const names = (its, field) => [...new Set(its.map(it => (it[field] || "").trim()).filter(Boolean))];
-// The stops of these items, first delivery first: [{ key, name, sub, its }].
+// The stops of these items, first delivery first: [{ key, name, who, sub, its }]. who: its customer, or its jobs.
 export function stopsOf(its, by = KEPT.by) {
   const at = new Map();
   for (const it of its) {
@@ -23,13 +23,13 @@ export function stopsOf(its, by = KEPT.by) {
     .sort(([a], [b]) => place(a) - place(b))
     .map(([key, own]) => {
       const others = names(own, by === "job" ? "customer" : "job"),
+        who = others.length > 1 && by === "customer" ? `${others.length} jobs` : others.join(", "),
         n = plural(own.length, "item", "items");
       return {
         key,
         name: key ? own[0][by].trim() : NONE[by],
-        sub: others.length
-          ? `${others.length > 1 && by === "customer" ? `${others.length} jobs` : others.join(", ")} · ${n}`
-          : n,
+        who,
+        sub: who ? `${who} · ${n}` : n,
         its: own,
       };
     });

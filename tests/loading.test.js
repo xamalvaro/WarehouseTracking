@@ -1,0 +1,58 @@
+// Loading step by step and the loading sheet (src/app/truck/steps.js, sheet.js): npm run test:unit
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { TRUCKS } from "../src/packer.js";
+import { carryOver, feetWords, numbersAbove, putWords, stepsOf, wayWords } from "../src/app/truck/steps.js";
+import { sheetHtml } from "../src/app/truck/sheet.js";
+
+const truck = TRUCKS.box26; // 97 in wide
+const at = (x, y, l, w, more = {}) => ({ id: "a", x, y, z: 0, l, w, h: 40, on: null, ...more });
+
+test("where an item goes, in words", () => {
+  assert.deepEqual([0, 9, 12, 126, 120].map(feetWords), ["0 in", "9 in", "1 ft", "10 ft 6 in", "10 ft"]);
+  assert.equal(putWords(at(126, 0, 40, 48), truck), "Left side, 10 ft 6 in from the front wall");
+  assert.equal(putWords(at(126, 0, 40, 48), truck, 0, true), "Left side, 10 ft 6 in from front");
+  assert.equal(putWords(at(0, 49, 40, 48), truck), "Right side, against the front wall");
+  assert.equal(putWords(at(0, 30, 30, 30), truck), "Middle, against the front wall");
+  assert.equal(putWords(at(0, 0, 48, 90), truck), "Left side, against the front wall", "nearly as wide as the truck, against the left wall");
+  assert.equal(putWords(at(42, 60, 30, 30), truck), "Right side, 3 ft 6 in from the front wall", "the third of three, near the right wall");
+  assert.equal(putWords(at(126, 0, 40, 48, { on: "b" }), truck, 9), "On top of 9");
+  assert.deepEqual([at(0, 0, 40, 48), at(0, 0, 48, 40), at(0, 0, 40, 40)].map(wayWords), ["Long side across the truck", "Long side along the truck", ""]);
+});
+
+const loads = [["a"], ["b", "a"], ["c"], ["d", "c"], ["e"]].map(([id, on = null], k) => ({ id, on, n: k + 1, x: k, y: 0, z: 0, l: 1, w: 1, h: 1 }));
+const ids = a => a.map(p => p.id).join("");
+const steps = (done, gone = "") => {
+  const s = stepsOf(loads, [...done], id => gone.includes(id));
+  return [ids(s.steps), s.now?.id ?? "", ids(s.noPlace)];
+};
+test("the steps go on without what is gone, and never back behind what is loaded", () => {
+  assert.deepEqual(steps(""), ["abcde", "a", ""]);
+  assert.deepEqual(steps("ab"), ["abcde", "c", ""]);
+  assert.deepEqual(steps("abcde"), ["abcde", "", ""]);
+  assert.deepEqual(steps("ab", "c"), ["abe", "e", "d"], "what was to go on top of it needs a place");
+  assert.deepEqual(steps("ab", "a"), ["abcde", "c", ""], "a loaded one stays, shipped or not");
+  assert.deepEqual(steps("abe"), ["abe", "", "cd"], "back on the list once a later one is loaded: no place");
+});
+test("a new plan keeps what is loaded in the same place, as far as the first that isn't", () => {
+  const moved = loads.map(p => (p.id === "c" ? { ...p, x: 99 } : p));
+  assert.deepEqual(carryOver(loads, ["a", "b", "c", "d"], moved), { done: ["a", "b"], off: ["c", "d"] });
+  assert.deepEqual(carryOver(loads, ["a", "b"], loads), { done: ["a", "b"], off: [] });
+  assert.deepEqual(carryOver(loads, [], loads), { done: [], off: [] });
+});
+test("a stack's numbers are on what is on top", () => {
+  assert.deepEqual([...numbersAbove(loads)], [["b", "1+2"], ["d", "3+4"], ["e", "5"]]);
+});
+
+test("the loading sheet has every item once, a heading per stop with the last first, and none for one stop", () => {
+  const rows = loads.map((p, k) => ({ ...p, x: k * 50, l: 48, w: 40, h: 40, label: `0A0${k}`, type: "Crate", size: "48×40×40", weight: k ? 500 : 0, from: "Floor A", put: "Left side", stop: k < 2 ? 1 : 0 })),
+    stops = [{ name: "Lobby <2>", who: "Northside Demo" }, { key: "suite 410", name: "Suite 410", who: "" }],
+    left = [{ why: "Over the weight limit", names: ["0B01 Suite 410 box"] }],
+    sheet = o => sheetHtml({ truck, rows, stops, left, totals: { lbs: 2000, noWeight: 1 }, name: "GK & Co", ...o }),
+    h = sheet();
+  for (const r of rows) assert.equal(h.split(r.label).length, 2, `${r.label} once`);
+  assert.ok(h.indexOf("Stop 2 · Suite 410<") < h.indexOf("Stop 1 · Lobby &lt;2&gt; · Northside Demo"));
+  for (const w of ["5 items", "2,000 lbs of 10,000", "1 not weighed", "Not on this truck (1):", "0B01 Suite 410 box. Over the weight limit.", "GK &amp; Co", "Loaded by"]) assert.ok(h.includes(w), w);
+  const one = sheet({ stops: stops.slice(1), rows: rows.map(r => ({ ...r, stop: 0 })), left: [] });
+  assert.ok(!/Stop \d/.test(one) && !one.includes("Not on this truck") && one.includes("Suite 410"));
+});

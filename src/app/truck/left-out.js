@@ -1,5 +1,6 @@
 // Why an item isn't on the truck, in words, and the list of them (Not on this truck).
 import { goodWeight } from "../../model.js";
+import { labelWords } from "../../storage.js";
 import { esc, plural } from "../base/dom.js";
 import { TYPES, itemName } from "../base/items.js";
 
@@ -7,6 +8,8 @@ const lbs = n => n.toLocaleString("en-US") + " lbs";
 // An item as the truck page names it: its job, then its type.
 export const jobOf = it => (it.unknown ? "Unknown item" : it.job || itemName(it));
 export const nameHtml = it => `<b>${esc(jobOf(it))}</b> · ${esc(TYPES[it.type].name)}`;
+// "047M Lobby 2 crate": its label too, where only words say which item is meant.
+export const shortName = it => `${labelWords(it.code)} ${jobOf(it)} ${TYPES[it.type].name.toLowerCase()}`;
 export const sizeWords = it =>
   `${it.l} × ${it.w} × ${it.h} in · ${goodWeight(it.weight) ? lbs(it.weight) : "no weight entered"}`;
 
@@ -34,6 +37,15 @@ const GROUPS = [
   ["room", "No room left on the floor"],
   ["weight", "Would go over the weight limit"],
 ];
+// The same for the printed sheet (TP:5): [{ why, names }], one for each reason.
+export function leftReasons({ left, held, truck }) {
+  const by = new Map(),
+    add = (why, it) => by.set(why, [...(by.get(why) || []), shortName(it)]);
+  for (const x of left)
+    add(alone(x, truck) ? whyWords(x.it, x.why, truck) : GROUPS.find(([w]) => w === x.why)[1], x.it);
+  for (const it of held) add(`On hold: ${it.hold}`, it);
+  return [...by].map(([why, names]) => ({ why, names }));
+}
 // left: [{ it, why }] from packTruck; held: items on hold; trucks: how many trucks the ones that can go would take;
 // open: the groups showing their items; stopOf: an item's stop, by name, when there are several.
 export function leftHtml({ left, held, truck, trucks, open, stopOf }) {

@@ -25,6 +25,7 @@
 .tkwall{fill:var(--floor);stroke:var(--steel)}
 .tkitem{cursor:pointer}.tkitem rect{stroke:rgba(0,0,0,.4)}
 .tkitem text{fill:#fff;stroke:rgba(0,0,0,.55);paint-order:stroke;font-weight:700;text-anchor:middle}
+.tkitem.later rect{fill:none;stroke:var(--steel);}.tkitem.now rect{fill:var(--accent)}.loading .tkitem{cursor:default}
 .tkring,.tkringback{fill:none;stroke:var(--accent);pointer-events:none}.tkringback{stroke:rgba(0,0,0,.6)}
 .tkempty{margin:auto;max-width:420px;padding:24px 8px;text-align:center;color:var(--mist)}
 
@@ -67,6 +68,24 @@
 .tkorder button>span{min-width:0}
 .tkorder u{flex:none;display:grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:7px;font:700 13px Oxanium,sans-serif;text-decoration:none;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 
+/* Loading step by step (TP:5): the steps take the plan's place, their buttons big enough for gloves and always in reach. */
+.tkprog{flex:1;min-width:0;margin-right:8px}.tkprog b{display:block;margin-bottom:4px;font:700 17px Oxanium,sans-serif}
+.tkgo{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.tksteps{display:flex;flex-direction:column}
+.tkstep{flex:1 0 auto;overflow-wrap:anywhere}
+.tksthead{display:flex;align-items:center;gap:12px}.tksthead span{min-width:0;font-size:17px}
+.tksthead small{display:block;font-size:14px;color:var(--mist)}
+.tksthead u{flex:none;display:grid;place-items:center;min-width:46px;height:46px;padding:0 6px;border-radius:10px;background:var(--accent);color:var(--onAccent);font:700 22px Oxanium,sans-serif;text-decoration:none}
+.tkstdl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:14px 0;font-size:15px}
+.tkstdl dt{color:var(--mist)}.tkstdl dd{margin:0}.tkstdl .tkstop{display:inline-grid;width:24px;height:24px;font-size:13px}
+.tkstep h3{margin-top:0;font-size:20px}.tkstep h4{margin:14px 0 0}.tkstep em{font:600 13px "IBM Plex Sans",sans-serif;color:var(--brickT)}
+.tkfoot{position:sticky;bottom:-14px;margin:0 -16px -14px;padding:10px 16px 14px;background:var(--panel)}
+.tkfoot .btns{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.truck .tkfoot .btn{min-height:56px;justify-content:center;font-size:17px;touch-action:manipulation}
+.tkfoot p{margin:8px 0 0;font-size:13px;color:var(--mist)}
+.tknews{margin-bottom:14px;padding:10px 12px;border:1px solid var(--accent);border-radius:10px;overflow-wrap:anywhere}
+.tknews ul{margin:4px 0 10px;padding-left:18px;font-size:14px}.tknews .btns{display:flex;flex-wrap:wrap;gap:8px}
+
 /* A phone, upright or sideways: one column that scrolls. The bar stays in reach under the title while the list scrolls. */
 .tkshort{display:none}
 @media (max-width:760px),(max-height:500px){
@@ -91,3 +110,49 @@
  .tklong{display:none}.tkshort{display:inline}
 }
 @media (max-height:500px){.tkhead{position:static}.tkbar{top:0;min-height:0}}
+/* Loading on a phone held upright: the drawing takes what the steps leave, so the buttons stay at the bottom. */
+@media (max-width:760px) and (min-height:501px){
+ .truck.loading{display:flex}
+ .loading .tkhead{flex:none}
+ .loading .tkmain{flex:1 0 auto;display:flex;flex-direction:column}
+ .loading .tk3dbox{flex:1 0 180px;height:auto;min-height:0}
+ .loading .tksteps{flex:none;padding:14px 14px 0;border-top:2px solid var(--accent);overflow:visible}
+ .loading .tktools{flex-wrap:nowrap}
+ .loading .tkfoot{bottom:0;margin:0 -14px;padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
+}
+/* Held sideways: the drawing beside the steps, as on a computer. */
+@media (max-height:500px){
+ .truck.loading{display:flex;overflow:hidden}
+ .loading .tkhead{flex:none;height:52px}
+ .loading .tkmain{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .loading .tkstage{display:flex}
+ .loading .tk3dbox{height:auto;min-height:0}
+ .loading .tkdraw{overflow:auto}
+ .loading .tksteps{padding:10px 14px 0;border-left:1px solid var(--line);overflow:auto}
+ .loading .tkfoot{bottom:0;margin:0 -14px;padding:8px 14px}
+}
+
+/* The printed loading sheet (TP:5, src/app/truck/sheet.js): letter, on more pages when it is long. Labels print with no
+   margin, so this has a page of its own. */
+@page tksheet{size:8.5in 11in;margin:.5in .6in}
+.tksheet{page:tksheet;font:10pt/1.25 "IBM Plex Sans",sans-serif;color:#000;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.tksheet p{margin:0}
+.shtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12pt;padding-bottom:8pt;border-bottom:1.5pt solid #000}
+.shtop h1{font:700 22pt/1.1 Oxanium,sans-serif}.shtop p{margin-top:5pt;color:#444}
+.shtop>b{font:700 14pt Oxanium,sans-serif;text-align:right}.shtop img{max-width:1.4in;max-height:.7in;object-fit:contain}
+.shsum,.shstops{display:flex;flex-wrap:wrap;gap:2pt 18pt}.tksheet .shsum{margin:8pt 0 4pt}
+.shstop{display:inline-grid;place-items:center;width:14pt;height:14pt;border:1pt solid #000;border-radius:50%;font:700 8.5pt Oxanium,sans-serif}
+.shdraw{margin:8pt auto 6pt}.shdraw svg{display:block;width:100%;height:auto}
+.shdraw text{fill:#000;font-weight:700;text-anchor:middle}.shdraw p{display:flex;justify-content:space-between;font-size:8.5pt}
+.tksheet table{width:100%;border-collapse:collapse;font-size:9.5pt}
+.tksheet thead{display:table-header-group}.tksheet tr{break-inside:avoid;page-break-inside:avoid}
+.tksheet th,.tksheet td{padding:2pt 4pt;color:#000;text-align:left;vertical-align:middle}
+.tksheet thead th{border-bottom:1pt solid #000;font-size:8pt;text-transform:uppercase;letter-spacing:.04em}
+.tksheet td{border-bottom:.5pt solid #999}
+.tksheet .shhead{break-after:avoid;page-break-after:avoid}
+.tksheet .shhead th{padding-top:5pt;border-bottom:1.25pt solid #000;font:600 10pt "IBM Plex Sans",sans-serif}
+.shbox{display:block;width:8pt;height:8pt;border:.75pt solid #000}
+.shn{font-weight:700}.shsize{white-space:nowrap}.tksheet .shlbs{text-align:right;white-space:nowrap}
+.shout{margin-top:8pt}
+.shsign{display:grid;grid-template-columns:2fr 1fr;gap:28pt;margin-top:28pt;break-inside:avoid}
+.shsign span{padding-top:3pt;border-top:1pt solid #000;font-size:9pt;color:#444}
