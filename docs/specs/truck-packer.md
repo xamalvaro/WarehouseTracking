@@ -40,7 +40,7 @@ TRUCKS: { box26: { id, name, l, w, h, doorW, doorH, maxLbs }, trailer53: {…} }
 goodTruck(t) → whether typed sizes make sense
 packTruck({ truck, items, stops = [], stackOn = [] }) → {
   placed: [{ id, x, y, z, l, w, h, turned, on }],  // in loading order
-  left:   [{ id, why }],                             // "door" | "size" | "weight" | "room"
+  left:   [{ id, why }],                             // "door" | "size" | "weight" | "room", or in a van "between"
   totals: { floorPct, spacePct, lbs, noWeight, balance }
 }
 trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck can take aren't counted)
