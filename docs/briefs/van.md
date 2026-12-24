@@ -5,7 +5,7 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 
 **The look** (approved by Alvaro, 2026-12-24, rear doors only): project files, `van/mockup-van-phone.png`, `mockup-van-pick-and-form-phone.png`, `mockup-van-desktop-night.png`. `van/prototype-packer-wheel-wells.js` and `van/prototype-truck3d.js` are the planner's sketches: they show that it works, they aren't code to copy as is.
 
-**Which van:** Alvaro has been asked which model and length they use. Until they answer, the usual van is the one in the spec. Check the planner's thread or the spec for an answer before starting.
+**Which vans:** two usual ones, the Sprinter 2500 and the Sprinter 3500 (Alvaro, 2026-12-24: "build for both"). They don't have one yet, so nobody can measure a real one: the numbers are the spec's.
 
 **Every thread hands back:** screenshots beside the pictures where something shows, a spec review in a fresh context (and a security one for SV:2), a `progress/` entry, "Now" left alone, retro suggestions in the four-part format, and a message to the planner's thread. **Ask Alvaro before merging.** The box truck and the trailer pack to the inch as before in all three.
 
@@ -13,7 +13,7 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 **Problem:** the packer takes the floor for an empty rectangle, and nothing knows how the weight is shared from side to side.
 
 **What it does**
-- The usual van in `src/packer.js` and its axles in `src/axles.js`, with the spec's numbers. It must not show in the list of trucks yet: that list is drawn from `TRUCKS`, so keep it out until SV:3.
+- The two usual vans in `src/packer.js` and their axles in `src/axles.js`, with the spec's numbers. They must not show in the list of trucks yet: that list is drawn from `TRUCKS`, so keep them out until SV:3.
 - One new number for a van, `between`: inches between the wheel wells. Where the wells are follows from it, the width and the rear axle (rule 1). One function hands them out, for the packer, `checkPlaces` and the drawings alike.
 - `packTruck`: rules 1 and 2. A gap that a well blocks is still used beside and behind the well. The slide for balance (WD:4) never ends on a well: take the next number of inches that is free, or else another plan, as when no slide is enough.
 - `checkPlaces`: a place on a well comes off with a new reason, `"well"`, and one too wide to pass the wells with `"pass"`. Give their words where the other reasons have theirs.
@@ -21,14 +21,14 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 
 **Files:** `src/packer.js`, `src/axles.js`, `tests/packer.test.js`, `tests/axles.test.js`, the reasons' words in `src/app/truck/`.
 
-**Checks, lean:** nothing on a well or too wide in front of them over a few hundred made-up loads, and every plan passes `checkPlaces`; an item exactly 53 in wide passes and 54 doesn't; a slid load ends off the wells; one load just inside and one just past 52%; a truck with no wells gives the same plans as before; 60 items pack as quickly, within a few milliseconds.
+**Checks, lean:** nothing on a well or too wide in front of them over a few hundred made-up loads, and every plan passes `checkPlaces`; an item exactly 53 in wide passes in the 2500 and 54 doesn't; a 48 × 40 pallet: 4 in the 2500, 1 in the 3500; a slid load ends off the wells; one load just inside and one just past 52%; a truck with no wells gives the same plans as before; 60 items pack as quickly, within a few milliseconds.
 
 ## SV:2 Van as a kind of truck
 **Problem:** a truck is saved as a box truck or a trailer.
 
 **What it does**
 - `kind: "van"` in `src/ourtrucks.js` and the rules, for `meta/trucks` and a saved plan's own copy. It has the box truck's two axles, with limits that suit a van, and `between`, a whole number (24 up to the inside width), required for a van and refused for the others. No liftgate limit.
-- The form's third kind, **Van**, filled in with the usual van's numbers. "Between the wheel wells (in)" takes the place of the liftgate limit. The van's button stays hidden until SV:3.
+- The form's third kind, **Van**, filled in with the 2500's numbers. Two usual vans share one kind, which `KINDS` (one usual truck for each kind) and an item's drawing don't expect: work that out here. "Between the wheel wells (in)" takes the place of the liftgate limit. The van's button stays hidden until SV:3.
 - **Older apps (one-way door).** `truckFrom` takes a kind it doesn't know for a box truck, so an app from before this would show a van, or a plan made for one, as a box truck without wheel wells, and could save that. Work out each case (picking it, changing it, opening and saving a plan), make the rules refuse what would lose or spoil the van, and say in the pull request what an older app shows. A line in ADR 0030.
 
 **Files:** `src/ourtrucks.js`, `firestore.rules`, `src/app/truck/our-trucks.js`, `src/sync.js` if needed, `index.html`, their tests.
@@ -37,7 +37,7 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 
 ## SV:3 The van on the page
 **What it does**
-- The usual van in the list, after the trailer, and the Van button in the form.
+- The two usual vans in the list, after the trailer (the pictures show one, called Sprinter van: the names are Sprinter 2500 and Sprinter 3500), and the Van button in the form.
 - **3D** (`src/truck3d.js`): the van's nose, the wells as boxes, the side door as an outline on the right wall. **Flat view and the printed sheet:** the wells in both drawings, "Side door" above its line; on the sheet readable in black and white.
 - **Side to side** under the axles and on the sheet: "left 51% · right 49% · OK", or past 52%: "too heavy on the left. Move something heavy to the right." For each leg, like the axles.
 - **Words:** "partition" for "front wall" and "van" for "truck" in everything said about a van: the list, the bars, the loading steps, the reasons an item is left off, the sheet, the buttons' names for screen readers. One place decides the word; look for every "front wall" and "truck". The page's own title stays "Plan truck".
