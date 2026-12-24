@@ -14,6 +14,12 @@ Read first: `docs/specs/driver-dropoff.md`, ADRs 0018, 0021, 0025 and 0032, `sta
 6. The company's drop-off email gains a line for each customer: "Emailed: 2 people at Acme Steel", or "Nobody at Acme Steel gets emails: call them, or add a contact in Settings › Customer access." And when items of the stop aren't shipped on the map yet: "3 of these items aren't marked as shipped on the map."
 7. **Correction:** when staff mark a stop not done after its customer was emailed, those customers get the second email. The question on the truck page says so first, from `staff/told`. Marked not done before any email: nothing is sent and the question stays as DR:2 has it.
 
+8. **What DR:2 left for this ticket** (`driverPressed` in `functions/driver-alerts.js`):
+   - It stops early when nobody is ticked in Email alerts, and when a trip has had its 40 company emails. Customers are told in both cases: their emails have limits of their own (5 above).
+   - It claims in `staff/told` before sending and doesn't try again. For customers, claim each contact on its own, so one that fails doesn't stop the others. A failed one is named in the company's email if that goes after it: send the customers' emails first, then the company's.
+   - It ignores a mark going from done to not done. That write is what sends the correction, and only to those `staff/told` says were emailed. The driver's own Undo comes before any email, so it never sends one.
+   - A stop marked not done and sent again with **New link** is another trip, with its own `staff/told`: the customer is emailed again when it is really dropped off, as the correction promised.
+
 ## The tick (Settings › Customer access, admins)
 1. **Email them drop-offs** on each contact's row, saved at once. It starts ticked for everyone, contacts from before this too (Alvaro, 2026-12-24).
 2. One optional field on `customers/{email}`, true or false. A contact without it is ticked. Only admins change it; the contact can read it.
