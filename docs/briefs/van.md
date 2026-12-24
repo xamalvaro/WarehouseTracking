@@ -25,7 +25,15 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 
 **Checks, lean:** nothing on a well or too wide in front of them over a few hundred made-up loads, and every plan passes `checkPlaces`; an item exactly 53 in wide passes in the 2500 and 54 doesn't; a 48 × 40 pallet: 4 in the 2500, 1 in the 3500; a slid load ends off the wells; one load just inside and one just past 52%; a truck with no wells gives the same plans as before; 60 items pack as quickly, within a few milliseconds.
 
+## What SV:1 left for the next two (merged, PR 167)
+- The usual vans are `VANS` in `src/packer.js` (`sprinter2500`, `sprinter3500`), apart from `TRUCKS`; their axles are in `AXLES`. A truck is a van when it has `between`. `wellsOf(truck)` gives the wells, for the drawings too.
+- A third reason beside `well` and `pass`: `between`, for an item no such van takes. All three have words, not yet seen on a screen: SV:3 looks at them there.
+- The packer leaves out a place in front of the wells that can't be reached past what is loaded. `checkPlaces` doesn't check that for a place set by hand.
+- `legWeights` gives each leg of a van `side: { left, state }`: `left` in percent, not rounded; `state` is `ok`, `left`, `right` or `unknown` (any weight missing). About 1 made-up van load in 7 is past 52% with the full van, so SV:3's warning is one people will see: keep it short and calm.
+
 ## SV:2 Van as a kind of truck
+**Starts once DR:2 (emails to the company) has merged**, as both change `firestore.rules` and `index.html`.
+
 **Problem:** a truck is saved as a box truck or a trailer.
 
 **What it does**
