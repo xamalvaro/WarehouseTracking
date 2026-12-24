@@ -4,6 +4,8 @@
 // scripts/functions-shared.mjs), so the email and the Needs attention card count them the same way (standard 35).
 import { goodTooLong, TOO_LONG_DAYS, onFloor, storedTooLong, storedTooLongWords, stillHereDue, stillHereWords } from "./shared/model.js";
 import { labelWords, NO_CUSTOMER } from "./shared/storage.js";
+import { LATE_WHY, doneCount, doneTime, lateWords, markOf, nextStop } from "./shared/trips.js";
+import { timeWords } from "./shared/dates.js";
 
 export const LIST_MAX = 50; // lines of Needs attention in one email; the rest is "…and 12 more"
 export const TO_MAX = 20; // people ticked in Settings › Email alerts (firestore.rules, meta/alerts)
@@ -75,6 +77,68 @@ export function requestEmail({ request, items, company, site }) {
     "You get this email because an admin ticked you in Settings › Email alerts.",
   );
   return { subject: `${request.name} asked for ${plural(n, "item")} · ${companyName(company)}`, text: lines.join("\n") };
+}
+
+// ---- what a driver pressed (DR:2) ----
+// Anyone with a trip's link can press as often as they like, and all copies share one email allowance.
+export const DELAY_EMAILS = 3, // about one stop's delays
+  TRIP_EMAILS = 40; // about one trip, of any kind
+const SENT_LATE = 10 * 60000; // a press that came in this much later says when it came in too
+
+// A name or a note on one line: a line break in it can't start a line of its own, or a new header in the subject.
+const oneLine = s => String(s ?? "").replace(/[\s\p{Cc}]+/gu, " ").trim();
+const small = s => s[0].toLowerCase() + s.slice(1);
+const tripLines = (trip, next = "") => [
+  "",
+  `Trip: ${oneLine(trip.name)}`,
+  `${doneCount(trip)} of ${plural(trip.stops.length, "stop")} done.${next}`,
+];
+const lastOne = yes => (yes ? ["", "This is the last email about this trip. Anything later shows on the truck plan only."] : []);
+
+// trip: as src/trips.js has it, times in ms; k: the stop's place in it; timeZone: the warehouse's (this machine's clock
+// is somewhere else). lastDelay, lastOfTrip: no more emails come after this one. Each gives { subject, text }.
+export function dropOffEmail({ trip, k, lastOfTrip, timeZone }) {
+  const m = markOf(trip, k),
+    at = doneTime(m, trip.made),
+    name = oneLine(trip.stops[k].name),
+    // On the day it came in "2:14 PM", else with its date: the email is read then.
+    time = timeWords(at, m.at, timeZone),
+    day = new Date(at).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone }),
+    clock = timeWords(at, at, timeZone),
+    next = nextStop(trip, k);
+  return {
+    subject: `${name}: dropped off ${time === clock ? "at " : ""}${time}`,
+    text: [
+      `The driver dropped off ${plural(trip.stops[k].n, "item")} at ${name} on ${day} at ${clock}.`,
+      ...(m.at - at > SENT_LATE ? [`The driver's phone sent this later, at ${timeWords(m.at, at, timeZone)}.`] : []),
+      ...tripLines(trip, next < 0 ? "" : ` Next: ${oneLine(trip.stops[next].name)}.`),
+      "",
+      "Pressed by mistake? Open the truck plan, then Driver, and press Mark not done.",
+      ...lastOne(lastOfTrip),
+    ].join("\n"),
+  };
+}
+export function delayEmail({ trip, k, lastDelay, lastOfTrip, timeZone }) {
+  const { late, at } = markOf(trip, k),
+    name = oneLine(trip.stops[k].name),
+    note = oneLine(late.note),
+    how = small(lateWords(late));
+  return {
+    subject: `${name}: ${how}, ${small(LATE_WHY[late.why])}`,
+    text: [
+      `The driver says ${name} will be ${how}.`,
+      "",
+      `Why: ${LATE_WHY[late.why]}`,
+      ...(note ? [`Driver's note: ${note}`] : []),
+      `Said at: ${timeWords(at, at, timeZone)}`,
+      ...tripLines(trip),
+      "",
+      "The customer hasn't been told.",
+      ...(lastDelay && !lastOfTrip
+        ? ["", "This is the last email about a delay at this stop. Later changes show on the truck plan only."]
+        : lastOne(lastOfTrip)),
+    ].join("\n"),
+  };
 }
 
 export const companyName = company => (company && typeof company.name === "string" && company.name.trim()) || "warehouse";

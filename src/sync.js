@@ -920,14 +920,17 @@ export function newTripId() {
 const tripsOf = plan => query(collection(db, "trips"), where("plan", "==", plan));
 // Sends a plan: anyone on the list (a worker plans trucks). d: { plan, name, company, theme, stops: [{ name, items }] },
 // stops as loadedStops in src/trips.js makes them, and seen: the stops known to be done ("trip id/stop"): it fails with
-// "done-since" when the driver has marked another one meanwhile, which would be sent again. The plan's earlier links are turned off in the same save, so at most one works. A
+// "done-since" when the driver has marked another one meanwhile, which would be sent again, and with
+// "undone-since" when one of them isn't done any more, which would be left out. The plan's earlier links are turned off in the same save, so at most one works. A
 // transaction, so it is never kept for later: with no signal it fails, and nobody is shown a link that can't be opened.
 export async function sendTrip(d) {
   const id = newTripId(), ref = doc(db, "trips", id), old = await getDocsFromServer(tripsOf(d.plan));
   await runTransaction(db, async tx => {
     const on = old.docs.filter(s => !s.data().off);
-    const marks = await Promise.all(on.flatMap(s => s.data().stops.map((x, k) => tx.get(doc(s.ref, "marks", String(k))))));
-    if (marks.some(m => (m.data()?.done ?? null) !== null && !d.seen.includes(`${m.ref.parent.parent.id}/${m.id}`))) throw new Error("done-since");
+    const marks = await Promise.all(old.docs.flatMap(s => s.data().stops.map((x, k) => tx.get(doc(s.ref, "marks", String(k))))));
+    const done = m => (m.data()?.done ?? null) !== null, seen = m => d.seen.includes(`${m.ref.parent.parent.id}/${m.id}`);
+    if (marks.some(m => done(m) && !seen(m))) throw new Error("done-since");
+    if (marks.some(m => !done(m) && seen(m))) throw new Error("undone-since");
     for (const s of on) tx.update(s.ref, { off: true });
     tx.set(ref, {
       company: d.company, theme: d.theme, name: d.name, plan: d.plan, stops: d.stops.map(s => ({ name: s.name, n: s.items.length })),
@@ -946,6 +949,14 @@ export async function sendTrip(d) {
 }
 // Anyone on the list. For good, and at once or not at all: a link someone thinks is off must be off.
 export const turnOffTrips = ids => runTransaction(db, async tx => { for (const id of ids) tx.update(doc(db, "trips", id), { off: true }); });
+// Mark not done (DR:2): anyone on the list. at: when the stop was marked, as the person was shown it (ms): it fails with
+// "changed-since" when it has changed since. The delay stays. With no signal it fails, and is never kept for later.
+export const markNotDone = (id, k, at) => runTransaction(db, async tx => {
+  const trip = doc(db, "trips", id), ref = doc(trip, "marks", String(k)), m = (await tx.get(ref)).data();
+  if ((m?.done ?? null) === null || msOf(m.at) !== at) throw new Error("changed-since");
+  tx.update(ref, { done: null, at: serverTimestamp() });
+  tx.update(trip, { doneAt: null });
+});
 const msOf = t => (t && t.toMillis ? t.toMillis() : null);
 // A plan's trips, newest first, with what the drivers pressed as it comes in (the shape in src/trips.js). fn(trips), or
 // fn(null) when the database refuses (its rules are older than this app). Returns the stop function.
@@ -1012,7 +1023,7 @@ export async function cleanup(days = RETENTION_DAYS) {
     try {
       const b = writeBatch(db);
       for (const m of (await getDocs(collection(d.ref, "marks"))).docs) b.delete(m.ref);
-      b.delete(doc(d.ref, "staff", "items"));
+      for (const s of (await getDocs(collection(d.ref, "staff"))).docs) b.delete(s.ref);
       b.delete(d.ref);
       await b.commit();
     } catch (e) { /* next run */ }
