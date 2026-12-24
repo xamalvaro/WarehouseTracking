@@ -15,6 +15,9 @@
 .tkplanbtns{display:flex;gap:8px;margin-left:auto}.tkplanbtns em{font-style:normal;font-weight:700;color:var(--accentT)}
 .tksaved::before{content:"✓ ";content:"✓ " / ""}.tksaved{cursor:default}
 
+/* The guide opens over it (How it works). */
+#guide{z-index:42}
+
 /* The panels (TP:6): over the drawing on a computer, above it on a phone. */
 .tkpanels{position:relative;z-index:3;height:0}
 .tkpanel{position:absolute;top:0;left:12px;width:min(430px,calc(100% - 24px));max-height:calc(100vh - 170px);overflow:auto;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
@@ -137,11 +140,12 @@
  .tkbar.on{bottom:0}.tkpanels:has(>:not([hidden]))~.tkbar{bottom:auto}
  .tkpanels{height:auto}
  .tkpanel{position:static;width:auto;max-height:none;margin:0 12px 10px;box-shadow:none}
- .tkplanbtns{margin:0;padding:0 10px 8px}.tkplanbtns .btn{flex:1;justify-content:center}
+ .tkplanbtns{margin:0;padding:0 10px 8px}.tkplanbtns .btn{flex:1 1 auto;justify-content:center}
  .tkside{border:0;overflow:visible;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
 @media (max-width:760px){
  .tktools{padding:8px 10px}.tktools .btn{padding:8px 9px;font-size:13px}
+ .tkplanbtns .btn{padding:8px 6px;font-size:13px}
  .tktools{flex-wrap:nowrap}.tklook{flex:none}
  .tk3dbtns .btn{padding:6px 10px;font-size:13px}
  .tkstophead .cuseg{flex:1}.tkstophead .cuseg .btn{flex:1;justify-content:center}

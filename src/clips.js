@@ -110,6 +110,21 @@ const button = (x, y, w, t, go = true) =>
 const lab = (x, y, t) =>
   `<rect x="${x}" y="${y}" width="30" height="13" rx="1.5" fill="#fff" stroke="#1a2133" stroke-width=".7"/><rect x="${x + 2}" y="${y + 2}" width="9" height="9" fill="#1a2133"/><text x="${x + 13}" y="${y + 9.6}" fill="#1a2133" font-size="7.5" font-weight="700">${t}</text>`;
 
+// A truck from the side (TP:9): the front wall at the left, by the cab, and the doors at the right, as the truck page
+// draws it. Its loads stand on TBED, 1 pixel an inch, from TX (the front wall) to TX + 220 (the doors).
+const TX = 52,
+  TBED = 172,
+  TROOF = 90;
+const wheel = x =>
+  `<circle cx="${x}" cy="187" r="13" fill="#0e1320" stroke="var(--steel)" stroke-width="2"/><circle cx="${x}" cy="187" r="4" fill="var(--steel)"/>`;
+const truck = () =>
+  `<path d="M${TX - 6} 116h-18q-6 0 -9 6l-11 24q-2 4 -2 8v24h40z" fill="var(--accent)" stroke="#5c4529"/><path d="M${TX - 14} 123h-9q-4 0 -6 4l-8 18h23z" fill="var(--cwall)" stroke="#5c4529" stroke-width=".8"/><rect x="${TX - 4}" y="${TROOF}" width="228" height="${TBED - TROOF}" fill="var(--cdoor)"/><path d="M${TX + 224} ${TROOF}H${TX - 4}V${TBED}" fill="none" stroke="var(--steel)" stroke-width="4"/><rect x="${TX - 6}" y="${TBED}" width="232" height="6" fill="var(--steel)"/>${wheel(28)}${wheel(222)}${wheel(252)}<text x="${TX}" y="220" fill="var(--mist)" font-size="13">Front wall</text><text x="${TX + 224}" y="220" fill="var(--mist)" font-size="13" text-anchor="end">Doors</text>`;
+// A stop's number, in its colour on the truck page (src/app/truck/stops.js).
+const stopDot = (n, x, y) =>
+  `<circle cx="${x}" cy="${y}" r="9" fill="${n === 1 ? "#2f79b0" : "#ad5f22"}" stroke="#fff" stroke-width="1.2"/><text x="${x}" y="${y + 4.5}" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">${n}</text>`;
+// A load with no job plate: its stop's number is drawn there.
+const PLAIN = it => ({ ...it, job: "" });
+
 // The clips. scene(K, load) returns the drawing; steps are the words under it, one per fifth of the loop (0–20%,
 // 20–40%, …); still is the point (percent of the loop) shown to people who turn motion off.
 const CLIPS = [
@@ -469,6 +484,102 @@ ${bubble(pop(82, 97), 176, 4, 300, "✓ Count saved · 1 missing to look for")}`
       ])}>${worker(290)}</g>
 ${beam(during(63, 76), 63, 107, 32, 26)}
 ${bubble(pop(82, 97), 120, 30, 250, "✓ Shipped 2 items from Dock 2")}`;
+    },
+  },
+  {
+    id: "truck",
+    title: "Plan a truck",
+    guide: "truck",
+    alt: "Plan truck on the pick list opens a truck with its loads falling into place; the stops are put in delivery order and the plan is saved",
+    steps: [
+      "On the Pick list, tap Plan truck",
+      "Everything that fits falls into place",
+      "Put the stops in delivery order",
+      "The last stop loads by the front wall",
+      "Tap Save plan to keep it for everyone",
+    ],
+    still: 92,
+    scene: ({ A, during, pop, move }, load) => {
+      // Two pallets for one job, two crates for the other. Ridgeview is stop 2 until its arrow is tapped at 52%: then it
+      // is stop 1, and the crates of the new last stop go to the front wall.
+      const swap = 55,
+        fall = (at, x0, x1) =>
+          move([
+            [0, x0, -50, 0],
+            [at, x0, -50, 0],
+            [at + 5, x0, 0],
+            [swap, x0, 0],
+            [swap + 7, x1, 0],
+            [97, x1, 0],
+            [100, x1, 0, 0],
+          ]),
+        dots = (first, x, y) =>
+          `<g ${during(0, swap + 4)}>${stopDot(first, x, y)}</g><g ${during(swap + 2, 100)}>${stopDot(3 - first, x, y)}</g>`,
+        stop = (first, y, name) =>
+          `<g ${A([
+            [0, "transform:none"],
+            [swap, "transform:none"],
+            [swap + 5, `transform:translateY(${first === 1 ? 32 : -32}px)`],
+            [100, `transform:translateY(${first === 1 ? 32 : -32}px)`],
+          ])}>${dots(first, 311, y)}<text x="327" y="${y + 5}" fill="var(--ink)" font-size="14">${name}</text></g>`,
+        arrow = y =>
+          `<rect x="442" y="${y - 12}" width="24" height="24" rx="6" fill="var(--floor)" stroke="var(--line)"/><path d="M448 ${y + 3}l6 -6l6 6" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      return `${set()}
+<g ${during(19, 98)}>${truck()}</g>
+<g ${fall(23, 0, 80)}>${load(PLAIN(PALLET), TX + 2, TBED, 1)}${dots(2, TX + 22, TBED - 24)}</g>
+<g ${fall(26, 0, 80)}>${load(PLAIN(PALLET), TX + 46, TBED, 1)}${dots(2, TX + 66, TBED - 24)}</g>
+<g ${fall(29, 0, -88)}>${load(PLAIN(CRATE), TX + 90, TBED, 1)}${dots(1, TX + 108, TBED - 20)}</g>
+<g ${fall(32, 0, -88)}>${load(PLAIN(CRATE), TX + 130, TBED, 1)}${dots(1, TX + 148, TBED - 20)}</g>
+<g ${pop(1, 20)}>${card(120, 40, 240, 122, "Pick list")}${row(130, 90, "Ridgeview Elementary · 2 pallets", "var(--ink)")}${row(130, 112, "Oak Street Clinic · 2 crates", "var(--ink)")}${button(130, 128, 110, "Plan truck")}${beam(during(10, 18), 127, 125, 116, 30)}</g>
+<g ${pop(36, 98)}>${card(292, 52, 182, 134, "Stops")}${stop(1, 96, "Oak Street")}${stop(2, 128, "Ridgeview")}${arrow(128)}${beam(during(46, swap), 438, 112, 32, 32)}${button(302, 152, 110, "Save plan")}${beam(during(81, 87), 299, 149, 116, 30)}</g>
+${bubble(pop(87, 98), 60, 10, 360, "✓ Saved. Everyone can open it")}`;
+    },
+  },
+  {
+    id: "load",
+    title: "Load a truck step by step",
+    guide: "truck",
+    alt: "Start loading shows one item at a time: a worker takes a pallet from its rack to the front wall of the truck, taps Loaded, next, and the next item shows",
+    steps: [
+      "On the truck page, tap Start loading",
+      "It says where to get the item",
+      "And where to put it in the truck",
+      "Put it there, then tap Loaded, next",
+      "Then the next one, until all are loaded",
+    ],
+    still: 90,
+    scene: ({ during, pop, move }, load) => {
+      // The rack stands behind the truck, its two loads to go: the pallet to the front wall, then the crate beside it.
+      const px = 368,
+        cx = 424,
+        line = (y, k, v) =>
+          `<text x="18" y="${y}" fill="var(--mist)" font-size="14">${k}</text><text x="96" y="${y}" fill="var(--ink)" font-size="14" font-weight="600">${v}</text>`,
+        place = (k, x, w, h, now) =>
+          `<rect ${k} x="${x}" y="${TBED - h}" width="${w}" height="${h}" rx="2" fill="${now ? "var(--accent)" : "none"}" fill-opacity=".3" stroke="${now ? "var(--accent)" : "var(--steel)"}" stroke-width="${now ? 2.5 : 1.5}"${now ? "" : ' stroke-dasharray="5 4"'}/>`;
+      return `${set()}${truck()}
+<g fill="var(--steel)"><rect x="358" y="104" width="6" height="${FLOOR - 104}"/><rect x="468" y="104" width="6" height="${FLOOR - 104}"/></g><g fill="var(--steel2)"><rect x="358" y="104" width="116" height="6"/><rect x="358" y="${BOTTOM}" width="116" height="7"/></g>
+${place(during(20, 70), TX + 2, 40, 48)}${place(during(20, 98), TX + 46, 36, 40)}${place(during(40, 66), TX + 2, 40, 48, true)}${place(during(80, 98), TX + 46, 36, 40, true)}
+${load(CRATE, cx, BOTTOM, 1)}
+<g ${move([
+        [0, 0, 0],
+        [59, 0, 0],
+        [64, 318 - px, TBED - BOTTOM],
+        [70, TX + 2 - px, TBED - BOTTOM],
+        [97, TX + 2 - px, TBED - BOTTOM],
+        [100, TX + 2 - px, TBED - BOTTOM, 0],
+      ])}>${load(PALLET, px, BOTTOM, 1)}</g>
+${beam(during(22, 40), px - 4, BOTTOM - 52, 48, 56)}${beam(during(82, 98), cx - 4, BOTTOM - 44, 44, 48)}
+<g ${move([
+        [0, 0, 0],
+        [59, 0, 0],
+        [64, -28, 0],
+        [72, -28, 0],
+        [78, 0, 0],
+        [100, 0, 0],
+      ])}>${worker(312)}</g>
+<g ${pop(1, 20)}>${card(6, 6, 300, 66, "Load in this order")}${button(16, 38, 120, "Start loading")}${button(144, 38, 152, "Print loading sheet", false)}${beam(during(10, 18), 13, 35, 126, 30)}</g>
+<g ${during(20, 80)}>${card(6, 4, 468, 72, "1 of 2 · Ridgeview Elementary")}${line(46, "Get it from", "Aisle A · Bottom · bay 3")}<g ${during(40, 80)}>${line(66, "Put it", "Left side, against the front wall")}</g>${button(356, 12, 108, "Loaded, next")}${beam(during(71, 79), 353, 9, 114, 30)}</g>
+<g ${during(80, 98)}>${card(6, 4, 468, 72, "2 of 2 · Oak Street Clinic")}${line(46, "Get it from", "Aisle A · Bottom · bay 3")}${line(66, "Put it", "Left side, 3 ft 4 in from the front wall")}${button(356, 12, 108, "Loaded, next")}</g>`;
     },
   },
 ];

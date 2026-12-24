@@ -630,7 +630,7 @@ ok("Help: an admin sees Contact support, pointing to alvaroscustomsoftware.com",
   ok("animations: on Fastest the page behind Scan doesn't scroll while it is open, and does after", !!held && !!free);
   await Q.context().close();
 }
-// How-to clips (QA wave 4, 4B): Scanning info's All how-to clips opens Help at nine clips playing on a 12 s loop, moving
+// How-to clips (QA wave 4, 4B): Scanning info's All how-to clips opens Help at eleven clips playing on a 12 s loop, moving
 // only by transform and opacity (standard 11); Pause stops one, Play starts it again; with motion turned off each stops
 // at its still frame with every step listed; Full steps opens the step-by-step guide at that task. Each clip also plays
 // where its task is explained (2026-12-18): the scanning one on Scanning info, each guide topic's at its top.
@@ -648,12 +648,12 @@ ok("Help: an admin sees Contact support, pointing to alvaroscustomsoftware.com",
   ok("how-to clips: the scanning clip plays on Scanning info itself, on a 12 s loop", runs(onScan) && onScan.loop === 12000, JSON.stringify(onScan));
   await toMap(P); await P.click('#ov [data-guide="move"]');
   const inGuide = (await until(async () => { const r = await playsOf("#g-move-clip-move"); return runs(r) && r; })) || (await playsOf("#g-move-clip-move"));
-  ok("how-to clips: How to scan opens the guide with Move an item's clip playing, and every guide topic with a clip has its own", runs(inGuide) && (await P.evaluate(() => { const s = [...document.querySelectorAll("#guide .clipslot")]; return s.length === 8 && s.every(b => b.querySelector(":scope > .clip h4")); })), JSON.stringify(inGuide));
+  ok("how-to clips: How to scan opens the guide with Move an item's clip playing, and every guide topic with a clip has its own", runs(inGuide) && (await P.evaluate(() => { const s = [...document.querySelectorAll("#guide .clipslot")]; return s.length === 10 && s.every(b => b.querySelector(":scope > .clip h4")); })), JSON.stringify(inGuide));
   await P.click('#guide [data-close="guide"]');
   await toScanInfo(P); await P.click("#scanClips");
   // A clip starts once it is seen on screen (a moment after Help shows).
   const c0 = (await until(async () => { const c = await clips(); return c[0]?.running > 0 && c; })) || (await clips()), mv = c0[0] || {};
-  ok("how-to clips: All how-to clips opens Help at nine clips, the first one playing, each moving only by transform and opacity", (await P.evaluate(() => location.hash)) === "#help" && c0.map(c => c.id).join() === "clip-labels,clip-new,clip-move,clip-several,clip-floor,clip-spot,clip-lookup,clip-count,clip-ship" && mv.n > 10 && mv.running === mv.n && c0.every(c => c.n > 10 && c.props === "opacity,transform") && (await P.evaluate(() => Math.abs(document.getElementById("howto").getBoundingClientRect().top - document.querySelector(".top").getBoundingClientRect().bottom) < 40)), JSON.stringify(c0));
+  ok("how-to clips: All how-to clips opens Help at eleven clips, the first one playing, each moving only by transform and opacity", (await P.evaluate(() => location.hash)) === "#help" && c0.map(c => c.id).join() === "clip-labels,clip-new,clip-move,clip-several,clip-floor,clip-spot,clip-lookup,clip-count,clip-ship,clip-truck,clip-load" && mv.n > 10 && mv.running === mv.n && c0.every(c => c.n > 10 && c.props === "opacity,transform") && (await P.evaluate(() => Math.abs(document.getElementById("howto").getBoundingClientRect().top - document.querySelector(".top").getBoundingClientRect().bottom) < 40)), JSON.stringify(c0));
   ok("how-to clips: Pause and Full steps are at least 44 px tall", tall44(await tapSizes(P, "#clips .btn")));
   await P.locator("#clip-move").scrollIntoViewIfNeeded();
   await P.click("#clip-move .clippause");
@@ -5605,7 +5605,7 @@ await sectionClean("bills (ADR 0027)");
   await allow("tia@example.com");
   await allow("ada@example.com", { admin: true });
 
-  // A worker, on a phone: the tour shows by itself, seven stops with no admin one, the ring on Scan at stop 2.
+  // A worker, on a phone: the tour shows by itself, eight stops with no admin one, the ring on Scan at stop 2.
   const W = await person("tia@example.com", "Tia Worker", { ...devices["Pixel 7"] }, { tour: true });
   let shown = false, scanRing = false, stops = [], tags = 0, sizes = [];
   await step(async () => {
@@ -5622,7 +5622,7 @@ await sectionClean("bills (ADR 0027)");
     tags += await W.page.locator("#tourCard .ttag").count();
     await press(W.page, "end");
   });
-  ok("tours: a worker's first visit shows the tour by itself: 7 stops, none for admins, the ring on Scan, buttons 44 px", shown && scanRing && stops.length === 6 && stops[5] === "Your menu" && tags === 0 && sizes.length >= 2 && tall44(sizes), JSON.stringify({ shown, scanRing, stops, tags, sizes }));
+  ok("tours: a worker's first visit shows the tour by itself: 8 stops, none for admins, the ring on Scan, buttons 44 px", shown && scanRing && stops.length === 7 && stops[4] === "Plan a truck" && stops[6] === "Your menu" && tags === 0 && sizes.length >= 2 && tall44(sizes), JSON.stringify({ shown, scanRing, stops, tags, sizes }));
   // Seen on this phone: a reload shows no tour. Help › Tours (Help showing, standard 30): no admin part for a worker,
   // and Take the tour plays it again over the map.
   let again = true, helpOk = false, replay = false;

@@ -2,8 +2,8 @@
 import { quick } from "../../motion.js";
 import { $, RM, lockPage } from "./dom.js";
 
-// In the order Esc closes them: the truck page (TP:3) opens over the pick list.
-export const DLGS = ["truck", "guide", "count", "pick", "today", "supply"],
+// In the order Esc closes them: the truck page (TP:3) opens over the pick list, and the guide over either.
+export const DLGS = ["guide", "truck", "count", "pick", "today", "supply"],
   dlgOpener = {},
   dlgClosed = {}, // what a pop-up's own file does once it has closed, by id
   dlgStays = {}; // asked before it closes, by id: true keeps it open (changes not saved, TP:6)

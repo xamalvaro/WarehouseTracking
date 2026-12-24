@@ -349,6 +349,11 @@ try {
   const has = await sees();
   ok("…the ticks, the picked item and the cursor stay, the list where it was on screen", had.ticks === 12 && !!had.picked && JSON.stringify(had) === JSON.stringify(has), JSON.stringify({ had, has }));
   ok("…its pallet has no weight, so it can't be ticked, and says why", (await A.isDisabled('#tkPick [data-tok="truck40"]')) && /No weight entered, so nothing can go on it/.test(await text(A, "#tkPick")));
+  // How it works (TP:9): the guide over the page, its own Esc, and the page under it as it was.
+  await A.click('#tkPlanBtns [data-guide="truck"]');
+  const guide = await A.evaluate(() => { const s = document.querySelector("#g-truck summary"), r = s.getBoundingClientRect(); return document.querySelector("#g-truck").open && s.contains(document.elementFromPoint(r.left + 40, r.top + r.height / 2)); });
+  await A.keyboard.press("Escape");
+  ok("How it works opens the guide at Plan and load a truck, over the page; Esc closes only the guide", guide && (await A.isHidden("#guide")) && (await A.isVisible("#tkPick")) && (await A.evaluate(() => document.activeElement.textContent)) === "How it works", String(guide));
   await A.keyboard.press("Escape");
   ok("Esc closes Choose first, not the page", (await A.isHidden("#tkPick")) && (await A.isVisible("#truck")));
   await A.click('[data-tby="customer"]');
