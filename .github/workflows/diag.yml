@@ -5,7 +5,7 @@ on:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -23,7 +23,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build:emu
-      - run: lscpu | head -20; npx firebase emulators:exec --only auth,firestore --project demo-warehouse "node tests/diag-stall.mjs 360 x m${{ matrix.n }}"
+      - env: { MIN: 120, SECS: 480 }
+        run: lscpu | head -20; npx firebase emulators:exec --only auth,firestore --project demo-warehouse "node tests/diag-fps.mjs"
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "diag-${{ matrix.n }}", path: diag, retention-days: 3 }
