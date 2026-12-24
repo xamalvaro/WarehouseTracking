@@ -258,6 +258,53 @@ service cloud.firestore {
         && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
         && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
     }
+    // Our trucks (TP:6, ADR 0030): { trucks: { id: { name, kind, l, w, h, doorW, doorH, maxLbs } }, names: { id: the name
+    // in small letters }, last: the id this save is about }. Admins add, change and delete them; everyone on the list
+    // picks one. One truck a save, so rules (which can't loop) can check the one that changed. Sizes: whole inches and
+    // pounds, the same limits as LIMITS in src/packer.js, the door no bigger than the inside. names is there so that no
+    // two are alike, even when two admins add one at the same moment. At most 50 (TRUCKS_MAX in src/ourtrucks.js).
+    function ourTruck(t) {
+      return t is map && t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs'])
+        && str(t.name, 1, 40) && t.name.matches('(?s).*\\S.*') && t.kind in ['box', 'trailer']
+        && t.l is int && num(t.l, 60, 720) && t.w is int && num(t.w, 36, 120) && t.h is int && num(t.h, 36, 132)
+        && t.doorW is int && num(t.doorW, 24, t.w) && t.doorH is int && num(t.doorH, 24, t.h)
+        && t.maxLbs is int && num(t.maxLbs, 1, 100000);
+    }
+    function validTrucks(d, old) {
+      return d.keys().hasOnly(['trucks', 'names', 'last']) && str(d.last, 1, 40)
+        && d.trucks is map && d.trucks.size() <= 50 && d.names is map
+        && d.trucks.diff(old.get('trucks', {})).affectedKeys().hasOnly([d.last])
+        && d.names.diff(old.get('names', {})).affectedKeys().hasOnly([d.last])
+        && (d.last in d.trucks
+              ? (ourTruck(d.trucks[d.last]) && str(d.names.get(d.last, null), 1, 80))
+              : !(d.last in d.names))
+        && d.names.values().toSet().size() == d.names.size();
+    }
+    match /meta/trucks {
+      allow read: if allowed();
+      allow create, update: if admin() && validTrucks(request.resource.data, resource == null ? {} : resource.data);
+    }
+    // Saved truck plans (TP:6, ADR 0030): what a plan is worked out from, never the places. { name, truck: its own copy
+    // of the truck, ids: the items (at most 500, as the pick list), by: a stop for each job or customer, order: the stops
+    // in delivery order, stackOn: the items OK to stack on, fit, of and stops: what the list says of it, who and at: the
+    // last change, save: this save's own id, was: the save it was made from }. Anyone on the list saves, changes and
+    // deletes one (workers plan trucks). A change made from an older save than the one there is refused, so nobody
+    // overwrites someone else's without seeing it. The 60-day cleanup deletes them too, on anyone's phone.
+    function validTruckPlan(d) {
+      return d.keys().hasOnly(['name', 'truck', 'ids', 'by', 'order', 'stackOn', 'fit', 'of', 'stops', 'who', 'at', 'save', 'was'])
+        && str(d.name, 1, 60) && d.name.matches('(?s).*\\S.*') && ourTruck(d.truck)
+        && d.ids is list && d.ids.size() >= 1 && d.ids.size() <= 500 && d.by in ['job', 'customer']
+        && d.order is list && d.order.size() <= 500 && d.stackOn is list && d.stackOn.size() <= 500
+        && d.fit is int && num(d.fit, 0, 500) && d.of is int && num(d.of, 0, 500) && d.stops is int && num(d.stops, 0, 500)
+        && str(d.who, 1, 60) && d.at == request.time && str(d.save, 1, 40) && str(d.was, 0, 40);
+    }
+    match /plans/{id} {
+      allow read: if allowed();
+      allow create: if allowed() && validTruckPlan(request.resource.data);
+      allow update: if allowed() && validTruckPlan(request.resource.data)
+        && request.resource.data.was == resource.data.save && request.resource.data.save != resource.data.save;
+      allow delete: if allowed();
+    }
     // The last count of each aisle side, floor storage (F-A) and On the floor – other (F-OTHER).
     match /meta/counts {
       allow read: if allowed();

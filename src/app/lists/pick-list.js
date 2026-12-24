@@ -148,11 +148,13 @@ export function renderPick() {
     slipsHtml() +
     reqsHtml() +
     `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" list="pickJobs" placeholder="Add a job or customer" aria-label="Jobs or customers to add, separated by commas"><button class="btn" type="submit">Add</button><datalist id="pickJobs">${pickSuggestions()}</datalist></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
+  // Saved truck plans (TP:6), when there is nothing to plan: Plan truck, whose page has them too, isn't offered then.
+  const plans = `<button class="btn" type="button" data-pk="plans">Saved truck plans</button>`;
   if (!its.length)
-    h += `<p class="legend">The list is empty. Add a job or customer above, or open an item and tap <b>Add to pick list</b>.</p>`;
+    h += `<p class="legend">The list is empty. Add a job or customer above, or open an item and tap <b>Add to pick list</b>.</p><div class="btns">${plans}</div>`;
   else {
     h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>
-  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : ""}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
+  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : plans}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
     let w = null;
     h +=
       `<ul class="ctlist">` +
@@ -273,6 +275,7 @@ export function wirePickList() {
       return;
     }
     if (a === "truck") return openTruck();
+    if (a === "plans") return openTruck({ plans: true });
     if (a === "rm") {
       if (PL.asked) delete PL.asked[id];
       PL.ids = PL.ids.filter(x => x !== id);

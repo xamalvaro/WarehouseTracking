@@ -162,6 +162,7 @@ Start with `PROGRESS.md` (where the work stands; its log is one file per entry i
 - `meta/racks`, `meta/picklist`, `meta/counts`: rack sizes, the shared pick list, the last counts (by rack side, shelf letter or floor storage). `meta/racks` also holds each shelf's setup (`kind: "shelf"`, `letter`, `reach`, `len`, `depth`, `levels`; ADR 0013); an entry is never removed. An item on a shelf has the shelf's id as `rack` and `f` or `b` (front, back) as `side`.
 - `meta/seq`: the next label numbers. Each phone reserves 20 at a time, so it can label items offline.
 - `meta/layout`: the floor plan, saved whole by admins with a revision number and the version before the last save (ADR 0008). Optional: the built-in one is used until saved. The warehouse walls item can carry the building's real size, `lengthFt` and `widthFt`.
+- `meta/trucks`, `plans/{id}`: our trucks (changed by admins) and saved truck plans (anyone on the list), read only while the truck page is open; plans are deleted 60 days after their last change (ADR 0030).
 - `meta/billing`, `charges/{id}`, `bills/{month}_{key}`: Settings › Billing, the ledger of charges, and closed months' bills (admins; ADR 0027).
 - Shipped items are deleted 60 days after they ship. Items in the warehouse are never deleted automatically.
 

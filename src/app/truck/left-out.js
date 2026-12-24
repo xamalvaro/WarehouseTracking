@@ -77,9 +77,12 @@ export function leftHtml({ left, held, truck, trucks, open, stopOf }) {
 }
 
 // Nothing goes on the truck: why, instead of an empty drawing.
-export function emptyWords({ left, held, truck }) {
+// noList: the pick list has nothing on it (the page was opened for its saved plans, TP:6).
+// saved: a saved plan is open.
+export function emptyWords({ left, held, truck, noList, saved }) {
+  if (noList) return "The pick list is empty. Open a saved plan, or close this page and add a job to the list.";
   if (!left.length && !held.length)
-    return "Nothing left to load: everything on the pick list has shipped or was taken off it.";
+    return `Nothing left to load: everything ${saved ? "in this plan has shipped or been deleted" : "on the pick list has shipped or was taken off it"}.`;
   const n = f => left.filter(f).length,
     why = [
       [n(x => x.why === "door"), "too big for the door"],

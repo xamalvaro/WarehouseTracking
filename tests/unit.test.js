@@ -686,6 +686,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, Shipping rec
       charges: { k1: { month: "2026-12", key: "c-test-builders-1", customer: "Test Builders", kind: "manual", desc: "Forklift", qty: 1, unit: 8500, cents: 8500, at, by: "Sam R.", email: "sam@example.com" } },
       bills: {},
       sent: {},
+      plans: {},
       meta: { layout: { rev: 3, items: [{ id: "R1", kind: "rack" }] }, seq: { item: 5002 } },
     },
     xlsx = everythingWorkbook({
@@ -700,7 +701,7 @@ test("download everything: a zip of warehouse.xlsx (Items, Shipped, Shipping rec
   const j = JSON.parse(files["data.json"].toString("utf8"));
   assert.deepEqual([j.format, j.version, j.project, j.madeBy], ["warehouse-backup", 1, "demo-warehouse", "sam@example.com"]);
   assert.deepEqual(j.collections, data, "every document, field for field");
-  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, requests: 1, shipments: 1, charges: 1, bills: 0, sent: 0, meta: 2 });
+  assert.deepEqual(j.counts, { items: 1, deleted: 1, allowed: 2, boxes: 0, customers: 1, views: 1, requests: 1, shipments: 1, charges: 1, bills: 0, sent: 0, plans: 0, meta: 2 });
   const { sheets } = readXlsx(files["warehouse.xlsx"]);
   assert.deepEqual(sheets.map(s => s.name), ["Items", "Shipped", "Shipping record", "History", "People", "Space"]);
   const shipped = values(sheets[1]);
@@ -1154,6 +1155,8 @@ const CURSOR_BOXES = {
   "#edNew": null, // Add's size boxes in a measured plan (BA:5a)
   "#edLen": null, // a shape's real size (BA:5a)
   "#edRack": null, // Add › Rack: length and levels (SU:3a)
+  // A saved truck plan's name (TP:6): refuses a label too, checked in tests/truck.mjs. Its cursor is set in panels.js.
+  "#tkNameIn": null,
   "#ppEmail": null, // People's email box (SU:5a; admins, on Settings)
   "[data-tkname]": null, // What you track's field names (wave 5; admins, setup screen and Settings)
 };

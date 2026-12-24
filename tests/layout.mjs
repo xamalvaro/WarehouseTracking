@@ -172,7 +172,7 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   await look("find a spot", () => p.click("#spotOv"));
   await look("count", () => p.click("#countOv"));
   await look("pick list", () => p.click("#pickOv"));
-  // The truck page (TP:3), opened from a pick list with three jobs on it; again with Truck size open.
+  // The truck page (TP:3), opened from a pick list with three jobs on it; again with each panel open.
   await look("truck page", async () => {
     await p.click("#pickOv");
     if (!(await p.isVisible('[data-pk="truck"]'))) { await p.fill("#pickIn", "Job 4100, Job 4101, Job 4110"); await p.click('#pickAdd [type="submit"]'); }
@@ -181,7 +181,11 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
     if (await p.isVisible("#tk3dBox")) await p.waitForFunction(() => window.__app.truck3d()?.count() > 0, null, { timeout: 20000 });
   }, { close: false });
   await look("truck page, flat", async () => { if (await p.isVisible("#tkFlat")) await p.click("#tkFlat"); }, { close: false });
-  await look("truck size", () => p.click("#tkSizeBtn"));
+  // Which truck?, a truck's form (Sam is an admin) and the saved plans (TP:6).
+  await look("truck page, which truck", () => p.click("#tkTruckBtn"), { close: false });
+  await look("truck page, add a truck", () => p.click("#tkAddTruck"));
+  await look("truck page, save plan", () => p.click("#tkSave"));
+  await look("truck page, saved plans", () => p.click("#tkPlansBtn"));
   await look("truck page, choosing what is OK to stack on", () => p.click("#tkChoose"));
   await look("loading step by step", async () => { await p.click("#tkStart"); await p.waitForSelector("#tkNext"); }); // TP:5; Esc goes back to the plan
   await p.keyboard.press("Escape").catch(() => {}); // the truck page

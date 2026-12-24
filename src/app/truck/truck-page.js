@@ -1,11 +1,11 @@
 // The truck page (TP:3): what on the pick list fits in a truck, what doesn't and why, and the order to load it in. Its
 // stops and what is OK to stack on (TP:4) are in stops.js and stacking.js; loading step by step and the
-// printed sheet (TP:5) in loading.js and sheet.js.
+// printed sheet (TP:5) in loading.js and sheet.js; our trucks and saved plans (TP:6) in our-trucks.js and plans.js.
 import "../../truck.css";
-import { TRUCKS, LIMITS, goodTruck, packTruck, trucksNeeded } from "../../packer.js";
+import { packTruck, trucksNeeded } from "../../packer.js";
 import { goodWeight, onHold } from "../../model.js";
 import { $, esc, plural, toast } from "../base/dom.js";
-import { dlgClosed, openDlg, closeDlg } from "../base/dialogs.js";
+import { dlgClosed, dlgStays, openDlg, closeDlg } from "../base/dialogs.js";
 import { findAny } from "../base/item-lists.js";
 import { goToItem } from "../items/search.js";
 import { TYPES } from "../base/items.js";
@@ -15,7 +15,7 @@ import { printNow } from "../scan/print-labels.js";
 import { labelWords } from "../../storage.js";
 import { PL } from "../lists/pick-list.js";
 import { flatView, typeColor } from "./flat-view.js";
-import { KEPT, followList, loadKept, saveKept } from "./kept.js";
+import { KEPT, OPEN, followList, idsNow, loadKept, saveKept } from "./kept.js";
 import { close3dTruck, leaveLook, renderLook, show3dTruck, wants3d, wireLook } from "./look-3d.js";
 import { emptyWords, leftHtml, leftReasons, nameHtml, sizeWords } from "./left-out.js";
 import {
@@ -29,48 +29,23 @@ import {
   stopLoading,
   wireLoading,
 } from "./loading.js";
+import { leaveOurs, listenOurs, renderTrucks, truckNow, wireOurs } from "./our-trucks.js";
+import { closePanel, panelOpen, showPanel } from "./panels.js";
+import { leaveSaved, listenSaved, mayLeave, openSaved, renderPlans, wirePlans } from "./plans.js";
 import { sheetHtml } from "./sheet.js";
 import { putWords } from "./steps.js";
 import { moveStop, stopColor, stopsHtml, stopsOf } from "./stops.js";
 import { NO_WEIGHT, canStackOn, chooseHtml, setStackOk, stackOk, stackWords, tickBoxes, ticked } from "./stacking.js";
 
-// It covers the pick list, which stays open underneath as it was. Nothing here is saved to the database: the plan is
-// worked out again from the pick list each time something changes, on this phone or another; the truck last chosen and
-// the sizes typed for it are kept on this phone.
-const TK = { truck: "box26", sizes: {}, picked: null, open: new Set(), choose: false, key: "", plan: null };
-const KEEP = "ns-truck",
-  SIZE_KEYS = Object.keys(LIMITS),
-  SIZE_NAMES = {
-    l: "Inside length",
-    w: "Inside width",
-    h: "Inside height",
-    doorW: "Door width",
-    doorH: "Door height",
-    maxLbs: "Weight limit",
-  };
+// It covers the pick list, which stays open underneath as it was. The plan is worked out again from its items each time
+// something changes, on this phone or another. It is the pick list's plan, or a saved one opened here (TP:6, plans.js);
+// which truck it is for is in our-trucks.js.
+const TK = { picked: null, open: new Set(), choose: false, key: "", plan: null };
 
-const truckNow = () => ({ ...TRUCKS[TK.truck], ...TK.sizes[TK.truck] });
-function keep() {
-  try {
-    localStorage.setItem(KEEP, JSON.stringify({ truck: TK.truck, sizes: TK.sizes }));
-  } catch (e) {} // private mode: this visit only
-}
-function loadSizes() {
-  let d = null;
-  try {
-    d = JSON.parse(localStorage.getItem(KEEP) || "null");
-  } catch (e) {}
-  if (d && Object.hasOwn(TRUCKS, d.truck)) TK.truck = d.truck;
-  for (const id of Object.keys(TRUCKS)) {
-    const s = d?.sizes?.[id];
-    if (s && goodTruck(s)) TK.sizes[id] = Object.fromEntries(SIZE_KEYS.map(k => [k, s[k]]));
-  }
-}
-
-// The plan for what is on the pick list now. Worked out again only when an item's size or weight, the list or the truck
+// The plan for what is on the pick list, or in the saved plan open, now. Worked out again only when an item's size or weight, the list or the truck
 // changed: other changes on the map draw this page again too.
 function planNow() {
-  const its = [...new Set(PL.ids)].map(findAny).filter(it => it && !it.shippedAt),
+  const its = [...new Set(idsNow())].map(findAny).filter(it => it && !it.shippedAt),
     held = its.filter(onHold),
     truck = truckNow(),
     going = its.filter(it => !onHold(it)),
@@ -100,10 +75,13 @@ function planNow() {
   const { placed, left, totals, trucks } = TK.plan;
   return {
     truck,
+    its,
     held,
     totals,
     trucks,
     count: its.length,
+    noList: !OPEN && !PL.ids.length,
+    saved: !!OPEN,
     going,
     stops,
     several,
@@ -123,7 +101,7 @@ function put(sel, h) {
 // same row, else whatever took its place in the list, else Close.
 function keepCursor(drawLists) {
   const on = document.activeElement,
-    list = on?.closest?.("#tkOrder, #tkLeft, #tkStops, #tkPick"),
+    list = on?.closest?.("#tkOrder, #tkLeft, #tkStops, #tkPick, #tkTruckList, #tkPlanList"),
     all = () => [...list.querySelectorAll("button, input")],
     k = list ? all().indexOf(on) : -1,
     name = on && JSON.stringify(on.dataset);
@@ -158,6 +136,10 @@ export function renderTruck({ still = true } = {}) {
   followList();
   const P = planNow();
   if (loadingOn()) return renderSteps(P);
+  keepCursor(() => {
+    renderTrucks(put);
+    renderPlans(P, put);
+  });
   const draw = () => {
     keepCursor(() => renderLists(P));
     renderDrawing(P);
@@ -172,7 +154,7 @@ function showSteps(on) {
   $("#truck").classList.toggle("loading", on);
   $("#truckTitle").textContent = on ? "Loading" : "Plan truck";
   $("#tkStop").hidden = $("#tkProg").hidden = $("#tkSteps").hidden = !on;
-  $("#truck .dclose").hidden = $("#tkTrucks").hidden = $("#tkSizeBtn").hidden = $("#tkSide").hidden = on;
+  for (const el of ["#truck .dclose", "#tkTruckBtn", "#tkPlanBtns", "#tkPanels", "#tkSide"]) $(el).hidden = on;
   if (on) $("#tkBarBox").hidden = true;
 }
 function renderSteps(P) {
@@ -187,7 +169,7 @@ function renderSteps(P) {
 function enterSteps() {
   startLoading(planNow());
   TK.choose = false;
-  sizeForm(false);
+  showPanel(null);
   showSteps(true);
   $("#truck").scrollTop = $("#tkSteps").scrollTop = 0;
   renderTruck();
@@ -236,8 +218,6 @@ function printSheet() {
 function renderLists(P) {
   const { truck, totals, loads, left, held, going, stops, several, stopAt } = P,
     out = left.length + held.length;
-  $("#tkSub").textContent = `From the pick list · ${plural(P.count, "item", "items")}`;
-  for (const b of $("#tkTrucks").children) b.setAttribute("aria-pressed", String(b.dataset.truck === TK.truck));
   put(
     "#tkTiles",
     `<div><b>${loads.length}<i> of ${P.count}</i></b> <span>${P.count === 1 ? "item fits" : "items fit"}</span></div><div><b>${Math.round(totals.floorPct)}%</b> <span>floor used</span></div><div><b>${totals.lbs.toLocaleString("en-US")}</b> <span>lbs of ${truck.maxLbs.toLocaleString("en-US")}</span></div>`,
@@ -295,14 +275,14 @@ function renderLists(P) {
   );
 }
 const numberOf = (loads, id) => loads.findIndex(p => p.id === id) + 1;
-// The drawing, at the size of the space it has: again when that changes (the window, a phone turned, Truck size opened).
+// The drawing, at the size of the space it has: again when that changes (the window, a phone turned).
 const TALL = matchMedia("(max-width: 760px), (max-height: 500px)"); // the page is one column that scrolls (src/truck.css)
 const drawAgain = () => truckShown() && (loadingOn() ? renderSteps(planNow()) : renderDrawing(planNow()));
 function pickItem(id) {
   TK.picked = id;
   renderTruck();
 }
-function renderDrawing({ truck, loads, left, held, picked = TK.picked, steps = false }) {
+function renderDrawing({ truck, loads, left, held, noList, saved, picked = TK.picked, steps = false }) {
   const in3d = wants3d() && loads.length > 0; // an empty truck says why instead
   // 3D going away by itself (it stopped, the last item shipped) doesn't lose the cursor from its buttons.
   if (!in3d && $("#tk3dBox").contains(document.activeElement))
@@ -324,7 +304,7 @@ function renderDrawing({ truck, loads, left, held, picked = TK.picked, steps = f
     "#tkDraw",
     loads.length
       ? flatView({ truck, loads, picked, width, height: TALL.matches ? 0 : height })
-      : `<p class="tkempty">${esc(emptyWords({ left, held, truck }))}</p>`,
+      : `<p class="tkempty">${esc(emptyWords({ left, held, truck, noList, saved }))}</p>`,
   );
 }
 // The bar: what the picked item is. Only its words are drawn again, so its buttons keep the cursor.
@@ -345,84 +325,67 @@ function renderPicked({ loads, several, stopAt }) {
   );
 }
 
-export function openTruck() {
-  TK.picked = null;
-  TK.open.clear();
-  TK.choose = false;
-  sizeForm(false);
+// plans: opened for its saved plans, with nothing on the pick list to plan.
+export function openTruck({ plans = false } = {}) {
+  startOver();
   stopLoading();
   showSteps(false);
   openDlg("truck"); // before the pick list goes out of reach, so Close knows where the cursor was
   $("#pick").inert = true;
   $("#truck").scrollTop = $("#tkSide").scrollTop = 0;
   renderTruck();
+  listenOurs();
+  listenSaved();
+  if (plans) openSaved();
 }
-
-// ---------- Truck size ----------
-const sizeBox = k => $(`#tkSize [name="${k}"]`);
-function fillSizes() {
-  const t = truckNow();
-  for (const k of SIZE_KEYS) {
-    sizeBox(k).value = t[k];
-    sizeBox(k).removeAttribute("aria-invalid");
-  }
-  $("#tkSizeH").textContent = `${t.name} size`;
-  sayOfSize("");
+// Another plan is on the page: nothing picked or opened in it yet.
+function startOver() {
+  TK.picked = null;
+  TK.open.clear();
+  TK.choose = false;
+  showPanel(null);
 }
-function sayOfSize(words, bad) {
-  $("#tkSizeMsg").className = `msg${bad ? " bad" : ""}`;
-  $("#tkSizeMsg").textContent = words;
-}
-function sizeForm(on) {
-  $("#tkSize").hidden = !on;
-  $("#tkSizeBtn").setAttribute("aria-expanded", String(on));
-  if (on) fillSizes();
-}
-function saveSizes() {
-  const s = Object.fromEntries(SIZE_KEYS.map(k => [k, sizeBox(k).value.trim() ? +sizeBox(k).value : NaN])),
-    bad = SIZE_KEYS.filter(k => !(Number.isInteger(s[k]) && s[k] >= LIMITS[k][0] && s[k] <= LIMITS[k][1])),
-    door = bad.length ? [] : [s.doorW > s.w && "doorW", s.doorH > s.h && "doorH"].filter(Boolean);
-  for (const k of SIZE_KEYS)
-    if (bad.includes(k) || door.includes(k)) sizeBox(k).setAttribute("aria-invalid", "true");
-    else sizeBox(k).removeAttribute("aria-invalid");
-  if (!goodTruck(s)) {
-    const [k] = bad,
-      n = v => v.toLocaleString("en-US");
-    return sayOfSize(
-      k
-        ? `${SIZE_NAMES[k]}: whole ${k === "maxLbs" ? "pounds" : "inches"} from ${n(LIMITS[k][0])} to ${n(LIMITS[k][1])}.`
-        : `The door can't be ${door[0] === "doorW" ? "wider" : "taller"} than the inside of the truck.`,
-      true,
-    );
-  }
-  TK.sizes[TK.truck] = s;
-  keep();
-  sizeForm(false);
-  $("#tkSizeBtn").focus({ preventScroll: true });
-  renderTruck();
-  toast("Truck size saved on this phone.");
+// Save plan and Saved plans: beside Close on a computer, under the truck's button on a phone.
+function placePlanBtns() {
+  const b = $("#tkPlanBtns"),
+    on = b.contains(document.activeElement) && document.activeElement;
+  if (TALL.matches) $("#truck .tktools").after(b);
+  else $("#truck .tkhead .dclose").before(b);
+  if (on) on.focus({ preventScroll: true });
 }
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.
 export function wireTruck() {
-  loadSizes();
   loadKept();
+  wireOurs(() => truckShown() && renderTruck());
+  wirePlans({
+    planNow,
+    draw: () => truckShown() && renderTruck(),
+    turned: () => {
+      if (loadingOn()) return renderTruck();
+      startOver();
+      $("#truck").scrollTop = $("#tkSide").scrollTop = 0;
+      renderTruck({ still: false });
+    },
+  });
+  placePlanBtns();
+  TALL.addEventListener("change", placePlanBtns);
+  dlgStays.truck = () => truckShown() && !mayLeave();
   dlgClosed.truck = () => {
+    leaveOurs();
+    leaveSaved();
     stopLoading();
     leaveLook();
     $("#pick").inert = false;
     // The pick list may have been drawn again meanwhile, its Plan truck button with it (or gone: nothing left to pick).
-    ($('#pickBody [data-pk="truck"]') || $("#pick .dclose")).focus({ preventScroll: true });
+    ($('#pickBody [data-pk="truck"], #pickBody [data-pk="plans"]') || $("#pick .dclose")).focus({
+      preventScroll: true,
+    });
   };
   $("#truck").addEventListener("click", e => {
-    const b = e.target.closest("[data-truck], [data-tload], [data-tshow], [data-tmove], [data-tby]");
+    const b = e.target.closest("[data-tload], [data-tshow], [data-tmove], [data-tby]");
     if (!b || (loadingOn() && !b.dataset.tshow)) return; // the plan stays as it is while loading
-    if (b.dataset.truck) {
-      if (b.dataset.truck === TK.truck) return;
-      TK.truck = b.dataset.truck;
-      keep();
-      if (!$("#tkSize").hidden) fillSizes();
-    } else if (b.dataset.tmove) moveStop(planNow().stops, b.dataset.tstop, +b.dataset.tmove);
+    if (b.dataset.tmove) moveStop(planNow().stops, b.dataset.tstop, +b.dataset.tmove);
     else if (b.dataset.tby) {
       KEPT.by = b.dataset.tby;
       saveKept();
@@ -447,21 +410,11 @@ export function wireTruck() {
   $("#tkOpen").addEventListener("click", () => {
     const id = TK.picked;
     closeDlg("truck");
+    if (truckShown()) return; // changes not saved, and staying
     closeDlg("pick");
     goToItem(id);
   });
-  $("#tkSizeBtn").addEventListener("click", () => sizeForm($("#tkSize").hidden));
-  $("#tkSize").addEventListener("submit", e => {
-    e.preventDefault();
-    saveSizes();
-  });
-  $("#tkUsual").addEventListener("click", () => {
-    delete TK.sizes[TK.truck];
-    keep();
-    fillSizes();
-    sayOfSize("Back to the usual size.");
-    renderTruck();
-  });
+  for (const b of $("#tkPanels").querySelectorAll("[data-tkclose]")) b.addEventListener("click", closePanel);
   $("#tkStart").addEventListener("click", enterSteps);
   $("#tkOver").addEventListener("click", () => {
     if (!confirm("Start over? What is marked as loaded is forgotten.")) return;
@@ -470,22 +423,20 @@ export function wireTruck() {
   });
   $("#tkPrint").addEventListener("click", printSheet);
   wireLoading({ planNow, draw: renderTruck, stop: leaveSteps });
-  // Esc with Truck size or Choose open closes only that, and while loading it goes back to the plan. Heard before
+  // Esc with a panel or Choose open closes only that, and while loading it goes back to the plan. Heard before
   // the page's own Esc, which closes the truck page.
   addEventListener(
     "keydown",
     e => {
-      const size = !$("#tkSize").hidden;
-      if (e.key !== "Escape" || !truckShown() || !(size || TK.choose || loadingOn())) return;
+      const panel = panelOpen();
+      if (e.key !== "Escape" || !truckShown() || !(panel || TK.choose || loadingOn())) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (loadingOn()) return leaveSteps();
-      if (size) sizeForm(false);
-      else {
-        TK.choose = false;
-        renderTruck();
-      }
-      $(size ? "#tkSizeBtn" : "#tkChoose").focus({ preventScroll: true });
+      if (panel) return closePanel();
+      TK.choose = false;
+      renderTruck();
+      $("#tkChoose").focus({ preventScroll: true });
     },
     true,
   );
