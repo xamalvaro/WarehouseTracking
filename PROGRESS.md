@@ -1,6 +1,6 @@
 # Progress
 
-New session? Read this file (and the newest few entries in `progress/`), then `GLOSSARY.md`, then `standards.md`, `coding-standards.md` and `docs/adr/`.
+New session? Read this file (and the newest few entries in `progress/`), then `standards.md` and `coding-standards.md`. Look up words in `GLOSSARY.md` and decisions in `docs/adr/` as the work needs them.
 
 ## Now
 - **`src/app.js` is split into files in `src/app/`** (2026-12-23, ADR 0029). Next: the truck packer, as its own files there.

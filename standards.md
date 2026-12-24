@@ -8,7 +8,7 @@ Each rule lives in one place: a rule that belongs to every project goes here, an
 
 ## Before you start
 
-1. Read, in this order: `PROGRESS.md` (where things stand), `GLOSSARY.md` (the words to use), this file, the repo's `coding-standards.md`, then the ADRs in `docs/adr/` that touch your area. If one of these is missing, say so and offer to start it, without holding the work up for it.
+1. Read `PROGRESS.md` (where things stand), this file and the repo's `coding-standards.md`. Look up the rest as the work needs it: the `GLOSSARY.md` lines for the things you're changing, and the ADRs in `docs/adr/` that touch your area. If one of these files is missing, say so and offer to start it, without holding the work up for it.
 2. Do things the way the project already does them (build, tests, file layout, text, naming). A second way of doing the same thing doubles what the next agent has to learn.
 3. Treat old notes, other agents' warnings and your own earlier plans as things to check against the code, not as rules.
 4. Finish what I asked for. Report minor side effects instead of stopping over them, and put other improvements you notice in your summary rather than in the diff, so the change stays easy to review.
@@ -71,8 +71,8 @@ Each rule lives in one place: a rule that belongs to every project goes here, an
 40. A check the run never reached is reported as "never ran", not as passing.
 41. Tests use a pinned clock, or force the worst case (the longest text, the last day of the month), so they pass on any day at any time.
 42. A browser run fails on any console error, page error or unhandled rejection.
-43. Test the screens and modes the change can reach: phone upright, phone sideways, desktop, each language, light and dark, motion off. Run the whole matrix before a release.
-44. Run the quick tests after every step, and the full suite before the PR and again after pulling in `main`. A flaky test is a bug in the test or the app; find which.
+43. Test the screens and modes the change can reach: phone upright, phone sideways, desktop, each language, light and dark, motion off. Where CI doesn't run the whole matrix, run it yourself before a release.
+44. While you work, run the tests that cover what you're changing. Run the full suite once the work is finished, before the PR, and again after pulling in `main` if what came in touches code yours uses. A result stands until something it covers changes, and a change to documents alone needs no run. Run slow suites side by side when they don't share a port or a database. A flaky test is a bug in the test or the app; find which.
 45. Look at the screenshots yourself before handing back, because automated checks miss ugliness.
 
 ## Handing back
@@ -81,21 +81,21 @@ Each rule lives in one place: a rule that belongs to every project goes here, an
 47. Your report names every change you made and anything that failed, that you assumed, or that you didn't read or test (a real iPhone, real keys, a paid service), with how I can check it. State as fact only what your test runs and tool output show.
 48. Explain changes in plain words. I'm not always reading as a programmer.
 49. When you estimate time, say whether it's your time or mine.
-50. Work on a branch and open a pull request with the repo's template: what changed (in glossary words), evidence it works, and **merge danger**: one-way or two-way door, who breaks if it's wrong, and how closely I should review. Merging into `main` deploys, so changes reach `main` only through a merged PR.
+50. Work on a branch and open a pull request with the repo's template: what changed (in glossary words), evidence it works, and **merge danger**: one-way or two-way door, who breaks if it's wrong, and how closely I should review.
 51. List anything I must do after merging (reload every phone, set a secret, redeploy a script), or say "nothing".
-52. Update `PROGRESS.md` at the end of every session, even a small one. Its log entry says what was done, the evidence, the merge danger, and what's still open.
+52. End every session that changed something with a log entry (rule 53): what was done, the evidence, the merge danger, and what's still open. Edit `PROGRESS.md` itself only when where things stand has changed.
 53. Anything every PR adds to (a progress log, a "What's new" list) is one new file per entry, never an edit at the end of a shared file, so two open PRs don't clash.
 
 ## Releasing
 
-54. Deploys happen by merging into `main`, through CI, once every check passes. Deploy only what's committed.
+54. Merging into `main` deploys, through CI, once every check passes, so changes reach `main` only through a merged PR. Deploy only what's committed.
 55. After a deploy, open the live addresses and check that the new version and the right language are served.
 56. A cached page or a service worker must never keep people on an old version.
 
 ## Learning from mistakes
 
 57. After a review finding, a correction from me or a bug, ask how to stop it happening again, in this order: a check (test, lint rule, type, CI step), a line in the repo's `coding-standards.md`, a glossary line or ADR, a change to a skill.
-58. A new rule states what must be true and why, in the present tense: "A form sends only the fields changed since it opened, because a form held open can overwrite someone else's newer save." The story of the bug that led to it goes in its `PROGRESS.md` entry or PR, not in the rule.
+58. A new rule states what must be true and why, in the present tense: "A form sends only the fields changed since it opened, because a form held open can overwrite someone else's newer save." The story of the bug that led to it goes in the repo's `docs/why-the-standards.md`, under the rule's number, not in the rule.
 59. Before adding a rule, check that it would have helped most sessions, not just the one that hit the problem. If a check can enforce it, write the check instead.
 60. A hard-to-reverse decision gets an ADR in `docs/adr/` (context, decision, consequences), so it isn't undone by someone who never saw the reason.
 
