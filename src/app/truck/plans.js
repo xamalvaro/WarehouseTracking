@@ -11,8 +11,8 @@ import {
   goneSince,
   placesDoc,
   placesFrom,
+  planTruckDoc,
   samePlan,
-  truckDoc,
   truckFrom,
 } from "../../ourtrucks.js";
 import * as Sync from "../../sync.js";
@@ -176,7 +176,7 @@ function take(o, d, choices) {
 // ---------- Saving ----------
 const recordOf = (o, ids, c, fit) => ({
   name: o.name,
-  truck: truckDoc(c.truck),
+  truck: planTruckDoc(c.truck),
   ids,
   by: c.by,
   order: c.order,

@@ -107,6 +107,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Loading sheet** (TP:5): the truck plan printed, with a box to tick for each item. *Code:* `src/app/truck/sheet.js`. Never "packing slip": that is made when items ship.
 - **Axle weight** (WD): what one axle, or a pair counted as one, carries: the empty truck, the driver and the load. Called by its axle: **Front axle** and **Rear axle** (box truck), or **Steer axle**, **Drive axles** and **Trailer axles** (trailer). An estimate, never a scale's reading. *Code:* `legWeights` in `src/axles.js`; keys `front`, `rear`, `steer`, `drive`, `trailer`.
 - **Axle limit**: the most an axle weight may be. An axle is **OK**, **close** (from 95% of its limit) or **over**; so is the truck's total weight. *Code:* `max` in `AXLES` (`src/axles.js`).
+- **Axle numbers** (WD:2): what a truck's axles may carry, what they carry empty, the most the loaded truck may weigh and the distances between its wheels; on the truck's form, **Weight on the axles**. **Usual numbers**: the starting ones for its kind. *Database:* `axles` on a truck in `meta/trucks` (only when they aren't the usual ones) and on a plan's copy (always). *Code:* `AXLES` in `src/axles.js`; `AXLE_BOXES`, `AXLE_LIMITS` in `src/ourtrucks.js`; ADR 0030.
 - **Trip leg**: the drive between two stops. A trip with 3 stops has 3: full, after the first stop, after the second. *Code:* `legs` in `src/axles.js`.
 
 ## Working together

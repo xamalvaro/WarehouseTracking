@@ -36,7 +36,11 @@
 #tkName input{min-height:44px}#tkName input[aria-invalid]{border-color:var(--brickT)}
 .tkpanel .msg{margin:0}.tkpanel .msg:empty{display:none}
 .tkboxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 10px}
-.tksize input{min-height:44px}.tksize input[aria-invalid=true]{border-color:var(--brickT)}
+.tkaxles h4{margin:8px 0 0;font-size:16px}.tkaxles .legend{margin:6px 0 10px}
+.tkaxboxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;align-items:end}.tkaxboxes[hidden]{display:none}
+/* A box truck has seven: its loaded limit on a line of its own, so the two distances are side by side. */
+.tkaxboxes label:has([name=boxTotal]){grid-column:1/-1}
+#tkSize input{min-height:44px}#tkSize input[aria-invalid=true]{border-color:var(--brickT)}
 
 .tkdraw{flex:1;min-height:0;padding:4px 16px;overflow:auto;display:flex;flex-direction:column}
 .tkflat{margin:auto;max-width:100%}

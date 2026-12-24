@@ -17,7 +17,7 @@ Not in this version: other kinds of truck (a Sprinter van is TP:8, on hold), leg
 |---|---|---|
 | Inside length × width × height | 311 × 97 × 99 | 630 × 98 × 108 |
 | Door width × height | 93 × 82 | 98 × 105 |
-| Weight limit | 10,000 | 42,000 |
+| Weight limit | 9,700 (10,000 until WD:2: 26,000 loaded less 16,300 empty) | 42,000 |
 
 The smaller published figures (sources in the Claude Doc). A person can type their truck's real sizes.
 

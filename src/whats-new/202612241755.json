@@ -1,0 +1,6 @@
+{
+  "map": [
+    "Plan truck: admins can type a truck's own axle weights and limits. Add or change a truck, then Weight on the axles.",
+    "Plan truck: the usual 26 ft box truck now takes 9,700 lbs, not 10,000, so a full one stays within 26,000 lbs."
+  ]
+}

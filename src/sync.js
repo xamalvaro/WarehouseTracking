@@ -847,7 +847,7 @@ export const projectId = () => (db ? db.app.options.projectId : "");
 
 // ---- our trucks and saved truck plans (TP:6, ADR 0030; the truck page only, while it is open) ----
 // Our trucks (meta/trucks), picked by everyone on the list. fn(trucks) on each change, trucks: { id: { name, kind, l, w,
-// h, doorW, doorH, maxLbs } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
+// h, doorW, doorH, maxLbs, axles (WD:2, only when they aren't the usual ones) } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
 // itself said so, not this phone's copy. Returns the stop function.
 export function listenTrucks(fn) {
   return onSnapshot(doc(db, "meta", "trucks"), { includeMetadataChanges: true }, s => {
@@ -855,11 +855,12 @@ export function listenTrucks(fn) {
   }, () => fn(null, { sure: true }));
 }
 // Admins only. ch: a new truck whole, only the fields changed for one there already (two admins may change one each:
-// standard 7), or null to delete it. key: its name in small letters, which no two trucks share (firestore.rules); left
+// standard 7), or null to delete it. In axles, null takes a number out (changesTo in src/ourtrucks.js). key: its name in small letters, which no two trucks share (firestore.rules); left
 // out when the name isn't changed. The promise settles when the database answers; offline it waits.
+const nullsOut = v => (v === null ? deleteField() : typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, nullsOut(x)])) : v);
 export function saveTruck(id, ch, key) {
   return setDoc(doc(db, "meta", "trucks"), {
-    trucks: { [id]: ch || deleteField() }, last: id,
+    trucks: { [id]: nullsOut(ch) }, last: id,
     ...(ch && !key ? {} : { names: { [id]: ch ? key : deleteField() } }),
   }, { merge: true });
 }

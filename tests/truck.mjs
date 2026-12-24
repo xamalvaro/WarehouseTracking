@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { clearAll, clearAuth, allow, put, putMany, get, list } from "./seed.mjs";
 import { codeFor } from "../src/model.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
+import { AXLES } from "../src/axles.js";
 import { sheetHtml } from "../src/app/truck/sheet.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
@@ -181,7 +182,11 @@ try {
   ok("An admin adds a truck: a door size no truck has is refused, saying what is allowed", /Door height: whole inches from 24 to 132/.test(await text(S, "#tkSizeMsg")) && !(await get("meta/trucks")));
   await typeTruck(S, { doorH: 109 });
   ok("…so is a door taller than the inside", /can't be taller than the inside/.test(await text(S, "#tkSizeMsg")) && !(await get("meta/trucks")));
-  await typeTruck(S, { doorH: 71 });
+  // Its axles (WD:2): the usual numbers are in the boxes, and are saved only once one is changed.
+  const usual = await S.inputValue('#tkSize [name="driveMax"]');
+  await typeTruck(S, { doorH: 71, driveEmpty: 34000 });
+  ok("Weight on the axles has a trailer's usual numbers; an axle too heavy empty is refused, and the boxes are at least 44 px", usual === "34000" && !(await seen(S, '#tkSize [name="frontMax"]')) && /Drive axles, empty: this must be less than its limit/.test(await text(S, "#tkSizeMsg")) && !(await small(S)).length && !(await get("meta/trucks")), usual + (await text(S, "#tkSizeMsg")) + (await small(S)).join());
+  await typeTruck(S, { driveEmpty: 14000 });
   await until(async () => (await truckRows(A)).includes("Reefer trailer"));
   const canChange = await seen(A, "#tkAddTruck, [data-tchange]");
   await pickTruck(A, "Reefer trailer");
@@ -190,11 +195,11 @@ try {
   await S.click("#tkTruckBtn");
   await S.click("[data-tchange]");
   const saved = await get("meta/trucks"), [tid] = Object.keys(saved.trucks);
-  await put("meta/trucks", { ...saved, trucks: { [tid]: { ...saved.trucks[tid], maxLbs: 41000 } } });
+  await put("meta/trucks", { ...saved, trucks: { [tid]: { ...saved.trucks[tid], maxLbs: 41000, axles: { ...AXLES.trailer53, maxTotal: 78000 } } } });
   await until(async () => /of 41,000/.test(await text(A, "#tkTiles")));
-  await typeTruck(S, { name: "Reefer 1" });
+  await typeTruck(S, { name: "Reefer 1", trailerApart: 440 });
   const both = await until(async () => { const t = (await get("meta/trucks")).trucks[tid]; return t.name === "Reefer 1" && t; });
-  ok("A truck's form held open while another admin changes it keeps their change", both?.maxLbs === 41000 && both.doorH === 71 && !!(await until(async () => (await text(A, "#tkTruckName")) === "Reefer 1")), JSON.stringify(both));
+  ok("A truck's form held open while another admin changes it keeps their change", !saved.trucks[tid].axles && both?.maxLbs === 41000 && both.doorH === 71 && both.axles.maxTotal === 78000 && both.axles.rear === 476 && !!(await until(async () => (await text(A, "#tkTruckName")) === "Reefer 1")), JSON.stringify(both));
   await S.click("#tkTruckBtn");
   await S.click("#tkAddTruck");
   await typeTruck(S, { name: "reefer 1" });
