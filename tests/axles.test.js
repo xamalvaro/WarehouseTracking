@@ -5,6 +5,8 @@ import { AXLES, legWeights } from "../src/axles.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
 
 const { box26, trailer53 } = TRUCKS;
+// A box truck whose limit somebody typed too high for its axles.
+const typed = { ...box26, maxLbs: 10000 };
 const pallets = (n, weight, stop = () => undefined) =>
   Array.from({ length: n }, (_, k) => ({ id: `p${k}`, l: 48, w: 40, h: 48, weight, stop: stop(k) }));
 // One item 40 in long with its middle x inches from the front wall.
@@ -43,7 +45,7 @@ test("axles: 20 pallets of 2,000 lbs in the trailer: a fine total, too much on t
 });
 
 test("axles: 8 pallets of 1,250 lbs in the box truck: too much on the front axle", () => {
-  const w = packed({ truck: box26, items: pallets(8, 1250) }),
+  const w = packed({ truck: typed, items: pallets(8, 1250) }),
     [front] = w.legs[0].axles;
   near(front.lbs, 11700, 100, "front axle");
   assert.equal(front.state, "over");
@@ -51,7 +53,7 @@ test("axles: 8 pallets of 1,250 lbs in the box truck: too much on the front axle
 });
 
 test("axles: taking off the pallets nearest the doors puts weight on the front axle; one with no stop stays on", () => {
-  const w = packed({ truck: box26, items: pallets(14, 700, k => ["first", "last", "last", undefined][k % 4]), stops: ["first", "last"] });
+  const w = packed({ truck: typed, items: pallets(14, 700, k => ["first", "last", "last", undefined][k % 4]), stops: ["first", "last"] });
   assert.deepEqual(w.legs.map(leg => leg.after), [null, "first"]);
   assert.ok(lbs(w.legs[1]).front > lbs(w.legs[0]).front, JSON.stringify(w.legs));
   addsUp(w, 16300, [9800, 7000]); // 4 of the 14 are for the first stop

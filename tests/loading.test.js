@@ -52,7 +52,7 @@ test("the loading sheet has every item once, a heading per stop with the last fi
     h = sheet();
   for (const r of rows) assert.equal(h.split(r.label).length, 2, `${r.label} once`);
   assert.ok(h.indexOf("Stop 2 · Suite 410<") < h.indexOf("Stop 1 · Lobby &lt;2&gt; · Northside Demo"));
-  for (const w of ["5 items", "2,000 lbs of 10,000", "1 not weighed", "Not on this truck (1):", "0B01 Suite 410 box. Over the weight limit.", "GK &amp; Co", "Loaded by"]) assert.ok(h.includes(w), w);
+  for (const w of ["5 items", "2,000 lbs of 9,700", "1 not weighed", "Not on this truck (1):", "0B01 Suite 410 box. Over the weight limit.", "GK &amp; Co", "Loaded by"]) assert.ok(h.includes(w), w);
   // Items moved by hand (TP:7): one stop's between another's is still in loading order, with its own heading.
   const mixed = sheet({ rows: rows.map((r, k) => ({ ...r, stop: k === 2 ? 1 : k === 1 ? 0 : r.stop })) });
   assert.deepEqual([...mixed.matchAll(/colgroup">Stop (\d)|>(0A0\d) /g)].map(m => m[1] || m[2]), ["2", "0A00", "1", "0A01", "2", "0A02", "1", "0A03", "0A04"]);

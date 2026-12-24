@@ -3,10 +3,15 @@
 // src/ourtrucks.js. The truck of an open saved plan is the plan's own copy, so changing or deleting one of ours leaves it.
 import { TRUCKS, goodTruck } from "../../packer.js";
 import {
+  AXLE_BOXES,
   KINDS,
   SIZE_KEYS,
   TRUCKS_MAX,
   TRUCK_NAME_MAX,
+  axleBoxes,
+  axleProblem,
+  axlesOf,
+  changesTo,
   cleanName,
   nameKey,
   sameTruck,
@@ -167,29 +172,52 @@ function setKind(kind) {
   box("kind").value = kind;
   for (const b of form().querySelectorAll("[data-tkind]"))
     b.setAttribute("aria-pressed", String(b.dataset.tkind === kind));
+  for (const g of form().querySelectorAll("[data-taxles]")) g.hidden = g.dataset.taxles !== kind;
+  const { axles, kind: was } = T.form.from;
+  $("#tkAxlesSay").textContent =
+    (axles && was === kind
+      ? "This truck's own numbers. "
+      : `Filled in with the usual numbers for a ${kind === "box" ? "box truck" : "trailer"}. `) + STICKER[kind];
 }
+const STICKER = {
+  box: "The limits are on the sticker in the driver's door.",
+  trailer: "The limits are on the stickers in the driver's door and on the left side of the trailer, near the front.",
+};
+// Both kinds' boxes, so what was typed for one is still there after a look at the other.
+const drawAxles = () => {
+  for (const g of form().querySelectorAll("[data-taxles]"))
+    g.innerHTML = AXLE_BOXES[g.dataset.taxles]
+      .map(
+        ({ k, label, unit }) =>
+          `<label>${label} (${unit})<input name="${k}" type="number" inputmode="numeric" step="1"></label>`,
+      )
+      .join("");
+};
 function fill(t) {
   box("name").value = t.name;
   setKind(t.kind);
   for (const k of SIZE_KEYS) box(k).value = t[k];
+  for (const [k, v] of Object.entries({ ...T.form.boxes.box, ...T.form.boxes.trailer })) box(k).value = v;
 }
 function say(words, bad = []) {
-  for (const k of ["name", ...SIZE_KEYS])
-    if (bad.includes(k)) box(k).setAttribute("aria-invalid", "true");
-    else box(k).removeAttribute("aria-invalid");
+  for (const b of form().querySelectorAll("input"))
+    if (bad.includes(b.name)) b.setAttribute("aria-invalid", "true");
+    else b.removeAttribute("aria-invalid");
   $("#tkSizeMsg").textContent = words;
 }
 // id: one of ours, or null for a new one; from: what the boxes start with; mine: the kind whose typed size it was.
+// boxes: what the axles' boxes start with, for each kind.
 function openForm(id, from, mine = null) {
-  T.form = { id, from, mine };
+  const start = kind => axleBoxes(kind, from.kind === kind ? from.axles : null);
+  T.form = { id, from, mine, boxes: { box: start("box"), trailer: start("trailer") } };
   fill(from);
   say("");
   $("#tkSizeH").textContent = id ? `Change ${from.name}` : "Add a truck";
   $("#tkDelTruck").hidden = !id;
   showPanel("#tkSize");
 }
+const num = v => (v.trim() ? +v : NaN);
 function typed() {
-  const num = v => (v.trim() ? +v : NaN);
   return {
     name: cleanName(box("name").value, TRUCK_NAME_MAX),
     kind: kindNow(),
@@ -208,21 +236,35 @@ function saveForm() {
     now = F.id && T.ours[F.id];
   if (F.id && !now) {
     // Its boxes stay as typed.
-    T.form = { id: null, from: F.from, mine: null };
+    T.form = { ...F, id: null, mine: null };
     $("#tkSizeH").textContent = "Add a truck";
     $("#tkDelTruck").hidden = true;
     return say("This truck was deleted on another phone. Press Save truck to add it again.");
   }
   // Only what was changed here since the form opened: another admin's change to the rest stays (standard 7).
   const ch = Object.fromEntries(Object.entries(t).filter(([k, v]) => !F.id || v !== F.from[k])),
-    all = now ? { ...truckDoc(now), ...ch } : t,
+    was = now ? truckDoc(now) : null,
+    all = { ...was, ...ch },
+    { kind } = all,
+    // The axles' boxes the same way, over what is saved now.
+    retyped = kd => Object.keys(F.boxes[kd]).filter(k => !F.id || num(box(k).value) !== F.boxes[kd][k]),
+    axNow = was?.kind === kind ? was.axles : null,
+    axBoxes = { ...axleBoxes(kind, axNow), ...Object.fromEntries(retyped(kind).map(k => [k, num(box(k).value)])) },
     key = nameKey(all.name),
     like = Object.entries(T.ours).find(([id, o]) => id !== F.id && nameKey(o.name) === key);
   if (!all.name) return say("Give the truck a name, like Box truck 2.", ["name"]);
   if (parseCode(all.name)) return say("That's a label, not a name. Type the truck's name.", ["name"]);
   if (like) return say(`There is already a truck called ${like[1].name}.`, ["name"]);
-  const wrong = sizeProblem(all);
+  // Another admin changed its kind while this form was open: the axles typed here aren't the ones it has.
+  if (kind !== t.kind && retyped(t.kind).length)
+    return say(
+      `Someone else made this a ${kind === "box" ? "box truck" : "trailer"} just now. Press Cancel, then Change, to type its axle numbers.`,
+    );
+  const wrong = sizeProblem(all) || axleProblem(kind, axBoxes);
   if (wrong) return say(wrong.words, wrong.bad);
+  all.axles = axlesOf(kind, axBoxes, axNow);
+  const axles = changesTo(was?.axles, all.axles);
+  if (axles !== undefined) ch.axles = axles;
   if (!F.id && Object.keys(T.ours).length >= TRUCKS_MAX) return say(`There can be ${TRUCKS_MAX} trucks at most.`);
   const id = F.id || Sync.newId(),
     truck = truckFrom(all),
@@ -271,6 +313,7 @@ function deleteTruck() {
 export function wireOurs(redraw) {
   draw = redraw;
   load();
+  drawAxles();
   $("#tkTruckBtn").addEventListener("click", () => {
     if (panelOpen() === "#tkWhich" || panelOpen() === "#tkSize") return closePanel();
     showPanel("#tkWhich");

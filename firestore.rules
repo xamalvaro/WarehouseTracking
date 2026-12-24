@@ -258,13 +258,33 @@ service cloud.firestore {
         && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
         && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
     }
-    // Our trucks (TP:6, ADR 0030): { trucks: { id: { name, kind, l, w, h, doorW, doorH, maxLbs } }, names: { id: the name
+    // Our trucks (TP:6, ADR 0030): { trucks: { id: { name, kind, l, w, h, doorW, doorH, maxLbs, axles } }, names: { id: the name
     // in small letters }, last: the id this save is about }. Admins add, change and delete them; everyone on the list
     // picks one. One truck a save, so rules (which can't loop) can check the one that changed. Sizes: whole inches and
     // pounds, the same limits as LIMITS in src/packer.js, the door no bigger than the inside. names is there so that no
     // two are alike, even when two admins add one at the same moment. At most 50 (TRUCKS_MAX in src/ourtrucks.js).
+    // axles (WD:2, optional): the truck's own axle numbers, { front, rear: where the load rests, in inches from the front
+    // wall, empty and max: pounds on each axle, maxTotal }, the axles those of its kind. An app from before them that turns
+    // a box truck with them into a trailer is refused, rather than leave the wrong axles there. The same limits as
+    // AXLE_LIMITS in src/ourtrucks.js.
+    function goodAxle(a, k) {
+      return a.empty[k] is int && num(a.empty[k], 500, 40000) && a.max[k] is int && num(a.max[k], 1000, 60000)
+        && a.empty[k] < a.max[k];
+    }
+    function goodAxles(a, kind) {
+      return a is map && a.keys().hasOnly(['front', 'rear', 'empty', 'max', 'maxTotal']) && a.front is int && a.rear is int
+        && a.empty is map && a.max is map && a.maxTotal is int && num(a.maxTotal, 5000, 150000)
+        && (kind == 'box'
+              ? (num(a.rear, 40, 600) && num(a.rear - a.front, 100, 400)
+                 && a.empty.keys().hasOnly(['front', 'rear']) && a.max.keys().hasOnly(['front', 'rear'])
+                 && goodAxle(a, 'front') && goodAxle(a, 'rear'))
+              : (num(a.front, 0, 120) && num(a.rear - a.front, 100, 700)
+                 && a.empty.keys().hasOnly(['steer', 'drive', 'trailer']) && a.max.keys().hasOnly(['steer', 'drive', 'trailer'])
+                 && goodAxle(a, 'steer') && goodAxle(a, 'drive') && goodAxle(a, 'trailer')));
+    }
     function ourTruck(t) {
-      return t is map && t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs'])
+      return t is map && t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs', 'axles'])
+        && (!('axles' in t) || goodAxles(t.axles, t.kind))
         && str(t.name, 1, 40) && t.name.matches('(?s).*\\S.*') && t.kind in ['box', 'trailer']
         && t.l is int && num(t.l, 60, 720) && t.w is int && num(t.w, 36, 120) && t.h is int && num(t.h, 36, 132)
         && t.doorW is int && num(t.doorW, 24, t.w) && t.doorH is int && num(t.doorH, 24, t.h)
@@ -304,6 +324,11 @@ service cloud.firestore {
       return !('places' in d) || (validPlaces(d.places)
         && (d.places.save == d.save || d.diff(was).affectedKeys().hasOnly(['name', 'who', 'at', 'save', 'was'])));
     }
+    // This app always saves a plan's truck with its axle numbers, so one without them, over one that has them, is from an
+    // app that doesn't know them: refused, or an admin's numbers would go from the plan without a word.
+    function axlesKept(d, was) {
+      return 'axles' in d.truck || !('axles' in was.truck);
+    }
     function validTruckPlan(d) {
       return d.keys().hasOnly(['name', 'truck', 'ids', 'by', 'order', 'stackOn', 'places', 'fit', 'of', 'stops', 'who', 'at', 'save', 'was'])
         && str(d.name, 1, 60) && d.name.matches('(?s).*\\S.*') && ourTruck(d.truck)
@@ -316,6 +341,7 @@ service cloud.firestore {
       allow read: if allowed();
       allow create: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, {});
       allow update: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, resource.data)
+        && axlesKept(request.resource.data, resource.data)
         && request.resource.data.was == resource.data.save && request.resource.data.save != resource.data.save;
       allow delete: if allowed();
     }

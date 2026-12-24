@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TRUCKS, LIMITS } from "../src/packer.js";
-import { PLAN_ITEMS_MAX, PLAN_NAME_MAX, TRUCKS_MAX, TRUCK_NAME_MAX, goneSince, nameKey, placesDoc, placesFrom, samePlan, truckDoc, truckFrom } from "../src/ourtrucks.js";
+import { AXLES } from "../src/axles.js";
+import { AXLE_LIMITS, PLAN_ITEMS_MAX, PLAN_NAME_MAX, TRUCKS_MAX, TRUCK_NAME_MAX, axleBoxes, axleProblem, axlesOf, changesTo, goneSince, nameKey, placesDoc, placesFrom, planTruckDoc, samePlan, truckDoc, truckFrom } from "../src/ourtrucks.js";
 
 const plan = (o = {}) => ({ truck: TRUCKS.box26, by: "job", order: ["a", "b", "c"], stackOn: ["1", "2"], ...o });
 
@@ -12,6 +13,35 @@ test("a truck goes to the database and comes back the same; one with sizes no tr
   assert.deepEqual(truckFrom(truckDoc(t)), t);
   for (const bad of [null, {}, { ...truckDoc(t), doorH: 200 }, { ...truckDoc(t), name: " " }]) assert.equal(truckFrom(bad), null);
   assert.equal(nameKey("  Box  Truck 2 "), nameKey("box truck 2"));
+});
+test("axle numbers: typed, saved and back the same; the usual ones aren't a truck's own, but a plan's copy says them", () => {
+  assert.deepEqual([axleBoxes("box").boxApart, axleBoxes("box").boxRear, axleBoxes("trailer").trailerApart], [271, 200, 455]);
+  for (const [kind, id, typed, want] of [
+    ["box", "box26", { frontMax: 12000, boxApart: 250, boxRear: 190 }, { front: -60, rear: 190, max: { front: 12000, rear: 19000 } }],
+    ["trailer", "trailer53", { driveEmpty: 15000, trailerApart: 400 }, { rear: 436, empty: { steer: 11000, drive: 15000, trailer: 10000 } }],
+  ]) {
+    const boxes = { ...axleBoxes(kind), ...typed }, t = { ...TRUCKS[id], axles: axlesOf(kind, boxes) };
+    assert.deepEqual(t.axles, { ...AXLES[id], ...want });
+    assert.deepEqual(axleBoxes(kind, t.axles), boxes);
+    // The database gives a map's keys back in the alphabet's order.
+    const back = JSON.parse(JSON.stringify(truckDoc(t)), (_, v) => (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort()) : v));
+    assert.equal(JSON.stringify(truckFrom(back)), JSON.stringify(t));
+    assert.ok(!samePlan(plan({ truck: t }), plan({ truck: TRUCKS[id] }), [], []));
+    assert.equal(axlesOf(kind, axleBoxes(kind)), undefined);
+    assert.deepEqual(planTruckDoc(TRUCKS[id]).axles, AXLES[id]);
+    assert.deepEqual(truckFrom(planTruckDoc(TRUCKS[id])), TRUCKS[id]);
+  }
+  assert.equal(truckFrom({ ...truckDoc(TRUCKS.trailer53), axles: AXLES.box26 }), null, "the other kind's axles");
+});
+test("axle numbers no truck has are refused in words, and only what changed is sent", () => {
+  const say = o => axleProblem("box", { ...axleBoxes("box"), ...o });
+  assert.equal(say({}), null);
+  assert.deepEqual(say({ frontMax: 999 }), { bad: ["frontMax"], words: "Front axle limit: whole pounds from 1,000 to 60,000." });
+  assert.deepEqual(say({ boxApart: 270.5 }), { bad: ["boxApart"], words: "Front to rear wheels: whole inches from 100 to 400." });
+  assert.deepEqual(say({ rearEmpty: 19000 }), { bad: ["rearEmpty"], words: "Rear axle, empty: this must be less than its limit." });
+  const { box26, trailer53 } = AXLES, more = { ...box26, max: { ...box26.max, rear: 20000 } };
+  assert.deepEqual([changesTo(more, more), changesTo(undefined, more), changesTo(box26, more), changesTo(more, undefined)], [undefined, more, { max: { rear: 20000 } }, null]);
+  assert.deepEqual(changesTo(box26, trailer53).max, { front: null, rear: null, ...trailer53.max });
 });
 test("a plan has changed when a person changed it, not when an item shipped or a stop went or came", () => {
   const same = (o, keys = ["a", "b", "c"], ids = ["1", "2", "3"]) => samePlan(plan(), plan(o), keys, ids);
@@ -42,6 +72,9 @@ test("firestore.rules has the same limits", () => {
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   for (const [k, max] of [["l", "720"], ["w", "120"], ["h", "132"], ["doorW", "t.w"], ["doorH", "t.h"], ["maxLbs", "100000"]])
     assert.ok(rules.includes(`t.${k} is int && num(t.${k}, ${LIMITS[k][0]}, ${max})`), k);
+  const { max, empty, maxTotal, box, trailer } = AXLE_LIMITS;
+  for (const [what, range] of [["a.max[k]", max], ["a.empty[k]", empty], ["a.maxTotal", maxTotal], ["a.rear", box.rear], ["a.rear - a.front", box.apart], ["a.front", trailer.front], ["a.rear - a.front", trailer.apart]])
+    assert.ok(rules.includes(`num(${what}, ${range.join(", ")})`), what);
   assert.deepEqual([LIMITS.l[1], LIMITS.w[1], LIMITS.h[1], LIMITS.maxLbs[1]], [720, 120, 132, 100000]);
   for (const w of [`str(t.name, 1, ${TRUCK_NAME_MAX})`, `d.trucks.size() <= ${TRUCKS_MAX}`, `str(d.name, 1, ${PLAN_NAME_MAX})`, `d.ids.size() <= ${PLAN_ITEMS_MAX}`]) assert.ok(rules.includes(w), w);
 });

@@ -10,6 +10,8 @@ import {
   deleteField, terminate, serverTimestamp, writeBatch
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
+import { AXLES } from "../src/axles.js";
+import { changesTo } from "../src/ourtrucks.js";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
 import { viewKey, VIEW_FIELDS } from "../src/storage.js";
 import { slipDay } from "../src/slip.js";
@@ -1325,6 +1327,29 @@ describe("warehouse map against the emulators", () => {
         await assert.rejects(saveTruck(alice, "t2", truck({ name: "Other", ...o })), DENIED, why);
       await assert.rejects(saveTruck(alice, "t2", truck({ name: "BOX TRUCK 2" })), DENIED, "the same name");
       await assert.rejects(rawSet(doc(alice.db, "meta", "trucks"), { trucks: { t2: truck({ name: "Other" }) }, names: { t2: "other" }, last: "t2" }), DENIED, "the first one dropped");
+    });
+    test("axle numbers (WD:2): an admin saves them, and an app from before them can't lose or mix them up", async () => {
+      const { box26: axles, trailer53 } = AXLES;
+      await saveTruck(alice, "t0", truck({ name: "Van" })); // none: as good as before
+      await saveTruck(alice, "t1", truck({ axles }));
+      await assert.rejects(ana.sync.saveTruck("t1", { axles: { maxTotal: 25000 } }), DENIED, "a worker");
+      for (const [why, ch] of [["an empty axle at its limit", { empty: { front: 10000 } }], ["no number for an axle", { max: { rear: null } }]])
+        await assert.rejects(alice.sync.saveTruck("t1", { axles: ch }), DENIED, why);
+      // As an app from before them changes a truck.
+      await alice.sync.saveTruck("t1", { maxLbs: 9000 });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, truck({ axles, maxLbs: 9000 }));
+      await assert.rejects(alice.sync.saveTruck("t1", { kind: "trailer" }), DENIED, "a box truck's axles on a trailer");
+      await alice.sync.saveTruck("t1", { kind: "trailer", axles: changesTo(axles, trailer53) });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1.axles, trailer53);
+      await alice.sync.saveTruck("t1", { axles: null });
+      assert.equal((await get("meta/trucks")).trucks.t1.axles, undefined, "the usual ones again");
+      // A plan's own copy. The save without them is as that older app makes it.
+      await save(ana, "p1", { truck: truck({ axles }) });
+      const { save: was } = await get("plans/p1");
+      await assert.rejects(save(ana, "p1", {}, was), DENIED, "dropped from a plan");
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "new", was });
+      await save(ana, "p1", { truck: truck({ kind: "trailer", axles: trailer53 }) }, "new");
+      assert.deepEqual((await get("plans/p1")).truck.axles, trailer53);
     });
     test("a broken plan is refused, and one saved from an older save than the one there", async () => {
       for (const [why, o] of [["a long name", { name: "x".repeat(61) }], ["no items", { ids: [] }], ["too many items", { ids: Array(501).fill("a") }],

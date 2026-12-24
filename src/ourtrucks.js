@@ -2,6 +2,7 @@
 // (tests/ourtrucks.test.js). A truck as the packer and the drawings use it is one of TRUCKS in src/packer.js with its own
 // name and sizes: its id says what it is drawn as, a box truck or a trailer. In the database that is its kind.
 import { TRUCKS, LIMITS, goodTruck } from "./packer.js";
+import { AXLES } from "./axles.js";
 
 export const TRUCK_NAME_MAX = 40,
   TRUCKS_MAX = 50, // the same numbers in firestore.rules
@@ -27,12 +28,108 @@ export const cleanName = (s, max) =>
 // Two trucks with the same one are alike, whatever the capitals.
 export const nameKey = s => cleanName(s, TRUCK_NAME_MAX).toLowerCase().slice(0, 80);
 
+const kindOf = t => (t.id === KINDS.trailer ? "trailer" : "box");
 const sizesOf = t => Object.fromEntries(SIZE_KEYS.map(k => [k, t[k]]));
-// A truck as it is saved, and back: null for one with sizes no truck has (nothing the rules let in).
-export const truckDoc = t => ({ name: t.name, kind: t.id === KINDS.trailer ? "trailer" : "box", ...sizesOf(t) });
+
+// ---------- Weight on the axles (WD:2) ----------
+// A truck's own axle numbers are `axles`, in the shape of an entry of AXLES (src/axles.js). One without them has the
+// usual numbers of its kind; the same numbers typed are the usual ones too, so `axles` is there only when they differ.
+export const AXLE_LIMITS = {
+  max: [1000, 60000],
+  empty: [500, 40000],
+  maxTotal: [5000, 150000],
+  // rear: where the rear point is; apart: the inches between the two points.
+  box: { rear: [40, 600], apart: [100, 400] },
+  trailer: { front: [0, 120], apart: [100, 700] },
+}; // the same numbers in firestore.rules
+// The form's boxes, in its order: what a person can read off a sticker or measure. at: where the number goes in `axles`;
+// apart and rear are worked out (axlesOf). A trailer's kingpin isn't asked for: it stays where it is on the usual one.
+const lbsBox = (k, label, at) => ({ k, label, at, unit: "lbs", range: AXLE_LIMITS[at[0]] }),
+  inBox = (k, label, range) => ({ k, label, unit: "in", range });
+export const AXLE_BOXES = {
+  box: [
+    lbsBox("frontMax", "Front axle limit", ["max", "front"]),
+    lbsBox("rearMax", "Rear axle limit", ["max", "rear"]),
+    lbsBox("frontEmpty", "Front axle, empty", ["empty", "front"]),
+    lbsBox("rearEmpty", "Rear axle, empty", ["empty", "rear"]),
+    lbsBox("boxTotal", "Loaded truck limit", ["maxTotal"]),
+    inBox("boxApart", "Front to rear wheels", AXLE_LIMITS.box.apart),
+    inBox("boxRear", "Front wall to rear wheels", AXLE_LIMITS.box.rear),
+  ],
+  trailer: [
+    lbsBox("steerMax", "Steer axle limit", ["max", "steer"]),
+    lbsBox("steerEmpty", "Steer axle, empty", ["empty", "steer"]),
+    lbsBox("driveMax", "Drive axles limit", ["max", "drive"]),
+    lbsBox("driveEmpty", "Drive axles, empty", ["empty", "drive"]),
+    lbsBox("trailerMax", "Trailer axles limit", ["max", "trailer"]),
+    lbsBox("trailerEmpty", "Trailer axles, empty", ["empty", "trailer"]),
+    lbsBox("trailerTotal", "Loaded truck limit", ["maxTotal"]),
+    inBox("trailerApart", "Kingpin to trailer axles", AXLE_LIMITS.trailer.apart),
+  ],
+};
+const usualAxles = kind => AXLES[KINDS[kind]];
+// Axle numbers (none: the usual ones) as the form's boxes show them, and back.
+export function axleBoxes(kind, axles) {
+  const ax = axles || usualAxles(kind);
+  return Object.fromEntries(
+    AXLE_BOXES[kind].map(({ k, at }) => [k, at ? at.reduce((o, key) => o[key], ax) : k === "boxRear" ? ax.rear : ax.rear - ax.front]),
+  );
+}
+export function axlesOf(kind, v, was) {
+  const front = kind === "box" ? v.boxRear - v.boxApart : (was || usualAxles(kind)).front,
+    out = { front, rear: kind === "box" ? v.boxRear : front + v.trailerApart, empty: {}, max: {} };
+  for (const { k, at } of AXLE_BOXES[kind])
+    if (at?.length === 2) out[at[0]][at[1]] = v[k];
+    else if (at) out[at[0]] = v[k];
+  return ownAxles(kind, out);
+}
+// The same numbers in the usual ones' order, so that two alike are written alike; undefined when they are the usual ones.
+function ownAxles(kind, ax) {
+  const u = usualAxles(kind),
+    inOrder = (o, like) => Object.fromEntries(Object.keys(like).map(k => [k, typeof like[k] === "object" ? inOrder(o?.[k], like[k]) : o?.[k]])),
+    own = inOrder(ax, u);
+  return JSON.stringify(own) === JSON.stringify(u) ? undefined : own;
+}
+// What is wrong with the numbers in the boxes, or null: { bad: the boxes to mark, words }, as sizeProblem.
+export function axleProblem(kind, v) {
+  const n = x => x.toLocaleString("en-US"),
+    boxes = AXLE_BOXES[kind],
+    bad = boxes.filter(({ k, range: [min, max] }) => !(Number.isInteger(v[k]) && v[k] >= min && v[k] <= max));
+  if (bad.length) {
+    const [{ label, unit, range }] = bad;
+    return { bad: bad.map(b => b.k), words: `${label}: whole ${unit === "lbs" ? "pounds" : "inches"} from ${n(range[0])} to ${n(range[1])}.` };
+  }
+  const heavy = boxes.find(b => b.at?.[0] === "empty" && v[b.k] >= v[b.k.replace("Empty", "Max")]);
+  return heavy ? { bad: [heavy.k], words: `${heavy.label}: this must be less than its limit.` } : null;
+}
+// What to send so that the saved `was` becomes `now`: only what differs (standard 7), null for what goes. undefined: nothing.
+export function changesTo(was, now) {
+  const isMap = v => !!v && typeof v === "object";
+  if (!isMap(now)) return now === was ? undefined : (now ?? null);
+  const from = isMap(was) ? was : {},
+    out = Object.entries({ ...from, ...now })
+      .map(([k]) => [k, changesTo(from[k], now[k])])
+      .filter(([, v]) => v !== undefined);
+  return out.length ? Object.fromEntries(out) : undefined;
+}
+
+// A truck as it is saved, and back: null for one with numbers no truck has (nothing the rules let in).
+export const truckDoc = t => ({
+  name: t.name,
+  kind: kindOf(t),
+  ...sizesOf(t),
+  ...(t.axles && { axles: t.axles }),
+});
+// A plan's own copy always says its axle numbers, the usual ones too. So a copy without them, over one that has them, can
+// only be from an app that doesn't know them, and the rules refuse it (ADR 0030).
+export const planTruckDoc = t => ({ ...truckDoc(t), axles: t.axles || AXLES[t.id] });
 export function truckFrom(d) {
-  const t = d && { ...TRUCKS[KINDS[d.kind] || KINDS.box], name: cleanName(d.name, TRUCK_NAME_MAX), ...sizesOf(d) };
-  return t && t.name && goodTruck(t) ? t : null;
+  if (!d) return null;
+  const t = { ...TRUCKS[KINDS[d.kind] || KINDS.box], name: cleanName(d.name, TRUCK_NAME_MAX), ...sizesOf(d) },
+    kind = kindOf(t),
+    axles = d.axles && ownAxles(kind, d.axles);
+  if (!t.name || !goodTruck(t) || (axles && axleProblem(kind, axleBoxes(kind, axles)))) return null;
+  return axles ? { ...t, axles } : t;
 }
 export const sameTruck = (a, b) => JSON.stringify(truckDoc(a)) === JSON.stringify(truckDoc(b));
 
