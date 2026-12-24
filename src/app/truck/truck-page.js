@@ -81,7 +81,7 @@ function heldPlan(load, held) {
       .filter(it => !on.has(it.id))
       .map(it => {
         const was = off.get(it.id),
-          packed = [...NO_ROOM, "door", "size"].includes(was), // left out when it was packed: this may be another truck
+          packed = [...NO_ROOM, "door", "size", "between"].includes(was), // left out when it was packed: this may be another truck
           why = packed ? "packed" : isWhy(was) ? was : "new"; // a later app may save a reason this one doesn't know
         return { id: it.id, why: neverFits(it, load.truck) || (packed && heavy(it) ? "weight" : why) };
       }),

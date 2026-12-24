@@ -89,7 +89,8 @@ try {
   await S.setViewportSize({ width: 320, height: 640 });
   await S.locator("#tkTripH").scrollIntoViewIfNeeded();
   await S.waitForTimeout(300);
-  const small = await S.evaluate(() => [...document.querySelectorAll("#truck button")].filter(b => b.checkVisibility()).map(b => [b.textContent.trim(), b.getBoundingClientRect()]).filter(([, r]) => r.height < 43.5 || r.left < 0 || r.right > innerWidth).map(([t]) => t));
+  const staffSmall = () => S.evaluate(() => [...document.querySelectorAll("#truck button")].filter(b => b.checkVisibility()).map(b => [b.textContent.trim(), b.getBoundingClientRect()]).filter(([, r]) => r.height < 43.5 || r.left < 0 || r.right > innerWidth).map(([t]) => t));
+  const small = await staffSmall();
   await S.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
   await S.screenshot({ path: SHOTS + "driver-staff-phone.png" });
   ok("…on a 320 px phone too: every button at least 44 px and on screen", (await S.isVisible("#tkTripQr svg")) && !small.length, small.join());
@@ -170,7 +171,13 @@ try {
   const after = await news(), offers = await S.isVisible("#tkTripNew");
   // The driver marks a stop done while staff are asked if they are sure.
   asked.meanwhile = () => put(`trips/${id1}/marks/2`, { done: Date.now(), late: null, at: new Date() });
-  await S.click("#tkTripNew");
+  // The save just before may still be on its way, and then a press only says to save first: pressed again until it is in.
+  await until(async () => {
+    await S.evaluate(() => (document.querySelector("#toast").textContent = ""));
+    await S.click("#tkTripNew");
+    await says(S, "#toast", /./);
+    return !/Save the plan first/.test(await text(S, "#toast"));
+  });
   ok("A stop marked done just as New link is pressed: no new link, or that stop would be sent again", !!(await says(S, "#toast", /The driver just marked a stop done/)) && (await list("trips")).length === 1, await text(S, "#toast"));
   asked.meanwhile = null;
   await put(`trips/${id1}/marks/2`, { done: null, late: null, at: new Date() });
@@ -200,6 +207,32 @@ try {
   ok("…the page opened again with no signal shows the same", !!(await says(D, "#main", /^Saved on this phone ?Harbor Library, done at/)) && (await text(D, "#count")) === "2 of 3 done" && /1 hour late/.test(await rows()), (await page1(D)) + (await rows()));
   await dCtx.setOffline(false);
   ok("…and signal back, it sends by itself: the office sees it, and the page says so", !!(await says(S, "#tkTripStops", /Harbor Library ?2 items ?Done/, 40000)) && !!(await says(D, "#main", /Harbor Library is done ?\d+:\d\d [AP]M\. The warehouse can see it now\./)) && (await D.isHidden("#signal")), (await page1(D)) + (await rows()));
+
+  // ---- staff mark a stop not done, for a press the driver didn't undo (DR:2) ----
+  const ask = sel => S.click(`#tkTripStops li:has-text("${sel}") [data-tundo]`), sentence = () => text(S, "#tkTripAsk");
+  await ask("Harbor Library");
+  const question = await sentence();
+  await S.setViewportSize({ width: 320, height: 640 });
+  const tight = await staffSmall();
+  await S.locator("#tkTripAskNo").scrollIntoViewIfNeeded();
+  await S.waitForTimeout(300);
+  await S.screenshot({ path: SHOTS + "driver-staff-not-done-phone.png" });
+  await S.setViewportSize({ width: 1280, height: 860 });
+  await S.locator("#tkTripAskNo").scrollIntoViewIfNeeded();
+  await S.screenshot({ path: SHOTS + "driver-staff-not-done.png" });
+  await S.click("#tkTripAskNo");
+  ok("Mark not done asks first, on a 320 px phone too; Cancel leaves the stop done, the cursor back on its button", question === "Mark Harbor Library not done?The driver sees it as a stop left to do.Mark not doneCancel" && !tight.length && (await S.isHidden("#tkTripAsk")) && (await S.evaluate(() => document.activeElement.ariaLabel)) === "Mark Harbor Library not done" && (await get(`trips/${id1}/marks/1`)).done !== null, question + tight.join());
+  await ask("Harbor Library");
+  const was = await get(`trips/${id1}/marks/1`);
+  await put(`trips/${id1}/marks/1`, { ...was, done: Date.now() + 60000, at: new Date(Date.now() + 1000) });
+  await S.waitForTimeout(1000);
+  await S.click("#tkTripAskGo");
+  const again = !!(await says(S, "#tkTripAsk", /The driver changed it since you were asked: done \d+:\d\d [AP]M\./)), kept1 = (await get(`trips/${id1}/marks/1`)).done !== null;
+  if (await S.isVisible("#tkTripAskGo")) await S.click("#tkTripAskGo");
+  const m1 = await until(async () => { const m = await get(`trips/${id1}/marks/1`); return m.done === null && m; });
+  ok("…the driver changed it meanwhile: asked again, then it is marked not done, keeping the delay, and the driver sees it as left to do", again && kept1 && m1?.late?.min === 60 && !!(await says(S, "#tkTripStops", /Harbor Library ?Traffic .* ?1 hour late/)) && (await S.isHidden("#tkTripAsk")) && !!(await says(D, "#main", /Dropping off at ?Harbor Library/)) && (await text(D, "#count")) === "Stop 2 of 3", `${again} ${kept1} ${await rows()} ${await page1(D)}`);
+  await press(D, "done");
+  await says(S, "#tkTripStops", /Harbor Library ?2 items ?Done/);
 
   // ---- a second phone with the same link; a link opened on a staff member's own phone ----
   const M = await sCtx.newPage();
@@ -238,6 +271,19 @@ try {
   await press(D, "undo");
   ok("An Undo the database refuses says so, and who to call", !!(await says(D, "#failed", /is still marked as done\. Call Sample Storage Co to tell them it isn't\./)) && /is done/.test(await page1(D)), (await text(D, "#failed")) + (await page1(D)));
 
+  await ask("Bluebird");
+  await S.click("#tkTripAskGo");
+  ok("…and that goes away once staff have marked it not done", !!(await until(() => D.isHidden("#failed"))) && !!(await says(D, "#main", /Dropping off at ?Bluebird/)), (await text(D, "#failed")) + (await page1(D)));
+
+  // ---- a stop done with an earlier link, marked not done: only a new link can have it ----
+  await ask("Acme Steel");
+  const off = await sentence();
+  await S.click("#tkTripAskGo");
+  const told = !!(await says(S, "#tkTripSay", /^Acme Steel is left to do again\. The driver's link doesn't have it: make a new one\./));
+  await S.click("#tkTripNew");
+  const t3 = await until(async () => (await list("trips")).find(t => !t.off && t.id !== t2.id));
+  ok("A stop done with an earlier link is marked not done: it says the driver's link doesn't have it, and a new one does", /doesn't show this stop any more/.test(off) && told && t3?.stops.map(s => s.name.slice(0, 8)).join() === "Acme Ste,Bluebird" && !!(await until(async () => !/left to do again/.test(await news()))), `${off} ${told} ${JSON.stringify(t3?.stops)} ${await news()}`);
+
   // ---- a wrong link, and one opened for the first time with no signal ----
   const W = await (await phone()).newPage();
   watch(W, "wrong link");
@@ -245,7 +291,7 @@ try {
   const wrong = !!(await says(W, "#main", /^This link doesn't work any more ?Ask the warehouse for a new one\.$/));
   await until(() => W.evaluate(async () => (await caches.keys()).some(k => /^driver-/.test(k)) && !!(await navigator.serviceWorker.getRegistration("/driver/"))?.active));
   await W.context().setOffline(true);
-  await W.goto(`${BASE}driver/?new#${t2.id}`);
+  await W.goto(`${BASE}driver/?new#${t3.id}`);
   ok("A wrong link says so; a good one opened the first time with no signal says it needs signal once", wrong && !!(await says(W, "#main", /^No signal ?This page needs signal the first time it opens/)), await page1(W));
 
   ok("No errors on any screen", !errors.length, errors.slice(0, 3).join(" | "));

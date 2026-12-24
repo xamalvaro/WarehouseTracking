@@ -1299,7 +1299,7 @@ describe("warehouse map against the emulators", () => {
     const trip = (o = {}) => ({ company: "Sample Storage Co", theme: "teal", name: "North route", plan: "p1", stops: [{ name: "Acme Steel", n: 7 }, { name: "Harbor Library", n: 5 }], made: new Date(), off: false, doneAt: null, ...o });
     const ref = (c, ...more) => doc(c.db, "trips", ID, ...more);
     const press = (c, k, change, o) => rawSet(ref(c, "marks", String(k)), { ...change, at: serverTimestamp() }, o || { merge: true });
-    const send = (c, o = {}) => c.sync.sendTrip({ plan: "p1", name: "North route", company: "Sample Storage Co", theme: "teal", stops: [{ name: "Acme Steel", items: [{ id: "a", code: "I-7F3K", job: "Tower B", customer: "Acme Steel" }] }], ...o });
+    const send = (c, o = {}) => c.sync.sendTrip({ plan: "p1", name: "North route", company: "Sample Storage Co", theme: "teal", seen: [], stops: [{ name: "Acme Steel", items: [{ id: "a", code: "I-7F3K", job: "Tower B", customer: "Acme Steel" }] }], ...o });
     const ago = ms => new Date(Date.now() - ms);
 
     test("a worker sends it and turns it off, a new link turns the old one off, and the open part names nobody on the staff", async () => {
@@ -1388,12 +1388,37 @@ describe("warehouse map against the emulators", () => {
         assert.ok((await getDocFromServer(ref(ana))).exists(), "staff still see it");
       }
     });
+    test("a worker marks a stop not done at any time, link on or off, keeping the delay; nobody else can, and nobody writes what was emailed (DR:2)", async () => {
+      const at = ago(2 * DAY), done = { done: at.getTime(), late, at };
+      for (const off of [false, true]) {
+        await put("trips/" + ID, trip({ made: ago(2.5 * DAY), doneAt: at, off }));
+        await put(MARK + 0, done);
+        await assert.rejects(ana.sync.markNotDone(ID, 0, at.getTime() - 1), /changed-since/, "marked at another time than was shown");
+        await ana.sync.markNotDone(ID, 0, at.getTime());
+        const m = await get(MARK + 0), t = await get("trips/" + ID);
+        assert.deepEqual([m.done, m.late, t.doneAt, t.off], [null, late, null, off]);
+        await assert.rejects(ana.sync.markNotDone(ID, 0, at.getTime()), /changed-since/);
+      }
+      await put(MARK + 0, done);
+      const raw = (c, x) => rawUpdate(ref(c, "marks", "0"), { at: serverTimestamp(), ...x });
+      for (const x of [{ done: null, late: null }, { done: 5 }, { done: null, at: ago(HOUR) }]) await assert.rejects(raw(ana, x), DENIED, JSON.stringify(x));
+      await put("trips/" + ID, trip());
+      for (const c of [nobody, bob]) await assert.rejects(raw(c, { done: null }), DENIED);
+      await put(`trips/${ID}/staff/told`, { total: 1, stops: {} });
+      for (const c of [ana, alice, nobody, bob]) {
+        await assert.rejects(rawSet(ref(c, "staff", "told"), { total: 0, stops: {} }), DENIED);
+        await assert.rejects(rawDelete(ref(c, "staff", "told")), DENIED);
+      }
+      await put("trips/new", trip());
+      await assert.rejects(rawSet(doc(ana.db, "trips", "new", "staff", "told"), { total: 0, stops: {} }), DENIED);
+    });
     test("the 60-day cleanup deletes a trip with what is under it, and never sooner; the download has all of it", async () => {
       for (const [id, days] of [["old", 61], ["kept", 59]]) {
         await put("trips/" + id, trip({ made: ago(days * DAY) }));
         await put(`trips/${id}/marks/0`, { done: 1, late: null, at: ago(days * DAY) });
         await put(`trips/${id}/staff/items`, { who: "Ana T.", stops: [] });
       }
+      await put("trips/old/staff/told", { total: 1, stops: {} });
       await assert.rejects(rawDelete(doc(ana.db, "trips", "kept")), DENIED);
       await assert.rejects(rawDelete(doc(ana.db, "trips", "kept", "marks", "0")), DENIED);
       await ana.sync.cleanup();

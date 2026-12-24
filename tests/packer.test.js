@@ -1,9 +1,11 @@
 // The truck packer (src/packer.js), against the rules in docs/specs/truck-packer.md: npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TRUCKS, checkPlaces, goodTruck, packTruck, trucksNeeded } from "../src/packer.js";
+import { readFileSync } from "node:fs";
+import { TRUCKS, VANS, checkPlaces, goodTruck, packTruck, trucksNeeded, wellsOf } from "../src/packer.js";
 import { AXLES, legWeights } from "../src/axles.js";
 import { dropAt, placeIt, putOn, stepTo, turned } from "../src/moves.js";
+import { sameStart } from "../src/app/truck/steps.js";
 
 const { box26, trailer53 } = TRUCKS;
 const pallets = (n, more = {}) => Array.from({ length: n }, (_, k) => ({ id: `p${k}`, l: 48, w: 40, h: 48, ...more }));
@@ -322,4 +324,103 @@ test("moves: a turn against the wall, onto another, and the first free place", (
   // Turned with something on it: that turns too, about the same middle.
   const stack = turned(load({ places: [spot("long", 20, 10, { l: 60, w: 20 }), spot("up", 20, 10, { l: 20, w: 20, on: "long" })], stackOn: ["long"] }), "long");
   assert.deepEqual([at(stack, "long"), at(stack, "up")], [[40, 0, null], [40, 0, "long"]]);
+});
+
+// ---------- Vans (SV:1): wheel wells ----------
+const { sprinter2500, sprinter3500 } = VANS;
+// Nothing on a wheel well, and what stands in front of one was rolled there through what was still free between them.
+// Each inch across is looked at, not worked out as the packer does it.
+function packVan(input) {
+  const plan = pack(input),
+    [left, right] = wellsOf(input.truck),
+    on = [];
+  for (const p of plan.placed.filter(q => q.on === null)) {
+    const across = Array.from({ length: p.w }, (_, k) => p.y + k),
+      hits = (q, y) => y >= q.y && y < q.y + q.w,
+      beside = p.x < left.x + left.l && p.x + p.l > left.x;
+    assert.ok(!beside || !across.some(y => hits(left, y) || hits(right, y)), `${p.id} isn't on a wheel well`);
+    // Anything else goes straight in, and pack looked at that.
+    if (p.x < left.x && across.some(y => hits(left, y) || hits(right, y))) {
+      const taken = y => hits(left, y) || hits(right, y) || on.some(q => q.x + q.l > left.x && hits(q, y));
+      let free = 0,
+        most = 0;
+      for (let y = 0; y < input.truck.w; y++) most = Math.max(most, (free = taken(y) ? 0 : free + 1));
+      assert.ok(most >= p.w, `${p.id}, ${p.w} in wide, had ${most} in to pass the wheel wells`);
+    }
+    on.push(p);
+  }
+  return plan;
+}
+const widths = (...ws) => ws.map((w, k) => ({ id: `w${k}`, l: 60, w, h: 40 }));
+
+test("vans: the wells follow from the room between them, the width and the rear axle", () => {
+  assert.deepEqual(wellsOf(sprinter2500), [{ x: 94, y: 0, l: 36, w: 8, h: 12 }, { x: 94, y: 61, l: 36, w: 9, h: 12 }]);
+  assert.deepEqual(wellsOf(sprinter3500).map(q => [q.y, q.w]), [[0, 15], [54, 16]]);
+  assert.equal(wellsOf({ ...sprinter2500, axles: { ...AXLES.sprinter2500, rear: 120 } })[0].x, 102, "a van's own rear axle");
+  assert.deepEqual([wellsOf(box26), wellsOf(trailer53)], [[], []]);
+  assert.ok(Object.values(VANS).every(goodTruck));
+  assert.deepEqual(Object.keys(TRUCKS), ["box26", "trailer53"], "not in the page's list yet (SV:3)");
+});
+
+test("vans: a few hundred made-up loads keep every rule, none on a well or shut out by the wells", () => {
+  let stacked = 0,
+    front = 0;
+  for (let k = 0; k < 300; k++) {
+    const items = mixed.slice(k % 260, (k % 260) + 8 + rnd(32)).map(it => (it.weight ? { ...it, weight: 20 + rnd(250) } : it)),
+      truck = k % 2 ? sprinter2500 : sprinter3500,
+      plan = packVan({ truck, items, stops: k % 3 ? ["a", "b", "c"] : [], stackOn: k % 5 ? okToStack : [] });
+    stacked += plan.placed.some(p => p.on !== null);
+    front += plan.placed.some(p => p.on === null && p.x < 94);
+  }
+  assert.ok(stacked > 100 && front > 250, `the loads try something: ${stacked} stacked, ${front} in front of the wells`);
+});
+
+test("vans: exactly as wide as the room passes, an inch more doesn't; pallets: 4 in the 2500, 1 in the 3500", () => {
+  assert.deepEqual(whys(packVan({ truck: sprinter2500, items: widths(53) })), {});
+  assert.deepEqual(whys(packVan({ truck: sprinter2500, items: widths(54) })), { w0: "between" });
+  // Short enough to stand behind the wells, it goes there.
+  assert.deepEqual(packVan({ truck: sprinter2500, items: [{ id: "a", l: 44, w: 54, h: 40 }] }).placed.map(p => [p.x, p.turned]), [[0, true]]);
+  assert.deepEqual(packVan({ truck: sprinter2500, items: [{ id: "a", l: 54, w: 54, h: 40 }] }).placed, []);
+  assert.deepEqual([sprinter2500, sprinter3500].map(truck => packVan({ truck, items: pallets(6) }).placed.length), [4, 1]);
+  assert.equal(trucksNeeded({ truck: sprinter3500, items: [...pallets(2), ...widths(54)] }), 2, "one no van takes isn't counted");
+});
+
+test("vans: the room between, beside and behind the wells is used", () => {
+  // End to end they take the whole 174 in; the 54 in wide one can only be the one behind.
+  const long = [[80, 53], [50, 53], [44, 54]].map(([l, w], k) => ({ id: `l${k}`, l, w, h: 40 }));
+  assert.deepEqual(packVan({ truck: sprinter2500, items: long }).left, []);
+});
+
+test("vans: a load slid for balance ends off the wells, on whichever free side is over by less", () => {
+  // Its middle has to be 79 in back for the front to carry 300 of its 1,000 lbs: 59 in, onto a well. Free: up to 54, or from 130.
+  const start = rear => {
+    const axles = { front: 0, rear: 112, empty: { front: 0, rear: 0 }, max: { front: 300, rear }, maxTotal: 1e6 };
+    return packVan({ truck: { ...sprinter2500, axles }, items: [{ id: "a", l: 40, w: 40, h: 40, weight: 1000 }] }).placed[0].x;
+  };
+  assert.deepEqual([start(2000), start(1200)], [130, 54]);
+});
+
+test("vans: places by hand: refused on a well or in front of the wells, flush against one, and Place it finds a free one", () => {
+  const items = [{ id: "a", l: 30, w: 30, h: 30 }, { id: "wide", l: 40, w: 54, h: 30 }],
+    L = (...places) => ({ truck: sprinter2500, items, places }),
+    a = (x, y) => ({ id: "a", x, y, l: 30, w: 30, turned: false, on: null }),
+    wide = x => ({ id: "wide", x, y: 0, l: 40, w: 54, turned: false, on: null });
+  const why = (...places) => checkPlaces(L(...places)).bad.map(b => b.why);
+  assert.deepEqual([why(a(94, 8)), why(a(94, 7)), why(a(94, 32)), why(a(65, 0)), why(a(64, 0)), why(a(130, 0))], [[], ["well"], ["well"], ["well"], [], []]);
+  assert.deepEqual([why(wide(0)), why(wide(129)), why(wide(130))], [["pass"], ["pass"], []]);
+  assert.deepEqual([at(dropAt(L(a(0, 0)), "a", 100, 10), "a"), at(dropAt(L(a(0, 0)), "a", 100, 2), "a")], [[100, 8, null], "well"]);
+  assert.deepEqual(at(stepTo(L(a(0, 0)), "a", "doors"), "a"), [64, 0, null]);
+  // Too wide for the 3500's 39 in either way round: behind the wells. The small one goes in front of them.
+  assert.deepEqual(["wide", "a"].map(id => at(placeIt({ ...L(), truck: sprinter3500 }, id), id)), [[130, 0, null], [0, 0, null]]);
+  // Started again part way: not where it would stand on a well.
+  const trip = { truck: sprinter2500, items, placed: [a(0, 0)] };
+  assert.deepEqual([64, 70].map(x => sameStart([a(x, 0)], trip)[0].x), [64, 0]);
+});
+
+test("vans: each new reason has its words, on the page and in Move items", () => {
+  // Read as text: these two files need the page, and no van is on it until SV:3.
+  const [page, moving] = ["left-out", "moving"].map(f => readFileSync(new URL(`../src/app/truck/${f}.js`, import.meta.url), "utf8"));
+  for (const why of ["well", "pass"]) assert.match(page, new RegExp(`\\["${why}", "Needs a place: `));
+  assert.match(page, /why === "between"/);
+  for (const why of ["well", "pass", "between"]) assert.match(moving, new RegExp(`^ +${why}: "`, "m"));
 });

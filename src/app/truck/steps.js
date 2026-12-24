@@ -2,6 +2,7 @@
 // No page and no Firebase here, so tests/loading.test.js checks it, and the printed sheet (sheet.js) uses the same words.
 
 import { overAtEnds } from "../../axles.js";
+import { clearOfWells } from "../../packer.js";
 
 // "10 ft 6 in", "9 in", "10 ft".
 export function feetWords(inches) {
@@ -65,7 +66,7 @@ export function carryOver(was, done, loads) {
 }
 
 // A new plan packed part way, moved to start where the one being loaded does (WD:4): how far a load is slid changes with
-// its weight, and an inch of difference would have everything loaded come off. Only where it fits and no axle is over
+// its weight, and an inch of difference would have everything loaded come off. Only where it fits, off the wheel wells, and no axle is over
 // by more than in the plan as packed.
 // was: the places of the plan being loaded. trip: { truck, placed, items, stops }, the new plan. Returns its places.
 export function sameStart(was, trip) {
@@ -73,7 +74,7 @@ export function sameStart(was, trip) {
     by = startOf(was) - startOf(placed),
     ends = overAtEnds(trip),
     over = slide => Math.max(0, ...Object.values(ends(slide))),
-    fits = placed.every(p => p.x + by + p.l <= truck.l);
+    fits = placed.every(p => p.x + by + p.l <= truck.l) && clearOfWells(truck, placed, by);
   return fits && over(by) <= over(0) ? placed.map(p => ({ ...p, x: p.x + by })) : placed;
 }
 

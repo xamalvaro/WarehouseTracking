@@ -34,8 +34,8 @@ trips/{id}/staff/items   // staff only, saved in the same batch: what the emails
 - `made` and `at` are the database's time. `off`: staff turned it off. `doneAt`: the database's time when the driver marked the last stop left; null again after Undo. `who` (the staff member) is in `staff/items`, never in the open part.
 - `done` is the phone's time when it was pressed. A phone's clock can be wrong, so the rules take any whole number, and what is shown is `done` only when it lies between `made` and `at` (5 minutes allowed), otherwise `at`.
 - Without signing in, a driver writes only `marks/{k}` (`done`, `late`, `at`, for a `k` below the number of stops) and `doneAt`. Undo (`done` back to null) is taken for 75 seconds after the `at` of the press.
-- DR:2 adds `trips/{id}/staff/told`, written by the server only: what was emailed about each stop, so nothing is sent twice.
-- DR:2 lets staff mark a stop not done at any time (**Mark not done**), for a press the driver didn't undo within the minute.
+- `trips/{id}/staff/told` (DR:2), written by the server only: what was emailed about each stop, so nothing is sent twice: `{ total, waits, stops: { "0": { done: the `at` of the drop-off emailed, late: the last delay emailed, lates: how many } } }`.
+- Staff mark a stop not done at any time (**Mark not done**, DR:2), for a press the driver didn't undo within the minute: `done` back to null, the delay kept, `doneAt` null. It never turns a link back on. A stop done with an earlier link is then in no working link: the truck page says so, and **New link** has it (`leftOut` in `src/trips.js`).
 - Trips are deleted 60 days after they were made, marks and staff part with them, by the same cleanup as plans.
 
 ## The shape
