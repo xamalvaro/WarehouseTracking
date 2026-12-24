@@ -112,6 +112,22 @@
 .tkorder button>span{min-width:0}
 .tkorder u{flex:none;display:grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:7px;font:700 13px Oxanium,sans-serif;text-decoration:none;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 
+/* Weight on each axle (WD:3). With many stops the row of legs scrolls sideways. Close is amber in every theme. */
+.tklegs{display:flex;margin:8px 0 10px;overflow-x:auto;border:1px solid var(--line);border-radius:8px}.tklegs[hidden]{display:none}
+.tklegs .btn{flex:1 0 auto;flex-direction:column;justify-content:center;gap:0;padding:4px 8px;border:0;border-radius:0;line-height:1.2;white-space:nowrap}
+.tklegs .btn+.btn{border-left:1px solid var(--line)}
+.tklegs .btn[aria-pressed=true]{background:var(--accent);color:var(--onAccent);font-weight:600}
+.tklegs small{font-weight:700;color:var(--brickT)}.tklegs [aria-pressed=true] small{color:inherit}
+.tkaxle{margin-top:8px}.tkaxle p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;margin:0 0 4px;font-size:14px}
+.tkaxle .prog i{background:var(--steel)}.tkaxle.ok .prog i{background:var(--good)}.tkaxle.close .prog i{background:#d08a1c}
+.tkaxle.over .prog i{background:var(--brick)}.tkaxle.over span{color:var(--brickT);font-weight:700}
+.tkaxover{margin-top:12px;padding:8px 12px;border:1px solid var(--brick);border-radius:10px}.tkaxover[hidden]{display:none}
+.tkaxover b{display:block;color:var(--brickT)}.tkaxover p{margin:2px 0 0}
+.tkstack[hidden]{display:none}
+.tkwts{margin-top:8px}.tkwts form{display:flex;gap:8px}.tkwts input{width:92px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.tkwts input[aria-invalid]{border-color:var(--brickT)}
+.tkwts .msg{flex:1 1 100%;margin:0}
+.truck .tkmvaxles{flex:1 1 100%;margin:0;font-size:13px;line-height:1.35;color:var(--mist)}.tkmvaxles b{color:var(--brickT)}
+
 /* Loading step by step (TP:5): the steps take the plan's place, their buttons big enough for gloves and always in reach. */
 .tkprog{flex:1;min-width:0;margin-right:8px}.tkprog b{display:block;margin-bottom:4px;font:700 17px Oxanium,sans-serif}
 .tkgo{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
@@ -202,11 +218,14 @@
 .shtop>b{font:700 14pt Oxanium,sans-serif;text-align:right}.shtop img{max-width:1.4in;max-height:.7in;object-fit:contain}
 .shsum,.shstops{display:flex;flex-wrap:wrap;gap:2pt 18pt}.tksheet .shsum{margin:8pt 0 4pt}
 .shstop{display:inline-grid;place-items:center;width:14pt;height:14pt;border:1pt solid #000;border-radius:50%;font:700 8.5pt Oxanium,sans-serif}
+/* What is over is in a frame: no colour on paper. */
+.tksheet .shaxles{display:flex;flex-wrap:wrap;align-items:baseline;gap:1pt 12pt;margin:0 0 3pt;font-size:8.5pt}.shover{padding:0 3pt;border:1pt solid #000}
+.shaxles small{font-size:8pt;color:#444}
 .shdraw{margin:8pt auto 6pt}.shdraw svg{display:block;width:100%;height:auto}
 .shdraw text{fill:#000;font-weight:700;text-anchor:middle}.shdraw p{display:flex;justify-content:space-between;font-size:8.5pt}
 .tksheet table{width:100%;border-collapse:collapse;font-size:9.5pt}
 .tksheet thead{display:table-header-group}.tksheet tr{break-inside:avoid;page-break-inside:avoid}
-.tksheet th,.tksheet td{padding:2pt 4pt;color:#000;text-align:left;vertical-align:middle}
+.tksheet th,.tksheet td{padding:1.3pt 4pt;color:#000;text-align:left;vertical-align:middle}
 .tksheet thead th{border-bottom:1pt solid #000;font-size:8pt;text-transform:uppercase;letter-spacing:.04em}
 .tksheet td{border-bottom:.5pt solid #999}
 .tksheet .shhead{break-after:avoid;page-break-after:avoid}
@@ -214,5 +233,5 @@
 .shbox{display:block;width:8pt;height:8pt;border:.75pt solid #000}
 .shn{font-weight:700}.shsize{white-space:nowrap}.tksheet .shlbs{text-align:right;white-space:nowrap}
 .shout{margin-top:8pt}
-.shsign{display:grid;grid-template-columns:2fr 1fr;gap:28pt;margin-top:28pt;break-inside:avoid}
+.shsign{display:grid;grid-template-columns:2fr 1fr;gap:28pt;margin-top:20pt;break-inside:avoid}
 .shsign span{padding-top:3pt;border-top:1pt solid #000;font-size:9pt;color:#444}

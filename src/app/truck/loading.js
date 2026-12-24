@@ -9,6 +9,7 @@ import { TYPES } from "../base/items.js";
 import { sameHeld } from "../../ourtrucks.js";
 import { findAny } from "../base/item-lists.js";
 import { placeText, whereText } from "../base/places.js";
+import { mayLoad } from "./axle-weights.js";
 import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
 import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
 import { stopColor } from "./stops.js";
@@ -315,7 +316,10 @@ export function wireLoading({ planNow, draw, stop }) {
   );
   $("#tkAgain").addEventListener(
     "click",
-    once(() => startAgain(planNow())),
+    once(() => {
+      const P = planNow();
+      if (mayLoad(P)) startAgain(P);
+    }),
   );
   $("#tkKeepOn").addEventListener(
     "click",
