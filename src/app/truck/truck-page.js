@@ -2,7 +2,7 @@
 // stops and what is OK to stack on (TP:4) are in stops.js and stacking.js; loading step by step and the
 // printed sheet (TP:5) in loading.js and sheet.js; our trucks and saved plans (TP:6) in our-trucks.js and plans.js;
 // moving items by hand (TP:7) in moving.js; the weight on each axle (WD:3) in axle-weights.js; what
-// holds the load, and the liftgate (WD:5), in holding.js and hold-list.js.
+// holds the load, and the liftgate (WD:5), in holding.js and hold-list.js; the driver's link (DR:1) in trip.js.
 import "../../truck.css";
 import { legWeights } from "../../axles.js";
 import { checkPlaces, neverFits, packTruck, trucksNeeded } from "../../packer.js";
@@ -58,6 +58,7 @@ import { leaveSaved, listenSaved, mayLeave, openSaved, renderPlans, wirePlans } 
 import { sheetHtml } from "./sheet.js";
 import { putWords } from "./steps.js";
 import { moveStop, stopColor, stopsHtml, stopsOf } from "./stops.js";
+import { leaveTrip, renderTrip, wireTrip } from "./trip.js";
 import { NO_WEIGHT, canStackOn, chooseHtml, setStackOk, stackOk, stackWords, tickBoxes, ticked } from "./stacking.js";
 
 // It covers the pick list, which stays open underneath as it was. The plan is worked out again from its items each time
@@ -193,6 +194,7 @@ export function renderTruck({ still = true } = {}) {
   keepCursor(() => {
     renderTrucks(put);
     renderPlans(P, put);
+    renderTrip(P, put);
   });
   const draw = () => {
     keepCursor(() => renderLists(P));
@@ -469,6 +471,7 @@ export function wireTruck() {
       renderTruck({ still: false });
     },
   });
+  wireTrip({ planNow, draw: () => truckShown() && renderTruck() });
   placePlanBtns();
   TALL.addEventListener("change", placePlanBtns);
   dlgStays.truck = () => truckShown() && !mayLeave();
@@ -476,6 +479,7 @@ export function wireTruck() {
     setMoving(false);
     leaveOurs();
     leaveSaved();
+    leaveTrip();
     stopLoading();
     leaveLook();
     $("#pick").inert = false;

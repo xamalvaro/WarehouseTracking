@@ -347,6 +347,75 @@ service cloud.firestore {
         && request.resource.data.was == resource.data.save && request.resource.data.save != resource.data.save;
       allow delete: if allowed();
     }
+    // Trips (DR:1, ADR 0032): a truck plan sent to a driver as a link. THE ONLY THING HERE THAT SOMEONE NOT SIGNED IN CAN
+    // READ OR WRITE: whoever has the trip's id has the link. The id is 22 random letters and digits (about 131 bits), made
+    // on a staff phone (newTripId in src/sync.js), and is never listed to them.
+    // trips/{id}: { company, theme, name: the plan's, plan: its id, stops: [{ name, n: how many items }], made: the
+    // database's time, off: staff turned the link off, doneAt: the database's time once the last stop was marked done }.
+    // Rules can't look inside stops: loadedStops in src/trips.js and its unit test hold what is in them.
+    // The link works for 3 days, or until a day after the last stop is done, or until it is turned off (linkWorks in
+    // src/trips.js). A press kept on a phone with no signal is taken up to 7 days after the trip was made, unless off.
+    function tripOf(id) { return get(/databases/$(database)/documents/trips/$(id)).data; }
+    function linkWorks(t) {
+      return !t.off && request.time < t.made + duration.value(3, 'd')
+        && (t.doneAt == null || request.time < t.doneAt + duration.value(1, 'd'));
+    }
+    function takesPresses(t) { return !t.off && request.time < t.made + duration.value(7, 'd'); }
+    function validTrip(d) {
+      return d.keys().hasOnly(['company', 'theme', 'name', 'plan', 'stops', 'made', 'off', 'doneAt'])
+        && str(d.company, 1, 60) && d.theme in ['amber', 'blue', 'teal', 'purple', 'indigo', 'pink', 'yellow']
+        && str(d.name, 1, 60) && str(d.plan, 1, 40) && d.stops is list && d.stops.size() >= 1 && d.stops.size() <= 500
+        && d.made == request.time && d.off == false && d.doneAt == null;
+    }
+    match /trips/{id} {
+      allow get: if allowed() || linkWorks(resource.data);
+      allow list: if allowed();
+      // Made by anyone on the list (Send to driver on the truck page), always with its staff part.
+      allow create: if allowed() && id.matches('[0-9A-Za-z]{22}') && validTrip(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/trips/$(id)/staff/items);
+      // Anyone on the list turns it off, for good. The driver's page only sets doneAt.
+      allow update: if (allowed() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['off'])
+            && request.resource.data.off == true)
+        || (takesPresses(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doneAt'])
+            && (request.resource.data.doneAt == null || request.resource.data.doneAt == request.time));
+      // The 60-day cleanup, on anyone's phone.
+      allow delete: if allowed() && resource.data.made < request.time - duration.value(60, 'd');
+    }
+    // What the driver pressed on one stop, its id the stop's place in stops ("0"…): { done: when Drop-off done was pressed,
+    // by the phone's clock (ms), or null; late: { min: 30, 60, 120 or null for not sure, why, note } or null; at: the
+    // database's time }. Written from the driver's page by whoever has the link. A done stop only changes back to not
+    // done, within 75 seconds (Undo is there for 1 minute).
+    function validLate(l) {
+      return l is map && l.keys().hasOnly(['min', 'why', 'note']) && l.keys().hasAll(['min', 'why', 'note'])
+        && (l.min == null || l.min in [30, 60, 120]) && l.why in ['traffic', 'truck', 'waiting', 'nobody'] && str(l.note, 0, 200);
+    }
+    function validMarkOf(d) {
+      return d.keys().hasOnly(['done', 'late', 'at']) && d.at == request.time
+        && (d.get('done', null) == null || d.done is int) && (d.get('late', null) == null || validLate(d.late));
+    }
+    function keepsDone(d, before) {
+      return before.get('done', null) == null
+        || (d.get('done', null) == null && d.get('late', null) == before.get('late', null)
+            && request.time < before.at + duration.value(75, 's'));
+    }
+    match /trips/{id}/marks/{k} {
+      allow read: if allowed() || linkWorks(tripOf(id));
+      allow create: if takesPresses(tripOf(id)) && k.matches('0|[1-9][0-9]{0,2}') && int(k) < tripOf(id).stops.size()
+        && validMarkOf(request.resource.data);
+      allow update: if takesPresses(tripOf(id)) && validMarkOf(request.resource.data) && keepsDone(request.resource.data, resource.data);
+      allow delete: if allowed() && !existsAfter(/databases/$(database)/documents/trips/$(id));
+    }
+    // The staff part: { stops: [{ items: [{ id, code, job, customer, view }] }], who: the staff member who sent it }. Never
+    // for the driver. Saved with its trip by anyone on the list; nobody changes it.
+    match /trips/{id}/staff/{part} {
+      allow read: if allowed();
+      allow create: if allowed() && part == 'items' && !exists(/databases/$(database)/documents/trips/$(id))
+        && existsAfter(/databases/$(database)/documents/trips/$(id))
+        && request.resource.data.keys().hasOnly(['stops', 'who']) && str(request.resource.data.who, 1, 60)
+        && request.resource.data.stops is list
+        && request.resource.data.stops.size() == getAfter(/databases/$(database)/documents/trips/$(id)).data.stops.size();
+      allow delete: if allowed() && !existsAfter(/databases/$(database)/documents/trips/$(id));
+    }
     // The last count of each aisle side, floor storage (F-A) and On the floor – other (F-OTHER).
     match /meta/counts {
       allow read: if allowed();

@@ -36,19 +36,38 @@ function serviceWorker() {
     generateBundle(_, bundle) {
       // A page with no script of its own (terms.html, privacy.html) gets an empty chunk that Vite never writes: left out,
       // or the worker's install would fetch a file that isn't there and fail.
-      const files = Object.keys(bundle)
+      const built = Object.keys(bundle)
         .filter(f => !f.endsWith(".map") && !(bundle[f].type === "chunk" && !bundle[f].code.trim()))
         .sort();
-      const hash = createHash("sha256");
-      for (const f of files) { const b = bundle[f]; hash.update(f); hash.update(b.type === "chunk" ? b.code : b.source); }
+      const versionOf = list => {
+        const hash = createHash("sha256");
+        for (const f of list) { const b = bundle[f]; hash.update(f); hash.update(b.type === "chunk" ? b.code : b.source); }
+        return hash.digest("hex").slice(0, 12);
+      };
+      const worker = (template, fileName, version, precache) =>
+        this.emitFile({
+          type: "asset",
+          fileName,
+          source: readFileSync(new URL(template, import.meta.url), "utf8").replace("__VERSION__", version).replace("__PRECACHE__", JSON.stringify(precache)),
+        });
+      // The driver's page (DR:1) has a worker of its own with only its files, and the map's worker has none of them.
+      const isDriver = f => f.startsWith("driver/") || /^assets\/driver-/.test(f),
+        files = built.filter(f => !isDriver(f));
+      const start = built.find(f => bundle[f].type === "chunk" && bundle[f].isEntry && bundle[f].name === "driver"),
+        needs = new Set();
+      const add = f => {
+        if (needs.has(f)) return;
+        needs.add(f);
+        for (const x of [...bundle[f].imports, ...(bundle[f].viteMetadata?.importedCss || [])]) if (bundle[x]?.type === "chunk") add(x); else needs.add(x);
+      };
+      add(start);
+      const mine = [...needs].sort();
+      worker("./src/driver/sw-template.js", "driver/sw.js", versionOf([...built.filter(f => f === "driver/index.html"), ...mine]), ["/driver/", ...mine.map(f => "/" + f), "/icons/icon.svg"]);
       // The 3D code (three.js, the 3D view, the 3D truck) is left out: only a phone that opens it fetches it, and keeps it
       // then (saved()).
       const precache = ["/", ...files.filter(f => !f.endsWith(".html") && !/^assets\/(three|floor3d|truck3d)-/.test(f)).map(f => "/" + f), "/manifest.webmanifest",
         "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
-      const src = readFileSync(new URL("./src/sw-template.js", import.meta.url), "utf8")
-        .replace("__VERSION__", hash.digest("hex").slice(0, 12))
-        .replace("__PRECACHE__", JSON.stringify(precache));
-      this.emitFile({ type: "asset", fileName: "sw.js", source: src });
+      worker("./src/sw-template.js", "sw.js", versionOf(files), precache);
     }
   };
 }
@@ -60,11 +79,11 @@ export default defineConfig(({ mode }) => {
     plugins: [copyName(COPY), serviceWorker()],
     define: { __COPY__: JSON.stringify(COPY) },
     // terms.html and privacy.html (linked from the sign-in screen and the customer page) are pages of their own, built
-    // like index.html so %COPY_NAME% is the copy's name.
+    // like index.html so %COPY_NAME% is the copy's name. So is driver/index.html, the driver's page (DR:1).
     build: {
       chunkSizeWarningLimit: 800,
       rollupOptions: {
-        input: { main: "index.html", terms: "terms.html", privacy: "privacy.html" },
+        input: { main: "index.html", terms: "terms.html", privacy: "privacy.html", driver: "driver/index.html" },
         // Two lazy files draw with three.js: it gets a file of its own with a name that is known, so it can be left out above.
         output: { manualChunks: id => (id.includes("/node_modules/three/") ? "three" : undefined) }
       }

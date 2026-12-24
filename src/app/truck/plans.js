@@ -22,6 +22,7 @@ import { findAny } from "../base/item-lists.js";
 import { parseCode } from "../base/places.js";
 import { KEPT, OPEN, STEPS, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
+import { linkOn, linkUnknown } from "./trip.js";
 
 const PAGE = 50, // plans listed at first, and how many more each Show older adds
   LATER = "will be saved for everyone when you're back online. Keep the map open until then.",
@@ -77,6 +78,8 @@ const isChanged = () =>
   );
 // Deleted on another phone, the plan still says how far its loading got here: that is lost with the page too.
 const unsaved = () => !!OPEN && (OPEN.refused || isChanged() || (OPEN.gone && begun(OPEN.kept.loading)));
+// The plan on the page is in the database just as it is here: only that can be sent to a driver (trip.js).
+export const planSaved = () => !!OPEN && OPEN.there && !OPEN.sent && !OPEN.gone && !unsaved();
 // Asked before the page leaves the open plan: true to go on.
 export function mayLeave() {
   P = page.planNow();
@@ -361,6 +364,10 @@ function openPlan(d) {
   page.turned();
 }
 function deletePlan(d) {
+  // Nobody could turn the link off any more, or see what the driver presses.
+  if (linkOn())
+    return toast("A driver has this plan's link. Tap Send to driver, then Turn off link, before you delete it.");
+  if (linkUnknown()) return toast("Still checking if a driver has this plan's link. Try again once you're connected.");
   const o = OPEN,
     { fit, of, stops } = d,
     back = recordOf({ name: d.name }, d.ids, baseOf(d), { fit, of, stops });

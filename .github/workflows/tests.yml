@@ -89,6 +89,8 @@ jobs:
       - run: npm run test:e2e
       - name: The truck page (its own short run)
         run: npm run test:truck
+      - name: A trip sent to a driver (staff and a driver who isn't signed in)
+        run: npm run test:driver
       - name: A new customer's copy (no built-in plan)
         run: npm run test:copy
       - name: The demo copy for buyers (Try the demo and the nightly reset, with the Functions emulator)
