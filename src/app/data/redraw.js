@@ -23,6 +23,7 @@ import { PN } from "../map/pins.js";
 import { countFollowsShelf, renderCount } from "../lists/count.js";
 import { renderPick } from "../lists/pick-list.js";
 import { renderTruck, truckShown } from "../truck/truck-page.js";
+import { followList } from "../truck/kept.js";
 import { renderToday } from "../map/today-card.js";
 
 export let remoteLater = false, // another phone's change waits for a drag to end
@@ -34,6 +35,7 @@ export const typing = (el, type) => {
   return a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && (!type || a.type === type);
 };
 export function redrawRemote() {
+  followList();
   st.dirty = true;
   setDV(DV + 1);
   renderFbar();

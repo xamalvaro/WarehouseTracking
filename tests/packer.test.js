@@ -141,6 +141,18 @@ test("packer: nothing is left behind that a better choice would take", () => {
   assert.deepEqual(whys(pack({ truck: box26, items: [heavy, ...pallets(12, { weight: 800 })] })), { heavy: "weight" });
 });
 
+test("packer: a full truck leaves the first stop's items behind, never a later stop's that would have gone in", () => {
+  // The last stop's three fit by themselves; filling the most space overall would leave its long one out.
+  const truck = { ...box26, l: 120, w: 60, doorW: 60 },
+    load = [[60, 40, "last"], [60, 20, "last"], [80, 40, "last"], [60, 40, "first"], [60, 20, "first"]].map(([l, w, stop], k) => ({ id: `i${k}`, l, w, h: 48, stop }));
+  assert.deepEqual(whys(pack({ truck, items: load, stops: ["first", "last"] })), { i3: "room", i4: "room" });
+  // Alike in size and weight: whoever is delivered first is short.
+  const items = pallets(20, { weight: 400 }).map((it, k) => ({ ...it, stop: ["a", "b", "c"][k % 3] })),
+    stopOf = new Map(items.map(it => [it.id, it.stop]));
+  for (const stops of [["a", "b", "c"], ["c", "a", "b"]])
+    assert.deepEqual(pack({ truck: box26, items, stops }).left.map(x => stopOf.get(x.id)), Array(6).fill(stops[0]));
+});
+
 test("packer: totals, trucks needed, typed sizes, and an empty or one-item list", () => {
   const none = { placed: [], left: [], totals: { floorPct: 0, spacePct: 0, lbs: 0, noWeight: 0, balance: null } };
   assert.deepEqual(pack({ truck: box26, items: [] }), none);

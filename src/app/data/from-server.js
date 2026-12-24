@@ -41,6 +41,7 @@ import { dropDeleting, suppliesChanged } from "../items/moves.js";
 import { storageShown, renderStorage } from "../lists/storage-report.js";
 import { setCounts } from "../lists/count.js";
 import { PL } from "../lists/pick-list.js";
+import { listHeard } from "../truck/kept.js";
 import { setReqs } from "../lists/requests.js";
 import { showCompany } from "../settings/company.js";
 import { showPeople } from "../settings/people.js";
@@ -128,6 +129,7 @@ export function fromServer(d) {
     PL.ids = d.pl.ids.slice();
     PL.picked = d.pl.picked.filter(id => PL.ids.includes(id));
     PL.asked = { ...(d.pl.asked || {}) };
+    listHeard();
   }
   if (d.requests) setReqs(d.requests);
   if (d.counts) setCounts(d.counts);

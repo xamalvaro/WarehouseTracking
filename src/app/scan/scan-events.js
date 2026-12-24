@@ -280,7 +280,8 @@ export function wireScanEvents() {
     "keydown",
     e => {
       const tg = e.target;
-      if (tg && tg.matches && tg.matches("input,textarea,select")) return;
+      // A tick box on the truck page (TP:4) isn't typed in: a scan with the cursor on one is heard.
+      if (tg && tg.matches && tg.matches("input,textarea,select") && !tg.closest("#tkPick")) return;
       const now = performance.now();
       if (e.key === "Enter") {
         if (kb.length >= 3 && (now - kbS) / kb.length < 35) {

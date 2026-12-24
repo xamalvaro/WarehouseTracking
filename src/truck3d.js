@@ -412,6 +412,14 @@ export function openTruck(host, plan, opts) {
     // For the browser test: how many items are drawn, which is picked, how many frames were drawn, in how many batches
     // and at what sharpness, and where the middle of an item's top shows on the page.
     count: () => loads.length,
+    // The colour an item is drawn in, "#rrggbb".
+    colorOf(id) {
+      const k = loads.findIndex(o => o.id === id),
+        c = new Color();
+      if (k < 0) return null;
+      loadMesh.getColorAt(k, c);
+      return "#" + c.getHexString();
+    },
     picked: () => (glow.visible ? sel : null),
     frames: () => gl.info.render.frame,
     calls: () => gl.info.render.calls,

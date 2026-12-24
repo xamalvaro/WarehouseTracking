@@ -66,6 +66,8 @@ const CHECK = () => {
   const W = document.documentElement.clientWidth, H = innerHeight, out = new Set();
   // Floating on purpose, or the floor plan's drawing (it pans, zooms and is drawn under its own words).
   const FLOATS = "#scanBar, #updbar, .toast, #skip";
+  // Stay in reach while the truck page scrolls under them: what is behind one is scrolled out from under it.
+  const STAYS = ".tkhead, .tkbar";
   const skip = el => el.closest("svg, #planwrap, #miniSvg") || el.closest(FLOATS);
   const nm = el => (el.id ? "#" + el.id : el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "")) + (el.textContent ? ` "${el.textContent.trim().replace(/\s+/g, " ").slice(0, 28)}"` : "");
   if (document.documentElement.scrollWidth > W + 1) out.add(`the page scrolls sideways (${document.documentElement.scrollWidth} > ${W})`);
@@ -113,7 +115,7 @@ const CHECK = () => {
     for (const [x, y] of [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 3, r.top + r.height / 2], [r.right - 3, r.top + r.height / 2]]) {
       if (x < Math.max(0, v.left) || x > Math.min(W, v.right) || y < Math.max(0, v.top) || y > Math.min(H, v.bottom)) continue;
       const t = document.elementFromPoint(x, y);
-      if (t && t !== el && !el.contains(t) && !t.contains(el) && !t.closest(FLOATS) && !el.closest("label")?.contains(t)) { out.add(`covered: ${nm(el)} by ${nm(t).slice(0, 50)}`); break; }
+      if (t && t !== el && !el.contains(t) && !t.contains(el) && !t.closest(FLOATS) && !(t.closest(STAYS) && !el.closest(STAYS)) && !el.closest("label")?.contains(t)) { out.add(`covered: ${nm(el)} by ${nm(t).slice(0, 50)}`); break; }
     }
   }
   return [...out];
@@ -180,6 +182,7 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   }, { close: false });
   await look("truck page, flat", async () => { if (await p.isVisible("#tkFlat")) await p.click("#tkFlat"); }, { close: false });
   await look("truck size", () => p.click("#tkSizeBtn"));
+  await look("truck page, choosing what is OK to stack on", () => p.click("#tkChoose"));
   await p.keyboard.press("Escape").catch(() => {}); // the truck page
   await p.keyboard.press("Escape").catch(() => {}); // the pick list
   await look("how to scan", () => p.click('.tools [data-guide="move"]'));

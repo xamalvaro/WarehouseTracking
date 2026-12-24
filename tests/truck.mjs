@@ -41,12 +41,20 @@ const ITEMS = [
   item(15, ["crate", 60, 48, 88, 760], WHO[0]),
   item(16, ["pallet", 48, 40, 48, 500], WHO[2], { hold: "Unpaid", holdBy: "sam@example.com", holdAt: Date.now() }),
 ];
+// For stops and stacking (TP:4): two jobs of six crates, ten of which fill a box truck's floor, and a third job's pallet.
+const crate = (k, who, weight = 500) => item(k, ["crate", 60, 42, 40, weight], who);
+const STOPS = [
+  ...Array.from({ length: 6 }, (_, k) => crate(20 + k, ["Test Builders", "Harbor Library"])),
+  ...Array.from({ length: 6 }, (_, k) => crate(30 + k, ["Northside Demo", "Annex 3"])),
+  item(40, ["pallet", 48, 40, 48, 0], ["Test Builders", "Depot 9"]),
+];
 const JOBS = WHO.map(w => w[1]).join(", ");
 
 const browser = await chromium.launch();
 async function person(email, name, opts) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = [];
   page.on("pageerror", e => errors.push(e.message));
+  page.on("dialog", d => d.accept()); // Clear list asks first
   await page.goto(BASE);
   await page.waitForFunction(() => window.__testSignIn);
   await page.evaluate(([e, n]) => window.__testSignIn(e, n), [email, name]);
@@ -68,7 +76,7 @@ const numbers = p => p.evaluate(() => {
     }).map(t => t.textContent),
   };
 });
-const small = p => p.evaluate(() => [...document.querySelectorAll("#truck button, #truck input")].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 43.5).map(e => e.textContent || e.name));
+const small = p => p.evaluate(() => [...document.querySelectorAll("#truck button, #truck input:not([type=checkbox]), #truck label.chk")].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 43.5).map(e => e.textContent || e.name));
 const counts = async p => { const m = /^(\d+) of (\d+) items? fits?/.exec(await text(p, "#tkTiles")); return m && { fit: +m[1], of: +m[2] }; };
 
 try {
@@ -76,7 +84,7 @@ try {
   await clearAuth();
   await allow("ana@example.com");
   await allow("sam@example.com", { admin: true });
-  await putMany(ITEMS);
+  await putMany([...ITEMS, ...STOPS]);
   const [{ page: A, errors: aErr }, { page: S, errors: sErr }] = await Promise.all([
     person("ana@example.com", "Ana Torres", { ...devices["Pixel 7"], colorScheme: "light" }),
     person("sam@example.com", "Sam Rivera", { viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2, colorScheme: "dark" }),
@@ -129,7 +137,7 @@ try {
   ok("Flat puts the flat view in its place and frees the 3D", (await A.isVisible("#tkDraw svg")) && (await A.isHidden("#tk3dBox")) && (await in3d(A, () => window.__app.truck3d())) === null && !(await A.$("#tk3dStage canvas")));
   const box = await counts(A);
   ok("Plan truck: how many of the pick list's items fit, the one on hold counted", box?.of === 17 && box.fit > 5 && box.fit < 16, JSON.stringify(box));
-  ok("…the ones left out add up, each with why", (await text(A, "#tkOutN")) === String(17 - box.fit) && /Too tall for the door: 88 in, the door is 82 in/.test(await text(A, "#tkLeft")) && /On hold: Unpaid/.test(await text(A, "#tkLeft")) && /No room left on the floor.*A second truck would take them\./.test(await text(A, "#tkLeft")), await text(A, "#tkLeft"));
+  ok("…the ones left out add up, each with why", (await text(A, "#tkOutN")) === String(17 - box.fit) && /Too tall for the door: 88 in, the door is 82 in/.test(await text(A, "#tkLeft")) && /On hold: Unpaid/.test(await text(A, "#tkLeft")) && /No room left on the floor.*A second truck would take (them|it)\./.test(await text(A, "#tkLeft")), await text(A, "#tkLeft"));
   ok("…the ones with no weight are counted", /\d+ items? ha(s|ve) no weight entered/.test(await text(A, "#tkNoWt")));
   ok("…every button is at least 44 px tall", !(await small(A)).length, (await small(A)).join());
   const flat = await numbers(A);
@@ -252,6 +260,85 @@ try {
   await S.click(`#pickBody [data-pk="rm"][data-id="${small1}"]`);
   await S.click('[data-pk="truck"]');
   ok("An empty truck says why instead of a bare box", /Nothing can go on this truck: .*too big for/.test(await text(S, "#tkDraw")) && !(await S.$("#tkDraw svg")), await text(S, "#tkDraw"));
+
+  // ---- stops (TP:4): two jobs, moved into another order ----
+  const add = async (p, words) => { await p.fill("#pickIn", words); await p.click('#pickAdd [type="submit"]'); };
+  const stops = p => p.evaluate(() => [...document.querySelectorAll("#tkStops li")].map(l => l.querySelector("b").textContent + (l.querySelector(".tkmiss") ? " | " + l.querySelector(".tkmiss").textContent : "")).join(" / "));
+  // The first item loaded: its job, its colour in the drawing, and whether that is its stop's.
+  const firstOn = p => p.evaluate(() => { const b = document.querySelector("#tkOrder [data-tload]"), job = b.querySelector("b").textContent, c = e => getComputedStyle(e); return { job, fill: c(document.querySelector(`#tkDraw [data-tload="${b.dataset.tload}"] rect`)).fill, stop: c([...document.querySelectorAll("#tkStops li")].find(l => l.querySelector("b").textContent === job).querySelector(".tkstop")).backgroundColor }; });
+  const reopen = async p => { await p.reload(); await p.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 20000 }); await p.click("#pickOv"); };
+  await S.click('#truck [data-close="truck"]');
+  await S.click('[data-pk="clear"]');
+  await until(async () => !(await get("meta/picklist"))?.ids?.length);
+  await reopen(A);
+  await add(A, "Harbor Library");
+  await A.click('[data-pk="truck"]');
+  await A.click('[data-truck="box26"]');
+  ok("One job: no Stops list, the page as it was", (await A.isVisible("#tkOrder [data-tload]")) && (await A.isHidden("#tkStopBox")) && !(await A.$("#tkOrder .cthead")) && !/Stop \d/.test(await text(A, "#tkSide")));
+  await A.click('#truck [data-close="truck"]');
+  await add(A, "Annex 3");
+  await A.click('[data-pk="truck"]');
+  const before = await stops(A), on1 = await firstOn(A);
+  ok("Two jobs are two stops, in the order they were added; a full truck leaves the first one short, by name", before === "Harbor Library | Short 2 items: no room left / Annex 3" && /Harbor Library\. A second truck/.test(await text(A, "#tkLeft")), before + (await text(A, "#tkLeft")));
+  ok("…the last stop loads first, in its own colour", on1.job === "Annex 3" && on1.fill === on1.stop && /^Stop 2 · Annex 3$/.test(await text(A, "#tkOrder li")), JSON.stringify(on1));
+  await A.click('[data-tmove="1"][aria-label^="Move Harbor Library down"]');
+  const now = await stops(A), on2 = await firstOn(A), cur = await A.evaluate(() => document.activeElement.getAttribute("aria-label"));
+  ok("A stop moved down: the other is short now, and the drawing and the order follow", now === "Annex 3 | Short 2 items: no room left / Harbor Library" && on2.job === "Harbor Library" && on2.fill === on2.stop && on2.fill === on1.fill, now + JSON.stringify(on2));
+  ok("…the cursor goes to its Up, as Down can't be pressed at the end", /^Move Harbor Library up, now stop 2 of 2$/.test(cur), cur);
+
+  // ---- what is OK to stack on ----
+  await A.locator("#tkOrder [data-tload]").first().click();
+  await A.click("#tkOk");
+  ok("OK to stack on, on the picked crate: another goes on it, and the list says so", (await A.getAttribute("#tkOk", "aria-pressed")) === "true" && (await counts(A)).fit === 11 && /On top of \d+/.test(await text(A, "#tkOrder")) && /^1 item OK to stack on ?1 item is stacked$/.test(await text(A, "#tkStackN")), (await text(A, "#tkStackN")) + JSON.stringify(await counts(A)));
+  const pair = await numbers(A), tops = await A.evaluate(() => [...document.querySelectorAll("#tkDraw text")].map(t => t.textContent).filter(t => t.includes("+")));
+  ok("…the drawing has both numbers on the one on top, bottom first, inside it", tops.length === 1 && +tops[0].split("+")[0] < +tops[0].split("+")[1] && pair.n === 10 && !pair.bad.length, JSON.stringify({ tops, pair }));
+  await A.click("#tkChoose");
+  ok("Choose lists every item to tick, at least 44 px tall", (await A.locator("#tkPick [data-tok]").count()) === 12 && (await A.locator("#tkPick [data-tok]:checked").count()) === 1 && (await A.evaluate(() => document.querySelector("#tkPick [data-tall]").indeterminate)) && !(await small(A)).length, (await small(A)).join());
+  await A.focus('#tkPick [data-tall="crate"]');
+  await A.keyboard.press("Space");
+  const ticks = await A.locator("#tkPick [data-tok]:checked").count();
+  await A.keyboard.type("D-2");
+  await A.keyboard.press("Enter");
+  ok("…a dock label scanned with the cursor on a tick box says to close the page first", !!(await until(() => A.evaluate(() => { const t = document.querySelector("#toast"); return !t.hidden && /Close the truck page first/.test(t.textContent); }), 3000)) && (await A.isVisible("#truck")) && (await A.locator("#tkPick [data-tok]:checked").count()) === ticks);
+  ok("…all of a type with one tick: now everything fits and no stop is short", (await A.locator("#tkPick [data-tok]:checked").count()) === 12 && (await counts(A)).fit === 12 && !/Short/.test(await stops(A)) && (await A.evaluate(() => document.activeElement.dataset.tall)) === "crate");
+
+  // ---- another phone adds a third job ----
+  const sees = () => A.evaluate(() => ({ cur: JSON.stringify(document.activeElement.dataset), picked: document.querySelector('#tkOrder [aria-pressed="true"]')?.dataset.tload, top: Math.round(document.activeElement.getBoundingClientRect().top), ticks: document.querySelectorAll("#tkPick [data-tok]:checked").length }));
+  await A.focus('#tkPick [data-tok]:not([data-tok="truck20"])');
+  const had = await sees();
+  await add(S, "Depot 9");
+  ok("Another phone adds a job: it is the last stop", !!(await until(async () => (await stops(A)) === "Annex 3 / Harbor Library / Depot 9")), await stops(A));
+  const has = await sees();
+  ok("…the ticks, the picked item and the cursor stay, the list where it was on screen", had.ticks === 12 && !!had.picked && JSON.stringify(had) === JSON.stringify(has), JSON.stringify({ had, has }));
+  ok("…its pallet has no weight, so it can't be ticked, and says why", (await A.isDisabled('#tkPick [data-tok="truck40"]')) && /No weight entered, so nothing can go on it/.test(await text(A, "#tkPick")));
+  await A.keyboard.press("Escape");
+  ok("Esc closes Choose first, not the page", (await A.isHidden("#tkPick")) && (await A.isVisible("#truck")));
+  await A.click('[data-tby="customer"]');
+  ok("By customer: a customer's two jobs are one stop", (await stops(A)) === "Test Builders / Northside Demo" && /2 jobs · 7 items/.test(await text(A, "#tkStops")), await text(A, "#tkStops"));
+  await A.click('[data-tby="job"]');
+  // The 3D truck: as many items, and the first and last loaded in the colours the flat view has.
+  const ends = () => A.evaluate(() => { const r = [...document.querySelectorAll("#tkOrder [data-tload]")]; return [r[0], r.at(-1)].map(b => b.dataset.tload); });
+  const colors3d = async () => A.evaluate(ids => ids.map(id => window.__app.truck3d()?.colorOf(id)), await ends());
+  await A.click("#tk3d");
+  await until(() => in3d(A, () => window.__app.truck3d()?.count() > 0), 20000);
+  const in3 = await in3d(A, () => window.__app.truck3d()?.count()), was3 = await colors3d();
+  await A.click('[data-tmove="-1"][data-tstop="depot 9"]');
+  await A.click('[data-tmove="-1"][data-tstop="depot 9"]');
+  const now3 = await colors3d();
+  ok("In 3D too: every item, in its stop's colour, and again once a stop is moved", in3 === (await counts(A)).fit && was3.join() === "#7a62b3,#2f79b0" && now3.join() === "#7a62b3,#2f79b0" && (await in3d(A, () => window.__app.truck3d().colorOf("truck40"))) === "#2f79b0", JSON.stringify({ in3, was3, now3 }));
+  await A.click('[data-tmove="1"][data-tstop="depot 9"]');
+  await A.click('[data-tmove="1"][data-tstop="depot 9"]');
+  await A.click("#tkFlat");
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  await A.screenshot({ path: SHOTS + "truck-phone-day-stops.png" });
+  await reopen(A);
+  await A.click('[data-pk="truck"]');
+  ok("The order and the ticks are kept on this phone", (await stops(A)) === "Annex 3 / Harbor Library / Depot 9" && /^12 items OK/.test(await text(A, "#tkStackN")), (await stops(A)) + (await text(A, "#tkStackN")));
+  await A.click('#truck [data-close="truck"]');
+  await A.click('[data-pk="clear"]');
+  await add(A, "Harbor Library, Annex 3");
+  await A.click('[data-pk="truck"]');
+  ok("…and forgotten once the list is cleared", /^Harbor Library.* \/ Annex 3/.test(await stops(A)) && /^Nothing is stacked/.test(await text(A, "#tkStackN")), (await stops(A)) + (await text(A, "#tkStackN")));
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {
   ok("the test ran to its end", false, e.stack.split("\n").slice(0, 4).join(" "));

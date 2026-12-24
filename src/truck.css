@@ -1,5 +1,7 @@
 /* The truck page (TP:3, src/app/truck/). It covers the pick list (.scan, z-index 40) and stays under the toast (50). */
 .truck{position:fixed;inset:0;z-index:41;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);overscroll-behavior:contain}
+/* holdStill in truck-page.js keeps the list where it is; the browser doing so too would move it twice. */
+.truck,.tkside{overflow-anchor:none}
 .truck .btn{min-height:44px}
 .tkhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 .tkhead h2{font-size:20px}.tkhead p{margin:0;font-size:13px;color:var(--mist)}
@@ -23,7 +25,7 @@
 .tkwall{fill:var(--floor);stroke:var(--steel)}
 .tkitem{cursor:pointer}.tkitem rect{stroke:rgba(0,0,0,.4)}
 .tkitem text{fill:#fff;stroke:rgba(0,0,0,.55);paint-order:stroke;font-weight:700;text-anchor:middle}
-.tkring{fill:none;stroke:var(--accent);pointer-events:none}
+.tkring,.tkringback{fill:none;stroke:var(--accent);pointer-events:none}.tkringback{stroke:rgba(0,0,0,.6)}
 .tkempty{margin:auto;max-width:420px;padding:24px 8px;text-align:center;color:var(--mist)}
 
 /* 3D (TP:2, src/truck3d.js): the drawing fills the stage, the two ends' names over it, its buttons at the bottom right. */
@@ -36,7 +38,7 @@
 .tk3dbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
 
 .tkbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:84px;padding:10px 14px;background:var(--panel);border-top:2px solid var(--accent)}
-.tkbar>span{min-width:0;overflow-wrap:anywhere}.tkbar small{display:block;color:var(--mist)}.tkbar .btn{flex:none}
+.tkbar>span{flex:1;min-width:0;overflow-wrap:anywhere}.tkbar small{display:block;color:var(--mist)}.tkbar .btn{flex:none}
 
 .tkside{padding:14px 16px;overflow:auto;background:var(--panel);border-left:1px solid var(--line)}
 .tkside h3{margin-top:18px;font-size:16px}.tkside h3 em{font:600 13px "IBM Plex Sans",sans-serif;color:var(--brickT)}
@@ -45,6 +47,19 @@
 .tktiles b{display:block;font:700 21px/1.2 Oxanium,sans-serif}
 .tktiles i{font:500 13px "IBM Plex Sans",sans-serif;color:var(--mist)}.tktiles span{font-size:12px;color:var(--mist)}
 .tkside .ctlist li{overflow-wrap:anywhere}
+.tkstophead{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:18px}
+.tkside .tkstophead h3{margin:0}.tkstophead .cuseg{flex:none}.tkstophead .btn{flex:none;padding:8px 10px;white-space:nowrap}
+#tkStops li{flex-wrap:nowrap}#tkStops li>span{min-width:0}
+#tkStops .btn{flex:none;display:grid;place-items:center;width:44px;padding:0}#tkStops .btn:disabled{opacity:.4}
+.tkstop{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#fff;font:700 15px Oxanium,sans-serif}
+.ctlist small.tkmiss{color:var(--brickT);font-weight:600}
+.tkstack{display:flex;align-items:center;gap:12px;margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.tkstack>span{flex:1;min-width:0}.tkstack small{display:block;color:var(--mist)}
+#tkPick .chk{min-height:44px;flex:1;align-items:center}#tkPick .chk input{margin:0}#tkPick .chk span{min-width:0}
+#tkPick .chk:has(:disabled){color:var(--mist)}
+#tkOk[aria-pressed=true]{border-color:var(--accent);color:var(--accentT);font-weight:600}
+#tkOk[aria-pressed=true]::before{content:"✓ ";content:"✓ " / ""}
+#tkOk[aria-disabled=true]{opacity:.5}
 .tkmore{flex:1 1 100%;margin:0;padding:0;list-style:none}
 .ctlist .tkmore li{display:block;padding:6px 0;border:0;border-top:1px solid var(--line);border-radius:0}
 .tkorder li{padding:0}
@@ -71,6 +86,8 @@
  .tktools{padding:8px 10px}.tktools .btn{padding:8px 9px;font-size:13px}
  .tklook{margin-left:0}.tkszbtn{order:3;margin-left:auto}
  .tk3dbtns .btn{padding:6px 10px;font-size:13px}
+ .tkstophead .cuseg{flex:1}.tkstophead .cuseg .btn{flex:1;justify-content:center}
+ .tkbar .btn{padding:8px 10px}
  .tklong{display:none}.tkshort{display:inline}
 }
 @media (max-height:500px){.tkhead{position:static}.tkbar{top:0;min-height:0}}

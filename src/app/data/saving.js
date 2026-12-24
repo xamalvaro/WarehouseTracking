@@ -5,11 +5,13 @@ import { ITEMS, LOST, SHIPPED, needsSpot, FLOOR_LOADS, findAny } from "../base/i
 import { LOG, setLog, SC } from "../base/state.js";
 import { CT, setCT, COUNTS } from "../lists/count.js";
 import { PL } from "../lists/pick-list.js";
+import { followList } from "../truck/kept.js";
 
 // Shared data goes to the database (sync.js sends only what changed). In hand, Undo and an
 // unfinished count are kept on this device, for this person only.
 const LOCAL_KEY = "wm-local-v1";
 export function persist() {
+  followList();
   Sync.push({
     items: [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED],
     // A rack added on screen and marked gone (SU:3a) isn't on the plan, but its entry is sent once with the flag.

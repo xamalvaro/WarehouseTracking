@@ -35,8 +35,8 @@ const GROUPS = [
   ["weight", "Would go over the weight limit"],
 ];
 // left: [{ it, why }] from packTruck; held: items on hold; trucks: how many trucks the ones that can go would take;
-// open: the groups showing their items.
-export function leftHtml({ left, held, truck, trucks, open }) {
+// open: the groups showing their items; stopOf: an item's stop, by name, when there are several.
+export function leftHtml({ left, held, truck, trucks, open, stopOf }) {
   const one = left.filter(x => alone(x, truck)),
     rest = left.filter(x => !alone(x, truck)),
     groups = GROUPS.map(([why, words]) => ({ why, words, its: rest.filter(x => x.why === why).map(x => x.it) })).filter(
@@ -50,8 +50,10 @@ export function leftHtml({ left, held, truck, trucks, open }) {
     ),
     ...groups.map(({ why, words, its }, k) => {
       const on = open.has(why),
-        names = its.slice(0, 3).map(it => `${jobOf(it)} ${TYPES[it.type].name.toLowerCase()}`),
-        say = names.join(", ") + (its.length > 3 ? ` and ${its.length - 3} more` : "") + ".";
+        names = stopOf
+          ? [...new Set(its.map(stopOf))]
+          : its.map(it => `${jobOf(it)} ${TYPES[it.type].name.toLowerCase()}`),
+        say = names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "") + ".";
       return `<li class="miss"><span><b>${plural(its.length, "item", "items")}</b> · ${words}<small>${esc(say)}${k === groups.length - 1 ? ` ${more}` : ""}</small></span><button class="btn" type="button" data-tshow="${why}" aria-expanded="${on}">${on ? "Hide" : "Show"}</button>${
         on
           ? `<ul class="tkmore">${its.map(it => `<li>${nameHtml(it)}<small>${sizeWords(it)}</small></li>`).join("")}</ul>`
