@@ -27,6 +27,9 @@ The box truck has a liftgate in these numbers. Alvaro works with two regular dri
 3. **Never "OK" while a weight is missing.** With items that have no weight it says how many, and "can't tell". What is already over is still shown as over.
 4. Dimensional weight is never used as a weight: it comes from an item's size, and is about twice the real weight for an ATOSA fridge.
 5. Over is a strong warning, not a block, for places set by hand: the person may know the truck better. The packer itself (WD:4) never makes a plan that is over when it can be avoided.
+   - **How it balances (WD:4):** a plan with no axle over stays as it is. Otherwise the whole load slides toward the doors, by the fewest inches that leave no axle over on any leg. If that isn't enough, another plan the packer tried is taken, only if it leaves no more behind; and if none does it, the one over by the least.
+   - A load that starts away from the front wall can slide forward when braking, so the page and the sheet always say to hold it with a load bar or straps.
+   - Started again part way (**Start again with the new plan**), the load still starts where it did, unless that is worse for an axle: what is loaded doesn't come off for an inch.
 6. It is an estimate. The page and the sheet say to weigh a heavy load before the highway.
 7. The same items, truck and choices always give the same numbers.
 

@@ -42,20 +42,21 @@ function drawing(truck, rows) {
 }
 
 // The weight on each axle of the full truck, what is over on a later leg, and how many weights are missing (WD:3). What
-// is over is in a frame, as there is no colour. w: from legWeights in src/axles.js.
-function axles(truck, w) {
+// is over is in a frame, as there is no colour. w: from legWeights in src/axles.js. start: from startHtml in axle-words.js.
+function axles(truck, w, start) {
   const over = words => `<b class="shover">${words}</b>`,
     line = l => `<span>${l.name} ${l.state === "over" ? over(l.words) : l.words}</span>`,
     later = w.legs.flatMap((leg, k) => (k && legOver(leg) ? oversOf(w, k) : []));
-  return `<p class="shaxles">${linesOf(w, 0).map(line).join("")}${later.map(over).join("")}${w.noWeight ? `<b>${missingWords(w)}</b>` : ""}<small>${estimateWords(truck)}</small></p>`;
+  return `<p class="shaxles">${linesOf(w, 0).map(line).join("")}${later.map(over).join("")}${w.noWeight ? `<b>${missingWords(w)}</b>` : ""}<small>${estimateWords(truck)}</small></p>${start ? `<p class="shstart">${start}</p>` : ""}`;
 }
 
-// truck: its name and sizes. weights: legWeights for what is on it. rows: the items in loading order, each { n, id, label, type, size, weight, from, put, stop }
+// truck: its name and sizes. weights: legWeights for what is on it. start: where the load starts, from startHtml. rows: the items in loading order, each { n, id, label, type, size, weight, from, put, stop }
 // with its place in the truck (x, y, z, l, w, on); stop: its stop's place in `stops`. stops: [{ key, name, who }], first
 // delivery first: one stop has no headings. left: [{ why, names }]. totals: packTruck's.
 export function sheetHtml({
   truck,
   weights,
+  start = "",
   rows,
   stops,
   left,
@@ -84,7 +85,7 @@ export function sheetHtml({
     out = left.reduce((n, g) => n + g.names.length, 0);
   return `<section class="tksheet"><header class="shtop"><div><h1>Loading sheet</h1><p>${esc([truck.name, !several && stops[0]?.key && stops[0].name, day].filter(Boolean).join(" · "))}</p></div>${logo ? `<img src="${esc(logo)}" alt="${esc(name)}">` : `<b>${esc(name)}</b>`}</header>
 <p class="shsum"><b>${count(rows.length)}</b><b>${lbs(totals.lbs)} lbs of ${lbs(truck.maxLbs)}</b>${totals.noWeight ? `<span>${totals.noWeight} not weighed</span>` : ""}</p>
-${rows.length ? axles(truck, weights) : ""}
+${rows.length ? axles(truck, weights, start) : ""}
 ${several ? `<p class="shstops">${stops.map((s, k) => `<span>${badge(k)} ${esc(s.name)}</span>`).join("")}</p>` : ""}
 ${drawing(truck, rows)}
 <table><thead><tr><th></th><th>#</th><th>Item</th><th>Size (in)</th><th class="shlbs">Lbs</th><th>Get it from</th><th>Put it</th></tr></thead>${groups

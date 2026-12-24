@@ -10,6 +10,7 @@ import { clearAll, clearAuth, allow, put, putMany, get, list } from "./seed.mjs"
 import { codeFor } from "../src/model.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
 import { AXLES, legWeights } from "../src/axles.js";
+import { startHtml } from "../src/app/truck/axle-words.js";
 import { sheetHtml } from "../src/app/truck/sheet.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
@@ -52,8 +53,8 @@ const STOPS = [
   item(40, ["pallet", 48, 40, 48, 0], ["Test Builders", "Depot 9"]),
   item(41, ["box", 12, 12, 12, 0], ["Test Builders", "Attic 2"]), // added for a moment, to have its weight entered elsewhere
 ];
-// For moving items by hand (TP:7): two jobs of three crates, which leave most of the floor free. Packed from the front
-// wall, they are too much for the front axle (WD:3).
+// For moving items by hand (TP:7): two jobs of three crates, which leave most of the floor free. By the front wall they
+// are too much for the front axle (WD:3), so they are packed farther back (WD:4).
 const BYHAND = [...[50, 51, 52].map(k => crate(k, ["Test Builders", "Pier 5"], 1500)), ...[53, 54, 55].map(k => crate(k, ["Northside Demo", "Gate 2"], 1500))];
 const JOBS = WHO.map(w => w[1]).join(", ");
 
@@ -495,7 +496,7 @@ try {
   const load = Array.from({ length: 17 }, (_, k) => { const [, l, w, h, weight] = [["crate", 60, 42, 40, 670], ["pallet", 48, 40, 48, 640], ["box", 40, 36, 30, 210]][k % 3]; return { id: `n${k}`, l, w, h, weight, stop: k % 3 }; }),
     pack = packTruck({ truck: TRUCKS.box26, items: load, stops: [0, 1, 2], stackOn: load.map(i => i.id) }),
     page1 = sheetHtml({
-      truck: TRUCKS.box26, weights: legWeights({ truck: TRUCKS.box26, placed: pack.placed, items: load, stops: [0, 1, 2] }), totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
+      truck: TRUCKS.box26, weights: legWeights({ truck: TRUCKS.box26, placed: pack.placed, items: load, stops: [0, 1, 2] }), start: startHtml({ truck: TRUCKS.box26, placed: [{ id: "a", x: 46, l: 40 }], items: [{ id: "a", weight: 9000 }] }), totals: pack.totals, name: "GK Logistics", stops: WHO.map(([who, name]) => ({ key: name, name, who })), left: [{ why: "Would go over the weight limit", names: ["0M4K Ridgeview Elementary box", "0X5R Ridgeview Elementary crate", "0C6P Ridgeview Elementary pallet"] }],
       rows: pack.placed.map((p, k) => { const i = load.find(x => x.id === p.id); return { ...p, n: k + 1, stop: i.stop, label: `0A${10 + k}`, type: "Un-palletized", size: `${i.l}×${i.w}×${i.h}`, weight: i.weight, from: "Aisle C, Bottom level, bay 12", put: "Right side, 13 ft 10 in from front" }; }),
     });
   const pagesAt = async big => {
@@ -643,11 +644,26 @@ try {
   await A.click('[data-pk="truck"]');
   await pickTruck(A, "26 ft box truck");
   await A.click("#tkFlat");
-  // The weight on each axle (WD:3): 9,000 lbs by the front wall is too much on the front axle, until stop 1 is off.
-  const axles = () => text(A, "#tkAxleRows"), full = await axles(), overBox = await text(A, "#tkAxOver");
+  // Balance (WD:4): 9,000 lbs by the front wall is too much on the front axle, so the load starts farther back.
+  const axles = () => text(A, "#tkAxleRows");
   await A.evaluate(() => (window.print = () => (window.__sheet = document.querySelector("#printArea").innerHTML)));
-  await A.click("#tkPrint");
-  const onPaper = await A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return d.querySelector(".shaxles")?.textContent || ""; });
+  const paper = async () => { await A.click("#tkPrint"); return A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return [".shaxles", ".shstart"].map(s => d.querySelector(s)?.textContent || "").join(" "); }); };
+  const slid = await text(A, "#tkAxStart"), feet = /^Starts (\d ft(?: \d+ in)?) from/.exec(slid)?.[1], slidOver = await axles(), slidPaper = await paper();
+  await A.locator("#tkAxles").scrollIntoViewIfNeeded();
+  await A.screenshot({ path: SHOTS + "truck-phone-day-slid.png" });
+  await A.click("#tkStart");
+  const step1 = await step();
+  await press("#tkStop");
+  ok("A load too heavy by the front wall starts farther back: the page and the sheet say how far and to hold it, and the first loading step says the distance", !!feet && / to take weight off the front axle\. Hold it with a load bar or straps: nothing is in front of it\.$/.test(slid) && !/over/.test(slidOver) && slidPaper.endsWith(slid) && new RegExp(`Put it ?(Left|Right) side, ${feet} from the front wall`).test(step1), [slid, slidOver, slidPaper, step1].join(" | "));
+  // Too much on the front axle (WD:3), until stop 1 is off: every crate moved to the front wall by hand.
+  const go1 = async (id, way) => { await A.click(`#tkOrder [data-tload="${id}"]`); await A.click(`[data-tway="${way}"]`); };
+  const six = await rows();
+  await A.click("#tkMove");
+  ok("Move items: Done in place of Close, nothing picked yet, every button at least 44 px", (await text(A, "#truckTitle")) === "Move items" && (await A.isVisible("#tkDone")) && (await A.isHidden('#truck [data-close="truck"]')) && (await A.getAttribute("#tkOnto", "aria-disabled")) === "true" && !(await small(A)).length, (await small(A)).join());
+  for (const id of six) await go1(id, "front");
+  const mvOver = await text(A, "#tkMvAxles");
+  await A.click("#tkDone");
+  const full = await axles(), overBox = await text(A, "#tkAxOver"), onPaper = await paper();
   await A.locator("#tkAxles").scrollIntoViewIfNeeded();
   await A.screenshot({ path: SHOTS + "truck-phone-day-axles.png" });
   await A.click('[data-tleg="1"]');
@@ -655,13 +671,17 @@ try {
   ok("Too much on the front axle: it says so in words, by how much and which way to move it, and what is left after stop 1", /^Front axle 10,\d\d0 of 10,000 lbs · over ?Rear axle .* · OK ?Whole truck 25,300 of 26,000 lbs · close$/.test(full) && /^Front axle over by \d+ lbs ?A weigh station can make you reload\. Move heavy items toward the doors\.$/.test(overBox) && /over/.test(await text(A, '[data-tleg="0"]')) && !/over/.test(await text(A, '[data-tleg="1"]')) && /Front axle 9,\d\d0 of 10,000 lbs · close.*Whole truck 20,800/.test(after1), [full, overBox, after1].join(" | "));
   ok("…and the loading sheet has it", onPaper.includes(/Front axle (.*? over)/.exec(full)?.[1]) && /Weigh a heavy load/.test(onPaper), onPaper);
   await A.click('[data-tleg="0"]');
+  await A.click("#tkMove");
+  for (const id of six.slice(-2)) await go1(id, "doors");
+  ok("Moved toward the doors, the front axle isn't over any more, and that is in sight while moving (WD:3)", /^Front over by/.test(mvOver) && !/over/.test(await axles()) && (await A.isHidden("#tkAxOver")) && (await A.isHidden("#tkAxStart")) && /^Front (OK|close) · Rear OK · Total close$/.test(await text(A, "#tkMvAxles")) && (await A.isVisible("#tkMvAxles")), mvOver + (await axles()) + (await text(A, "#tkMvAxles")));
+  await A.click("#tkRepack");
+  await A.click("#tkDone");
   // Where each item is in the view from above, as drawn: "x,y" in inches.
   const spots = p => p.evaluate(() => Object.fromEntries([...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")].map(g => { const r = g.querySelector("rect"); return [g.dataset.tload, [r, r].map((e, k) => Math.round(e.getAttribute("xy"[k]) - 0.4)).join()]; })));
   const others = (o, id) => JSON.stringify(Object.entries(o).filter(([k]) => k !== id).sort());
   const packed = await spots(A), [first1, second1, third1] = await rows(), fits = p => text(p, "#tkFits");
   await A.click("#tkMove");
   await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
-  ok("Move items: Done in place of Close, nothing picked yet, every button at least 44 px", (await text(A, "#truckTitle")) === "Move items" && (await A.isVisible("#tkDone")) && (await A.isHidden('#truck [data-close="truck"]')) && (await A.getAttribute("#tkOnto", "aria-disabled")) === "true" && !(await small(A)).length, (await small(A)).join());
   const inDraw = id => A.locator("#tkDraw svg").first().locator(`[data-tload="${id}"]`);
   const inch = await A.evaluate(() => document.querySelector("#tkDraw .tkwall").getBoundingClientRect().width / 311);
   await inDraw(first1).click();
@@ -683,11 +703,10 @@ try {
   ok("A finger drags the picked item in the view from above: it says it fits, goes flush against the doors' end, and the page doesn't scroll", /^Fits here: left side, \d+ ft/.test(fine.say) && !fine.bad && fine.scroll === 0 && put1[first1] === `${311 - size[0]},${y0}` && others(put1, first1) === others(packed, first1), JSON.stringify({ fine, packed, put1 }));
   ok("…every place is held, and says so", / · 1 item moved by hand$/.test(await text(A, "#tkSub")) && (await rows()).at(-1) === first1);
   ok("…and it warns that the last stop's item is in the way of the first's", (await text(A, "#tkBehind")) === "Stop 1 is behind stop 2Gate 2 item 6 has to come off before Pier 5 item 4.", await text(A, "#tkBehind"));
-  ok("…the front axle isn't over any more, and that is in sight while moving (WD:3)", !/over/.test(await axles()) && (await A.isHidden("#tkAxOver")) && /^Front close · Rear OK · Total close$/.test(await text(A, "#tkMvAxles")) && (await A.isVisible("#tkMvAxles")), (await axles()) + (await text(A, "#tkMvAxles")));
   await A.screenshot({ path: SHOTS + "truck-phone-day-moving.png" });
   const [sx, sy] = put1[second1].split(",").map(Number), over = await drag(first1, sx + 10 - (311 - size[0]), y0 - sy), back1 = await spots(A);
   ok("Dropped over another item it is refused, says why and goes back", /^It doesn't fit here: it would overlap another item\. Let go and it goes back\.$/.test(over.say) && over.bad && /^It went back: it would overlap/.test(await fits(A)) && JSON.stringify(back1) === JSON.stringify(put1), JSON.stringify({ over, back1 }) + (await fits(A)));
-  const called = await drag(first1, -60, 0, true);
+  const called = await drag(first1, -20, 0, true);
   ok("Esc in the middle of a drag calls it off, and stays in Move items", /^Fits here/.test(called.say) && JSON.stringify(await spots(A)) === JSON.stringify(put1) && (await A.isVisible("#tkDone")), called.say);
   await A.click("#tkUndo");
   ok("Undo: where it was packed, nothing moved by hand", JSON.stringify(await spots(A)) === JSON.stringify(packed) && / · nothing moved yet$/.test(await text(A, "#tkSub")));
@@ -746,7 +765,7 @@ try {
   const left1 = await spots(A);
   ok("The one under it ships: its place stays empty, what was on it needs a place, and nothing else moves", !left1[last1] && Object.keys(left1).length === 4 && Object.entries(left1).every(([k, v]) => held1[k] === v) && /Needs a place: what it was on is gone/.test(await text(A, "#tkLeft")), JSON.stringify({ held1, left1 }) + (await text(A, "#tkLeft")));
   await A.click(`[data-tplace="${last1}"]`);
-  ok("…Place it puts it at the first free place from the front wall", (await spots(A))[last1] === packed[second1] && (await A.isVisible("#tkDone")), JSON.stringify(await spots(A)));
+  ok("…Place it puts it at the first free place from the front wall", (await spots(A))[last1] === `0,${packed[second1].split(",")[1]}` && (await A.isVisible("#tkDone")), JSON.stringify(await spots(A)));
 
   // ---- one drag in 3D, along the floor ----
   // How far from the front wall an item is, as kept on this phone.

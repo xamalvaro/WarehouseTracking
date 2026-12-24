@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AXLES, legWeights } from "../src/axles.js";
 import { TRUCKS, packTruck } from "../src/packer.js";
-import { linesOf, overBox, shortLine } from "../src/app/truck/axle-words.js";
+import { linesOf, overBox, shortLine, startHtml } from "../src/app/truck/axle-words.js";
 
 const { box26, trailer53 } = TRUCKS;
 // A box truck whose limit somebody typed too high for its axles.
@@ -14,10 +14,13 @@ const pallets = (n, weight, stop = () => undefined) =>
 const one = (truck, x, weight) => legWeights({ truck, items: [{ id: "a", weight }], placed: [{ id: "a", x: x - 20, l: 40 }] });
 const lbs = leg => Object.fromEntries(leg.axles.map(a => [a.key, a.lbs]));
 const near = (got, want, by, what) => assert.ok(Math.abs(got - want) <= by, `${what}: ${got}, expected about ${want}`);
+// Packed, then put against the front wall: the packer itself slides a load that is too heavy there (WD:4).
 const packed = input => {
-  const plan = packTruck(input);
+  const plan = packTruck(input),
+    from = Math.min(...plan.placed.map(p => p.x)),
+    placed = plan.placed.map(p => ({ ...p, x: p.x - from }));
   assert.deepEqual(plan.left, [], "all of it is on the truck");
-  return { ...legWeights({ ...input, placed: plan.placed }), placed: plan.placed };
+  return { ...legWeights({ ...input, placed }), placed };
 };
 // The axles together carry the empty truck and what is still on it, on every leg (each is rounded by itself).
 const addsUp = (w, empty, loads) =>
@@ -119,6 +122,14 @@ test("axle words: the rear goes toward the front wall; the whole truck, or both 
   assert.equal(say({ total: [26500, 26000] }), "Take something off.");
   assert.equal(say({ front: [10500, 10000], rear: [20000, 19000] }), "Take something off.");
   assert.equal(say({ front: [10500, 10000], total: [26500, 26000] }), "Take something off, and move heavy items toward the doors.");
+});
+test("axle words: a load that starts away from the front wall: which axle it is for, and always to hold it", () => {
+  const say = (truck, x, weight) => startHtml({ truck, items: [{ id: "a", weight }], placed: [{ id: "a", x, l: 40 }] }),
+    hold = "<b>Hold it with a load bar or straps:</b> nothing is in front of it.";
+  assert.equal(say(box26, 46, 9000), `Starts 3 ft 10 in from the front wall, to take weight off the front axle. ${hold}`);
+  assert.match(say(trailer53, 46, 30000), /to take weight off the drive axles\. /);
+  assert.equal(say(box26, 46, 500), `Starts 3 ft 10 in from the front wall. ${hold}`, "moved there by hand");
+  assert.equal(say(box26, 0, 9000), "");
 });
 test("axle words: with a weight missing nothing is OK or close, and what is over still is; rounding never hides it", () => {
   const lines = linesOf(said(2, { front: [10003, 10000], rear: [18990, 19000], total: [20000, 26000] }), 0).map(l => l.words);

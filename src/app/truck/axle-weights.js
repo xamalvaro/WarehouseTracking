@@ -67,6 +67,8 @@ export function renderAxles(P) {
   const box = overBox(w, k);
   $("#tkAxOver").hidden = !box;
   put("#tkAxOver", box ? `${box.heads.map(h => `<b>${h}</b>`).join("")}<p>${box.say}</p>` : "");
+  $("#tkAxStart").hidden = !P.start;
+  put("#tkAxStart", P.start);
   if (!w.noWeight) AX.entering = false;
   $("#tkNoWt").hidden = !w.noWeight;
   put("#tkNoWtSay", w.noWeight ? `<b>${missingWords(w)}</b>` : "");

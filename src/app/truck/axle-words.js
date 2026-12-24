@@ -1,5 +1,8 @@
 // The words for the weight on each axle (WD:3), from the sums in src/axles.js: `w` below is what legWeights hands back.
 // No page and no Firebase here, so tests/axles.test.js checks them, and the printed sheet (sheet.js) uses the same ones.
+import { FRONT_AXLES, legWeights } from "../../axles.js";
+import { feetWords, startOf } from "./steps.js";
+
 const NAMES = {
   front: "Front axle",
   rear: "Rear axle",
@@ -54,7 +57,7 @@ function wayOut(leg) {
   const over = checksOf(leg)
       .filter(isOver)
       .map(c => c.key),
-    front = over.some(key => ["front", "steer", "drive"].includes(key)),
+    front = over.some(key => FRONT_AXLES.includes(key)),
     rear = over.some(key => ["rear", "trailer"].includes(key)),
     move = front === rear ? "" : `ove heavy items toward the ${front ? "doors" : "front wall"}.`;
   if (!over.includes("total")) return move ? `M${move}` : "Take something off.";
@@ -67,6 +70,21 @@ export function overBox(w, k) {
   return { heads: oversOf(w, at, at > 0 || k > 0), say: `A weigh station can make you reload. ${wayOut(w.legs[at])}` };
 }
 export const missingWords = w => (w.noWeight ? `Can't tell: ${items(w.noWeight)} no weight` : "");
+
+// A load that starts away from the front wall (WD:4), in HTML; "" when it doesn't. It names the axle that would be over
+// with the load against the wall, when one would. That it has to be held is always said: braking slides it forward.
+// trip: { truck, placed, items, stops }, as legWeights takes them.
+export function startHtml(trip) {
+  const from = startOf(trip.placed);
+  if (!from) return "";
+  const against = legWeights({ ...trip, placed: trip.placed.map(p => ({ ...p, x: p.x - from })) }),
+    [most] = against.legs
+      .flatMap(leg => leg.axles)
+      .filter(c => isOver(c) && FRONT_AXLES.includes(c.key))
+      .sort((a, b) => b.lbs - b.max - (a.lbs - a.max)),
+    why = most ? `, to take weight off the ${lower(NAMES[most.key])}` : "";
+  return `Starts ${feetWords(from)} from the front wall${why}. <b>Hold it with a load bar or straps:</b> nothing is in front of it.`;
+}
 
 // The same in one line, in sight while items are moved by hand: [{ words, over }].
 const SHORT = { front: "Front", rear: "Rear", steer: "Steer", drive: "Drive", trailer: "Trailer", total: "Total" };
