@@ -16,12 +16,39 @@ export const TRUCKS = {
   box26: { id: "box26", name: "26 ft box truck", l: 311, w: 97, h: 99, doorW: 93, doorH: 82, maxLbs: 9700 },
   trailer53: { id: "trailer53", name: "53 ft trailer", l: 630, w: 98, h: 108, doorW: 98, doorH: 105, maxLbs: 42000 },
   // The vans (SV:1, docs/specs/van.md). between: inches between the wheel wells. A truck without it has none.
-  sprinter2500: { id: "sprinter2500", name: "Sprinter 2500", l: 174, w: 70, h: 79, doorW: 61, doorH: 73, maxLbs: 3650, between: 53 },
-  sprinter3500: { id: "sprinter3500", name: "Sprinter 3500", l: 174, w: 70, h: 79, doorW: 61, doorH: 73, maxLbs: 4090, between: 39 },
+  sprinter2500: {
+    id: "sprinter2500",
+    name: "Sprinter 2500",
+    l: 174,
+    w: 70,
+    h: 79,
+    doorW: 61,
+    doorH: 73,
+    maxLbs: 3650,
+    between: 53,
+  },
+  sprinter3500: {
+    id: "sprinter3500",
+    name: "Sprinter 3500",
+    l: 174,
+    w: 70,
+    h: 79,
+    doorW: 61,
+    doorH: 73,
+    maxLbs: 4090,
+    between: 39,
+  },
 };
 
 // Typed sizes: whole numbers a road truck could have, and a door no bigger than the inside.
-export const LIMITS = { l: [60, 720], w: [36, 120], h: [36, 132], doorW: [24, 120], doorH: [24, 132], maxLbs: [1, 100000] };
+export const LIMITS = {
+  l: [60, 720],
+  w: [36, 120],
+  h: [36, 132],
+  doorW: [24, 120],
+  doorH: [24, 132],
+  maxLbs: [1, 100000],
+};
 export const goodTruck = t =>
   !!t &&
   Object.entries(LIMITS).every(([k, [min, max]]) => Number.isInteger(t[k]) && t[k] >= min && t[k] <= max) &&
@@ -47,10 +74,11 @@ export function wellsOf(t) {
   ];
 }
 // A van's side door: { x, l, h } on its right wall, behind the partition. Used only with `sideDoor` on (SV:4).
-// Smaller in a van with less room than the usual ones. null: not a van.
+// Smaller in a van with less room than the usual ones, and never higher than its rear doors: nobody typed its height, so
+// what is too tall for the rear doors isn't taken to fit here. null: not a van.
 export function sideDoorOf(t) {
   const [well] = wellsOf(t);
-  return well ? { x: 6, l: Math.min(51, well.x - 6), h: Math.min(72, t.h) } : null;
+  return well ? { x: 6, l: Math.min(51, well.x - 6), h: Math.min(72, t.doorH) } : null;
 }
 // Why an item can't stand on the floor at p ({ x, y, l, w }), or null. "pass": it is wider than the room between the
 // wells and not wholly behind them, and it couldn't be rolled past; "well": it would be on one.
@@ -169,7 +197,8 @@ export function neverFits(it, t, sideDoor = false) {
     wells = wellsOf(t);
   if (sideDoor && sideWays(it, t).length) return lbsOf(it) > t.maxLbs ? "weight" : null;
   if (it.h > t.doorH || !ways.length) return "door";
-  if (wells.length && !ways.some(o => o.across <= t.between || wells[0].x + wells[0].l + o.along <= t.l)) return "between";
+  if (wells.length && !ways.some(o => o.across <= t.between || wells[0].x + wells[0].l + o.along <= t.l))
+    return "between";
   return lbsOf(it) > t.maxLbs ? "weight" : null;
 }
 
@@ -382,7 +411,8 @@ function balanced(load, plans) {
 // items: [{ id, l, w, h, weight?, stop? }]; stops: stop ids, first delivery first; stackOn: ids of the items marked OK
 // to stack on. An item whose stop isn't in `stops` is loaded first, against the front wall, where it is in nobody's way.
 // sideDoor: a van's side door may be used too (SV:4). What goes in by it has `via: "side"`, and is loaded last.
-export function packTruck({ truck, items, stops = [], stackOn = [], sideDoor = false }) {
+// tries: how many ways to fill the front of the van are looked at with it.
+export function packTruck({ truck, items, stops = [], stackOn = [], sideDoor = false, tries = ROWS_MOST }) {
   const marked = new Set(stackOn),
     left = [],
     fits = [];
@@ -402,7 +432,7 @@ export function packTruck({ truck, items, stops = [], stackOn = [], sideDoor = f
       load,
       ways.map(way => onePlan(truck, groups, marked, way)),
     ),
-    plan = sideDoor ? withSide(load, groups, marked, ways, rear) : rear;
+    plan = sideDoor ? withSide(load, groups, marked, ways, rear, tries) : rear;
 
   const inTruck = new Set(plan.placed.map(p => p.id));
   for (const it of fits)
@@ -418,11 +448,12 @@ export function packTruck({ truck, items, stops = [], stackOn = [], sideDoor = f
 // items, and for none of 150 smaller ones.
 const CAN_MOST = 80, // items, by the way round they stand
   ROWS_MOST = 150, // ones or pairs of them
+  ROWS_COUNT = 12, // only to count the vans a list needs, as each of them is packed
   ROWS_ITEMS = 6000; // and fewer when there are many items to pack behind them
 // The best plan with one or two items in by the side door, one behind the other, and the rest behind them by the rear
 // doors; or `rear`, the plan without it, when none is better. As between two plans without it: more of the last stop
 // first (rule 5), and never more over on an axle than `rear`, unless that would leave the van empty.
-function withSide(load, groups, marked, ways, rear) {
+function withSide(load, groups, marked, ways, rear, tries) {
   const { truck, items, stops } = load,
     door = sideDoorOf(truck),
     wells = wellsOf(truck),
@@ -433,13 +464,15 @@ function withSide(load, groups, marked, ways, rear) {
   // Of items alike two are enough, each way round it can stand.
   const alike = new Map(),
     stopAt = new Map(groups.flatMap((g, k) => g.map(it => [it.id, k]))),
-    all = groups.flatMap(g => [...g].sort((a, b) => sizeOf(b) - sizeOf(a))).flatMap(({ id, h, lbs }) => {
-      const it = item.get(id),
-        key = [it.l, it.w, h, lbs, last(id)].join();
-      alike.set(key, (alike.get(key) || 0) + 1);
-      if (alike.get(key) > SIDE_MOST) return [];
-      return sideWays(it, truck).map(o => ({ id, h, lbs, l: o.along, w: o.across, turned: o.turned }));
-    }),
+    all = groups
+      .flatMap(g => [...g].sort((a, b) => sizeOf(b) - sizeOf(a)))
+      .flatMap(({ id, h, lbs }) => {
+        const it = item.get(id),
+          key = [it.l, it.w, h, lbs, last(id)].join();
+        alike.set(key, (alike.get(key) || 0) + 1);
+        if (alike.get(key) > SIDE_MOST) return [];
+        return sideWays(it, truck).map(o => ({ id, h, lbs, l: o.along, w: o.across, turned: o.turned }));
+      }),
     can = all.slice(0, CAN_MOST);
   const at = (o, x, y) => ({ ...o, x, y, z: 0, on: null }),
     rows = [];
@@ -455,13 +488,16 @@ function withSide(load, groups, marked, ways, rear) {
   }
 
   // The likeliest first: those that take the most of the last stop, then of the one before it.
-  const ranked = rows.map(row => ({ row, score: groups.map((_, k) => volume(row.filter(p => stopAt.get(p.id) === k))) }));
+  const ranked = rows.map(row => ({
+    row,
+    score: groups.map((_, k) => volume(row.filter(p => stopAt.get(p.id) === k))),
+  }));
   ranked.sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0));
 
   // Of two alike, the one that is loaded with the last stop first, at both doors taken together.
   const breaks = placed => placed.filter((p, k) => k && last(p.id) > last(placed[k - 1].id)).length;
   let best = { ...rear, over: rear.placed.length ? overOf(rear) : Infinity, breaks: 0 };
-  for (const { row } of ranked.slice(0, Math.min(ROWS_MOST, Math.ceil(ROWS_ITEMS / items.length)))) {
+  for (const { row } of ranked.slice(0, Math.min(tries, Math.ceil(ROWS_ITEMS / items.length)))) {
     const ids = new Set(row.map(p => p.id)),
       // What only the side door takes isn't for the rear doors.
       rest = groups.map(g => g.filter(it => !ids.has(it.id) && !neverFits(item.get(it.id), truck))),
@@ -483,7 +519,14 @@ function withSide(load, groups, marked, ways, rear) {
       plan.breaks = breaks(plan.placed);
       const { slide, over: lbsOver } = slideFor(load, plan);
       if (lbsOver > best.over || (more < 0 && lbsOver === best.over && plan.breaks >= best.breaks)) continue;
-      if (slide) plan.placed = inOrder(truck, wells, groups, both.map(p => ({ ...p, x: p.x + slide })), last);
+      if (slide)
+        plan.placed = inOrder(
+          truck,
+          wells,
+          groups,
+          both.map(p => ({ ...p, x: p.x + slide })),
+          last,
+        );
       best = { ...plan, over: lbsOver };
     }
   }
@@ -491,7 +534,12 @@ function withSide(load, groups, marked, ways, rear) {
 }
 // These places in the order to load them: by the rear doors, the last stop first, then by the side door.
 function inOrder(t, wells, groups, placed, last) {
-  const side = throughSide(t, wells, placed.filter(p => p.on === null), last),
+  const side = throughSide(
+      t,
+      wells,
+      placed.filter(p => p.on === null),
+      last,
+    ),
     rest = placed.filter(p => !side.includes(p));
   return [
     ...groups.flatMap(g => {
@@ -574,7 +622,9 @@ export function checkPlaces({ truck, items, places, stops = [], stackOn = [], si
     if (door && !base) {
       const floor = [...(onDeck.get(null) || []), p];
       if (!mustSide(truck, wells, floor, last)) {
-        const shut = !needsSide(truck, wells, p) && floor.find(q => needsSide(truck, wells, q) && inSideWay(truck, door, q, [p]).length);
+        const shut =
+          !needsSide(truck, wells, p) &&
+          floor.find(q => needsSide(truck, wells, q) && inSideWay(truck, door, q, [p]).length);
         return shut ? { why: "inway", other: shut.id } : { why: "side" };
       }
     }
@@ -588,7 +638,18 @@ export function checkPlaces({ truck, items, places, stops = [], stackOn = [], si
     const it = item.get(id),
       base = done.get(on),
       z = base ? base.z + base.h : 0,
-      p = { id, x, y, z, l: turned ? it.w : it.l, w: turned ? it.l : it.w, h: it.h, turned: !!turned, on, lbs: lbsOf(it) },
+      p = {
+        id,
+        x,
+        y,
+        z,
+        l: turned ? it.w : it.l,
+        w: turned ? it.l : it.w,
+        h: it.h,
+        turned: !!turned,
+        on,
+        lbs: lbsOf(it),
+      },
       no = problem(p);
     if (no) return bad.set(id, { id, ...no });
     done.set(id, p);
@@ -610,7 +671,8 @@ export function checkPlaces({ truck, items, places, stops = [], stackOn = [], si
       load(p.id, via);
     },
     load = (on, via) => {
-      for (const p of [...(onDeck.get(on) || [])].sort((a, b) => a.x - b.x || a.y - b.y)) if (!side.includes(p)) put(p, via);
+      for (const p of [...(onDeck.get(on) || [])].sort((a, b) => a.x - b.x || a.y - b.y))
+        if (!side.includes(p)) put(p, via);
     };
   load(null);
   for (const p of side) put(p, "side");
@@ -633,7 +695,12 @@ function behind(truck, placed, stopOf) {
     .map(p => {
       const later = placed.filter(q => stopOf.get(q.id) > stopOf.get(p.id) && stopOf.get(p.id) >= 0),
         inWay = p.via
-          ? inSideWay(truck, door, p, later.filter(q => !isOn(p, q.id)))
+          ? inSideWay(
+              truck,
+              door,
+              p,
+              later.filter(q => !isOn(p, q.id)),
+            )
           : later.filter(q => inRearWay(p, q));
       return { id: p.id, by: later.filter(q => inWay.includes(q) || isOn(q, p.id)).map(q => q.id) };
     })
@@ -646,7 +713,9 @@ export function trucksNeeded({ truck, items, stops, stackOn, sideDoor }) {
   let rest = items.filter(it => !neverFits(it, truck, sideDoor)),
     n = 0;
   while (rest.length) {
-    const left = new Set(packTruck({ truck, items: rest, stops, stackOn, sideDoor }).left.map(x => x.id));
+    const left = new Set(
+      packTruck({ truck, items: rest, stops, stackOn, sideDoor, tries: ROWS_COUNT }).left.map(x => x.id),
+    );
     rest = rest.filter(it => left.has(it.id));
     n++;
   }

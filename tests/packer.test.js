@@ -380,7 +380,7 @@ test("vans: the wells follow from the room between them, the width and the rear 
   assert.deepEqual([wellsOf(box26), wellsOf(trailer53)], [[], []]);
   assert.ok(Object.values(TRUCKS).every(goodTruck));
   // The side door ends before the wells, also in a van with its wheels far forward; a truck has none.
-  assert.deepEqual([sideDoorOf(sprinter2500), sideDoorOf({ ...sprinter2500, h: 60, axles: { rear: 60 } }), sideDoorOf(box26)], [{ x: 6, l: 51, h: 72 }, { x: 6, l: 36, h: 60 }, null]);
+  assert.deepEqual([sideDoorOf(sprinter2500), sideDoorOf({ ...sprinter2500, h: 60, doorH: 60, axles: { rear: 60 } }), sideDoorOf(box26)], [{ x: 6, l: 51, h: 72 }, { x: 6, l: 36, h: 60 }, null]);
 });
 
 test("vans: a few hundred made-up loads keep every rule, none on a well or shut out by the wells", () => {
@@ -465,6 +465,11 @@ test("side door: 3 pallets in the 3500 instead of 1, still 4 in the 2500; the ea
   assert.equal(trucksNeeded({ truck: sprinter3500, items: [...only, ...pallets(4)], sideDoor: true }), 2);
 });
 
+test("side door: it is no higher than a van's rear doors, so what is too tall for them stays off", () => {
+  const low = { ...sprinter2500, h: 67, doorH: 61, axles: AXLES.sprinter2500 };
+  assert.deepEqual(whys(packVan({ truck: low, items: pallets(2, { h: 65 }), sideDoor: true })), { p0: "door", p1: "door" });
+});
+
 test("side door: a truck with none is packed as before, and so is a van whose every item fits", () => {
   for (const [truck, items] of [[box26, mixed.slice(0, 60)], [trailer53, mixed.slice(0, 60)], [sprinter2500, pallets(4)]]) {
     const load = { truck, items, stops: ["a", "b"], stackOn: okToStack };
@@ -474,11 +479,12 @@ test("side door: a truck with none is packed as before, and so is a van whose ev
 
 test("side door: a few hundred made-up loads keep every rule, the stop order at both doors, and no axle is over by more", () => {
   const over = (load, plan) => legWeights({ ...load, placed: plan.placed }).legs.flatMap(leg => leg.axles).reduce((n, a) => Math.max(n, a.lbs - a.max), 0);
+  const lowVan = { ...sprinter3500, h: 67, doorH: 61, axles: AXLES.sprinter3500 };
   let used = 0,
     more = 0;
   for (let k = 0; k < 240; k++) {
     const items = mixed.slice(k, k + 4 + rnd(16)).map(it => (it.weight ? { ...it, weight: 20 + rnd(500) } : it)),
-      load = { truck: k % 2 ? sprinter2500 : sprinter3500, items, stops: k % 3 ? ["a", "b", "c"] : [], stackOn: k % 5 ? [] : okToStack },
+      load = { truck: k % 2 ? sprinter2500 : k % 7 ? sprinter3500 : lowVan, items, stops: k % 3 ? ["a", "b", "c"] : [], stackOn: k % 5 ? [] : okToStack },
       rear = packTruck(load),
       plan = packVan({ ...load, sideDoor: true });
     assert.ok(over(load, plan) <= over(load, rear), `load ${k}`);

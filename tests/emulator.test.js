@@ -1524,7 +1524,7 @@ describe("warehouse map against the emulators", () => {
     });
     test("a van (SV:2): an admin saves one, and an app from before vans can't make it a box truck", async () => {
       const own = { ...TRUCKS.sprinter3500, name: "White Sprinter" }, van = truckDoc(own), copy = planTruckDoc(own), asBox = { ...copy, kind: "box", liftgate: 3000 };
-      delete asBox.between;
+      delete asBox.between; delete asBox.sideDoor;
       await saveTruck(alice, "t1", van);
       assert.deepEqual((await get("meta/trucks")).trucks.t1, van);
       await assert.rejects(ana.sync.saveTruck("t1", { between: 40 }), DENIED, "a worker");
@@ -1553,7 +1553,7 @@ describe("warehouse map against the emulators", () => {
       assert.equal((await get("plans/p1")).truck.kind, "box");
     });
     test("a plan that uses a van's side door (SV:4): saved by a worker, and an app from before it can't save over it", async () => {
-      const van = TRUCKS.sprinter3500, on = planTruckDoc(van, true), { sideDoor, ...older } = on, kept = { at: ["130/0/40/48/1/0//a"], off: ["pass/b"] };
+      const van = TRUCKS.sprinter3500, on = planTruckDoc(van, true), { sideDoor, ...older } = on, { between, ...asBox } = { ...older, kind: "box", liftgate: 3000 }, kept = { at: ["130/0/40/48/1/0//a"], off: ["pass/b"] };
       const to = (o, name, was) => ana.sync.savePlan("p1", plan6(o), { save: name, was });
       await assert.rejects(to({ truck: { ...on, sideDoor: 1 } }, "x", ""), DENIED);
       await assert.rejects(to({ truck: { ...planTruckDoc(TRUCKS.box26), sideDoor: true } }, "x", ""), DENIED, "a box truck has none");
@@ -1562,7 +1562,7 @@ describe("warehouse map against the emulators", () => {
       await to({ truck: older, order: ["4200"] }, "old2", "old"); // which that app still saves
       await to({ truck: on }, "on", "old2");
       assert.equal((await get("plans/p1")).truck.sideDoor, true);
-      for (const o of [{ truck: older }, { truck: older, places: kept }, { truck: { ...older, kind: "box", liftgate: 3000 } }]) await assert.rejects(to(o, "x", "on"), DENIED, JSON.stringify(o));
+      for (const o of [{ truck: older }, { truck: older, places: kept }, { truck: asBox }]) await assert.rejects(to(o, "x", "on"), DENIED, JSON.stringify(o));
       await ana.sync.savePlan("p1", { name: "Friday" }, { save: "name", was: "on" });
       await to({ truck: planTruckDoc(van) }, "off", "name");
       await to({ truck: older }, "old3", "off");

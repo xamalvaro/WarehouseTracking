@@ -132,6 +132,11 @@ function withStops(order, here, by) {
 // Every item that had a place has shipped or left the list: that truck is gone, and what is left is packed for the next.
 // Nothing had one: a person took them all off, and may be placing them again.
 const spent = (held, ids) => held.at.length > 0 && held.at.every(p => !["", "hold"].includes(goneWhy(p.id, ids)));
+// The pick list's next truck is asked about its side door again; a saved plan's own choice stays with it (SV:4).
+function nextTruck(K, k) {
+  K[k] = null;
+  if (K === LIST) K.sideDoor = false;
+}
 function follow(K, ids) {
   // An id not found is an item shipped long ago. None found: the items haven't come in, and nothing is known to be gone.
   const here = ids.map(findAny).filter(Boolean);
@@ -139,7 +144,7 @@ function follow(K, ids) {
   for (const by of ["job", "customer"]) K.order[by] = withStops(K.order[by], here, by);
   K.stackOn = K.stackOn.filter(id => ids.includes(id));
   // An item off the list leaves its place empty.
-  if (K.held && !(loadingOpen && K === KEPT) && spent(K.held, ids)) K.held = null;
+  if (K.held && !(loadingOpen && K === KEPT) && spent(K.held, ids)) nextTruck(K, "held");
   if (K.held) {
     const { at, off } = K.held,
       stay = at.filter(p => ids.includes(p.id)),
@@ -151,5 +156,6 @@ function follow(K, ids) {
   // One with items still to load is kept, whatever has shipped: the truck may still be here (Start over is offered).
   const L = K.loading;
   if (!L || (loadingOpen && K === KEPT)) return;
-  if (!begun(L) || (!stepsNow(L, ids).now && [...L.done, ...L.off].every(id => goneWhy(id, ids)))) K.loading = null;
+  if (!begun(L)) K.loading = null;
+  else if (!stepsNow(L, ids).now && [...L.done, ...L.off].every(id => goneWhy(id, ids))) nextTruck(K, "loading");
 }

@@ -8,7 +8,7 @@
   3. Of two plans that take the same, the one loaded with the last stop first at both doors together.
   4. With the side door on and nothing going in by it, the box stays, so nobody forgets it is on.
   5. While loading such a plan on a phone the flat view is a little smaller: each step has a line more.
-- Reviewed by the thread that built it, not in a fresh context. Found and fixed that way: a van that only a too heavy item could go in made the page count vans forever.
+- Reviewed first by the thread that built it (found: a van that only a too heavy item could go in made the page count vans forever), then twice in a fresh context, for the spec and for the rules and saved field. Those found the field and rules right, and, fixed since: in a van with rear doors lower than its side door, items too tall for the rear doors were planned in through them (the side door is now never taken to be higher); counting the vans for a long list was slow; the side door stayed on for the next truck; and the test that an older app can't turn a van into a box truck had stopped proving it. Left as it is: once items are moved by hand the side door isn't offered for those left out, until **Pack again**.
 - Evidence: see the pull request.
 - Not tested: a real van, a real forklift at the side door, a real iPhone, a real printer. Where the side door starts (6 in from the partition) is a guess.
 - Merge danger: **one-way door**. A phone still on an older app shows such a plan without the items that only fit through the side door, and its save over the plan is refused. Its rename and delete work.

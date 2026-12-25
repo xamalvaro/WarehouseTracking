@@ -1005,6 +1005,12 @@ try {
   await until(() => in3d(S, () => window.__app.truck3d()?.count() === 4), 20000);
   await S.waitForTimeout(500);
   await S.screenshot({ path: SHOTS + "side-door-desktop-night.png", style: "#toast{visibility:hidden}" });
+  // The pick list still uses the side door too. All of it ships but what was added since: the next truck.
+  await A.click('#truck [data-close="truck"]');
+  await add(A, "Quay 7");
+  const listSide = () => A.evaluate(() => { const k = JSON.parse(localStorage.getItem("ns-truck-stops")); return `${k.sideDoor} ${!!k.held}`; }), sideWas = await listSide();
+  for (const [path] of SIDE) await put(path, { ...(await get(path)), status: "shipped", rack: null, shippedAt: Date.now(), ch: new Date() });
+  ok("That truck has gone: the next one is asked about the side door again", sideWas === "true true" && !!(await until(async () => (await listSide()) === "false false")), sideWas + ", " + (await listSide()));
 
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {
