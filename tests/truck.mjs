@@ -457,14 +457,17 @@ try {
   await A.keyboard.type("D-2");
   await A.keyboard.press("Enter");
   ok("…a dock label scanned while loading says to close the page first", !!(await until(async () => /Close the truck page first/.test(await text(A, "#toast")) && (await A.isVisible("#toast")), 3000)) && (await at1()) === "2 of 10");
-  const pickList = await get("meta/picklist");
-  ok("…and nothing was ticked or shipped", !(pickList.picked || []).length && !(await get(`items/${plan[0]}`)).shippedAt, JSON.stringify(pickList));
+  const pickedNow = async () => (await get("meta/picklist")).picked || [];
+  const oneTick = await until(async () => (await pickedNow()).join() === plan[0]);
+  ok("…what is loaded is ticked on the pick list, Back took its tick off, and nothing shipped", oneTick && !(await get(`items/${plan[0]}`)).shippedAt, JSON.stringify(await pickedNow()));
 
   // ---- another phone ships one that is still to load ----
+  // Straight to the database: the pick list's Ship would send everything ticked, and so what is loaded here too.
+  const shipOne = async id => { await put(`items/${id}`, { ...(await get(`items/${id}`)), status: "shipped", shippedAt: Date.now(), dock: 1, ch: new Date() }); return A.waitForFunction(i => window.__app.peek(i)?.shippedAt, id); };
   const nextAt = () => A.evaluate(() => Math.round(document.querySelector("#tkNext").getBoundingClientRect().top));
   await A.focus("#tkNext");
   const y1 = await nextAt();
-  await ship(plan[4]);
+  await shipOne(plan[4]);
   ok("Another phone ships a later item: it is said by name, with an offer of the new plan", !!(await until(async () => /The plan has changed/.test(await news()))) && (await news()).includes(`${await label(plan[4])} Annex 3 crate has shipped`) && (await A.isVisible("#tkAgain")), await news());
   ok("…the step, the cursor and the button stay where they were", (await at1()) === "2 of 10" && Math.abs((await nextAt()) - y1) < 2 && (await A.evaluate(() => document.activeElement.id)) === "tkNext" && (await drawn()).later === 7, String([y1, await nextAt()]));
   await A.screenshot({ path: SHOTS + "truck-phone-loading-news.png" });
@@ -480,7 +483,7 @@ try {
   await until(async () => /^4 of 9 loaded\./.test(await text(A, "#tkGot")));
   await A.click("#tkStart");
   ok("Continue loading picks up where it was, the map opened again in between", (await at1()) === "6 of 10" && (await news()) === "", (await at1()) + (await news()));
-  await ship(plan[7]);
+  await shipOne(plan[7]);
   await until(news);
   await press("#tkAgain");
   const again = await at1();
@@ -489,10 +492,10 @@ try {
   // ---- what is loaded ships while the rest is loaded ----
   while (+(await at1()).split(" ")[0] < 7) await press("#tkNext");
   const inIt = await A.evaluate(() => { const g = [...document.querySelector("#tkDraw svg").querySelectorAll(".tkitem")]; return { on: g.filter(e => !e.matches(".later, .now")).map(e => e.dataset.tload), now: g.find(e => e.matches(".now")).dataset.tload }; });
-  await ship(inIt.on[0]);
+  await shipOne(inIt.on[0]);
   await A.waitForTimeout(500);
   ok("Something loaded ships: nothing to say, and it stays in the drawing", inIt.on.length === 6 && (await at1()) === "7 of 10" && (await news()) === "" && (await drawn()).solid === 7, (await at1()) + (await news()));
-  await ship(inIt.now);
+  await shipOne(inIt.now);
   await until(news);
   ok("…then a new plan isn't offered, as it would put others in its place", (await at1()) === "8 of 10" && !(await A.isVisible("#tkAgain")) && (await A.isVisible("#tkKeepOn")) && /can't be made again/.test(await news()), (await at1()) + (await news()));
   await press("#tkKeepOn");
@@ -501,6 +504,24 @@ try {
   await A.click("#tkStart");
   for (let k = 0; k < 10 && (await A.isVisible("#tkNext")); k++) await press("#tkNext");
   ok("After the last one: all are loaded, and Close goes back to the plan", /^All 9 items are loaded/.test(await step()) && (await A.isVisible("#tkEnd")), await step());
+  // ---- Ship on the last screen: this truck's items only, with Undo ----
+  {
+    const toGo = +(await text(A, "#tkShipGo")).match(/\d+/)[0], left = async l => (await Promise.all(l.picked.map(id => get(`items/${id}`)))).filter(i => !i.shippedAt).length;
+    const pl = (await until(async () => { const l = await get("meta/picklist"); return (await left(l)) === toGo && l; }, 5000)) || (await get("meta/picklist")), other = "truck40";
+    await put("meta/picklist", { ...pl, ids: [...pl.ids, other], picked: [...pl.picked, other] }); // ticked on another phone, for another truck
+    const all = async () => Promise.all(pl.picked.map(id => get(`items/${id}`))), stay = async () => (await all()).filter(i => !i.shippedAt).length;
+    const n = await stay(), says = await text(A, "#tkShipGo"), tiny = await small(A);
+    await A.screenshot({ path: SHOTS + "truck-phone-loading-end.png" });
+    await A.selectOption("#tkDock", "2");
+    await A.waitForTimeout(500); // the last Loaded, next and this can't be one press
+    await press("#tkShipGo");
+    const went = await until(async () => (await stay()) === 0);
+    ok("Ship on the last screen: what is on this truck goes, from the dock chosen, and what else is ticked stays", went && n > 1 && says === `Ship ${n} items` && !tiny.length && !(await get(`items/${other}`)).shippedAt && (await all()).some(i => i.dock === 2) && (await A.isHidden("#tkShip")) && /^Shipped\./.test(await text(A, "#tkThen")), JSON.stringify({ says, n, tiny, other, stay: await stay() }));
+    await A.click("#toast [data-undo]");
+    ok("…Undo brings them back, and Ship is offered again", !!(await until(async () => (await stay()) === n)) && (await text(A, "#tkShipGo")) === says);
+    await put("meta/picklist", pl);
+    await until(async () => !(await A.isVisible("#tkNews")));
+  }
   await press("#tkEnd");
   ok("…which still says so", /^9 of 9 loaded\./.test(await text(A, "#tkGot")) && (await A.isVisible("#tkOver")), await text(A, "#tkGot"));
 
@@ -637,6 +658,8 @@ try {
   await A.click('#truck [data-close="truck"]');
   await A.click('[data-pk="plans"]');
   await until(() => planRow(A, NAME).isVisible());
+  const planList = await until(async () => { const l = await get("meta/picklist"); return l.picked?.length === 2 && l; });
+  ok("Loaded from a saved plan: what wasn't on the pick list is added to it, ticked", !!planList && planList.picked.every(id => planList.ids.includes(id)), JSON.stringify(await get("meta/picklist")));
   const listGot = [await A.isVisible("#tkGot"), await text(A, "#tkPlanList")];
   await openPlan(A);
   await A.click("#tkStart");
@@ -662,6 +685,8 @@ try {
   ok("Saved offline while someone else saved it: theirs stays, and mine is kept beside it", /will be saved for everyone when you're back online/.test(later) && (await thursday()).truck.kind === "box" && kept?.truck.kind === "trailer" && kept.order[0] === mineNow, later + JSON.stringify(kept));
 
   // ---- moving items by hand (TP:7): a finger, the arrows only, one on another, and someone else opens the plan ----
+  await put("meta/picklist", { ids: [], picked: [] }); // what was loaded from the saved plan
+  await until(async () => /The list is empty/.test(await text(A, "#pickBody")));
   await add(A, "Pier 5, Gate 2");
   await A.click('[data-pk="truck"]');
   await pickTruck(A, "26 ft box truck");
@@ -831,7 +856,12 @@ try {
   await S.click("#tkDone");
   await S.click("#tkStart");
   await S.click("#tkNext");
-  await S.click("#tkStop");
+  // The item's tick on the pick list comes back from the database and draws the page again, just as someone goes to tap.
+  const moveAt = () => S.evaluate(() => Math.round(document.querySelector("#tkMove").getBoundingClientRect().top));
+  await S.evaluate(() => document.querySelector("#tkStop").click());
+  const y3 = await moveAt();
+  await S.waitForTimeout(600);
+  ok("Back on the plan with the cursor on a button, a change from elsewhere doesn't move the page", Math.abs((await moveAt()) - y3) < 2, `${y3} then ${await moveAt()}`);
   await S.click("#tkMove", { force: true });
   ok("Not while a loading is under way: it says to start over first", /Press Start over first/.test(await text(S, "#toast")) && (await S.isHidden("#tkDone")), await text(S, "#toast"));
 

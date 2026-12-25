@@ -611,7 +611,7 @@
   <section class="tkside tksteps" id="tkSteps" aria-label="Loading, step by step" hidden>
    <div class="tknews" id="tkNews" hidden><div id="tkNewsSay" role="status"></div><div class="btns"><button class="btn" id="tkAgain" type="button">Start again with the new plan</button><button class="btn" id="tkKeepOn" type="button">Keep going</button></div></div>
    <div class="tkstep" id="tkStep" role="status"></div>
-   <div class="tkfoot" id="tkFoot"><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button></div><p id="tkThen"></p></div>
+   <div class="tkfoot" id="tkFoot"><div class="shipbar tkship" id="tkShip" hidden><label>Ship from<select id="tkDock"></select></label><button class="btn go" id="tkShipGo" type="button"></button></div><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button></div><p id="tkThen"></p></div>
   </section>
  </div>
 </div>
@@ -639,7 +639,7 @@
     <li>Tap <b>Print</b>. In the print window choose: printer paper <b>Letter</b>, scale <b>100%</b> or <b>Actual size</b> (never "Fit to page"), and turn <b>Headers and footers</b> off.</li>
     <li><b>Test first:</b> print one sheet on plain paper, hold it on top of a label sheet against a window or light, and check that every code sits inside a label outline. If it's off, check the scale is 100%.</li>
     <li>Put the label sheets in the paper tray. Check which side your printer prints on (often face down in the tray), then print for real.</li>
-    <li>Repeat for every aisle, or pick <b>Every rack, shelf, dock and floor label</b> to print them all at once. Then print <b>Dock labels</b> (one for each dock), <b>Floor storage labels</b> (one for each floor storage on the floor plan), and a stack of <b>Blank item labels</b>: type how many under <b>How many</b> (start with about 50).</li>
+    <li>For the rest, pick <b>Every rack, shelf, dock and floor label</b> to print them all at once. Or go one kind at a time: repeat for every aisle, then <b>Shelf labels</b>, <b>Dock labels</b> and <b>Floor storage labels</b>. Last, print a stack of <b>Blank item labels</b>: type how many under <b>How many</b> (start with about 50).</li>
    </ol>
    <p class="tip">Blank item labels are numbered once. When you print more, you always get new numbers, so two items never share a label. Throw away misprints rather than reprinting the same page.</p>
   </details>
@@ -717,7 +717,7 @@
    <ol>
     <li>Stick a <b>blank item label</b> on it, facing out.</li>
     <li>Tap <b>Scan</b> and scan that label. The screen says <b>Blank label</b> and asks what it's on.</li>
-    <li>Type the <b>customer</b> and the <b>job</b> (a name or a number). Names already in the warehouse are suggested, and <b>Same as last</b> fills in both from the last label you linked on this phone. Add the PO if you have it.</li>
+    <li>Type the <b>customer</b> and the <b>job</b> (a name or a number). Names already in the warehouse are suggested, and <b>Same as last</b> fills in both, and the type, size and weight, from the last label you linked on this phone. Check the size and weight on the button first. Add the PO if you have it.</li>
     <li>Pick the <b>type</b> (pallet, crate, box, un-palletized or stock items) and enter the <b>length, width and height in inches</b>. The size decides which levels it fits on. Came in damaged? Tick <b>Damaged on arrival</b> and say what's damaged.</li>
     <li>Tap <b>Save and pick it up</b>. It's now in hand.</li>
     <li>The scanner shows its <b>Best spot</b>; <b>Show</b> opens it on the rack. Put it there, or anywhere it fits, and scan that spot's <b>rack label</b>. Done.</li>
@@ -832,7 +832,7 @@
     <li>Called away? Tap <b>Stop loading</b>, and later <b>Continue loading</b> on the same phone.</li>
     <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item and the weight on each axle, and where the load bars go.</li>
    </ol>
-   <p class="tip"><b>Loaded, next</b> doesn't ship anything or tick the pick list. When the truck is loaded, ship from the pick list as usual.</p>
+   <p class="tip"><b>Loaded, next</b> also ticks the item on the pick list, and <b>Back</b> takes the tick off again. After the last item, choose the dock and tap <b>Ship</b>: only what is on this truck ships, with Undo. Truck not leaving yet? Tap <b>Close</b>, and ship from the pick list later.</p>
   </details>
 
   <details class="gsec" id="g-gun"><summary>14. Use a scanner gun (optional)</summary>

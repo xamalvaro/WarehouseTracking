@@ -99,6 +99,19 @@ export function togglePick(id) {
   renderInHand();
   if (!$("#pick").hidden) renderPick();
 }
+// Loaded on the truck (loading.js): on the list and picked, so nobody ticks it a second time. A saved plan's item may not
+// be on the list yet. Returns what this did, for Back to take back only that: "added", "ticked" or "" (it was picked).
+export function pickLoaded(id) {
+  const did = !PL.ids.includes(id) ? "added" : PL.picked.includes(id) ? "" : "ticked";
+  if (did === "added") PL.ids.push(id);
+  PL.picked = [...new Set([...PL.picked, id])];
+  return did;
+}
+export function unpickLoaded(id, did) {
+  if (!did || findAny(id)?.shippedAt) return;
+  PL.picked = PL.picked.filter(x => x !== id);
+  if (did === "added") PL.ids = PL.ids.filter(x => x !== id);
+}
 export function openPick() {
   Sync.refillSlips();
   openDlg("pick");
@@ -148,13 +161,13 @@ export function renderPick() {
     slipsHtml() +
     reqsHtml() +
     `<form class="codeform" id="pickAdd" style="margin-top:0"><input id="pickIn" autocomplete="off" list="pickJobs" placeholder="Add a job or customer" aria-label="Jobs or customers to add, separated by commas"><button class="btn" type="submit">Add</button><datalist id="pickJobs">${pickSuggestions()}</datalist></form><p class="msg" id="pickMsg" aria-live="polite"></p>`;
-  // Saved truck plans (TP:6), when there is nothing to plan: Plan truck, whose page has them too, isn't offered then.
+  // Saved truck plans (TP:6), always: loading one puts its items on this list, and going on with it must stay one tap.
   const plans = `<button class="btn" type="button" data-pk="plans">Saved truck plans</button>`;
   if (!its.length)
     h += `<p class="legend">The list is empty. Add a job or customer above, or open an item and tap <b>Add to pick list</b>.</p><div class="btns">${plans}</div>`;
   else {
     h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>
-  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : plans}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
+  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : ""}${plans}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
     let w = null;
     h +=
       `<ul class="ctlist">` +

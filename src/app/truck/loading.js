@@ -1,15 +1,22 @@
 // Loading step by step (TP:5): one item at a time in the plan's order, where to get it and where to put it. It goes on
 // with the plan it started with, kept on this phone (KEPT.loading in kept.js), so what is loaded never moves; a change
-// from another phone is said, with an offer to start again with the new plan. Nothing here ticks the pick list or ships.
+// from another phone is said, with an offer to start again with the new plan. What is loaded is ticked on the pick list,
+// and after the last one Ship sends what is on this truck, and nothing else that is ticked.
 // The sums and the words for a place are in steps.js; the page around it is truck-page.js.
-import { goodWeight } from "../../model.js";
+import { LAYOUT } from "../../floorplan.js";
+import { goodWeight, onFloor } from "../../model.js";
 import { labelWords } from "../../storage.js";
-import { $, esc, listWords, plural } from "../base/dom.js";
+import { $, esc, listWords, plural, toast } from "../base/dom.js";
 import { TYPES } from "../base/items.js";
 import { sameHeld } from "../../ourtrucks.js";
 import { sideDoorOf } from "../../packer.js";
 import { findAny } from "../base/item-lists.js";
 import { placeText, whereText } from "../base/places.js";
+import { persist } from "../data/saving.js";
+import { changed } from "../data/redraw.js";
+import { shipItems } from "../items/moves.js";
+import { pickLoaded, renderPick, unpickLoaded } from "../lists/pick-list.js";
+import { renderInHand } from "../scan/scan-sheet.js";
 import { mayLoad } from "./axle-weights.js";
 import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
 import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
@@ -57,6 +64,7 @@ function planOf(P) {
     done: [],
     off: [], // loaded, but somewhere else than this plan has them (a new plan taken up part way)
     seen: [], // the changes already said
+    ticks: {}, // what loading each item did to the pick list: { id: "added" or "ticked" }
   };
 }
 // Starts, or goes on where it was. A loading with nothing loaded yet has nothing to keep to: it takes the plan as it is.
@@ -70,9 +78,35 @@ export function stopLoading() {
   setOn(false);
 }
 export function forgetLoading() {
+  const L = KEPT.loading;
+  if (L) untick(L, [...L.done, ...L.off]);
   KEPT.loading = null;
   saveKept();
+  listChanged();
 }
+// ---------- The pick list goes along ----------
+function tick(L, id) {
+  const did = pickLoaded(id);
+  if (did) L.ticks = { ...L.ticks, [id]: did };
+}
+// Not on the truck after all: only what loading it here did is taken back, never a tick someone made by hand.
+function untick(L, ids) {
+  for (const id of ids) {
+    unpickLoaded(id, L.ticks?.[id]);
+    if (L.ticks) delete L.ticks[id];
+  }
+}
+function listChanged() {
+  persist();
+  renderInHand();
+  if (!$("#pick").hidden) renderPick();
+}
+// What Ship would send now: loaded here and able to go (shipItems leaves the rest, as for the pick list's Ship).
+const toShip = L =>
+  L.done.filter(id => {
+    const it = findAny(id);
+    return it && !goneWhy(id, L.done) && (it.rack || onFloor(it));
+  });
 // Not once something on the truck has shipped: a new plan is made of what is still to go, and would put others there.
 const canStartAgain = (L, P) => P.loads.length > 0 && ![...L.done, ...L.off].some(id => goneWhy(id) === "shipped");
 function startAgain(P) {
@@ -80,11 +114,13 @@ function startAgain(P) {
     // Places set by hand stay as they are.
     loads = was.done.length && !KEPT.held ? sameStart(was.loads, { ...P.load, placed: P.loads }) : P.loads,
     next = planOf({ ...P, loads });
-  KEPT.loading = { ...next, ...carryOver(was.loads, was.done, next.loads) };
+  KEPT.loading = { ...next, ...carryOver(was.loads, was.done, next.loads), ticks: was.ticks };
+  untick(KEPT.loading, KEPT.loading.off);
   // What had to come off before and is still not where the plan has it.
   const here = new Set(KEPT.loading.done);
   KEPT.loading.off = [...new Set([...was.off, ...KEPT.loading.off])].filter(id => !here.has(id));
   saveKept();
+  listChanged();
 }
 const itemOf = p => findAny(p.id) || p.it;
 // On the plan's page: "3 of 17 loaded", or "" when no loading was begun.
@@ -291,8 +327,20 @@ export function renderLoading(P, open) {
   $("#tkBack").disabled = !k || goneWhy(L.done[k - 1]) === "shipped"; // that one can't come off the truck here
   $("#tkNext").hidden = !now;
   $("#tkEnd").hidden = !!now;
+  const go = now ? 0 : toShip(L).length,
+    docks = LAYOUT.filter(o => o.kind === "dock").length;
+  $("#tkShip").hidden = !go || !docks;
+  $("#tkEnd").classList.toggle("go", $("#tkShip").hidden); // one main button at a time
+  put("#tkDock", Array.from({ length: docks }, (_, d) => `<option value="${d + 1}">Dock ${d + 1}</option>`).join(""));
+  $("#tkShipGo").textContent = `Ship ${plural(go, "item", "items")}`;
   $("#tkThen").textContent = !now
-    ? "Nothing is shipped yet: ship from the pick list as usual."
+    ? go
+      ? docks
+        ? "They are ticked on the pick list. Not leaving yet? Close, and ship from the pick list later."
+        : "Nothing is shipped yet: ship from the pick list as usual."
+      : steps.some(p => goneWhy(p.id) === "shipped")
+        ? "Shipped. The packing slips are at the top of the pick list."
+        : ""
     : next
       ? `Next: ${next.n} · ${jobOf(itemOf(next))} ${TYPES[itemOf(next).type].name.toLowerCase()}, from ${whereText(itemOf(next))}`
       : "This is the last one.";
@@ -332,11 +380,17 @@ export function wireLoading({ planNow, draw, stop }) {
       if (!now || justMoved()) return;
       L.done.push(now.id);
       L.off = L.off.filter(id => id !== now.id); // taken off, and in its new place now
+      tick(L, now.id);
+      listChanged();
     }),
   );
   $("#tkBack").addEventListener(
     "click",
-    once(() => KEPT.loading.done.pop()),
+    once(() => {
+      const L = KEPT.loading;
+      untick(L, [L.done.pop()]);
+      listChanged();
+    }),
   );
   $("#tkAgain").addEventListener(
     "click",
@@ -354,6 +408,17 @@ export function wireLoading({ planNow, draw, stop }) {
       if (shown.some(key => key.endsWith(":takeoff"))) L.off = [];
     }),
   );
+  // Never the same press as the last Loaded, next. Only this truck's items go: the list may hold another truck's too.
+  $("#tkShipGo").addEventListener("click", () => {
+    if (performance.now() - pressed < 700 || justMoved()) return;
+    pressed = performance.now();
+    const dock = +$("#tkDock").value,
+      moved = shipItems(toShip(KEPT.loading), dock);
+    if (!moved.length) return;
+    changed();
+    toast(`Shipped ${plural(moved.length, "item", "items")} from Dock ${dock}.`, { undo: true });
+    focusNext();
+  });
   $("#tkEnd").addEventListener("click", () => performance.now() - pressed > 350 && !justMoved() && stop());
   $("#tkStop").addEventListener("click", stop);
 }
