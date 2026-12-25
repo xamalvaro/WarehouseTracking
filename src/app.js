@@ -37,6 +37,7 @@ import { wireGuide } from "./app/settings/guide.js";
 import { wireCount } from "./app/lists/count.js";
 import { wirePickList } from "./app/lists/pick-list.js";
 import { wireTruck } from "./app/truck/truck-page.js";
+import { checkWaiting } from "./app/truck/waiting.js";
 import { wirePackingSlips } from "./app/lists/packing-slips.js";
 import { wireTodayCard } from "./app/map/today-card.js";
 import { wireSearch } from "./app/items/search.js";
@@ -127,6 +128,7 @@ export function start() {
   ).observe($("#labels"));
   renderOverview();
   setStarted(true);
+  checkWaiting();
   checkSetup();
   fromLink();
   // Reloaded on Settings or Scanning info: open it again (its history step was lost with the reload).

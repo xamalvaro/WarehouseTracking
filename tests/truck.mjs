@@ -481,7 +481,12 @@ try {
   await reopen(A);
   await A.click('[data-pk="truck"]');
   await until(async () => /^4 of 9 loaded\./.test(await text(A, "#tkGot")));
+  // The map closed right after Loaded, next: the phone knows the item is loaded, but its tick was never sent.
+  const pl5 = await get("meta/picklist");
+  await put("meta/picklist", { ...pl5, picked: pl5.picked.filter(id => id !== plan[3]) });
+  await A.waitForTimeout(500);
   await A.click("#tkStart");
+  ok("Continue loading ticks what is loaded and lost its tick when the map was closed", !!(await until(async () => (await pickedNow()).includes(plan[3]), 4000)), JSON.stringify(await pickedNow()));
   ok("Continue loading picks up where it was, the map opened again in between", (await at1()) === "6 of 10" && (await news()) === "", (await at1()) + (await news()));
   await shipOne(plan[7]);
   await until(news);
@@ -683,6 +688,28 @@ try {
   await aCtx.setOffline(false);
   const kept = await until(async () => (await planDocs()).find(p => p.name === `${NAME} (mine)`), 40000);
   ok("Saved offline while someone else saved it: theirs stays, and mine is kept beside it", /will be saved for everyone when you're back online/.test(later) && (await thursday()).truck.kind === "box" && kept?.truck.kind === "trailer" && kept.order[0] === mineNow, later + JSON.stringify(kept));
+
+  // ---- the same, but the whole map was closed before the signal came back ----
+  await A.click('[data-pk="plans"]');
+  await openPlan(A);
+  await aCtx.setOffline(true);
+  await A.locator('[data-tmove="1"]:not([disabled])').first().click();
+  const mine2 = await A.evaluate(() => document.querySelector("#tkStops [data-tstop]").dataset.tstop);
+  await A.click("#tkSave");
+  await A.waitForTimeout(500); // the phone writes it down
+  await A.goto("about:blank");
+  await pickTruck(S, "53 ft trailer");
+  await S.click("#tkSave");
+  await until(async () => (await thursday()).truck.kind === "trailer");
+  const copies = async () => (await planDocs()).filter(p => p.name === `${NAME} (mine)`), was = (await copies()).length;
+  await aCtx.setOffline(false);
+  await A.goto(BASE);
+  const kept2 = await until(async () => (await copies()).length > was && (await copies()).find(p => p.id !== kept?.id && p.save !== kept?.save), 15000),
+    toldIt = await until(async () => /Someone else changed Thursday, north route first/.test(await text(A, "#toast")), 3000);
+  ok("…the same when the map itself was closed before the signal came back: opened again, it keeps mine beside theirs and says so", kept2?.truck.kind === "box" && kept2.order[0] === mine2 && toldIt && (await thursday()).truck.kind === "trailer", JSON.stringify([kept2, await text(A, "#toast")]));
+  await reopen(A);
+  await A.waitForTimeout(1500);
+  ok("…once only, however often the map is opened", (await copies()).length === was + 1);
 
   // ---- moving items by hand (TP:7): a finger, the arrows only, one on another, and someone else opens the plan ----
   await put("meta/picklist", { ids: [], picked: [] }); // what was loaded from the saved plan
