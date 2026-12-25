@@ -2,6 +2,7 @@
 import { esc, plural } from "../base/dom.js";
 import { goodWeight } from "../../model.js";
 import { KEPT, saveKept, stopKey } from "./kept.js";
+import { wordsFor } from "./van-words.js";
 
 // The approved picture's colours, a little darker: white writing on each is at least 4.5 to 1. All are darker than
 // every theme's colour (it marks the picked item) and unlike each other. A seventh stop starts over; its number tells it apart.
@@ -50,6 +51,7 @@ const WHY = {
   weight: "over the weight limit",
   door: "too big for the door",
   size: "too big for the truck",
+  between: "too big to go past the wheel wells",
   none: "no size entered",
   packed: "no room left",
   hand: "taken off by hand",
@@ -68,7 +70,10 @@ function shortWords(left, truck) {
     n[w] = (n[w] || 0) + 1;
   }
   const all = Object.entries(n);
-  return `Short ${plural(left.length, "item", "items")}: ${all.map(([w, k]) => (all.length > 1 ? `${k} ${w}` : w)).join(", ")}`;
+  return wordsFor(
+    truck,
+    `Short ${plural(left.length, "item", "items")}: ${all.map(([w, k]) => (all.length > 1 ? `${k} ${w}` : w)).join(", ")}`,
+  );
 }
 const ARROW = { "-1": "M5 12l5-5 5 5", 1: "M5 8l5 5 5-5" };
 export function stopsHtml(stops, left, truck) {

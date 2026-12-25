@@ -13,7 +13,7 @@ import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { AXLES } from "../src/axles.js";
 import { BACKUP_UNDER } from "../src/backup.js";
 import { changesTo, planTruckDoc, truckDoc } from "../src/ourtrucks.js";
-import { TRUCKS, VANS } from "../src/packer.js";
+import { TRUCKS } from "../src/packer.js";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
 import { viewKey, VIEW_FIELDS } from "../src/storage.js";
 import { slipDay } from "../src/slip.js";
@@ -1523,7 +1523,7 @@ describe("warehouse map against the emulators", () => {
       assert.equal((await get("plans/p1")).truck.liftgate, 0);
     });
     test("a van (SV:2): an admin saves one, and an app from before vans can't make it a box truck", async () => {
-      const own = { ...VANS.sprinter3500, name: "White Sprinter" }, van = truckDoc(own), copy = planTruckDoc(own), asBox = { ...copy, kind: "box", liftgate: 3000 };
+      const own = { ...TRUCKS.sprinter3500, name: "White Sprinter" }, van = truckDoc(own), copy = planTruckDoc(own), asBox = { ...copy, kind: "box", liftgate: 3000 };
       delete asBox.between;
       await saveTruck(alice, "t1", van);
       assert.deepEqual((await get("meta/trucks")).trucks.t1, van);
@@ -1582,7 +1582,7 @@ describe("warehouse map against the emulators", () => {
     test("the plans that take the rules the longest are saved: moved by hand, a van made a trailer, saved again, renamed", async () => {
       const places = { at: Array.from({ length: 500 }, (_, k) => `${k}/0/48/40/1/0//i${k}`), off: ["hand/b"] }, trailer = planTruckDoc(TRUCKS.trailer53);
       let was = "";
-      for (const t of [planTruckDoc(VANS.sprinter3500), planTruckDoc(VANS.sprinter2500), trailer, { ...trailer, l: 600 }]) {
+      for (const t of [planTruckDoc(TRUCKS.sprinter3500), planTruckDoc(TRUCKS.sprinter2500), trailer, { ...trailer, l: 600 }]) {
         await save(ana, "p1", { truck: t, places }, was);
         const p = await get("plans/p1");
         assert.deepEqual(p.truck, t);

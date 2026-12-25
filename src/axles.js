@@ -121,7 +121,7 @@ export function overAtEnds(plan) {
 
 // truck, items and stops: as packTruck (src/packer.js) takes them; placed: as it hands them back. truck.axles: the
 // truck's own numbers, in the shape of AXLES' entries; without them, its kind's.
-// Returns { legs: [{ after: null for the full truck or the stop just delivered, axles: [{ key, lbs, max, state }],
+// Returns { truck: the same one, for its words, legs: [{ after: null for the full truck or the stop just delivered, axles: [{ key, lbs, max, state }],
 //   total: { lbs, max, state },
 //   side, for a van only: { left: the percent of the whole weight on the left wheels, not rounded, state: "ok", the side
 //     with too much, "left" or "right", or "unknown" while a placed item has no weight: it could tip it either way } }],
@@ -145,6 +145,7 @@ export function legWeights(plan) {
     return { after, axles, total: check("total", all, ax.maxTotal), ...(plan.truck.between !== undefined && { side: sideOf(plan.truck, ax, still, noWeight) }) };
   });
   return {
+    truck: plan.truck,
     legs,
     noWeight,
     worst: worst && { ...worst, over: Math.round(worst.over) },

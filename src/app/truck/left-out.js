@@ -3,6 +3,7 @@ import { goodWeight } from "../../model.js";
 import { labelWords } from "../../storage.js";
 import { esc, plural } from "../base/dom.js";
 import { TYPES, itemName } from "../base/items.js";
+import { wordsFor } from "./van-words.js";
 
 const lbs = n => n.toLocaleString("en-US") + " lbs";
 // An item as the truck page names it: its job, then its type.
@@ -15,7 +16,8 @@ export const sizeWords = it =>
 
 const sized = it => it.l > 0 && it.w > 0 && it.h > 0;
 // "door" and "size", with the figures. An item goes in upright, either way round, so its shorter side is what counts.
-function whyWords(it, why, t) {
+const whyWords = (it, why, t) => wordsFor(t, whyNot(it, why, t));
+function whyNot(it, why, t) {
   const short = Math.min(it.l, it.w),
     long = Math.max(it.l, it.w);
   if (why === "weight") return `Too heavy for this truck: ${lbs(it.weight)}, the limit is ${lbs(t.maxLbs)}`;
@@ -63,7 +65,7 @@ export function leftReasons({ left, held, truck }) {
   const by = new Map(),
     add = (why, it) => by.set(why, [...(by.get(why) || []), shortName(it)]);
   for (const x of left)
-    add(alone(x, truck) ? whyWords(x.it, x.why, truck) : GROUPS.find(([w]) => w === x.why)[1], x.it);
+    add(alone(x, truck) ? whyWords(x.it, x.why, truck) : wordsFor(truck, GROUPS.find(([w]) => w === x.why)[1]), x.it);
   for (const it of held) add(`On hold: ${it.hold}`, it);
   return [...by].map(([why, names]) => ({ why, names }));
 }
@@ -73,13 +75,18 @@ export function leftReasons({ left, held, truck }) {
 export function leftHtml({ left, held, truck, trucks, open, stopOf, place = false }) {
   const one = left.filter(x => alone(x, truck)),
     rest = left.filter(x => !alone(x, truck)),
-    groups = GROUPS.map(([why, words]) => ({ why, words, its: rest.filter(x => x.why === why).map(x => x.it) })).filter(
-      g => g.its.length,
-    ),
+    groups = GROUPS.map(([why, words]) => ({
+      why,
+      words: wordsFor(truck, words),
+      its: rest.filter(x => x.why === why).map(x => x.it),
+    })).filter(g => g.its.length),
     noRoom = rest.filter(x => NO_ROOM.includes(x.why)).length,
     last = groups.findLast(g => NO_ROOM.includes(g.why)),
     them = noRoom > (last?.its.length || 0) ? `all ${noRoom}` : noRoom === 1 ? "it" : "them",
-    more = trucks === 2 ? `A second truck would take ${them}.` : `It would take ${trucks} trucks in all.`;
+    more = wordsFor(
+      truck,
+      trucks === 2 ? `A second truck would take ${them}.` : `It would take ${trucks} trucks in all.`,
+    );
   return [
     ...one.map(
       x => `<li class="miss"><span>${nameHtml(x.it)}<small>${esc(whyWords(x.it, x.why, truck))}</small></span></li>`,
@@ -121,7 +128,7 @@ export function emptyWords({ left, held, truck, noList, saved, byHand }) {
   if (!left.length && !held.length)
     return `Nothing left to load: everything ${saved ? "in this plan has shipped or been deleted" : "on the pick list has shipped or was taken off it"}.`;
   if (byHand && left.some(x => !alone(x, truck)))
-    return "The truck is empty. In Move items, place items from the list, or press Pack again.";
+    return wordsFor(truck, "The truck is empty. In Move items, place items from the list, or press Pack again.");
   const n = f => left.filter(f).length,
     why = [
       [n(x => x.why === "door"), "too big for the door"],
@@ -131,5 +138,8 @@ export function emptyWords({ left, held, truck, noList, saved, byHand }) {
       [n(x => x.why === "weight" && x.it.weight > truck.maxLbs), "over the weight limit"],
       [held.length, "on hold"],
     ].filter(([k]) => k);
-  return `Nothing can go on this truck: ${why.map(([k, words]) => `${plural(k, "item is", "items are")} ${words}`).join(", ")}.`;
+  return wordsFor(
+    truck,
+    `Nothing can go on this truck: ${why.map(([k, words]) => `${plural(k, "item is", "items are")} ${words}`).join(", ")}.`,
+  );
 }

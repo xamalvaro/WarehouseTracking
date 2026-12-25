@@ -9,6 +9,7 @@ import { cancel3dDrag } from "./look-3d.js";
 import { needsPlace, nameHtml, shortName } from "./left-out.js";
 import { setStackOk } from "./stacking.js";
 import { putWords } from "./steps.js";
+import { wordsFor } from "./van-words.js";
 
 const MV = {
   on: false,
@@ -77,7 +78,7 @@ function packAgain() {
 // ---------- Why a move can't be made ----------
 function whyWords(P, { why, other }) {
   const n = numberOf(P, other);
-  return {
+  const words = {
     overlap: "it would overlap another item",
     out: "it would stick out of the truck",
     off: `it would stick out over the edge of ${n}`,
@@ -97,6 +98,7 @@ function whyWords(P, { why, other }) {
     itself: "it can't go on itself or on what it carries",
     under: "what it was on is gone",
   }[why];
+  return words && wordsFor(P.truck, words);
 }
 const lower = s => s[0].toLowerCase() + s.slice(1);
 const placeWords = (P, p) => putWords(p, P.truck, numberOf(P, p.on));
@@ -126,7 +128,7 @@ function step(way, by = 0) {
   const r = stepTo(loadOf(P), id, way, by);
   if (r) return made(P, r, "It can't go there");
   quiet();
-  MV.say = `It can't go farther ${NOWHERE[way]}.`;
+  MV.say = wordsFor(P.truck, `It can't go farther ${NOWHERE[way]}.`);
   page.draw();
   return false;
 }

@@ -14,6 +14,7 @@ import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow
 import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
 import { HOLD_IT } from "./holding.js";
 import { stopColor } from "./stops.js";
+import { wordsFor } from "./van-words.js";
 import { carryOver, putWords, sameStart, startOf, wayWords } from "./steps.js";
 
 let on = false,
@@ -121,13 +122,13 @@ function changesOf(L, P, { noPlace }) {
     say(
       L.off.join(),
       "takeoff",
-      `Take off the truck first, the plan has ${L.off.length === 1 ? "it" : "them"} somewhere else now: ${listWords(L.off.map(id => (findAny(id) ? shortName(findAny(id)) : "an item no longer on the map")))}`,
+      `${wordsFor(L.truck, "Take off the truck first")}, the plan has ${L.off.length === 1 ? "it" : "them"} somewhere else now: ${listWords(L.off.map(id => (findAny(id) ? shortName(findAny(id)) : "an item no longer on the map")))}`,
     );
   if (!sameSetup(L, P))
     say(
       JSON.stringify(setupOf(P.truck)),
       "setup",
-      "The truck, the stops, what is stacked or where items go was changed",
+      wordsFor(P.truck, "The truck, the stops, what is stacked or where items go was changed"),
     );
   for (const p of L.loads) {
     const it = itemOf(p),
@@ -137,7 +138,7 @@ function changesOf(L, P, { noPlace }) {
       say(
         p.id,
         why,
-        `${shortName(it)} ${OPEN && why === "off" ? "isn't in the plan any more" : GONE[why]}${done ? ", and it is on the truck" : ""}`,
+        `${shortName(it)} ${OPEN && why === "off" ? "isn't in the plan any more" : GONE[why]}${done ? wordsFor(L.truck, ", and it is on the truck") : ""}`,
       );
     else if (!why && !done && resized(p)) say(p.id, `size${sizeWords(it)}`, `${shortName(it)} is now ${sizeWords(it)}`);
   }
@@ -171,14 +172,14 @@ function newOnes(L, P) {
   return P.going.filter(it => !known.has(it.id));
 }
 const MOST = 4; // changes named at once; the rest are counted
-function newsHtml(news, again) {
+function newsHtml(news, again, truck) {
   const more = news.length - MOST;
   return `<b>The plan has changed</b><ul>${news
     .slice(0, MOST)
     .map(c => `<li>${esc(c.words)}.</li>`)
     .join(
       "",
-    )}${more > 0 ? `<li>And ${plural(more, "more change", "more changes")}.</li>` : ""}</ul>${again ? "" : "<p>Some of what is loaded has shipped, so this plan can't be made again around it. For an empty truck, stop loading and press Start over.</p>"}`;
+    )}${more > 0 ? `<li>And ${plural(more, "more change", "more changes")}.</li>` : ""}</ul>${again ? "" : wordsFor(truck, "<p>Some of what is loaded has shipped, so this plan can't be made again around it. For an empty truck, stop loading and press Start over.</p>")}`;
 }
 
 // ---------- On screen ----------
@@ -189,7 +190,7 @@ function put(sel, h) {
 const stopBadge = k => `<i class="tkstop" style="background:${stopColor(k)}">${k + 1}</i>`;
 function stepHtml(L, p, steps) {
   const it = itemOf(p),
-    way = wayWords(p),
+    way = wayWords(p, L.truck),
     under = p.on === null ? 0 : L.loads.find(q => q.id === p.on).n,
     lines = [
       ["Get it from", esc(placeText(it))],
@@ -242,8 +243,8 @@ function endHtml(L, P, { steps, noPlace }, open) {
   return (
     `<h3>${steps.length === 1 ? "The one item is" : `All ${steps.length} items are`} loaded</h3>` +
     (out
-      ? `<h4>Not on this truck <em>${out}</em></h4><ul class="ctlist">${late.map(it => `<li class="miss"><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · no place in this plan</small></span></li>`).join("")}${leftHtml({ left, held, truck: L.truck, trucks: L.trucks, open })}</ul>`
-      : `<p>Everything ${OPEN ? "in the plan" : "on the pick list"} that can go is on the truck.</p>`)
+      ? `<h4>${wordsFor(L.truck, "Not on this truck")} <em>${out}</em></h4><ul class="ctlist">${late.map(it => `<li class="miss"><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · no place in this plan</small></span></li>`).join("")}${leftHtml({ left, held, truck: L.truck, trucks: L.trucks, open })}</ul>`
+      : `<p>Everything ${OPEN ? "in the plan" : "on the pick list"} that can go is ${wordsFor(L.truck, "on the truck")}.</p>`)
   );
 }
 // Draws the steps and hands back what the drawing shows, or null when there is nothing left to load or loaded: every
@@ -268,7 +269,7 @@ export function renderLoading(P, open) {
   const inNews = $("#tkNews").contains(document.activeElement);
   $("#tkNews").hidden = !news.length;
   const again = canStartAgain(L, P);
-  put("#tkNewsSay", news.length ? newsHtml(news, again || !P.loads.length) : "");
+  put("#tkNewsSay", news.length ? newsHtml(news, again || !P.loads.length, L.truck) : "");
   $("#tkAgain").hidden = !again || shown.every(key => key.endsWith(":takeoff"));
   if (nowId !== undefined && !pressing && nowId !== (now?.id ?? null)) movedAt = performance.now();
   nowId = now?.id ?? null;

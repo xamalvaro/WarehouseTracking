@@ -56,7 +56,7 @@ export const WORKER_STOPS = [
     at: ["#pickOv"],
     title: "Plan a truck",
     words:
-      "<p>With items on the pick list, press <b>Plan truck</b> there. See in 3D how they fit in your truck, and put the stops in order.</p><p><b>Start loading</b> then goes item by item, or print the loading sheet.</p>",
+      "<p>With items on the pick list, press <b>Plan truck</b> there. See in 3D how they fit in your truck or van, and put the stops in order.</p><p><b>Start loading</b> then goes item by item, or print the loading sheet.</p>",
     clip: "truck",
   },
   {

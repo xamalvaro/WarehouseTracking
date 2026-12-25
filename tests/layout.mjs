@@ -184,6 +184,11 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   // Which truck?, a truck's form (Sam is an admin) and the saved plans (TP:6).
   await look("truck page, which truck", () => p.click("#tkTruckBtn"), { close: false });
   await look("truck page, add a truck", () => p.click("#tkAddTruck"));
+  await look("truck page, add a van", async () => { await p.click("#tkTruckBtn"); await p.click("#tkAddTruck"); await p.click('[data-tkind="van"]'); }); // SV:3
+  // A van's flat view, then the box truck again.
+  const truckIs = async id => { await p.click("#tkTruckBtn"); await p.click(`[data-tpick="${id}"]`); };
+  await look("truck page, a van", () => truckIs("sprinter2500"), { close: false });
+  await truckIs("box26");
   await look("truck page, save plan", () => p.click("#tkSave"));
   await look("truck page, saved plans", () => p.click("#tkPlansBtn"));
   await look("truck page, how it works", () => p.click('#tkPlanBtns [data-guide="truck"]')); // TP:9

@@ -1,4 +1,4 @@
-// The truck packer (TP:1): where each item goes in a 26 ft box truck or a 53 ft trailer. The rules and the exact shape
+// The truck packer (TP:1): where each item goes in a truck, a trailer or a van. The rules and the exact shape
 // handed back are in docs/specs/truck-packer.md. No Firebase, no page and no 3D here, so it is unit-tested
 // (tests/packer.test.js). Whole inches and pounds. x runs from the front wall to the doors, y from the left wall
 // (facing the front wall), z up from the floor.
@@ -13,10 +13,7 @@ import { AXLES, overAtEnds } from "./axles.js";
 export const TRUCKS = {
   box26: { id: "box26", name: "26 ft box truck", l: 311, w: 97, h: 99, doorW: 93, doorH: 82, maxLbs: 9700 },
   trailer53: { id: "trailer53", name: "53 ft trailer", l: 630, w: 98, h: 108, doorW: 98, doorH: 105, maxLbs: 42000 },
-};
-// The usual vans (SV:1, docs/specs/van.md). On their own until SV:3: the page's list of trucks is every entry of TRUCKS.
-// between: inches between the wheel wells. A truck without it has none.
-export const VANS = {
+  // The vans (SV:1, docs/specs/van.md). between: inches between the wheel wells. A truck without it has none.
   sprinter2500: { id: "sprinter2500", name: "Sprinter 2500", l: 174, w: 70, h: 79, doorW: 61, doorH: 73, maxLbs: 3650, between: 53 },
   sprinter3500: { id: "sprinter3500", name: "Sprinter 3500", l: 174, w: 70, h: 79, doorW: 61, doorH: 73, maxLbs: 4090, between: 39 },
 };
@@ -46,6 +43,12 @@ export function wellsOf(t) {
     { x, y: 0, l: WELL_L, w: left, h: WELL_H },
     { x, y: right, l: WELL_L, w: t.w - right, h: WELL_H },
   ];
+}
+// A van's side door, to draw (SV:3): { x, l, h } on its right wall, behind the partition. Nothing is loaded through it.
+// Smaller in a van with less room than the usual ones. null: not a van.
+export function sideDoorOf(t) {
+  const [well] = wellsOf(t);
+  return well ? { x: 6, l: Math.min(51, well.x - 6), h: Math.min(72, t.h) } : null;
 }
 // Why an item can't stand on the floor at p ({ x, y, l, w }), or null. "pass": it is wider than the room between the
 // wells and not wholly behind them, and it couldn't be rolled past; "well": it would be on one.

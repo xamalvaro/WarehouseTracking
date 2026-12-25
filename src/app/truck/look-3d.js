@@ -4,6 +4,7 @@
 // they couldn't fetch until the page is loaded again, so the line says to do that if pressing 3D doesn't help.
 import { $, html, RM } from "../base/dom.js";
 import { can3d, v3dColors } from "../map/view-3d.js";
+import { wordsFor } from "./van-words.js";
 
 const T3 = { mod: null, loading: false, view: null, key: "" };
 const KEEP = "ns-truck-look"; // "flat" when Flat was picked last on this phone; nothing kept for 3D, which it starts in
@@ -78,12 +79,12 @@ export function show3dTruck({ truck, loads, picked, typeOf, fixed = false, movin
   if (T3.view.picked() !== picked) T3.view.pick(picked);
 }
 // The switch and the line under it, as they are now.
-export function renderLook() {
+export function renderLook(truck) {
   const on = wants3d();
   $("#tk3d").setAttribute("aria-pressed", String(on));
   $("#tkFlat").setAttribute("aria-pressed", String(!on));
   $("#tkWhyFlat").hidden = !why;
-  $("#tkWhyFlat").textContent = why;
+  $("#tkWhyFlat").textContent = wordsFor(truck, why);
 }
 // For the browser test: the open drawing.
 export const _truck3d = () => T3.view;
