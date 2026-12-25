@@ -12,3 +12,4 @@
 - Evidence: see the pull request.
 - Not tested: a real van, a real forklift at the side door, a real iPhone, a real printer. Where the side door starts (6 in from the partition) is a guess.
 - Merge danger: **one-way door**. A phone still on an older app shows such a plan without the items that only fit through the side door, and its save over the plan is refused. Its rename and delete work.
+- Retro, agreed by Alvaro: the truck page test says a page error where it happens, above the check it breaks.

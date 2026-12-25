@@ -77,7 +77,8 @@ const JOBS = WHO.map(w => w[1]).join(", ");
 const browser = await chromium.launch();
 async function person(email, name, opts) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = [];
-  page.on("pageerror", e => errors.push(e.message));
+  // Said where it happens too: the check after it often fails because of it.
+  page.on("pageerror", e => { errors.push(e.message); console.log(`     page error (${name}): ${e.message}`); });
   // Clear list asks first, and leaving a plan with changes not saved: answered yes, or no while says.no is set.
   const says = { no: false, last: "" };
   page.on("dialog", d => { says.last = d.message(); return says.no ? d.dismiss() : d.accept(); });
