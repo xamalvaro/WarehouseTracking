@@ -25,7 +25,15 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 
 **Checks, lean:** nothing on a well or too wide in front of them over a few hundred made-up loads, and every plan passes `checkPlaces`; an item exactly 53 in wide passes in the 2500 and 54 doesn't; a 48 × 40 pallet: 4 in the 2500, 1 in the 3500; a slid load ends off the wells; one load just inside and one just past 52%; a truck with no wells gives the same plans as before; 60 items pack as quickly, within a few milliseconds.
 
+## What SV:1 left for the next two (merged, PR 167)
+- The usual vans are `VANS` in `src/packer.js` (`sprinter2500`, `sprinter3500`), apart from `TRUCKS`; their axles are in `AXLES`. A truck is a van when it has `between`. `wellsOf(truck)` gives the wells, for the drawings too.
+- A third reason beside `well` and `pass`: `between`, for an item no such van takes. All three have words, not yet seen on a screen: SV:3 looks at them there.
+- The packer leaves out a place in front of the wells that can't be reached past what is loaded. `checkPlaces` doesn't check that for a place set by hand.
+- `legWeights` gives each leg of a van `side: { left, state }`: `left` in percent, not rounded; `state` is `ok`, `left`, `right` or `unknown` (any weight missing). About 1 made-up van load in 7 is past 52% with the full van, so SV:3's warning is one people will see: keep it short and calm.
+
 ## SV:2 Van as a kind of truck
+**Starts once DR:2 (emails to the company) has merged**, as both change `firestore.rules` and `index.html`.
+
 **Problem:** a truck is saved as a box truck or a trailer.
 
 **What it does**
@@ -38,6 +46,14 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 **Checks, lean:** rules: a good van, one without `between`, a box truck with it, a worker refused, an older app's save. Unit: there and back. No browser step yet.
 
 ## SV:3 The van on the page
+**What SV:2 left (merged, PR 169)**
+- One of our own vans always has the id `sprinter2500` and its own `axles`, also when it was made from the 3500. So everything is drawn and worded from the truck's numbers (`between`, `wellsOf`), never from its id. `usualTruck(kind)` gives a kind's usual truck.
+- To show the Van button: take `hidden` off it in `index.html`, and remove the marked rule under `.tkkind` in `src/truck.css`. **From then on vans can be saved: this is where the one-way door opens.**
+- Today's 3D draws a van as a trailer, and the form still says "truck" for a van in places ("This truck's own numbers").
+- An older app leaves vans out of its list and is refused when it saves over a plan's van (ADR 0030, point 7).
+- No new check on plans in `firestore.rules`: the rules stop at 1,000 steps a save, and a trailer's plan is close to that.
+- Also new since the brief: **Send to driver** and its panel (`src/app/truck/trip.js`) on the truck page. Try it once with a van's plan.
+
 **What it does**
 - The two usual vans in the list, after the trailer (the pictures show one, called Sprinter van: the names are Sprinter 2500 and Sprinter 3500), and the Van button in the form.
 - **3D** (`src/truck3d.js`): the van's nose, the wells as boxes, the side door as an outline on the right wall. **Flat view and the printed sheet:** the wells in both drawings, "Side door" above its line; on the sheet readable in black and white.
