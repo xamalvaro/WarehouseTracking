@@ -566,7 +566,9 @@ service cloud.firestore {
       allow list: if admin();
       allow create, update: if admin() && goodEmail(email)
         && !exists(/databases/$(database)/documents/allowed/$(email))
-        && request.resource.data.keys().hasOnly(['view', 'name'])
+        && request.resource.data.keys().hasOnly(['view', 'name', 'emailDrops'])
+        // Email them drop-offs (DR:3): only admins tick it, the contact may read it. Without it, ticked.
+        && (opt(request.resource.data, 'emailDrops') || request.resource.data.emailDrops is bool)
         && str(request.resource.data.view, 1, 80) && str(request.resource.data.name, 1, 80);
       allow delete: if admin();
     }
@@ -645,7 +647,8 @@ service cloud.firestore {
     // batch (customerCopyOf in src/shipments.js): { at, dock, slip (6A, optional), items: 1 to 500 rows of label, job,
     // PO, item #, type, size and weight, saved: the database's time }. Never who shipped, own fields or where from.
     // A customer contact reads only their own customer's; staff read them. Made by anyone on the list, only beside its
-    // record (same customer, time and dock). Nobody changes one. Deleted only with its record (Undo, the cleanup).
+    // record (same customer, time and dock). Nobody changes one, but the server part, which adds drops (DR:3: when its
+    // items were dropped off). Deleted only with its record (Undo, the cleanup).
     function validShipped(d, key, id) {
       let rec = getAfter(/databases/$(database)/documents/shipments/$(id)).data;
       return d.keys().hasOnly(['at', 'dock', 'slip', 'items', 'saved'])
