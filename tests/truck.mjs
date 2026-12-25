@@ -56,6 +56,15 @@ const STOPS = [
 // For moving items by hand (TP:7): two jobs of three crates, which leave most of the floor free. By the front wall they
 // are too much for the front axle (WD:3), so they are packed farther back (WD:4).
 const BYHAND = [...[50, 51, 52].map(k => crate(k, ["Test Builders", "Pier 5"], 1500)), ...[53, 54, 55].map(k => crate(k, ["Northside Demo", "Gate 2"], 1500))];
+// For a van (SV:3): two jobs, one with "truck" in its name, and a crate too big to go past the wheel wells.
+const VAN = [
+  item(60, ["pallet", 48, 40, 48, 600], ["Test Builders", "Truck Parts Depot"]),
+  item(61, ["pallet", 48, 40, 44, 500], ["Test Builders", "Truck Parts Depot"]),
+  item(62, ["crate", 36, 20, 34, 300], ["Test Builders", "Truck Parts Depot"]),
+  item(63, ["crate", 60, 54, 40, 400], ["Test Builders", "Truck Parts Depot"]),
+  item(64, ["crate", 24, 24, 30, 900], ["Northside Demo", "Quay 7"]),
+  item(65, ["box", 30, 24, 30, 150], ["Northside Demo", "Quay 7"]),
+];
 const JOBS = WHO.map(w => w[1]).join(", ");
 
 const browser = await chromium.launch();
@@ -100,7 +109,7 @@ try {
   await clearAuth();
   await allow("ana@example.com");
   await allow("sam@example.com", { admin: true });
-  await putMany([...ITEMS, ...STOPS, ...BYHAND]);
+  await putMany([...ITEMS, ...STOPS, ...BYHAND, ...VAN]);
   const [{ page: A, errors: aErr, ctx: aCtx }, { page: S, errors: sErr, says }] = await Promise.all([
     person("ana@example.com", "Ana Torres", { ...devices["Pixel 7"], colorScheme: "light" }),
     person("sam@example.com", "Sam Rivera", { viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2, colorScheme: "dark" }),
@@ -175,7 +184,7 @@ try {
   ok("The 53 ft trailer takes every item not on hold, the tall one too", trailer.fit === 16 && trailer.of === 17, JSON.stringify(trailer));
   ok("…its numbers are inside their items on a phone, small boxes too", far.n > 10 && !far.bad.length, JSON.stringify(far));
   const none = await truckRows(A);
-  ok("Which truck? on a worker's phone: no trucks of ours yet, the two usual sizes, nothing to add or change, 44 px", /^Our trucks,None yet\. An admin can add them here\.,Usual sizes,26 ft box truck,53 ft trailer\*$/.test(none.join()) && !(await seen(A, "#tkAddTruck")) && !(await small(A)).length, none.join() + (await small(A)).join());
+  ok("Which truck? on a worker's phone: no trucks of ours yet, the usual sizes, nothing to add or change, 44 px", /^Our trucks,None yet\. An admin can add them here\.,Usual sizes,26 ft box truck,53 ft trailer\*,Sprinter 2500,Sprinter 3500$/.test(none.join()) && !(await seen(A, "#tkAddTruck")) && !(await small(A)).length, none.join() + (await small(A)).join());
   await S.click("#pickOv");
   await S.click('[data-pk="truck"]');
   await S.click("#tkTruckBtn");
@@ -601,7 +610,7 @@ try {
   says.no = false;
   await S.click('#truck [data-close="truck"]');
   await S.click('[data-pk="plans"]');
-  ok("Save as one of our trucks, with a saved plan open: the pick list's plan has the truck too, and your size is gone", (await truckRows(S)).join() === "Our trucks,Old box*,Reefer 1,Usual sizes,26 ft box truck,53 ft trailer", (await truckRows(S)).join());
+  ok("Save as one of our trucks, with a saved plan open: the pick list's plan has the truck too, and your size is gone", (await truckRows(S)).join() === "Our trucks,Old box*,Reefer 1,Usual sizes,26 ft box truck,53 ft trailer,Sprinter 2500,Sprinter 3500", (await truckRows(S)).join());
   await A.click('#truck [data-close="truck"]');
   await A.click('[data-pk="plans"]');
   await A.keyboard.press("Escape");
@@ -827,6 +836,97 @@ try {
   await A.click("#tkDone");
   for (const id of go) await put(`items/${id}`, { ...(await get(`items/${id}`)), status: "shipped", rack: null, shippedAt: Date.now(), ch: new Date() });
   ok("Everything that had a place has shipped: what was taken off is packed for the next truck, not left off an empty one", /Taken off by hand/.test(off1) && !!(await until(async () => { const c = await counts(A); return c.fit === 1 && c.of === 1; })) && (await A.isHidden("#tkHand")), off1 + (await text(A, "#tkTiles")));
+
+  // ---- a van (SV:3): one path from the list to the sheet, then one of our own ----
+  // What the page says of a van, in words and for screen readers: "truck" is left only in the page's own names.
+  const slips = p => p.evaluate(() => {
+    const page = document.querySelector("#truck"), seen = [page.innerText];
+    for (const e of page.querySelectorAll("[aria-label], [title]")) if (e.checkVisibility()) seen.push(e.getAttribute("aria-label") || "", e.title);
+    return seen.join("\n").replace(/Truck Parts Depot|Plan truck|Which truck\?|^Truck$|^Truck (?=Sprinter)/gm, "").match(/.*(front wall|truck).*/gi) || [];
+  });
+  await A.click('#truck [data-close="truck"]');
+  await A.click('[data-pk="clear"]');
+  await add(A, "Truck Parts Depot, Quay 7");
+  await A.click('[data-pk="truck"]');
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  await pickTruck(A, "Sprinter 2500");
+  const onWell = await A.evaluate(() => {
+    const top = document.querySelector("#tkDraw svg"), box = e => ["x", "y", "width", "height"].map(k => +e.getAttribute(k)),
+      wells = [...top.querySelectorAll(".tkwell")].map(box), items = [...top.querySelectorAll(".tkitem rect")].map(box);
+    return { wells: wells.length, items: items.length, on: items.filter(([x, y, w, h]) => wells.some(([X, Y, W, H]) => x < X + W && X < x + w && y < Y + H && Y < y + h)).length, side: document.querySelectorAll("#tkDraw svg")[1].querySelectorAll(".tkwell").length };
+  });
+  ok("A usual van is picked: the wheel wells are in both drawings, nothing on the floor is on one, and the side door is named", onWell.wells === 2 && onWell.side === 2 && onWell.items === 5 && !onWell.on && (await text(A, "#tkDraw .tksidedoor")) === "Side door", JSON.stringify(onWell));
+  ok("…what can't go past the wheel wells is left out, saying so", /Too big to go past the wheel wells: 60 × 54 in, there are 53 in between them/.test(await text(A, "#tkLeft")) && /Short 1 item: too big to go past the wheel wells/.test(await text(A, "#tkStops")), (await text(A, "#tkLeft")) + (await text(A, "#tkStops")));
+  ok("…side to side is under the axles", /Whole van .*Side to side left \d+% · right \d+% · (OK|too heavy on the (left|right))/.test(await axles()), await axles());
+  const vanSlips = await slips(A);
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  await A.screenshot({ path: SHOTS + "truck-phone-day-van-flat.png", fullPage: false });
+  // The heavy crate by hand onto a wheel well, then against each wall in turn: one of them is too much on that side.
+  await A.click("#tkMove");
+  await A.click('#tkOrder [data-tload="truck64"]');
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  const vin = await A.evaluate(() => document.querySelector("#tkDraw .tkwall").getBoundingClientRect().width / 174),
+    from1 = (await spots(A)).truck64.split(",").map(Number),
+    b64 = await inDraw("truck64").boundingBox(),
+    mid64 = { x: b64.x + b64.width / 2, y: b64.y + b64.height / 2 };
+  await pull(mid64, { x: mid64.x + (100 - from1[0]) * vin, y: mid64.y - from1[1] * vin });
+  const well = await fits(A);
+  ok("…an item moved onto a wheel well goes back, and it says why", /^It went back: a wheel well is in the way\.$/.test(well), well);
+  vanSlips.push(...(await slips(A)));
+  const lean = [];
+  for (const way of ["left", "right"]) {
+    for (let k = 0; k < 6; k++) await A.click(`[data-tway="${way}"]`);
+    lean.push(await axles());
+  }
+  ok("…against one wall it is too heavy on that side, with what to move, and against the other it isn't", lean.some(t => /too heavy on the (left|right) ?Move something heavy to the (right|left)\./.test(t)) && lean.some(t => /Side to side .* OK$/.test(t)), lean.join(" | "));
+  vanSlips.push(...(await slips(A)), await fits(A).then(t => (/truck|front wall/.test(t) ? t : "")));
+  await A.click("#tkDone");
+  await A.click("#tkPrint");
+  const vanSheet = await A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return { wells: d.querySelectorAll(".shwell").length, words: d.textContent.replace(/Truck Parts Depot/g, "") }; });
+  ok("The van's loading sheet has the wheel wells, the side door, side to side and the partition, and says truck nowhere", vanSheet.wells === 2 && /Side door/.test(vanSheet.words) && /Side to side left \d+%/.test(vanSheet.words) && /Partition/.test(vanSheet.words) && !/truck|front wall/i.test(vanSheet.words), JSON.stringify(vanSheet));
+  await A.click("#tkStart");
+  const vanStep = await step();
+  vanSlips.push(...(await slips(A)));
+  // A van is wider for its length than a truck, so its drawing would push the step under the buttons (TP:10).
+  const lowVan = [];
+  for (const [width, height] of [[375, 667], [412, 839]]) {
+    await A.setViewportSize({ width, height });
+    await A.waitForTimeout(150);
+    lowVan.push(await A.evaluate(() => Math.round(document.querySelector("#tkFoot").getBoundingClientRect().top - Math.max(...[...document.querySelectorAll("#tkStep .tksthead, #tkStep dd")].map(e => e.getBoundingClientRect().bottom)))));
+  }
+  ok("…in Flat on a phone every line of a van's step is above the buttons, without scrolling", (await A.isVisible("#tkDraw svg")) && lowVan.every(room => room >= 0), lowVan.join());
+  await A.click("#tkStop");
+  await A.click("#tk3d");
+  await until(() => in3d(A, () => window.__app.truck3d()?.count() === 5), 20000);
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  await A.waitForTimeout(500);
+  await A.screenshot({ path: SHOTS + "truck-phone-day-van-3d.png" });
+  const tags3 = await A.evaluate(() => [...document.querySelectorAll(".tk3dtag")].map(t => t.textContent).join()), calls3 = await in3d(A, () => window.__app.truck3d().calls());
+  ok("…the first loading step and the 3D say partition, the 3D in as few batches as a truck", /partition/.test(vanStep) && tags3 === "Partition,Doors" && calls3 < 12, vanStep + tags3 + calls3);
+  ok("Nothing on the page calls a van a truck, or its partition a front wall", !vanSlips.filter(Boolean).length, vanSlips.filter(Boolean).join(" | "));
+  // One of our own, from the form an admin has; a worker's plan for it is saved and opened by the admin.
+  if (await S.isHidden("#truck")) await S.click('[data-pk="truck"], [data-pk="plans"]');
+  await truckRows(S);
+  await S.click("#tkAddTruck");
+  await S.click('[data-tkind="van"]');
+  const vanForm = { say: await text(S, "#tkAxlesSay"), l: await S.inputValue('#tkSize [name="l"]'), go: await text(S, "#tkSaveTruck") };
+  await typeTruck(S, { name: "White Sprinter", between: 50 });
+  const vanDoc = await until(async () => Object.values((await get("meta/trucks")).trucks).find(t => t.name === "White Sprinter"));
+  ok("An admin adds a van with the form: the usual van's numbers are in it, and the room between its wheel wells is saved", /usual numbers for a van/.test(vanForm.say) && vanForm.l === "174" && vanForm.go === "Save van" && vanDoc?.kind === "van" && vanDoc.between === 50, JSON.stringify({ vanForm, vanDoc }));
+  await until(async () => (await truckRows(A)).includes("White Sprinter"));
+  await pickTruck(A, "White Sprinter");
+  await A.click("#tkSave");
+  await A.fill("#tkNameIn", "Van run");
+  await A.keyboard.press("Enter");
+  const vanPlan = await until(async () => (await planDocs()).find(p => p.name === "Van run"));
+  if (!(await S.isVisible("#tkPlans"))) await S.click("#tkPlansBtn");
+  await until(() => planRow(S, "Van run").isVisible());
+  await planRow(S, "Van run").locator("button").first().click();
+  ok("…a worker's plan for it is saved, and the admin opens it as a van", vanPlan?.truck.kind === "van" && vanPlan.truck.between === 50 && (await text(S, "#tkTruckName")) === "White Sprinter" && /Whole van/.test(await text(S, "#tkAxleRows")), JSON.stringify(vanPlan?.truck) + (await text(S, "#tkAxleRows")));
+  if (await S.isVisible("#tkFlat")) await S.click("#tk3d");
+  await until(() => in3d(S, () => window.__app.truck3d()?.count() > 0), 20000);
+  await S.waitForTimeout(500);
+  await S.screenshot({ path: SHOTS + "truck-desktop-night-van-3d.png" });
 
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {

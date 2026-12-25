@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { TRUCKS, VANS, checkPlaces, goodTruck, packTruck, trucksNeeded, wellsOf } from "../src/packer.js";
+import { TRUCKS, checkPlaces, goodTruck, packTruck, sideDoorOf, trucksNeeded, wellsOf } from "../src/packer.js";
 import { AXLES, legWeights } from "../src/axles.js";
 import { dropAt, placeIt, putOn, stepTo, turned } from "../src/moves.js";
 import { sameStart } from "../src/app/truck/steps.js";
@@ -327,7 +327,7 @@ test("moves: a turn against the wall, onto another, and the first free place", (
 });
 
 // ---------- Vans (SV:1): wheel wells ----------
-const { sprinter2500, sprinter3500 } = VANS;
+const { sprinter2500, sprinter3500 } = TRUCKS;
 // Nothing on a wheel well, and what stands in front of one was rolled there through what was still free between them.
 // Each inch across is looked at, not worked out as the packer does it.
 function packVan(input) {
@@ -358,8 +358,9 @@ test("vans: the wells follow from the room between them, the width and the rear 
   assert.deepEqual(wellsOf(sprinter3500).map(q => [q.y, q.w]), [[0, 15], [54, 16]]);
   assert.equal(wellsOf({ ...sprinter2500, axles: { ...AXLES.sprinter2500, rear: 120 } })[0].x, 102, "a van's own rear axle");
   assert.deepEqual([wellsOf(box26), wellsOf(trailer53)], [[], []]);
-  assert.ok(Object.values(VANS).every(goodTruck));
-  assert.deepEqual(Object.keys(TRUCKS), ["box26", "trailer53"], "not in the page's list yet (SV:3)");
+  assert.ok(Object.values(TRUCKS).every(goodTruck));
+  // The side door ends before the wells, also in a van with its wheels far forward; a truck has none.
+  assert.deepEqual([sideDoorOf(sprinter2500), sideDoorOf({ ...sprinter2500, h: 60, axles: { rear: 60 } }), sideDoorOf(box26)], [{ x: 6, l: 51, h: 72 }, { x: 6, l: 36, h: 60 }, null]);
 });
 
 test("vans: a few hundred made-up loads keep every rule, none on a well or shut out by the wells", () => {
@@ -418,7 +419,7 @@ test("vans: places by hand: refused on a well or in front of the wells, flush ag
 });
 
 test("vans: each new reason has its words, on the page and in Move items", () => {
-  // Read as text: these two files need the page, and no van is on it until SV:3.
+  // Read as text: these two files need the page.
   const [page, moving] = ["left-out", "moving"].map(f => readFileSync(new URL(`../src/app/truck/${f}.js`, import.meta.url), "utf8"));
   for (const why of ["well", "pass"]) assert.match(page, new RegExp(`\\["${why}", "Needs a place: `));
   assert.match(page, /why === "between"/);

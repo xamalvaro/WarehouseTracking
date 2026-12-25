@@ -33,8 +33,6 @@
 .tkacts{display:grid;flex:none;gap:6px}.tkacts .btn{justify-content:center}
 .ctlist small.tkopen{color:var(--accentT);font-weight:600}
 .tkkind{display:flex;align-items:center;gap:10px;color:var(--mist);font-size:13px}.tkkind .cuseg{flex:1}.tkkind .btn{flex:1;justify-content:center}
-/* The last one that shows, while the Van button is hidden: goes with SV:3. */
-.tkkind .btn:has(+.btn[hidden]){border-left:0;border-radius:0 8px 8px 0}
 #tkName input{min-height:44px}#tkName input[aria-invalid]{border-color:var(--brickT)}
 .tkpanel .msg{margin:0}.tkpanel .msg:empty{display:none}
 .tkboxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 10px}
@@ -56,7 +54,8 @@
 .tkflat svg{display:block;width:100%;height:auto}
 .tkcap{margin:8px 0 4px;font-size:13px;font-weight:600}
 .tkends{display:flex;justify-content:space-between;margin:2px 0;font-size:12px;color:var(--mist)}
-.tkwall{fill:var(--floor);stroke:var(--steel)}
+.tkwall{fill:var(--floor);stroke:var(--steel)}.tkwell{fill:var(--steel);opacity:.75}.tkdoor{fill:none;stroke:var(--accent)}
+.tksidedoor{margin:0 0 1px;font-size:12px;line-height:17px}
 .tkitem{cursor:pointer}.tkitem rect{stroke:rgba(0,0,0,.4)}
 .tkitem text{fill:#fff;stroke:rgba(0,0,0,.55);paint-order:stroke;font-weight:700;text-anchor:middle}
 .tkitem.later rect{fill:none;stroke:var(--steel);}.tkitem.now rect{fill:var(--accent)}.loading .tkitem{cursor:default}
@@ -130,6 +129,7 @@
 .tkaxle{margin-top:8px}.tkaxle p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;margin:0 0 4px;font-size:14px}
 .tkaxle .prog i{background:var(--steel)}.tkaxle.ok .prog i{background:var(--good)}.tkaxle.close .prog i{background:#d08a1c}
 .tkaxle.over .prog i{background:var(--brick)}.tkaxle.over span{color:var(--brickT);font-weight:700}
+.tksides.heavy span{font-weight:700}.tksides small{display:block;color:var(--mist)}
 .tkaxover{margin-top:12px;padding:8px 12px;border:1px solid var(--brick);border-radius:10px}.tkaxover[hidden]{display:none}
 .tkaxover b{display:block;color:var(--brickT)}.tkaxover p{margin:2px 0 0}
 .tkstack[hidden]{display:none}
@@ -237,7 +237,7 @@
 .shhold{margin:0 0 6pt;padding:4pt 6pt;border:1pt solid #000;font-size:9pt;break-inside:avoid}
 .shaxles small{font-size:8pt;color:#444}
 .shdraw{margin:8pt auto 6pt}.shdraw svg{display:block;width:100%;height:auto}
-.shdraw text{fill:#000;font-weight:700;text-anchor:middle}.shdraw p{display:flex;justify-content:space-between;font-size:8.5pt}
+.shdraw text{fill:#000;font-weight:700;text-anchor:middle}.shdraw .shdoor{display:block;margin:0 0 1pt}.shdraw p{display:flex;justify-content:space-between;font-size:8.5pt}
 .tksheet table{width:100%;border-collapse:collapse;font-size:9.5pt}
 .tksheet thead{display:table-header-group}.tksheet tr{break-inside:avoid;page-break-inside:avoid}
 .tksheet th,.tksheet td{padding:1.3pt 4pt;color:#000;text-align:left;vertical-align:middle}

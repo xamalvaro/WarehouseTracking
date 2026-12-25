@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { TRUCKS, VANS, LIMITS, WELL_L } from "../src/packer.js";
+import { TRUCKS, LIMITS, WELL_L } from "../src/packer.js";
 import { AXLES } from "../src/axles.js";
 import { AXLE_LIMITS, BETWEEN_MIN, PLAN_ITEMS_MAX, PLAN_NAME_MAX, TRUCKS_MAX, TRUCK_NAME_MAX, axleBoxes, axleProblem, axlesOf, changesTo, goneSince, liftgateOf, liftgateProblem, LIFTGATE_MAX, nameKey, numbersTo, ownLiftgate, placesDoc, placesFrom, planTruckDoc, samePlan, truckDoc, truckFrom, wellsProblem } from "../src/ourtrucks.js";
 
@@ -59,7 +59,7 @@ test("a liftgate limit goes to the database and back; the usual one isn't a truc
   for (const n of [NaN, -1, 10001, 99.5]) assert.equal(liftgateProblem(n), "Liftgate limit: whole pounds from 0 to 10,000. 0 means no liftgate.");
 });
 test("a van (SV:2) goes to the database and back; it always says its axles and the room between its wheel wells", () => {
-  const { sprinter2500, sprinter3500 } = VANS,
+  const { sprinter2500, sprinter3500 } = TRUCKS,
     own = { ...sprinter2500, name: "White Sprinter", between: 50, axles: axlesOf("van", { ...axleBoxes("van"), vanRear: 110, vanFrontMax: 4000 }) };
   assert.deepEqual([own.axles.front, own.axles.rear, own.axles.max.front], [-60, 110, 4000]);
   for (const t of [own, sprinter2500]) for (const doc of [truckDoc, planTruckDoc]) assert.deepEqual(truckFrom(doc(t)), t);

@@ -18,7 +18,10 @@ test("where an item goes, in words", () => {
   assert.equal(putWords(at(0, 0, 48, 90), truck), "Left side, against the front wall", "nearly as wide as the truck, against the left wall");
   assert.equal(putWords(at(42, 60, 30, 30), truck), "Right side, 3 ft 6 in from the front wall", "the third of three, near the right wall");
   assert.equal(putWords(at(126, 0, 40, 48, { on: "b" }), truck, 9), "On top of 9");
-  assert.deepEqual([at(0, 0, 40, 48), at(0, 0, 48, 40), at(0, 0, 40, 40)].map(wayWords), ["Long side across the truck", "Long side along the truck", ""]);
+  // In a van the front wall is the partition (SV:3).
+  const van = TRUCKS.sprinter2500;
+  assert.deepEqual([putWords(at(126, 0, 40, 40), van), putWords(at(126, 0, 40, 40), van, 0, true), putWords(at(0, 0, 40, 40), van), wayWords(at(0, 0, 48, 40), van)], ["Left side, 10 ft 6 in from the partition", "Left side, 10 ft 6 in from partition", "Left side, against the partition", "Long side along the van"]);
+  assert.deepEqual([at(0, 0, 40, 48), at(0, 0, 48, 40), at(0, 0, 40, 40)].map(p => wayWords(p, truck)), ["Long side across the truck", "Long side along the truck", ""]);
 });
 
 const loads = [["a"], ["b", "a"], ["c"], ["d", "c"], ["e"]].map(([id, on = null], k) => ({ id, on, n: k + 1, x: k, y: 0, z: 0, l: 1, w: 1, h: 1 }));

@@ -59,6 +59,7 @@ import { sheetHtml } from "./sheet.js";
 import { putWords } from "./steps.js";
 import { moveStop, stopColor, stopsHtml, stopsOf } from "./stops.js";
 import { leaveTrip, renderTrip, wireTrip } from "./trip.js";
+import { wordsFor } from "./van-words.js";
 import { NO_WEIGHT, canStackOn, chooseHtml, setStackOk, stackOk, stackWords, tickBoxes, ticked } from "./stacking.js";
 
 // It covers the pick list, which stays open underneath as it was. The plan is worked out again from its items each time
@@ -187,9 +188,22 @@ function holdStill(draw) {
   if (now) page.scrollTop += top(now) - was.top;
 }
 // still: false after a stop is moved, whose row is meant to move.
+// The words of the page itself (index.html) that a van changes, by where they are.
+const SAID = [
+  ["#truck .tkstage", "aria-label", "The truck"],
+  ["#tkSide", "aria-label", "The truck plan"],
+  ["#tk3dStage", "aria-label", $("#tk3dStage").getAttribute("aria-label")],
+  ['[data-tway="front"]', "aria-label", "Toward the front wall"],
+  ['[data-tway="front"]', "title", "Toward the front wall"],
+];
+function renderWords(truck) {
+  for (const [sel, attr, words] of SAID) $(sel).setAttribute(attr, wordsFor(truck, words));
+  $("#tkOutH").textContent = wordsFor(truck, "Not on this truck");
+}
 export function renderTruck({ still = true } = {}) {
   followList();
   const P = planNow();
+  renderWords(loadingOn() ? KEPT.loading.truck : P.truck);
   if (loadingOn()) return renderSteps(P);
   keepCursor(() => {
     renderTrucks(put);
@@ -311,7 +325,7 @@ function renderLists(P) {
   $("#tkStopBox").hidden = !several && stopsOf(going, KEPT.by === "job" ? "customer" : "job").length < 2;
   for (const b of $("#tkBy").children) b.setAttribute("aria-pressed", String(b.dataset.tby === KEPT.by));
   $("#tkStopSay").textContent = several
-    ? "Put them in delivery order. The last stop loads first, nearest the front wall."
+    ? wordsFor(truck, "Put them in delivery order. The last stop loads first, nearest the front wall.")
     : "Everything goes to one stop.";
   put("#tkStops", several ? stopsHtml(stops, left, truck) : "");
   $("#tkStackBox").hidden = !going.length;
@@ -382,7 +396,7 @@ function renderDrawing({ truck, loads, left, held, noList, saved, picked = TK.pi
     (steps ? $("#tkStop") : homeBtn()).focus({ preventScroll: true });
   $("#tkDraw").hidden = in3d;
   $("#tk3dBox").hidden = !in3d;
-  renderLook();
+  renderLook(truck);
   if (in3d)
     return show3dTruck(
       {
@@ -403,7 +417,7 @@ function renderDrawing({ truck, loads, left, held, noList, saved, picked = TK.pi
   put(
     "#tkDraw",
     loads.length
-      ? flatView({ truck, loads, picked, width, height: TALL.matches ? 0 : height })
+      ? flatView({ truck, loads, picked, width, height: TALL.matches ? 0 : height, low: steps })
       : `<p class="tkempty">${esc(emptyWords({ left, held, truck, noList, saved, byHand: !!KEPT.held }))}</p>`,
   );
   paintDrag();

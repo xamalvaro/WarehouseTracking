@@ -1,7 +1,7 @@
 // Our trucks and saved truck plans (TP:6): the sums and checks with no page and no Firebase, so they are unit-tested
-// (tests/ourtrucks.test.js). A truck as the packer and the drawings use it is one of TRUCKS or VANS in src/packer.js with
+// (tests/ourtrucks.test.js). A truck as the packer and the drawings use it is one of TRUCKS in src/packer.js with
 // its own name and sizes: its id says what it is drawn as, a box truck, a trailer or a van. In the database that is its kind.
-import { TRUCKS, VANS, LIMITS, WELL_L, goodTruck } from "./packer.js";
+import { TRUCKS, LIMITS, WELL_L, goodTruck } from "./packer.js";
 import { AXLES } from "./axles.js";
 
 export const TRUCK_NAME_MAX = 40,
@@ -11,7 +11,7 @@ export const TRUCK_NAME_MAX = 40,
 // The usual truck of each kind: what the form starts with. There are two usual vans and one kind, so a van always says its
 // own axle numbers, whichever of the two it was made from (truckDoc).
 export const KINDS = { box: "box26", trailer: "trailer53", van: "sprinter2500" };
-export const usualTruck = kind => ({ ...TRUCKS, ...VANS })[KINDS[kind]];
+export const usualTruck = kind => TRUCKS[KINDS[kind]];
 export const SIZE_KEYS = Object.keys(LIMITS);
 const NAMES = {
   l: "Inside length",
@@ -31,7 +31,7 @@ export const cleanName = (s, max) =>
 // Two trucks with the same one are alike, whatever the capitals.
 export const nameKey = s => cleanName(s, TRUCK_NAME_MAX).toLowerCase().slice(0, 80);
 
-const kindOf = t => (t.between !== undefined ? "van" : t.id === KINDS.trailer ? "trailer" : "box");
+export const kindOf = t => (t.between !== undefined ? "van" : t.id === KINDS.trailer ? "trailer" : "box");
 const sizesOf = t => Object.fromEntries(SIZE_KEYS.map(k => [k, t[k]]));
 
 // ---------- Weight on the axles (WD:2) ----------
@@ -105,6 +105,10 @@ function ownAxles(kind, ax) {
     own = inOrder(ax, u);
   return JSON.stringify(own) === JSON.stringify(u) ? undefined : own;
 }
+// Whether these are the usual numbers of the kind (none: they are). A van's are the 2500's or the 3500's, and it always
+// says them (truckDoc).
+export const usualNumbers = (kind, axles) =>
+  !axles || (kind === "van" && [AXLES.sprinter2500, AXLES.sprinter3500].some(u => JSON.stringify(u) === JSON.stringify(axles)));
 // What is wrong with the numbers in the boxes, or null: { bad: the boxes to mark, words }, as sizeProblem.
 export function axleProblem(kind, v) {
   const n = x => x.toLocaleString("en-US"),
@@ -210,7 +214,7 @@ export function sizeProblem(t) {
   if (!door.length) return null;
   return {
     bad: door,
-    words: `The door can't be ${door[0] === "doorW" ? "wider" : "taller"} than the inside of the truck.`,
+    words: `The door can't be ${door[0] === "doorW" ? "wider" : "taller"} than the inside of the ${t.kind === "van" ? "van" : "truck"}.`,
   };
 }
 
