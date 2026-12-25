@@ -3,5 +3,5 @@
 - Was: someone saves a truck plan with no signal and closes the map. Someone else saves the same plan. Back online, the first save was refused, and nobody was told: that work was gone.
 - Done: each save of a plan is written down on the phone until the database answers. When the map opens it looks at what became of them. One that was refused is kept as a plan of its own, "<name> (mine)", beside theirs, and the person is told, as already happened with the map still open.
 - Chosen: no change to the saved plans or to `firestore.rules`. A copy's id is picked when the save is made, so two tabs, or a copy cut off half way, never make two. When it can't tell for sure (the map closed in the same moment as the answer, and others saved twice since), it keeps a copy rather than nothing.
-- Evidence: see the pull request. The new check failed before the fix.
+- Evidence: see the pull request. The new checks failed before the fix.
 - Not tested: a real phone that loses its signal in a warehouse.
