@@ -33,8 +33,8 @@ const lbsOf = it => (it.weight > 0 ? it.weight : 0); // 0: no weight entered
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 // ---------- Wheel wells (SV:1): the boxes over a van's rear wheels, in the way on the floor ----------
-const WELL_L = 36,
-  WELL_H = 12;
+export const WELL_L = 36;
+const WELL_H = 12;
 // The left one, then the right one, centred on the rear axle: [{ x, y, l, w, h }], or [] for a truck with none. An odd
 // inch goes to the right one, so the room between them is exact.
 export function wellsOf(t) {

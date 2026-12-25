@@ -33,13 +33,15 @@
 .tkacts{display:grid;flex:none;gap:6px}.tkacts .btn{justify-content:center}
 .ctlist small.tkopen{color:var(--accentT);font-weight:600}
 .tkkind{display:flex;align-items:center;gap:10px;color:var(--mist);font-size:13px}.tkkind .cuseg{flex:1}.tkkind .btn{flex:1;justify-content:center}
+/* The last one that shows, while the Van button is hidden: goes with SV:3. */
+.tkkind .btn:has(+.btn[hidden]){border-left:0;border-radius:0 8px 8px 0}
 #tkName input{min-height:44px}#tkName input[aria-invalid]{border-color:var(--brickT)}
 .tkpanel .msg{margin:0}.tkpanel .msg:empty{display:none}
 .tkboxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 10px}
 .tkaxles h4{margin:8px 0 0;font-size:16px}.tkaxles .legend{margin:6px 0 10px}
 .tkaxboxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;align-items:end}.tkaxboxes[hidden]{display:none}
-/* A box truck has seven: its loaded limit on a line of its own, so the two distances are side by side. */
-.tkaxboxes label:has([name=boxTotal]){grid-column:1/-1}
+/* A box truck and a van have seven: its loaded limit on a line of its own, so the two distances are side by side. */
+.tkaxboxes label:has([name=boxTotal],[name=vanTotal]){grid-column:1/-1}
 #tkSize input{min-height:44px}#tkSize input[aria-invalid=true]{border-color:var(--brickT)}
 
 /* The driver's link (DR:1). The code is dark on white in both Lights, or some cameras can't read it. */

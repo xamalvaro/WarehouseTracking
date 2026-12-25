@@ -12,7 +12,8 @@ import {
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { AXLES } from "../src/axles.js";
 import { BACKUP_UNDER } from "../src/backup.js";
-import { changesTo } from "../src/ourtrucks.js";
+import { changesTo, planTruckDoc, truckDoc } from "../src/ourtrucks.js";
+import { TRUCKS, VANS } from "../src/packer.js";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
 import { viewKey, VIEW_FIELDS } from "../src/storage.js";
 import { slipDay } from "../src/slip.js";
@@ -1461,7 +1462,7 @@ describe("warehouse map against the emulators", () => {
     test("a truck no road has is refused, and two alike, and a save that touches another truck", async () => {
       await saveTruck(alice, "t1", truck());
       for (const [why, o] of [["too long", { l: 721 }], ["a part inch", { w: 96.5 }], ["a door wider than the inside", { doorW: 97 }], ["a door taller than the inside", { doorH: 91 }],
-        ["a long name", { name: "x".repeat(41) }], ["only spaces", { name: "  " }], ["another kind", { kind: "van" }], ["another field", { note: "x" }]])
+        ["a long name", { name: "x".repeat(41) }], ["only spaces", { name: "  " }], ["another kind", { kind: "bus" }], ["another field", { note: "x" }]])
         await assert.rejects(saveTruck(alice, "t2", truck({ name: "Other", ...o })), DENIED, why);
       await assert.rejects(saveTruck(alice, "t2", truck({ name: "BOX TRUCK 2" })), DENIED, "the same name");
       await assert.rejects(rawSet(doc(alice.db, "meta", "trucks"), { trucks: { t2: truck({ name: "Other" }) }, names: { t2: "other" }, last: "t2" }), DENIED, "the first one dropped");
@@ -1503,6 +1504,36 @@ describe("warehouse map against the emulators", () => {
       await save(ana, "p1", { truck: truck({ liftgate: 0 }) }, was);
       assert.equal((await get("plans/p1")).truck.liftgate, 0);
     });
+    test("a van (SV:2): an admin saves one, and an app from before vans can't make it a box truck", async () => {
+      const own = { ...VANS.sprinter3500, name: "White Sprinter" }, van = truckDoc(own), copy = planTruckDoc(own), asBox = { ...copy, kind: "box", liftgate: 3000 };
+      delete asBox.between;
+      await saveTruck(alice, "t1", van);
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, van);
+      await assert.rejects(ana.sync.saveTruck("t1", { between: 40 }), DENIED, "a worker");
+      const without = (o, k) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k)), bad = (why, t) => assert.rejects(saveTruck(alice, "t2", { name: "Other", ...without(t, "name") }), DENIED, why);
+      for (const k of ["between", "axles", "liftgate"]) await bad(`a van without ${k}`, without(van, k));
+      for (const [why, o] of [["wider than the inside", { between: 71 }], ["under 24", { between: 23 }], ["a part inch", { between: 39.5 }], ["a liftgate", { liftgate: 500 }], ["wells past the doors", { l: 129 }],
+        ["a truck's axle limit", { axles: { ...van.axles, max: { front: 4070, rear: 19000 } } }]]) await bad(why, { ...van, ...o });
+      await bad("a box truck with wheel wells", truck({ between: 53 }));
+      await alice.sync.saveTruck("t1", { between: 40, axles: { rear: 114 } });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, { ...van, between: 40, axles: { ...van.axles, rear: 114 } });
+      await assert.rejects(alice.sync.saveTruck("t1", { kind: "box" }), DENIED, "only its kind changed, as an older app would");
+      // As the form makes it another kind, and back.
+      await alice.sync.saveTruck("t1", { kind: "box", axles: null, liftgate: null, between: null });
+      await alice.sync.saveTruck("t1", { kind: "van", axles: van.axles, liftgate: false, between: 39 });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, van);
+
+      // A saved plan, by a worker: from a box truck to the van; then as an app from before vans saves it; then to another truck.
+      await save(ana, "p1", { truck: planTruckDoc(TRUCKS.box26) });
+      await ana.sync.savePlan("p1", plan6({ truck: copy }), { save: "van", was: (await get("plans/p1")).save });
+      assert.deepEqual((await get("plans/p1")).truck, copy);
+      await assert.rejects(save(ana, "p1", { truck: { ...copy, liftgate: false } }, "van"), DENIED, "an older app would show another truck");
+      await assert.rejects(save(ana, "p1", { truck: asBox, order: ["4200"] }, "van"), DENIED, "a box truck in its place");
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "name", was: "van" }); // a rename leaves it, in any app
+      assert.deepEqual((await get("plans/p1")).truck, copy);
+      await save(ana, "p1", { truck: planTruckDoc(TRUCKS.box26) }, "name");
+      assert.equal((await get("plans/p1")).truck.kind, "box");
+    });
     test("a broken plan is refused, and one saved from an older save than the one there", async () => {
       for (const [why, o] of [["a long name", { name: "x".repeat(61) }], ["no items", { ids: [] }], ["too many items", { ids: Array(501).fill("a") }],
         ["a bad truck", { truck: truck({ doorH: 91 }) }], ["another field", { note: "x" }]])
@@ -1528,6 +1559,19 @@ describe("warehouse map against the emulators", () => {
       await ana.sync.savePlan("p1", plan6({ order: ["4200"], places }), { save: "three", was: "two" });
       await ana.sync.savePlan("p1", plan6({ places: null }), { save: "four", was: "three" });
       assert.equal((await get("plans/p1")).places, undefined, "packed again");
+    });
+    // The rules stop at 1,000 steps for one save, and a trailer's three axles with places by hand take the most.
+    test("the plans that take the rules the longest are saved: moved by hand, a van made a trailer, saved again, renamed", async () => {
+      const places = { at: Array.from({ length: 500 }, (_, k) => `${k}/0/48/40/1/0//i${k}`), off: ["hand/b"] }, trailer = planTruckDoc(TRUCKS.trailer53);
+      let was = "";
+      for (const t of [planTruckDoc(VANS.sprinter3500), planTruckDoc(VANS.sprinter2500), trailer, { ...trailer, l: 600 }]) {
+        await save(ana, "p1", { truck: t, places }, was);
+        const p = await get("plans/p1");
+        assert.deepEqual(p.truck, t);
+        was = p.save;
+      }
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "name", was });
+      assert.equal((await get("plans/p1")).name, "Friday");
     });
     test("the 60-day cleanup deletes plans 60 days after their last change", async () => {
       for (const [id, days] of [["old", 61], ["kept", 59]]) await put("plans/" + id, { ...plan6(), who: "Ana T.", at: new Date(Date.now() - days * DAY), save: "s", was: "" });

@@ -855,7 +855,7 @@ export const projectId = () => (db ? db.app.options.projectId : "");
 
 // ---- our trucks and saved truck plans (TP:6, ADR 0030; the truck page only, while it is open) ----
 // Our trucks (meta/trucks), picked by everyone on the list. fn(trucks) on each change, trucks: { id: { name, kind, l, w,
-// h, doorW, doorH, maxLbs, axles (WD:2, only when they aren't the usual ones) } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
+// h, doorW, doorH, maxLbs, axles (WD:2, only when they aren't the usual ones; a van's always), liftgate, between (SV:2, a van's) } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
 // itself said so, not this phone's copy. Returns the stop function.
 export function listenTrucks(fn) {
   return onSnapshot(doc(db, "meta", "trucks"), { includeMetadataChanges: true }, s => {

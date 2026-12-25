@@ -21,6 +21,8 @@ import {
   sizeProblem,
   truckDoc,
   truckFrom,
+  usualTruck,
+  wellsProblem,
 } from "../../ourtrucks.js";
 import * as Sync from "../../sync.js";
 import { $, esc, toast } from "../base/dom.js";
@@ -170,24 +172,26 @@ export function leaveOurs() {
 // ---------- Add or change one (admins) ----------
 const form = () => $("#tkSize"),
   box = k => form().elements[k];
-const kindNow = () => (box("kind").value === "trailer" ? "trailer" : "box");
+const kindNow = () => box("kind").value;
+const KIND_WORDS = { box: "box truck", trailer: "trailer", van: "van" };
 function setKind(kind) {
   box("kind").value = kind;
   for (const b of form().querySelectorAll("[data-tkind]"))
     b.setAttribute("aria-pressed", String(b.dataset.tkind === kind));
   for (const g of form().querySelectorAll("[data-taxles]")) g.hidden = g.dataset.taxles !== kind;
-  for (const g of form().querySelectorAll("[data-tlift]")) g.hidden = g.dataset.tlift !== kind;
+  for (const g of form().querySelectorAll("[data-tonly]")) g.hidden = g.dataset.tonly !== kind;
   const { axles, kind: was } = T.form.from;
   $("#tkAxlesSay").textContent =
     (axles && was === kind
       ? "This truck's own numbers. "
-      : `Filled in with the usual numbers for a ${kind === "box" ? "box truck" : "trailer"}. `) + STICKER[kind];
+      : `Filled in with the usual numbers for a ${KIND_WORDS[kind]}. `) + STICKER[kind];
 }
 const STICKER = {
   box: "The limits are on the sticker in the driver's door.",
   trailer: "The limits are on the stickers in the driver's door and on the left side of the trailer, near the front.",
+  van: "The limits are on the sticker in the driver's door.",
 };
-// Both kinds' boxes, so what was typed for one is still there after a look at the other.
+// Every kind's boxes, so what was typed for one is still there after a look at another.
 const drawAxles = () => {
   for (const g of form().querySelectorAll("[data-taxles]"))
     g.innerHTML = AXLE_BOXES[g.dataset.taxles]
@@ -201,7 +205,7 @@ function fill(t) {
   box("name").value = t.name;
   setKind(t.kind);
   for (const k of SIZE_KEYS) box(k).value = t[k];
-  for (const [k, v] of Object.entries({ ...T.form.boxes.box, ...T.form.boxes.trailer })) box(k).value = v;
+  for (const [k, v] of Object.values(T.form.boxes).flatMap(Object.entries)) box(k).value = v;
 }
 function say(words, bad = []) {
   for (const b of form().querySelectorAll("input"))
@@ -209,15 +213,22 @@ function say(words, bad = []) {
     else b.removeAttribute("aria-invalid");
   $("#tkSizeMsg").textContent = words;
 }
+// What the boxes for one kind say of a truck, as truckDoc has it: the usual numbers when it is another kind, or null.
+function numberBoxes(kind, d) {
+  const own = d?.kind === kind ? d : null;
+  return {
+    ...axleBoxes(kind, own?.axles),
+    ...(kind === "van"
+      ? { between: own ? own.between : usualTruck("van").between }
+      : { [`${kind}Lift`]: liftgateOf({ id: KINDS[kind], liftgate: own?.liftgate }) }),
+  };
+}
 // id: one of ours, or null for a new one; from: what the boxes start with; mine: the kind whose typed size it was.
-// boxes: what the axles' and the liftgate's boxes start with, for each kind.
+// boxes: what the axles' boxes start with, for each kind, and the liftgate's, or for a van the wheel wells'.
 function openForm(id, from, mine = null) {
-  // Its own numbers for its own kind; the other kind's boxes have the usual ones.
-  const start = kind => ({
-    ...axleBoxes(kind, from.kind === kind ? from.axles : null),
-    [`${kind}Lift`]: liftgateOf({ id: KINDS[kind], liftgate: from.kind === kind ? from.liftgate : undefined }),
-  });
-  T.form = { id, from, mine, boxes: { box: start("box"), trailer: start("trailer") } };
+  // Its own numbers for its own kind; the other kinds' boxes have the usual ones.
+  const boxes = Object.fromEntries(Object.keys(KINDS).map(kind => [kind, numberBoxes(kind, from)]));
+  T.form = { id, from, mine, boxes };
   fill(from);
   say("");
   $("#tkSizeH").textContent = id ? `Change ${from.name}` : "Add a truck";
@@ -257,10 +268,14 @@ function saveForm() {
     // The axles' boxes and the liftgate's the same way, over what is saved now.
     retyped = kd => Object.keys(F.boxes[kd]).filter(k => !F.id || num(box(k).value) !== F.boxes[kd][k]),
     same = was?.kind === kind ? was : null,
+    van = kind === "van",
     lift = `${kind}Lift`,
-    { [lift]: liftgate, ...axBoxes } = {
-      ...axleBoxes(kind, same?.axles),
-      [lift]: liftgateOf({ id: KINDS[kind], liftgate: same?.liftgate }),
+    {
+      [lift]: liftgate,
+      between,
+      ...axBoxes
+    } = {
+      ...numberBoxes(kind, was),
       ...Object.fromEntries(retyped(kind).map(k => [k, num(box(k).value)])),
     },
     key = nameKey(all.name),
@@ -268,20 +283,28 @@ function saveForm() {
   if (!all.name) return say("Give the truck a name, like Box truck 2.", ["name"]);
   if (parseCode(all.name)) return say("That's a label, not a name. Type the truck's name.", ["name"]);
   if (like) return say(`There is already a truck called ${like[1].name}.`, ["name"]);
-  // Another admin changed its kind while this form was open: the axles and the liftgate typed here aren't the ones it has.
+  // Another admin changed its kind while this form was open: the axles and the liftgate or wheel wells typed here aren't
+  // the ones it has.
   if (kind !== t.kind && retyped(t.kind).length)
     return say(
-      `Someone else made this a ${kind === "box" ? "box truck" : "trailer"} just now. Press Cancel, then Change, to type its axle numbers or liftgate limit.`,
+      `Someone else made this a ${KIND_WORDS[kind]} just now. Press Cancel, then Change, to type its axle numbers or ${van ? "the room between its wheel wells" : "liftgate limit"}.`,
     );
-  const badLift = liftgateProblem(liftgate),
-    wrong = sizeProblem(all) || (badLift && { words: badLift, bad: [lift] }) || axleProblem(kind, axBoxes);
+  const badLift = van ? "" : liftgateProblem(liftgate),
+    wrong =
+      sizeProblem(all) ||
+      (badLift && { words: badLift, bad: [lift] }) ||
+      axleProblem(kind, axBoxes) ||
+      (van && wellsProblem({ ...all, between }, axBoxes.vanRear));
   if (wrong) return say(wrong.words, wrong.bad);
-  all.axles = axlesOf(kind, axBoxes, same?.axles);
-  all.liftgate = ownLiftgate(kind, liftgate);
-  Object.assign(ch, numbersTo(was, all));
+  const truck = truckFrom({
+    ...all,
+    axles: axlesOf(kind, axBoxes, same?.axles),
+    liftgate: van ? false : ownLiftgate(kind, liftgate),
+    ...(van && { between }),
+  });
+  Object.assign(ch, numbersTo(was, truckDoc(truck)));
   if (!F.id && Object.keys(T.ours).length >= TRUCKS_MAX) return say(`There can be ${TRUCKS_MAX} trucks at most.`);
   const id = F.id || Sync.newId(),
-    truck = truckFrom(all),
     // Added: it is the one wanted now. Changed: so, if it was the one picked.
     take = !F.id || allRows().some(r => r.id === id && isPicked(r));
   if (Object.keys(ch).length) {
@@ -350,8 +373,8 @@ export function wireOurs(redraw) {
     const kind = e.target.closest("[data-tkind]")?.dataset.tkind;
     if (!kind || kind === kindNow()) return;
     // Boxes still at the other kind's usual size take this kind's.
-    const was = TRUCKS[KINDS[kindNow()]],
-      now = TRUCKS[KINDS[kind]];
+    const was = usualTruck(kindNow()),
+      now = usualTruck(kind);
     if (!T.form.id && SIZE_KEYS.every(k => +box(k).value === was[k])) for (const k of SIZE_KEYS) box(k).value = now[k];
     setKind(kind);
   });
