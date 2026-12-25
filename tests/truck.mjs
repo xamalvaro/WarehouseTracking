@@ -481,7 +481,12 @@ try {
   await reopen(A);
   await A.click('[data-pk="truck"]');
   await until(async () => /^4 of 9 loaded\./.test(await text(A, "#tkGot")));
+  // The map closed right after Loaded, next: the phone knows the item is loaded, but its tick was never sent.
+  const pl5 = await get("meta/picklist");
+  await put("meta/picklist", { ...pl5, picked: pl5.picked.filter(id => id !== plan[3]) });
+  await A.waitForTimeout(500);
   await A.click("#tkStart");
+  ok("Continue loading ticks what is loaded and lost its tick when the map was closed", !!(await until(async () => (await pickedNow()).includes(plan[3]), 4000)), JSON.stringify(await pickedNow()));
   ok("Continue loading picks up where it was, the map opened again in between", (await at1()) === "6 of 10" && (await news()) === "", (await at1()) + (await news()));
   await shipOne(plan[7]);
   await until(news);

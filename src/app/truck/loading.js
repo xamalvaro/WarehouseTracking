@@ -70,6 +70,11 @@ function planOf(P) {
 // Starts, or goes on where it was. A loading with nothing loaded yet has nothing to keep to: it takes the plan as it is.
 export function startLoading(P) {
   if (!begun(KEPT.loading)) KEPT.loading = planOf(P);
+  else if (isHeard()) {
+    // Closed right after Loaded, next, the map may not have sent the tick, while this phone knows the item is loaded.
+    for (const id of KEPT.loading.done) if (!goneWhy(id)) tick(KEPT.loading, id);
+    listChanged();
+  }
   nowId = undefined;
   setOn(true);
   saveKept();
@@ -87,7 +92,7 @@ export function forgetLoading() {
 // ---------- The pick list goes along ----------
 function tick(L, id) {
   const did = pickLoaded(id);
-  if (did) L.ticks = { ...L.ticks, [id]: did };
+  if (did) L.ticks = { [id]: did, ...L.ticks };
 }
 // Not on the truck after all: only what loading it here did is taken back, never a tick someone made by hand.
 function untick(L, ids) {
