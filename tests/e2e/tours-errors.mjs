@@ -38,7 +38,7 @@ import { sectionClean } from "./start.mjs";
     tags += await W.page.locator("#tourCard .ttag").count();
     await press(W.page, "end");
   });
-  ok("tours: a worker's first visit shows the tour by itself: 8 stops, none for admins, the ring on Scan, buttons 44 px", shown && scanRing && stops.length === 7 && stops[4] === "Plan a truck" && stops[6] === "Your menu" && tags === 0 && sizes.length >= 2 && tall44(sizes), JSON.stringify({ shown, scanRing, stops, tags, sizes }));
+  ok("tours: a worker's first visit shows the tour by itself: a welcome and 3 stops, none for admins, the ring on Scan, buttons 44 px", shown && scanRing && stops.length === 3 && stops[0] === "Scan does most of the work" && stops[1] === "Find any item" && stops[2] === "Pick and ship" && tags === 0 && sizes.length >= 2 && tall44(sizes), JSON.stringify({ shown, scanRing, stops, tags, sizes }));
   // Seen on this phone: a reload shows no tour. Help › Tours (Help showing, standard 30): no admin part for a worker,
   // and Take the tour plays it again over the map.
   let again = true, helpOk = false, replay = false;
