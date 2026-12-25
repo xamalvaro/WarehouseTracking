@@ -18,7 +18,7 @@ export const WORKER_STOPS = [
     id: "hi",
     title: "Hi {name}, welcome to the warehouse map",
     words:
-      "<p>A one-minute tour of your day here:</p><ul><li>Scan to put away and move</li><li>Find any item</li><li>The floor plan and aisles</li><li>Pick and ship</li><li>Plan a truck</li><li>What needs attention</li><li>Your menu and Help</li></ul>",
+      "<p>Three things to know on your first day:</p><ul><li>Scan to put away and move</li><li>Find any item</li><li>Pick and ship</li></ul>",
   },
   {
     id: "scan",
@@ -35,45 +35,12 @@ export const WORKER_STOPS = [
     words: "<p>Type a customer, job, PO or item type. Tap a result to see exactly where it is on the map.</p>",
   },
   {
-    id: "plan",
-    at: [".planhead"],
-    title: "The floor plan",
-    words:
-      "<p>Tap either side of a rack to walk into that aisle, or a shelf or floor storage to look inside. <b>Find a spot</b> shows where a new load fits, <b>Count</b> checks an aisle and <b>Flat · Tilted · 3D</b> changes how the plan shows.</p>",
-    clip: "spot",
-  },
-  {
     id: "pick",
     at: ["#pickOv"],
     title: "Pick and ship",
     words:
-      "<p>The pick list holds what's going out. Customer requests show at the top. Tick each item as you pull it, then press <b>Ship</b> and print the packing slips.</p>",
+      "<p>The pick list holds what's going out. Tick each item as you pull it, then press <b>Ship</b>. <b>Plan truck</b> there shows how it all fits.</p><p>The rest is in <b>Help</b>: tap your initials at the top.</p>",
     clip: "ship",
-  },
-  {
-    id: "truck",
-    // Plan truck itself is only there once something is on the list.
-    at: ["#pickOv"],
-    title: "Plan a truck",
-    words:
-      "<p>With items on the pick list, press <b>Plan truck</b> there. See in 3D how they fit in your truck or van, and put the stops in order.</p><p><b>Start loading</b> then goes item by item, or print the loading sheet.</p>",
-    clip: "truck",
-  },
-  {
-    id: "attn",
-    at: ["#attnCard"],
-    title: "Needs attention",
-    words:
-      "<p>Check here first: items with no spot, items not found in a count, loads on the floor nobody has seen lately, things stored too long or on hold.</p>",
-    clip: "floor",
-  },
-  {
-    id: "menu",
-    at: ["#acctMenu"],
-    open: "menu",
-    title: "Your menu",
-    words:
-      "<p>Tap your initials for <b>Labels and scanning</b>, the reports (<b>Storage report</b>, <b>Shipped</b>) and <b>Help</b>. Help has the how-to clips and this tour again.</p>",
   },
 ];
 
@@ -151,7 +118,7 @@ export function tourStops(admin, part = "all", demo = false) {
   const w = WORKER_STOPS.map(s => ({ ...s }));
   if (admin)
     w[0].words =
-      "<p>A two-minute tour: first the daily work everyone does, then what only admins can do.</p><ul><li>Scan, find, the floor plan</li><li>Pick, ship, plan a truck, needs attention</li><li>Then: editing the floor plan, bills, people, settings</li>" +
+      "<p>A two-minute tour: first the daily work everyone does, then what only admins can do.</p><ul><li>Scan, find, pick and ship</li><li>Then: editing the floor plan, bills, people, settings</li>" +
       (demo ? "<li>Last: import 6 sample items to try things with</li>" : "") +
       "</ul>";
   return [...w, ...adm];
