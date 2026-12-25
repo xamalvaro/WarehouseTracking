@@ -622,9 +622,20 @@ try {
   await put("meta/printed", { ...pr, faces: { R1e: true, R2w: true, R3w: true, R3e: true, R4w: true } });
   await until(async () => /Not printed yet: Rack 2$/.test((await rowOf("Print labels for racks")).text), 5000);
   ok("SU:4: …a rack with two aisles is printed once both are", /Not printed yet: Rack 2$/.test((await rowOf("Print labels for racks")).text), (await rowOf("Print labels for racks")).text);
+  // Printing everything sends a note for each rack; the step must not untick while they are heard back one by one.
+  await D.evaluate(() => {
+    const done = () => [...document.querySelectorAll("#sck li")].some(l => l.classList.contains("done") && /Print labels for racks/.test(l.textContent));
+    window.__ticks = [done()];
+    window.__tickWatch = new MutationObserver(() => { if (done() !== window.__ticks.at(-1)) window.__ticks.push(done()); });
+    window.__tickWatch.observe(document.querySelector("#sck"), { childList: true, subtree: true, attributes: true });
+  });
   await D.selectOption("#labWhat", "all").catch(() => {}); await dClick("#labPrint");
   await until(async () => (await rowOf("Print labels for racks")).done === true, 5000);
+  await until(async () => (await get("meta/printed")).faces?.R2e === true, 5000);
+  await D.waitForTimeout(500);
+  const ticks = await D.evaluate(() => { window.__tickWatch.disconnect(); return window.__ticks; });
   ok("SU:4: …every place's labels printed ticks it", (await rowOf("Print labels for racks")).done === true);
+  ok("SU:4: …once, without unticking while the notes are on their way", ticks.join() === "false,true", ticks.join());
   await dClick("#scanBack");
   // Hide for now: on this phone, kept after a reload; Settings › Show it on the overview brings it back.
   await dClick('#sck [data-sck="hide"]');

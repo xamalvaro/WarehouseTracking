@@ -226,15 +226,19 @@ export function listen(dataFn, statusFn) {
     onData({ racks: copy(out) });
   }, () => {}));
   // Racks whose labels were printed (SU:3a): { R1: true }. Anyone on the list may add one (a worker prints labels too).
+  notesOut.clear();
   unsubs.push(onSnapshot(doc(db, "meta", "printed"), s => {
-    const d = s.exists() ? s.data() : {},
-      only = m => Object.fromEntries(Object.keys(m && typeof m === "object" ? m : {}).filter(id => m[id] === true && id.length <= 40).map(id => [id, true])),
-      num = v => (Number.isInteger(v) && v >= 0 ? v : 0);
-    // The rest (SU:4), for the setup checklist: shelves, floor storage, docks and the last import's item labels.
-    onData({
-      printed: only(d.racks),
-      prints: { faces: only(d.faces), shelves: only(d.shelves), floors: only(d.floors), docks: num(d.docks), importAt: num(d.importAt) },
-    });
+    hearPrinted = () => {
+      const d = withNotes(s.exists() ? s.data() : {}),
+        only = m => Object.fromEntries(Object.keys(m && typeof m === "object" ? m : {}).filter(id => m[id] === true && id.length <= 40).map(id => [id, true])),
+        num = v => (Number.isInteger(v) && v >= 0 ? v : 0);
+      // The rest (SU:4), for the setup checklist: shelves, floor storage, docks and the last import's item labels.
+      onData({
+        printed: only(d.racks),
+        prints: { faces: only(d.faces), shelves: only(d.shelves), floors: only(d.floors), docks: num(d.docks), importAt: num(d.importAt) },
+      });
+    };
+    hearPrinted();
   }, () => {}));
   // While this phone's own pick list saves are on their way, nothing heard is applied (as items, sendItem): the
   // database's answer to the first of two quick ticks can arrive before the second is in the phone's copy, without
@@ -366,17 +370,35 @@ function sendItem(ref, p) {
     known.set(id, d); onData({ items: new Map([[id, copy(d)]]) });
   });
 }
+// Notes of labels printed, sent and not answered yet. One print can send several, and the phone hears each one back
+// before the next is in its copy: without the ones still on their way, the checklist's step would untick for a moment.
+const notesOut = new Set();
+let hearPrinted = null; // what was last heard, told again
+function withNotes(d) {
+  const out = { ...d };
+  for (const what of notesOut)
+    for (const [k, v] of Object.entries(what)) out[k] = typeof v === "object" ? { ...out[k], ...v } : Math.max(v, out[k] || 0);
+  return out;
+}
+function sendNote(what) {
+  if (!db) return;
+  notesOut.add(what);
+  setDoc(doc(db, "meta", "printed"), what, { merge: true }).then(
+    () => notesOut.delete(what),
+    e => { if (notesOut.delete(what) && hearPrinted) hearPrinted(); failed(e); }, // refused: not printed after all
+  );
+}
 // Rack labels printed for a rack added on screen (SU:3a): saved on its own, never with the rack's sizes (a print isn't
 // an edit, so it can't put back a length or levels another admin changed), and only ever added.
 export function markPrinted(id) {
-  if (db) send(setDoc(doc(db, "meta", "printed"), { racks: { [id]: true } }, { merge: true }));
+  sendNote({ racks: { [id]: true } });
 }
 // Labels printed on a new copy, for the setup checklist (SU:4; anyone on the list, workers too): { faces: { R1e: true } },
 // { shelves: { S1: true } },
 // { floors: { A: true } }, { docks: 2 } or { importAt: time }. Only ever added; a number only ever made bigger (the
 // caller sends one bigger than it has heard of).
 export function markPrints(what) {
-  if (db) send(setDoc(doc(db, "meta", "printed"), what, { merge: true }));
+  sendNote(what);
 }
 export function push({ items, racks, pl, counts }) {
   if (!db) return;
