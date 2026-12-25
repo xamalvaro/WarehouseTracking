@@ -6,7 +6,7 @@ import { toXlsx } from "../../src/xlsx.js";
 import { readXlsx, values } from "../xlsx-read.mjs";
 import { shipmentsOf, customerCopyOf, SHIPMENT_ROW, SHIPMENT_MAX } from "../../src/shipments.js";
 import { shipmentsSheet, storageSheet } from "../../src/export.js";
-import { shippedMatches } from "../../src/shippedlist.js";
+import { shippedHtml, shippedMatches } from "../../src/shippedlist.js";
 import { readFileSync } from "node:fs";
 import { companyOf } from "../../src/company.js";
 import { todayActivity, todayEvents, todaySpan, countWords } from "../../src/today.js";
@@ -246,4 +246,18 @@ test("a packing slip lists the record's items, totals their weight and has the s
   assert.ok(!h.includes("I-0C1S") && !h.includes("BOL-9") && !h.includes("<img"), "no I-, no own fields, no logo when none");
   // A customer's copy has no `by`: no Shipped by line.
   assert.ok(!slipHtml({ ...rec, by: "" }).includes("Shipped by"));
+});
+
+test("a shipment says when it was dropped off (DR:3): all of it, some of it in a line each, or nothing", () => {
+  const now = new Date(2026, 11, 24, 18).getTime(), at = new Date(2026, 11, 24, 14, 14).getTime(),
+    items = ["A", "B", "C", "D", "E"].map(c => ({ code: "I-000" + c, job: "Tower B", type: "box" })),
+    codes = n => items.slice(0, n).map(r => r.code),
+    lines = drops => {
+      const [sh] = shippedMatches([{ id: "s", at, dock: 2, items, drops }], "000A");
+      return [...shippedHtml([sh], { now }).matchAll(/<p class="cudrop"><span aria-hidden="true">✓<\/span> (.*?)<\/p>/g)].map(m => m[1]);
+    };
+  assert.deepEqual(lines([{ key: "k", at, codes: codes(5) }]), ["Dropped off today 2:14 PM"]);
+  const before = new Date(2026, 11, 22, 13, 20).getTime();
+  assert.deepEqual(lines([{ key: "k2", at, codes: codes(2) }, { key: "k", at: before, codes: codes(3) }]), ["3 of 5 items dropped off Dec 22 1:20 PM", "2 of 5 items dropped off today 2:14 PM"]);
+  assert.deepEqual([lines(undefined), lines([])], [[], []]);
 });

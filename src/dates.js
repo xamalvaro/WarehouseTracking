@@ -18,3 +18,8 @@ export function timeWords(ms, now = Date.now(), timeZone) {
     t = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
   return dayOf(d, timeZone) === dayOf(new Date(now), timeZone) ? t : `${dateWords(ms, now, timeZone)}, ${t}`;
 }
+// In a sentence, after "dropped off" or "was emailed": "at 2:14 PM", or "Dec 24, 2:14 PM" on another day.
+export function atWords(ms, now = Date.now(), timeZone) {
+  const t = timeWords(ms, now, timeZone);
+  return t === timeWords(ms, ms, timeZone) ? `at ${t}` : t;
+}

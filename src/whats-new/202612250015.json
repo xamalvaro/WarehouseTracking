@@ -1,0 +1,8 @@
+{
+  "map": [
+    "Customers get an email when a driver drops off their items. Untick in Customer access."
+  ],
+  "customer": [
+    "You get an email when your items are dropped off, and the Shipped tab says when."
+  ]
+}
