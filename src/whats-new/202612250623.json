@@ -1,0 +1,7 @@
+{
+  "map": [
+    "Loading a truck now ticks the pick list as you go, with Ship at the end.",
+    "Same as last also fills in the type, size and weight. Check them before you save.",
+    "Print every rack, shelf, dock and floor label at once, in Labels and scanning."
+  ]
+}
