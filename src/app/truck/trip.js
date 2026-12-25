@@ -303,6 +303,7 @@ function askAgain(again = "driver") {
   const a = askedStop();
   if (a) asked = { ...asked, at: a.m.at, told: toldWords(a.t, asked.k), again };
   page.draw();
+  $("#tkTripAsk").scrollIntoView({ block: "nearest" });
 }
 async function share() {
   const url = linkOf(last().id);
