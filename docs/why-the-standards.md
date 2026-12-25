@@ -114,7 +114,7 @@ A new rule's story goes here: the date, where it came from, and what went wrong.
 - Added 2026-12-24, TP:4 retro: reloading the map wiped the truck's stop order and ticks, because the pick list was empty for a moment.
 
 ## 45
-- Added 2026-12-24, TP:6 retro, from its review: a truck plan saved offline was lost if someone else had saved it and the page was closed. Now it is kept beside theirs as "<name> (mine)". Known gap (ADR 0030): if the map itself was opened again before the signal came back, the refused save is still lost without a word; the page says to keep the map open.
+- Added 2026-12-24, TP:6 retro, from its review: a truck plan saved offline was lost if someone else had saved it and the page was closed. Now it is kept beside theirs as "<name> (mine)". That still lost it when the map itself was closed or opened again before the signal came back, until PR 181 (2026-12-25): each save is written down on the phone until the database answers (`src/app/truck/waiting.js`, ADR 0030).
 
 ## 46
 - Added 2026-12-24, TP:7 retro: the truck was built again at the start and end of every drag, and making its materials again froze a phone for about 0.2 seconds. The frame-rate check finds such a freeze; this keeps it from being made. The floor's 3D view (`src/floor3d.js`) still throws its materials away when it redraws.
