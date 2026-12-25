@@ -1,7 +1,7 @@
 // The scanner sheet: what it shows after each scan, and what is in hand.
 import { quick } from "../../motion.js";
 import * as Sync from "../../sync.js";
-import { misfit, deepLimit, MAX_SIZE, onFloor } from "../../model.js";
+import { misfit, deepLimit, MAX_SIZE, MAX_LBS, onFloor } from "../../model.js";
 import { $, esc, RM, PHONE, plural, lockPage } from "../base/dom.js";
 import { RK, faceName } from "../base/racks-drawn.js";
 import {
@@ -151,7 +151,7 @@ export function renderScan() {
     } else if (v.type === "blank") {
       const last = lastLink();
       h += `<div class="scard info pop"><b class="big">Blank label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
-   <form class="form" id="newForm" novalidate>${last ? `<button class="btn samelast" type="button" data-sc="samelast">↻ Same as last: ${esc(last.customer)} · ${esc(last.job)}</button>` : ""}<div class="g2"><label>Customer<input name="customer" list="dlCust" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" list="dlJob" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
+   <form class="form" id="newForm" novalidate>${last ? `<button class="btn samelast" type="button" data-sc="samelast">↻ Same as last: ${esc(last.customer)} · ${esc(last.job)}${last.type ? `<br>${esc(TYPES[last.type].name)} · ${last.l}×${last.w}×${last.h} in · ${last.weight ? `${last.weight} lb` : "no weight"}` : ""}</button>` : ""}<div class="g2"><label>Customer<input name="customer" list="dlCust" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" list="dlJob" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
      TYPES,
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
@@ -196,12 +196,24 @@ function bestSpotCard() {
     : `${faceName(s.F.id)} · ${lvWords(s.lv)} · bay ${s.sec}`;
   return `<div class="scard best" id="bestSpot"><div class="bestrow"><span><b>Best spot: ${esc(name)}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${esc(s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a }))}</small></span><button class="btn go" type="button" data-sc="best">Show</button></div><small>Or scan any rack, shelf or floor storage label.</small></div>`;
 }
-// The last customer and job a blank label was linked to on this phone (UX 1): Same as last.
+// What the last blank label linked on this phone was (UX 1): Same as last. Kept: customer, job, type, size and weight, so
+// five pallets alike aren't typed five times. Never kept: damage, PO, notes. An older saved value has only customer and job.
 export const LAST_LINK = "ns-lastlink";
+const wholeIn = (n, max) => Number.isInteger(n) && n >= 1 && n <= max;
 export function lastLink() {
   try {
     const d = JSON.parse(localStorage.getItem(LAST_LINK) || "null");
-    return d && d.customer && d.job ? d : null;
+    if (!d || !d.customer || !d.job) return null;
+    const out = { customer: d.customer, job: d.job };
+    if (Object.hasOwn(TYPES, d.type) && [d.l, d.w, d.h].every(n => wholeIn(n, MAX_SIZE)))
+      Object.assign(out, {
+        type: d.type,
+        l: d.l,
+        w: d.w,
+        h: d.h,
+        weight: wholeIn(d.weight, MAX_LBS) ? d.weight : null,
+      });
+    return out;
   } catch (e) {
     return null;
   }

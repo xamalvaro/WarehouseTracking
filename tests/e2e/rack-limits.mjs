@@ -141,6 +141,7 @@ import { SETUP, sam, ana, sectionClean } from "./start.mjs";
   // A new arrival's weight, typed when linking a blank label on the phone.
   await openScan(A); await typeCode(A, codeFor(BLANK_START + 5)); await A.waitForSelector("#newForm");
   await A.fill('#newForm [name="customer"]', "Test Builders"); await A.fill('#newForm [name="job"]', "Weighed Arrival");
+  await A.fill('#newForm [name="l"]', "42"); await A.fill('#newForm [name="w"]', "44"); await A.fill('#newForm [name="h"]', "50");
   await A.locator('#newForm [name="weight"]').pressSequentially("125");
   // …marked damaged on arrival (7A) by Ana, a worker.
   await A.check('#newForm [name="dmg"]'); await A.fill('#newForm [name="damage"]', "Corner crushed");
@@ -153,7 +154,7 @@ import { SETUP, sam, ana, sectionClean } from "./start.mjs";
   await typeCode(A, codeFor(BLANK_START + 6)); await A.waitForSelector("#newForm");
   const same = await A.textContent('#newForm [data-sc="samelast"]').catch(() => "");
   await A.click('#newForm [data-sc="samelast"]').catch(() => {});
-  ok("receiving: the next blank label offers Same as last, and it fills Customer and Job", /Same as last: Test Builders · Weighed Arrival/.test(same) && (await A.inputValue('#newForm [name="customer"]')) === "Test Builders" && (await A.inputValue('#newForm [name="job"]')) === "Weighed Arrival" && tall44(await tapSizes(A, '#newForm [data-sc="samelast"]')), same);
+  ok("receiving: the next blank label offers Same as last, and it fills Customer, Job, type, size and weight, never damage", /Same as last: Test Builders · Weighed Arrival/.test(same) && /42×44×50 in/.test(same) && /125 lb/.test(same) && (await A.inputValue('#newForm [name="l"]')) === "42" && (await A.inputValue('#newForm [name="w"]')) === "44" && (await A.inputValue('#newForm [name="h"]')) === "50" && (await A.inputValue('#newForm [name="weight"]')) === "125" && !(await A.isChecked('#newForm [name="dmg"]')) && (await A.inputValue('#newForm [name="customer"]')) === "Test Builders" && (await A.inputValue('#newForm [name="job"]')) === "Weighed Arrival" && tall44(await tapSizes(A, '#newForm [data-sc="samelast"]')), same);
   await A.fill('#newForm [name="customer"]', ""); await A.locator('#newForm [name="customer"]').pressSequentially("Test");
   const sugg = await A.evaluate(() => [...document.querySelectorAll("#dlCust option")].map(o => `${o.value} (${o.label})`).join("; "));
   ok("receiving: Customer suggests the customers already stored, with their item counts", (await A.getAttribute('#newForm [name="customer"]', "list")) === "dlCust" && /Test Builders \(\d+ items?\)/.test(sugg), sugg);
