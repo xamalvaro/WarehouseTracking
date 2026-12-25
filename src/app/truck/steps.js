@@ -23,12 +23,14 @@ function sideWords(p, truck) {
   return left <= right ? "Left side" : "Right side";
 }
 // Where an item goes. p: a placed item (src/packer.js). under: the number of the item it goes on, when it goes on one.
-// short: for the printed sheet, where a line has less room.
+// short: for the printed sheet, where a line has less room, and says when it goes in by the side door (SV:4).
 export function putWords(p, truck, under, short = false) {
-  if (p.on !== null) return `On top of ${under}`;
+  const door = short && p.via,
+    said = words => (door ? `Side door: ${words[0].toLowerCase()}${words.slice(1)}` : words);
+  if (p.on !== null) return said(`On top of ${under}`);
   const wall = wordsFor(truck, "front wall"),
     from = p.x ? `${feetWords(p.x)} from ${short ? wall.replace(" wall", "") : `the ${wall}`}` : `against the ${wall}`;
-  return `${sideWords(p, truck)}, ${from}`;
+  return said(`${sideWords(p, truck)}, ${from}`);
 }
 // Which way round it stands; "" for a square one, which has no long side.
 export const wayWords = (p, truck) =>
@@ -80,6 +82,12 @@ export function sameStart(was, trip) {
     fits = placed.every(p => p.x + by + p.l <= truck.l) && clearOfWells(truck, placed, by);
   return fits && over(by) <= over(0) ? placed.map(p => ({ ...p, x: p.x + by })) : placed;
 }
+
+// The numbers of the items that go in by the side door, said beside it in the drawings from above; "" when none does.
+export const doorNumbers = loads => {
+  const via = loads.filter(p => p.via).map(p => p.n);
+  return via.sort((a, b) => a - b).join(", ");
+};
 
 // ---------- The numbers in the drawings from above, on the page and on the sheet ----------
 const LEAST = 7; // pixels: smaller than this a number can't be read, and is left off

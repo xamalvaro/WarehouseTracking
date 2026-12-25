@@ -1552,6 +1552,24 @@ describe("warehouse map against the emulators", () => {
       await save(ana, "p1", { truck: planTruckDoc(TRUCKS.box26) }, "name");
       assert.equal((await get("plans/p1")).truck.kind, "box");
     });
+    test("a plan that uses a van's side door (SV:4): saved by a worker, and an app from before it can't save over it", async () => {
+      const van = TRUCKS.sprinter3500, on = planTruckDoc(van, true), { sideDoor, ...older } = on, kept = { at: ["130/0/40/48/1/0//a"], off: ["pass/b"] };
+      const to = (o, name, was) => ana.sync.savePlan("p1", plan6(o), { save: name, was });
+      await assert.rejects(to({ truck: { ...on, sideDoor: 1 } }, "x", ""), DENIED);
+      await assert.rejects(to({ truck: { ...planTruckDoc(TRUCKS.box26), sideDoor: true } }, "x", ""), DENIED, "a box truck has none");
+      await assert.rejects(alice.sync.saveTruck("t1", { ...truckDoc(van), sideDoor: true }, "van"), DENIED, "it belongs to the plan");
+      await to({ truck: older }, "old", ""); // a plan from before it
+      await to({ truck: older, order: ["4200"] }, "old2", "old"); // which that app still saves
+      await to({ truck: on }, "on", "old2");
+      assert.equal((await get("plans/p1")).truck.sideDoor, true);
+      for (const o of [{ truck: older }, { truck: older, places: kept }, { truck: { ...older, kind: "box", liftgate: 3000 } }]) await assert.rejects(to(o, "x", "on"), DENIED, JSON.stringify(o));
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "name", was: "on" });
+      await to({ truck: planTruckDoc(van) }, "off", "name");
+      await to({ truck: older }, "old3", "off");
+      await to({ truck: on }, "on2", "old3");
+      await to({ truck: planTruckDoc(TRUCKS.box26) }, "box", "on2"); // another truck in its place, from any app
+      assert.equal((await get("plans/p1")).truck.kind, "box");
+    });
     test("a broken plan is refused, and one saved from an older save than the one there", async () => {
       for (const [why, o] of [["a long name", { name: "x".repeat(61) }], ["no items", { ids: [] }], ["too many items", { ids: Array(501).fill("a") }],
         ["a bad truck", { truck: truck({ doorH: 91 }) }], ["another field", { note: "x" }]])
@@ -1582,7 +1600,7 @@ describe("warehouse map against the emulators", () => {
     test("the plans that take the rules the longest are saved: moved by hand, a van made a trailer, saved again, renamed", async () => {
       const places = { at: Array.from({ length: 500 }, (_, k) => `${k}/0/48/40/1/0//i${k}`), off: ["hand/b"] }, trailer = planTruckDoc(TRUCKS.trailer53);
       let was = "";
-      for (const t of [planTruckDoc(TRUCKS.sprinter3500), planTruckDoc(TRUCKS.sprinter2500), trailer, { ...trailer, l: 600 }]) {
+      for (const t of [planTruckDoc(TRUCKS.sprinter3500, true), planTruckDoc(TRUCKS.sprinter2500, true), trailer, { ...trailer, l: 600 }]) {
         await save(ana, "p1", { truck: t, places }, was);
         const p = await get("plans/p1");
         assert.deepEqual(p.truck, t);

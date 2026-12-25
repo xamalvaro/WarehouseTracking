@@ -63,6 +63,9 @@ test("a van (SV:2) goes to the database and back; it always says its axles and t
     own = { ...sprinter2500, name: "White Sprinter", between: 50, axles: axlesOf("van", { ...axleBoxes("van"), vanRear: 110, vanFrontMax: 4000 }) };
   assert.deepEqual([own.axles.front, own.axles.rear, own.axles.max.front], [-60, 110, 4000]);
   for (const t of [own, sprinter2500]) for (const doc of [truckDoc, planTruckDoc]) assert.deepEqual(truckFrom(doc(t)), t);
+  // Whether a plan uses its side door (SV:4) is on the plan's copy only, always, and is a change to save.
+  assert.deepEqual([planTruckDoc(own).sideDoor, planTruckDoc(own, true).sideDoor, "sideDoor" in truckDoc(own), "sideDoor" in planTruckDoc(TRUCKS.box26, true)], [false, true, false, false]);
+  assert.ok(samePlan(plan({ sideDoor: false }), plan(), [], []) && !samePlan(plan({ sideDoor: true }), plan(), [], []));
   // Two usual vans, one kind: the 3500 comes back with its own axle numbers, not the 2500's.
   const back = truckFrom(planTruckDoc(sprinter3500));
   assert.deepEqual([back.axles, back.between, truckDoc(back)], [AXLES.sprinter3500, 39, truckDoc(sprinter3500)]);

@@ -65,6 +65,13 @@ const VAN = [
   item(64, ["crate", 24, 24, 30, 900], ["Northside Demo", "Quay 7"]),
   item(65, ["box", 30, 24, 30, 150], ["Northside Demo", "Quay 7"]),
 ];
+// For the side door (SV:4): three stops, of which the Sprinter 3500 takes one pallet by its rear doors.
+const SIDE = [
+  item(70, ["pallet", 48, 40, 50, 520], ["Test Builders", "Dock Street Library"]),
+  item(71, ["pallet", 48, 40, 46, 480], ["Northside Demo", "Lobby 9"]),
+  item(72, ["pallet", 48, 40, 48, 450], ["Acme Interiors", "Suite 512"]),
+  item(73, ["crate", 36, 24, 36, 160], ["Acme Interiors", "Suite 512"]),
+];
 const JOBS = WHO.map(w => w[1]).join(", ");
 
 const browser = await chromium.launch();
@@ -109,7 +116,7 @@ try {
   await clearAuth();
   await allow("ana@example.com");
   await allow("sam@example.com", { admin: true });
-  await putMany([...ITEMS, ...STOPS, ...BYHAND, ...VAN]);
+  await putMany([...ITEMS, ...STOPS, ...BYHAND, ...VAN, ...SIDE]);
   const [{ page: A, errors: aErr, ctx: aCtx }, { page: S, errors: sErr, says }] = await Promise.all([
     person("ana@example.com", "Ana Torres", { ...devices["Pixel 7"], colorScheme: "light" }),
     person("sam@example.com", "Sam Rivera", { viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2, colorScheme: "dark" }),
@@ -927,6 +934,77 @@ try {
   await until(() => in3d(S, () => window.__app.truck3d()?.count() > 0), 20000);
   await S.waitForTimeout(500);
   await S.screenshot({ path: SHOTS + "truck-desktop-night-van-3d.png" });
+
+  // ---- the side door (SV:4): offered, used, loaded, on the sheet, saved and opened by someone else ----
+  await A.click('#truck [data-close="truck"]');
+  await A.click('[data-pk="clear"]');
+  await add(A, "Dock Street Library, Lobby 9, Suite 512");
+  await A.click('[data-pk="truck"]');
+  await A.click("#tkFlat");
+  await pickTruck(A, "Sprinter 3500");
+  const sideBox = async p => ((await p.isVisible("#tkSideBox")) ? await text(p, "#tkSideBox") : ""),
+    fitsNow = async p => Object.values((await counts(p)) || {}).join(" of ");
+  const rearOnly = await fitsNow(A);
+  ok("The side door is offered when more items fit with it, and nothing goes in by it until it is tapped", rearOnly === "2 of 4" && /4 of 4 items fit with the side door ?You need a forklift on that side, not a dock\. ?Use it$/.test(await sideBox(A)) && (await text(A, "#tkDraw .tksidedoor")) === "Side door", rearOnly + (await sideBox(A)));
+  await A.locator("#tkSideBox").scrollIntoViewIfNeeded();
+  await A.screenshot({ path: SHOTS + "side-door-phone-1-offer.png", style: "#toast{visibility:hidden}" });
+  await A.click("#tkSideGo");
+  ok("…Use it: they all fit, and it says which items go in by it, by the door and in the list too", (await fitsNow(A)) === "4 of 4" && /Items 3 and 4 go in through the side door ?You need a forklift on that side, here and at their stops\. ?Rear doors only$/.test(await sideBox(A)) && (await text(A, "#tkDraw .tksidedoor")) === "Side door 3, 4" && (await A.locator("#tkOrder b:text-is('Side door')").count()) === 2 && (await A.isHidden("#tkBehind")), (await fitsNow(A)) + (await sideBox(A)) + (await text(A, "#tkOrder")));
+  await A.locator("#tkSideBox").scrollIntoViewIfNeeded();
+  await A.screenshot({ path: SHOTS + "side-door-phone-2-used.png", style: "#toast{visibility:hidden}" });
+  const narrow = [];
+  for (const width of [320, 412]) {
+    await A.setViewportSize({ width, height: 839 });
+    await A.waitForTimeout(150);
+    narrow.push(await A.evaluate(() => { const t = document.querySelector("#truck"), b = document.querySelector("#tkSideBox .tkstack"); return Math.max(t.scrollWidth - t.clientWidth, b.scrollWidth - b.clientWidth); }));
+  }
+  ok("…its button is 44 px, and nothing sticks out on a 320 px phone", !(await small(A)).length && narrow.every(n => n <= 0), narrow.join() + (await small(A)).join());
+  await A.click("#tkSideGo");
+  const back2 = [await fitsNow(A), await A.evaluate(() => document.activeElement.id)];
+  await A.click("#tkSideGo");
+  await pickTruck(A, "26 ft box truck");
+  const boxOne = await sideBox(A);
+  await pickTruck(A, "Sprinter 3500");
+  ok("…Rear doors only puts it back, the cursor staying on the button; a box truck has no side door to say anything of", back2.join() === "2 of 4,tkSideGo" && boxOne === "" && (await fitsNow(A)) === "4 of 4", back2.join() + boxOne);
+  // Moved by hand it stays as it is, one that goes in by the side door too.
+  await A.click("#tkMove");
+  await A.locator("#tkOrder [data-tload]").nth(3).click();
+  await A.click('[data-tway="right"]');
+  const byDoor = await fits(A);
+  await A.click("#tkDone");
+  ok("…an item that goes in by it can be moved by hand, and keeps its door", /^Right side, against the partition, in by the side door$/.test(byDoor) && (await fitsNow(A)) === "4 of 4" && /^Side doorItems 3 and 4 go/.test(await sideBox(A)), byDoor + (await sideBox(A)));
+  await A.click("#tkSave");
+  await A.fill("#tkNameIn", "Side door run");
+  await A.keyboard.press("Enter");
+  const sidePlan = await until(async () => (await planDocs()).find(p => p.name === "Side door run"));
+  await A.click("#tkPrint");
+  const sideSheet = await A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return d.textContent.replace(/\s+/g, " "); });
+  ok("The loading sheet says it by the door and where each goes", /Side door: 3, 4/.test(sideSheet) && (sideSheet.match(/Side door: (left|right) side/g) || []).length === 2, sideSheet);
+  await A.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
+  await A.click("#tkStart");
+  const goBy = [], roomBy = [];
+  for (let k = 0; k < 4; k++) {
+    goBy.push(/Go in by ?(Side door|Rear doors)/.exec(await step())?.[1]);
+    if (k === 2) {
+      for (const [width, height] of [[320, 640], [375, 667], [412, 839]]) {
+        await A.setViewportSize({ width, height });
+        await A.waitForTimeout(150);
+        roomBy.push(await A.evaluate(() => Math.round(document.querySelector("#tkFoot").getBoundingClientRect().top - Math.max(...[...document.querySelectorAll("#tkStep .tksthead, #tkStep dd")].map(e => e.getBoundingClientRect().bottom)))));
+      }
+      await A.screenshot({ path: SHOTS + "side-door-phone-4-loading.png", style: "#toast{visibility:hidden}" });
+    }
+    await A.click("#tkNext");
+    await A.waitForTimeout(400);
+  }
+  ok("Loading says which door each goes in by, the side door last, every line above the buttons", goBy.join() === "Rear doors,Rear doors,Side door,Side door" && roomBy.slice(1).every(n => n >= 0), goBy.join() + roomBy.join());
+  await A.click("#tkEnd");
+  if (!(await S.isVisible("#tkPlans"))) await S.click("#tkPlansBtn");
+  await until(() => planRow(S, "Side door run").isVisible());
+  await planRow(S, "Side door run").locator("button").first().click();
+  ok("A worker's plan that uses the side door is saved, and opens the same for someone else", sidePlan?.truck.sideDoor === true && (await fitsNow(S)) === "4 of 4" && /^Side doorItems 3 and 4 go/.test(await sideBox(S)) && (await text(S, "#tkSave")) === "Saved", JSON.stringify(sidePlan?.truck) + (await sideBox(S)) + (await text(S, "#tkSave")));
+  await until(() => in3d(S, () => window.__app.truck3d()?.count() === 4), 20000);
+  await S.waitForTimeout(500);
+  await S.screenshot({ path: SHOTS + "side-door-desktop-night.png", style: "#toast{visibility:hidden}" });
 
   ok("No errors on either screen", !aErr.length && !sErr.length, [...aErr, ...sErr].slice(0, 3).join(" | "));
 } catch (e) {

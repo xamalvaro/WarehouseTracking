@@ -2,10 +2,10 @@
 // stops and what is OK to stack on (TP:4) are in stops.js and stacking.js; loading step by step and the
 // printed sheet (TP:5) in loading.js and sheet.js; our trucks and saved plans (TP:6) in our-trucks.js and plans.js;
 // moving items by hand (TP:7) in moving.js; the weight on each axle (WD:3) in axle-weights.js; what
-// holds the load, and the liftgate (WD:5), in holding.js and hold-list.js; the driver's link (DR:1) in trip.js.
+// holds the load, and the liftgate (WD:5), in holding.js and hold-list.js; the side door's box (SV:4) in side-door.js; the driver's link (DR:1) in trip.js.
 import "../../truck.css";
 import { legWeights } from "../../axles.js";
-import { checkPlaces, neverFits, packTruck, trucksNeeded } from "../../packer.js";
+import { checkPlaces, neverFits, packTruck, sideDoorOf, trucksNeeded } from "../../packer.js";
 import { goodWeight, onHold } from "../../model.js";
 import { $, esc, plural, toast } from "../base/dom.js";
 import { dlgClosed, dlgStays, openDlg, closeDlg } from "../base/dialogs.js";
@@ -56,6 +56,7 @@ import { leaveOurs, listenOurs, renderTrucks, truckNow, wireOurs } from "./our-t
 import { closePanel, panelOpen, showPanel } from "./panels.js";
 import { leaveSaved, listenSaved, mayLeave, openSaved, renderPlans, wirePlans } from "./plans.js";
 import { sheetHtml } from "./sheet.js";
+import { renderSideDoor, wireSideDoor } from "./side-door.js";
 import { putWords } from "./steps.js";
 import { moveStop, stopColor, stopsHtml, stopsOf } from "./stops.js";
 import { leaveTrip, renderTrip, wireTrip } from "./trip.js";
@@ -84,7 +85,7 @@ function heldPlan(load, held) {
         const was = off.get(it.id),
           packed = [...NO_ROOM, "door", "size", "between"].includes(was), // left out when it was packed: this may be another truck
           why = packed ? "packed" : isWhy(was) ? was : "new"; // a later app may save a reason this one doesn't know
-        return { id: it.id, why: neverFits(it, load.truck) || (packed && heavy(it) ? "weight" : why) };
+        return { id: it.id, why: neverFits(it, load.truck, load.sideDoor) || (packed && heavy(it) ? "weight" : why) };
       }),
     rest = new Set(left.filter(x => NO_ROOM.includes(x.why)).map(x => x.id));
   return {
@@ -92,6 +93,15 @@ function heldPlan(load, held) {
     left,
     trucks: 1 + trucksNeeded({ ...load, items: load.items.filter(it => rest.has(it.id)) }),
   };
+}
+
+const planOf = load => (KEPT.held ? heldPlan(load, KEPT.held) : packed(load));
+// How many items would be on it with the side door too (SV:4), when that is more; else 0.
+function withSideDoor(load, plan) {
+  if (load.sideDoor || !plan.left.length || !sideDoorOf(load.truck)) return 0;
+  const more = { ...load, sideDoor: true },
+    n = (KEPT.held ? checkPlaces({ ...more, places: KEPT.held.at }) : packTruck(more)).placed.length;
+  return n > plan.placed.length ? n : 0;
 }
 
 // The plan for what is on the pick list, or in the saved plan open, now. Worked out again only when an item's size or weight, the list or the truck
@@ -117,20 +127,23 @@ function planNow() {
       items,
       stops: several ? stops.map(s => s.key) : [],
       stackOn: going.filter(stackOk).map(it => it.id),
+      sideDoor: KEPT.sideDoor && !!sideDoorOf(truck),
     },
     key = JSON.stringify([load, KEPT.held]);
   if (key !== TK.key) {
-    TK.plan = KEPT.held ? heldPlan(load, KEPT.held) : packed(load);
+    TK.plan = planOf(load);
+    TK.plan.offer = withSideDoor(load, TK.plan);
     const trip = { ...load, placed: TK.plan.placed };
     TK.plan.weights = legWeights(trip);
     TK.plan.holding = holdingOf(trip, !!KEPT.held);
     TK.key = key;
   }
-  const { placed, left, totals, trucks, weights, holding, behind = [] } = TK.plan;
+  const { placed, left, totals, trucks, weights, holding, offer, behind = [] } = TK.plan;
   return {
     load,
     weights,
     holding,
+    offer,
     behind,
     truck,
     its,
@@ -319,6 +332,7 @@ function renderLists(P) {
     `<div><b>${loads.length}<i> of ${P.count}</i></b> <span>${P.count === 1 ? "item fits" : "items fit"}</span></div><div><b>${Math.round(totals.floorPct)}%</b> <span>floor used</span></div><div><b>${totals.lbs.toLocaleString("en-US")}</b> <span>lbs of ${truck.maxLbs.toLocaleString("en-US")}</span></div>`,
   );
   $("#tkBar").style.width = `${Math.min(100, (100 * totals.lbs) / truck.maxLbs).toFixed(1)}%`;
+  renderSideDoor(P, put, homeBtn);
   renderAxles(P);
   renderHolding(P.holding, put);
   // By job or by customer stays in reach while either makes several stops.
@@ -376,7 +390,7 @@ function renderLists(P) {
             several && (!k || stopAt.get(loads[k - 1].id) !== s)
               ? `<li class="cthead">Stop ${s + 1} · ${esc(stops[s].name)}</li>`
               : "";
-        return `${head}<li${sel ? ` class="here"` : ""}><button type="button" data-tload="${esc(p.id)}" aria-pressed="${sel}"><u style="background:${p.c}">${k + 1}</u><span>${nameHtml(it)}<small>${sizeWords(it)}</small>${p.on === null ? "" : `<small>On top of ${numberOf(loads, p.on)}</small>`}</span></button></li>`;
+        return `${head}<li${sel ? ` class="here"` : ""}><button type="button" data-tload="${esc(p.id)}" aria-pressed="${sel}"><u style="background:${p.c}">${k + 1}</u><span>${nameHtml(it)}<small>${sizeWords(it)}</small>${p.via ? "<small><b>Side door</b></small>" : ""}${p.on === null ? "" : `<small>On top of ${numberOf(loads, p.on)}</small>`}</span></button></li>`;
       })
       .join(""),
   );
@@ -555,6 +569,7 @@ export function wireTruck() {
     },
     picked: () => TK.picked,
   });
+  wireSideDoor(() => renderTruck());
   wireAxles({ planNow, draw: () => truckShown() && renderTruck() });
   wireLoading({ planNow, draw: renderTruck, stop: leaveSteps });
   // Esc with a panel, Choose or Enter weights open closes only that, and while loading or moving items it goes back to the plan. Heard before

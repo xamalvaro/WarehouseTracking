@@ -21,6 +21,9 @@ test("where an item goes, in words", () => {
   // In a van the front wall is the partition (SV:3).
   const van = TRUCKS.sprinter2500;
   assert.deepEqual([putWords(at(126, 0, 40, 40), van), putWords(at(126, 0, 40, 40), van, 0, true), putWords(at(0, 0, 40, 40), van), wayWords(at(0, 0, 48, 40), van)], ["Left side, 10 ft 6 in from the partition", "Left side, 10 ft 6 in from partition", "Left side, against the partition", "Long side along the van"]);
+  // By the side door (SV:4) only the sheet says so here: the page has a line of its own for it.
+  const via = at(54, 22, 40, 48, { via: "side" });
+  assert.deepEqual([putWords(via, van), putWords(via, van, 0, true), putWords({ ...via, on: "b" }, van, 4, true)], ["Right side, 4 ft 6 in from the partition", "Side door: right side, 4 ft 6 in from partition", "Side door: on top of 4"]);
   assert.deepEqual([at(0, 0, 40, 48), at(0, 0, 48, 40), at(0, 0, 40, 40)].map(p => wayWords(p, truck)), ["Long side across the truck", "Long side along the truck", ""]);
 });
 

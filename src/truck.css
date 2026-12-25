@@ -56,6 +56,7 @@
 .tkends{display:flex;justify-content:space-between;margin:2px 0;font-size:12px;color:var(--mist)}
 .tkwall{fill:var(--floor);stroke:var(--steel)}.tkwell{fill:var(--steel);opacity:.75}.tkdoor{fill:none;stroke:var(--accent)}
 .tksidedoor{margin:0 0 1px;font-size:12px;line-height:17px}
+.tkvia{padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--accent) 30%,transparent)}#tkSideSay b{display:block}#tkSideSay small{color:inherit}
 .tkitem{cursor:pointer}.tkitem rect{stroke:rgba(0,0,0,.4)}
 .tkitem text{fill:#fff;stroke:rgba(0,0,0,.55);paint-order:stroke;font-weight:700;text-anchor:middle}
 .tkitem.later rect{fill:none;stroke:var(--steel);}.tkitem.now rect{fill:var(--accent)}.loading .tkitem{cursor:default}
