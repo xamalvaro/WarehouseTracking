@@ -11,7 +11,7 @@ import { ITEMS_L, RACKS, FACES, SHELVES, FC, sizesNow } from "../base/racks-draw
 import { ITEMS, LOST, SHIPPED, needsSpot, FLOOR_LOADS } from "../base/item-lists.js";
 import { started, ADMIN, SAVED } from "../data/from-server.js";
 import { floorStorages } from "../base/floor-places.js";
-import { LB, labShelfFace } from "../scan/print-labels.js";
+import { LB, labShelfFace, labShelves } from "../scan/print-labels.js";
 import { lastImport } from "../settings/import-items.js";
 import { PEOPLE } from "../settings/people.js";
 import { leaveSettings, openClip } from "../settings/settings.js";
@@ -197,6 +197,24 @@ export function checklistPrinted() {
     if (n > P.docks) {
       P.docks = n;
       Sync.markPrints({ docks: n });
+    }
+  } else if (LB.what === "all") {
+    // Everything at once: one note holding only what wasn't noted yet, with the same limits as each kind alone.
+    const faces = Object.keys(FACES).filter(id => !P.faces[id]),
+      shelves = labShelves().filter(f => !P.shelves[f.rack]),
+      floors = floorStorages().filter(f => !P.floors[f.code] && f.code && f.code.length <= 40),
+      docks = Math.min(9, LAYOUT.filter(o => o.kind === "dock").length),
+      add = {};
+    if (faces.length) add.faces = Object.fromEntries(faces.map(id => [id, true]));
+    if (shelves.length) add.shelves = Object.fromEntries(shelves.map(f => [f.rack, true]));
+    if (floors.length) add.floors = Object.fromEntries(floors.map(f => [f.code, true]));
+    if (docks > P.docks) add.docks = docks;
+    if (Object.keys(add).length) {
+      P.faces = { ...P.faces, ...add.faces };
+      P.shelves = { ...P.shelves, ...add.shelves };
+      P.floors = { ...P.floors, ...add.floors };
+      if (add.docks) P.docks = add.docks;
+      Sync.markPrints(add);
     }
   } else if (LB.what === "import") {
     const t = Math.max(0, ...lastImport().map(importTime));

@@ -622,8 +622,7 @@ try {
   await put("meta/printed", { ...pr, faces: { R1e: true, R2w: true, R3w: true, R3e: true, R4w: true } });
   await until(async () => /Not printed yet: Rack 2$/.test((await rowOf("Print labels for racks")).text), 5000);
   ok("SU:4: …a rack with two aisles is printed once both are", /Not printed yet: Rack 2$/.test((await rowOf("Print labels for racks")).text), (await rowOf("Print labels for racks")).text);
-  const ALL_FACES = { R1e: true, R2w: true, R2e: true, R3w: true, R3e: true, R4w: true };
-  await put("meta/printed", { ...pr, faces: ALL_FACES });
+  await D.selectOption("#labWhat", "all").catch(() => {}); await dClick("#labPrint");
   await until(async () => (await rowOf("Print labels for racks")).done === true, 5000);
   ok("SU:4: …every place's labels printed ticks it", (await rowOf("Print labels for racks")).done === true);
   await dClick("#scanBack");
