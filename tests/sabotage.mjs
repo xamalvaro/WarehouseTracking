@@ -554,6 +554,14 @@ export const SABOTAGE = [
   },
   // SU:3a: racks are added and deleted on a new copy only, so these are checked by tests/new-copy.mjs (suite "copy").
   {
+    name: "Printing every label unticks the checklist's step while its notes are heard back",
+    suite: "copy",
+    file: "src/sync.js",
+    find: "  notesOut.add(what);",
+    put: "",
+    fails: ["SU:4: …once, without unticking while the notes are on their way"],
+  },
+  {
     name: "Back is never offered on the setup screen (TU:1)",
     suite: "copy",
     file: "src/app/setup/setup-screen.js",
