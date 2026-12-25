@@ -4,5 +4,6 @@
 - Also here: the glossary, the guide and What's new for the two fixes built beside this one (Same as last, print every label) and the glossary for the shorter tour.
 - Chosen: Ship on that screen sends only this truck's items, since the list may hold another truck's too. It never ships by itself, and a double press on the last item can't reach it.
 - Left as it is: the pick list's own Ship still sends everything ticked, so pressed while a truck is being loaded it ships what is on that truck so far. Undo brings it back.
+- Found by a check that failed once on GitHub: with the cursor on **Start loading** or another plain button, any change from elsewhere made the truck page jump, so a tap could land on the wrong thing. It was there before; the tick coming back made it common. Fixed (`holdStill` in `src/app/truck/truck-page.js`), with a check that fails without the fix.
 - Evidence: see the pull request.
 - Not tested: a real warehouse, gloves on a real phone.
