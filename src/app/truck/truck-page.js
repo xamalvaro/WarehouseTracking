@@ -195,9 +195,11 @@ function holdStill(draw) {
     onScreen = b => top(b) >= 0 && top(b) < innerHeight,
     a = document.activeElement,
     mark = page.scrollTop > 0 && ($("#tkSide").contains(a) && onScreen(a) ? a : shown().find(onScreen)),
-    was = mark && { top: top(mark), name: JSON.stringify(mark.dataset) };
+    // By its id too: Start loading and the other plain buttons have no data of their own to tell them apart.
+    named = b => b.id + JSON.stringify(b.dataset),
+    was = mark && { top: top(mark), name: named(mark) };
   draw();
-  const now = was && shown().find(b => JSON.stringify(b.dataset) === was.name);
+  const now = was && shown().find(b => named(b) === was.name);
   if (now) page.scrollTop += top(now) - was.top;
 }
 // still: false after a stop is moved, whose row is meant to move.

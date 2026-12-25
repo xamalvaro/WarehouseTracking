@@ -878,7 +878,12 @@ try {
   await S.click("#tkDone");
   await S.click("#tkStart");
   await S.click("#tkNext");
-  await S.click("#tkStop");
+  // The item's tick on the pick list comes back from the database and draws the page again, just as someone goes to tap.
+  const moveAt = () => S.evaluate(() => Math.round(document.querySelector("#tkMove").getBoundingClientRect().top));
+  await S.evaluate(() => document.querySelector("#tkStop").click());
+  const y3 = await moveAt();
+  await S.waitForTimeout(600);
+  ok("Back on the plan with the cursor on a button, a change from elsewhere doesn't move the page", Math.abs((await moveAt()) - y3) < 2, `${y3} then ${await moveAt()}`);
   await S.click("#tkMove", { force: true });
   ok("Not while a loading is under way: it says to start over first", /Press Start over first/.test(await text(S, "#toast")) && (await S.isHidden("#tkDone")), await text(S, "#toast"));
 
