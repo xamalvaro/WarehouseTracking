@@ -10,7 +10,8 @@ export const LINK_DAYS = 3, // a link works this long after it was made…
   TRIP_KEEP_DAYS = 60,
   STOP_NAME_MAX = 80,
   NOTE_MAX = 200,
-  UNDO_MS = MINUTE; // the rules allow 15 seconds more, for a slow connection
+  UNDO_MS = MINUTE, // the rules allow 15 seconds more, for a slow connection
+  CUSTOMER_EMAILS = 3; // to one customer about one stop, corrections counted (DR:3)
 const CLOCK_OFF = 5 * MINUTE; // how far off a phone's clock may be before the database's time is shown instead
 
 // What a driver can say of a delay: how late (minutes, null: not sure) and why.
@@ -41,6 +42,10 @@ export const loadedStops = (stops, onTruck) =>
 export const markOf = (trip, k) => trip.marks[k] || { done: null, late: null, at: null };
 export const isDone = (trip, k) => markOf(trip, k).done !== null;
 export const doneCount = trip => trip.stops.filter((s, k) => isDone(trip, k)).length;
+// The customers emailed that this stop is dropped off, as it stands now (DR:3): [{ name, at, more }]. at: when they were;
+// more: they can still get the correction. trip.told: { "0": [{ name, at, done, people, more }] }, done: the mark told about.
+export const emailedNow = (trip, k) =>
+  isDone(trip, k) ? (trip.told?.[k] || []).filter(c => c.people > 0 && c.done === markOf(trip, k).at) : [];
 export const allDone = trip => doneCount(trip) === trip.stops.length;
 // The next stop not done after k, starting over at the first; -1 when every one is done.
 export function nextStop(trip, k = -1) {

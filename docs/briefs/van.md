@@ -46,6 +46,14 @@ Read first: `docs/specs/van.md` (numbers, rules, what was tried), `docs/specs/tr
 **Checks, lean:** rules: a good van, one without `between`, a box truck with it, a worker refused, an older app's save. Unit: there and back. No browser step yet.
 
 ## SV:3 The van on the page
+**What SV:2 left (merged, PR 169)**
+- One of our own vans always has the id `sprinter2500` and its own `axles`, also when it was made from the 3500. So everything is drawn and worded from the truck's numbers (`between`, `wellsOf`), never from its id. `usualTruck(kind)` gives a kind's usual truck.
+- To show the Van button: take `hidden` off it in `index.html`, and remove the marked rule under `.tkkind` in `src/truck.css`. **From then on vans can be saved: this is where the one-way door opens.**
+- Today's 3D draws a van as a trailer, and the form still says "truck" for a van in places ("This truck's own numbers").
+- An older app leaves vans out of its list and is refused when it saves over a plan's van (ADR 0030, point 7).
+- No new check on plans in `firestore.rules`: the rules stop at 1,000 steps a save, and a trailer's plan is close to that.
+- Also new since the brief: **Send to driver** and its panel (`src/app/truck/trip.js`) on the truck page. Try it once with a van's plan.
+
 **What it does**
 - The two usual vans in the list, after the trailer (the pictures show one, called Sprinter van: the names are Sprinter 2500 and Sprinter 3500), and the Van button in the form.
 - **3D** (`src/truck3d.js`): the van's nose, the wells as boxes, the side door as an outline on the right wall. **Flat view and the printed sheet:** the wells in both drawings, "Side door" above its line; on the sheet readable in black and white.

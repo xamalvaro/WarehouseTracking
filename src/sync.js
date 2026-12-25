@@ -11,7 +11,7 @@ import { PLAN_VERSION } from "./layout.js";
 import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
 import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
-import { LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
+import { CUSTOMER_EMAILS, LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -281,7 +281,7 @@ export function listen(dataFn, statusFn) {
     let custHeard = false;
     custs = onSnapshot(collection(db, "customers"), { includeMetadataChanges: true }, cs => {
       if (!cs.metadata.fromCache) custHeard = true;
-      const list = cs.docs.map(d => ({ email: d.id, view: String(d.data().view || ""), name: String(d.data().name || "") }));
+      const list = cs.docs.map(d => ({ email: d.id, view: String(d.data().view || ""), name: String(d.data().name || ""), emailDrops: d.data().emailDrops !== false }));
       onData({ customers: { list, unknown: !custHeard } });
     }, () => { custs = null; onData({ customers: null }); });
     // Settings › Email alerts (ADR 0021): who is ticked, and when the server part last sent an email or made a backup.
@@ -574,7 +574,10 @@ export const setAlert = (email, on) => send(setDoc(doc(db, "meta", "alerts"), { 
 // ---- customer access (CV, ADR 0018) ----
 // Customer contacts (Settings › Customer access, admins only; the rules refuse anyone else, and an email on the
 // allowed list). view: the customer's key (viewKey in src/storage.js); name: the customer's name as shown.
-export const addCustomer = (email, name) => send(setDoc(doc(db, "customers", email), { view: viewKey(name), name: String(name).replace(/\s+/g, " ").trim().slice(0, 80) }));
+// Merged, so giving a contact another customer keeps their emailDrops tick.
+export const addCustomer = (email, name) => send(setDoc(doc(db, "customers", email), { view: viewKey(name), name: String(name).replace(/\s+/g, " ").trim().slice(0, 80) }, { merge: true }));
+// Email them drop-offs (DR:3), admins. emailDrops: true or false; a contact without it is ticked.
+export const setCustomerEmails = (email, on) => send(updateDoc(doc(db, "customers", email), { emailDrops: on }));
 export const removeCustomer = email => send(deleteDoc(doc(db, "customers", email)));
 
 // Customer views: staff phones (anyone on the list) save each customer's summary from the items they hold, so a
@@ -670,13 +673,13 @@ export function listenView(email, key, fn) {
 }
 
 // Shipped history (6B): a customer contact's own customer's shipments, newest first, at most n of them (their page
-// asks for more with Show older). fn(list) on each change, list: [{ id, at, dock, slip, items }]; fn(null) when the
-// database refuses.
+// asks for more with Show older). fn(list) on each change, list: [{ id, at, dock, slip, items, drops }]; fn(null) when the
+// database refuses. drops: written by the server part only (DR:3, functions/driver-alerts.js).
 export function listenShipped(key, n, fn) {
   return onSnapshot(query(collection(db, "views", key, "shipped"), orderBy("at", "desc"), limit(n)), s => {
     fn(s.docs.map(d => {
       const x = d.data();
-      return { id: d.id, at: Number(x.at) || 0, dock: Number(x.dock) || 0, slip: String(x.slip || ""), items: Array.isArray(x.items) ? x.items : [] };
+      return { id: d.id, at: Number(x.at) || 0, dock: Number(x.dock) || 0, slip: String(x.slip || ""), items: Array.isArray(x.items) ? x.items : [], drops: Array.isArray(x.drops) ? x.drops : [] };
     }));
   }, () => fn(null));
 }
@@ -855,7 +858,7 @@ export const projectId = () => (db ? db.app.options.projectId : "");
 
 // ---- our trucks and saved truck plans (TP:6, ADR 0030; the truck page only, while it is open) ----
 // Our trucks (meta/trucks), picked by everyone on the list. fn(trucks) on each change, trucks: { id: { name, kind, l, w,
-// h, doorW, doorH, maxLbs, axles (WD:2, only when they aren't the usual ones) } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
+// h, doorW, doorH, maxLbs, axles (WD:2, only when they aren't the usual ones; a van's always), liftgate, between (SV:2, a van's) } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
 // itself said so, not this phone's copy. Returns the stop function.
 export function listenTrucks(fn) {
   return onSnapshot(doc(db, "meta", "trucks"), { includeMetadataChanges: true }, s => {
@@ -958,18 +961,22 @@ export const markNotDone = (id, k, at) => runTransaction(db, async tx => {
   tx.update(trip, { doneAt: null });
 });
 const msOf = t => (t && t.toMillis ? t.toMillis() : null);
+// trips/{id}/staff/told (the server part's) as src/trips.js's emailedNow reads it.
+const toldOf = d => Object.fromEntries(Object.entries(d?.stops || {}).map(([k, s]) => [k, Object.values(s.customers || {}).map(c => ({
+  name: c.name, at: c.at, done: msOf(c.done), people: c.to.length - c.bad.length, more: c.sent < CUSTOMER_EMAILS,
+}))]));
 // A plan's trips, newest first, with what the drivers pressed as it comes in (the shape in src/trips.js). fn(trips), or
 // fn(null) when the database refuses (its rules are older than this app). Returns the stop function.
 export function listenTrips(plan, fn) {
-  const open = new Map(); // trip id -> { d, marks, items, stop }
+  const open = new Map(); // trip id -> { d, marks, items, told, stop }
   let heard = false, live = true;
   const tell = () => {
     const all = [...open.entries()];
-    if (live && heard && all.every(([, t]) => t.marks && t.items !== undefined))
-      fn(all.map(([id, t]) => ({ id, ...t.d, marks: t.marks, items: t.items })).sort((a, b) => b.made - a.made));
+    if (live && heard && all.every(([, t]) => t.marks && t.items !== undefined && t.told !== undefined))
+      fn(all.map(([id, t]) => ({ id, ...t.d, marks: t.marks, items: t.items, told: t.told })).sort((a, b) => b.made - a.made));
   };
   const start = id => {
-    const t = { d: null, marks: null, items: undefined, stop: () => {} };
+    const t = { d: null, marks: null, items: undefined, told: undefined, stop: () => {} };
     open.set(id, t);
     const marks = onSnapshot(collection(db, "trips", id, "marks"), s => {
       t.marks = Object.fromEntries(s.docs.map(x => { const m = x.data(); return [x.id, { done: m.done ?? null, late: m.late ?? null, at: msOf(m.at) }]; }));
@@ -977,7 +984,9 @@ export function listenTrips(plan, fn) {
     }, () => { t.marks = t.marks || {}; tell(); });
     // Listened to, though it never changes: with no signal the first time, it comes in once there is.
     const items = onSnapshot(doc(db, "trips", id, "staff", "items"), s => { t.items = s.data()?.stops?.map(x => x.items) || null; tell(); }, () => { t.items = null; tell(); });
-    t.stop = () => { marks(); items(); };
+    // Who was emailed (DR:3): Mark not done says so before it is pressed.
+    const told = onSnapshot(doc(db, "trips", id, "staff", "told"), s => { t.told = toldOf(s.data()); tell(); }, () => { t.told = t.told || {}; tell(); });
+    t.stop = () => { marks(); items(); told(); };
     return t;
   };
   const stop = onSnapshot(tripsOf(plan), { includeMetadataChanges: true }, s => {

@@ -25,6 +25,7 @@
   <li><b>Warehouse records:</b> items and their customer, job, PO, item number, sizes, weight, notes, where they are and when they came in and shipped; shipments and packing slips; the floor plan; the company's trucks and saved truck plans; bills worked out from them.</li>
   <li><b>Who did what:</b> each move, change and shipment is saved with the short name of the person who made it ("Jo P.") and the time.</li>
   <li><b>Customers' requests:</b> the items a customer's contact asks for and the note they add.</li>
+  <li><b>Drop-offs:</b> when the company sends a truck plan to its driver, the driver's link shows the company's name, the plan's name, each stop's name and number of items, and what the driver pressed or wrote, to whoever has it. Never what the items are. What the driver presses is saved with the time, and so is when a customer was emailed about it.</li>
   <li><b>Error reports:</b> when something goes wrong in the map, what the error says, where in the map's code it happened, the browser's name and your account's id are sent to the provider so it can be fixed. Never what is on your screen, and no email address.</li>
   <li><b>On your phone or computer:</b> a copy of the map so it works offline, and your own choices like day or night look. These stay on the device and are removed when you clear the site's data.</li>
  </ul>
@@ -32,11 +33,12 @@
 
  <h2>Why</h2>
  <p>To run the warehouse: to know where goods are, show customers their own goods, send requested items, and work out storage bills. Your email is how you sign in and how the company reaches you about the map.</p>
+ <p>A customer's contacts get an email when a driver drops off their goods, and another if that was a mistake. It names their own items only. To stop these emails, ask the company: it can turn them off for each person.</p>
 
  <h2>Services the map runs on</h2>
  <ul>
   <li><b>Google Firebase</b> (Google LLC): sign-in, the database, the website, the code that sends emails, and the log the error reports go to (Google Cloud Logging). [If turned on: Google Analytics, which counts visits to pages.]</li>
-  <li><b>Resend</b> (Resend, Inc.): sends the map's emails, such as a customer's request to the company's admins and the morning list of what needs attention. It receives the email address and the email's words.</li>
+  <li><b>Resend</b> (Resend, Inc.): sends the map's emails, such as a customer's request to the company's admins, the morning list of what needs attention, and a drop-off to the customer whose goods they are. It receives the email address and the email's words.</li>
   <li><b>Google Fonts</b>: the map's lettering is loaded from Google, which sees your device's internet address when it does.</li>
  </ul>
  <p>Each of them handles data only to provide its service, under its own privacy terms.</p>

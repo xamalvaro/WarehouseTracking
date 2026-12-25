@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { put, get, clearAll, allow } from "./seed.mjs";
-import { dropOffEmail, delayEmail } from "../functions/alerts.js";
+import { viewKey } from "../src/storage.js";
+import { dropOffEmail, delayEmail, customerDropOffEmail, correctionEmail } from "../functions/alerts.js";
 
 const DAY = 86400000,
   NOW = Date.UTC(2026, 11, 16, 15);
@@ -14,13 +15,18 @@ const DAY = 86400000,
 // refuse is set. This process calls the morning summary itself, so it gets the same settings.
 process.env.RESEND_API_URL = "http://127.0.0.1:9199";
 process.env.RESEND_API_KEY = "test-key";
+process.env.ALERTS_TIME_ZONE = "America/Los_Angeles";
 const sent = [];
-let refuse = false;
+let refuse = false,
+  refuseTo = "", // one address Resend refuses
+  slowDown = 0; // how many times it says too many at once
 const resend = createServer((req, res) => {
   let body = "";
   req.on("data", c => (body += c));
   req.on("end", () => {
     if (refuse) return res.writeHead(422).end('{"message":"The from address is not verified."}');
+    if (slowDown) return slowDown--, res.writeHead(429).end('{"name":"rate_limit_exceeded","message":"Too many requests"}');
+    if (JSON.parse(body).to.includes(refuseTo)) return res.writeHead(422).end(`{"message":"Can't send to ${refuseTo}"}`);
     sent.push({ auth: req.headers.authorization, ...JSON.parse(body) });
     res.writeHead(200, { "content-type": "application/json" }).end('{"id":"x"}');
   });
@@ -199,4 +205,156 @@ test("a delay sent with a drop-off pressed by mistake is emailed when it is sent
   await press("t3", 1, { done: Date.now() });
   await quiet(4500);
   assert.equal(sent.length, 1);
+});
+
+// ---- the customers' emails (DR:3). Only made-up addresses, and the stand-in for Resend. ----
+test("the words of a customer's email: their items, 20 at most, and where a reply goes", () => {
+  const at = Date.UTC(2026, 11, 24, 22, 14), items = n => Array.from({ length: n }, (_, i) => ({ code: "I-7KQ" + i, job: "Tower B" })),
+    mail = o => customerDropOffEmail({ company: "Sample Storage Co", customer: "Acme Steel", items: items(2), at, sentAt: at + 2 * MIN, site: "https://x.web.app", replies: true, contact: "Maria L.", timeZone: LA, ...o });
+  assert.deepEqual(mail(), {
+    subject: "Your delivery was dropped off at 2:14 PM",
+    text: "Sample Storage Co dropped off 2 items for Acme Steel on Thursday, December 24 at 2:14 PM.\n\nItem 7KQ0 · Tower B\nItem 7KQ1 · Tower B\n\nSee everything that shipped:\nhttps://x.web.app\n\nSomething missing? Reply to this email.\n\nYou get this because Sample Storage Co gave you access to Acme Steel's items. To stop these emails, reply and ask.",
+  });
+  const many = mail({ items: [{ code: "", job: "Gate\nB" }, ...items(24)], replies: false }).text;
+  assert.match(many, /^.* 25 items .*\n\nItem with no label · Gate B\nItem 7KQ0/);
+  assert.equal(many.match(/^Item /gm).length, 20);
+  assert.match(many, /\n…and 5 more\n[^]*Something missing\? Contact Maria L\.\n[^]*To stop these emails, contact Maria L\./);
+  assert.doesNotMatch(mail({ replies: false, contact: undefined }).text, /missing|To stop|eply|ontact/);
+});
+test("the words of a correction, for one item and several, the same day and later", () => {
+  const toldAt = Date.UTC(2026, 11, 24, 22, 16), mail = o => correctionEmail({ customer: "Acme Steel", n: 7, toldAt, now: toldAt + 60 * MIN, replies: true, timeZone: LA, ...o });
+  assert.deepEqual(mail(), {
+    subject: "Correction: your delivery isn't there yet",
+    text: "We told you at 2:16 PM that 7 items for Acme Steel were dropped off. That was a mistake: they are still on their way.\n\nYou get another email when they are dropped off.\n\nQuestions? Reply to this email.",
+  });
+  assert.doesNotMatch(mail({ again: false }).text, /another email/); // unticked since they were told
+  assert.match(mail({ n: 1, now: toldAt + DAY }).text, /^We told you on Dec 24, 2:16 PM that 1 item for Acme Steel was dropped off\. That was a mistake: it is still on its way\.\n\nYou get another email when it is dropped off\./);
+});
+
+const ACME = viewKey("Acme Steel"), LIB = viewKey("Harbor Library"),
+  cust = (name, o = {}) => ({ view: viewKey(name), name, ...o }),
+  texts = to => sent.filter(e => e.to.includes(to)).map(e => e.text),
+  SHIP = Date.UTC(2026, 11, 24, 18);
+// Stop 0: three of Acme's items, two shipped together and one not yet, one of the library's and one with no customer.
+async function customerTrip(id) {
+  await newTrip(id);
+  const it = (n, customer, shippedAt = SHIP) => item({ code: "I-60" + n, customer, job: customer ? customer.split(" ")[0] + " job " + n : "Loose", shippedAt });
+  const all = { [id + "a1"]: it("A1", "Acme Steel"), [id + "a2"]: it("A2", "Acme  steel"), [id + "a3"]: it("A3", "Acme Steel", null), [id + "h1"]: it("H1", "Harbor Library"), [id + "n1"]: it("N1", undefined) };
+  for (const [k, v] of Object.entries(all)) await put("items/" + k, v);
+  // Sent as Acme's, with Acme's job, and put right on the map since: the library is told of it, Acme never, and the
+  // library not of Acme's job. One more was deleted since.
+  await put(`trips/${id}/staff/items`, { who: "Lee K.", stops: [{ items: Object.entries(all).map(([k, v]) => ({ id: k, code: v.code, job: k.endsWith("h1") ? "Acme HQ" : v.job, customer: k.endsWith("h1") ? "Acme Steel" : v.customer || "", view: k.endsWith("h1") ? ACME : viewKey(v.customer) })).concat({ id: id + "gone", code: "I-60G1", job: "Acme gone", customer: "Acme Steel", view: ACME }) }, { items: [] }, { items: [] }] });
+}
+const shipped = async (view, id) => (await get(`views/${view}/shipped/${id}`)).drops;
+
+test("a stop with two customers: each contact ticked is told of their own items only, once, and their Shipped tab says it", async () => {
+  await put("customers/pat@example.com", cust("Acme Steel"));
+  await put("customers/kim@example.com", cust("Acme Steel", { emailDrops: true }));
+  await put("customers/lee@example.com", cust("Acme Steel", { emailDrops: false }));
+  await put("customers/bo@example.com", cust("Harbor Library"));
+  const row = code => ({ code, job: "x", type: "box" });
+  await put(`views/${ACME}/shipped/s1`, { at: SHIP, dock: 2, items: ["I-60A1", "I-60A2", "I-60ZZ"].map(row) });
+  await put(`views/${ACME}/shipped/s0`, { at: SHIP - DAY, dock: 2, items: ["I-60A1", "I-60A3"].map(row) }); // it came back since
+  await put(`views/${LIB}/shipped/s2`, { at: SHIP, dock: 2, items: [row("I-60H1")] });
+  sent.length = 0;
+  slowDown = 1; // Resend says too many at once: tried again
+  await customerTrip("tripOne");
+  await press("tripOne", 0, { done: Date.now(), late: { min: 30, why: "truck", note: "Flat tire" } });
+  const m = await until(() => mails(/^Acme Steel: dropped off/)[0]);
+  assert.ok(m, "the company wasn't emailed");
+  assert.deepEqual(sent.map(e => e.to.join()).sort(), ["bo@example.com", "kim@example.com", "pat@example.com", "sam@example.com"]);
+  assert.equal(sent.at(-1), m, "the company's email goes last");
+  const [acme] = texts("pat@example.com"), [lib] = texts("bo@example.com");
+  assert.match(acme, /^Test Storage dropped off 3 items for Acme Steel on /);
+  assert.deepEqual(acme.match(/^Item .*$/gm), ["Item 60A1 · Acme job A1", "Item 60A2 · Acme job A2", "Item 60A3 · Acme job A3"]);
+  assert.deepEqual(lib.match(/^Item .*$/gm), ["Item 60H1 · Harbor job H1"]);
+  for (const t of [acme, lib]) assert.doesNotMatch(t, /Flat tire|north route|Lee K|Bluebird|Loose|trips/);
+  assert.doesNotMatch(acme, /Library|H1|gone/);
+  assert.doesNotMatch(lib, /Acme|60A/);
+  assert.deepEqual(sent.find(e => e.to.includes("pat@example.com")).reply_to, ["sam@example.com"]);
+  assert.match(m.text, /\nEmailed: 2 people at Acme Steel\nEmailed: 1 person at Harbor Library\n1 item has no customer, so nobody was told about it\.\n1 item was deleted from the map, so nobody was told about it\.\n1 of these items isn't marked as shipped on the map\.\n/);
+  const drops = await shipped(ACME, "s1");
+  assert.deepEqual(drops.map(d => d.codes), [["I-60A1", "I-60A2"]]);
+  assert.doesNotMatch(JSON.stringify(drops), /tripOne/);
+  assert.equal(await shipped(ACME, "s0"), undefined, "the shipment it came back from");
+  assert.deepEqual((await shipped(LIB, "s2")).map(d => d.codes), [["I-60H1"]]);
+  // Staff read this and not who the contacts are.
+  assert.doesNotMatch(JSON.stringify(await get("trips/tripOne/staff/told")), /@/);
+
+  // The same write handed over again sends nobody a second one.
+  const { getFirestore } = await import("../functions/node_modules/firebase-admin/lib/esm/firestore/index.js");
+  const after = await getFirestore().doc("trips/tripOne/marks/0").get(), data = d => ({ data: () => d });
+  await fn.driverAlert.run({ params: { id: "tripOne", k: "0" }, data: { before: data(undefined), after } });
+  assert.equal(sent.length, 4);
+
+  // Marked not done: one correction each, once, and the line goes.
+  sent.length = 0;
+  await press("tripOne", 0, {});
+  assert.ok(await until(() => sent.length === 3), "no corrections");
+  await fn.driverAlert.run({ params: { id: "tripOne", k: "0" }, data: { before: after, after: data({ done: null, late: null }) } });
+  await quiet(500);
+  assert.deepEqual(sent.map(e => `${e.to}: ${e.subject}`).sort(), ["bo", "kim", "pat"].map(n => `${n}@example.com: Correction: your delivery isn't there yet`));
+  assert.match(texts("bo@example.com")[0], / that 1 item for Harbor Library was dropped off\./);
+  assert.deepEqual([await shipped(ACME, "s1"), await shipped(LIB, "s2")], [[], []]);
+
+  // Dropped off again: the third and last. Marked not done after that: no more emails.
+  sent.length = 0;
+  await press("tripOne", 0, { done: Date.now() });
+  assert.ok(await until(() => mails(/^Acme Steel: dropped off/)[0]));
+  assert.equal(texts("pat@example.com").length, 1);
+  sent.length = 0;
+  await press("tripOne", 0, {});
+  await until(async () => !(await shipped(ACME, "s1")).length);
+  await press("tripOne", 0, { done: Date.now() });
+  const last = await until(() => mails(/^Acme Steel: dropped off/)[0]);
+  assert.match(last?.text || "", /Acme Steel had 3 emails about this stop already, so nobody there was emailed: call them\./);
+  assert.equal(sent.length, 1);
+});
+
+test("marked not done before the email: no customer hears of it", async () => {
+  sent.length = 0;
+  const before = (await shipped(ACME, "s1")).length;
+  await customerTrip("c2");
+  await press("c2", 0, { done: Date.now() });
+  await quiet(1000);
+  await press("c2", 0, {});
+  await quiet(4500);
+  assert.equal(sent.length, 0);
+  assert.equal((await shipped(ACME, "s1")).length, before);
+});
+
+test("an address Resend refuses stops nobody else, is named to the company, and gets no correction; customers are told with nobody ticked too", async () => {
+  sent.length = 0;
+  refuseTo = "kim@example.com";
+  await put("customers/bo@example.com", cust("Harbor Library", { emailDrops: false }));
+  await customerTrip("c3");
+  await press("c3", 0, { done: Date.now() });
+  const m = await until(() => mails(/^Acme Steel: dropped off/)[0]);
+  assert.equal(texts("pat@example.com").length, 1);
+  assert.match(m?.text || "", /\nEmailed: 1 person at Acme Steel\nThe email to kim@example\.com at Acme Steel wasn't sent: call them\.\nNobody at Harbor Library gets emails: call them, or add a contact in Settings › Customer access\.\n/);
+  assert.match((await until(async () => (await get("meta/alerts")).emailError)) || "", /^An email to a customer wasn't sent\. .*\(their address\)/);
+  refuseTo = "";
+  sent.length = 0;
+  await press("c3", 0, {});
+  assert.ok(await until(() => sent.length));
+  await quiet(500);
+  assert.deepEqual(sent.map(e => e.to.join()), ["pat@example.com"]);
+
+  // The trip's 40 emails to the company are used up: the customers are still told.
+  sent.length = 0;
+  await customerTrip("c5");
+  await put("trips/c5/staff/told", { total: 40, waits: 0, stops: {} });
+  await press("c5", 0, { done: Date.now() });
+  assert.ok(await until(() => sent.length === 2));
+  await quiet(500);
+  assert.deepEqual(sent.map(e => e.to.join()).sort(), ["kim@example.com", "pat@example.com"]);
+
+  await put("meta/alerts", { to: [] });
+  await put("meta/company", { name: "Test Storage", contact: "Maria L., maria@example.com" });
+  sent.length = 0;
+  await customerTrip("c4");
+  await press("c4", 0, { done: Date.now() });
+  assert.ok(await until(() => sent.length === 2));
+  assert.equal(sent[0].reply_to, undefined);
+  assert.match(sent[0].text, /Something missing\? Contact Maria L\., maria@example\.com\./);
 });
