@@ -23,9 +23,10 @@ import { parseCode } from "../base/places.js";
 import { KEPT, OPEN, STEPS, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
 import { linkOn, linkUnknown } from "./trip.js";
+import { copyIdOf, copyName, forgetSave, keepMine, noteSave } from "./waiting.js";
 
 const PAGE = 50, // plans listed at first, and how many more each Show older adds
-  LATER = "will be saved for everyone when you're back online. Keep the map open until then.",
+  LATER = "will be saved for everyone when you're back online with the map open.",
   NOT_YET = "Saved plans aren't switched on for this map yet. Everything else on this page works.";
 let list = null, // the saved plans, newest change first; null until heard
   refused = false,
@@ -203,12 +204,14 @@ function send(o, d, was = o.save) {
   const save = (o.save = Sync.newId());
   o.sent++;
   if (d.ids) o.mine = d;
+  noteSave(o, d, save);
   Sync.savePlan(o.id, d, { save, was }).then(
     () => {
       o.sent--;
       o.sure = save;
       o.there = true;
       if (d.ids) o.lost = false;
+      if (!o.sent) forgetSave(o.id);
       settle(o);
     },
     e => {
@@ -223,6 +226,9 @@ function couldNot(o, d, e) {
     toast(`${o.name} couldn't be saved. Check the connection and press Save plan again.`);
   o.refused = true;
   if (d.ids) o.lost = true;
+  const copy = copyIdOf(o.id),
+    keeping = o !== OPEN && !o.sent && !o.deleted && o.there && o.lost;
+  if (!o.sent && !keeping) forgetSave(o.id); // the person is told here
   if (o === OPEN) {
     if (o.there) return settle(o);
     o.gone = true; // a new plan that never got there
@@ -233,13 +239,8 @@ function couldNot(o, d, e) {
   if (o.sent || o.deleted) return;
   if (!o.there) return toast(`${o.name} couldn't be saved: the database refused it.`);
   if (!o.lost) return toast(`${o.name} couldn't be renamed: someone else changed it first.`);
-  const name = copyName(o.name);
-  Sync.savePlan(Sync.newId(), { ...o.mine, name }, { save: Sync.newId(), was: "" }).then(
-    () => toast(`Someone else changed ${o.name} first, so yours is saved as ${name}.`),
-    () => toast(`${o.name} couldn't be saved: the database refused it.`),
-  );
+  keepMine(o.id, o.name, o.mine, copy);
 }
-const copyName = n => `${n.slice(0, PLAN_NAME_MAX - 7).trim()} (mine)`;
 function pressSave() {
   P = page.planNow();
   if (refused) return toast(NOT_YET);
@@ -375,6 +376,7 @@ function deletePlan(d) {
     { fit, of, stops } = d,
     back = recordOf({ name: d.name }, d.ids, baseOf(d), { fit, of, stops });
   o.deleted = true;
+  forgetSave(o.id);
   show(null);
   closePanel();
   page.turned();

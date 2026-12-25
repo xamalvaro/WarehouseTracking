@@ -907,6 +907,13 @@ export function savePlan(id, d, { save, was }) {
   else delete out.places;
   return was ? updateDoc(ref, out) : setDoc(ref, out);
 }
+// For saves made before the map was closed (src/app/truck/waiting.js): every write this phone still had to send has been
+// taken or refused; and the save a plan has in the database itself, { save, was }, or null when it isn't there.
+export const allAnswered = () => waitForPendingWrites(db);
+export async function planOnServer(id) {
+  const s = await getDocFromServer(doc(db, "plans", id));
+  return s.exists() ? { save: String(s.data().save || ""), was: String(s.data().was || "") } : null;
+}
 export const deletePlan = id => deleteDoc(doc(db, "plans", id));
 export const PLAN_KEEP_DAYS = 60;
 
