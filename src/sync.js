@@ -11,6 +11,7 @@ import { PLAN_VERSION } from "./layout.js";
 import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
 import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
+import { CUSTOMER_EMAILS, LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
 import {
   toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
@@ -280,7 +281,7 @@ export function listen(dataFn, statusFn) {
     let custHeard = false;
     custs = onSnapshot(collection(db, "customers"), { includeMetadataChanges: true }, cs => {
       if (!cs.metadata.fromCache) custHeard = true;
-      const list = cs.docs.map(d => ({ email: d.id, view: String(d.data().view || ""), name: String(d.data().name || "") }));
+      const list = cs.docs.map(d => ({ email: d.id, view: String(d.data().view || ""), name: String(d.data().name || ""), emailDrops: d.data().emailDrops !== false }));
       onData({ customers: { list, unknown: !custHeard } });
     }, () => { custs = null; onData({ customers: null }); });
     // Settings › Email alerts (ADR 0021): who is ticked, and when the server part last sent an email or made a backup.
@@ -573,7 +574,10 @@ export const setAlert = (email, on) => send(setDoc(doc(db, "meta", "alerts"), { 
 // ---- customer access (CV, ADR 0018) ----
 // Customer contacts (Settings › Customer access, admins only; the rules refuse anyone else, and an email on the
 // allowed list). view: the customer's key (viewKey in src/storage.js); name: the customer's name as shown.
-export const addCustomer = (email, name) => send(setDoc(doc(db, "customers", email), { view: viewKey(name), name: String(name).replace(/\s+/g, " ").trim().slice(0, 80) }));
+// Merged, so giving a contact another customer keeps their emailDrops tick.
+export const addCustomer = (email, name) => send(setDoc(doc(db, "customers", email), { view: viewKey(name), name: String(name).replace(/\s+/g, " ").trim().slice(0, 80) }, { merge: true }));
+// Email them drop-offs (DR:3), admins. emailDrops: true or false; a contact without it is ticked.
+export const setCustomerEmails = (email, on) => send(updateDoc(doc(db, "customers", email), { emailDrops: on }));
 export const removeCustomer = email => send(deleteDoc(doc(db, "customers", email)));
 
 // Customer views: staff phones (anyone on the list) save each customer's summary from the items they hold, so a
@@ -669,13 +673,13 @@ export function listenView(email, key, fn) {
 }
 
 // Shipped history (6B): a customer contact's own customer's shipments, newest first, at most n of them (their page
-// asks for more with Show older). fn(list) on each change, list: [{ id, at, dock, slip, items }]; fn(null) when the
-// database refuses.
+// asks for more with Show older). fn(list) on each change, list: [{ id, at, dock, slip, items, drops }]; fn(null) when the
+// database refuses. drops: written by the server part only (DR:3, functions/driver-alerts.js).
 export function listenShipped(key, n, fn) {
   return onSnapshot(query(collection(db, "views", key, "shipped"), orderBy("at", "desc"), limit(n)), s => {
     fn(s.docs.map(d => {
       const x = d.data();
-      return { id: d.id, at: Number(x.at) || 0, dock: Number(x.dock) || 0, slip: String(x.slip || ""), items: Array.isArray(x.items) ? x.items : [] };
+      return { id: d.id, at: Number(x.at) || 0, dock: Number(x.dock) || 0, slip: String(x.slip || ""), items: Array.isArray(x.items) ? x.items : [], drops: Array.isArray(x.drops) ? x.drops : [] };
     }));
   }, () => fn(null));
 }
@@ -830,14 +834,21 @@ const plainValue = v => {
   if (Object.getPrototypeOf(v) !== Object.prototype) throw new Error("Download everything: a value it can't write");
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainValue(x)]));
 };
-// collections, metas: the names to read (BACKUP_COLLECTIONS, BACKUP_META in src/backup.js, which is loaded only on a press).
-export async function readEverything(collections, metas) {
+// collections, metas, under: the names to read (BACKUP_COLLECTIONS, BACKUP_META, BACKUP_UNDER in src/backup.js, which is loaded only on a press).
+export async function readEverything(collections, metas, under = {}) {
   const all = async name =>
     Object.fromEntries((await getDocsFromServer(collection(db, name))).docs.map(d => [d.id, plainValue(d.data())]));
   const [lists, snaps] = await Promise.all([
     Promise.all(collections.map(all)),
     Promise.all(metas.map(id => getDocFromServer(doc(db, "meta", id)))),
   ]);
+  // What is under a trip (BACKUP_UNDER) goes beside it, by its path: "<trip id>/marks/0".
+  await Promise.all(Object.entries(under).map(async ([c, subs]) => {
+    const all = lists[collections.indexOf(c)];
+    await Promise.all(Object.keys(all).flatMap(id => subs.map(async sub => {
+      for (const d of (await getDocsFromServer(collection(db, c, id, sub))).docs) all[`${id}/${sub}/${d.id}`] = plainValue(d.data());
+    })));
+  }));
   return {
     ...Object.fromEntries(collections.map((c, i) => [c, lists[i]])),
     meta: Object.fromEntries(snaps.filter(s => s.exists()).map(s => [s.id, plainValue(s.data())])),
@@ -847,7 +858,7 @@ export const projectId = () => (db ? db.app.options.projectId : "");
 
 // ---- our trucks and saved truck plans (TP:6, ADR 0030; the truck page only, while it is open) ----
 // Our trucks (meta/trucks), picked by everyone on the list. fn(trucks) on each change, trucks: { id: { name, kind, l, w,
-// h, doorW, doorH, maxLbs } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
+// h, doorW, doorH, maxLbs, axles (WD:2, only when they aren't the usual ones; a van's always), liftgate, between (SV:2, a van's) } }; fn(null) when the database refuses (its rules are older than this app). sure: the database
 // itself said so, not this phone's copy. Returns the stop function.
 export function listenTrucks(fn) {
   return onSnapshot(doc(db, "meta", "trucks"), { includeMetadataChanges: true }, s => {
@@ -855,11 +866,12 @@ export function listenTrucks(fn) {
   }, () => fn(null, { sure: true }));
 }
 // Admins only. ch: a new truck whole, only the fields changed for one there already (two admins may change one each:
-// standard 7), or null to delete it. key: its name in small letters, which no two trucks share (firestore.rules); left
+// standard 7), or null to delete it. In axles, null takes a number out (changesTo in src/ourtrucks.js). key: its name in small letters, which no two trucks share (firestore.rules); left
 // out when the name isn't changed. The promise settles when the database answers; offline it waits.
+const nullsOut = v => (v === null ? deleteField() : typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, nullsOut(x)])) : v);
 export function saveTruck(id, ch, key) {
   return setDoc(doc(db, "meta", "trucks"), {
-    trucks: { [id]: ch || deleteField() }, last: id,
+    trucks: { [id]: nullsOut(ch) }, last: id,
     ...(ch && !key ? {} : { names: { [id]: ch ? key : deleteField() } }),
   }, { merge: true });
 }
@@ -895,8 +907,108 @@ export function savePlan(id, d, { save, was }) {
   else delete out.places;
   return was ? updateDoc(ref, out) : setDoc(ref, out);
 }
+// For saves made before the map was closed (src/app/truck/waiting.js): every write this phone still had to send has been
+// taken or refused; and the save a plan has in the database itself, { save, was }, or null when it isn't there.
+export const allAnswered = () => waitForPendingWrites(db);
+export async function planOnServer(id) {
+  const s = await getDocFromServer(doc(db, "plans", id));
+  return s.exists() ? { save: String(s.data().save || ""), was: String(s.data().was || "") } : null;
+}
 export const deletePlan = id => deleteDoc(doc(db, "plans", id));
 export const PLAN_KEEP_DAYS = 60;
+
+// ---- trips (DR:1, ADR 0032; the truck page only): a saved plan sent to a driver as a link ----
+// A trip's id is all a driver needs to open it, so it comes from crypto: 22 letters and digits, about 131 bits. Only
+// letters and digits, because a texting app may leave a sign at the end out of the link.
+const ID_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+export function newTripId() {
+  let id = "";
+  // A byte of 248 or more is skipped: 62 doesn't go into 256, and the first letters would come up more often.
+  while (id.length < 22) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && id.length < 22) id += ID_CHARS[b % 62];
+  return id;
+}
+const tripsOf = plan => query(collection(db, "trips"), where("plan", "==", plan));
+// Sends a plan: anyone on the list (a worker plans trucks). d: { plan, name, company, theme, stops: [{ name, items }] },
+// stops as loadedStops in src/trips.js makes them, and seen: the stops known to be done ("trip id/stop"): it fails with
+// "done-since" when the driver has marked another one meanwhile, which would be sent again, and with
+// "undone-since" when one of them isn't done any more, which would be left out. The plan's earlier links are turned off in the same save, so at most one works. A
+// transaction, so it is never kept for later: with no signal it fails, and nobody is shown a link that can't be opened.
+export async function sendTrip(d) {
+  const id = newTripId(), ref = doc(db, "trips", id), old = await getDocsFromServer(tripsOf(d.plan));
+  await runTransaction(db, async tx => {
+    const on = old.docs.filter(s => !s.data().off);
+    const marks = await Promise.all(old.docs.flatMap(s => s.data().stops.map((x, k) => tx.get(doc(s.ref, "marks", String(k))))));
+    const done = m => (m.data()?.done ?? null) !== null, seen = m => d.seen.includes(`${m.ref.parent.parent.id}/${m.id}`);
+    if (marks.some(m => done(m) && !seen(m))) throw new Error("done-since");
+    if (marks.some(m => !done(m) && seen(m))) throw new Error("undone-since");
+    for (const s of on) tx.update(s.ref, { off: true });
+    tx.set(ref, {
+      company: d.company, theme: d.theme, name: d.name, plan: d.plan, stops: d.stops.map(s => ({ name: s.name, n: s.items.length })),
+      made: serverTimestamp(), off: false, doneAt: null,
+    });
+    tx.set(doc(ref, "staff", "items"), {
+      who: me().slice(0, 60),
+      stops: d.stops.map(s => ({ items: s.items.map(it => ({ id: it.id, code: it.code || "", job: it.job || "", customer: it.customer || "", view: it.customer ? viewKey(it.customer) : "" })) })),
+    });
+  });
+  // Someone else sent the same plan at the same moment: the newer link stays. The link is made by now, whatever this does.
+  try {
+    const now = (await getDocsFromServer(tripsOf(d.plan))).docs, mine = now.find(s => s.id === id);
+    await turnOffTrips(now.filter(s => mine && !s.data().off && s.data().made < mine.data().made).map(s => s.id));
+  } catch (e) { /* the signal went: the newest link is the one shown */ }
+}
+// Anyone on the list. For good, and at once or not at all: a link someone thinks is off must be off.
+export const turnOffTrips = ids => runTransaction(db, async tx => { for (const id of ids) tx.update(doc(db, "trips", id), { off: true }); });
+// Mark not done (DR:2): anyone on the list. at: when the stop was marked, as the person was shown it (ms): it fails with
+// "changed-since" when it has changed since. The delay stays. With no signal it fails, and is never kept for later.
+export const markNotDone = (id, k, at) => runTransaction(db, async tx => {
+  const trip = doc(db, "trips", id), ref = doc(trip, "marks", String(k)), m = (await tx.get(ref)).data();
+  if ((m?.done ?? null) === null || msOf(m.at) !== at) throw new Error("changed-since");
+  tx.update(ref, { done: null, at: serverTimestamp() });
+  tx.update(trip, { doneAt: null });
+});
+const msOf = t => (t && t.toMillis ? t.toMillis() : null);
+// trips/{id}/staff/told (the server part's) as src/trips.js's emailedNow reads it.
+const toldOf = d => Object.fromEntries(Object.entries(d?.stops || {}).map(([k, s]) => [k, Object.values(s.customers || {}).map(c => ({
+  name: c.name, at: c.at, done: msOf(c.done), people: c.to.length - c.bad.length, more: c.sent < CUSTOMER_EMAILS,
+}))]));
+// A plan's trips, newest first, with what the drivers pressed as it comes in (the shape in src/trips.js). fn(trips), or
+// fn(null) when the database refuses (its rules are older than this app). Returns the stop function.
+export function listenTrips(plan, fn) {
+  const open = new Map(); // trip id -> { d, marks, items, told, stop }
+  let heard = false, live = true;
+  const tell = () => {
+    const all = [...open.entries()];
+    if (live && heard && all.every(([, t]) => t.marks && t.items !== undefined && t.told !== undefined))
+      fn(all.map(([id, t]) => ({ id, ...t.d, marks: t.marks, items: t.items, told: t.told })).sort((a, b) => b.made - a.made));
+  };
+  const start = id => {
+    const t = { d: null, marks: null, items: undefined, told: undefined, stop: () => {} };
+    open.set(id, t);
+    const marks = onSnapshot(collection(db, "trips", id, "marks"), s => {
+      t.marks = Object.fromEntries(s.docs.map(x => { const m = x.data(); return [x.id, { done: m.done ?? null, late: m.late ?? null, at: msOf(m.at) }]; }));
+      tell();
+    }, () => { t.marks = t.marks || {}; tell(); });
+    // Listened to, though it never changes: with no signal the first time, it comes in once there is.
+    const items = onSnapshot(doc(db, "trips", id, "staff", "items"), s => { t.items = s.data()?.stops?.map(x => x.items) || null; tell(); }, () => { t.items = null; tell(); });
+    // Who was emailed (DR:3): Mark not done says so before it is pressed.
+    const told = onSnapshot(doc(db, "trips", id, "staff", "told"), s => { t.told = toldOf(s.data()); tell(); }, () => { t.told = t.told || {}; tell(); });
+    t.stop = () => { marks(); items(); told(); };
+    return t;
+  };
+  const stop = onSnapshot(tripsOf(plan), { includeMetadataChanges: true }, s => {
+    // None on this phone, and the database hasn't answered: there may be one.
+    heard = heard || !s.empty || !s.metadata.fromCache;
+    for (const c of s.docChanges()) {
+      const { id } = c.doc;
+      if (c.type === "removed") { open.get(id)?.stop(); open.delete(id); continue; }
+      const d = c.doc.data();
+      (open.get(id) || start(id)).d = { name: d.name, stops: d.stops, made: msOf(d.made), off: d.off, doneAt: msOf(d.doneAt) };
+    }
+    tell();
+  }, () => live && fn(null));
+  return () => { live = false; stop(); for (const t of open.values()) t.stop(); };
+}
 
 // ---- 60-day cleanup: shipped items are deleted 60 days after they ship ----
 export async function cleanup(days = RETENTION_DAYS) {
@@ -917,7 +1029,21 @@ export async function cleanup(days = RETENTION_DAYS) {
   for (const d of reqs.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
   // Saved truck plans (TP:6) last changed over 60 days ago.
   const plans = await getDocs(query(collection(db, "plans"), where("at", "<", Timestamp.fromMillis(Date.now() - PLAN_KEEP_DAYS * 864e5)))).catch(() => ({ docs: [] }));
-  for (const d of plans.docs) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
+  // One whose driver's link may still work stays, or nobody could turn it off.
+  const sent = await getDocs(query(collection(db, "trips"), where("made", ">", Timestamp.fromMillis(Date.now() - LINK_DAYS * 864e5)))).catch(() => ({ docs: [] }));
+  const linked = new Set(sent.docs.map(d => d.data().plan));
+  for (const d of plans.docs.filter(d => !linked.has(d.id))) { try { await deleteDoc(d.ref); } catch (e) { /* next run */ } }
+  // Trips (DR:1) made over 60 days ago, each with its marks and staff part, in one batch.
+  const trips = await getDocs(query(collection(db, "trips"), where("made", "<", Timestamp.fromMillis(Date.now() - TRIP_KEEP_DAYS * 864e5)))).catch(() => ({ docs: [] }));
+  for (const d of trips.docs) {
+    try {
+      const b = writeBatch(db);
+      for (const m of (await getDocs(collection(d.ref, "marks"))).docs) b.delete(m.ref);
+      for (const s of (await getDocs(collection(d.ref, "staff"))).docs) b.delete(s.ref);
+      b.delete(d.ref);
+      await b.commit();
+    } catch (e) { /* next run */ }
+  }
   // The shipping record (5B): records of shipments over 2 years ago.
   // Each with its customer's copy (6B), in one batch.
   const ships = await getDocs(query(collection(db, "shipments"), where("at", "<", Date.now() - SHIPMENT_KEEP_DAYS * 864e5)));

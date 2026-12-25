@@ -34,7 +34,7 @@ export const LB = {
 const hosted = () => /^https?:$/.test(location.protocol) && location.hostname !== "";
 const qrText = code => (hosted() ? `${location.origin}${location.pathname}#s=${code}` : code);
 const QRC = new Map();
-function qrSvg(text) {
+export function qrSvg(text) {
   if (QRC.has(text)) return QRC.get(text);
   const q = qrcode(0, "M");
   q.addData(text);
@@ -62,76 +62,85 @@ function qrSvg(text) {
 // lv: the levels of the bay the label is for (4A).
 const lvBars = (lv, no) =>
   `<span class="lvbars" aria-hidden="true">${lv.map((_, i) => `<i class="${lv.length - i === no ? "on" : ""}"></i>`).join("")}</span>`;
+function rackLabels(faceId) {
+  const F = FC(faceId);
+  if (!F) return []; // no racks yet (a new copy, SU:3a)
+  const r = RK(F.rack),
+    n = secCount(r),
+    out = [];
+  // One per bay and level, of that bay's levels (4A: a bay may have its own).
+  for (let s = 1; s <= n; s++)
+    for (let lv = levelsIn(r, s), li = lv.length; li >= 1; li--)
+      out.push({
+        code: locCode(F.id, li, s),
+        k: `Aisle ${F.letter} · ${r.name}`,
+        big: lv[li - 1].name,
+        bars: lvBars(lv, li),
+        sub: `Bay ${s} of ${n}`,
+        sm: locCode(F.id, li, s),
+      });
+  return out;
+}
+// Shelf labels (BA:6b): one per unit and level, same shape as rack labels (L-J2-01), "Shelf 1 · Level 2 · Unit 1".
+function shelfLabels(F) {
+  if (!F) return [];
+  const r = RK(F.rack),
+    n = secCount(r),
+    out = [];
+  for (let s = 1; s <= n; s++)
+    for (let li = r.levels.length; li >= 1; li--)
+      out.push({
+        code: locCode(F.id, li, s),
+        k: `${r.name} · ${F.letter}`,
+        big: r.levels[li - 1].name,
+        bars: lvBars(r.levels, li),
+        sub: `Unit ${s} of ${n}`,
+        sm: locCode(F.id, li, s),
+      });
+  return out;
+}
+// Docks from the saved floor plan: one added in the editor gets a label once it is saved.
+const dockLabels = () =>
+  LAYOUT.filter(o => o.kind === "dock").map((d, k) => ({
+    code: `D-${k + 1}`,
+    k: "Dock",
+    big: `Dock ${k + 1}`,
+    sub: "Scan an item, then this, to ship it",
+    sm: `D-${k + 1}`,
+  }));
+// One label per floor storage on the floor plan (BA:4b): F-A for Floor A. Then F-OTHER (BA:4c), for anywhere
+// else on the floor: kept where people scan (by the docks).
+const floorLabels = () => [
+  ...floorStorages().map(f => ({
+    code: `F-${f.code}`,
+    k: "Floor storage",
+    big: `Floor ${f.code}`,
+    sub: "Scan an item, then this, to put it here",
+    sm: `F-${f.code}`,
+  })),
+  {
+    code: `F-${OTHER}`,
+    k: "On the floor",
+    big: "Other",
+    sub: "Scan an item, then this, then say where it is",
+    sm: `F-${OTHER}`,
+  },
+];
 function labelList() {
   if (LB.one) {
     const it = findAny(LB.one);
     return it ? [itemLab(it)] : [];
   }
-  if (LB.what === "rack") {
-    const F = FC(LB.face);
-    if (!F) return []; // no racks yet (a new copy, SU:3a)
-    const r = RK(F.rack),
-      n = secCount(r),
-      out = [];
-    // One per bay and level, of that bay's levels (4A: a bay may have its own).
-    for (let s = 1; s <= n; s++)
-      for (let lv = levelsIn(r, s), li = lv.length; li >= 1; li--)
-        out.push({
-          code: locCode(F.id, li, s),
-          k: `Aisle ${F.letter} · ${r.name}`,
-          big: lv[li - 1].name,
-          bars: lvBars(lv, li),
-          sub: `Bay ${s} of ${n}`,
-          sm: locCode(F.id, li, s),
-        });
-    return out;
-  }
-  if (LB.what === "shelf") {
-    // Shelf labels (BA:6b): one per unit and level, same shape as rack labels (L-J2-01), "Shelf 1 · Level 2 · Unit 1".
-    const F = labShelfFace();
-    if (!F) return [];
-    const r = RK(F.rack),
-      n = secCount(r),
-      out = [];
-    for (let s = 1; s <= n; s++)
-      for (let li = r.levels.length; li >= 1; li--)
-        out.push({
-          code: locCode(F.id, li, s),
-          k: `${r.name} · ${F.letter}`,
-          big: r.levels[li - 1].name,
-          bars: lvBars(r.levels, li),
-          sub: `Unit ${s} of ${n}`,
-          sm: locCode(F.id, li, s),
-        });
-    return out;
-  }
-  if (LB.what === "dock")
-    // Docks from the saved floor plan: one added in the editor gets a label once it is saved.
-    return LAYOUT.filter(o => o.kind === "dock").map((d, k) => ({
-      code: `D-${k + 1}`,
-      k: "Dock",
-      big: `Dock ${k + 1}`,
-      sub: "Scan an item, then this, to ship it",
-      sm: `D-${k + 1}`,
-    }));
-  if (LB.what === "floor")
-    // One label per floor storage on the floor plan (BA:4b): F-A for Floor A. Then F-OTHER (BA:4c), for anywhere
-    // else on the floor: kept where people scan (by the docks).
+  if (LB.what === "rack") return rackLabels(LB.face);
+  if (LB.what === "shelf") return shelfLabels(labShelfFace());
+  if (LB.what === "dock") return dockLabels();
+  if (LB.what === "floor") return floorLabels();
+  if (LB.what === "all")
     return [
-      ...floorStorages().map(f => ({
-        code: `F-${f.code}`,
-        k: "Floor storage",
-        big: `Floor ${f.code}`,
-        sub: "Scan an item, then this, to put it here",
-        sm: `F-${f.code}`,
-      })),
-      {
-        code: `F-${OTHER}`,
-        k: "On the floor",
-        big: "Other",
-        sub: "Scan an item, then this, then say where it is",
-        sm: `F-${OTHER}`,
-      },
+      ...Object.values(FACES).flatMap(f => rackLabels(f.id)),
+      ...labShelves().flatMap(shelfLabels),
+      ...dockLabels(),
+      ...floorLabels(),
     ];
   if (LB.what === "blank") {
     const b0 = BLANK_AT ?? Sync.blankNext();
@@ -228,7 +237,7 @@ export function renderLabels() {
         : "No shelves on the floor plan."
       : LB.what === "import" && !list.length
         ? "No items imported on this phone yet, or they have all shipped. Import items in Settings."
-        : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}`;
+        : `${plural(list.length, "label", "labels")} on ${plural(pg.length, "sheet", "sheets")}.${LB.what === "blank" ? ` Blank labels are numbered once: next time you print, you get new numbers.` : ""}${LB.what === "all" ? ` Print one sheet first and check it against your racks before you print the rest.` : ""}`;
   $("#pgNo").textContent = pg.length ? `Sheet ${LB.page + 1} of ${pg.length}` : "";
   $("#pgPrev").disabled = LB.page <= 0;
   $("#pgNext").disabled = LB.page >= pg.length - 1;
@@ -317,6 +326,7 @@ export function wirePrintLabels() {
     if (!pg.length) return;
     printNow(pg.map(p => pageHtml(p, T, false)).join(""));
     if (LB.what === "rack" && !LB.one) rackPrinted(FC(LB.face));
+    if (LB.what === "all" && !LB.one) Object.values(FACES).forEach(f => rackPrinted(f));
     checklistPrinted();
     if (blank) {
       BLANK_AT = null;

@@ -150,6 +150,13 @@ export function wireScanEvents() {
       if (f && l) {
         f.customer.value = l.customer;
         f.job.value = l.job;
+        if (l.type) {
+          f.type.value = l.type;
+          f.l.value = l.l;
+          f.w.value = l.w;
+          f.h.value = l.h;
+          f.weight.value = l.weight ?? "";
+        }
       }
     }
     if (a === "best") {
@@ -265,7 +272,18 @@ export function wireScanEvents() {
     needsSpot.push(it);
     if (it.customer && it.job)
       try {
-        localStorage.setItem(LAST_LINK, JSON.stringify({ customer: it.customer, job: it.job }));
+        localStorage.setItem(
+          LAST_LINK,
+          JSON.stringify({
+            customer: it.customer,
+            job: it.job,
+            type: it.type,
+            l: it.l,
+            w: it.w,
+            h: it.h,
+            weight: it.weight ?? null,
+          }),
+        );
       } catch (e) {}
     LOG.push({ kind: "link", id: it.id, moves: [], t: Date.now() });
     carryAdd(it.id);

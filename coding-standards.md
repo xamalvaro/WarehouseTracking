@@ -10,7 +10,7 @@ The rules shared by all of Alvaro's projects are in `standards.md`. This file ad
 3. `src/firebase.js` (the project settings) is never committed. `src/firebase.example.js` is the template.
 
 ## Data
-4. Only `src/sync.js` talks to the database. Screens never import Firebase.
+4. Only `src/sync.js` talks to the database, and for the driver's page `src/driver/link.js` (ADR 0032: the map's would bring the whole map with it). Screens never import Firebase.
 5. An item field exists in three places that change together: `FIELDS` in `src/model.js`, `validItem` in `firestore.rules`, and a test in `tests/emulator.test.js`.
 6. Lengths are whole inches. Times are milliseconds since 1970 (`Date.now()`).
 7. Saves send only the fields that changed, never a whole record, because two people editing one item must both keep their change.

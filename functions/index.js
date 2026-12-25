@@ -2,6 +2,9 @@
 // backup. Published by GitHub to a copy only once its RESEND_API_KEY_<ID> secret is set (README, Emails and nightly
 // backup); a copy without it has none of this and works as before.
 // - requestEmail: a customer sends a request (requests/{id}, ADR 0020): one email to the ticked admins.
+// - driverAlert: a driver marks a stop done or reports a delay (trips/{id}/marks/{k}, ADR 0032): one email to the ticked
+//   admins, a drop-off's 90 seconds later if it still stands, and then one to each contact of the customers whose items
+//   were dropped off (DR:3). Staff mark it not done after that: those contacts get a correction.
 // - morningSummary: every morning at 7, what Needs attention, Needs a spot and open requests (none when there's nothing).
 // - nightlyBackup: every night at 2, the whole database exported to the bucket <project>-backups, kept 30 days.
 // - reportError: an error a phone didn't catch (src/errors.js), written to the copy's Cloud Logging as an error. Every
@@ -18,7 +21,7 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import firestoreApi from "@google-cloud/firestore"; // CommonJS: its v1 admin client comes from the default export
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getAuth } from "firebase-admin/auth";
@@ -26,6 +29,7 @@ import { readFileSync } from "node:fs";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import { summaryEmail, requestEmail, recipients, sendEmail, companyName, bucketLocation, backupFolder, BACKUP_DAYS } from "./alerts.js";
+import { driverPressed } from "./driver-alerts.js";
 import { demoToken, resetDemo } from "./demo.js";
 import { isDemoCopy, DEMO_RESET } from "./shared/demo.js";
 import { cleanReport } from "./shared/errors.js";
@@ -91,6 +95,27 @@ export const requestAlert = !EMAILS ? undefined : onDocumentCreated({ document: 
   const company = await data("meta/company");
   await send(requestEmail({ request, items, company, site: site() }), to, company, request.by);
 });
+
+// What a driver pressed (driver-alerts.js). A drop-off is waited for inside the function: waiting costs next to nothing,
+// and one instance waits for 80 at once.
+export const driverAlert = !EMAILS ? undefined : onDocumentWritten(
+  { document: "trips/{id}/marks/{k}", secrets: [RESEND_API_KEY], timeoutSeconds: 300, memory: "256MiB", maxInstances: 2 },
+  async event => {
+    const { id, k } = event.params;
+    try {
+      const did = await driverPressed({
+        db, id, k, before: event.data?.before.data(), after: event.data?.after.data(), whoGets, site: site(),
+        // The copy's own name until an admin saves one, never one a trip was sent with.
+        company: async () => { const co = await data("meta/company"); return { ...co, name: co.name || COPIES.find(c => c.project === project())?.name }; }, send, timeZone: ALERTS_TIME_ZONE.value(),
+      });
+      logger.info(`Driver: ${did}.`);
+    } catch (e) {
+      // Another email of the same press may have gone since the one that failed, and send() cleared this.
+      await alertsDoc().set({ emailError: String(e.message).slice(0, 300) }, { merge: true });
+      throw e;
+    }
+  },
+);
 
 // The morning summary.
 export async function morning(now = Date.now()) {

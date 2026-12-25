@@ -7,9 +7,13 @@ import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
 import {
   getFirestore, initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, connectFirestoreEmulator, collection, doc, query, where, getDoc, getDocs, setDoc as rawSet, updateDoc as rawUpdate, deleteDoc as rawDelete,
-  deleteField, terminate, serverTimestamp, writeBatch
+  deleteField, terminate, serverTimestamp, writeBatch, collectionGroup, getDocFromServer, getDocsFromServer
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
+import { AXLES } from "../src/axles.js";
+import { BACKUP_UNDER } from "../src/backup.js";
+import { changesTo, planTruckDoc, truckDoc } from "../src/ourtrucks.js";
+import { TRUCKS } from "../src/packer.js";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
 import { viewKey, VIEW_FIELDS } from "../src/storage.js";
 import { slipDay } from "../src/slip.js";
@@ -967,6 +971,17 @@ describe("warehouse map against the emulators", () => {
       await wait(async () => (await get("customers/kim@example.com")) === null);
       await assert.rejects(setDoc(doc(alice.db, "customers", "kim@example.com"), { view: ACME, name: "Acme Steel", admin: true }), DENIED);
     });
+    test("Email them drop-offs (DR:3): an admin's tick is kept when the contact gets another customer; a worker and the contact can't change it", async () => {
+      const saved = () => get("customers/dana@example.com");
+      alice.sync.setCustomerEmails("dana@example.com", false);
+      await wait(async () => (await saved()).emailDrops === false);
+      alice.sync.addCustomer("dana@example.com", "Cortez Flooring");
+      await wait(async () => (await saved()).view === CORTEZ);
+      assert.deepEqual(await saved(), { view: CORTEZ, name: "Cortez Flooring", emailDrops: false });
+      assert.equal((await getDoc(doc(dana.db, "customers", "dana@example.com"))).data().emailDrops, false, "the contact reads it");
+      for (const c of [ana, dana, bob, nobody]) await assert.rejects(updateDoc(doc(c.db, "customers", "dana@example.com"), { emailDrops: true }), DENIED);
+      await assert.rejects(updateDoc(doc(alice.db, "customers", "dana@example.com"), { emailDrops: "yes" }), DENIED);
+    });
     test("one role per email: a customer can't be put on the allowed list, nor someone on it made a customer", async () => {
       await assert.rejects(setDoc(doc(alice.db, "allowed", "dana@example.com"), { admin: false }), DENIED);
       await assert.rejects(setDoc(doc(alice.db, "customers", "ana@example.com"), { view: ACME, name: "Acme Steel" }), DENIED);
@@ -1156,6 +1171,13 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(rawSet(doc(ana.db, "views", CORTEZ, "shipped", id), copy({ at: real.at })), DENIED, "another customer");
       await assert.rejects(rawUpdate(doc(ana.db, "views", TB, "shipped", id), { dock: 3 }), DENIED, "changed");
       await assert.rejects(rawSet(doc(dana.db, "views", TB, "shipped", "x"), copy()), DENIED, "a customer");
+      // When it was dropped off (DR:3) is the server part's to write.
+      const drops = [{ key: "k", at: 1, codes: ["I-7F3K"] }];
+      for (const c of [dana, ana]) await assert.rejects(rawUpdate(doc(c.db, "views", TB, "shipped", id), { drops }), DENIED, "drops");
+      const { saved, ...record } = real;
+      await put("shipments/bare", { ...record, saved: new Date() });
+      await assert.rejects(rawSet(doc(ana.db, "views", TB, "shipped", "bare"), copy({ at: real.at, drops })), DENIED, "a copy made with drops");
+      await rawSet(doc(ana.db, "views", TB, "shipped", "bare"), copy({ at: real.at }));
     });
     test("Undo and the cleanup delete the copy with its record; nobody deletes a copy while its record stays", async () => {
       const [mine] = ana.sync.recordShipments([rec()]);
@@ -1289,6 +1311,143 @@ describe("warehouse map against the emulators", () => {
     });
   });
 
+  // Trips (DR:1, ADR 0032): the only part of the database open to someone who isn't signed in. Standard 32: a trip is made
+  // and turned off by a worker (the truck page), and what the driver presses is written by someone signed out with its id.
+  describe("a trip sent to a driver (DR:1)", () => {
+    const ID = "Ab3dEf6hIj9kLm2nOp5qRs", MARK = "trips/" + ID + "/marks/", late = { min: 60, why: "traffic", note: "" };
+    const trip = (o = {}) => ({ company: "Sample Storage Co", theme: "teal", name: "North route", plan: "p1", stops: [{ name: "Acme Steel", n: 7 }, { name: "Harbor Library", n: 5 }], made: new Date(), off: false, doneAt: null, ...o });
+    const ref = (c, ...more) => doc(c.db, "trips", ID, ...more);
+    const press = (c, k, change, o) => rawSet(ref(c, "marks", String(k)), { ...change, at: serverTimestamp() }, o || { merge: true });
+    const send = (c, o = {}) => c.sync.sendTrip({ plan: "p1", name: "North route", company: "Sample Storage Co", theme: "teal", seen: [], stops: [{ name: "Acme Steel", items: [{ id: "a", code: "I-7F3K", job: "Tower B", customer: "Acme Steel" }] }], ...o });
+    const ago = ms => new Date(Date.now() - ms);
+
+    test("a worker sends it and turns it off, a new link turns the old one off, and the open part names nobody on the staff", async () => {
+      await send(ana);
+      await send(ana);
+      const all = await list("trips"), t = all.find(x => !x.off);
+      assert.equal(all.length, 2);
+      assert.ok(t && all.find(x => x.off), "at most one link works");
+      assert.match(t.id, /^[0-9A-Za-z]{22}$/);
+      assert.deepEqual(Object.keys(t).sort(), ["company", "doneAt", "id", "made", "name", "off", "plan", "stops", "theme"]);
+      assert.deepEqual(t.stops, [{ name: "Acme Steel", n: 1 }]);
+      const { who, stops } = await get(`trips/${t.id}/staff/items`);
+      assert.match(who, /^\w+ T\.$/);
+      assert.deepEqual({ stops }, { stops: [{ items: [{ id: "a", code: "I-7F3K", job: "Tower B", customer: "Acme Steel", view: viewKey("Acme Steel") }] }] });
+      await ana.sync.turnOffTrips([t.id]);
+      assert.equal((await get("trips/" + t.id)).off, true);
+      await assert.rejects(rawUpdate(doc(ana.db, "trips", t.id), { off: false }), DENIED, "for good");
+    });
+    test("nobody else makes one, and a broken one is refused", async () => {
+      const make = (c, id, o = {}, staff = { who: "Ana T.", stops: [{ items: [] }, { items: [] }] }) => {
+        const b = writeBatch(c.db);
+        b.set(doc(c.db, "trips", id), trip({ made: serverTimestamp(), ...o }));
+        if (staff) b.set(doc(c.db, "trips", id, "staff", "items"), staff);
+        return b.commit();
+      };
+      for (const c of [bob, nobody]) await assert.rejects(make(c, ID), DENIED);
+      for (const [why, o] of [["another field", { who: "Ana T." }], ["made on another day", { made: ago(DAY) }], ["no stops", { stops: [] }], ["another theme", { theme: "red" }], ["off already", { off: true }]])
+        await assert.rejects(make(ana, ID, o), DENIED, why);
+      await assert.rejects(make(ana, "short"), DENIED, "an id that could be guessed");
+      await assert.rejects(make(ana, ID, {}, null), DENIED, "without its staff part");
+      await make(ana, ID);
+      await assert.rejects(rawSet(ref(ana, "staff", "items"), { who: "Ana T.", stops: [] }), DENIED, "nobody changes the staff part");
+    });
+    test("someone signed out with the link reads it, marks a stop, undoes it, reports a delay and marks the last one", async () => {
+      await put("trips/" + ID, trip());
+      const d = nobody;
+      assert.equal((await getDoc(ref(d))).data().stops.length, 2);
+      await press(d, 0, { late });
+      await press(d, 0, { done: Date.now() });
+      assert.deepEqual((await get(MARK + 0)).late, late, "the delay stays");
+      await press(d, 0, { done: null });
+      await press(d, 0, { late: { min: null, why: "nobody", note: "Gate is shut" } });
+      await press(d, 0, { done: 5 }); // a wrong phone clock is taken: doneTime in src/trips.js shows the database's time
+      const b = writeBatch(d.db);
+      b.set(ref(d, "marks", "1"), { done: Date.now(), at: serverTimestamp() }, { merge: true });
+      b.update(ref(d), { doneAt: serverTimestamp() });
+      await b.commit();
+      assert.ok((await get("trips/" + ID)).doneAt);
+      await rawUpdate(ref(d), { doneAt: null });
+      assert.equal((await getDocs(collection(d.db, "trips", ID, "marks"))).size, 2);
+    });
+    test("…and nothing else, nor does a customer or a stranger", async () => {
+      await put("trips/" + ID, trip());
+      await put(`trips/${ID}/staff/items`, { who: "Ana T.", stops: [] });
+      await put(MARK + 1, { done: Date.now() - 80000, late, at: ago(80000) });
+      await put("customers/dana@example.com", { view: viewKey("Acme Steel"), name: "Acme Steel" });
+      const dana = await client("dana", "dana@example.com");
+      for (const c of [nobody, bob, dana]) {
+        assert.ok((await getDoc(ref(c))).exists(), "with the link");
+        await assert.rejects(getDocs(collection(c.db, "trips")), DENIED, "list");
+        await assert.rejects(getDocs(query(collection(c.db, "trips"), where("plan", "==", "p1"))), DENIED, "find by plan");
+        await assert.rejects(getDocs(collectionGroup(c.db, "marks")), DENIED, "every trip's marks");
+        await assert.rejects(getDoc(ref(c, "staff", "items")), DENIED);
+        await assert.rejects(rawSet(ref(c, "staff", "items"), { who: "x", stops: [] }), DENIED);
+        for (const x of [{ name: "Other" }, { stops: [] }, { off: true }, { made: serverTimestamp() }, { doneAt: ago(-DAY) }, { note: "x" }]) await assert.rejects(rawUpdate(ref(c), x), DENIED, JSON.stringify(x));
+        for (const k of ["2", "-1", "01", "x", "1.0"]) await assert.rejects(press(c, k, { done: 1 }), DENIED, "no stop " + k);
+        for (const x of [{ done: "now" }, { done: 1.5 }, { done: 1, told: true }, { late: "late" }, { late: { ...late, min: 45 } }, { late: { ...late, why: "x" } }, { late: { ...late, note: "x".repeat(201) } }, { late: { min: 60, why: "traffic" } }, { late: { ...late, more: 1 } }])
+          await assert.rejects(press(c, 0, x), DENIED, JSON.stringify(x));
+        await assert.rejects(rawSet(ref(c, "marks", "0"), { done: 1, at: ago(HOUR) }), DENIED, "another time");
+        await assert.rejects(press(c, 1, { done: null }), DENIED, "undo after 75 seconds");
+        await assert.rejects(press(c, 1, { done: Date.now() }), DENIED, "a done stop's time");
+        await assert.rejects(press(c, 1, { late: { ...late, min: 30 } }), DENIED, "a done stop's delay, which would start its Undo again");
+        await assert.rejects(rawDelete(ref(c, "marks", "1")), DENIED);
+        await assert.rejects(rawDelete(ref(c)), DENIED); // standard 8
+      }
+      await terminate(dana.db); await deleteApp(dana.app);
+    });
+    test("a link that has stopped shows nothing; a press kept with no signal is taken up to 7 days, unless it is off", async () => {
+      for (const [why, o, reads, writes] of [["off", { off: true }, false, false], ["3 days old", { made: ago(3 * DAY + 60000) }, false, true], ["a day after its last stop", { made: ago(2 * DAY), doneAt: ago(DAY + 60000) }, false, true],
+        ["7 days old", { made: ago(7 * DAY + 60000) }, false, false], ["almost 3 days old", { made: ago(3 * DAY - 60000) }, true, true]]) {
+        await clearAll(); await allow("ana@example.com");
+        await put("trips/" + ID, trip(o));
+        for (const read of [() => getDocFromServer(ref(nobody)), () => getDocsFromServer(collection(nobody.db, "trips", ID, "marks"))])
+          if (reads) await read(); else await assert.rejects(read(), DENIED, why);
+        if (writes) await press(nobody, 0, { done: Date.now() }); else await assert.rejects(press(nobody, 0, { done: Date.now() }), DENIED, why);
+        assert.ok((await getDocFromServer(ref(ana))).exists(), "staff still see it");
+      }
+    });
+    test("a worker marks a stop not done at any time, link on or off, keeping the delay; nobody else can, and nobody writes what was emailed (DR:2)", async () => {
+      const at = ago(2 * DAY), done = { done: at.getTime(), late, at };
+      for (const off of [false, true]) {
+        await put("trips/" + ID, trip({ made: ago(2.5 * DAY), doneAt: at, off }));
+        await put(MARK + 0, done);
+        await assert.rejects(ana.sync.markNotDone(ID, 0, at.getTime() - 1), /changed-since/, "marked at another time than was shown");
+        await ana.sync.markNotDone(ID, 0, at.getTime());
+        const m = await get(MARK + 0), t = await get("trips/" + ID);
+        assert.deepEqual([m.done, m.late, t.doneAt, t.off], [null, late, null, off]);
+        await assert.rejects(ana.sync.markNotDone(ID, 0, at.getTime()), /changed-since/);
+      }
+      await put(MARK + 0, done);
+      const raw = (c, x) => rawUpdate(ref(c, "marks", "0"), { at: serverTimestamp(), ...x });
+      for (const x of [{ done: null, late: null }, { done: 5 }, { done: null, at: ago(HOUR) }]) await assert.rejects(raw(ana, x), DENIED, JSON.stringify(x));
+      await put("trips/" + ID, trip());
+      for (const c of [nobody, bob]) await assert.rejects(raw(c, { done: null }), DENIED);
+      await put(`trips/${ID}/staff/told`, { total: 1, stops: {} });
+      for (const c of [ana, alice, nobody, bob]) {
+        await assert.rejects(rawSet(ref(c, "staff", "told"), { total: 0, stops: {} }), DENIED);
+        await assert.rejects(rawDelete(ref(c, "staff", "told")), DENIED);
+      }
+      await put("trips/new", trip());
+      await assert.rejects(rawSet(doc(ana.db, "trips", "new", "staff", "told"), { total: 0, stops: {} }), DENIED);
+    });
+    test("the 60-day cleanup deletes a trip with what is under it, and never sooner; the download has all of it", async () => {
+      for (const [id, days] of [["old", 61], ["kept", 59]]) {
+        await put("trips/" + id, trip({ made: ago(days * DAY) }));
+        await put(`trips/${id}/marks/0`, { done: 1, late: null, at: ago(days * DAY) });
+        await put(`trips/${id}/staff/items`, { who: "Ana T.", stops: [] });
+      }
+      await put("trips/old/staff/told", { total: 1, stops: {} });
+      await assert.rejects(rawDelete(doc(ana.db, "trips", "kept")), DENIED);
+      await assert.rejects(rawDelete(doc(ana.db, "trips", "kept", "marks", "0")), DENIED);
+      await ana.sync.cleanup();
+      assert.deepEqual((await list("trips")).map(t => t.id), ["kept"]);
+      assert.deepEqual([(await list("trips/old/marks")).length, (await list("trips/old/staff")).length, (await list("trips/kept/marks")).length], [0, 0, 1]);
+      const { trips } = await alice.sync.readEverything(["trips"], [], BACKUP_UNDER);
+      assert.deepEqual(Object.keys(trips).sort(), ["kept", "kept/marks/0", "kept/staff/items"]);
+    });
+  });
+
   // Our trucks and saved plans (TP:6, ADR 0030). Standard 32: trucks are made by an admin (Which truck?), plans by a
   // worker (Save plan).
   describe("our trucks and saved truck plans (TP:6)", () => {
@@ -1321,10 +1480,95 @@ describe("warehouse map against the emulators", () => {
     test("a truck no road has is refused, and two alike, and a save that touches another truck", async () => {
       await saveTruck(alice, "t1", truck());
       for (const [why, o] of [["too long", { l: 721 }], ["a part inch", { w: 96.5 }], ["a door wider than the inside", { doorW: 97 }], ["a door taller than the inside", { doorH: 91 }],
-        ["a long name", { name: "x".repeat(41) }], ["only spaces", { name: "  " }], ["another kind", { kind: "van" }], ["another field", { note: "x" }]])
+        ["a long name", { name: "x".repeat(41) }], ["only spaces", { name: "  " }], ["another kind", { kind: "bus" }], ["another field", { note: "x" }]])
         await assert.rejects(saveTruck(alice, "t2", truck({ name: "Other", ...o })), DENIED, why);
       await assert.rejects(saveTruck(alice, "t2", truck({ name: "BOX TRUCK 2" })), DENIED, "the same name");
       await assert.rejects(rawSet(doc(alice.db, "meta", "trucks"), { trucks: { t2: truck({ name: "Other" }) }, names: { t2: "other" }, last: "t2" }), DENIED, "the first one dropped");
+    });
+    test("axle numbers (WD:2): an admin saves them, and an app from before them can't lose or mix them up", async () => {
+      const { box26: axles, trailer53 } = AXLES;
+      await saveTruck(alice, "t0", truck({ name: "Van" })); // none: as good as before
+      await saveTruck(alice, "t1", truck({ axles }));
+      await assert.rejects(ana.sync.saveTruck("t1", { axles: { maxTotal: 25000 } }), DENIED, "a worker");
+      for (const [why, ch] of [["an empty axle at its limit", { empty: { front: 10000 } }], ["no number for an axle", { max: { rear: null } }]])
+        await assert.rejects(alice.sync.saveTruck("t1", { axles: ch }), DENIED, why);
+      // As an app from before them changes a truck.
+      await alice.sync.saveTruck("t1", { maxLbs: 9000 });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, truck({ axles, maxLbs: 9000 }));
+      await assert.rejects(alice.sync.saveTruck("t1", { kind: "trailer" }), DENIED, "a box truck's axles on a trailer");
+      await alice.sync.saveTruck("t1", { kind: "trailer", axles: changesTo(axles, trailer53) });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1.axles, trailer53);
+      await alice.sync.saveTruck("t1", { axles: null });
+      assert.equal((await get("meta/trucks")).trucks.t1.axles, undefined, "the usual ones again");
+      // A plan's own copy. The save without them is as that older app makes it.
+      await save(ana, "p1", { truck: truck({ axles }) });
+      const { save: was } = await get("plans/p1");
+      await assert.rejects(save(ana, "p1", {}, was), DENIED, "dropped from a plan");
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "new", was });
+      await save(ana, "p1", { truck: truck({ kind: "trailer", axles: trailer53 }) }, "new");
+      assert.deepEqual((await get("plans/p1")).truck.axles, trailer53);
+    });
+    test("a liftgate limit (WD:5): an admin saves it, and an app from before it can't lose it", async () => {
+      await saveTruck(alice, "t0", truck({ name: "Van" })); // none: as good as before
+      await saveTruck(alice, "t1", truck({ liftgate: 1250 }));
+      await assert.rejects(ana.sync.saveTruck("t1", { liftgate: 5000 }), DENIED, "a worker");
+      await assert.rejects(alice.sync.saveTruck("t1", { liftgate: 10001 }), DENIED, "more than any takes");
+      // As an app from before it changes a truck, then a plan's own copy.
+      await alice.sync.saveTruck("t1", { maxLbs: 9000 });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, truck({ liftgate: 1250, maxLbs: 9000 }));
+      await save(ana, "p1", { truck: truck({ liftgate: 1250 }) });
+      const { save: was } = await get("plans/p1");
+      await assert.rejects(save(ana, "p1", {}, was), DENIED, "dropped from a plan");
+      await save(ana, "p1", { truck: truck({ liftgate: 0 }) }, was);
+      assert.equal((await get("plans/p1")).truck.liftgate, 0);
+    });
+    test("a van (SV:2): an admin saves one, and an app from before vans can't make it a box truck", async () => {
+      const own = { ...TRUCKS.sprinter3500, name: "White Sprinter" }, van = truckDoc(own), copy = planTruckDoc(own), asBox = { ...copy, kind: "box", liftgate: 3000 };
+      delete asBox.between; delete asBox.sideDoor;
+      await saveTruck(alice, "t1", van);
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, van);
+      await assert.rejects(ana.sync.saveTruck("t1", { between: 40 }), DENIED, "a worker");
+      const without = (o, k) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k)), bad = (why, t) => assert.rejects(saveTruck(alice, "t2", { name: "Other", ...without(t, "name") }), DENIED, why);
+      for (const k of ["between", "axles", "liftgate"]) await bad(`a van without ${k}`, without(van, k));
+      for (const [why, o] of [["wider than the inside", { between: 71 }], ["under 24", { between: 23 }], ["a part inch", { between: 39.5 }], ["a liftgate", { liftgate: 500 }], ["wells past the doors", { l: 129 }],
+        ["a truck's axle limit", { axles: { ...van.axles, max: { front: 4070, rear: 19000 } } }]]) await bad(why, { ...van, ...o });
+      await bad("a box truck with wheel wells", truck({ between: 53 }));
+      await alice.sync.saveTruck("t1", { between: 40, axles: { rear: 114 } });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, { ...van, between: 40, axles: { ...van.axles, rear: 114 } });
+      await assert.rejects(alice.sync.saveTruck("t1", { kind: "box" }), DENIED, "only its kind changed, as an older app would");
+      // As the form makes it another kind, and back.
+      await alice.sync.saveTruck("t1", { kind: "box", axles: null, liftgate: null, between: null });
+      await alice.sync.saveTruck("t1", { kind: "van", axles: van.axles, liftgate: false, between: 39 });
+      assert.deepEqual((await get("meta/trucks")).trucks.t1, van);
+
+      // A saved plan, by a worker: from a box truck to the van; then as an app from before vans saves it; then to another truck.
+      await save(ana, "p1", { truck: planTruckDoc(TRUCKS.box26) });
+      await ana.sync.savePlan("p1", plan6({ truck: copy }), { save: "van", was: (await get("plans/p1")).save });
+      assert.deepEqual((await get("plans/p1")).truck, copy);
+      await assert.rejects(save(ana, "p1", { truck: { ...copy, liftgate: false } }, "van"), DENIED, "an older app would show another truck");
+      await assert.rejects(save(ana, "p1", { truck: asBox, order: ["4200"] }, "van"), DENIED, "a box truck in its place");
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "name", was: "van" }); // a rename leaves it, in any app
+      assert.deepEqual((await get("plans/p1")).truck, copy);
+      await save(ana, "p1", { truck: planTruckDoc(TRUCKS.box26) }, "name");
+      assert.equal((await get("plans/p1")).truck.kind, "box");
+    });
+    test("a plan that uses a van's side door (SV:4): saved by a worker, and an app from before it can't save over it", async () => {
+      const van = TRUCKS.sprinter3500, on = planTruckDoc(van, true), { sideDoor, ...older } = on, { between, ...asBox } = { ...older, kind: "box", liftgate: 3000 }, kept = { at: ["130/0/40/48/1/0//a"], off: ["pass/b"] };
+      const to = (o, name, was) => ana.sync.savePlan("p1", plan6(o), { save: name, was });
+      await assert.rejects(to({ truck: { ...on, sideDoor: 1 } }, "x", ""), DENIED);
+      await assert.rejects(to({ truck: { ...planTruckDoc(TRUCKS.box26), sideDoor: true } }, "x", ""), DENIED, "a box truck has none");
+      await assert.rejects(alice.sync.saveTruck("t1", { ...truckDoc(van), sideDoor: true }, "van"), DENIED, "it belongs to the plan");
+      await to({ truck: older }, "old", ""); // a plan from before it
+      await to({ truck: older, order: ["4200"] }, "old2", "old"); // which that app still saves
+      await to({ truck: on }, "on", "old2");
+      assert.equal((await get("plans/p1")).truck.sideDoor, true);
+      for (const o of [{ truck: older }, { truck: older, places: kept }, { truck: asBox }]) await assert.rejects(to(o, "x", "on"), DENIED, JSON.stringify(o));
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "name", was: "on" });
+      await to({ truck: planTruckDoc(van) }, "off", "name");
+      await to({ truck: older }, "old3", "off");
+      await to({ truck: on }, "on2", "old3");
+      await to({ truck: planTruckDoc(TRUCKS.box26) }, "box", "on2"); // another truck in its place, from any app
+      assert.equal((await get("plans/p1")).truck.kind, "box");
     });
     test("a broken plan is refused, and one saved from an older save than the one there", async () => {
       for (const [why, o] of [["a long name", { name: "x".repeat(61) }], ["no items", { ids: [] }], ["too many items", { ids: Array(501).fill("a") }],
@@ -1351,6 +1595,19 @@ describe("warehouse map against the emulators", () => {
       await ana.sync.savePlan("p1", plan6({ order: ["4200"], places }), { save: "three", was: "two" });
       await ana.sync.savePlan("p1", plan6({ places: null }), { save: "four", was: "three" });
       assert.equal((await get("plans/p1")).places, undefined, "packed again");
+    });
+    // The rules stop at 1,000 steps for one save, and a trailer's three axles with places by hand take the most.
+    test("the plans that take the rules the longest are saved: moved by hand, a van made a trailer, saved again, renamed", async () => {
+      const places = { at: Array.from({ length: 500 }, (_, k) => `${k}/0/48/40/1/0//i${k}`), off: ["hand/b"] }, trailer = planTruckDoc(TRUCKS.trailer53);
+      let was = "";
+      for (const t of [planTruckDoc(TRUCKS.sprinter3500, true), planTruckDoc(TRUCKS.sprinter2500, true), trailer, { ...trailer, l: 600 }]) {
+        await save(ana, "p1", { truck: t, places }, was);
+        const p = await get("plans/p1");
+        assert.deepEqual(p.truck, t);
+        was = p.save;
+      }
+      await ana.sync.savePlan("p1", { name: "Friday" }, { save: "name", was });
+      assert.equal((await get("plans/p1")).name, "Friday");
     });
     test("the 60-day cleanup deletes plans 60 days after their last change", async () => {
       for (const [id, days] of [["old", 61], ["kept", 59]]) await put("plans/" + id, { ...plan6(), who: "Ana T.", at: new Date(Date.now() - days * DAY), save: "s", was: "" });

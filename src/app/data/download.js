@@ -110,7 +110,7 @@ async function downloadEverything() {
   msg.textContent = "Making the file…";
   try {
     const [{ everythingWorkbook }, B] = await Promise.all([import("../../export.js"), import("../../backup.js")]);
-    const data = await Sync.readEverything(B.BACKUP_COLLECTIONS, B.BACKUP_META),
+    const data = await Sync.readEverything(B.BACKUP_COLLECTIONS, B.BACKUP_META, B.BACKUP_UNDER),
       onMap = [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot],
       // Shipped items from the fresh read: the phone keeps only the last 8 days of them, the database 60.
       shipped = Object.entries(data.items)

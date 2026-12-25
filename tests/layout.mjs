@@ -139,6 +139,8 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
       // Wait for pop-ups to finish opening.
       await p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 2000))]));
       await p.waitForTimeout(150);
+      // And for the page to stop scrolling: an item's details glide into view, and what goes by is under the header.
+      await p.evaluate(() => new Promise(done => { let y = scrollY, still = 0; const end = Date.now() + 3000, frame = () => { still = scrollY === y ? still + 1 : 0; y = scrollY; still >= 5 || Date.now() > end ? done() : requestAnimationFrame(frame); }; requestAnimationFrame(frame); }));
       bad = await p.evaluate(CHECK);
       await p.screenshot({ path: `${SHOTS}${size}-${scheme}-${screen}.png`, fullPage: full });
     } catch (e) { bad = ["couldn't open it: " + String(e.message).split("\n")[0]]; }
@@ -184,10 +186,16 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
   // Which truck?, a truck's form (Sam is an admin) and the saved plans (TP:6).
   await look("truck page, which truck", () => p.click("#tkTruckBtn"), { close: false });
   await look("truck page, add a truck", () => p.click("#tkAddTruck"));
+  await look("truck page, add a van", async () => { await p.click("#tkTruckBtn"); await p.click("#tkAddTruck"); await p.click('[data-tkind="van"]'); }); // SV:3
+  // A van's flat view, then the box truck again.
+  const truckIs = async id => { await p.click("#tkTruckBtn"); await p.click(`[data-tpick="${id}"]`); };
+  await look("truck page, a van", () => truckIs("sprinter2500"), { close: false });
+  await truckIs("box26");
   await look("truck page, save plan", () => p.click("#tkSave"));
   await look("truck page, saved plans", () => p.click("#tkPlansBtn"));
   await look("truck page, how it works", () => p.click('#tkPlanBtns [data-guide="truck"]')); // TP:9
   await look("truck page, choosing what is OK to stack on", () => p.click("#tkChoose"));
+  await look("truck page, entering weights", () => p.click("#tkEnter")); // WD:3
   // Moving items by hand (TP:7), with one picked and with nothing said yet; Esc goes back to the plan.
   await look("truck page, moving items", async () => { await p.click("#tkMove"); await p.locator("#tkOrder [data-tload]").first().click(); await p.click('[data-tway="front"]'); });
   await look("loading step by step", async () => { await p.click("#tkStart"); await p.waitForSelector("#tkNext"); }); // TP:5; Esc goes back to the plan

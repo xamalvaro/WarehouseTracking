@@ -1,9 +1,9 @@
 // Moving a truck's items by hand (TP:7): the sums. What may stay where is checkPlaces' to say (src/packer.js); this works
 // out where a move ends up. No page and no Firebase, so it is unit-tested (tests/packer.test.js). Whole inches.
 //
-// load: { truck, items, stops, stackOn, places }, as checkPlaces takes it, with places that all hold.
+// load: { truck, items, stops, stackOn, sideDoor, places }, as checkPlaces takes it, with places that all hold.
 // A move hands back { places, id } when it can be made, or { why, other } as checkPlaces says it when it can't.
-import { checkPlaces, neverFits } from "./packer.js";
+import { checkPlaces, neverFits, sideDoorOf, wellWhy, wellsOf } from "./packer.js";
 
 export const NEAR = 3; // inches: this close to a wall or an item, an item goes flush against it
 // What each arrow does, in the truck: along it (x, toward the doors) or across it (y, toward the right wall).
@@ -21,8 +21,11 @@ const deckOf = (load, on) => (on === null ? { x: 0, y: 0, l: load.truck.l, w: lo
 const inside = (d, p) => p.x >= d.x && p.y >= d.y && p.x + p.l <= d.x + d.l && p.y + p.w <= d.y + d.w;
 const across = (p, q, k, side, by = 0) => p[k] - by < q[k] + q[side] && q[k] < p[k] + p[side] + by;
 const over = (p, q) => across(p, q, "x", "l") && across(p, q, "y", "w");
-// What else stands on the same thing.
-const besides = (load, p) => load.places.filter(q => q.on === p.on && q.id !== p.id);
+// What else stands on the same thing: on the floor of a van, its wheel wells too.
+const besides = (load, p) => [
+  ...load.places.filter(q => q.on === p.on && q.id !== p.id),
+  ...(p.on === null ? wellsOf(load.truck) : []),
+];
 const SIDE = { x: "l", y: "w" };
 
 // With these places changed: the moved ones are looked at last, so whatever is wrong is said of them.
@@ -132,21 +135,28 @@ export function turned(load, id) {
 // round: only the way round it is (false) or turned (true); both when left out.
 function firstPlace(load, it, on, round) {
   const deck = deckOf(load, on),
-    others = load.places.filter(q => q.on === on && q.id !== it.id),
+    others = besides(load, { id: it.id, on }),
+    wells = on === null ? wellsOf(load.truck) : [],
+    door = on === null && load.sideDoor ? sideDoorOf(load.truck) : null,
     ways = [
       { l: it.l, w: it.w, turned: false },
       { l: it.w, w: it.l, turned: true },
-    ].filter((o, k) => (!k || it.l !== it.w) && o.w <= load.truck.doorW && (round === undefined || o.turned === round)),
+    ].filter((o, k) => (!k || it.l !== it.w) && (o.w <= load.truck.doorW || door) && (round === undefined || o.turned === round)),
     starts = (list, k) => [...new Set(list)].sort((a, b) => a - b).map(v => ({ [k]: v }));
   // Against a side wall (or edge) before beside another item, as the packer does: what is left free is in one piece.
+  // A place only the side door can take it to is tried, as others may be in the way there.
+  const canStand = p => {
+    const rear = p.w <= load.truck.doorW && it.h <= load.truck.doorH && !wellWhy(wells, p);
+    return rear || (!!door && !!tried(load, [{ id: it.id, ...p, on }], it.id).places);
+  };
   const midway = p => p.y > deck.y && p.y + p.w < deck.y + deck.w;
-  for (const { x } of starts([deck.x, ...others.map(q => q.x + q.l)], "x")) {
+  for (const { x } of starts([deck.x, ...others.flatMap(q => [q.x + q.l, ...(door ? [q.x + q.l + door.x] : [])])], "x")) {
     const at = ways
       .flatMap(o => {
         const here = others.filter(q => across({ x, l: o.l }, q, "x", "l"));
         return starts([deck.y, deck.y + deck.w - o.w, ...here.map(q => q.y + q.w)], "y")
           .map(({ y }) => ({ ...o, x, y }))
-          .filter(p => inside(deck, p) && !here.some(q => over(p, q)));
+          .filter(p => inside(deck, p) && !here.some(q => over(p, q)) && canStand(p));
       })
       .sort((a, b) => midway(a) - midway(b) || a.y - b.y || a.turned - b.turned)[0];
     if (at) return at;
@@ -173,7 +183,7 @@ export function putOn(load, id, under, mark = false) {
 // An item that isn't on the truck: the first free place on the floor.
 export function placeIt(load, id) {
   const it = load.items.find(x => x.id === id),
-    never = neverFits(it, load.truck);
+    never = neverFits(it, load.truck, load.sideDoor);
   if (never) return { why: never };
   const at = firstPlace(load, it, null);
   return at ? tried(load, [{ id, ...at, on: null }], id) : { why: "room" };

@@ -9,6 +9,7 @@ import { cancel3dDrag } from "./look-3d.js";
 import { needsPlace, nameHtml, shortName } from "./left-out.js";
 import { setStackOk } from "./stacking.js";
 import { putWords } from "./steps.js";
+import { wordsFor } from "./van-words.js";
 
 const MV = {
   on: false,
@@ -77,11 +78,16 @@ function packAgain() {
 // ---------- Why a move can't be made ----------
 function whyWords(P, { why, other }) {
   const n = numberOf(P, other);
-  return {
+  const words = {
     overlap: "it would overlap another item",
     out: "it would stick out of the truck",
     off: `it would stick out over the edge of ${n}`,
     tall: "it would be higher than the inside of the truck",
+    well: "a wheel well is in the way",
+    pass: "it is too wide to go past the wheel wells",
+    side: "it can't go in there by either door",
+    inway: `it would shut in ${n}, which goes by the side door`,
+    between: "it is too big to go past the wheel wells",
     turn: "that way round it doesn't go through the door",
     door: "it doesn't go through the door",
     size: "it is too big for the truck",
@@ -94,9 +100,10 @@ function whyWords(P, { why, other }) {
     itself: "it can't go on itself or on what it carries",
     under: "what it was on is gone",
   }[why];
+  return words && wordsFor(P.truck, words);
 }
 const lower = s => s[0].toLowerCase() + s.slice(1);
-const placeWords = (P, p) => putWords(p, P.truck, numberOf(P, p.on));
+const placeWords = (P, p) => putWords(p, P.truck, numberOf(P, p.on)) + (p.via ? ", in by the side door" : "");
 
 // One move of the picked item. r: from src/moves.js.
 function made(P, r, cant, o = {}) {
@@ -123,7 +130,7 @@ function step(way, by = 0) {
   const r = stepTo(loadOf(P), id, way, by);
   if (r) return made(P, r, "It can't go there");
   quiet();
-  MV.say = `It can't go farther ${NOWHERE[way]}.`;
+  MV.say = wordsFor(P.truck, `It can't go farther ${NOWHERE[way]}.`);
   page.draw();
   return false;
 }

@@ -1,6 +1,10 @@
 // Loading step by step (TP:5), the sums and the words: which item is next, and where it goes, as a person says it.
 // No page and no Firebase here, so tests/loading.test.js checks it, and the printed sheet (sheet.js) uses the same words.
 
+import { overAtEnds } from "../../axles.js";
+import { clearOfWells } from "../../packer.js";
+import { wordsFor } from "./van-words.js";
+
 // "10 ft 6 in", "9 in", "10 ft".
 export function feetWords(inches) {
   const n = Math.round(inches),
@@ -8,6 +12,8 @@ export function feetWords(inches) {
     left = n % 12;
   return [ft && `${ft} ft`, (left || !ft) && `${left} in`].filter(Boolean).join(" ");
 }
+// How far from the front wall a load starts, in inches. placed: as packTruck hands them back.
+export const startOf = placed => (placed.length ? Math.min(...placed.map(p => p.x)) : 0);
 // Left and right are as seen facing the front wall from the doors, which is how a loader stands: y counts from the left
 // wall. An item against a wall is on that side; any other is in the middle when it is nearly as far from both walls.
 function sideWords(p, truck) {
@@ -17,14 +23,18 @@ function sideWords(p, truck) {
   return left <= right ? "Left side" : "Right side";
 }
 // Where an item goes. p: a placed item (src/packer.js). under: the number of the item it goes on, when it goes on one.
-// short: for the printed sheet, where a line has less room.
+// short: for the printed sheet, where a line has less room, and says when it goes in by the side door (SV:4).
 export function putWords(p, truck, under, short = false) {
-  if (p.on !== null) return `On top of ${under}`;
-  const from = p.x ? `${feetWords(p.x)} from ${short ? "front" : "the front wall"}` : "against the front wall";
-  return `${sideWords(p, truck)}, ${from}`;
+  const door = short && p.via,
+    said = words => (door ? `Side door: ${words[0].toLowerCase()}${words.slice(1)}` : words);
+  if (p.on !== null) return said(`On top of ${under}`);
+  const wall = wordsFor(truck, "front wall"),
+    from = p.x ? `${feetWords(p.x)} from ${short ? wall.replace(" wall", "") : `the ${wall}`}` : `against the ${wall}`;
+  return said(`${sideWords(p, truck)}, ${from}`);
 }
 // Which way round it stands; "" for a square one, which has no long side.
-export const wayWords = p => (p.l === p.w ? "" : `Long side ${p.l > p.w ? "along" : "across"} the truck`);
+export const wayWords = (p, truck) =>
+  p.l === p.w ? "" : wordsFor(truck, `Long side ${p.l > p.w ? "along" : "across"} the truck`);
 
 // Where the loading is. loads: the plan's items in loading order. done: the ids loaded. gone: whether an item can't be
 // loaded any more (shipped, off the list, on hold).
@@ -59,6 +69,25 @@ export function carryOver(was, done, loads) {
     keep = (end < 0 ? loads : loads.slice(0, end)).map(p => p.id);
   return { done: keep, off: done.filter(id => !keep.includes(id)) };
 }
+
+// A new plan packed part way, moved to start where the one being loaded does (WD:4): how far a load is slid changes with
+// its weight, and an inch of difference would have everything loaded come off. Only where it fits, off the wheel wells, and no axle is over
+// by more than in the plan as packed.
+// was: the places of the plan being loaded. trip: { truck, placed, items, stops }, the new plan. Returns its places.
+export function sameStart(was, trip) {
+  const { truck, placed } = trip,
+    by = startOf(was) - startOf(placed),
+    ends = overAtEnds(trip),
+    over = slide => Math.max(0, ...Object.values(ends(slide))),
+    fits = placed.every(p => p.x + by + p.l <= truck.l) && clearOfWells(truck, placed, by);
+  return fits && over(by) <= over(0) ? placed.map(p => ({ ...p, x: p.x + by })) : placed;
+}
+
+// The numbers of the items that go in by the side door, said beside it in the drawings from above; "" when none does.
+export const doorNumbers = loads => {
+  const via = loads.filter(p => p.via).map(p => p.n);
+  return via.sort((a, b) => a - b).join(", ");
+};
 
 // ---------- The numbers in the drawings from above, on the page and on the sheet ----------
 const LEAST = 7; // pixels: smaller than this a number can't be read, and is left off

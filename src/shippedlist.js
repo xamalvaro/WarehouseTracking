@@ -36,6 +36,18 @@ export function shippedMatches(ships, q, fields = {}, staff = false) {
     .filter(sh => sh.rows.length);
 }
 
+// When a shipment's items were dropped off (DR:3), a line for each drop-off: "Dropped off today 2:14 PM", or "3 of 5
+// items dropped off …" when only some were. drops: [{ key, at, codes }], on the customer's copies only.
+export const dropWords = (sh, now = Date.now()) =>
+  (sh.drops || [])
+    .slice()
+    .sort((a, b) => a.at - b.at)
+    .map(d => {
+      const n = sh.items.filter(r => d.codes.includes(r.code)).length,
+        when = shippedWhen(d.at, now).replace(/^Today/, "today");
+      return n < sh.items.length ? `${num(n)} of ${num(sh.items.length)} items dropped off ${when}` : `Dropped off ${when}`;
+    });
+
 // The list's HTML. list: shippedMatches's. q: what was searched (the "(2 match)" note). po: the PO column shows.
 // reprint: a Reprint slip button by each slip number (data-reprint: the shipment's id). staff: the shipment is headed by
 // its customer, and says who shipped it. supplies: staff only, supplyButton (src/supplies.js) for Add supplies on a
@@ -55,7 +67,9 @@ export function shippedHtml(list, { q = "", po = false, reprint = false, staff =
         (sh.slip || (supplies && sh.customer)
           ? `<div class="cuslip">${sh.slip ? `<span>Packing slip <b>${esc(sh.slip)}</b></span>${reprint ? `<button class="btn" type="button" data-reprint="${esc(sh.id)}">Reprint slip</button>` : ""}` : ""}${supplies && sh.customer ? supplies(`data-supship="${esc(sh.id)}"`) : ""}</div>`
           : "") +
-        `</header><table class="cutbl"><thead><tr><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th></tr></thead><tbody>` +
+        `</header>` +
+        dropWords(sh, now).map(w => `<p class="cudrop"><span aria-hidden="true">✓</span> ${esc(w)}</p>`).join("") +
+        `<table class="cutbl"><thead><tr><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th></tr></thead><tbody>` +
         sh.rows.map(r => `<tr><td class="cucode">${esc(labelWords(r.code || ""))}</td><td>${esc(r.job)}</td>${po ? `<td>${esc(r.po)}</td>` : ""}<td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${size(r)}</td><td class="n">${lbs(r)}</td></tr>`).join("") +
         `</tbody></table><ul class="culist">` +
         sh.rows.map(r => `<li><div class="curb"><div class="cur1"><b>${esc(r.job)}</b></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code || ""))}</span>${po && r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}</div><div class="cur3">${size(r) ? `<span>${size(r)} in</span>` : ""}<span>${r.weight ? `${num(r.weight)} lbs` : "—"}</span></div></div></li>`).join("") +

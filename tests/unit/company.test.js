@@ -57,7 +57,7 @@ test("company (SU:2b): a logo is shrunk to at most 480 × 120, never made bigger
   assert.ok(w * h * 4 < LOGO_MAX_BYTES);
 });
 
-test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same themes; a phone's own choice goes first", () => {
+test("themes (SU:2c): THEMES, firestore.rules and src/theme.css name the same themes; a phone's own choice goes first", () => {
   const ids = THEMES.map(t => t.id);
   assert.equal(START_THEME, "amber");
   assert.equal(new Set(ids).size, ids.length);
@@ -67,14 +67,14 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
     listed = (block.match(/d\.theme in \[([^\]]*)\]/) || [, ""])[1].match(/'([a-z]+)'/g)?.map(x => x.slice(1, -1));
   assert.deepEqual(listed, ids, "firestore.rules' theme list");
   assert.match(block, /hasOnly\(\['name', 'logo', 'theme', 'tooLongDays', 'contact', 'fields'\]\)/);
-  const css = readFileSync(new URL("../../src/style.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../../src/theme.css", import.meta.url), "utf8");
   for (const id of ids) {
     const night = css.match(new RegExp(`\\[data-theme=${id}\\]\\{([^}]*)\\}`)), day = css.match(new RegExp(`\\[data-theme=${id}\\]\\[data-lights=day\\]\\{([^}]*)\\}`));
-    assert.ok(night && /--accent:/.test(night[1]) && /--accentT:/.test(night[1]) && /--onAccent:/.test(night[1]), `${id}: night colours in src/style.css`);
-    assert.ok(day && /--accentT:/.test(day[1]), `${id}: day writing colour in src/style.css`);
+    assert.ok(night && /--accent:/.test(night[1]) && /--accentT:/.test(night[1]) && /--onAccent:/.test(night[1]), `${id}: night colours in src/theme.css`);
+    assert.ok(day && /--accentT:/.test(day[1]), `${id}: day writing colour in src/theme.css`);
   }
   assert.ok(!/\[data-theme=(day|night)\]/.test(css), "Lights are data-lights, not data-theme");
-  // The not-authorized page (UI review 10) can't load src/style.css: it carries the same theme lines.
+  // The not-authorized page (UI review 10) can't load src/theme.css: it carries the same theme lines.
   const na = readFileSync(new URL("../../public/not-authorized.html", import.meta.url), "utf8");
   for (const line of css.split("\n").filter(l => l.startsWith("[data-theme="))) assert.ok(na.includes(line), `public/not-authorized.html: ${line}`);
   assert.equal(shownTheme("teal", "blue"), "teal");
@@ -86,19 +86,19 @@ test("themes (SU:2c): THEMES, firestore.rules and src/style.css name the same th
 test("themes (SU:2c): no colour named amber is left in the app's code (it is --accent, which follows the theme)", () => {
   for (const f of ["src/style.css", "src/editor.js", "index.html", ...srcFiles().filter(f => /^src\/app[./]/.test(f))]) {
     const t = readFileSync(new URL("../../" + f, import.meta.url), "utf8");
-    // The Amber theme's own colours live only in src/style.css's theme lines.
-    assert.ok(!/--amber/.test(t) && (f === "src/style.css" || !/#ffb547|rgba\(255, ?181, ?71/i.test(t)), f);
+    // The Amber theme's own colours live only in src/theme.css.
+    assert.ok(!/--amber/.test(t) && (!/#ffb547|rgba\(255, ?181, ?71/i.test(t)), f);
   }
 });
 
 // Retro SU:2 (2026-12-11): a colour renamed or mistyped is invisible to every browser check (the guide's arrows kept
 // --amberT after it became --accentT, and .netpill.err used a --bad that never existed). Every var(--name) the app uses
-// is set somewhere in src/style.css, or has a fallback.
-test("every colour name the app uses (var(--name)) is set in src/style.css", () => {
+// is set somewhere in src/style.css or src/theme.css, or has a fallback.
+test("every colour name the app uses (var(--name)) is set in src/style.css or src/theme.css", () => {
   const read = f => readFileSync(new URL("../../" + f, import.meta.url), "utf8"),
-    css = read("src/style.css"),
+    css = read("src/style.css") + read("src/theme.css"),
     set = new Set([...css.matchAll(/(?:^|[;{\s])(--[\w-]+)\s*:/g)].map(m => m[1])),
-    files = ["src/style.css", "index.html", ...srcFiles()],
+    files = ["src/style.css", "src/driver/driver.css", "index.html", ...srcFiles()],
     missing = files.flatMap(f => [...read(f).matchAll(/var\((--[\w-]+)\s*([,)])/g)].filter(m => m[2] === ")" && !set.has(m[1])).map(m => `${f}: ${m[1]}`));
   assert.deepEqual([...new Set(missing)], []);
 });

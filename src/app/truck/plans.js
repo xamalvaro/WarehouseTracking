@@ -3,7 +3,7 @@
 // then the places are saved too. The plan open on the page is OPEN in
 // kept.js. Its changes are saved only with Save plan, and never over someone else's save: the database refuses a save
 // made from an older one (save, was), and the person chooses.
-import { TRUCKS } from "../../packer.js";
+import { TRUCKS, sideDoorOf } from "../../packer.js";
 import {
   PLAN_ITEMS_MAX,
   PLAN_NAME_MAX,
@@ -11,8 +11,8 @@ import {
   goneSince,
   placesDoc,
   placesFrom,
+  planTruckDoc,
   samePlan,
-  truckDoc,
   truckFrom,
 } from "../../ourtrucks.js";
 import * as Sync from "../../sync.js";
@@ -22,9 +22,11 @@ import { findAny } from "../base/item-lists.js";
 import { parseCode } from "../base/places.js";
 import { KEPT, OPEN, STEPS, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
+import { linkOn, linkUnknown } from "./trip.js";
+import { copyIdOf, copyName, forgetSave, keepMine, noteSave } from "./waiting.js";
 
 const PAGE = 50, // plans listed at first, and how many more each Show older adds
-  LATER = "will be saved for everyone when you're back online. Keep the map open until then.",
+  LATER = "will be saved for everyone when you're back online with the map open.",
   NOT_YET = "Saved plans aren't switched on for this map yet. Everything else on this page works.";
 let list = null, // the saved plans, newest change first; null until heard
   refused = false,
@@ -62,6 +64,7 @@ function chosen() {
     by: KEPT.by,
     order: KEPT.order[KEPT.by].filter(k => keys.has(k)),
     stackOn: KEPT.stackOn.filter(here),
+    sideDoor: KEPT.sideDoor && !!sideDoorOf(P.truck),
     held: KEPT.held && {
       at: KEPT.held.at.filter(p => here(p.id)),
       off: Object.fromEntries(Object.entries(KEPT.held.off).filter(([id]) => here(id))),
@@ -77,6 +80,8 @@ const isChanged = () =>
   );
 // Deleted on another phone, the plan still says how far its loading got here: that is lost with the page too.
 const unsaved = () => !!OPEN && (OPEN.refused || isChanged() || (OPEN.gone && begun(OPEN.kept.loading)));
+// The plan on the page is in the database just as it is here: only that can be sent to a driver (trip.js).
+export const planSaved = () => !!OPEN && OPEN.there && !OPEN.sent && !OPEN.gone && !unsaved();
 // Asked before the page leaves the open plan: true to go on.
 export function mayLeave() {
   P = page.planNow();
@@ -87,6 +92,7 @@ const baseOf = d => ({
   by: d.by,
   order: d.order,
   stackOn: d.stackOn,
+  sideDoor: d.truck.kind === "van" && d.truck.sideDoor === true,
   held: placesFrom(d.places),
 });
 // The choices of a saved plan in the shape the page keeps them.
@@ -95,6 +101,7 @@ const keptOf = b => ({
   by: b.by,
   order: { ...fresh().order, [b.by]: [...b.order] },
   stackOn: [...b.stackOn],
+  sideDoor: b.sideDoor,
   held: b.held,
 });
 // Puts a saved plan on the page, or the pick list's again (null).
@@ -176,7 +183,7 @@ function take(o, d, choices) {
 // ---------- Saving ----------
 const recordOf = (o, ids, c, fit) => ({
   name: o.name,
-  truck: truckDoc(c.truck),
+  truck: planTruckDoc(c.truck, c.sideDoor),
   ids,
   by: c.by,
   order: c.order,
@@ -197,12 +204,14 @@ function send(o, d, was = o.save) {
   const save = (o.save = Sync.newId());
   o.sent++;
   if (d.ids) o.mine = d;
+  noteSave(o, d, save);
   Sync.savePlan(o.id, d, { save, was }).then(
     () => {
       o.sent--;
       o.sure = save;
       o.there = true;
       if (d.ids) o.lost = false;
+      if (!o.sent) forgetSave(o.id);
       settle(o);
     },
     e => {
@@ -217,6 +226,9 @@ function couldNot(o, d, e) {
     toast(`${o.name} couldn't be saved. Check the connection and press Save plan again.`);
   o.refused = true;
   if (d.ids) o.lost = true;
+  const copy = copyIdOf(o.id),
+    keeping = o !== OPEN && !o.sent && !o.deleted && o.there && o.lost;
+  if (!o.sent && !keeping) forgetSave(o.id); // the person is told here
   if (o === OPEN) {
     if (o.there) return settle(o);
     o.gone = true; // a new plan that never got there
@@ -227,13 +239,8 @@ function couldNot(o, d, e) {
   if (o.sent || o.deleted) return;
   if (!o.there) return toast(`${o.name} couldn't be saved: the database refused it.`);
   if (!o.lost) return toast(`${o.name} couldn't be renamed: someone else changed it first.`);
-  const name = copyName(o.name);
-  Sync.savePlan(Sync.newId(), { ...o.mine, name }, { save: Sync.newId(), was: "" }).then(
-    () => toast(`Someone else changed ${o.name} first, so yours is saved as ${name}.`),
-    () => toast(`${o.name} couldn't be saved: the database refused it.`),
-  );
+  keepMine(o.id, o.name, o.mine, copy);
 }
-const copyName = n => `${n.slice(0, PLAN_NAME_MAX - 7).trim()} (mine)`;
 function pressSave() {
   P = page.planNow();
   if (refused) return toast(NOT_YET);
@@ -361,10 +368,15 @@ function openPlan(d) {
   page.turned();
 }
 function deletePlan(d) {
+  // Nobody could turn the link off any more, or see what the driver presses.
+  if (linkOn())
+    return toast("A driver has this plan's link. Tap Send to driver, then Turn off link, before you delete it.");
+  if (linkUnknown()) return toast("Still checking if a driver has this plan's link. Try again once you're connected.");
   const o = OPEN,
     { fit, of, stops } = d,
     back = recordOf({ name: d.name }, d.ids, baseOf(d), { fit, of, stops });
   o.deleted = true;
+  forgetSave(o.id);
   show(null);
   closePanel();
   page.turned();

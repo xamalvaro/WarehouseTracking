@@ -51,7 +51,7 @@ export async function resetDemo({ auth, db, copies, project, now = Date.now() })
       // a moment, and the map signs out anyone refused.
       if (d.ref.path === `allowed/${DEMO_EMAIL}`) continue;
       if (name === "items" && !keep.has(d.ref.path)) gone.push(d.id);
-      if (name === "views") for (const sub of await d.ref.listCollections()) for (const x of (await sub.get()).docs) { writer.delete(x.ref); deleted++; }
+      if (name === "views" || name === "trips") for (const sub of await d.ref.listCollections()) for (const x of (await sub.get()).docs) { writer.delete(x.ref); deleted++; }
       writer.delete(d.ref);
       deleted++;
     }

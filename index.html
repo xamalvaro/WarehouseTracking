@@ -258,7 +258,7 @@
      <div class="card datacard" id="custCard" hidden>
       <h3>Customer access</h3>
       <p class="legend">Customers who can see their own items, and nothing else.</p>
-      <details class="setmore"><summary>How it works</summary><p class="legend">They see their items, square feet, weight and days stored: no other customer, no rack or spot, no notes or who moved what. They can't change anything. Each signs in with Google, or with an email and password, using the email added here.</p></details>
+      <details class="setmore"><summary>How it works</summary><p class="legend">They see their items, square feet, weight and days stored: no other customer, no rack or spot, no notes or who moved what. They can't change anything. Each signs in with Google, or with an email and password, using the email added here.</p><p class="legend">With <b>Email them drop-offs</b> ticked, and emails turned on for this map, they get an email about their own items when a driver marks a drop-off done, and another if you mark it not done. Never about a delay.</p></details>
       <form class="form" id="cuForm" novalidate>
        <label>Email<input id="cuEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254"></label>
        <label>Customer<select id="cuPick"></select></label>
@@ -270,7 +270,7 @@
      </div>
      <div class="card datacard" id="alertCard" hidden>
       <h3>Email alerts</h3>
-      <p class="legend">The admins ticked here get an email when a customer asks for items, and each morning a list of what needs attention (none on a day with nothing to say).</p>
+      <p class="legend">The admins ticked here get an email when a customer asks for items, when a driver marks a drop-off done or reports a delay, and each morning a list of what needs attention (none on a day with nothing to say). When a customer replies to a drop-off email, the reply goes to them.</p>
       <div class="allist" id="alList"></div>
       <p class="msg" id="alMsg" aria-live="polite"></p>
       <p class="legend" id="alState"></p>
@@ -383,7 +383,7 @@
     <ol class="steps"><li>Stick a <b>rack label</b> for each bay (every 8 ft until the rack's bay length is set). Each level has its own label; stick a bay's labels together on the post at its back-wall end, at chest height, top level first.</li><li>Stick a <b>blank item label</b> on anything that arrives. The first time it is scanned, the site asks what it is.</li><li>To move something: tap <b>Scan</b>, scan the item, then scan the rack label, a floor storage label or a dock label. It saves right away, with Undo.</li></ol>
     <div class="card">
      <div class="labform">
-      <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="shelf">Shelf labels</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="import">Labels for the last import</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option></select></label>
+      <label>What to print<select id="labWhat"><option value="rack">Rack labels for one aisle</option><option value="shelf">Shelf labels</option><option value="blank">Blank item labels for new arrivals</option><option value="items">Labels for items already on a rack</option><option value="import">Labels for the last import</option><option value="dock">Dock labels</option><option value="floor">Floor storage labels</option><option value="all">Every rack, shelf, dock and floor label</option></select></label>
       <label id="labFaceL">Aisle<select id="labFace"></select></label>
       <label id="labShelfL" hidden>Shelf<select id="labShelf"></select></label>
       <label id="labCountL" hidden>How many<input id="labCount" type="number" min="1" max="300" value="10" inputmode="numeric"></label>
@@ -554,7 +554,7 @@
 </div>
 <!-- The truck page (TP:3, src/app/truck/): opened over the pick list. 3D (TP:2) is drawn by src/truck3d.js. -->
 <div class="truck" id="truck" hidden role="dialog" aria-modal="true" aria-labelledby="truckTitle">
- <header class="tkhead"><div><h2 id="truckTitle">Plan truck</h2><p id="tkSub"></p></div><div class="tkplanbtns" id="tkPlanBtns"><button class="btn go" id="tkSave" type="button">Save plan</button><button class="btn" id="tkPlansBtn" type="button" aria-expanded="false" aria-controls="tkPlans">Saved plans <em id="tkPlansN"></em></button><button class="btn" type="button" data-guide="truck">How it works</button></div><button class="btn dclose" type="button" data-close="truck">Close</button><button class="btn" id="tkStop" type="button" hidden>Stop loading</button><button class="btn go" id="tkDone" type="button" hidden>Done</button></header>
+ <header class="tkhead"><div><h2 id="truckTitle">Plan truck</h2><p id="tkSub"></p></div><div class="tkplanbtns" id="tkPlanBtns"><button class="btn go" id="tkSave" type="button">Save plan</button><button class="btn" id="tkPlansBtn" type="button" aria-expanded="false" aria-controls="tkPlans">Saved plans <em id="tkPlansN"></em></button><button class="btn" id="tkTripBtn" type="button" aria-expanded="false" aria-controls="tkTrip" hidden>Send to driver</button><button class="btn" type="button" data-guide="truck">How it works</button></div><button class="btn dclose" type="button" data-close="truck">Close</button><button class="btn" id="tkStop" type="button" hidden>Stop loading</button><button class="btn go" id="tkDone" type="button" hidden>Done</button></header>
  <div class="tkmain">
   <section class="tkstage" aria-label="The truck">
    <div class="tktools"><div class="tkprog" id="tkProg" hidden><b id="tkProgN"></b><div class="prog"><i id="tkProgBar"></i></div></div><button class="btn tktruck" id="tkTruckBtn" type="button" aria-expanded="false" aria-controls="tkWhich"><small>Truck</small> <b id="tkTruckName"></b><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="tkmvtools" id="tkMvTools" hidden><button class="btn" id="tkUndo" type="button">Undo</button><button class="btn" id="tkRepack" type="button">Pack again</button></div><div class="cuseg tklook" id="tkLook" role="group" aria-label="View"><button class="btn" id="tk3d" type="button" aria-pressed="false">3D</button><button class="btn" id="tkFlat" type="button" aria-pressed="true">Flat</button></div></div>
@@ -564,14 +564,18 @@
     <form class="form tkpanel" id="tkSize" aria-labelledby="tkSizeH" novalidate hidden>
      <h3 id="tkSizeH" tabindex="-1">Add a truck</h3>
      <label>Name<input name="name" type="text" maxlength="40" autocomplete="off" placeholder="Box truck 2"></label>
-     <div class="tkkind" role="group" aria-label="Kind"><span aria-hidden="true">Kind</span><input name="kind" type="hidden" value="box"><div class="cuseg"><button class="btn" type="button" data-tkind="box" aria-pressed="true">Box truck</button><button class="btn" type="button" data-tkind="trailer" aria-pressed="false">Trailer</button></div></div>
-     <div class="tkboxes"><label>Inside length (in)<input name="l" type="number" inputmode="numeric" step="1"></label><label>Inside width (in)<input name="w" type="number" inputmode="numeric" step="1"></label><label>Inside height (in)<input name="h" type="number" inputmode="numeric" step="1"></label><label>Door width (in)<input name="doorW" type="number" inputmode="numeric" step="1"></label><label>Door height (in)<input name="doorH" type="number" inputmode="numeric" step="1"></label><label>Weight limit (lbs)<input name="maxLbs" type="number" inputmode="numeric" step="1"></label></div>
+     <div class="tkkind" role="group" aria-label="Kind"><span aria-hidden="true">Kind</span><input name="kind" type="hidden" value="box"><div class="cuseg"><button class="btn" type="button" data-tkind="box" aria-pressed="true">Box truck</button><button class="btn" type="button" data-tkind="trailer" aria-pressed="false">Trailer</button><button class="btn" type="button" data-tkind="van" aria-pressed="false">Van</button></div></div>
+     <div class="tkboxes"><label>Inside length (in)<input name="l" type="number" inputmode="numeric" step="1"></label><label>Inside width (in)<input name="w" type="number" inputmode="numeric" step="1"></label><label>Inside height (in)<input name="h" type="number" inputmode="numeric" step="1"></label><label>Door width (in)<input name="doorW" type="number" inputmode="numeric" step="1"></label><label>Door height (in)<input name="doorH" type="number" inputmode="numeric" step="1"></label><label>Weight limit (lbs)<input name="maxLbs" type="number" inputmode="numeric" step="1"></label><!-- One for each kind, as the axles. 0: no liftgate. A van has none, but wheel wells. --><label data-tonly="box">Liftgate limit (lbs)<input name="boxLift" type="number" inputmode="numeric" step="1"></label><label data-tonly="trailer" hidden>Liftgate limit (lbs)<input name="trailerLift" type="number" inputmode="numeric" step="1"></label><label data-tonly="van" hidden>Between the wheel wells (in)<input name="between" type="number" inputmode="numeric" step="1"></label></div>
+     <!-- Its boxes are drawn from AXLE_BOXES (src/ourtrucks.js), a set for each kind. -->
+     <div class="tkaxles" role="group" aria-labelledby="tkAxlesH" aria-describedby="tkAxlesSay"><h4 id="tkAxlesH">Weight on the axles</h4><p class="legend" id="tkAxlesSay"></p><div class="tkaxboxes" data-taxles="box"></div><div class="tkaxboxes" data-taxles="trailer" hidden></div><div class="tkaxboxes" data-taxles="van" hidden></div></div>
      <p class="msg bad" id="tkSizeMsg" role="status"></p>
-     <p class="legend">Everyone in the company can pick this truck.</p>
-     <div class="btns"><button class="btn go" type="submit">Save truck</button><button class="btn" type="button" data-tkclose>Cancel</button><button class="btn bad" id="tkDelTruck" type="button" hidden>Delete truck</button></div>
+     <p class="legend" id="tkSizeAll">Everyone in the company can pick this truck.</p>
+     <div class="btns"><button class="btn go" id="tkSaveTruck" type="submit">Save truck</button><button class="btn" type="button" data-tkclose>Cancel</button><button class="btn bad" id="tkDelTruck" type="button" hidden>Delete truck</button></div>
     </form>
     <form class="form tkpanel tkright" id="tkName" aria-labelledby="tkNameH" novalidate hidden><h3 id="tkNameH" tabindex="-1">Save plan</h3><label>Name<input id="tkNameIn" type="text" maxlength="60" autocomplete="off"></label><p class="msg bad" id="tkNameMsg" role="status"></p><div class="btns"><button class="btn go" id="tkNameGo" type="submit">Save plan</button><button class="btn" type="button" data-tkclose>Cancel</button></div></form>
     <section class="tkpanel tkright" id="tkPlans" aria-labelledby="tkPlansH" hidden><h3 id="tkPlansH" tabindex="-1">Saved plans</h3><ul class="ctlist" id="tkPlanList"></ul><div class="btns"><button class="btn" id="tkOlder" type="button" hidden>Show older</button></div><p class="legend" id="tkPlansSay">Opening a plan leaves the pick list as it is. Plans are deleted 60 days after their last change.</p><div class="btns"><button class="btn" type="button" data-tkclose>Close</button></div></section>
+    <!-- Send to driver (DR:1, src/app/truck/trip.js). -->
+    <section class="tkpanel tkright" id="tkTrip" aria-labelledby="tkTripH" hidden><h3 id="tkTripH" tabindex="-1">Send to driver</h3><p id="tkTripSay" role="status"></p><div class="tkqr" id="tkTripQr" role="img" aria-label="A code that opens the driver's link"></div><div class="btns"><button class="btn go" id="tkTripShare" type="button">Share link</button><button class="btn" id="tkTripNew" type="button">New link</button><button class="btn" id="tkTripOff" type="button">Turn off link</button></div><h4>This trip</h4><ol class="ctlist" id="tkTripStops"></ol><div class="tkask" id="tkTripAsk" role="group" aria-labelledby="tkTripAskH" hidden><h4 id="tkTripAskH" tabindex="-1"></h4><p id="tkTripAskSay" role="status"></p><div class="btns"><button class="btn go" id="tkTripAskGo" type="button">Mark not done</button><button class="btn" id="tkTripAskNo" type="button">Cancel</button></div></div><div class="btns"><button class="btn" type="button" data-tkclose>Close</button></div></section>
     <section class="tkpanel tkright" id="tkClash" aria-labelledby="tkClashH" hidden><h3 id="tkClashH" tabindex="-1">Someone else saved this plan</h3><p id="tkClashSay"></p><div class="btns"><button class="btn go" id="tkMine" type="button">Save mine as a new plan</button><button class="btn" id="tkTheirs" type="button">Open theirs</button><button class="btn" type="button" data-tkclose>Cancel</button></div></section>
    </div>
    <p class="legend tkwhy" id="tkWhyFlat" role="status" hidden></p>
@@ -579,7 +583,7 @@
    <div class="tk3dbox" id="tk3dBox" hidden><div class="tk3dstage" id="tk3dStage" role="img" aria-label="The truck in 3D, with each item where it goes. The list has the same items in loading order."></div><p class="tk3dmsg" id="tk3dMsg" role="status">Loading the 3D view…</p><div class="tk3dbtns"><button class="btn" id="tk3dHome" type="button">Reset view</button><button class="btn" id="tk3dDown" type="button">Look down</button></div></div>
    <div class="tkbar" id="tkBarBox"><span id="tkWhat" role="status"></span><button class="btn" id="tkOk" type="button" aria-pressed="false" hidden>OK to stack on</button><button class="btn" id="tkOpen" type="button" hidden>Open it</button></div>
    <!-- Moving items by hand (TP:7, src/app/truck/moving.js), in the bar's place. The arrows point as the view from above does. -->
-   <div class="tkbar tkmovebar" id="tkMoveBar" hidden><span><span id="tkMvWhat" role="status"></span><span class="tkfits"><span id="tkFits" role="status"></span><button class="btn" id="tkMark" type="button" hidden>Mark it and put it on top</button></span></span>
+   <div class="tkbar tkmovebar" id="tkMoveBar" hidden><p class="tkmvaxles" id="tkMvAxles"></p><span><span id="tkMvWhat" role="status"></span><span class="tkfits"><span id="tkFits" role="status"></span><button class="btn" id="tkMark" type="button" hidden>Mark it and put it on top</button></span></span>
     <div class="tkarrows" role="group" aria-label="Move it: hold for 1 inch at a time"><button class="btn" type="button" data-tway="front" aria-label="Toward the front wall" title="Toward the front wall"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg></button><button class="btn" type="button" data-tway="right" aria-label="Toward the right wall" title="Toward the right wall"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button><button class="btn" type="button" data-tway="left" aria-label="Toward the left wall" title="Toward the left wall"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5"/></svg></button><button class="btn" type="button" data-tway="doors" aria-label="Toward the doors" title="Toward the doors"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></button></div>
     <div class="tkmvacts"><button class="btn" type="button" data-tact="turn">Turn</button><button class="btn" id="tkOnto" type="button" data-tact="onto" aria-pressed="false">Put on top</button><button class="btn" type="button" data-tact="off">Take off</button></div>
    </div>
@@ -587,19 +591,27 @@
   <aside class="tkside" id="tkSide" aria-label="The truck plan">
    <div class="tktiles" id="tkTiles"></div>
    <div class="prog"><i id="tkBar"></i></div>
-   <p class="legend" id="tkNoWt" hidden></p>
+   <!-- A van's side door (SV:4, src/app/truck/side-door.js). -->
+   <div id="tkSideBox" hidden><h3>Side door</h3><div class="tkstack"><span id="tkSideSay" role="status"></span><button class="btn" id="tkSideGo" type="button" aria-describedby="tkSideSay">Use it</button></div></div>
+   <!-- Weight on each axle (WD:3, src/app/truck/axle-weights.js). -->
+   <div id="tkAxles" hidden><h3>Weight on each axle</h3><div class="tklegs" id="tkLegs" role="group" aria-label="Part of the trip" hidden></div><div id="tkAxleRows"></div><div class="tkaxover" id="tkAxOver" role="status" hidden></div>
+    <div class="tkstack" id="tkNoWt" hidden><span id="tkNoWtSay" role="status"></span><button class="btn" id="tkEnter" type="button" aria-expanded="false" aria-controls="tkWts">Enter weights</button></div><ul class="ctlist tkwts" id="tkWts" aria-label="Items with no weight" hidden></ul>
+    <p class="legend" id="tkAxSay"></p></div>
+   <!-- What holds the load, and what the liftgate can't take (WD:5, src/app/truck/hold-list.js). -->
+   <div id="tkHold" hidden><h3>Hold it in place</h3><ul class="ctlist tkhold" id="tkHoldList"></ul></div>
+   <div id="tkLift" hidden><h3>Too heavy for the liftgate</h3><ul class="ctlist tkhold" id="tkLiftList"></ul></div>
    <div class="tkbehind" id="tkBehind" role="status" hidden></div>
    <div id="tkStopBox" hidden><div class="tkstophead"><h3>Stops</h3><div class="cuseg" id="tkBy" role="group" aria-label="One stop for each"><button class="btn" type="button" data-tby="job">By job</button><button class="btn" type="button" data-tby="customer">By customer</button></div></div><p class="legend" id="tkStopSay"></p><ol class="ctlist" id="tkStops"></ol></div>
    <div class="tkstack" id="tkStackBox" hidden><span id="tkStackN" role="status"></span><button class="btn" id="tkChoose" type="button" aria-expanded="false" aria-controls="tkPick" aria-describedby="tkStackN">Choose</button></div>
    <ul class="ctlist" id="tkPick" aria-label="OK to stack on" hidden></ul>
-   <div id="tkOut" hidden><div class="tkstophead"><h3>Not on this truck <em id="tkOutN"></em></h3><button class="btn" id="tkPackAgain" type="button" data-tpack hidden>Pack again</button></div><ul class="ctlist" id="tkLeft"></ul></div>
+   <div id="tkOut" hidden><div class="tkstophead"><h3><span id="tkOutH">Not on this truck</span> <em id="tkOutN"></em></h3><button class="btn" id="tkPackAgain" type="button" data-tpack hidden>Pack again</button></div><ul class="ctlist" id="tkLeft"></ul></div>
    <div id="tkLoad" hidden><h3>Load in this order</h3><p class="legend" id="tkGot" hidden></p><p class="legend" id="tkHand" hidden></p><div class="btns tkgo"><button class="btn go" id="tkStart" type="button">Start loading</button><button class="btn" id="tkMove" type="button">Move items</button><button class="btn" id="tkOver" type="button" hidden>Start over</button><button class="btn" id="tkPrint" type="button">Print loading sheet</button></div><ol class="ctlist tkorder" id="tkOrder"></ol></div>
   </aside>
   <!-- Loading step by step (TP:5, src/app/truck/loading.js), in the plan's place. -->
   <section class="tkside tksteps" id="tkSteps" aria-label="Loading, step by step" hidden>
    <div class="tknews" id="tkNews" hidden><div id="tkNewsSay" role="status"></div><div class="btns"><button class="btn" id="tkAgain" type="button">Start again with the new plan</button><button class="btn" id="tkKeepOn" type="button">Keep going</button></div></div>
    <div class="tkstep" id="tkStep" role="status"></div>
-   <div class="tkfoot" id="tkFoot"><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button></div><p id="tkThen"></p></div>
+   <div class="tkfoot" id="tkFoot"><div class="shipbar tkship" id="tkShip" hidden><label>Ship from<select id="tkDock"></select></label><button class="btn go" id="tkShipGo" type="button"></button></div><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button></div><p id="tkThen"></p></div>
   </section>
  </div>
 </div>
@@ -627,7 +639,7 @@
     <li>Tap <b>Print</b>. In the print window choose: printer paper <b>Letter</b>, scale <b>100%</b> or <b>Actual size</b> (never "Fit to page"), and turn <b>Headers and footers</b> off.</li>
     <li><b>Test first:</b> print one sheet on plain paper, hold it on top of a label sheet against a window or light, and check that every code sits inside a label outline. If it's off, check the scale is 100%.</li>
     <li>Put the label sheets in the paper tray. Check which side your printer prints on (often face down in the tray), then print for real.</li>
-    <li>Repeat for every aisle. Then print <b>Dock labels</b> (one for each dock), <b>Floor storage labels</b> (one for each floor storage on the floor plan), and a stack of <b>Blank item labels</b>: type how many under <b>How many</b> (start with about 50).</li>
+    <li>For the rest, pick <b>Every rack, shelf, dock and floor label</b> to print them all at once. Or go one kind at a time: repeat for every aisle, then <b>Shelf labels</b>, <b>Dock labels</b> and <b>Floor storage labels</b>. Last, print a stack of <b>Blank item labels</b>: type how many under <b>How many</b> (start with about 50).</li>
    </ol>
    <p class="tip">Blank item labels are numbered once. When you print more, you always get new numbers, so two items never share a label. Throw away misprints rather than reprinting the same page.</p>
   </details>
@@ -705,7 +717,7 @@
    <ol>
     <li>Stick a <b>blank item label</b> on it, facing out.</li>
     <li>Tap <b>Scan</b> and scan that label. The screen says <b>Blank label</b> and asks what it's on.</li>
-    <li>Type the <b>customer</b> and the <b>job</b> (a name or a number). Names already in the warehouse are suggested, and <b>Same as last</b> fills in both from the last label you linked on this phone. Add the PO if you have it.</li>
+    <li>Type the <b>customer</b> and the <b>job</b> (a name or a number). Names already in the warehouse are suggested, and <b>Same as last</b> fills in both, and the type, size and weight, from the last label you linked on this phone. Check the size and weight on the button first. Add the PO if you have it.</li>
     <li>Pick the <b>type</b> (pallet, crate, box, un-palletized or stock items) and enter the <b>length, width and height in inches</b>. The size decides which levels it fits on. Came in damaged? Tick <b>Damaged on arrival</b> and say what's damaged.</li>
     <li>Tap <b>Save and pick it up</b>. It's now in hand.</li>
     <li>The scanner shows its <b>Best spot</b>; <b>Show</b> opens it on the rack. Put it there, or anywhere it fits, and scan that spot's <b>rack label</b>. Done.</li>
@@ -800,12 +812,16 @@
    <div class="clipslot" data-clip="truck"></div>
    <ol>
     <li>Put what's going out on the <b>Pick list</b>, then tap <b>Plan truck</b>. Everything that fits is already in its place. <b>3D</b> and <b>Flat</b> change how the truck is drawn.</li>
-    <li>Tap <b>Truck</b> at the top and pick yours under <b>Which truck?</b>: one of our trucks, a 26 ft box truck or a 53 ft trailer. Admins can tap <b>Add a truck</b> there to add your own trucks with their real sizes.</li>
-    <li>More than one stop? Under <b>Stops</b>, choose <b>By job</b> or <b>By customer</b>, then use the arrows to put them in delivery order. The last stop loads first, by the front wall.</li>
+    <li>Tap <b>Truck</b> at the top and pick yours under <b>Which truck?</b>: one of our trucks, a 26 ft box truck, a 53 ft trailer or a Sprinter van. Admins can tap <b>Add a truck</b> there to add your own trucks with their real sizes.</li>
+    <li>More than one stop? Under <b>Stops</b>, choose <b>By job</b> or <b>By customer</b>, then use the arrows to put them in delivery order. The last stop loads first, nearest the front wall.</li>
     <li>Nothing is stacked until you say what can take it. Tap <b>Choose</b> and tick what is <b>OK to stack on</b>. Both items need a weight entered, and nothing carries more than it weighs.</li>
     <li>Look at <b>Not on this truck</b>: it says why each item was left out. When the truck is too full, the first stop's items are the ones left behind. Items on hold never go on.</li>
     <li>Tap <b>Save plan</b> and give it a name. Everyone can then open it from <b>Saved plans</b>.</li>
    </ol>
+   <p class="tip"><b>Send to driver</b>, on a saved plan, makes a link for this trip. The driver points their camera at the code, or you tap <b>Share link</b> and text it. They need no account: they tap <b>Drop-off done</b> at each stop, or <b>Report a delay</b>. You see each one under <b>This trip</b> on the plan. If a stop was marked done by mistake, tap <b>Mark not done</b> there. If emails are turned on for this map, then a minute and a half after a drop-off the customer's contacts get an email about their own items, and another if you mark it not done after that. An admin picks who gets them in Settings › <b>Customer access</b>. You tell customers about a delay yourself. The link stops by itself a day after the last stop is done, or after 3 days. <b>Turn off link</b> stops it at once.</p>
+   <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. A heavy load may start a few feet from the front wall, to take weight off the front. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
+   <p class="tip"><b>Loading a van?</b> The front wall is called the <b>partition</b>. Nothing on the floor stands on a <b>wheel well</b>, and what is too wide to go past the wells goes behind them, or is left out. Everything goes in through the rear doors. When more would fit through the <b>side door</b> too, the page says so: tap <b>Use it</b> only if there is a forklift on the van's right side, here and at the stops of those items. <b>Side to side</b> says when one side carries too much.</p>
+   <p class="tip"><b>Hold it in place</b> says where a load bar goes and what your straps must be rated for in all. The rating is on each strap's or bar's label. A strap that goes from the truck to the cargo, or back to the same side of the truck, counts for only half of its rating. <b>Too heavy for the liftgate</b> lists what weighs more than this truck's liftgate takes: load and unload it at a dock or with a forklift. An admin sets <b>Liftgate limit</b> under <b>Truck</b> (0 means no liftgate).</p>
    <p class="tip"><b>Want something somewhere else?</b> Tap <b>Move items</b>, then an item. Drag it (in 3D or Flat), or use the arrows, <b>Turn</b>, <b>Put on top</b> and <b>Take off</b>. <b>Place it</b> puts on an item that isn't on the truck. After your first move, everything stays where it is until you tap <b>Pack again</b>. If you then pick a smaller truck and items need a place, <b>Pack again</b> is also beside <b>Not on this truck</b>. <b>Undo</b>, in Move items, takes back a move or Pack again.</p>
    <p class="tip">A saved plan keeps its own list of items, so opening one leaves the pick list as it is. Changed it? Tap <b>Save plan</b> again. With nothing on the pick list, tap <b>Saved truck plans</b> there. A plan is deleted 60 days after its last change.</p>
    <h4>Load it</h4>
@@ -814,9 +830,9 @@
     <li>Tap <b>Start loading</b>. It shows one item at a time: where to get it, and where to put it in the truck.</li>
     <li>Put it there, then tap <b>Loaded, next</b>. Pressed it too soon? Tap <b>Back</b>.</li>
     <li>Called away? Tap <b>Stop loading</b>, and later <b>Continue loading</b> on the same phone.</li>
-    <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item.</li>
+    <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item and the weight on each axle, and where the load bars go.</li>
    </ol>
-   <p class="tip"><b>Loaded, next</b> doesn't ship anything or tick the pick list. When the truck is loaded, ship from the pick list as usual.</p>
+   <p class="tip"><b>Loaded, next</b> also ticks the item on the pick list, and <b>Back</b> takes the tick off again. After the last item, choose the dock and tap <b>Ship</b>: only what is on this truck ships, with Undo. Truck not leaving yet? Tap <b>Close</b>, and ship from the pick list later.</p>
   </details>
 
   <details class="gsec" id="g-gun"><summary>14. Use a scanner gun (optional)</summary>

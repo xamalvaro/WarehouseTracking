@@ -17,7 +17,7 @@ Not in this version: other kinds of truck (a Sprinter van is TP:8, on hold), leg
 |---|---|---|
 | Inside length × width × height | 311 × 97 × 99 | 630 × 98 × 108 |
 | Door width × height | 93 × 82 | 98 × 105 |
-| Weight limit | 10,000 | 42,000 |
+| Weight limit | 9,700 (10,000 until WD:2: 26,000 loaded less 16,300 empty) | 42,000 |
 
 The smaller published figures (sources in the Claude Doc). A person can type their truck's real sizes.
 
@@ -26,7 +26,7 @@ The smaller published figures (sources in the Claude Doc). A person can type the
 2. An item may turn a quarter turn on the floor. It is never laid on its side.
 3. Nothing is stacked unless the item below is marked OK to stack on.
 4. A stacked item sits wholly on **one** item below, and both have a weight entered. Everything on an item, all the way up, together weighs no more than it does (Alvaro, 2026-12-23).
-5. The last stop loads first, against the front wall. No stops set: one stop. When not everything fits, the last stop's items get the room first and the first stop's are left out; the page names each stop that is short (Alvaro, 2026-12-23). Several stops is the usual trip.
+5. The last stop loads first, against the front wall, or farther back when an axle would be over (WD:4, `docs/specs/truck-weight.md`). No stops set: one stop. When not everything fits, the last stop's items get the room first and the first stop's are left out; the page names each stop that is short (Alvaro, 2026-12-23). Several stops is the usual trip.
 6. An item goes in only if it fits through the door upright, one way round (its width or its length across the door) and its height under the door's.
 7. The total weight never passes the limit: items that would are left out with that reason. Items with no weight are placed, and counted as "no weight entered".
 8. The same items, truck and choices always give the same plan, whatever order they are handed over in. A good plan quickly, not a proven best one.
@@ -38,9 +38,9 @@ The smaller published figures (sources in the Claude Doc). A person can type the
 ```
 TRUCKS: { box26: { id, name, l, w, h, doorW, doorH, maxLbs }, trailer53: {…} }
 goodTruck(t) → whether typed sizes make sense
-packTruck({ truck, items, stops = [], stackOn = [] }) → {
+packTruck({ truck, items, stops = [], stackOn = [], sideDoor = false }) → {
   placed: [{ id, x, y, z, l, w, h, turned, on }],  // in loading order
-  left:   [{ id, why }],                             // "door" | "size" | "weight" | "room"
+  left:   [{ id, why }],                             // "door" | "size" | "weight" | "room", or in a van "between"
   totals: { floorPct, spacePct, lbs, noWeight, balance }
 }
 trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck can take aren't counted)
@@ -49,9 +49,10 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 - `x`: inches from the front wall toward the doors. `y`: inches from the left wall, facing the front wall. `z`: inches off the floor. `x, y, z` is the item's nearest-to-zero corner.
 - A placed `l` is along the truck and `w` across it, **after** turning; `turned` is true when the item's own length runs across the truck.
 - `on`: the id of the item it sits on, or null.
+- `sideDoor`: a van's side door may be used too (SV:4, `docs/specs/van.md`). What goes in by it has `via: "side"` and is loaded last, after everything that goes in by the rear doors; nothing else has `via`.
 - `balance`: the entered weight's middle, 0 at the front wall to 1 at the doors; null with no weights. A guide only.
 
-`checkPlaces({ truck, items, places, stops, stackOn })` (TP:7) checks a whole set of places against the same rules and hands back `{ placed, bad: [{ id, why, other }], behind: [{ id, by }], totals }`: `placed` in loading order (from the front wall, each item with what is on it), `bad` the ones that can't stay there, `behind` the items a later stop's stand in the way of (a warning only). Where a move ends up (flush within 3 inches, the arrows, a turn, on top, the first free place) is in `src/moves.js`.
+`checkPlaces({ truck, items, places, stops, stackOn, sideDoor })` (TP:7) checks a whole set of places against the same rules and hands back `{ placed, bad: [{ id, why, other }], behind: [{ id, by }], totals }`: `placed` in loading order (from the front wall, each item with what is on it), `bad` the ones that can't stay there, `behind` the items a later stop's stand in the way of (a warning only). Where a move ends up (flush within 3 inches, the arrows, a turn, on top, the first free place) is in `src/moves.js`.
 
 ## Tickets
 | Ticket | Main files | Waits on |
@@ -66,7 +67,7 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 | TP:7 Move by hand | `src/app/truck/`, `src/truck3d.js`, `src/packer.js` | TP:6 |
 | TP:9 Tours and Help | `src/tour.js`, `src/clips.js`, `index.html` | TP:7. Asked by Alvaro, 2026-12-23 |
 | TP:10 Small phones | `src/truck.css` | QA sweep, findings 1 and 2 |
-| TP:8 Sprinter van | to be planned | **On hold** (Alvaro, 2026-12-24) until the box truck and trailer work. No design or building before then |
+| TP:8 Sprinter van | to be planned | Off hold (Alvaro, 2026-12-24): planned in `docs/specs/van.md` |
 
 The packer's tests and styles go in their own new files, so `tests/unit.test.js`, `tests/e2e.mjs` and `src/style.css` don't grow (Alvaro, 2026-12-23: those two test files are split after the packer).
 

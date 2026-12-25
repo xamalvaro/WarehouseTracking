@@ -24,6 +24,7 @@ self.addEventListener("fetch", e => {
   if (r.method !== "GET") return;
   const u = new URL(r.url);
   if (u.origin === location.origin) {
+    if (/^\/(driver(\/|$)|assets\/driver-)/.test(u.pathname)) return; // the driver's page has its own worker (DR:1)
     if (r.mode === "navigate") { e.respondWith(page(r)); return; }
     if (u.pathname.startsWith("/assets/") || PRECACHE.includes(u.pathname)) { e.respondWith(saved(r)); return; }
     return;
