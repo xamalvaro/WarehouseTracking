@@ -22,6 +22,9 @@ const WAIT = Number(process.env.DROP_OFF_WAIT_MS) || 90000;
 // Presses waited for on one trip. Each holds a place for 90 seconds, and driverAlert (index.js) has 160 for every trip of
 // the copy: pressing and undoing over and over on one link can't take them all.
 const TRIP_WAITS = 100;
+// An email on its way when staff mark the stop not done has arrived, or failed, by then (sendEmail tries for some 8
+// seconds): the correction waits, so it never comes first.
+const ON_ITS_WAY = WAIT / 9;
 // How many of a customer's newest shipments are looked in for what was dropped off.
 const SHIPMENTS_BACK = 50;
 const same = (a, b) => (!a && !b) || (!!a && !!b && a.min === b.min && a.why === b.why && a.note === b.note);
@@ -35,7 +38,7 @@ const hash = s => createHash("sha256").update(s).digest("hex").slice(0, 20);
 //   done: the `at` of the drop-off emailed to the company, late: the last delay emailed, lates: how many,
 //   customers: { [view key]: { name, items: how many, sent: how many times they were emailed, corrections counted,
 //     done: the `at` of the drop-off they were last told about, at: when (ms), to: the contacts it went to,
-//     bad: those of them it couldn't be sent to, fixed: the contacts sent the correction, once there is one } },
+//     bad: those of them Resend refused it for, fixed: the contacts sent the correction, once there is one } },
 //   ships: the customers' shipment copies that say it was dropped off } } }.
 // Staff read it and only admins read who the contacts are, so a contact is a hash here, never an email address.
 // Each is written before the email is sent: Google can hand over one write twice, and two emails are worse than one that
@@ -67,7 +70,15 @@ export async function driverPressed({ db, id, k, before, after, whoGets, company
   }
   const to = await whoGets(),
     // The customers first, whatever the company gets: its email says who was told.
-    told = done ? await tellCustomers({ ...about, mark: after, replyTo: to }) : null,
+    // Whatever goes wrong there, the company still gets its email.
+    told = done
+      ? await tellCustomers({ ...about, mark: after, replyTo: to }).catch(e => ({
+          customers: [],
+          sent: 0,
+          broken: true,
+          error: clean(e, id),
+        }))
+      : null,
     did = await tellCompany({ ...about, to, done, after, told, none });
   if (told?.error) throw told.error;
   return told ? `${did}, ${told.sent} to customers` : did;
@@ -104,25 +115,35 @@ async function tellCompany({ db, k, trip, toldRef, markRef, company, send, timeZ
 // The drop-off marked at `at` is still there.
 const stands = (m, at) => isDone(m) && m.at.isEqual(at);
 
-// What was on the stop, by customer: { groups: [{ view, name, items: [{ code, job, shippedAt }] }], noCustomer, notShipped }.
-// Whose an item is comes from the map as it is now, so one whose customer was put right after the trip was sent isn't told
-// to the wrong one; an item deleted since keeps what it was sent with.
+// What was on the stop, by customer: { groups: [{ view, name, items: [{ code, job, shippedAt }] }], noCustomer, deleted,
+// notShipped }. All of it comes from the map as it is now, only which items they are from the trip: one put under the
+// right customer or job since isn't told to the wrong one, or with the other's job. One deleted since is told to nobody.
 async function stopItems({ db, trip, k }) {
-  const sent = (await trip.collection("staff").doc("items").get()).data()?.stops[k]?.items || [],
+  const sent = ((await trip.collection("staff").doc("items").get()).data()?.stops[k]?.items || []).filter(
+      it => it?.id && typeof it.id === "string" && !it.id.includes("/"),
+    ),
     now = sent.length ? await db.getAll(...sent.map(it => db.collection("items").doc(it.id))) : [],
     groups = new Map();
   let noCustomer = 0,
+    deleted = 0,
     notShipped = 0;
-  sent.forEach((it, i) => {
-    const d = now[i].data(),
-      name = (d ? d.customer : it.customer) || "",
+  for (const s of now) {
+    const d = s.data();
+    if (!d) {
+      deleted++;
+      continue;
+    }
+    const name = d.customer || "",
       view = viewKey(name);
-    if (d && !d.shippedAt) notShipped++;
-    if (!view) return void noCustomer++;
+    if (!d.shippedAt) notShipped++;
+    if (!view) {
+      noCustomer++;
+      continue;
+    }
     if (!groups.has(view)) groups.set(view, { view, name, items: [] });
-    groups.get(view).items.push({ code: it.code, job: it.job, shippedAt: d?.shippedAt || null });
-  });
-  return { groups: [...groups.values()], noCustomer, notShipped };
+    groups.get(view).items.push({ code: d.code, job: d.job, shippedAt: d.shippedAt || null });
+  }
+  return { groups: [...groups.values()], noCustomer, deleted, notShipped };
 }
 // The contacts of one customer in Settings › Customer access: [{ email, key, ticked }]. One without the tick saved is ticked.
 const contactsOf = async ({ db, id, view }) =>
@@ -142,53 +163,73 @@ const claim = ({ db, k, toldRef, markRef, view }, change) =>
   });
 
 // Emails each customer's contacts about their own items, and puts the drop-off on their Shipped tab. Returns what the
-// company's email says of it: { customers: [{ name, sent, failed: [email], full }], noCustomer, notShipped }, with how
-// many were sent now and the error to end with.
+// company's email says of it: { customers: [{ name, sent, failed: [{ email, unsure }], full }], noCustomer, deleted,
+// notShipped }, with how many were sent now and the error to end with. One customer's trouble stops no other's emails.
 async function tellCustomers(about) {
-  const { id, k, trip, mark, company, send, site, timeZone, replyTo } = about,
+  const { id, trip, mark, company } = about,
     [t, { groups, ...counts }, co] = await Promise.all([trip.get().then(s => s.data()), stopItems(about), company()]),
     out = { ...counts, customers: [], sent: 0, error: null };
   if (!t) return out;
-  const at = doneTime({ done: mark.done, at: mark.at.toMillis() }, t.made.toMillis()),
-    // The trip has the copy's own name when no admin has saved one.
-    us = { ...co, name: co.name || t.company };
-  await showDropped({ ...about, at, groups });
-  for (const { view, name, items } of groups) {
-    const mail = customerDropOffEmail({
-        company: companyName(us), customer: name, items, at, sentAt: mark.at.toMillis(), site, timeZone,
-        replies: replyTo.length > 0, contact: co.contact,
-      }),
-      failed = [];
-    let full = false;
-    for (const c of (await contactsOf({ ...about, view })).filter(c => c.ticked)) {
-      const mine = await claim({ ...about, view }, (was, m) => {
-        if (!stands(m, mark.at)) return null;
-        const again = was?.done.isEqual(mark.at);
-        if (again) return was.to.includes(c.key) ? null : { ...was, to: [...was.to, c.key] };
-        full = (was?.sent || 0) >= CUSTOMER_EMAILS;
-        return full
-          ? null
-          : { name, items: items.length, sent: (was?.sent || 0) + 1, done: mark.at, at: Date.now(), to: [c.key], bad: [] };
-      });
-      if (!mine) continue;
-      try {
-        await send(mail, [c.email], us, replyTo);
-        out.sent++;
-      } catch (e) {
-        failed.push(c.email);
-        out.error = notSent(e);
-        await claim({ ...about, view }, was => was && { ...was, bad: [...was.bad, c.key] });
-      }
+  const at = doneTime({ done: mark.done, at: mark.at.toMillis() }, t.made.toMillis());
+  await showDropped({ ...about, at, groups }).catch(e => (out.error = clean(e, id)));
+  for (const group of groups)
+    try {
+      await tellCustomer({ ...about, at, co }, group, out);
+    } catch (e) {
+      out.error = clean(e, id);
+      out.broken = true;
     }
-    const theirs = (await about.toldRef.get()).data()?.stops[k]?.customers?.[view],
-      sent = theirs?.done.isEqual(mark.at) ? theirs.to.length - theirs.bad.length : 0;
-    out.customers.push({ name, sent, failed, full });
-  }
   return out;
 }
-// What the function fails with, so Settings › Email alerts and the error alert show it: Resend's words may hold the address.
-const notSent = e =>
-  new Error(`An email to a customer wasn't sent. ${String(e.message).replace(/[^\s"'`<>(]+@[^\s"'`<>)]+/g, "(their address)")}`);
+async function tellCustomer(about, { view, name, items }, out) {
+  const { id, k, mark, at, co, send, site, timeZone, replyTo } = about,
+    mail = customerDropOffEmail({
+      company: companyName(co),
+      customer: name,
+      items,
+      at,
+      sentAt: mark.at.toMillis(),
+      site,
+      timeZone,
+      replies: replyTo.length > 0,
+      contact: co.contact,
+    }),
+    failed = [];
+  let full = false;
+  for (const c of (await contactsOf({ ...about, view })).filter(c => c.ticked)) {
+    const mine = await claim({ ...about, view }, (was, m) => {
+      if (!stands(m, mark.at)) return null;
+      const again = was?.done.isEqual(mark.at);
+      if (again) return was.to.includes(c.key) ? null : { ...was, to: [...was.to, c.key] };
+      full = (was?.sent || 0) >= CUSTOMER_EMAILS;
+      return full
+        ? null
+        : { name, items: items.length, sent: (was?.sent || 0) + 1, done: mark.at, at: Date.now(), to: [c.key], bad: [] };
+    });
+    if (!mine) continue;
+    try {
+      await send(mail, [c.email], co, replyTo);
+      out.sent++;
+    } catch (e) {
+      // Only a refusal says they have nothing to correct later.
+      failed.push({ email: c.email, unsure: !e.refused });
+      out.error = notSent(e, id);
+      if (e.refused) await claim({ ...about, view }, was => was && { ...was, bad: [...was.bad, c.key] });
+    }
+  }
+  const theirs = (await about.toldRef.get()).data()?.stops[k]?.customers?.[view],
+    sent = theirs?.done.isEqual(mark.at) ? theirs.to.length - theirs.bad.length : 0;
+  out.customers.push({ name, sent: sent - failed.filter(f => f.unsure).length, failed, full });
+}
+// What the function fails with, so Settings › Email alerts and the error alert show it, without what it may hold: the
+// trip's id (the database names the document) or an address (Resend does).
+const clean = (e, id, start = "Telling a customer about a drop-off failed.") =>
+  new Error(
+    `${start} ${String(e.message)
+      .replaceAll(id, "(a trip)")
+      .replace(/[^\s"'`<>(]+@[^\s"'`<>)]+/g, "(their address)")}`,
+  );
+const notSent = (e, id) => clean(e, id, "An email to a customer wasn't sent.");
 
 // A line on the customer's copies of the shipments the items left in (views/{view}/shipped/{id}, ADR 0025): drops:
 // [{ key, at, codes }]. key stands for this stop of this trip; the trip's id is the link, so a customer never gets it.
@@ -205,7 +246,7 @@ async function showDropped({ db, k, toldRef, markRef, mark, id, at, groups }) {
       const copies = await tx.get(db.collection(`views/${view}/shipped`).orderBy("at", "desc").limit(SHIPMENTS_BACK));
       for (const c of copies.docs) {
         const d = c.data(),
-          has = new Set(d.items.map(r => r.code)),
+          has = new Set(d.items.map(r => r?.code)),
           // The shipment it left in last, not an older one it came back from.
           codes = items.filter(it => it.code && it.shippedAt === d.at && has.has(it.code)).map(it => it.code);
         if (codes.length) found.push({ ref: c.ref, drops: [...(d.drops || []).filter(x => x.key !== key), { key, at, codes }] });
@@ -219,19 +260,32 @@ async function showDropped({ db, k, toldRef, markRef, mark, id, at, groups }) {
 // Staff marked a stop not done (a driver's own Undo comes before anything here was sent): the line goes from the Shipped
 // tab, and whoever was emailed about it gets the correction, once. was: the `at` of the mark that was taken back.
 async function takeBack(about) {
-  const { db, k, toldRef, was, whoGets, company, send, timeZone } = about,
-    stop = (await toldRef.get()).data()?.stops[k];
-  if (stop?.ships?.length) await hideDropped(about);
-  const told = Object.entries(stop?.customers || {}).filter(([, c]) => c.done.isEqual(was));
-  if (!told.length) return "nothing to email";
-  const [replyTo, co, t] = await Promise.all([whoGets(), company(), about.trip.get()]),
-    us = { ...co, name: co.name || t.data()?.company };
+  const { db, id, k, toldRef, was, whoGets, company, send, timeZone } = about,
+    read = async () => (await toldRef.get()).data()?.stops[k],
+    first = await read();
   let sent = 0,
     error = null;
+  if (first?.ships?.length) await hideDropped(about).catch(e => (error = clean(e, id)));
+  if (!Object.values(first?.customers || {}).some(c => c.done.isEqual(was))) {
+    if (error) throw error;
+    return "nothing to email";
+  }
+  await new Promise(r => setTimeout(r, ON_ITS_WAY));
+  const stop = await read(),
+    told = Object.entries(stop?.customers || {}).filter(([, c]) => c.done.isEqual(was));
+  const [replyTo, co] = await Promise.all([whoGets(), company()]);
   for (const [view, { name, items, at }] of told) {
-    const mail = correctionEmail({
-      customer: name, n: items, toldAt: at, now: Date.now(), timeZone, replies: replyTo.length > 0, contact: co.contact,
-    });
+    const mail = again =>
+      correctionEmail({
+        customer: name,
+        n: items,
+        toldAt: at,
+        now: Date.now(),
+        again,
+        timeZone,
+        replies: replyTo.length > 0,
+        contact: co.contact,
+      });
     // Whoever was told and still has access, the tick taken off since or not: what they were told is wrong.
     for (const c of await contactsOf({ ...about, view })) {
       const mine = await claim({ db, k, toldRef, markRef: about.markRef, view }, now => {
@@ -241,10 +295,10 @@ async function takeBack(about) {
       });
       if (!mine) continue;
       try {
-        await send(mail, [c.email], us, replyTo);
+        await send(mail(c.ticked), [c.email], co, replyTo);
         sent++;
       } catch (e) {
-        error = notSent(e);
+        error = notSent(e, id);
       }
     }
   }

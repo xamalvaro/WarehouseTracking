@@ -8,6 +8,8 @@
   3. The correction also goes to a contact unticked since they were told, if they still have access.
   4. Items with no customer are counted in the company's email, since nobody is told about them.
   5. Told by Resend to slow down, an email is tried again, 5 times at most.
+  6. A correction waits 10 seconds, so it can't arrive before the email it corrects.
+- Reviews in fresh contexts: no way for a customer to be told of another's items by the map as it stands. Fixed from them: an item whose job was put right too was sent with the old job; a deleted item was still told to its old customer; trouble telling a customer could stop the company's email; a correction could come first, or miss someone whose email had an unclear result. What was left is in ADR 0032.
 - Evidence: see the pull request.
 - Not tested: a real email, and the 90 seconds on Google's servers (the emulator waits 3).
 - Merge danger: real customers get emails from then on, on every copy with email set up, but only once a trip is sent and its driver presses. The rules must be published with the app.

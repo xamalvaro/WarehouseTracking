@@ -97,18 +97,20 @@ const tripLines = (trip, next = "") => [
   `${doneCount(trip)} of ${plural(trip.stops.length, "stop")} done.${next}`,
 ];
 
-// customers: what each customer with items on the stop was told, as driver-alerts.js's customersTold has it.
-function customerLines({ customers, noCustomer = 0, notShipped = 0 }) {
-  const lines = [];
+// customers: what each customer with items on the stop was told, as driver-alerts.js's tellCustomers has it.
+function customerLines({ customers, noCustomer = 0, deleted = 0, notShipped = 0, broken = false }) {
+  const lines = broken ? ["Something went wrong telling the customers, so some may not have been emailed: call them."] : [];
   for (const c of customers) {
     const name = oneLine(c.name);
     if (c.sent) lines.push(`Emailed: ${plural(c.sent, "person", "people")} at ${name}`);
-    for (const email of c.failed) lines.push(`The email to ${email} at ${name} wasn't sent: call them.`);
+    for (const { email, unsure } of c.failed)
+      lines.push(`The email to ${email} at ${name} ${unsure ? "may not have been" : "wasn't"} sent: call them.`);
     if (c.full) lines.push(`${name} had ${CUSTOMER_EMAILS} emails about this stop already, so nobody there was emailed: call them.`);
     else if (!c.sent && !c.failed.length)
       lines.push(`Nobody at ${name} gets emails: call them, or add a contact in Settings › Customer access.`);
   }
   if (noCustomer) lines.push(`${plural(noCustomer, "item has", "items have")} no customer, so nobody was told about ${noCustomer === 1 ? "it" : "them"}.`);
+  if (deleted) lines.push(`${plural(deleted, "item was", "items were")} deleted from the map, so nobody was told about ${deleted === 1 ? "it" : "them"}.`);
   if (notShipped)
     lines.push(`${notShipped} of these items ${notShipped === 1 ? "isn't" : "aren't"} marked as shipped on the map.`);
   return lines.length ? ["", ...lines] : [];
@@ -186,7 +188,7 @@ export function customerDropOffEmail({ company, customer, items, at, sentAt, sit
       "",
       ...items
         .slice(0, CUSTOMER_LINES)
-        .map(it => [it.code ? `Item ${labelWords(it.code)}` : "Item with no label", oneLine(it.job)].filter(Boolean).join(" · ")),
+        .map(it => [it.code ? `Item ${oneLine(labelWords(it.code))}` : "Item with no label", oneLine(it.job)].filter(Boolean).join(" · ")),
       ...(items.length > CUSTOMER_LINES ? [`…and ${items.length - CUSTOMER_LINES} more`] : []),
       "",
       "See everything that shipped:",
@@ -197,8 +199,9 @@ export function customerDropOffEmail({ company, customer, items, at, sentAt, sit
     ].join("\n"),
   };
 }
-// Staff marked the stop not done after its customer was emailed. toldAt: when they were; n: how many items it said.
-export function correctionEmail({ customer, n, toldAt, now, replies, contact, timeZone }) {
+// Staff marked the stop not done after its customer was emailed. toldAt: when they were; n: how many items it said. again: they get the
+// next drop-off's email too (their tick is still on).
+export function correctionEmail({ customer, n, toldAt, now, again = true, replies, contact, timeZone }) {
   const one = n === 1,
     ask = askWords("Questions?", { replies, contact }),
     at = atWords(toldAt, now, timeZone);
@@ -206,8 +209,7 @@ export function correctionEmail({ customer, n, toldAt, now, replies, contact, ti
     subject: "Correction: your delivery isn't there yet",
     text: [
       `We told you ${at.startsWith("at ") ? at : `on ${at}`} that ${plural(n, "item")} for ${oneLine(customer)} ${one ? "was" : "were"} dropped off. That was a mistake: ${one ? "it is" : "they are"} still on ${one ? "its" : "their"} way.`,
-      "",
-      `You get another email when ${one ? "it is" : "they are"} dropped off.`,
+      ...(again ? ["", `You get another email when ${one ? "it is" : "they are"} dropped off.`] : []),
       ...(ask ? ["", ask] : []),
     ].join("\n"),
   };
@@ -220,9 +222,10 @@ export const companyName = company => (company && typeof company.name === "strin
 export const recipients = (to, people) =>
   [...new Set(Array.isArray(to) ? to : [])].filter(e => people[e] && people[e].admin === true).slice(0, TO_MAX);
 
-// Sends one email (Resend's API). Resend takes only a few a second for all copies together: told to slow down, it waits
-// and tries again, 5 times at most (a refused email was never sent, so nobody gets two). The sender's name is the company's; its address is ALERTS_FROM. Throws on a refusal,
-// with Resend's own words, so it shows in the function's log and in meta/alerts.emailError.
+// Sends one email (Resend's API). The sender's name is the company's; its address is ALERTS_FROM. Resend takes only a few
+// a second for all copies together: told to slow down, it waits and tries again, 5 times at most (a refused email was
+// never sent, so nobody gets two). Throws on any other refusal, with Resend's own words, so it shows in the function's
+// log and in meta/alerts.emailError.
 export async function sendEmail({ key, from, name, to, replyTo, subject, text, api = "https://api.resend.com" }, tries = 5) {
   const res = await fetch(`${api}/emails`, {
     method: "POST",
@@ -235,7 +238,8 @@ export async function sendEmail({ key, from, name, to, replyTo, subject, text, a
     await new Promise(r => setTimeout(r, 1000 + Math.random() * 500));
     return sendEmail({ key, from, name, to, replyTo, subject, text, api }, tries - 1);
   }
-  throw new Error(`Resend refused the email (${res.status}): ${why.slice(0, 300)}`);
+  // refused: it was certainly not sent. Anything else that goes wrong leaves that open.
+  throw Object.assign(new Error(`Resend refused the email (${res.status}): ${why.slice(0, 300)}`), { refused: res.status < 500 });
 }
 
 // The nightly backup's bucket location for the database's: a multi-region database (nam5, eur3) goes to the matching

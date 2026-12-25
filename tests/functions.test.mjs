@@ -15,6 +15,7 @@ const DAY = 86400000,
 // refuse is set. This process calls the morning summary itself, so it gets the same settings.
 process.env.RESEND_API_URL = "http://127.0.0.1:9199";
 process.env.RESEND_API_KEY = "test-key";
+process.env.ALERTS_TIME_ZONE = "America/Los_Angeles";
 const sent = [];
 let refuse = false,
   refuseTo = "", // one address Resend refuses
@@ -226,6 +227,7 @@ test("the words of a correction, for one item and several, the same day and late
     subject: "Correction: your delivery isn't there yet",
     text: "We told you at 2:16 PM that 7 items for Acme Steel were dropped off. That was a mistake: they are still on their way.\n\nYou get another email when they are dropped off.\n\nQuestions? Reply to this email.",
   });
+  assert.doesNotMatch(mail({ again: false }).text, /another email/); // unticked since they were told
   assert.match(mail({ n: 1, now: toldAt + DAY }).text, /^We told you on Dec 24, 2:16 PM that 1 item for Acme Steel was dropped off\. That was a mistake: it is still on its way\.\n\nYou get another email when it is dropped off\./);
 });
 
@@ -239,8 +241,9 @@ async function customerTrip(id) {
   const it = (n, customer, shippedAt = SHIP) => item({ code: "I-60" + n, customer, job: customer ? customer.split(" ")[0] + " job " + n : "Loose", shippedAt });
   const all = { [id + "a1"]: it("A1", "Acme Steel"), [id + "a2"]: it("A2", "Acme  steel"), [id + "a3"]: it("A3", "Acme Steel", null), [id + "h1"]: it("H1", "Harbor Library"), [id + "n1"]: it("N1", undefined) };
   for (const [k, v] of Object.entries(all)) await put("items/" + k, v);
-  // Sent as Acme's, and put right on the map since: the library is told of it, Acme never.
-  await put(`trips/${id}/staff/items`, { who: "Lee K.", stops: [{ items: Object.entries(all).map(([k, v]) => ({ id: k, code: v.code, job: v.job, customer: k.endsWith("h1") ? "Acme Steel" : v.customer || "", view: k.endsWith("h1") ? ACME : viewKey(v.customer) })) }, { items: [] }, { items: [] }] });
+  // Sent as Acme's, with Acme's job, and put right on the map since: the library is told of it, Acme never, and the
+  // library not of Acme's job. One more was deleted since.
+  await put(`trips/${id}/staff/items`, { who: "Lee K.", stops: [{ items: Object.entries(all).map(([k, v]) => ({ id: k, code: v.code, job: k.endsWith("h1") ? "Acme HQ" : v.job, customer: k.endsWith("h1") ? "Acme Steel" : v.customer || "", view: k.endsWith("h1") ? ACME : viewKey(v.customer) })).concat({ id: id + "gone", code: "I-60G1", job: "Acme gone", customer: "Acme Steel", view: ACME }) }, { items: [] }, { items: [] }] });
 }
 const shipped = async (view, id) => (await get(`views/${view}/shipped/${id}`)).drops;
 
@@ -266,10 +269,10 @@ test("a stop with two customers: each contact ticked is told of their own items 
   assert.deepEqual(acme.match(/^Item .*$/gm), ["Item 60A1 · Acme job A1", "Item 60A2 · Acme job A2", "Item 60A3 · Acme job A3"]);
   assert.deepEqual(lib.match(/^Item .*$/gm), ["Item 60H1 · Harbor job H1"]);
   for (const t of [acme, lib]) assert.doesNotMatch(t, /Flat tire|north route|Lee K|Bluebird|Loose|trips/);
-  assert.doesNotMatch(acme, /Library|H1/);
+  assert.doesNotMatch(acme, /Library|H1|gone/);
   assert.doesNotMatch(lib, /Acme|60A/);
   assert.deepEqual(sent.find(e => e.to.includes("pat@example.com")).reply_to, ["sam@example.com"]);
-  assert.match(m.text, /\nEmailed: 2 people at Acme Steel\nEmailed: 1 person at Harbor Library\n1 item has no customer, so nobody was told about it\.\n1 of these items isn't marked as shipped on the map\.\n/);
+  assert.match(m.text, /\nEmailed: 2 people at Acme Steel\nEmailed: 1 person at Harbor Library\n1 item has no customer, so nobody was told about it\.\n1 item was deleted from the map, so nobody was told about it\.\n1 of these items isn't marked as shipped on the map\.\n/);
   const drops = await shipped(ACME, "s1");
   assert.deepEqual(drops.map(d => d.codes), [["I-60A1", "I-60A2"]]);
   assert.doesNotMatch(JSON.stringify(drops), /tripOne/);
@@ -337,11 +340,19 @@ test("an address Resend refuses stops nobody else, is named to the company, and 
   await quiet(500);
   assert.deepEqual(sent.map(e => e.to.join()), ["pat@example.com"]);
 
+  // The trip's 40 emails to the company are used up: the customers are still told.
+  sent.length = 0;
+  await customerTrip("c5");
+  await put("trips/c5/staff/told", { total: 40, waits: 0, stops: {} });
+  await press("c5", 0, { done: Date.now() });
+  assert.ok(await until(() => sent.length === 2));
+  await quiet(500);
+  assert.deepEqual(sent.map(e => e.to.join()).sort(), ["kim@example.com", "pat@example.com"]);
+
   await put("meta/alerts", { to: [] });
   await put("meta/company", { name: "Test Storage", contact: "Maria L., maria@example.com" });
   sent.length = 0;
   await customerTrip("c4");
-  await put("trips/c4/staff/told", { total: 40, waits: 0, stops: {} });
   await press("c4", 0, { done: Date.now() });
   assert.ok(await until(() => sent.length === 2));
   assert.equal(sent[0].reply_to, undefined);

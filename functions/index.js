@@ -105,7 +105,8 @@ export const driverAlert = !EMAILS ? undefined : onDocumentWritten(
     try {
       const did = await driverPressed({
         db, id, k, before: event.data?.before.data(), after: event.data?.after.data(), whoGets, site: site(),
-        company: () => data("meta/company"), send, timeZone: ALERTS_TIME_ZONE.value(),
+        // The copy's own name until an admin saves one, never one a trip was sent with.
+        company: async () => { const co = await data("meta/company"); return { ...co, name: co.name || COPIES.find(c => c.project === project())?.name }; }, send, timeZone: ALERTS_TIME_ZONE.value(),
       });
       logger.info(`Driver: ${did}.`);
     } catch (e) {

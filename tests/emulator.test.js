@@ -1173,7 +1173,10 @@ describe("warehouse map against the emulators", () => {
       // When it was dropped off (DR:3) is the server part's to write.
       const drops = [{ key: "k", at: 1, codes: ["I-7F3K"] }];
       for (const c of [dana, ana]) await assert.rejects(rawUpdate(doc(c.db, "views", TB, "shipped", id), { drops }), DENIED, "drops");
-      await assert.rejects(rawSet(doc(ana.db, "views", TB, "shipped", id), copy({ at: real.at, drops })), DENIED, "a copy made with drops");
+      const { saved, ...record } = real;
+      await put("shipments/bare", { ...record, saved: new Date() });
+      await assert.rejects(rawSet(doc(ana.db, "views", TB, "shipped", "bare"), copy({ at: real.at, drops })), DENIED, "a copy made with drops");
+      await rawSet(doc(ana.db, "views", TB, "shipped", "bare"), copy({ at: real.at }));
     });
     test("Undo and the cleanup delete the copy with its record; nobody deletes a copy while its record stays", async () => {
       const [mine] = ana.sync.recordShipments([rec()]);
