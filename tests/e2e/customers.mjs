@@ -36,16 +36,20 @@ import { sam, ana, sectionClean } from "./start.mjs";
       !!u && u.pathname === "dana@example.com" && (u.searchParams.get("body") || "").includes(`see ${chosen}'s goods`) && (u.searchParams.get("body") || "").includes(new URL(sam.page.url()).origin + "/"), h);
   }
   {
-    // Email them drop-offs (DR:3): ticked from the start, and an admin's untick is there after a reload.
-    const box = '#cuRows [data-cu="dana@example.com"] input', was = await sam.page.isChecked(box).catch(() => null);
-    await sam.page.click('#cuRows [data-cu="dana@example.com"] .chk').catch(() => {});
+    // Email them drop-offs (DR:3): ticked from the start, and an admin's untick is there after a reload. On a phone of
+    // its own: a reload starts Sam's from what it saved, which the parts after this don't expect.
+    const A = await person("sam@example.com", "Sam Rivera");
+    await toSettings(A.page);
+    const box = '#cuRows [data-cu="dana@example.com"] input', was = (await until(() => A.page.$(box))) && await A.page.isChecked(box).catch(() => null);
+    await A.page.click('#cuRows [data-cu="dana@example.com"] .chk').catch(() => {});
     const saved = !!(await until(async () => (await get("customers/dana@example.com")).emailDrops === false));
-    await sam.page.locator("#custCard").screenshot({ path: SHOTS + "customer-access-tick.png" }).catch(() => {});
-    { const ts = await tapSizes(sam.page, "#cuRows .chk"); ok("customer access: Email them drop-offs is at least 44 px tall", ts.length >= 1 && tall44(ts), JSON.stringify(ts)); }
-    await sam.page.reload();
-    await toSettings(sam.page);
-    await until(() => sam.page.$(box));
-    ok("customer access: Email them drop-offs starts ticked; an admin unticks it and it stays so after a reload (DR:3)", was === true && saved && (await sam.page.isChecked(box).catch(() => null)) === false, `${was} ${saved}`);
+    await A.page.locator("#custCard").screenshot({ path: SHOTS + "customer-access-tick.png" }).catch(() => {});
+    { const ts = await tapSizes(A.page, "#cuRows .chk"); ok("customer access: Email them drop-offs is at least 44 px tall", ts.length >= 1 && tall44(ts), JSON.stringify(ts)); }
+    await A.page.reload();
+    await toSettings(A.page);
+    await until(() => A.page.$(box));
+    ok("customer access: Email them drop-offs starts ticked; an admin unticks it and it stays so after a reload (DR:3)", was === true && saved && (await A.page.isChecked(box).catch(() => null)) === false, `${was} ${saved}`);
+    await A.ctx.close();
   }
   await toMap(sam.page);
 
