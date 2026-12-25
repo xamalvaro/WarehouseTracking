@@ -225,6 +225,20 @@ await sectionClean("shelves (BA:6a)");
   await P.click('#pgwrap .lab[data-code="L-M2-02"]');
   ok("tapping a shelf label in the preview, nothing in hand: it names its spot", !!(await until(async () => /Shelf 3, level 2, unit 2/.test(await txt(P, "#sstate")))), await txt(P, "#sstate"));
   await closeScan(P);
+  // Every place at once: as many labels as each kind alone, added up.
+  const labCount = async () => +((await txt(P, "#labSum")).match(/^(\d+) label/) || [])[1];
+  const face0 = await P.inputValue("#labFace"), shelf0 = await P.inputValue("#labShelf");
+  let sum = 0;
+  await P.selectOption("#labWhat", "rack");
+  for (const v of await P.$$eval("#labFace option", o => o.map(x => x.value))) { await P.selectOption("#labFace", v); sum += await labCount(); }
+  await P.selectOption("#labFace", face0);
+  await P.selectOption("#labWhat", "shelf");
+  for (const v of await P.$$eval("#labShelf option", o => o.map(x => x.value))) { await P.selectOption("#labShelf", v); sum += await labCount(); }
+  await P.selectOption("#labShelf", shelf0);
+  for (const k of ["dock", "floor"]) { await P.selectOption("#labWhat", k); sum += await labCount(); }
+  await P.selectOption("#labWhat", "all");
+  const allN = await labCount();
+  ok("Print labels › every place: as many labels as every aisle, shelf, dock and floor storage together", allN > 0 && allN === sum, `${allN} vs ${sum}`);
   await P.selectOption("#labWhat", "rack");
   await toScanInfo(A);
   await A.selectOption("#labWhat", "shelf");
