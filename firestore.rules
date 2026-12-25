@@ -21,6 +21,8 @@ service cloud.firestore {
     function other(d) { return d.get('floor', null) == 'OTHER' && d.status == 'stored'; }
     function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
     function num(v, lo, hi) { return v is number && v >= lo && v <= hi; }
+    // A whole number, checked in fewer steps than `v is int && num(v, lo, hi)`: a request may take 1,000 in all.
+    function whole(v, lo, hi) { return v is int && v >= lo && v <= hi; }
     function opt(d, k) { return !(k in d); }
 
     // Items on the map: pallets, crates, boxes, un-palletized and stock items.
@@ -258,7 +260,8 @@ service cloud.firestore {
         && (opt(request.resource.data, 'ids') || (request.resource.data.ids is list && request.resource.data.ids.size() <= 500))
         && (opt(request.resource.data, 'picked') || (request.resource.data.picked is list && request.resource.data.picked.size() <= 500));
     }
-    // Our trucks (TP:6, ADR 0030): { trucks: { id: { name, kind, l, w, h, doorW, doorH, maxLbs, axles, liftgate } }, names: { id: the name
+    // Our trucks (TP:6, ADR 0030): { trucks: { id: { name, kind, l, w, h, doorW, doorH, maxLbs, axles, liftgate, between } },
+    // names: { id: the name
     // in small letters }, last: the id this save is about }. Admins add, change and delete them; everyone on the list
     // picks one. One truck a save, so rules (which can't loop) can check the one that changed. Sizes: whole inches and
     // pounds, the same limits as LIMITS in src/packer.js, the door no bigger than the inside. names is there so that no
@@ -268,29 +271,37 @@ service cloud.firestore {
     // a box truck with them into a trailer is refused, rather than leave the wrong axles there. The same limits as
     // AXLE_LIMITS in src/ourtrucks.js.
     // liftgate (WD:5, optional): the most its liftgate takes, in whole pounds, 0 for none (LIFTGATE_MAX in src/ourtrucks.js).
+    // A van (SV:2) has between, the whole inches between its wheel wells (BETWEEN_MIN there), its axles always, limits of
+    // its own for them, the wells (36 in long, over the rear wheels) inside it, and liftgate: false. An app from before
+    // vans takes one for a box truck, but no truck it knows has a liftgate like that, so it leaves the van out. A van's
+    // copy in a plan has no liftgate at all: that app must see it there, or it would put another truck in its place.
+    // Only numbers in maps get through: keys() on anything else, or a number that isn't there, is an error, which refuses.
     function goodAxle(a, k) {
-      return a.empty[k] is int && num(a.empty[k], 500, 40000) && a.max[k] is int && num(a.max[k], 1000, 60000)
-        && a.empty[k] < a.max[k];
+      return whole(a.empty[k], 500, 40000) && whole(a.max[k], 1000, 60000) && a.empty[k] < a.max[k];
     }
     function goodAxles(a, kind) {
-      return a is map && a.keys().hasOnly(['front', 'rear', 'empty', 'max', 'maxTotal']) && a.front is int && a.rear is int
-        && a.empty is map && a.max is map && a.maxTotal is int && num(a.maxTotal, 5000, 150000)
-        && (kind == 'box'
-              ? (num(a.rear, 40, 600) && num(a.rear - a.front, 100, 400)
-                 && a.empty.keys().hasOnly(['front', 'rear']) && a.max.keys().hasOnly(['front', 'rear'])
-                 && goodAxle(a, 'front') && goodAxle(a, 'rear'))
-              : (num(a.front, 0, 120) && num(a.rear - a.front, 100, 700)
+      return a.keys().hasOnly(['front', 'rear', 'empty', 'max', 'maxTotal']) && a.front is int
+        && (kind == 'trailer'
+              ? (a.rear is int && num(a.front, 0, 120) && num(a.rear - a.front, 100, 700) && whole(a.maxTotal, 5000, 150000)
                  && a.empty.keys().hasOnly(['steer', 'drive', 'trailer']) && a.max.keys().hasOnly(['steer', 'drive', 'trailer'])
-                 && goodAxle(a, 'steer') && goodAxle(a, 'drive') && goodAxle(a, 'trailer')));
+                 && goodAxle(a, 'steer') && goodAxle(a, 'drive') && goodAxle(a, 'trailer'))
+              : (a.empty.keys().hasOnly(['front', 'rear']) && a.max.keys().hasOnly(['front', 'rear'])
+                 && (kind == 'van'
+                       ? (whole(a.rear, 40, 200) && num(a.rear - a.front, 100, 200) && whole(a.maxTotal, 5000, 20000)
+                          && whole(a.max.front, 1000, 12000) && whole(a.max.rear, 1000, 12000)
+                          && whole(a.empty.front, 500, a.max.front - 1) && whole(a.empty.rear, 500, a.max.rear - 1))
+                       : (whole(a.rear, 40, 600) && num(a.rear - a.front, 100, 400) && whole(a.maxTotal, 5000, 150000)
+                          && goodAxle(a, 'front') && goodAxle(a, 'rear')))));
     }
     function ourTruck(t) {
-      return t is map && t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs', 'axles', 'liftgate'])
-        && (!('liftgate' in t) || (t.liftgate is int && num(t.liftgate, 0, 10000)))
-        && (!('axles' in t) || goodAxles(t.axles, t.kind))
-        && str(t.name, 1, 40) && t.name.matches('(?s).*\\S.*') && t.kind in ['box', 'trailer']
-        && t.l is int && num(t.l, 60, 720) && t.w is int && num(t.w, 36, 120) && t.h is int && num(t.h, 36, 132)
-        && t.doorW is int && num(t.doorW, 24, t.w) && t.doorH is int && num(t.doorH, 24, t.h)
-        && t.maxLbs is int && num(t.maxLbs, 1, 100000);
+      return t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs', 'axles', 'liftgate', 'between'])
+        && (t.kind == 'van'
+              ? (whole(t.between, 24, t.w) && goodAxles(t.axles, 'van') && t.axles.rear + 18 <= t.l)
+              : (!('between' in t) && (!('liftgate' in t) || whole(t.liftgate, 0, 10000))
+                 && (!('axles' in t) || goodAxles(t.axles, t.kind))))
+        && str(t.name, 1, 40) && t.name.matches('(?s).*\\S.*') && t.kind in ['box', 'trailer', 'van']
+        && whole(t.l, 60, 720) && whole(t.w, 36, 120) && whole(t.h, 36, 132)
+        && whole(t.doorW, 24, t.w) && whole(t.doorH, 24, t.h) && whole(t.maxLbs, 1, 100000);
     }
     function validTrucks(d, old) {
       return d.keys().hasOnly(['trucks', 'names', 'last']) && str(d.last, 1, 40)
@@ -298,7 +309,8 @@ service cloud.firestore {
         && d.trucks.diff(old.get('trucks', {})).affectedKeys().hasOnly([d.last])
         && d.names.diff(old.get('names', {})).affectedKeys().hasOnly([d.last])
         && (d.last in d.trucks
-              ? (ourTruck(d.trucks[d.last]) && str(d.names.get(d.last, null), 1, 80))
+              ? (ourTruck(d.trucks[d.last]) && (d.trucks[d.last].kind != 'van' || d.trucks[d.last].get('liftgate', 0) == false)
+                 && str(d.names.get(d.last, null), 1, 80))
               : !(d.last in d.names))
         && d.names.values().toSet().size() == d.names.size();
     }
@@ -326,24 +338,28 @@ service cloud.firestore {
       return !('places' in d) || (validPlaces(d.places)
         && (d.places.save == d.save || d.diff(was).affectedKeys().hasOnly(['name', 'who', 'at', 'save', 'was'])));
     }
-    // This app always saves a plan's truck with its axle numbers and its liftgate, so one without either, over one that has
-    // it, is from an app that doesn't know it: refused, or an admin's numbers would go from the plan without a word.
-    function numbersKept(d, was) {
-      return ('axles' in d.truck || !('axles' in was.truck)) && ('liftgate' in d.truck || !('liftgate' in was.truck));
+    // t: the plan's truck now, was: before. This app always saves a truck with its axle numbers and its liftgate, so one
+    // without either, over one that has it, is from an app that doesn't know it: refused, or an admin's numbers would go
+    // from the plan without a word. An app from before vans (SV:2) takes a van for a box truck and would save it as one,
+    // the same but for these three fields: refused too, or its wheel wells would go. Another truck in its place is fine.
+    function truckKept(t, was) {
+      return t.kind == 'van'
+        || (('axles' in t || !('axles' in was)) && ('liftgate' in t || !('liftgate' in was))
+            && (was.kind != 'van' || !t.diff(was).affectedKeys().hasOnly(['kind', 'between', 'liftgate'])));
     }
     function validTruckPlan(d) {
       return d.keys().hasOnly(['name', 'truck', 'ids', 'by', 'order', 'stackOn', 'places', 'fit', 'of', 'stops', 'who', 'at', 'save', 'was'])
-        && str(d.name, 1, 60) && d.name.matches('(?s).*\\S.*') && ourTruck(d.truck)
+        && str(d.name, 1, 60) && d.name.matches('(?s).*\\S.*') && ourTruck(d.truck) && (d.truck.kind != 'van' || !('liftgate' in d.truck))
         && d.ids is list && d.ids.size() >= 1 && d.ids.size() <= 500 && d.by in ['job', 'customer']
         && d.order is list && d.order.size() <= 500 && d.stackOn is list && d.stackOn.size() <= 500
-        && d.fit is int && num(d.fit, 0, 500) && d.of is int && num(d.of, 0, 500) && d.stops is int && num(d.stops, 0, 500)
+        && whole(d.fit, 0, 500) && whole(d.of, 0, 500) && whole(d.stops, 0, 500)
         && str(d.who, 1, 60) && d.at == request.time && str(d.save, 1, 40) && str(d.was, 0, 40);
     }
     match /plans/{id} {
       allow read: if allowed();
       allow create: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, {});
       allow update: if allowed() && validTruckPlan(request.resource.data) && placesKept(request.resource.data, resource.data)
-        && numbersKept(request.resource.data, resource.data)
+        && truckKept(request.resource.data.truck, resource.data.truck)
         && request.resource.data.was == resource.data.save && request.resource.data.save != resource.data.save;
       allow delete: if allowed();
     }

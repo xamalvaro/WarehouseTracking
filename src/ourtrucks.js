@@ -1,14 +1,17 @@
 // Our trucks and saved truck plans (TP:6): the sums and checks with no page and no Firebase, so they are unit-tested
-// (tests/ourtrucks.test.js). A truck as the packer and the drawings use it is one of TRUCKS in src/packer.js with its own
-// name and sizes: its id says what it is drawn as, a box truck or a trailer. In the database that is its kind.
-import { TRUCKS, LIMITS, goodTruck } from "./packer.js";
+// (tests/ourtrucks.test.js). A truck as the packer and the drawings use it is one of TRUCKS or VANS in src/packer.js with
+// its own name and sizes: its id says what it is drawn as, a box truck, a trailer or a van. In the database that is its kind.
+import { TRUCKS, VANS, LIMITS, WELL_L, goodTruck } from "./packer.js";
 import { AXLES } from "./axles.js";
 
 export const TRUCK_NAME_MAX = 40,
   TRUCKS_MAX = 50, // the same numbers in firestore.rules
   PLAN_NAME_MAX = 60,
   PLAN_ITEMS_MAX = 500;
-export const KINDS = { box: "box26", trailer: "trailer53" };
+// The usual truck of each kind: what the form starts with. There are two usual vans and one kind, so a van always says its
+// own axle numbers, whichever of the two it was made from (truckDoc).
+export const KINDS = { box: "box26", trailer: "trailer53", van: "sprinter2500" };
+export const usualTruck = kind => ({ ...TRUCKS, ...VANS })[KINDS[kind]];
 export const SIZE_KEYS = Object.keys(LIMITS);
 const NAMES = {
   l: "Inside length",
@@ -28,7 +31,7 @@ export const cleanName = (s, max) =>
 // Two trucks with the same one are alike, whatever the capitals.
 export const nameKey = s => cleanName(s, TRUCK_NAME_MAX).toLowerCase().slice(0, 80);
 
-const kindOf = t => (t.id === KINDS.trailer ? "trailer" : "box");
+const kindOf = t => (t.between !== undefined ? "van" : t.id === KINDS.trailer ? "trailer" : "box");
 const sizesOf = t => Object.fromEntries(SIZE_KEYS.map(k => [k, t[k]]));
 
 // ---------- Weight on the axles (WD:2) ----------
@@ -41,10 +44,12 @@ export const AXLE_LIMITS = {
   // rear: where the rear point is; apart: the inches between the two points.
   box: { rear: [40, 600], apart: [100, 400] },
   trailer: { front: [0, 120], apart: [100, 700] },
+  // All within the box truck's, so that an app from before vans still finds a saved plan's van a good truck (ADR 0030).
+  van: { max: [1000, 12000], empty: [500, 12000], maxTotal: [5000, 20000], rear: [40, 200], apart: [100, 200] },
 }; // the same numbers in firestore.rules
 // The form's boxes, in its order: what a person can read off a sticker or measure. at: where the number goes in `axles`;
 // apart and rear are worked out (axlesOf). A trailer's kingpin isn't asked for: it stays where it is on the usual one.
-const lbsBox = (k, label, at) => ({ k, label, at, unit: "lbs", range: AXLE_LIMITS[at[0]] }),
+const lbsBox = (k, label, at, limits = AXLE_LIMITS) => ({ k, label, at, unit: "lbs", range: limits[at[0]] }),
   inBox = (k, label, range) => ({ k, label, unit: "in", range });
 export const AXLE_BOXES = {
   box: [
@@ -66,18 +71,28 @@ export const AXLE_BOXES = {
     lbsBox("trailerTotal", "Loaded truck limit", ["maxTotal"]),
     inBox("trailerApart", "Kingpin to trailer axles", AXLE_LIMITS.trailer.apart),
   ],
+  van: [
+    lbsBox("vanFrontMax", "Front axle limit", ["max", "front"], AXLE_LIMITS.van),
+    lbsBox("vanRearMax", "Rear axle limit", ["max", "rear"], AXLE_LIMITS.van),
+    lbsBox("vanFrontEmpty", "Front axle, empty", ["empty", "front"], AXLE_LIMITS.van),
+    lbsBox("vanRearEmpty", "Rear axle, empty", ["empty", "rear"], AXLE_LIMITS.van),
+    lbsBox("vanTotal", "Loaded van limit", ["maxTotal"], AXLE_LIMITS.van),
+    inBox("vanApart", "Front to rear wheels", AXLE_LIMITS.van.apart),
+    inBox("vanRear", "Partition to rear wheels", AXLE_LIMITS.van.rear),
+  ],
 };
 const usualAxles = kind => AXLES[KINDS[kind]];
 // Axle numbers (none: the usual ones) as the form's boxes show them, and back.
 export function axleBoxes(kind, axles) {
   const ax = axles || usualAxles(kind);
   return Object.fromEntries(
-    AXLE_BOXES[kind].map(({ k, at }) => [k, at ? at.reduce((o, key) => o[key], ax) : k === "boxRear" ? ax.rear : ax.rear - ax.front]),
+    AXLE_BOXES[kind].map(({ k, at }) => [k, at ? at.reduce((o, key) => o[key], ax) : k.endsWith("Rear") ? ax.rear : ax.rear - ax.front]),
   );
 }
 export function axlesOf(kind, v, was) {
-  const front = kind === "box" ? v.boxRear - v.boxApart : (was || usualAxles(kind)).front,
-    out = { front, rear: kind === "box" ? v.boxRear : front + v.trailerApart, empty: {}, max: {} };
+  const rear = v[`${kind}Rear`], // not asked for on a trailer
+    front = rear === undefined ? (was || usualAxles(kind)).front : rear - v[`${kind}Apart`],
+    out = { front, rear: rear ?? front + v[`${kind}Apart`], empty: {}, max: {} };
   for (const { k, at } of AXLE_BOXES[kind])
     if (at?.length === 2) out[at[0]][at[1]] = v[k];
     else if (at) out[at[0]] = v[k];
@@ -113,44 +128,69 @@ export function changesTo(was, now) {
   return out.length ? Object.fromEntries(out) : undefined;
 }
 
-// The same for a truck's axle numbers and liftgate. Made the other kind, its liftgate is always sent: one an older app left
+// The same for a truck's axle numbers, liftgate and room between the wheel wells. Made another kind, its liftgate is always sent: one an older app left
 // there can be the usual one of the kind it was, which truckFrom doesn't show.
 export function numbersTo(was, now) {
   const axles = changesTo(was?.axles, now.axles),
-    liftgate = was && was.kind !== now.kind ? (now.liftgate ?? null) : changesTo(was?.liftgate, now.liftgate);
-  return { ...(axles !== undefined && { axles }), ...(liftgate !== undefined && { liftgate }) };
+    liftgate = was && was.kind !== now.kind ? (now.liftgate ?? null) : changesTo(was?.liftgate, now.liftgate),
+    between = changesTo(was?.between, now.between);
+  return { ...(axles !== undefined && { axles }), ...(liftgate !== undefined && { liftgate }), ...(between !== undefined && { between }) };
 }
 
 // ---------- The liftgate (WD:5) ----------
 // The most it takes, in pounds; 0: the truck has none. A truck's own is `liftgate`, there only when it isn't the usual one
 // of its kind, as `axles`.
 export const LIFTGATE_MAX = 10000; // the same number in firestore.rules
-const usualLiftgate = { box: 3000, trailer: 0 };
+const usualLiftgate = { box: 3000, trailer: 0, van: 0 };
 export const liftgateOf = t => t.liftgate ?? usualLiftgate[kindOf(t)];
 export const ownLiftgate = (kind, lbs) => (lbs === usualLiftgate[kind] ? undefined : lbs);
 const goodLiftgate = n => Number.isInteger(n) && n >= 0 && n <= LIFTGATE_MAX;
 export const liftgateProblem = n =>
   goodLiftgate(n) ? "" : `Liftgate limit: whole pounds from 0 to ${LIFTGATE_MAX.toLocaleString("en-US")}. 0 means no liftgate.`;
 
+// ---------- The wheel wells (SV:2) ----------
+export const BETWEEN_MIN = 24; // the same number in firestore.rules
+// What is wrong with a van's wheel wells, or null, as sizeProblem. t: { l, w, between }; rear: inches from the partition to
+// the rear wheels, which the wells are over: they can't reach past the doors.
+export function wellsProblem({ l, w, between }, rear) {
+  if (!(Number.isInteger(between) && between >= BETWEEN_MIN && between <= w))
+    return { bad: ["between"], words: `Between the wheel wells: whole inches from ${BETWEEN_MIN} to ${w}, the inside width.` };
+  const most = l - WELL_L / 2;
+  return rear <= most ? null : { bad: ["vanRear"], words: `Partition to rear wheels: ${most} inches at most in a van ${l} inches long inside.` };
+}
+
 // A truck as it is saved, and back: null for one with numbers no truck has (nothing the rules let in).
-export const truckDoc = t => ({
-  name: t.name,
-  kind: kindOf(t),
-  ...sizesOf(t),
-  ...(t.axles && { axles: t.axles }),
-  ...(t.liftgate !== undefined && { liftgate: t.liftgate }),
-});
+// A van says `liftgate: false`: it has none. An app from before vans takes a kind it doesn't know for a box truck, but no
+// truck has a liftgate like that, so it leaves the van out of its list (ADR 0030).
+export function truckDoc(t) {
+  const kind = kindOf(t),
+    van = kind === "van",
+    axles = t.axles || (van && AXLES[t.id]);
+  return {
+    name: t.name,
+    kind,
+    ...sizesOf(t),
+    ...(axles && { axles }),
+    ...(van ? { liftgate: false, between: t.between } : t.liftgate !== undefined && { liftgate: t.liftgate }),
+  };
+}
 // A plan's own copy always says its axle numbers and liftgate, the usual ones too. So a copy without them, over one that has them, can
-// only be from an app that doesn't know them, and the rules refuse it (ADR 0030).
-export const planTruckDoc = t => ({ ...truckDoc(t), axles: t.axles || AXLES[t.id], liftgate: liftgateOf(t) });
+// only be from an app that doesn't know them, and the rules refuse it (ADR 0030). A van's copy says nothing of a liftgate:
+// left out, an app from before vans would put the usual box truck in the plan instead, and save that.
+export function planTruckDoc(t) {
+  const { liftgate, ...d } = truckDoc(t);
+  return d.kind === "van" ? d : { ...d, axles: t.axles || AXLES[t.id], liftgate: liftgateOf(t) };
+}
 export function truckFrom(d) {
   if (!d) return null;
-  const t = { ...TRUCKS[KINDS[d.kind] || KINDS.box], name: cleanName(d.name, TRUCK_NAME_MAX), ...sizesOf(d) },
-    kind = kindOf(t),
+  const kind = Object.hasOwn(KINDS, d.kind) ? d.kind : "box",
+    van = kind === "van",
+    t = { ...usualTruck(kind), name: cleanName(d.name, TRUCK_NAME_MAX), ...sizesOf(d), ...(van && { between: d.between }) },
     axles = d.axles && ownAxles(kind, d.axles),
-    liftgate = ownLiftgate(kind, d.liftgate ?? undefined);
+    liftgate = van ? undefined : ownLiftgate(kind, d.liftgate ?? undefined);
   if (!t.name || !goodTruck(t) || (axles && axleProblem(kind, axleBoxes(kind, axles)))) return null;
   if (liftgate !== undefined && !goodLiftgate(liftgate)) return null;
+  if (van && wellsProblem(t, (axles || usualAxles(kind)).rear)) return null;
   return { ...t, ...(axles && { axles }), ...(liftgate !== undefined && { liftgate }) };
 }
 export const sameTruck = (a, b) => JSON.stringify(truckDoc(a)) === JSON.stringify(truckDoc(b));
