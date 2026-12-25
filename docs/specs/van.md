@@ -63,7 +63,7 @@ A van has no liftgate. "Partition" takes the place of "front wall" in every word
 | SV:1 Van sums: wells in the packer and in places moved by hand, the van's axles, side to side | `src/packer.js`, `src/axles.js`, their tests | the driver's drop-off page |
 | SV:2 Van as a kind of truck: the form, saved plans, database rules | `src/ourtrucks.js`, `firestore.rules`, `our-trucks.js`, `index.html` | SV:1 |
 | SV:3 The van on the page: 3D, flat, words, loading steps, sheet, guide and tour | `src/truck3d.js`, `src/app/truck/`, `src/tour.js` | SV:2 |
-| SV:4 Loading through the side door too | the packer, the page, the steps, the sheet, saved plans; brief in `docs/briefs/van-side-door.md`, built only once Alvaro has approved its mock-up | SV:3 |
+| SV:4 Loading through the side door too | the packer, the page, the steps, the sheet, saved plans; brief in `docs/briefs/van-side-door.md`; merged, PR 174 | SV:3 |
 
 The van shows in the list of trucks from SV:3 on, and from then on one can be saved. **SV:2 is a one-way door**: an app from before it takes a kind it doesn't know for a box truck (`truckFrom`), so work out what it does with a van and a saved plan of one. The form asks for one more number, between the wheel wells; where they are follows from the rear axle.
 
