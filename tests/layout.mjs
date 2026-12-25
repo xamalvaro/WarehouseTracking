@@ -139,6 +139,8 @@ for (const [size, dev] of SIZES) for (const scheme of ["light", "dark"]) {
       // Wait for pop-ups to finish opening.
       await p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 2000))]));
       await p.waitForTimeout(150);
+      // And for the page to stop scrolling: an item's details glide into view, and what goes by is under the header.
+      await p.evaluate(() => new Promise(done => { let y = scrollY, still = 0; const end = Date.now() + 3000, frame = () => { still = scrollY === y ? still + 1 : 0; y = scrollY; still >= 5 || Date.now() > end ? done() : requestAnimationFrame(frame); }; requestAnimationFrame(frame); }));
       bad = await p.evaluate(CHECK);
       await p.screenshot({ path: `${SHOTS}${size}-${scheme}-${screen}.png`, fullPage: full });
     } catch (e) { bad = ["couldn't open it: " + String(e.message).split("\n")[0]]; }
