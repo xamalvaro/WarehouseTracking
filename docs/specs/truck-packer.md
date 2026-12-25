@@ -38,7 +38,7 @@ The smaller published figures (sources in the Claude Doc). A person can type the
 ```
 TRUCKS: { box26: { id, name, l, w, h, doorW, doorH, maxLbs }, trailer53: {…} }
 goodTruck(t) → whether typed sizes make sense
-packTruck({ truck, items, stops = [], stackOn = [] }) → {
+packTruck({ truck, items, stops = [], stackOn = [], sideDoor = false }) → {
   placed: [{ id, x, y, z, l, w, h, turned, on }],  // in loading order
   left:   [{ id, why }],                             // "door" | "size" | "weight" | "room", or in a van "between"
   totals: { floorPct, spacePct, lbs, noWeight, balance }
@@ -49,9 +49,10 @@ trucksNeeded({ truck, items, stops, stackOn }) → whole number (items no truck 
 - `x`: inches from the front wall toward the doors. `y`: inches from the left wall, facing the front wall. `z`: inches off the floor. `x, y, z` is the item's nearest-to-zero corner.
 - A placed `l` is along the truck and `w` across it, **after** turning; `turned` is true when the item's own length runs across the truck.
 - `on`: the id of the item it sits on, or null.
+- `sideDoor`: a van's side door may be used too (SV:4, `docs/specs/van.md`). What goes in by it has `via: "side"` and is loaded last, after everything that goes in by the rear doors; nothing else has `via`.
 - `balance`: the entered weight's middle, 0 at the front wall to 1 at the doors; null with no weights. A guide only.
 
-`checkPlaces({ truck, items, places, stops, stackOn })` (TP:7) checks a whole set of places against the same rules and hands back `{ placed, bad: [{ id, why, other }], behind: [{ id, by }], totals }`: `placed` in loading order (from the front wall, each item with what is on it), `bad` the ones that can't stay there, `behind` the items a later stop's stand in the way of (a warning only). Where a move ends up (flush within 3 inches, the arrows, a turn, on top, the first free place) is in `src/moves.js`.
+`checkPlaces({ truck, items, places, stops, stackOn, sideDoor })` (TP:7) checks a whole set of places against the same rules and hands back `{ placed, bad: [{ id, why, other }], behind: [{ id, by }], totals }`: `placed` in loading order (from the front wall, each item with what is on it), `bad` the ones that can't stay there, `behind` the items a later stop's stand in the way of (a warning only). Where a move ends up (flush within 3 inches, the arrows, a turn, on top, the first free place) is in `src/moves.js`.
 
 ## Tickets
 | Ticket | Main files | Waits on |

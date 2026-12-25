@@ -3,7 +3,7 @@
 // then the places are saved too. The plan open on the page is OPEN in
 // kept.js. Its changes are saved only with Save plan, and never over someone else's save: the database refuses a save
 // made from an older one (save, was), and the person chooses.
-import { TRUCKS } from "../../packer.js";
+import { TRUCKS, sideDoorOf } from "../../packer.js";
 import {
   PLAN_ITEMS_MAX,
   PLAN_NAME_MAX,
@@ -63,6 +63,7 @@ function chosen() {
     by: KEPT.by,
     order: KEPT.order[KEPT.by].filter(k => keys.has(k)),
     stackOn: KEPT.stackOn.filter(here),
+    sideDoor: KEPT.sideDoor && !!sideDoorOf(P.truck),
     held: KEPT.held && {
       at: KEPT.held.at.filter(p => here(p.id)),
       off: Object.fromEntries(Object.entries(KEPT.held.off).filter(([id]) => here(id))),
@@ -90,6 +91,7 @@ const baseOf = d => ({
   by: d.by,
   order: d.order,
   stackOn: d.stackOn,
+  sideDoor: d.truck.kind === "van" && d.truck.sideDoor === true,
   held: placesFrom(d.places),
 });
 // The choices of a saved plan in the shape the page keeps them.
@@ -98,6 +100,7 @@ const keptOf = b => ({
   by: b.by,
   order: { ...fresh().order, [b.by]: [...b.order] },
   stackOn: [...b.stackOn],
+  sideDoor: b.sideDoor,
   held: b.held,
 });
 // Puts a saved plan on the page, or the pick list's again (null).
@@ -179,7 +182,7 @@ function take(o, d, choices) {
 // ---------- Saving ----------
 const recordOf = (o, ids, c, fit) => ({
   name: o.name,
-  truck: planTruckDoc(c.truck),
+  truck: planTruckDoc(c.truck, c.sideDoor),
   ids,
   by: c.by,
   order: c.order,

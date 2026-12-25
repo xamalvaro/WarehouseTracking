@@ -275,6 +275,7 @@ service cloud.firestore {
     // its own for them, the wells (36 in long, over the rear wheels) inside it, and liftgate: false. An app from before
     // vans takes one for a box truck, but no truck it knows has a liftgate like that, so it leaves the van out. A van's
     // copy in a plan has no liftgate at all: that app must see it there, or it would put another truck in its place.
+    // sideDoor (SV:4), on a van's copy in a plan only: whether the plan uses its side door.
     // Only numbers in maps get through: keys() on anything else, or a number that isn't there, is an error, which refuses.
     function goodAxle(a, k) {
       return whole(a.empty[k], 500, 40000) && whole(a.max[k], 1000, 60000) && a.empty[k] < a.max[k];
@@ -294,10 +295,10 @@ service cloud.firestore {
                           && goodAxle(a, 'front') && goodAxle(a, 'rear')))));
     }
     function ourTruck(t) {
-      return t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs', 'axles', 'liftgate', 'between'])
+      return t.keys().hasOnly(['name', 'kind', 'l', 'w', 'h', 'doorW', 'doorH', 'maxLbs', 'axles', 'liftgate', 'between', 'sideDoor'])
         && (t.kind == 'van'
-              ? (whole(t.between, 24, t.w) && goodAxles(t.axles, 'van') && t.axles.rear + 18 <= t.l)
-              : (!('between' in t) && (!('liftgate' in t) || whole(t.liftgate, 0, 10000))
+              ? (whole(t.between, 24, t.w) && goodAxles(t.axles, 'van') && t.axles.rear + 18 <= t.l && t.get('sideDoor', false) is bool)
+              : (!t.keys().hasAny(['between', 'sideDoor']) && (!('liftgate' in t) || whole(t.liftgate, 0, 10000))
                  && (!('axles' in t) || goodAxles(t.axles, t.kind))))
         && str(t.name, 1, 40) && t.name.matches('(?s).*\\S.*') && t.kind in ['box', 'trailer', 'van']
         && whole(t.l, 60, 720) && whole(t.w, 36, 120) && whole(t.h, 36, 132)
@@ -309,7 +310,7 @@ service cloud.firestore {
         && d.trucks.diff(old.get('trucks', {})).affectedKeys().hasOnly([d.last])
         && d.names.diff(old.get('names', {})).affectedKeys().hasOnly([d.last])
         && (d.last in d.trucks
-              ? (ourTruck(d.trucks[d.last]) && (d.trucks[d.last].kind != 'van' || d.trucks[d.last].get('liftgate', 0) == false)
+              ? (ourTruck(d.trucks[d.last]) && (d.trucks[d.last].kind != 'van' || (d.trucks[d.last].get('liftgate', 0) == false && !('sideDoor' in d.trucks[d.last])))
                  && str(d.names.get(d.last, null), 1, 80))
               : !(d.last in d.names))
         && d.names.values().toSet().size() == d.names.size();
@@ -341,11 +342,13 @@ service cloud.firestore {
     // t: the plan's truck now, was: before. This app always saves a truck with its axle numbers and its liftgate, so one
     // without either, over one that has it, is from an app that doesn't know it: refused, or an admin's numbers would go
     // from the plan without a word. An app from before vans (SV:2) takes a van for a box truck and would save it as one,
-    // the same but for these three fields: refused too, or its wheel wells would go. Another truck in its place is fine.
+    // the same but for these four fields: refused too, or its wheel wells would go. Another truck in its place is fine.
+    // This app always says whether a van's side door is used (SV:4), so a van that doesn't, over one that uses it, is from an
+    // app before that, which leaves out what goes in by it: refused, or those items' places would go.
     function truckKept(t, was) {
-      return t.kind == 'van'
-        || (('axles' in t || !('axles' in was)) && ('liftgate' in t || !('liftgate' in was))
-            && (was.kind != 'van' || !t.diff(was).affectedKeys().hasOnly(['kind', 'between', 'liftgate'])));
+      return t.kind == 'van' ? ('sideDoor' in t || was.get('sideDoor', false) != true)
+        : (('axles' in t || !('axles' in was)) && ('liftgate' in t || !('liftgate' in was))
+            && (was.kind != 'van' || !t.diff(was).affectedKeys().hasOnly(['kind', 'between', 'liftgate', 'sideDoor'])));
     }
     function validTruckPlan(d) {
       return d.keys().hasOnly(['name', 'truck', 'ids', 'by', 'order', 'stackOn', 'places', 'fit', 'of', 'stops', 'who', 'at', 'save', 'was'])

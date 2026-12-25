@@ -85,6 +85,8 @@ function whyWords(P, { why, other }) {
     tall: "it would be higher than the inside of the truck",
     well: "a wheel well is in the way",
     pass: "it is too wide to go past the wheel wells",
+    side: "it can't go in there by either door",
+    inway: `it would shut in ${n}, which goes by the side door`,
     between: "it is too big to go past the wheel wells",
     turn: "that way round it doesn't go through the door",
     door: "it doesn't go through the door",
@@ -101,7 +103,7 @@ function whyWords(P, { why, other }) {
   return words && wordsFor(P.truck, words);
 }
 const lower = s => s[0].toLowerCase() + s.slice(1);
-const placeWords = (P, p) => putWords(p, P.truck, numberOf(P, p.on));
+const placeWords = (P, p) => putWords(p, P.truck, numberOf(P, p.on)) + (p.via ? ", in by the side door" : "");
 
 // One move of the picked item. r: from src/moves.js.
 function made(P, r, cant, o = {}) {

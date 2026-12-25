@@ -181,9 +181,11 @@ export function truckDoc(t) {
 // A plan's own copy always says its axle numbers and liftgate, the usual ones too. So a copy without them, over one that has them, can
 // only be from an app that doesn't know them, and the rules refuse it (ADR 0030). A van's copy says nothing of a liftgate:
 // left out, an app from before vans would put the usual box truck in the plan instead, and save that.
-export function planTruckDoc(t) {
+// sideDoor (SV:4): whether the plan uses a van's side door. A van's copy always says, so that a copy that doesn't, over
+// one that uses it, can only be from an app from before it (ADR 0030, point 8).
+export function planTruckDoc(t, sideDoor = false) {
   const { liftgate, ...d } = truckDoc(t);
-  return d.kind === "van" ? d : { ...d, axles: t.axles || AXLES[t.id], liftgate: liftgateOf(t) };
+  return d.kind === "van" ? { ...d, sideDoor } : { ...d, axles: t.axles || AXLES[t.id], liftgate: liftgateOf(t) };
 }
 export function truckFrom(d) {
   if (!d) return null;
@@ -238,13 +240,14 @@ const heldAs = (held, ids) =>
   held ? held.at.filter(p => ids.includes(p.id)).map(p => [p.id, p.x, p.y, p.turned, p.on].join("/")).sort() : null;
 export const sameHeld = (a, b, ids) => JSON.stringify(heldAs(a, ids)) === JSON.stringify(heldAs(b, ids));
 
-// Whether a person's choices are the same in two plans: { truck, by, order, stackOn, held }. Only what is still there counts
+// Whether a person's choices are the same in two plans: { truck, by, order, stackOn, held, sideDoor }. Only what is still there counts
 // (keys: the stops there now, ids: the items): one that shipped since, or a job renamed, isn't a change someone made.
 export function samePlan(a, b, keys, ids) {
   const both = (x, y, now) => x.filter(k => y.includes(k) && now.includes(k)),
     ticked = p => p.stackOn.filter(id => ids.includes(id)).sort();
   return (
     sameTruck(a.truck, b.truck) &&
+    !a.sideDoor === !b.sideDoor &&
     a.by === b.by &&
     JSON.stringify(both(a.order, b.order, keys)) === JSON.stringify(both(b.order, a.order, keys)) &&
     JSON.stringify(ticked(a)) === JSON.stringify(ticked(b)) &&

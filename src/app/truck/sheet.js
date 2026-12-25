@@ -6,7 +6,7 @@ import { dateWords } from "../../storage.js";
 import { sideDoorOf, wellsOf } from "../../packer.js";
 import { estimateWords, legOver, linesOf, missingWords, oversOf, sideAdvice, sideLine } from "./axle-words.js";
 import { holdSheetHtml } from "./holding.js";
-import { numberSize, numbersAbove } from "./steps.js";
+import { doorNumbers, numberSize, numbersAbove } from "./steps.js";
 import { wordsFor } from "./van-words.js";
 
 const GREYS = ["#ffffff", "#d9d9d9", "#a6a6a6", "#7d7d7d"]; // a fifth stop starts over
@@ -58,12 +58,13 @@ function drawing(truck, rows, holding) {
       )
       .join(""),
     door = sideDoorOf(truck),
+    by = doorNumbers(rows),
     hatched =
       wells &&
       `<defs><pattern id="shhatch" width="${hatch.toFixed(2)}" height="${hatch.toFixed(2)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V${hatch.toFixed(2)}" stroke="#000" stroke-width="${(hatch / 1.5).toFixed(2)}"/></pattern></defs>`,
     doorLine = door ? `<path d="M${door.x} 0h${door.l}" stroke="#000" stroke-width="${(3 * edge).toFixed(2)}"/>` : "",
     doorWords = door
-      ? `<p class="shdoor" style="padding-left:${((100 * (door.x + edge)) / (truck.l + 2 * edge)).toFixed(1)}%">Side door</p>`
+      ? `<p class="shdoor" style="padding-left:${((100 * (door.x + edge)) / (truck.l + 2 * edge)).toFixed(1)}%">Side door${by && `: ${by}`}</p>`
       : "";
   return `<div class="shdraw" style="width:${Math.round(truck.l * px)}px">${doorWords}<svg viewBox="${-edge} ${-edge} ${truck.l + 2 * edge} ${truck.w + 2 * edge}" role="img" aria-label="${wordsFor(truck, "The truck from above, items numbered in loading order")}">${hatched}${wells}${items}${bars}<rect width="${truck.l}" height="${truck.w}" fill="none" stroke="#000" stroke-width="${edge.toFixed(2)}"/>${doorLine}</svg><p><span>${wordsFor(truck, "Front wall")}</span><span>Doors</span></p></div>`;
 }

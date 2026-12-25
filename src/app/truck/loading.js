@@ -7,6 +7,7 @@ import { labelWords } from "../../storage.js";
 import { $, esc, listWords, plural } from "../base/dom.js";
 import { TYPES } from "../base/items.js";
 import { sameHeld } from "../../ourtrucks.js";
+import { sideDoorOf } from "../../packer.js";
 import { findAny } from "../base/item-lists.js";
 import { placeText, whereText } from "../base/places.js";
 import { mayLoad } from "./axle-weights.js";
@@ -32,7 +33,14 @@ function setOn(v) {
 const FACTS = ["code", "type", "l", "w", "h", "weight", "job", "customer", "unknown"];
 const factsOf = it => Object.fromEntries(FACTS.filter(k => it[k] != null).map(k => [k, it[k]]));
 // What a person chose for the plan, to tell when it was changed here since.
-const setupOf = truck => ({ truck, by: KEPT.by, order: KEPT.order[KEPT.by], stackOn: KEPT.stackOn, held: KEPT.held });
+const setupOf = truck => ({
+  truck,
+  by: KEPT.by,
+  order: KEPT.order[KEPT.by],
+  stackOn: KEPT.stackOn,
+  sideDoor: KEPT.sideDoor && !!sideDoorOf(truck),
+  held: KEPT.held,
+});
 // P: planNow() in truck-page.js. The items' own facts are kept too: one shipped long ago is still in the drawing.
 function planOf(P) {
   return {
@@ -40,8 +48,8 @@ function planOf(P) {
     trucks: P.trucks,
     stops: P.several ? P.stops.map(({ key, name, who }) => ({ key, name, who })) : [],
     loads: P.loads.map((p, k) => {
-      const { id, x, y, z, l, w, h, on, c } = p;
-      return { id, x, y, z, l, w, h, on, c, n: k + 1, stop: P.stopAt.get(id), it: factsOf(findAny(id)) };
+      const { id, x, y, z, l, w, h, on, c, via } = p;
+      return { id, x, y, z, l, w, h, on, c, via, n: k + 1, stop: P.stopAt.get(id), it: factsOf(findAny(id)) };
     }),
     left: P.left.map(({ it, why }) => ({ id: it.id, why, it: factsOf(it) })),
     held: P.held.map(it => it.id),
@@ -102,6 +110,7 @@ function sameSetup(L, P) {
   return (
     JSON.stringify(was.truck) === JSON.stringify(now.truck) &&
     was.by === now.by &&
+    !was.sideDoor === !now.sideDoor &&
     sameOrder(was.order, now.order) &&
     JSON.stringify(ticked(was)) === JSON.stringify(ticked(now)) &&
     sameHeld(
@@ -192,9 +201,11 @@ function stepHtml(L, p, steps) {
   const it = itemOf(p),
     way = wayWords(p, L.truck),
     under = p.on === null ? 0 : L.loads.find(q => q.id === p.on).n,
+    from = startOf(steps),
     lines = [
       ["Get it from", esc(placeText(it))],
-      ["Put it", `<b>${putWords(p, L.truck, under)}</b>`, p === steps[0] && startOf(steps) > 0 && HOLD_IT],
+      L.loads.some(q => q.via) && ["Go in by", p.via ? `<b class="tkvia">Side door</b>` : "Rear doors"],
+      ["Put it", `<b>${putWords(p, L.truck, under)}</b>`, p === steps.find(q => q.x === from) && from > 0 && HOLD_IT],
       way && ["Which way", way],
       L.stops.length && ["Stop", `${stopBadge(p.stop)} ${esc(L.stops[p.stop].name)}`],
     ].filter(Boolean);

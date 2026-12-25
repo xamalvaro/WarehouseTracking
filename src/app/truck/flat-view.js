@@ -2,7 +2,7 @@
 import { esc } from "../base/dom.js";
 import { sideDoorOf, wellsOf } from "../../packer.js";
 import { TOP } from "../map/floor-plan.js";
-import { numberSize, numbersAbove } from "./steps.js";
+import { doorNumbers, numberSize, numbersAbove } from "./steps.js";
 import { wordsFor } from "./van-words.js";
 
 const EDGE = 4, // inches of room around the truck, for its walls
@@ -60,19 +60,24 @@ function drawing({ truck, loads, picked, px, side }) {
 const WORDS = 120, // pixels the two captions and the two Front wall / Doors lines take
   DOOR_WORDS = 18; // and a van's Side door
 // low: no taller for its width than a box truck's, so that a van, which is short and wide, leaves the loading steps their
-// room on a phone (TP:10).
-const LOW = 0.67;
+// room on a phone (TP:10). A plan that uses the side door has a line more in each step.
+const LOW = 0.67,
+  LOWER = 0.6;
 export function flatView({ truck, loads, picked, width, height, low = false }) {
   const l = truck.l + 2 * EDGE,
     tall = truck.w + truck.h + 4 * EDGE,
     door = sideDoorOf(truck),
+    by = doorNumbers(loads.map((p, k) => ({ n: k + 1, ...p }))),
     words = WORDS + (door ? DOOR_WORDS : 0),
     px = Math.max(
       0.1,
-      Math.min(width / l, height ? Math.max(120, height - words) / tall : low ? (width * LOW) / tall : Infinity),
+      Math.min(
+        width / l,
+        height ? Math.max(120, height - words) / tall : low ? (width * (by ? LOWER : LOW)) / tall : Infinity,
+      ),
     ),
     part = side =>
-      `<p class="tkcap">${side ? "From the side" : "From above"}</p>${door && !side ? `<p class="tksidedoor" style="padding-left:${((100 * (door.x + EDGE)) / l).toFixed(1)}%">Side door</p>` : ""}${drawing({ truck, loads, picked, px, side })}<p class="tkends"><span>${wordsFor(truck, "Front wall")}</span><span>Doors</span></p>`;
+      `<p class="tkcap">${side ? "From the side" : "From above"}</p>${door && !side ? `<p class="tksidedoor" style="padding-left:${((100 * (door.x + EDGE)) / l).toFixed(1)}%">Side door${by && ` <b>${by}</b>`}</p>` : ""}${drawing({ truck, loads, picked, px, side })}<p class="tkends"><span>${wordsFor(truck, "Front wall")}</span><span>Doors</span></p>`;
   return `<div class="tkflat" style="width:${Math.floor(l * px)}px">${part(false)}${part(true)}</div>`;
 }
 

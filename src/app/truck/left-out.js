@@ -51,6 +51,8 @@ const GROUPS = [
   ["tall", "Needs a place: it would be higher than the inside now"],
   ["well", "Needs a place: a wheel well is in the way of it now"],
   ["pass", "Needs a place: it is too wide now to go past the wheel wells"],
+  ["side", "Needs a place: it can't go in where it was by either door"],
+  ["inway", "Needs a place: it would shut in an item that goes by the side door"],
   ["turn", "Needs a place: that way round it doesn't go through the door"],
   ["mark", "Needs a place: what it was on isn't OK to stack on any more"],
   ["noweight", "Needs a place: it was stacked, and a weight is missing now"],
