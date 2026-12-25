@@ -335,6 +335,8 @@ test("an address Resend refuses stops nobody else, is named to the company, and 
   assert.match((await until(async () => (await get("meta/alerts")).emailError)) || "", /^An email to a customer wasn't sent\. .*\(their address\)/);
   refuseTo = "";
   sent.length = 0;
+  // The emulator (not Google) stops a function's process after it fails, and loses a press sent to it meanwhile.
+  await quiet(2000);
   await press("c3", 0, {});
   assert.ok(await until(() => sent.length));
   await quiet(500);
