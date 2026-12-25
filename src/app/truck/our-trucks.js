@@ -1,5 +1,5 @@
 // Which truck (TP:6): the company's own trucks, picked by everyone, added and changed by admins (meta/trucks), then the
-// two usual sizes. A size typed on this phone before TP:6 is listed too, for this phone only. The sums are in
+// usual sizes. A size typed on this phone before TP:6 is listed too, for this phone only. The sums are in
 // src/ourtrucks.js. The truck of an open saved plan is the plan's own copy, so changing or deleting one of ours leaves it.
 import { TRUCKS, goodTruck } from "../../packer.js";
 import {
@@ -21,6 +21,7 @@ import {
   sizeProblem,
   truckDoc,
   truckFrom,
+  usualNumbers,
   usualTruck,
   wellsProblem,
 } from "../../ourtrucks.js";
@@ -30,8 +31,9 @@ import { parseCode } from "../base/places.js";
 import { ADMIN } from "../data/from-server.js";
 import { OPEN } from "./kept.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
+import { wordsFor } from "./van-words.js";
 
-// pick: "box26" or "trailer53", the usual sizes; "mine:box26", the sizes typed on this phone; "our:<id>", one of ours.
+// pick: "box26", "sprinter2500"…, the usual sizes; "mine:box26", the sizes typed on this phone; "our:<id>", one of ours.
 const KEEP = "ns-truck",
   T = { pick: KINDS.box, sizes: {}, copy: null, ours: null, refused: false, stop: null, form: null },
   ADDED = new Map(); // added here and not in the database yet: { id: the row picked before }
@@ -173,6 +175,7 @@ export function leaveOurs() {
 const form = () => $("#tkSize"),
   box = k => form().elements[k];
 const kindNow = () => box("kind").value;
+const kindWords = (kind, words) => wordsFor(usualTruck(kind), words);
 const KIND_WORDS = { box: "box truck", trailer: "trailer", van: "van" };
 function setKind(kind) {
   box("kind").value = kind;
@@ -181,9 +184,13 @@ function setKind(kind) {
   for (const g of form().querySelectorAll("[data-taxles]")) g.hidden = g.dataset.taxles !== kind;
   for (const g of form().querySelectorAll("[data-tonly]")) g.hidden = g.dataset.tonly !== kind;
   const { axles, kind: was } = T.form.from;
+  $("#tkSizeAll").textContent = kindWords(kind, "Everyone in the company can pick this truck.");
+  box("name").placeholder = kind === "van" ? "White van" : "Box truck 2";
+  $("#tkSaveTruck").textContent = kindWords(kind, "Save truck");
+  $("#tkDelTruck").textContent = kindWords(kind, "Delete truck");
   $("#tkAxlesSay").textContent =
-    (axles && was === kind
-      ? "This truck's own numbers. "
+    (was === kind && !usualNumbers(kind, axles)
+      ? kindWords(kind, "This truck's own numbers. ")
       : `Filled in with the usual numbers for a ${KIND_WORDS[kind]}. `) + STICKER[kind];
 }
 const STICKER = {
@@ -258,7 +265,7 @@ function saveForm() {
     T.form = { ...F, id: null, mine: null };
     $("#tkSizeH").textContent = "Add a truck";
     $("#tkDelTruck").hidden = true;
-    return say("This truck was deleted on another phone. Press Save truck to add it again.");
+    return say(kindWords(t.kind, "This truck was deleted on another phone. Press Save truck to add it again."));
   }
   // Only what was changed here since the form opened: another admin's change to the rest stays (standard 7).
   const ch = Object.fromEntries(Object.entries(t).filter(([k, v]) => !F.id || v !== F.from[k])),
@@ -280,8 +287,9 @@ function saveForm() {
     },
     key = nameKey(all.name),
     like = Object.entries(T.ours).find(([id, o]) => id !== F.id && nameKey(o.name) === key);
-  if (!all.name) return say("Give the truck a name, like Box truck 2.", ["name"]);
-  if (parseCode(all.name)) return say("That's a label, not a name. Type the truck's name.", ["name"]);
+  if (!all.name)
+    return say(van ? "Give the van a name, like White van." : "Give the truck a name, like Box truck 2.", ["name"]);
+  if (parseCode(all.name)) return say(kindWords(kind, "That's a label, not a name. Type the truck's name."), ["name"]);
   if (like) return say(`There is already a truck called ${like[1].name}.`, ["name"]);
   // Another admin changed its kind while this form was open: the axles and the liftgate or wheel wells typed here aren't
   // the ones it has.

@@ -30,6 +30,10 @@ import {
   BackSide,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { AXLES } from "./axles.js";
+import { kindOf } from "./ourtrucks.js";
+import { WELL_L, sideDoorOf, wellsOf } from "./packer.js";
+import { wordsFor } from "./app/truck/van-words.js";
 
 const MAX_RATIO = 1.5;
 const DOWN = new Vector3(0, 1, 0);
@@ -114,10 +118,9 @@ export function openTruck(host, plan, opts) {
     closed = false;
 
   // The two ends' names, kept upright and readable whichever way the truck is turned.
-  const tags = ["Front wall", "Doors"].map(t => {
+  const tags = [0, 1].map(() => {
     const e = document.createElement("span");
     e.className = "tk3dtag";
-    e.textContent = t;
     host.append(e);
     return e;
   });
@@ -177,12 +180,15 @@ export function openTruck(host, plan, opts) {
   ctl.dampingFactor = 0.12;
   ctl.maxPolarAngle = 1.5;
 
-  const isBox = () => K.id === "box26";
+  // How far the truck reaches in front of the front wall. A van's nose ends 42 in before its front wheels, which stay in
+  // front of the partition in the drawing whatever numbers were typed.
+  const wheelsAt = () => Math.min(-40, (K.axles || AXLES[K.id]).front),
+    noseOf = () => ({ box: 108, trailer: 0, van: 42 - wheelsAt() })[kindOf(K)];
   // The view from `dir`, as close as the whole truck fits, and centred: worked out from where its corners land, for any
   // screen shape. foot: pixels to leave free at the bottom.
   function fit(dir, foot = 0) {
     const pts = [];
-    for (const x of [isBox() ? -108 : 0, K.l])
+    for (const x of [-noseOf(), K.l])
       for (const y of [-40, K.h]) for (const z of [0, K.w]) pts.push(new Vector3(x - K.l / 2, y, z - K.w / 2));
     const at = new Vector3(),
       right = new Vector3(),
@@ -313,13 +319,32 @@ export function openTruck(host, plan, opts) {
     put(0, -5, 0, l, 5, w, T.boards);
     for (let k = 1; k < 8; k++) put(0, 0.05, (k * w) / 8 - 0.4, l, 0.3, 0.8, T.gaps);
     put(0, -17, w * 0.3, l, 12, w * 0.4, T.frame);
-    const axle = x => {
-      for (const z of [2, w - 20]) {
-        wheels.push({ x: x - 20, y: -40, z, l: 40, h: 40, w: 18, c: T.tyre });
-        wheels.push({ x: x - 10, y: -30, z: z - 0.4, l: 20, h: 20, w: 18.8, c: HUB });
+    // size: how big a wheel is; wide: how wide; out: how far it stands out of the side.
+    const axle = (x, size = 40, wide = 18, out = -2) => {
+      const hub = size / 2;
+      for (const z of [-out, w + out - wide]) {
+        wheels.push({ x: x - hub, y: -size, z, l: size, h: size, w: wide, c: T.tyre });
+        wheels.push({ x: x - hub / 2, y: -size * 0.75, z: z - 0.4, l: hub, h: hub, w: wide + 0.8, c: HUB });
       }
     };
-    if (isBox()) {
+    tags[0].textContent = wordsFor(K, "Front wall");
+    tags[1].textContent = "Doors";
+    const wells = wellsOf(K).map(q => ({ x: q.x, y: 0, z: across(q), l: q.l, h: q.h, w: q.w }));
+    if (kindOf(K) === "van") {
+      // From the partition forward: the cab, as high as the roof, the lower body and the hood.
+      const nose = noseOf(),
+        roof = Math.max(62, h - 3);
+      put(-nose + 24, -12, 1, nose - 26, 46, w - 2, T.body);
+      put(-nose, -12, 4, 24, 30, w - 8, T.body);
+      put(-52, 34, 2, 50, roof - 34, w - 4, T.body);
+      put(-60, 35, 7, 9, roof - 42, w - 14, T.glass);
+      put(-44, 38, 1.2, 26, roof - 50, w - 2.4, T.glass);
+      axle(wheelsAt(), 28, 10, 1);
+      axle(wells[0].x + WELL_L / 2, 28, 10, 1);
+      for (const q of wells) put(q.x, q.y, q.z, q.l, q.h, q.w, T.tyre);
+      const door = sideDoorOf(K);
+      outline([{ x: door.x, y: 0.5, z: 0, l: door.l, h: door.h - 0.5, w: 0.2 }], C.accent);
+    } else if (kindOf(K) === "box") {
       put(-74, -14, 6, 66, 62, w - 12, T.body);
       outline([put(-68, 42, 9, 56, 34, w - 18, T.glass)], T.body);
       put(-70, 76, 8, 62, 5, w - 16, T.body);
@@ -359,7 +384,7 @@ export function openTruck(host, plan, opts) {
     glass.color.set(T.body);
     glass.opacity = T.wall;
     setBox(walls, inside);
-    outline([inside], T.line);
+    outline([inside, ...wells], T.line);
     light();
   }
   // The glow over the item picked, or none when it isn't in the truck.
@@ -476,13 +501,14 @@ export function openTruck(host, plan, opts) {
     // The plan worked out again (an item shipped on another phone, another truck), or new colours (the Lights changed).
     // The view stays where it is unless the truck itself changed.
     update(next, colors) {
-      const same = ["id", "l", "w", "h"].every(k => next.truck[k] === K[k]);
+      const shape = () => [K.id, K.l, K.w, K.h, noseOf()].join(),
+        was = shape();
       ({ truck: K, loads } = next);
       fixed = !!next.fixed;
       moving = !!next.moving;
       if (colors) C = colors;
       build();
-      if (!same) home();
+      if (shape() !== was) home();
       draw();
     },
     pick,

@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AXLES, legWeights } from "../src/axles.js";
-import { TRUCKS, VANS, packTruck } from "../src/packer.js";
-import { linesOf, overBox, shortLine } from "../src/app/truck/axle-words.js";
+import { TRUCKS, packTruck } from "../src/packer.js";
+import { estimateWords, linesOf, overBox, shortLine, sideAdvice, sideLine } from "../src/app/truck/axle-words.js";
 
 const { box26, trailer53 } = TRUCKS;
 // A box truck whose limit somebody typed too high for its axles.
@@ -101,7 +101,7 @@ test("axles: a missing weight is counted, and a truck's own numbers win over its
 
 test("axles: a van, side to side: OK up to 52% of the whole weight, past it the side is named; a missing weight can't tell", () => {
   // 40 in wide against a wall: its middle is 15 in off the van's. 538 lbs is 51.9986% on that side, 539 is 52.002%.
-  const van = VANS.sprinter2500,
+  const van = TRUCKS.sprinter2500,
     side = (y, weight, more = []) =>
       legWeights({
         truck: van,
@@ -116,6 +116,20 @@ test("axles: a van, side to side: OK up to 52% of the whole weight, past it the 
   assert.deepEqual(side(0, 700, [{ id: "b", weight: 500, stop: "a" }]).map(s => s.state), ["ok", "left"]);
   assert.ok(side(0, 700, [{ id: "b", stop: "a" }]).every(s => s.state === "unknown"));
   assert.ok(!("side" in one(box26, 200, 1000).legs[0]), "for vans only");
+});
+
+test("axle words: a van's side to side (SV:3): the percent never disagrees with the words, and what to move; a truck has none", () => {
+  const w = (...sides) => ({ truck: TRUCKS.sprinter2500, legs: sides.map(([left, state]) => ({ side: { left, state } })) }),
+    line = (left, state) => sideLine(w([left, state]), 0).words;
+  assert.deepEqual([line(51.99, "ok"), line(52.01, "left"), line(47.9, "right"), line(60, "unknown")], ["left 52% · right 48% · OK", "left 53% · right 47% · too heavy on the left", "left 47% · right 53% · too heavy on the right", "left 60% · right 40% · can't tell"]);
+  assert.deepEqual([[50, "ok"], [55, "left"]].map((s, k) => sideAdvice(w([50, "ok"], [55, "left"]), k)), ["After stop 1: too heavy on the left. Move something heavy to the right.", "Move something heavy to the right."]);
+  assert.equal(sideAdvice(w([50, "ok"]), 0), "");
+  assert.equal(sideLine(one(box26, 200, 1000), 0), null);
+});
+test("an estimate says when the numbers are the usual ones: a van always has its own copy of them", () => {
+  const usual = t => /with the usual numbers for this (van|truck)/.exec(estimateWords(t))?.[1],
+    { sprinter2500, sprinter3500 } = TRUCKS;
+  assert.deepEqual([box26, sprinter2500, { ...sprinter2500, axles: AXLES.sprinter3500 }, { ...sprinter3500, axles: { ...AXLES.sprinter3500, maxTotal: 9000 } }].map(usual), ["truck", "van", "van", undefined]);
 });
 
 // ---- The words on the page and the sheet (WD:3) ----

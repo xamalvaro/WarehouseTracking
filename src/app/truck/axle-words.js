@@ -1,7 +1,9 @@
 // The words for the weight on each axle (WD:3), from the sums in src/axles.js: `w` below is what legWeights hands back.
 // No page and no Firebase here, so tests/axles.test.js checks them, and the printed sheet (sheet.js) uses the same ones.
 import { FRONT_AXLES, legWeights } from "../../axles.js";
+import { kindOf, usualNumbers } from "../../ourtrucks.js";
 import { startOf } from "./steps.js";
+import { wordsFor } from "./van-words.js";
 
 const NAMES = {
   front: "Front axle",
@@ -26,14 +28,14 @@ const overBy = c => `over by ${num(Math.max(10, tens(c.lbs - c.max)))} lbs`;
 export const checksOf = leg => [...leg.axles, { key: "total", ...leg.total }];
 const isOver = c => c.state === "over";
 export const legOver = leg => checksOf(leg).some(isOver);
-export const legName = k => (k ? `After stop ${k}` : "Full truck");
+export const legName = (k, truck) => (k ? `After stop ${k}` : wordsFor(truck, "Full truck"));
 
 // While a weight is missing nothing is said to be OK, or close: only what is over already is known.
 const stateWord = (c, w) => (isOver(c) ? "over" : w.noWeight ? "can't tell" : c.state === "ok" ? "OK" : "close");
 // One line for each check of a leg: { name, words, state, part: how full its bar is, 0 to 100 }.
 export const linesOf = (w, k) =>
   checksOf(w.legs[k]).map(c => ({
-    name: NAMES[c.key],
+    name: wordsFor(w.truck, NAMES[c.key]),
     words: `${num(shownLbs(c))} of ${num(c.max)} lbs · ${stateWord(c, w)}`,
     state: isOver(c) ? "over" : w.noWeight ? "unknown" : c.state,
     part: Math.min(100, Math.max(0, (100 * c.lbs) / c.max)),
@@ -46,8 +48,8 @@ export function oversOf(w, k, named = k > 0) {
     .filter(isOver)
     .sort((a, b) => b.lbs - b.max - (a.lbs - a.max));
   return overs.map(c => {
-    const words = `${NAMES[c.key]} ${overBy(c)}`;
-    return named ? `${legName(k)}: ${lower(words)}` : words;
+    const words = `${wordsFor(w.truck, NAMES[c.key])} ${overBy(c)}`;
+    return named ? `${legName(k, w.truck)}: ${lower(words)}` : words;
   });
 }
 // The most over on the whole trip, in words; "" when nothing is.
@@ -67,9 +69,42 @@ function wayOut(leg) {
 export function overBox(w, k) {
   const at = legOver(w.legs[k]) ? k : w.worst?.leg;
   if (at === undefined) return null;
-  return { heads: oversOf(w, at, at > 0 || k > 0), say: `A weigh station can make you reload. ${wayOut(w.legs[at])}` };
+  return {
+    heads: oversOf(w, at, at > 0 || k > 0),
+    say: wordsFor(w.truck, `A weigh station can make you reload. ${wayOut(w.legs[at])}`),
+  };
 }
 export const missingWords = w => (w.noWeight ? `Can't tell: ${items(w.noWeight)} no weight` : "");
+
+// ---------- Side to side, for a van only (SV:3) ----------
+// The share of the whole van's weight on the left wheels, in whole percent, never so that the words disagree: a side with
+// too much is shown past the 52% it may carry, and one without never is.
+function leftShown({ left, state }) {
+  const n = Math.round(left);
+  return state === "left" ? Math.max(53, n) : state === "right" ? Math.min(47, n) : n;
+}
+const heavySide = side => (["left", "right"].includes(side?.state) ? side.state : null);
+// { name, words, state } for a leg, as linesOf; null for a truck.
+export function sideLine(w, k) {
+  const { side } = w.legs[k];
+  if (!side) return null;
+  const left = leftShown(side),
+    heavy = heavySide(side),
+    say = heavy ? `too heavy on the ${heavy}` : side.state === "ok" ? "OK" : "can't tell";
+  return {
+    name: "Side to side",
+    words: `left ${left}% · right ${100 - left}% · ${say}`,
+    state: heavy ? "heavy" : side.state,
+  };
+}
+// What to do about it: on leg k, else on the first leg that has too much on one side; "" when none has.
+export function sideAdvice(w, k) {
+  const at = heavySide(w.legs[k].side) ? k : w.legs.findIndex(l => heavySide(l.side));
+  if (at < 0) return "";
+  const heavy = heavySide(w.legs[at].side),
+    move = `ove something heavy to the ${heavy === "left" ? "right" : "left"}.`;
+  return at === k ? `M${move}` : `${legName(at, w.truck)}: too heavy on the ${heavy}. M${move}`;
+}
 
 // The axle a load that starts away from the front wall was slid back for (WD:4): the one the most over its limit with the
 // load against the wall, "front axle"; "" when none would be. trip: { truck, placed, items, stops }, as legWeights takes them.
@@ -91,10 +126,16 @@ export function shortLine(w) {
       over: isOver(c),
     })),
     out = w.noWeight ? all.filter(x => x.over) : all;
+  const side = heavySide(w.legs[0].side);
+  if (side || (w.legs[0].side && !w.noWeight))
+    out.push({ words: side ? `Too heavy on the ${side}` : "Sides OK", over: false });
   if (!out.some(x => x.over) && w.worst) out.push({ words: worstWords(w), over: true });
   if (w.noWeight) out.push({ words: missingWords(w), over: false });
   return out;
 }
 
 export const estimateWords = truck =>
-  `An estimate${truck.axles ? "" : " with the usual numbers for this truck"}. Weigh a heavy load before the highway. A state can be stricter.`;
+  wordsFor(
+    truck,
+    `An estimate${usualNumbers(kindOf(truck), truck.axles) ? " with the usual numbers for this truck" : ""}. Weigh a heavy load before the highway. A state can be stricter.`,
+  );

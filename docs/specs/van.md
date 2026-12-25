@@ -58,6 +58,6 @@ A van has no liftgate. "Partition" takes the place of "front wall" in every word
 | SV:3 The van on the page: 3D, flat, words, loading steps, sheet, guide and tour | `src/truck3d.js`, `src/app/truck/`, `src/tour.js` | SV:2 |
 | SV:4 Loading through the side door too | to be planned, with a mock-up for Alvaro's OK first | SV:3 |
 
-The van shows in the list of trucks only with SV:3. **SV:2 is a one-way door**: an app from before it takes a kind it doesn't know for a box truck (`truckFrom`), so work out what it does with a van and a saved plan of one. The form asks for one more number, between the wheel wells; where they are follows from the rear axle.
+The van shows in the list of trucks from SV:3 on, and from then on one can be saved. **SV:2 is a one-way door**: an app from before it takes a kind it doesn't know for a box truck (`truckFrom`), so work out what it does with a van and a saved plan of one. The form asks for one more number, between the wheel wells; where they are follows from the rear axle.
 
 **Ask Alvaro before each merge**, as for the weight steps.

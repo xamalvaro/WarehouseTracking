@@ -3,6 +3,7 @@
 
 import { overAtEnds } from "../../axles.js";
 import { clearOfWells } from "../../packer.js";
+import { wordsFor } from "./van-words.js";
 
 // "10 ft 6 in", "9 in", "10 ft".
 export function feetWords(inches) {
@@ -25,11 +26,13 @@ function sideWords(p, truck) {
 // short: for the printed sheet, where a line has less room.
 export function putWords(p, truck, under, short = false) {
   if (p.on !== null) return `On top of ${under}`;
-  const from = p.x ? `${feetWords(p.x)} from ${short ? "front" : "the front wall"}` : "against the front wall";
+  const wall = wordsFor(truck, "front wall"),
+    from = p.x ? `${feetWords(p.x)} from ${short ? wall.replace(" wall", "") : `the ${wall}`}` : `against the ${wall}`;
   return `${sideWords(p, truck)}, ${from}`;
 }
 // Which way round it stands; "" for a square one, which has no long side.
-export const wayWords = p => (p.l === p.w ? "" : `Long side ${p.l > p.w ? "along" : "across"} the truck`);
+export const wayWords = (p, truck) =>
+  p.l === p.w ? "" : wordsFor(truck, `Long side ${p.l > p.w ? "along" : "across"} the truck`);
 
 // Where the loading is. loads: the plan's items in loading order. done: the ids loaded. gone: whether an item can't be
 // loaded any more (shipped, off the list, on hold).

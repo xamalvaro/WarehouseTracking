@@ -4,9 +4,11 @@
 import { liftgateOf } from "../../ourtrucks.js";
 import { axleOff } from "./axle-words.js";
 import { feetWords, startOf } from "./steps.js";
+import { wordsFor } from "./van-words.js";
 
 // trip: { truck, placed, items, stops }, as legWeights takes them. byHand: a person moved items, so the places are held (TP:7).
 // Returns null for an empty truck, else, items as their numbers in loading order:
+//   truck: the same one, for its words,
 //   front: { at, items, axle } for a bar in front of the load, null when it starts at the front wall. axle: the one the
 //     packer slid the load back for (WD:4), "" once a person moved items: the load may start there because of that,
 //   back: { at, items, moves } for a bar behind it, null with no floor left there. moves: up after each stop,
@@ -31,6 +33,7 @@ export function holdingOf(trip, byHand = false) {
     max = liftgateOf(truck),
     heavy = max ? rows.filter(p => p.lbs > max) : [];
   return {
+    truck,
     front: from ? { at: from, items: numbers(first), axle: byHand ? "" : axleOff(trip) } : null,
     back:
       end < truck.l
@@ -52,9 +55,9 @@ const itemsWord = a => `${a.length === 1 ? "item" : "items"} ${listed(a)}`;
 const missing = ({ noWeight }) => (noWeight === 1 ? "1 item has no weight" : `${num(noWeight)} items have no weight`);
 
 // The list on the page: [{ icon, head, say }].
-export function holdLines({ front, back, straps }) {
+export function holdLines({ truck, front, back, straps }) {
   const least = straps.noWeight ? "at least " : "",
-    bar = (at, say) => ({ icon: "bar", head: `Bar at ${feetWords(at)} from the front wall`, say });
+    bar = (at, say) => ({ icon: "bar", head: wordsFor(truck, `Bar at ${feetWords(at)} from the front wall`), say });
   return [
     front &&
       bar(
@@ -66,7 +69,7 @@ export function holdLines({ front, back, straps }) {
       ? {
           icon: "strap",
           head: `Straps rated for ${least}${num(straps.lbs)} lbs in all`,
-          say: `Half of the ${num(straps.of)} lbs ${least ? `entered so far: ${missing(straps)}` : "on the truck"}. The rating is on the strap's label.`,
+          say: `Half of the ${num(straps.of)} lbs ${least ? `entered so far: ${missing(straps)}` : wordsFor(truck, "on the truck")}. The rating is on the strap's label.`,
         }
       : {
           icon: "strap",
@@ -80,12 +83,13 @@ export const HOLD_IT = "Hold it with a load bar or straps";
 export const liftWords = ({ max }) => `This truck's liftgate takes ${num(max)}. Use a dock or a forklift at both ends.`;
 
 // The box on the loading sheet, in HTML.
-export function holdSheetHtml({ front, back, straps, lift }) {
-  const at = inches => `<b>${feetWords(inches)}</b>`,
+export function holdSheetHtml({ truck, front, back, straps, lift }) {
+  const wall = wordsFor(truck, "front wall"),
+    at = inches => `<b>${feetWords(inches)}</b>`,
     parts = [
-      front && `a bar at ${at(front.at)} from the front wall, in front of ${listed(front.items)}`,
+      front && `a bar at ${at(front.at)} from the ${wall}, in front of ${listed(front.items)}`,
       back &&
-        `a bar at ${at(back.at)}${front ? "" : " from the front wall"}, behind ${listed(back.items)}${back.moves ? ", moved up after each stop" : ""}`,
+        `a bar at ${at(back.at)}${front ? "" : ` from the ${wall}`}, behind ${listed(back.items)}${back.moves ? ", moved up after each stop" : ""}`,
       straps.of
         ? `straps rated for ${straps.noWeight ? "at least " : ""}<b>${num(straps.lbs)} lbs</b> in all${straps.noWeight ? ` (${missing(straps)})` : ""}`
         : "straps: can't tell, no weight entered",

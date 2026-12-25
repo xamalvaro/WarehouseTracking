@@ -15,6 +15,8 @@ import {
   missingWords,
   overBox,
   shortLine,
+  sideAdvice,
+  sideLine,
   worstWords,
 } from "./axle-words.js";
 import { nameHtml, shortName } from "./left-out.js";
@@ -33,6 +35,11 @@ function put(sel, h) {
 }
 const rowHtml = l =>
   `<div class="tkaxle ${l.state}"><p><b>${l.name}</b> <span>${l.words}</span></p><div class="prog"><i style="width:${l.part.toFixed(1)}%"></i></div></div>`;
+// A van's side to side (SV:3): no bar, and what to do when one side has too much. It is a warning, not an axle over.
+const sideHtml = (l, advice) =>
+  l
+    ? `<div class="tkaxle tksides ${l.state}"><p><b>${l.name}</b> <span>${l.words}</span></p>${advice ? `<small>${advice}</small>` : ""}</div>`
+    : "";
 const boxHtml = ({ id, it }) =>
   `<li><span>${nameHtml(it)}<small>${esc(labelWords(it.code))} · ${it.l} × ${it.w} × ${it.h} in</small></span><form data-twform="${esc(id)}" novalidate><input name="weight" data-twt="${esc(id)}" type="number" inputmode="numeric" step="1" placeholder="lbs" autocomplete="off" aria-label="Weight of ${esc(shortName(it))}, in pounds"${AX.bad === id ? ' aria-invalid="true"' : ""}><button class="btn" type="submit" data-twsave="${esc(id)}" aria-label="Save the weight of ${esc(shortName(it))}">Save</button></form>${AX.bad === id ? `<p class="msg bad" role="alert">${WEIGHT_ERR.replace(", or left empty", "")}</p>` : ""}</li>`;
 // What is typed in the boxes stays when the list is drawn again (standard 23).
@@ -59,11 +66,11 @@ export function renderAxles(P) {
     legs
       .map(
         (l, n) =>
-          `<button class="btn" type="button" data-tleg="${n}" aria-pressed="${n === k}">${legName(n)}${legOver(l) ? " <small>over</small>" : ""}</button>`,
+          `<button class="btn" type="button" data-tleg="${n}" aria-pressed="${n === k}">${legName(n, w.truck)}${legOver(l) ? " <small>over</small>" : ""}</button>`,
       )
       .join(""),
   );
-  put("#tkAxleRows", linesOf(w, k).map(rowHtml).join(""));
+  put("#tkAxleRows", linesOf(w, k).map(rowHtml).join("") + sideHtml(sideLine(w, k), sideAdvice(w, k)));
   const box = overBox(w, k);
   $("#tkAxOver").hidden = !box;
   put("#tkAxOver", box ? `${box.heads.map(h => `<b>${h}</b>`).join("")}<p>${box.say}</p>` : "");
