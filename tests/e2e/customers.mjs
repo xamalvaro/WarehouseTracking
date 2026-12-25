@@ -35,6 +35,18 @@ import { sam, ana, sectionClean } from "./start.mjs";
     ok("customer access: Send invite by the contact opens an email to them about their customer's goods, with the map's address (8A)",
       !!u && u.pathname === "dana@example.com" && (u.searchParams.get("body") || "").includes(`see ${chosen}'s goods`) && (u.searchParams.get("body") || "").includes(new URL(sam.page.url()).origin + "/"), h);
   }
+  {
+    // Email them drop-offs (DR:3): ticked from the start, and an admin's untick is there after a reload.
+    const box = '#cuRows [data-cu="dana@example.com"] input', was = await sam.page.isChecked(box).catch(() => null);
+    await sam.page.click('#cuRows [data-cu="dana@example.com"] .chk').catch(() => {});
+    const saved = !!(await until(async () => (await get("customers/dana@example.com")).emailDrops === false));
+    await sam.page.locator("#custCard").screenshot({ path: SHOTS + "customer-access-tick.png" }).catch(() => {});
+    { const ts = await tapSizes(sam.page, "#cuRows .chk"); ok("customer access: Email them drop-offs is at least 44 px tall", ts.length >= 1 && tall44(ts), JSON.stringify(ts)); }
+    await sam.page.reload();
+    await toSettings(sam.page);
+    await until(() => sam.page.$(box));
+    ok("customer access: Email them drop-offs starts ticked; an admin unticks it and it stays so after a reload (DR:3)", was === true && saved && (await sam.page.isChecked(box).catch(() => null)) === false, `${was} ${saved}`);
+  }
   await toMap(sam.page);
 
   // The contact signs in on a phone: their page, not the map.
@@ -133,9 +145,10 @@ import { sam, ana, sectionClean } from "./start.mjs";
   ok("shipped history: the Shipped tab lists a shipment: when, which dock, how many and its packing slip number",
     !!(await until(async () => { const t = await cu.page.textContent("#cuShipList").catch(() => ""); return /Dock 1 · 1 item/.test(t) && t.includes("PS-20261107-002") && t.includes("Shipped Job") && t.includes(gone.slice(2)); })) && (await shown(cu.page, "#cuShip")) && !(await shown(cu.page, "#cuNow")));
   await put("shipments/csNew", { at: Date.now(), dock: 3, by: "Ana T.", email: "ana@example.com", customer: chosen, view: link.view, items: [{ id: "y", code: leftCode, job: "Riverside Lofts", type: "pallet", l: 48, w: 40, h: 50, weight: 640, c1: "BOL-9", from: "Aisle A" }], saved: new Date() });
-  await put(`views/${link.view}/shipped/csNew`, { at: Date.now(), dock: 3, items: [{ code: leftCode, job: "Riverside Lofts", type: "pallet", l: 48, w: 40, h: 50, weight: 640 }], saved: new Date() });
+  await put(`views/${link.view}/shipped/csNew`, { at: Date.now(), dock: 3, items: [{ code: leftCode, job: "Riverside Lofts", type: "pallet", l: 48, w: 40, h: 50, weight: 640 }], drops: [{ key: "k", at: Date.now(), codes: [leftCode] }], saved: new Date() });
   ok("…a new shipment shows at the top while the page is open, and nothing says who shipped it or where from",
     !!(await until(async () => /Dock 3/.test(await cu.page.textContent("#cuShipList .cushp:first-child").catch(() => "")))) && !/Sam R|Ana T|@example|Aisle A|Floor A|BOL-9/.test(await cu.page.textContent("#cuShip")));
+  ok("shipped history: a shipment dropped off says when, one that wasn't says nothing (DR:3)", (await cu.page.locator("#cuShipList .cudrop").allTextContents()).join().match(/^✓ Dropped off today \d+:\d\d [AP]M$/) !== null, (await cu.page.locator("#cuShipList .cudrop").allTextContents()).join());
   await cu.page.fill("#cuSQ", gone.slice(2));
   ok("shipped history: searching a label keeps only the shipment it left in", (await cu.page.locator("#cuShipList .cushp").count()) === 1 && /Dock 1/.test(await cu.page.textContent("#cuShipList")));
   await cu.page.fill("#cuSQ", "");

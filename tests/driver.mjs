@@ -224,6 +224,15 @@ try {
   ok("Mark not done asks first, on a 320 px phone too; Cancel leaves the stop done, the cursor back on its button", question === "Mark Harbor Library not done?The driver sees it as a stop left to do.Mark not doneCancel" && !tight.length && (await S.isHidden("#tkTripAsk")) && (await S.evaluate(() => document.activeElement.ariaLabel)) === "Mark Harbor Library not done" && (await get(`trips/${id1}/marks/1`)).done !== null, question + tight.join());
   await ask("Harbor Library");
   const was = await get(`trips/${id1}/marks/1`);
+  // Its customer is emailed while the question is open (DR:3): what the server part saves, as it saves it.
+  const sentAt = Date.UTC(2026, 11, 20, 22, 16);
+  await put(`trips/${id1}/staff/told`, { total: 0, waits: 1, stops: { 1: { customers: { "c-acme-steel-x": { name: "Acme Steel", items: 2, sent: 1, done: was.at, at: sentAt, to: ["a", "b"], bad: ["b"] } } } } });
+  const saysMail = !!(await says(S, "#tkTripAsk", /Acme Steel was emailed Dec 20, \d+:16 [AP]M\. They get an email saying it was a mistake\./));
+  await S.click("#tkTripAskGo");
+  ok("Mark not done says when the stop's customer was emailed and that they get a correction; emailed since it was asked: it asks again", saysMail && !!(await says(S, "#tkTripAsk", /This changed since you were asked\. Acme Steel was emailed/)) && (await get(`trips/${id1}/marks/1`)).done !== null, await sentence());
+  await S.screenshot({ path: SHOTS + "driver-staff-not-done-emailed.png" });
+  await S.click("#tkTripAskNo");
+  await ask("Harbor Library");
   await put(`trips/${id1}/marks/1`, { ...was, done: Date.now() + 60000, at: new Date(Date.now() + 1000) });
   await S.waitForTimeout(1000);
   await S.click("#tkTripAskGo");

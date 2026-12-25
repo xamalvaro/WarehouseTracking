@@ -970,6 +970,17 @@ describe("warehouse map against the emulators", () => {
       await wait(async () => (await get("customers/kim@example.com")) === null);
       await assert.rejects(setDoc(doc(alice.db, "customers", "kim@example.com"), { view: ACME, name: "Acme Steel", admin: true }), DENIED);
     });
+    test("Email them drop-offs (DR:3): an admin's tick is kept when the contact gets another customer; a worker and the contact can't change it", async () => {
+      const saved = () => get("customers/dana@example.com");
+      alice.sync.setCustomerEmails("dana@example.com", false);
+      await wait(async () => (await saved()).emailDrops === false);
+      alice.sync.addCustomer("dana@example.com", "Cortez Flooring");
+      await wait(async () => (await saved()).view === CORTEZ);
+      assert.deepEqual(await saved(), { view: CORTEZ, name: "Cortez Flooring", emailDrops: false });
+      assert.equal((await getDoc(doc(dana.db, "customers", "dana@example.com"))).data().emailDrops, false, "the contact reads it");
+      for (const c of [ana, dana, bob, nobody]) await assert.rejects(updateDoc(doc(c.db, "customers", "dana@example.com"), { emailDrops: true }), DENIED);
+      await assert.rejects(updateDoc(doc(alice.db, "customers", "dana@example.com"), { emailDrops: "yes" }), DENIED);
+    });
     test("one role per email: a customer can't be put on the allowed list, nor someone on it made a customer", async () => {
       await assert.rejects(setDoc(doc(alice.db, "allowed", "dana@example.com"), { admin: false }), DENIED);
       await assert.rejects(setDoc(doc(alice.db, "customers", "ana@example.com"), { view: ACME, name: "Acme Steel" }), DENIED);
@@ -1159,6 +1170,10 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(rawSet(doc(ana.db, "views", CORTEZ, "shipped", id), copy({ at: real.at })), DENIED, "another customer");
       await assert.rejects(rawUpdate(doc(ana.db, "views", TB, "shipped", id), { dock: 3 }), DENIED, "changed");
       await assert.rejects(rawSet(doc(dana.db, "views", TB, "shipped", "x"), copy()), DENIED, "a customer");
+      // When it was dropped off (DR:3) is the server part's to write.
+      const drops = [{ key: "k", at: 1, codes: ["I-7F3K"] }];
+      for (const c of [dana, ana]) await assert.rejects(rawUpdate(doc(c.db, "views", TB, "shipped", id), { drops }), DENIED, "drops");
+      await assert.rejects(rawSet(doc(ana.db, "views", TB, "shipped", id), copy({ at: real.at, drops })), DENIED, "a copy made with drops");
     });
     test("Undo and the cleanup delete the copy with its record; nobody deletes a copy while its record stays", async () => {
       const [mine] = ana.sync.recordShipments([rec()]);

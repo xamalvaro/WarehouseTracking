@@ -9,7 +9,7 @@ import { PEOPLE, ppMe, inviteHref } from "./people.js";
 
 // Heard from the database like People. A contact is an email and the customer it sees (a name from the Storage
 // report). An email can't be both on People and here (the rules refuse it too).
-export let CUSTS = null, // { list: [{ email, view, name }], unknown } or null
+export let CUSTS = null, // { list: [{ email, view, name, emailDrops }], unknown } or null
   cuAsk = "";
 // The customers to choose from: every customer with items in the warehouse now, as the Storage report names them.
 function custNames() {
@@ -51,7 +51,7 @@ export function showCustomers(c) {
             none = have.has(x.name.toLowerCase()) ? "" : " · no items now";
           return x.email === cuAsk
             ? `<div class="pprow ppask" data-cu="${e}"><span class="ppnm">${e}<small>Remove ${e}? They can't see ${esc(x.name)}'s items from now on.</small></span><button class="btn bad" type="button" data-cuact="yes">Remove</button><button class="btn" type="button" data-cuact="no">Cancel</button></div>`
-            : `<div class="pprow" data-cu="${e}"><span class="ppnm">${e}<small>${esc(x.name)}${none}</small></span><a class="btn" data-inv="${e}" data-cust="${esc(x.name)}">Send invite</a><button class="btn" type="button" data-cuact="remove">Remove</button></div>`;
+            : `<div class="pprow" data-cu="${e}"><span class="ppnm">${e}<small>${esc(x.name)}${none}</small></span><label class="chk"><input type="checkbox" data-cuact="mail"${x.emailDrops ? " checked" : ""}><span>Email them drop-offs</span></label><a class="btn" data-inv="${e}" data-cust="${esc(x.name)}">Send invite</a><button class="btn" type="button" data-cuact="remove">Remove</button></div>`;
         })
         .join("")
     : `<p class="legend">No customers have access yet.</p>`;
@@ -116,6 +116,23 @@ export function wireCustomerAccess() {
   $("#cuEmail").addEventListener("input", () => {
     if ($("#cuMsg").classList.contains("bad")) $("#cuMsg").textContent = "";
   });
+  $("#cuRows").addEventListener("change", e => {
+    const email = e.target.closest("[data-cu]")?.dataset.cu,
+      on = e.target.checked,
+      msg = $("#cuMsg");
+    if (!email) return;
+    if (!ADMIN) {
+      e.target.checked = !on;
+      msg.className = "msg bad";
+      msg.textContent = "Only an admin can change who gets emails.";
+      return;
+    }
+    Sync.setCustomerEmails(email, on);
+    msg.className = "msg ok";
+    msg.textContent = on
+      ? `${email} gets an email when a driver drops off their items.`
+      : `${email} no longer gets emails about drop-offs.`;
+  });
   $("#cuRows").addEventListener("click", e => {
     const b = e.target.closest("[data-cuact]"),
       row = b && b.closest("[data-cu]");
@@ -124,7 +141,7 @@ export function wireCustomerAccess() {
       x = CUSTS.list.find(p => p.email === email),
       msg = $("#cuMsg"),
       act = b.dataset.cuact;
-    if (!x) return;
+    if (!x || act === "mail") return;
     if (!ADMIN) {
       msg.className = "msg bad";
       msg.textContent = "Only an admin can change who has access.";

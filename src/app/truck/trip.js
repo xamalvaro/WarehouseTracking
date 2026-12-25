@@ -2,10 +2,12 @@
 // text, and This trip: what the driver pressed at each stop, live, with Mark not done for a wrong press (DR:2). The sums are src/trips.js; the driver's own page is
 // src/driver/. It is about the saved plan open on the page (OPEN), whose items may have shipped by now.
 import {
+  CUSTOMER_EMAILS,
   STOP_NAME_MAX,
   allDone,
   doneCount,
   doneTime,
+  emailedNow,
   lateWords,
   leftOut,
   linkEnds,
@@ -17,7 +19,7 @@ import {
   stoppedWords,
   whyWords,
 } from "../../trips.js";
-import { timeWords } from "../../dates.js";
+import { atWords, timeWords } from "../../dates.js";
 import * as Sync from "../../sync.js";
 import { $, esc, listWords, plural, toast } from "../base/dom.js";
 import { COMPANY } from "../base/company-now.js";
@@ -32,7 +34,7 @@ let plan = "", // the saved plan listened to
   trips = null, // its trips, newest first; null until heard
   refused = false,
   busy = false, // a link is being made or turned off, or a stop marked not done
-  asked = null, // the stop Mark not done was pressed for: { id: its trip's, k, at: when it was marked, as shown, again }
+  asked = null, // the stop Mark not done was pressed for: { id: its trip's, k, at: when it was marked, as shown, told: toldWords as shown, again }
   stopListening = null,
   page = { planNow: () => null, draw: () => {} };
 
@@ -114,6 +116,25 @@ const askedStop = () => {
   const t = asked && trips?.find(x => x.id === asked.id);
   return t ? { t, name: t.stops[asked.k].name, m: markOf(t, asked.k) } : null;
 };
+// Whose customers were emailed that it is there, and what they get now (DR:3). "" when nobody was.
+function toldWords(t, k) {
+  const all = emailedNow(t, k),
+    names = l => listWords(l.map(c => esc(c.name))),
+    more = all.filter(c => c.more),
+    full = all.filter(c => !c.more);
+  if (!all.length) return "";
+  return [
+    `${names(all)} ${all.length === 1 ? "was" : "were"} emailed ${atWords(Math.min(...all.map(c => c.at)))}.`,
+    more.length && `${full.length ? names(more) : "They"} get an email saying it was a mistake.`,
+    full.length && `${names(full)} had ${CUSTOMER_EMAILS} emails about this stop and get no more: call them.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+const AGAIN = {
+  driver: a => `The driver changed it since you were asked: done ${timeWords(doneTime(a.m, a.t.made))}.`,
+  told: () => "This changed since you were asked.",
+};
 function drawAsked(put) {
   let a = askedStop();
   if (asked && !busy && a?.m.done == null) {
@@ -122,13 +143,16 @@ function drawAsked(put) {
   }
   $("#tkTripAsk").hidden = !a;
   if (!a || busy) return;
+  const told = toldWords(a.t, asked.k);
   const sees = a.t === last() && linkWorks({ ...a.t, doneAt: null });
   put("#tkTripAskH", `Mark ${esc(a.name)} not done?`);
   put(
     "#tkTripAskSay",
-    `${asked.again ? `<b>The driver changed it since you were asked: done ${timeWords(doneTime(a.m, a.t.made))}.</b> ` : ""}${
+    `${asked.again ? `<b>${AGAIN[asked.again](a)}</b> ` : ""}${told && told + " "}${
       sees
-        ? "The driver sees it as a stop left to do."
+        ? told
+          ? ""
+          : "The driver sees it as a stop left to do."
         : "The driver's link doesn't show this stop any more. To send it again, make a new link."
     }`,
   );
@@ -239,14 +263,8 @@ async function turnOff() {
 // Mark not done asks first; then only what was shown is changed.
 function askNotDone(id, k) {
   if (busy) return;
-  asked = {
-    id,
-    k,
-    at: markOf(
-      trips.find(t => t.id === id),
-      k,
-    ).at,
-  };
+  const t = trips.find(t => t.id === id);
+  asked = { id, k, at: markOf(t, k).at, told: toldWords(t, k) };
   page.draw();
   $("#tkTripAskH").focus({ preventScroll: true });
   $("#tkTripAsk").scrollIntoView({ block: "nearest" });
@@ -264,6 +282,8 @@ async function notDone() {
     { name, m } = askedStop();
   // Pressed again since this was drawn: asked again, about what is there now.
   if (m.at !== was.at) return askAgain();
+  // Emailed since: what pressing does isn't what the question said (standard 24).
+  if (toldWords(askedStop().t, was.k) !== was.told) return askAgain("told");
   let since = false;
   const mark = async () => {
     try {
@@ -279,9 +299,9 @@ async function notDone() {
   if (panelOpen() === "#tkTrip") closeAsked(was);
   toast(`${name} is marked not done.`);
 }
-function askAgain() {
-  const m = askedStop()?.m;
-  if (m) asked = { ...asked, at: m.at, again: true };
+function askAgain(again = "driver") {
+  const a = askedStop();
+  if (a) asked = { ...asked, at: a.m.at, told: toldWords(a.t, asked.k), again };
   page.draw();
 }
 async function share() {
