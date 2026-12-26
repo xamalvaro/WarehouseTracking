@@ -13,7 +13,15 @@ import { when } from "../base/items.js";
 import { drawPlan, renderOverview } from "./overview.js";
 import { st } from "../base/state.js";
 import { setDV, DV, drawElev } from "../aisle/aisle.js";
-import { rackFormHtml, rackDraftOf, saveOpenRack } from "../aisle/edit-rack.js";
+import {
+  rackFormHtml,
+  openRackDraft,
+  keepRackForm,
+  keptRacks,
+  forgetKept,
+  rackFormChanged,
+  saveOpenRack,
+} from "../aisle/edit-rack.js";
 import { close3dView } from "./view-3d.js";
 import { whereText } from "../base/places.js";
 import { persist } from "../data/saving.js";
@@ -52,9 +60,12 @@ export function wireEditPlan() {
     // A rack selected in the editor: its length and levels form, in the side panel.
     rackForm: (el, id) => {
       if (!RK(id)) return;
-      st.rackDraft = rackDraftOf(id);
+      st.rackDraft = openRackDraft(id);
       el.innerHTML = rackFormHtml(st.rackDraft, false);
     },
+    keepRackForm,
+    keptRacks,
+    rackFormChanged,
     saveRackForm: form => {
       chainStop(); // Show me rack by rack doesn't go on to the next rack: the editor is closing
       return saveOpenRack(form);
@@ -92,6 +103,7 @@ export function wireEditPlan() {
     // Saved: keep showing it. Cancelled or kept theirs: the floor plan as last saved (or as before, if that's refused).
     end: (items, newRacks) => {
       chainStop(); // Show me rack by rack (TU:2) ends with the editor
+      forgetKept();
       if (items) sckSet("task", true); // the first task (TU:2) goes on the first Save
       const ok = items ? useSaved({ items }) : showSaved();
       if (ok && items) {
