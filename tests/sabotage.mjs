@@ -138,7 +138,7 @@ export const SABOTAGE = [
   {
     name: "UX-T4: a customer's request doesn't list its items",
     file: "src/customer.js",
-    find: "${reqItems(r)}",
+    find: "${reqItems(r, rows)}",
     put: "",
     fails: ["customer requests (UX 12): the request under Your requests lists both items by label and job, and says what comes next"],
   },
@@ -270,12 +270,38 @@ export const SABOTAGE = [
   {
     name: "Add to pick list drops the Requested by mark (CR)",
     file: "src/app/lists/requests.js",
-    find: "      PL.asked[i.id] = r.name;\n",
+    find: "      PL.asked[i.id] = askedText(r);\n",
     put: "\n",
     fails: [
       "customer requests: Add to pick list puts both items on the shared list, each Requested by the customer",
       "…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
     ],
+  },
+  // Second blind test (2026-12-26): what a request said, and what became of it, stayed hidden; a refused pallet shipped again.
+  {
+    name: "Add to pick list drops the request's note (blind test 2)",
+    file: "src/app/lists/requests.js",
+    find: "[r.name, r.note.replace(/\\s+/g, \" \").trim()]",
+    put: "[r.name]",
+    fails: [
+      "customer requests: Add to pick list puts both items on the shared list, each Requested by the customer",
+      "…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
+      "customer requests: the printed pick list says who asked and their note",
+    ],
+  },
+  {
+    name: "The customer's request doesn't say an item was taken off the pick list (blind test 2)",
+    file: "src/customer.js",
+    find: "const reqOff = (r, c, rows) => offList(r, rows.get(c)) &&",
+    put: "const reqOff = (r, c, rows) => !offList(r, rows.get(c)) && !r.at &&",
+    fails: ["customer requests: …and their request says which item isn't on the pick list now"],
+  },
+  {
+    name: "An item that came back stays ticked on the pick list (blind test 2)",
+    file: "src/app/scan/scan-events.js",
+    find: "const off = takeOff(v.id);",
+    put: "const off = false;",
+    fails: ["shipped item: It came back also takes it off the pick list, so a dock label can't ship it again"],
   },
   // Requests for shipped items (QA wave 3): the customer's item says On the pick list only while it is on it, and a
   // request whose items have all shipped can be answered Already shipped.
@@ -516,6 +542,33 @@ export const SABOTAGE = [
     find: '  step("depth", racks.length > 0 && !noDepth.length,',
     put: '  step("depth", racks.length > 0,',
     fails: ["SU:4: …the sample's racks tick Draw your racks and shelves; the depth step is next and names what's left"],
+  },
+  // The admin's test of 2026-12-25 (fixes 3 and 5, and the smaller things).
+  {
+    name: "The floor plan's Save drops the open rack's form (AT)",
+    file: "src/app/map/edit-plan.js",
+    find: "      return saveOpenRack(form);",
+    put: "      return null;",
+    fails: [
+      "the floor plan's Save stops on a rack number that can't be saved, and says which rack",
+      "the floor plan's Save saves the open rack too, and keeps the depth and height another admin saved while its form was open",
+    ],
+  },
+  {
+    name: "Saving a rack's depth checks its heights (AT)",
+    suite: "copy",
+    file: "src/app/aisle/edit-rack.js",
+    find: "  if (tall !== heights(JSON.parse(D.levels0)) || tall === D.okHeights) r.levelsGuess = false;",
+    put: "  r.levelsGuess = false;",
+    fails: ["TU:2: after the last rack's depth, Show me goes back to the checklist, the levels not ticked by the depths"],
+  },
+  {
+    name: "Show me's note is never put beside a long rack (AT)",
+    suite: "copy",
+    file: "src/app/setup/show-me.js",
+    find: "if (t.height > (below ? under : over) && beside !== undefined && t.height <= innerHeight - 16) {",
+    put: "if (false) {",
+    fails: ["TU:2: on a laptop, Show me step 1's Got it is whole on screen, beside the rack"],
   },
   {
     name: "Printing labels isn't noted for the checklist (SU:4)",

@@ -258,7 +258,7 @@ function renderSpace() {
       (S.shelves.some(r => r.guess || r.missing)
         ? `<p class="legend">${
             S.shelves.some(r => r.guess)
-              ? "Check this: a shelf's levels are a guess until an admin saves them (Edit shelf), so its space is too."
+              ? "Check this: a shelf's levels are a guess until an admin checks them (Edit shelf), so its space is too."
               : ""
           }${
             S.shelves.some(r => r.missing)

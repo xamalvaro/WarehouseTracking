@@ -134,7 +134,7 @@ export function renderChecklist() {
         ? `<button class="sckwatch" type="button" data-sck-watch="${WATCH[st.id]}" aria-label="Watch how: ${esc(st.title)}"><span aria-hidden="true">▶</span> Watch (${CLIP_LOOP} s)</button>`
         : "",
     row = (st, label) =>
-      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label} ${where(st)}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small>${st.done ? "" : watch(st)}</span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
+      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label} ${where(st)}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small>${st.note ? `<small>${esc(st.note)}</small>` : ""}${st.done ? "" : watch(st)}</span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
     // A stage's name and its "n of m"; its steps follow in their own list.
     stageHead = g =>
       `<h4 class="sckstage"><span>${g.n} · ${esc(g.title)}</span><span class="sckn">${g.done} of ${g.total}</span></h4>`,
@@ -226,6 +226,15 @@ export function checklistPrinted() {
   renderChecklist();
 }
 
+// The checklist brought on screen, the cursor on its title (Settings' Show it on the overview, and Show me's last rack).
+export function goToChecklist() {
+  const box = $("#sck");
+  if (box.hidden) return;
+  const h = box.querySelector("h3");
+  h.scrollIntoView({ block: "center", behavior: RM.matches ? "auto" : "smooth" }); // the title: the card can be taller than the screen
+  h.focus({ preventScroll: true });
+}
+
 // Taps, typing and what is drawn once at the start. Called by src/app.js.
 export function wireChecklistCard() {
   $("#sck").setAttribute("tabindex", "-1");
@@ -261,9 +270,6 @@ export function wireChecklistCard() {
     SCK.forced = true;
     leaveSettings();
     renderChecklist();
-    const box = $("#sck");
-    if (box.hidden) return;
-    box.scrollIntoView({ block: "nearest", behavior: RM.matches ? "auto" : "smooth" });
-    box.querySelector("h3").focus({ preventScroll: true });
+    goToChecklist();
   });
 }

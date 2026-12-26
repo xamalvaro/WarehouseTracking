@@ -31,7 +31,7 @@ import { renderScan, renderInHand } from "../scan/scan-sheet.js";
 import { addHist, labelName } from "./item-details.js";
 import { FD, closeFloor, renderFloor } from "./floor-load-popup.js";
 import { setCT, COUNTS } from "../lists/count.js";
-import { PL, renderPick } from "../lists/pick-list.js";
+import { PL, renderPick, takeOff } from "../lists/pick-list.js";
 import { setSlips } from "../lists/packing-slips.js";
 
 // First free spot in [a,b) on one level of one rack side, keeping 2 in between items.
@@ -330,9 +330,7 @@ function adminDelete(id) {
   )
     return;
   const pl = { on: PL.ids.includes(id), picked: PL.picked.includes(id), asked: PL.asked?.[id] };
-  PL.ids = PL.ids.filter(x => x !== id);
-  PL.picked = PL.picked.filter(x => x !== id);
-  if (PL.asked) delete PL.asked[id];
+  takeOff(id);
   SC.carry = SC.carry.filter(x => x !== id);
   DELETING.set(id, { it, pl, timer: setTimeout(() => sendDelete(id), DEL_UNDO_MS) });
   LOG.push({ kind: "delete", id, moves: [], t: Date.now() });

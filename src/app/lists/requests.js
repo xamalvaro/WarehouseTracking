@@ -9,12 +9,21 @@ import { renderInHand } from "../scan/scan-sheet.js";
 import { PL, renderPick } from "./pick-list.js";
 
 // Requests customers sent from their page, not yet answered (src/sync.js hears them): at the top of the pick list.
-// Add to pick list puts the items found on the list, each marked "Requested by <customer>" (PL.asked), and marks the
-// request added; Dismiss (asked once more) marks it dismissed, and the customer sees it wasn't taken. A request whose
-// items have all shipped since it was sent is answered Already shipped instead (QA wave 3), and the customer sees that.
+// Add to pick list puts the items found on the list, each marked "Requested by <customer>" with the request's note
+// (PL.asked), and marks the request added; Dismiss (asked once more) marks it dismissed, and the customer sees it wasn't
+// taken. A request whose items have all shipped since it was sent is answered Already shipped instead (QA wave 3), and
+// the customer sees that.
 export let REQS = [],
   reqAsk = null; // the request whose Dismiss is being asked
 export const setReqs = v => (REQS = v);
+// PL.asked holds the customer's name and, on a second line, the request's note. One text, so an app from before the note
+// was kept still shows it, and nothing else that saves the list has to know. A name never has a line break (it is saved
+// with its spaces tidied, src/sync.js addCustomer).
+const askedText = r => [r.name, r.note.replace(/\s+/g, " ").trim()].filter(Boolean).join("\n");
+export function askedFor(id) {
+  const [name, note = ""] = (PL.asked?.[id] || "").split("\n");
+  return { name, note };
+}
 const reqWhen = ms =>
   new Date(ms).toDateString() === new Date().toDateString()
     ? `Today ${new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
@@ -73,7 +82,7 @@ export function answerReq(id, act) {
     PL.asked = PL.asked || {};
     for (const i of reqItems(r).found) {
       if (!PL.ids.includes(i.id)) PL.ids.push(i.id);
-      PL.asked[i.id] = r.name;
+      PL.asked[i.id] = askedText(r);
     }
     Sync.answerRequest(r.id, "added");
     persist();

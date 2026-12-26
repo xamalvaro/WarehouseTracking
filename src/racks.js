@@ -145,7 +145,7 @@ export const GK_RACK_SETUP = {
     { id: "R5", len: 852, levels: LEVELS, sides: { w: "H" } },
   ],
   // Shelves (BA:6, ADR 0013): stored on like one-sided racks. Keyed by their floor-plan id. Their letters come after the
-  // racks', skipping I and O, and are never changed or given again. Their levels are a guess until an admin saves them.
+  // racks', skipping I and O, and are never changed or given again. Their levels are a guess until an admin checks them.
   shelves: [
     { id: "S1", letter: "J", reach: "f", len: 73 },
     { id: "S2", letter: "K", reach: "f", len: 73 },

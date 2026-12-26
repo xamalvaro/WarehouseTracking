@@ -10,6 +10,7 @@ import { openFace } from "../aisle/open-views.js";
 import { needsSpot, findAny } from "../base/item-lists.js";
 import { persist } from "../data/saving.js";
 import { parseCode, locInfo } from "../base/places.js";
+import { takeOff } from "../lists/pick-list.js";
 import { undoLast } from "../items/moves.js";
 import { changed } from "../data/redraw.js";
 import { handleCode, carryAdd, doPlace } from "./scan.js";
@@ -217,8 +218,15 @@ export function wireScanEvents() {
       if (rec) printSlips([rec]);
     }
     if (a === "unship") {
+      // Off the pick list too: still ticked there from when it shipped, the next dock label scanned would ship it again.
+      const off = takeOff(v.id);
       carryAdd(v.id);
-      SC.view = null;
+      SC.view = off
+        ? {
+            type: "info",
+            text: `${itemName(findAny(v.id))} is off the pick list now. If it should go out again, add it again.`,
+          }
+        : null;
       renderScan();
     }
     // Too deep: no level of that rack or shelf will do, so Find a spot for another.
