@@ -7,11 +7,18 @@ import { RACK_LEN_MIN, RACK_LEN_MAX, goodBay } from "./racks.js";
 
 // ---- label codes ----
 // Item labels are I-XXXX. The mixing step is one-to-one on 0..1048575, so no two numbers share a code.
+const UNMIX = 582255; // 48271 × this is 1 (mod 1048576)
 export const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export function codeFor(n) {
   let v = (n * 48271 + 12345) % 1048576, s = "";
   for (let i = 0; i < 4; i++) { s = B32[v % 32] + s; v = Math.floor(v / 32); }
   return "I-" + s;
+}
+// The number behind a code (codeFor turned around), or -1 for characters no label has (I, L, O, U).
+export function numberOf(code) {
+  let v = 0;
+  for (const c of code.slice(2)) { const d = B32.indexOf(c); if (d < 0) return -1; v = v * 32 + d; }
+  return ((v - 12345 + 1048576) * UNMIX) % 1048576;
 }
 // Numbers handed out by the database (meta/seq): item labels count up from ITEM_START, blank labels from BLANK_START.
 // Numbers from FALLBACK_START up are only used by a phone that is offline and has run out of reserved numbers.

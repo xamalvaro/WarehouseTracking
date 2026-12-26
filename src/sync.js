@@ -13,7 +13,7 @@ import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
 import { CUSTOMER_EMAILS, LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
 import {
-  toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
+  toDoc, diffFields, same, cleanRack, codeFor, numberOf, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
 
 let db = null, auth = null, user = null, keeps = false;
@@ -810,6 +810,11 @@ export async function reserveItems(n, isUsed) {
   return out;
 }
 export const blankNext = () => seq.blank;
+// Has a label with this code been handed out, as far as this phone has heard? (Not one printed since it lost signal.)
+export function labelKnown(code) {
+  const n = numberOf(code);
+  return (n >= ITEM_START && n < seq.item) || (n >= BLANK_START && n < seq.blank);
+}
 export async function reserveBlank(n) {
   try { const at = await reserve("blank", n, BLANK_START); seq.blank = Math.max(seq.blank, at + n); return at; }
   catch (e) { throw new Error("Connect to the internet to print blank labels, so no two sheets get the same numbers."); }
