@@ -155,12 +155,15 @@ was tried on the **Test** copy on 2026-12-25: a tiny database took under a minut
    `.overall_export_metadata` (a folder can't be picked) › **Select** › **Import**. It writes over documents with the
    same names and leaves the rest, so an item added since stays, and an item deleted since comes back. No emails are
    sent by it. Numbers go back too, so packing slip numbers given out since the backup can be given out again.
-4. **Clear the map on every phone and computer that has used it. A reload is not enough**: a phone asks only for items
-   changed since it last looked (ADR 0016), and a restored item carries its old time, so the phone keeps showing where
-   it was before the restore, or not at all, for up to 7 days. On each one: open the browser's settings, delete the
-   data of the map's address, open the map and sign in again. If the map is installed as an app, remove it, clear the
-   data, and install it again. Clearing also drops changes that phone hasn't sent, so do step 1 first.
-   Then the items show where they were that night.
+4. **Tell every phone to read everything again** (one step, here, not on the phones): **Firestore Studio** › `meta` ›
+   the document `restored` (none yet: **Add document**, Document ID `restored`) › a field `at`, a string saying now, like
+   `2026-12-16 8:05 PM`. It has to be different each time. Do it last, after the import says Completed. Phones with the
+   map open show the restored items within seconds, the others the next time they open it online. Without it they show
+   where items were before the restore for up to 7 days, because a phone asks only for items changed since it last
+   looked, and a restored item carries its old time (ADR 0016).
+   A phone still on a version from before 2026-12-26 doesn't know this step: reload it once online to take the new
+   version.
+   Then open the map: the items show where they were that night.
 5. Write down in `progress/` how long it took and anything that surprised you, so these steps can be fixed.
 
 ## Give a client their own web address (about 30 minutes, plus waiting for DNS)
