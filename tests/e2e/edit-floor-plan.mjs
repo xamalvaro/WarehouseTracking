@@ -241,7 +241,9 @@ import { SETUP, roomy, sam, ana, sectionClean } from "./start.mjs";
     await P.click('#edpanel .rackform [data-rk="rmlvl"][data-i="' + SETUP.racks.R2.levels.length + '"]');
     await P.fill('#edpanel .rackform [name="len"]', "1250");
     await P.click('#planwrap [data-ed="S5"]'); await P.keyboard.press("ArrowUp"); await P.click('#planwrap [data-ed="R2"]');
-    ok("selected again, a rack's form starts from what's saved", (await P.inputValue('#edpanel .rackform [name="len"]')) === "1300");
+    const kept = await P.inputValue('#edpanel .rackform [name="len"]');
+    await P.click('#edpanel [data-rk="putback"]', { timeout: 3000 }).catch(() => {});
+    ok("selected again, a rack's form has what was typed, not saved yet; Put back the saved sizes drops it", kept === "1250" && (await P.inputValue('#edpanel .rackform [name="len"]')) === "1300" && (await P.locator('#edpanel [data-rk="putback"]').count()) === 0 && (await get("meta/racks"))?.racks?.R2?.len !== 1250, kept);
     await P.fill('#edpanel .rackform [name="len"]', "1250");
     await edAct("undo"); // takes back the nudge of Shelf 5, R2 still selected
     ok("Undo doesn't wipe a half-filled rack form", (await P.inputValue('#edpanel .rackform [name="len"]')) === "1250");
@@ -422,9 +424,10 @@ import { SETUP, roomy, sam, ana, sectionClean } from "./start.mjs";
     await P.click('#edbar [data-ed-act="save"]');
     ok("the floor plan's Save stops on a rack number that can't be saved, and says which rack", /Rack 3 isn't saved yet.*Rack length must be between/.test(await P.textContent("#edbar")) && (await P.inputValue('#edpanel .rackform [name="len"]', { timeout: 3000 }).catch(() => "")) === "5" && (await get("meta/racks")).racks.R3.len === rk.R3.len, await P.textContent("#edbar"));
     await P.fill('#edpanel .rackform [name="len"]', "1210", { timeout: 3000 }).catch(() => {});
+    await P.click('#planwrap [data-ed="R1"]', { timeout: 3000 }).catch(() => {}); // another shape tapped: still saved
     await P.click('#edbar [data-ed-act="save"]', { timeout: 3000 }).catch(() => {});
     const r3 = await until(async () => { const r = (await get("meta/racks"))?.racks?.R3; return r && r.len === 1210 && r; });
-    ok("the floor plan's Save saves the open rack too, and keeps the depth and height another admin saved while its form was open", !!r3 && r3.depth === 48 && r3.levels[0].clear === rk.R3.levels[0].clear + 1 && (await P.isHidden("#edbar")), JSON.stringify(r3));
+    ok("the floor plan's Save saves a rack typed in before another shape was tapped, and keeps the depth and height another admin saved while its form was open", !!r3 && r3.depth === 48 && r3.levels[0].clear === rk.R3.levels[0].clear + 1 && (await P.isHidden("#edbar")), JSON.stringify(r3));
     if (await P.isVisible("#edbar")) await P.click('#edbar [data-ed-act="cancel"]');
     // Edit rack in an aisle saves the depth too.
     await P.click('#fill [data-face="R2w"]');
