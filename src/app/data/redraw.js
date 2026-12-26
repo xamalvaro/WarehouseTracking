@@ -25,6 +25,7 @@ import { renderPick } from "../lists/pick-list.js";
 import { renderTruck, truckShown } from "../truck/truck-page.js";
 import { followList } from "../truck/kept.js";
 import { renderToday } from "../map/today-card.js";
+import { lateStops } from "../map/late-card.js";
 
 export let remoteLater = false, // another phone's change waits for a drag to end
   planNew = false; // the floor plan changed since the screen was last drawn
@@ -118,7 +119,7 @@ export function changed() {
 // Still here? (FP:1) comes due as time passes, with no change from any phone to redraw the screen: once a minute the
 // loads due are worked out again, and the screen is redrawn only when they changed, as for another phone's change
 // (redrawRemote: an open form, a drag or a box being typed in is left alone, standard 23).
-// Stored too long comes due the same way, so it is worked out here too.
+// Stored too long comes due the same way, so it is worked out here too, and a driver's delay goes after 12 hours.
 let dueWas = null;
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.
@@ -132,7 +133,9 @@ export function wireRedraw() {
       [...ITEMS, ...LOST, ...FLOOR_LOADS]
         .filter(i => storedTooLong(i, TOO_LONG))
         .map(i => i.id)
-        .join();
+        .join() +
+      "|" +
+      lateStops().length;
     if (dueWas !== null && due !== dueWas) redrawRemote();
     dueWas = due;
   }, 60000);

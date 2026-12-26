@@ -27,6 +27,7 @@ export const LATE_WHY = {
   waiting: "Waiting to unload",
   nobody: "Nobody there",
 };
+export const LATE_SHOWN = 12 * 60 * MINUTE; // how long a delay stays on the overview after the driver said it
 const LATE_WORDS = { 30: "30 minutes late", 60: "1 hour late", 120: "2+ hours late" };
 export const lateWords = late => LATE_WORDS[late.min] || "Late, not sure how long";
 export const whyWords = late => [LATE_WHY[late.why], late.note].filter(Boolean).join(" · ");
@@ -47,6 +48,14 @@ export const doneCount = trip => trip.stops.filter((s, k) => isDone(trip, k)).le
 export const emailedNow = (trip, k) =>
   isDone(trip, k) ? (trip.told?.[k] || []).filter(c => c.people > 0 && c.done === markOf(trip, k).at) : [];
 export const allDone = trip => doneCount(trip) === trip.stops.length;
+// The stops of these trips the driver says will be late and that aren't done, newest said first: [{ trip, name, late, at }].
+export const lateNow = (trips, now = Date.now()) =>
+  trips
+    .filter(t => linkWorks(t, now))
+    .flatMap(t => t.stops.map((s, k) => ({ trip: t, name: s.name, ...markOf(t, k) })))
+    .filter(s => s.late && s.done === null && now - s.at < LATE_SHOWN)
+    .map(({ trip, name, late, at }) => ({ trip, name, late, at }))
+    .sort((a, b) => b.at - a.at);
 // The next stop not done after k, starting over at the first; -1 when every one is done.
 export function nextStop(trip, k = -1) {
   const n = trip.stops.length;
@@ -92,16 +101,28 @@ export function leftOut(now, trips, where) {
   return putBack(trips, where).filter(s => s.items.some(it => ids.has(it.id)));
 }
 // The stops a new link would have. A stop already done isn't sent again, or its customer would be told twice. Once the
-// newest trip's items have shipped they are on that truck and gone from the plan, so its own stops left to do are sent.
+// newest trip's items have shipped they are on that truck and gone from the plan, so its own stops left to do are sent,
+// with only what shipped: the rest was left behind.
 export function nextStops(now, trips, where) {
   const last = trips[0];
   const back = putBack(trips, where);
   if (last?.items && (back.length || !allDone(last)) && [last, ...back].some(t => hasLeft(t, where)))
-    return oneOfEach([...back, ...undone(last, where)]);
+    return oneOfEach([...back, ...undone(last, where)])
+      .map(s => ({ ...s, items: hasLeft(last, where) ? s.items.filter(it => where(it.id) === "shipped") : s.items }))
+      .filter(s => s.items.length);
   const done = new Set(
     trips.flatMap(t => (t.items || []).flatMap((its, k) => (isDone(t, k) ? its.map(it => it.id) : []))),
   );
   return now.map(s => ({ ...s, items: s.items.filter(it => !done.has(it.id)) })).filter(s => s.items.length);
+}
+// What the driver's link has and the truck doesn't, once the truck's items have shipped: the stops left to do with items
+// that haven't. Or they are still to ship: nobody says when the truck leaves. What was never on the link isn't in it.
+export function notShipped(trips, where) {
+  const last = trips[0];
+  if (!last?.items || !hasLeft(last, where)) return [];
+  return undone(last, where)
+    .map(s => ({ ...s, items: s.items.filter(it => where(it.id) === "here") }))
+    .filter(s => s.items.length);
 }
 // The plan's stops aren't the ones the driver has. Once the truck's items have shipped, what the plan has left is for
 // another truck, and isn't a change.
