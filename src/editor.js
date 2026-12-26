@@ -87,6 +87,9 @@ const esc = s =>
   String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const find = id => E.draft.find(i => i.id === id);
 const dirty = () => JSON.stringify(E.draft) !== E.baseJson;
+// Racks and shelves on the plan with sizes typed and not saved, their form gone; and whether any are, open form too.
+const keptOnPlan = () => H.keptRacks().filter(id => E.draft.some(i => i.id === id));
+const racksTyped = () => keptOnPlan().length > 0 || H.rackFormChanged(H.panel.querySelector(".rackform"));
 // What to call an item: docks are numbered in plan order (Dock 1 is D-1 on the dock labels); floor storage is named
 // with its letter, which tells two of the same name apart.
 const label = it =>
@@ -143,6 +146,8 @@ export const box = () => (E.drag ? E.vb : null);
 //   rackForm(el, rackId): put the rack's length and levels form in el (it saves on its own, with Save rack, or with the plan's Save)
 //   saveRackForm(form): the plan's own Save saves that form too: null (nothing changed in it), { name, words } saved, or
 //     { name, bad } refused, and the plan isn't saved either
+//   keepRackForm(form): the form is going (another shape picked): what was typed in it is kept until Save or Cancel
+//   keptRacks(): the ids kept so; rackFormChanged(form): whether that form has something typed in it
 //   plan(): the items shown now        show(items): draw these items (with overlay())
 //   box(): the shown part of the plan  save(items, baseRev): Sync.saveLayout
 //   end(items | null): editing ended; show these, or the latest saved plan
@@ -198,7 +203,7 @@ export function setup(hooks) {
     }
   });
   addEventListener("beforeunload", e => {
-    if (E.on && dirty()) {
+    if (E.on && (dirty() || racksTyped())) {
       e.preventDefault();
       e.returnValue = "";
     }
@@ -278,7 +283,7 @@ export function adminLost() {
 
 // Leaves the editor when nothing on the plan was changed (Show me's last rack): false when there is something to save.
 export function leaveUnchanged() {
-  if (!E.on || E.saving || E.conflict || dirty()) return false;
+  if (!E.on || E.saving || E.conflict || dirty() || racksTyped()) return false;
   end(null);
   return true;
 }
@@ -555,6 +560,7 @@ function panel(force) {
         h += `<p class="legend">GK's measured sizes: walls 195 × 175 ft, and every area, floor storage, shelf and stage zone at its real size and place from the measurements. Names and colours stay.</p><div class="btns"><button class="btn" type="button" data-ed-act="builtin">Use GK's measured sizes</button></div>`;
     }
   }
+  if (!keep) H.keepRackForm(H.panel.querySelector(".rackform"));
   H.panel.innerHTML = h;
   const host = H.panel.querySelector(".edrack");
   if (host && keep && keep.querySelector(".rackform")) host.replaceWith(keep);
@@ -1112,7 +1118,7 @@ function barClick(e) {
     H.panel.querySelector("h3").focus({ preventScroll: true });
   } else if (a === "undo") undo();
   else if (a === "cancel") {
-    if (dirty() && !confirm("Throw away your changes to the floor plan?")) return;
+    if ((dirty() || racksTyped()) && !confirm("Throw away your changes to the floor plan?")) return;
     end(null);
   } else if (a === "save") save(E.base.rev);
   else if (a === "mine") save(E.conflict.rev);
@@ -1138,6 +1144,7 @@ function barClick(e) {
   }
 }
 
+const andList = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 async function save(rev) {
   // Checked against the newest plan this screen knows of (on Keep mine: theirs), so no dock is taken away.
   E.bad = planProblems(E.draft, undefined, savedDocks(E.conflict || E.newer || E.base));
@@ -1158,16 +1165,25 @@ async function save(rev) {
         `${r.name}'s labels were printed, so it is taken off the floor plan only with Delete, which asks first. Undo, or keep the other version.`,
       );
   if (E.bad.length) return bar();
-  // A rack's or shelf's form open beside the plan is saved too: what was typed in it isn't lost with the editor closing.
-  const rack = H.saveRackForm(H.panel.querySelector(".rackform"));
-  if (rack && rack.bad) {
-    E.bad = [`${rack.name} isn't saved yet, so the floor plan isn't either. ${rack.bad}`];
-    return bar();
+  // Sizes typed for racks and shelves are saved too, the open form's and the kept ones': not lost with the editor
+  // closing. One that can't be saved is opened, so what's wrong is beside it.
+  const racks = [];
+  for (const id of [null, ...keptOnPlan()]) {
+    if (id && !H.keptRacks().includes(id)) continue; // the open one, just saved
+    if (id) select(id);
+    const r = H.saveRackForm(H.panel.querySelector(".rackform"));
+    if (r && r.bad) {
+      E.bad = [`${r.name} isn't saved yet, so the floor plan isn't either. ${r.bad}`];
+      return bar();
+    }
+    if (r) racks.push(r);
   }
+  const saved = racks.map(r => r.name),
+    rackWords = [...new Set(racks.map(r => r.words))].join(" ");
   // Nothing changed: there's nothing to send (and nobody else's save to choose against).
   if (!dirty() && !E.conflict) {
     end(null);
-    H.toast(rack ? `${rack.name} saved. ${rack.words}` : "No changes to save.");
+    H.toast(racks.length ? `${andList(saved)} saved. ${rackWords}` : "No changes to save.");
     return;
   }
   const run = E.session;
@@ -1205,6 +1221,6 @@ async function save(rev) {
     moved = E.pinBase && H.pinsFollow ? H.pinsFollow(E.pinBase, E.draft) : 0;
   end(E.draft);
   H.toast(
-    `${rack ? `Floor plan and ${rack.name} saved. ${rack.words}` : "Floor plan saved."} Every phone shows it within seconds.${moved ? ` ${moved === 1 ? "1 pin" : `${moved} pins`} moved with the plan.` : ""}${missing ? ` Still to measure: ${missing}` : ""}`,
+    `${racks.length ? `${andList(["Floor plan", ...saved])} saved. ${rackWords}` : "Floor plan saved."} Every phone shows it within seconds.${moved ? ` ${moved === 1 ? "1 pin" : `${moved} pins`} moved with the plan.` : ""}${missing ? ` Still to measure: ${missing}` : ""}`,
   );
 }

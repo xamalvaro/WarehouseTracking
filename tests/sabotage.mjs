@@ -589,7 +589,17 @@ export const SABOTAGE = [
     put: "      return null;",
     fails: [
       "the floor plan's Save stops on a rack number that can't be saved, and says which rack",
-      "the floor plan's Save saves the open rack too, and keeps the depth and height another admin saved while its form was open",
+      "the floor plan's Save saves a rack typed in before another shape was tapped, and keeps the depth and height another admin saved while its form was open",
+    ],
+  },
+  {
+    name: "Another shape tapped drops what was typed for a rack (AT2)",
+    file: "src/editor.js",
+    find: '  if (!keep) H.keepRackForm(H.panel.querySelector(".rackform"));',
+    put: "",
+    fails: [
+      "selected again, a rack's form has what was typed, not saved yet; Put back the saved sizes drops it",
+      "the floor plan's Save saves a rack typed in before another shape was tapped, and keeps the depth and height another admin saved while its form was open",
     ],
   },
   {

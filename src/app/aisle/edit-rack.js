@@ -42,7 +42,7 @@ export const rackFormHtml = (D, cancel) => {
   const lv = draftList(D),
     sh = D.shelf,
     side = v => shelfSideWords(v, BY[D.id]);
-  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : RACK_LEN_MIN}" max="${RACK_LEN_MAX}" value="${D.len}" inputmode="numeric" data-infeet><small class="infeet">${inFeet(D.len)}</small></label>${sh ? "" : `<label>Bay length (in)<input name="bay" type="number" min="${BAY_MIN}" max="${BAY_MAX}" value="${D.bay ?? ""}" inputmode="numeric" placeholder="Not set (8 ft sections)" data-infeet><small class="infeet">${inFeet(D.bay)}</small><small class="bayw">${bayLine(D.len, D.bay)}</small></label>`}<label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered" data-infeet><small class="infeet">${inFeet(D.depth)}</small>${sh ? "" : DEPTH_PIC}</label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
+  return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate>${D.kept ? `<div class="warnbox lvguess"><p>Not saved yet: what you typed is kept until you press Save.</p><button class="btn" type="button" data-rk="putback">Put back the saved sizes</button></div>` : ""}<label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : RACK_LEN_MIN}" max="${RACK_LEN_MAX}" value="${D.len}" inputmode="numeric" data-infeet><small class="infeet">${inFeet(D.len)}</small></label>${sh ? "" : `<label>Bay length (in)<input name="bay" type="number" min="${BAY_MIN}" max="${BAY_MAX}" value="${D.bay ?? ""}" inputmode="numeric" placeholder="Not set (8 ft sections)" data-infeet><small class="infeet">${inFeet(D.bay)}</small><small class="bayw">${bayLine(D.len, D.bay)}</small></label>`}<label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered" data-infeet><small class="infeet">${inFeet(D.depth)}</small>${sh ? "" : DEPTH_PIC}</label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
   ${sh ? "" : levelsForHtml(D)}<div class="lvbox" style="display:grid;gap:6px">${lv && D.pick === "all" ? LEVELS_PIC : ""}${
     lv
       ? `<span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess. ` : ""}${D.pick === "all" ? "Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)" : `Bay ${D.pick}'s levels, bottom first`}</span>`
@@ -124,10 +124,46 @@ const rackChanged = D =>
   );
 // The levels' heights alone, to tell whether a guess was looked at: a new name or weight limit says nothing of them.
 const heights = levels => levels.map(l => l.clear).join();
+// Forms left with something typed in them (another shape picked on the floor plan), by rack or shelf: kept like every
+// other change to the plan, until its Save or Cancel.
+const KEPT = new Map();
+const isDraftOf = form => !!form && !!st.rackDraft && form.dataset.rack === st.rackDraft.id && !!RK(st.rackDraft.id);
+export function keepRackForm(form) {
+  if (!isDraftOf(form)) return;
+  const D = syncDraft(form);
+  if (rackChanged(D)) KEPT.set(D.id, D);
+  else KEPT.delete(D.id);
+}
+export const keptRacks = () => [...KEPT.keys()];
+export const forgetKept = () => KEPT.clear();
+export const rackFormChanged = form => isDraftOf(form) && rackChanged(syncDraft(form));
+// The form for a rack picked on the plan: as saved now, with what was typed and kept put on top. A box left with text
+// that isn't a number starts from what's saved.
+export function openRackDraft(id) {
+  const D = rackDraftOf(id),
+    K = KEPT.get(id);
+  if (!K) return D;
+  const put = (k, was) => {
+    if (!Object.is(K[k], was) && !Number.isNaN(K[k])) D[k] = K[k];
+  };
+  put("len", K.len0);
+  put("depth", K.depth0);
+  put("bay", K.bay0);
+  if (D.shelf) put("reach", K.reach0);
+  const lvs = list => list.map(l => (Number.isNaN(l.maxWeight) ? { ...l, maxWeight: l.w0 ?? null } : l));
+  if (bayKey(K.levels) !== K.levels0) D.levels = lvs(K.levels);
+  for (const n of new Set([...Object.keys(K.bays), ...Object.keys(K.bays0)]))
+    if (bayKey(K.bays[n]) !== (K.bays0[n] ?? bayKey())) {
+      if (K.bays[n]) D.bays[n] = lvs(K.bays[n]);
+      else delete D.bays[n];
+    }
+  D.kept = rackChanged(D);
+  return D;
+}
 // The floor plan's own Save, with a rack's or shelf's form open beside it: its changes are saved too, never dropped.
 // null: nothing to save. { name, words }: saved. { name, bad }: refused, or a question the form asks first.
 export function saveOpenRack(form) {
-  if (!form || !st.rackDraft || form.dataset.rack !== st.rackDraft.id || !RK(st.rackDraft.id)) return null;
+  if (!isDraftOf(form)) return null;
   const D = syncDraft(form),
     name = RK(D.id).name;
   if (!rackChanged(D)) return null;
@@ -152,6 +188,12 @@ export function redrawRackForm(form) {
   return host.querySelector(".rackform");
 }
 export function rackAct(form, b) {
+  if (b.dataset.rk === "putback") {
+    KEPT.delete(st.rackDraft.id);
+    st.rackDraft = rackDraftOf(st.rackDraft.id);
+    redrawRackForm(form)?.querySelector(`[name="len"]`)?.focus();
+    return;
+  }
   const D = syncDraft(form);
   // Redrawing would clear text the number box can't read, so say what's wrong first.
   if (Number.isNaN(D.depth))
@@ -409,6 +451,7 @@ export function saveRack(form, fromPlan) {
     // In the floor-plan editor: the form stays, filled in from what was just saved; the plan shows the new length.
     // The overview (the plan's rack, the fill gauges, the tiles) shows the new size.
     const host = form.parentElement;
+    KEPT.delete(r.id);
     st.rackDraft = rackDraftOf(r.id);
     host.innerHTML = rackFormHtml(st.rackDraft, false);
     Editor.rackSaved();
