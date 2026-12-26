@@ -22,7 +22,7 @@ import { closeWeights, enteringWeights, mayLoad, renderAxles, resetAxles, wireAx
 import { flatView, typeColor } from "./flat-view.js";
 import { renderHolding } from "./hold-list.js";
 import { holdingOf } from "./holding.js";
-import { KEPT, OPEN, followList, idsNow, loadKept, saveKept } from "./kept.js";
+import { KEPT, OPEN, begun, followList, idsNow, isBehind, loadKept, saveKept } from "./kept.js";
 import { close3dTruck, leaveLook, renderLook, show3dTruck, wants3d, wireLook } from "./look-3d.js";
 import { NO_ROOM, emptyWords, isWhy, leftHtml, leftReasons, nameHtml, sizeWords } from "./left-out.js";
 import {
@@ -55,12 +55,12 @@ import {
 } from "./moving.js";
 import { leaveOurs, listenOurs, renderTrucks, truckNow, wireOurs } from "./our-trucks.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
-import { leaveSaved, listenSaved, mayLeave, openListed, openSaved, renderPlans, wirePlans } from "./plans.js";
+import { leaveSaved, listenSaved, mayLeave, openById, openListed, openSaved, renderPlans, wirePlans } from "./plans.js";
 import { sheetHtml } from "./sheet.js";
 import { renderSideDoor, wireSideDoor } from "./side-door.js";
 import { putWords } from "./steps.js";
 import { moveStop, stopColor, stopsHtml, stopsOf } from "./stops.js";
-import { leaveTrip, renderTrip, wireTrip } from "./trip.js";
+import { leaveTrip, openTrip, renderTrip, wireTrip } from "./trip.js";
 import { wordsFor } from "./van-words.js";
 import { NO_WEIGHT, canStackOn, chooseHtml, setStackOk, stackOk, stackWords, tickBoxes, ticked } from "./stacking.js";
 
@@ -111,8 +111,11 @@ function planNow() {
   const its = [...new Set(idsNow())].map(findAny).filter(it => it && !it.shippedAt),
     held = its.filter(onHold),
     truck = truckNow(),
-    going = its.filter(it => !onHold(it)),
-    stops = stopsOf(going),
+    // Left behind while loading: not on this truck, but still of its stop, which is short of it.
+    stays = it => begun(KEPT.loading) && isBehind(KEPT.loading, it.id),
+    free = its.filter(it => !onHold(it)),
+    going = free.filter(it => !stays(it)),
+    stops = stopsOf(free),
     several = stops.length > 1,
     stopAt = new Map(stops.flatMap((s, k) => s.its.map(it => [it.id, k]))),
     items = going.map(it => ({
@@ -159,7 +162,10 @@ function planNow() {
     several,
     stopAt, // an item's id → its stop's place in stops
     loads: placed.map(p => ({ ...p, c: several ? stopColor(stopAt.get(p.id)) : typeColor(findAny(p.id).type) })),
-    left: left.map(x => ({ it: findAny(x.id), why: x.why })),
+    left: [
+      ...left.map(x => ({ it: findAny(x.id), why: x.why })),
+      ...free.filter(stays).map(it => ({ it, why: "behind" })),
+    ],
   };
 }
 
@@ -459,19 +465,20 @@ function renderPicked({ loads, several, stopAt }) {
 
 const pressStart = () => (loadedWords() || mayLoad(planNow())) && enterSteps();
 // plans: opened for its saved plans, with nothing on the pick list to plan. load: everything is picked, so straight to
-// loading by the saved plan, while there still is one.
-export function openTruck({ plans = false, load = false } = {}) {
+// loading by the saved plan, while there still is one. trip: a saved plan's id, opened with what its driver pressed.
+export function openTruck({ plans = false, load = false, trip = "" } = {}) {
   startOver();
   stopLoading();
   showSteps(false);
   openDlg("truck"); // before the pick list goes out of reach, so Close knows where the cursor was
   $("#pick").inert = true;
   $("#truck").scrollTop = $("#tkSide").scrollTop = 0;
-  const listed = !plans && openListed();
+  const listed = !plans && !trip && openListed();
   renderTruck();
   listenOurs();
   listenSaved();
   if (plans) openSaved();
+  else if (trip) openById(trip, () => openTrip(trip));
   else if (load && listed && !$("#tkStart").hidden) pressStart();
 }
 // Another plan is on the page: nothing picked or opened in it yet.

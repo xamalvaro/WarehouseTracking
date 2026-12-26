@@ -35,6 +35,7 @@ let list = null, // the saved plans, newest change first; null until heard
   stopList = null,
   waiting = false, // Plan truck was pressed before the plans were heard, and nothing was touched on the page since
   stopOne = null,
+  stopAsk = null, // a plan asked for by its id is on its way
   naming = "new", // what the name box is for: "new", "copy" (mine, beside theirs) or "rename"
   P = null, // the plan on the page, from planNow() in truck-page.js
   page = { planNow: () => null, draw: () => {}, turned: () => {} };
@@ -172,6 +173,8 @@ const keptOf = b => ({
 function show(d) {
   stopOne?.();
   stopOne = null;
+  stopAsk?.();
+  stopAsk = null;
   if (!d) return setOpen(null);
   const base = baseOf(d),
     o = {
@@ -425,6 +428,19 @@ export function renderPlans(p, put) {
 export function openSaved() {
   showPanel("#tkPlans");
   page.draw();
+}
+// Opens a plan the overview names (a driver running late), then: what to do once it is on the page.
+export function openById(id, then) {
+  stopAsk = Sync.listenPlan(id, d => {
+    if (!d) {
+      stopAsk?.();
+      stopAsk = null;
+      return toast("That plan was deleted.");
+    }
+    show(d);
+    page.turned();
+    then();
+  });
 }
 function openPlan(d) {
   if (!mayLeave()) return;
