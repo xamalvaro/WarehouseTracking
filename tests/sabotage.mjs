@@ -1070,6 +1070,13 @@ export const SABOTAGE = [
     fails: ["import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read"],
   },
   {
+    name: "a row's quantity is ignored without a word",
+    file: "src/app/settings/import-items.js",
+    find: "      counted = rows.filter(x => x.qty),",
+    put: "      counted = [],",
+    fails: ["import: a row with a quantity of 3 says it adds only 1 item"],
+  },
+  {
     name: "an Excel file is refused as not a CSV (II)",
     file: "src/app/settings/import-items.js",
     find: "    const xlsx = /\\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);",

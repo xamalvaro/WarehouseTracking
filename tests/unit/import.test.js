@@ -67,6 +67,9 @@ test("import (SU:1): columns found by heading in any order; the Excel export's o
   const r = readItems("Label,Height (in),TYPE,Weight (lbs),Width (in),Length (in),job,customer,Aisle\nI-7KQ2,50,Un-palletized,,48,40,Ridgeview Elementary,Test Builders,B\n");
   assert.deepEqual(r.ready[0].item, { customer: "Test Builders", job: "Ridgeview Elementary", po: "", note: "", type: "unpal", l: 40, w: 48, h: 50 });
   assert.deepEqual(r.ignored, ["Label", "Aisle"]);
+  // A quantity other than 1 is pointed out, the row still one item.
+  const q = readItems("Length,Width,Height,Qty\n1,1,1,3\n1,1,1,1\n1,1,1,\n1,1,1,\"1,200 pcs\"\n1,1,1,0\n");
+  assert.deepEqual(q.ready.map(x => x.qty && x.qty.says), ["3", null, null, "1,200 pcs", "0"]);
 });
 
 test("import (SU:1): a file that can't be read at all says why", () => {

@@ -146,6 +146,8 @@ function renderImport() {
       plan = r.hasWhere && IM.readWhere ? planWhere(rows, IM.readWhere) : [],
       put = plan.filter(x => x.put).length,
       off = rows.map((x, k) => ({ line: x.line, why: plan[k]?.why })).filter(x => x.why),
+      // Rows whose quantity isn't 1: each still adds one item, said plainly so the count isn't wrong from day one.
+      counted = rows.filter(x => x.qty),
       // Rows read leniently (II): imported, each saying what was read differently from the file.
       eased = rows.filter(x => x.warn?.length);
     IM.shown = r.hasWhere ? planKey(plan) : "";
@@ -153,7 +155,11 @@ function renderImport() {
       r.hasWhere && n
         ? `<p><b>${put === n ? (n === 1 ? "It goes" : `All ${n} go`) : put ? `${put} ${put === 1 ? "goes" : "go"}` : "None go"} where the file says.</b>${off.length ? ` ${off.length} ${off.length === 1 ? "goes" : "go"} to Needs a spot:` : ""}</p>${off.length ? rowList(off, x => x.why) : ""}`
         : "";
-    box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${whereHtml}${
+    box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${
+      counted.length
+        ? `<div class="warnbox">${plural(counted.length, "row has", "rows have")} a quantity, but each row adds only 1 item. If the quantity means separate items, give each one its own row in the file and import it again. If it means pieces in one load, import it as it is.</div>${rowList(counted, x => `${x.qty.head} says ${x.qty.says}, but it adds 1 item.`)}`
+        : ""
+    }${whereHtml}${
       r.refused.length
         ? `<div class="warnbox">${plural(r.refused.length, "row can't", "rows can't")} be imported. Fix ${r.refused.length === 1 ? "it" : "them"} in the file and import it again${r.ready.length ? ", or import the rest now" : ""}.</div>${rowList(r.refused, x => x.why)}`
         : ""

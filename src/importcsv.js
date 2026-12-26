@@ -51,6 +51,15 @@ const COLUMNS = [
   // Where it is (the import's Where column): a label's code or the Excel export's Where; read by readWhere below.
   ["where", "Where", ["where", "location"]],
 ];
+// Headings of a quantity column. A row is always one item, because a quantity can mean pieces on one pallet, so the
+// column isn't imported; a row where it isn't 1 says so in the check (`qty`).
+const QTY_HEADS = ["qty", "quantity", "qtyonhand", "quantityonhand", "onhand", "count", "pcs", "pieces", "piececount", "#ofpieces", "noofpieces", "units"];
+// The row's quantity as { head, says }, when it is a number other than 1 ("3", "1,200", "3 pcs"); otherwise null.
+function qtyOf(cells, i, head) {
+  const says = i < 0 ? "" : String(cells[i] ?? "").replace(/\s+/g, " ").trim(),
+    n = says.replace(/,/g, "").match(/^\d+(\.\d+)?/);
+  return n && +n[0] !== 1 ? { head: head.trim().slice(0, 40), says: says.slice(0, 20) } : null;
+}
 // A size or weight heading's unit, from its end ("lengthft" → ft); none: inches, or pounds.
 const UNIT_OF = h => (h.match(/(inches|inch|in|feet|ft|cm|mm|kgs|kg|m)$/) || [])[1] || "";
 const NAME = Object.fromEntries(COLUMNS.map(([k, head]) => [k, head.replace(/ \(.*\)$/, "")]));
@@ -247,8 +256,8 @@ function readRow(cells, at, unit, own) {
 
 // The whole file, checked. `onMap`: the items already in the warehouse (not shipped), for skipping.
 // Returns { err } when the file can't be read at all, otherwise
-// { ready: [{ line, item, where, warn }], refused: [{ line, why }], skipped: [{ line, item, where, warn }],
-//   ignored: ["Label", ...], hasWhere }. warn: what was read leniently in that row ([] when nothing). where: the row's Where cell as typed ("" when empty or when the file has no Where column).
+// { ready: [{ line, item, where, warn, qty }], refused: [{ line, why }], skipped: [{ line, item, where, warn, qty }],
+//   ignored: ["Label", ...], hasWhere }. warn: what was read leniently in that row ([] when nothing). qty: its quantity when that isn't 1 (qtyOf), or null. where: the row's Where cell as typed ("" when empty or when the file has no Where column).
 // own: the company's own fields that are on ([{ id, name }], What you track): each read from a column headed with its name.
 export function readItems(text, onMap = [], own = []) {
   if (String(text || "").length > MAX_BYTES) return { err: "This file is over 2 MB. Split it into smaller files." };
@@ -272,6 +281,8 @@ export function readItems(text, onMap = [], own = []) {
     if (i >= 0) at[f.id] = i;
     return i >= 0;
   });
+  // One of the company's own fields named "Qty" is kept on the item, so it isn't looked at here.
+  const qtyAt = keys.findIndex((h, j) => QTY_HEADS.includes(h) && !Object.values(at).includes(j));
   const ignored = head.cells.filter((h, i) => h.trim() && !Object.values(at).includes(i)).map(h => h.trim());
   // Only the sizes are needed: in Length, Width and Height columns, or all three in a Dimensions column.
   const missing = at.dims === undefined ? ["l", "w", "h"].filter(k => at[k] === undefined) : [];
@@ -286,12 +297,13 @@ export function readItems(text, onMap = [], own = []) {
     refused = [],
     skipped = [];
   for (const r of body) {
-    const x = readRow(r.cells, at, unit, own);
+    const x = readRow(r.cells, at, unit, own),
+      qty = qtyOf(r.cells, qtyAt, head.cells[qtyAt] || "");
     if (x.why) refused.push({ line: r.line, why: x.why.join("; ") });
     else if (have.get(sameKey(x.item))) {
       have.set(sameKey(x.item), have.get(sameKey(x.item)) - 1);
-      skipped.push({ line: r.line, item: x.item, where: x.where, warn: x.warn });
-    } else ready.push({ line: r.line, item: x.item, where: x.where, warn: x.warn });
+      skipped.push({ line: r.line, item: x.item, where: x.where, warn: x.warn, qty });
+    } else ready.push({ line: r.line, item: x.item, where: x.where, warn: x.warn, qty });
   }
   return { ready, refused, skipped, ignored, hasWhere: at.where !== undefined };
 }

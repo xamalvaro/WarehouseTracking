@@ -15,9 +15,9 @@ import { sam, ana, sectionClean } from "./start.mjs";
   await until(() => P.evaluate(() => !!window.__app?.peek?.("impDup")));
   const csv = rows => ({ name: "items.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\r\n") + "\r\n") });
   const FILE = csv([
-    "Customer,Job,PO,Item #,Type,Length (in),Width (in),Height (in),Weight (lbs),Notes,Label",
+    "Customer,Job,PO,Item #,Type,Length (in),Width (in),Height (in),Weight (lbs),Notes,Label,Qty",
     // Alpha is read leniently but needs no word (II): letters in its item #, its length in feet and inches.
-    'Test Builders,Import Alpha,PO-1,AB-1,Pallet,"3\' 4""",48,50,"1,200",Top heavy,X',
+    'Test Builders,Import Alpha,PO-1,AB-1,Pallet,"3\' 4""",48,50,"1,200",Top heavy,X,3',
     "Test Builders,Import Gamma,PO-2,,Box,,20,20,,,",
     "Test Builders,Import Beta,,,Drum,36,44,30,,,",
     "Test Builders,Import Duplicate,PO-7,,Box,20,20,10,,,",
@@ -85,6 +85,7 @@ import { sam, ana, sectionClean } from "./start.mjs";
   await P.setInputFiles("#importFile", FILE);
   const chk = await until(async () => /2 items ready to import/.test(await box()) && box());
   ok("import: the file is checked first: ready rows, rows that can't be imported with their row and why, rows read with a change, skipped rows, columns not read", !!chk && /1 row can't be imported/.test(chk) && /Row 3: Length is missing/.test(chk) && /1 row is imported with a change/.test(chk) && /Row 4: Type "Drum" isn't one the map has: imported as Stock items/.test(chk) && /1 row has the same customer, job, PO and item #/.test(chk) && /Row 5: Test Builders · Import Duplicate · PO PO-7/.test(chk) && /Columns not read: Label/.test(chk), chk || await box());
+  ok("import: a row with a quantity of 3 says it adds only 1 item", !!chk && /1 row has a quantity, but each row adds only 1 item/.test(chk) && /Row 2: Qty says 3, but it adds 1 item/.test(chk), chk || await box());
   ok("…nothing is saved before Import", (await list("items")).length === before);
   ok("…its button says how many", (await goText()) === "Import 2 items");
   await step(() => P.check("#impAnyway"));
