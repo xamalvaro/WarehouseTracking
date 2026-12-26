@@ -300,6 +300,21 @@ export const SABOTAGE = [
     put: "\n",
     fails: ["…a limit of 150 saved there takes it off Needs attention on the other phone"],
   },
+  // The scanner with no signal (report round 2, 14).
+  {
+    name: "The scanner doesn't say there is no signal (SN)",
+    file: "src/main.js",
+    find: 'noSignal = !s.online || slow ? ',
+    put: 'noSignal = false ? ',
+    fails: ["offline: the scanner says the scan is saved on this phone and not sent yet"],
+  },
+  {
+    name: "Items in hand don't show their label's code (SN)",
+    file: "src/app/scan/scan-sheet.js",
+    find: '${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small>',
+    put: '${esc(placeText(it))}</small>',
+    fails: ["…Carry both turns on Move several and keeps both in hand, each with its label's code"],
+  },
   // Today's activity (TA, 2026-12-16): only today's events, and a change from another phone shows while it's open.
   {
     name: "Today's activity lists every day, not only today (TA)",
