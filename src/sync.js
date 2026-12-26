@@ -13,7 +13,7 @@ import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
 import { CUSTOMER_EMAILS, LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
 import {
-  toDoc, diffFields, same, cleanRack, codeFor, numberOf, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
+  toDoc, diffFields, same, cleanRack, codeFor, numberOf, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS, goodHold
 } from "./model.js";
 
 let db = null, auth = null, user = null, keeps = false;
@@ -318,6 +318,11 @@ export function listen(dataFn, statusFn) {
     const d = s.exists() ? s.data() : {};
     onData({ company: { name: typeof d.name === "string" ? d.name : null, logo: typeof d.logo === "string" ? d.logo : null, theme: typeof d.theme === "string" ? d.theme : null, tooLongDays: d.tooLongDays, contact: d.contact, fields: d.fields } });
   }, () => {}));
+  // Everything on hold for a customer or a job (ADR 0033).
+  unsubs.push(onSnapshot(doc(db, "meta", "holds"), s => {
+    const h = s.exists() ? s.data().holds : null;
+    onData({ holds: Object.fromEntries(Object.entries(h || {}).filter(([, v]) => goodHold(v))) });
+  }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "seq"), s => {
     const d = s.exists() ? s.data() : {};
     seq = { item: Number.isInteger(d.item) ? d.item : ITEM_START, blank: Number.isInteger(d.blank) ? d.blank : BLANK_START };
@@ -596,6 +601,11 @@ export function saveCompany(ch) {
   if ("fields" in ch) out.fields = ch.fields;
   send(setDoc(doc(db, "meta", "company"), out, { merge: true }));
 }
+
+// A group hold (ADR 0033), put on (hold: { customer, job?, why, by, t }) or released (null) by an admin, from an item's
+// details, a load's pop-up or the Storage report. One a save, so two admins' holds both stay.
+export const saveHold = (key, hold) =>
+  send(setDoc(doc(db, "meta", "holds"), { holds: { [key]: hold || deleteField() }, last: key }, { merge: true }));
 
 // The allowed list (SU:5a, admins only; the rules refuse anyone else and anyone's change to their own entry).
 // Adding someone already on it only sets their admin flag; the screen says so before it gets here.

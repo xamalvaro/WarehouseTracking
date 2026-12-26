@@ -6,7 +6,8 @@
 import "../../truck.css";
 import { legWeights } from "../../axles.js";
 import { checkPlaces, neverFits, packTruck, sideDoorOf, trucksNeeded } from "../../packer.js";
-import { goodWeight, onHold } from "../../model.js";
+import { goodWeight } from "../../model.js";
+import { onHold } from "../base/holds.js";
 import { $, esc, plural, toast } from "../base/dom.js";
 import { dlgClosed, dlgStays, openDlg, closeDlg } from "../base/dialogs.js";
 import { findAny } from "../base/item-lists.js";

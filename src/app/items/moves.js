@@ -3,7 +3,8 @@ import { shipmentsOf } from "../../shipments.js";
 import { labelWords } from "../../storage.js";
 import { sectionSpan, sectionAt, levelsIn } from "../../racks.js";
 import * as Sync from "../../sync.js";
-import { misfit, onFloor, onOther, OTHER, onHold } from "../../model.js";
+import { misfit, onFloor, onOther, OTHER } from "../../model.js";
+import { onHold, holdWhy } from "../base/holds.js";
 import { openSupplies } from "../../supplies.js";
 import { ME, $, esc, plural, toast } from "../base/dom.js";
 import { RK, FC, faceOfItem } from "../base/racks-drawn.js";
@@ -207,7 +208,7 @@ export function shipItems(ids, dock) {
 export const heldOf = ids => ids.map(findAny).filter(onHold);
 export const heldWords = held =>
   held.length === 1
-    ? `${labelName(held[0])} is on hold (${held[0].hold}), so it stayed. An admin releases it before it can ship.`
+    ? `${labelName(held[0])} is on hold (${holdWhy(held[0])}), so it stayed. An admin releases it before it can ship.`
     : `${plural(held.length, "item is", "items are")} on hold, so they stayed. An admin releases them before they can ship.`;
 // Another spot for items that did not fit: the nearest section on a level it fits (height, weight and depth), with room for the first one.
 export function altSpot(ids, L) {
