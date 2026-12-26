@@ -43,6 +43,7 @@ const GROUPS = [
   // Only once items were moved by hand (TP:7): what a person did, and why a place can't be held any more.
   ["packed", "Didn't fit when the truck was packed"],
   ["hand", "Taken off by hand"],
+  ["behind", "Left behind while loading"],
   ["new", "Added since"],
   ["under", "Needs a place: what it was on is gone"],
   ["overlap", "Needs a place: another item is in the way of its size now"],
