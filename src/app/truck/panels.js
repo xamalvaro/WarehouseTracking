@@ -17,6 +17,7 @@ export function showPanel(sel, cursor = "h3") {
   for (const b of ["#tkTruckBtn", "#tkPlansBtn", "#tkTripBtn"])
     $(b).setAttribute("aria-expanded", String(PANELS[sel] === b));
   if (!sel) return;
+  if (sel === "#tkTrip") $("#toast").hidden = true; // "saved" is read by then, and would cover Share link on a phone held sideways
   $(sel).scrollTop = 0;
   const to = $(cursor, $(sel));
   to.focus({ preventScroll: true });

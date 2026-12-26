@@ -15,6 +15,7 @@ import { filtering, matchF } from "../aisle/filters.js";
 import { st } from "../base/state.js";
 import { floorFill } from "./floor-view.js";
 import { refresh3d } from "./view-3d.js";
+import { renderLate } from "./late-card.js";
 import { renderNeedsSpot } from "./needs-spot.js";
 import { floorStorages, floorTitle, floorLoads, OTHER_NAME } from "../base/floor-places.js";
 import { renderTrends } from "./trends.js";
@@ -94,6 +95,7 @@ export function renderOverview() {
   more.textContent = st.attnAll ? "Show fewer" : `Show all ${bad.length}`;
   more.setAttribute("aria-expanded", st.attnAll);
   renderNeedsSpot();
+  renderLate();
   renderChecklist();
   renderSpace();
   refresh3d();

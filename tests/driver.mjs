@@ -87,13 +87,19 @@ try {
   await S.screenshot({ path: SHOTS + "driver-staff-send.png" });
 
   await S.setViewportSize({ width: 320, height: 640 });
-  await S.locator("#tkTripH").scrollIntoViewIfNeeded();
+  await S.click("#tkTripShare");
   await S.waitForTimeout(300);
+  // The message is there, and on none of the buttons (Share link was under it).
+  const covered = await S.evaluate(() => {
+    const t = document.querySelector("#toast"), a = t.getBoundingClientRect();
+    if (t.hidden) return ["no message"];
+    return [...document.querySelectorAll("#tkTrip button, #truck .dclose")].filter(b => { const r = b.getBoundingClientRect(); return b.checkVisibility() && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; }).map(b => b.textContent);
+  });
   const staffSmall = () => S.evaluate(() => [...document.querySelectorAll("#truck button")].filter(b => b.checkVisibility()).map(b => [b.textContent.trim(), b.getBoundingClientRect()]).filter(([, r]) => r.height < 43.5 || r.left < 0 || r.right > innerWidth).map(([t]) => t));
   const small = await staffSmall();
   await S.evaluate(() => (document.querySelector("#truck").scrollTop = 0));
   await S.screenshot({ path: SHOTS + "driver-staff-phone.png" });
-  ok("…on a 320 px phone too: every button at least 44 px and on screen", (await S.isVisible("#tkTripQr svg")) && !small.length, small.join());
+  ok("…on a 320 px phone too: every button at least 44 px and on screen, none under the message", (await S.isVisible("#tkTripQr svg")) && !small.length && !covered.length, [...small, ...covered].join());
   await S.setViewportSize({ width: 1280, height: 860 });
 
   // ---- the driver, who isn't signed in ----
@@ -160,6 +166,12 @@ try {
   await D.click('#lateForm [type="submit"]');
   ok("…sent: the office sees how late, why and the note as typed, and the driver sees what they said", !!(await says(S, "#tkTripStops", /Harbor Library ?Traffic · <b>I-10<\/b> is shut · said \d+:\d\d [AP]M ?1 hour late/)) && !(await S.$("#tkTripStops small b")) && !!(await says(D, "#main", /1 hour late · Traffic · <b>I-10<\/b> is shut ?The warehouse can see it now\./)), (await rows()) + (await page1(D)));
   await S.screenshot({ path: SHOTS + "driver-staff-trip.png" });
+  await S.click('#truck [data-close="truck"]');
+  await S.click('#pick [data-close="pick"]');
+  const lateSays = await text(S, "#lateCard");
+  await S.screenshot({ path: SHOTS + "driver-staff-late.png" });
+  await S.click("#late button");
+  ok("The overview says who is running late, how late and why, and a tap opens This trip", /^Drivers running late ?Harbor Library · 1 hour late ?Traffic · <b>I-10<\/b> is shut · said \d+:\d\d [AP]M · Thursday, north route$/.test(lateSays) && !!(await until(() => S.isVisible("#tkTripQr svg"))) && /1 hour late/.test(await rows()), lateSays);
 
   // ---- the plan changes, and changes back ----
   const news = () => text(S, "#tkTripSay");
@@ -192,10 +204,16 @@ try {
   ok("…and a plan whose link works can't be deleted: nobody could turn it off", /Turn off link/.test(await text(S, "#toast")) && (await list("plans")).length === 1, await text(S, "#toast"));
 
   // ---- everything ships, as it will have by the time the driver presses anything ----
-  for (const [path] of ITEMS) await put(path, { ...(await get(path)), status: "shipped", rack: null, shippedAt: Date.now(), ch: new Date() });
-  await until(async () => /^0/.test(await text(S, "#tkTiles")));
+  const ship = async path => put(path, { ...(await get(path)), status: "shipped", rack: null, shippedAt: Date.now(), ch: new Date() });
+  for (const [path] of ITEMS.slice(0, -1)) await ship(path);
+  await until(async () => /^\d of 1/.test(await text(S, "#tkTiles")));
   await S.click("#tkTripBtn");
-  ok("Every item has shipped and left the plan: This trip is as it was, and isn't called changed", (await S.isVisible("#tkTrip")) && /Acme Steel.*Done .*Harbor Library.*1 hour late/.test(await rows()) && !/has changed/.test(await news()), (await text(S, "#tkTiles")) + (await rows()) + (await news()));
+  const oneShort = !!(await says(S, "#tkTripSay", /^1 item on the driver's link hasn't shipped \(Bluebird <img src=x> Interiors\)\. If the truck has left, make a new link\./));
+  ok("The truck shipped without an item: This trip says which stop is short, and offers a new link", oneShort && (await S.isVisible("#tkTripNew")), await news());
+  await S.screenshot({ path: SHOTS + "driver-staff-short.png" });
+  await ship(ITEMS.at(-1)[0]);
+  await until(async () => /^0/.test(await text(S, "#tkTiles")));
+  ok("Every item has shipped and left the plan: This trip is as it was, and isn't called changed", (await S.isVisible("#tkTrip")) && /Acme Steel.*Done .*Harbor Library.*1 hour late/.test(await rows()) && !/has changed|hasn't shipped/.test(await news()) && !(await S.isVisible("#tkTripNew")), (await text(S, "#tkTiles")) + (await rows()) + (await news()));
 
   // ---- no signal: pressed, reloaded, and sent when it is back ----
   await until(() => D.evaluate(async () => !!(await navigator.serviceWorker.getRegistration("/driver/"))?.active && (await caches.keys()).some(k => /^driver-/.test(k))));
