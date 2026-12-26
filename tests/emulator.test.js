@@ -667,6 +667,43 @@ describe("warehouse map against the emulators", () => {
       await wait(() => seen.get("a")?.flag === true);
       l.stop(); await terminate(kay.db); await deleteApp(kay.app);
     });
+    // A backup put back keeps each item's old ch, so catching up alone never hears it: meta/restored, written by hand.
+    for (const open of [false, true])
+      test(`a phone ${open ? "open during" : "opened after"} a restore shows what was put back, and reads everything only once for it`, async () => {
+        const kay = await client("kay", "ana@example.com", { keep: true }), key = "wm-sync-" + PROJECT + "-" + kay.user.uid;
+        const mine = o => item({ addedBy: "ana@example.com", ...o }), old = new Date(Date.now() - 20 * HOUR);
+        await put("items/a", { ...mine({ level: "middle" }), ch: new Date(Date.now() - 5 * HOUR) }); // moved since the backup
+        await put("items/z", { ...mine(), ch: new Date() }); await put("items/q", mine());
+        const seen = new Map(), on = d => d.items && d.items.forEach((v, k) => seen.set(k, v));
+        const visit = async () => { seen.clear(); const l = kay.sync.listen(on, () => {}); await l.firstIn; return l; };
+        const restore = async () => {
+          await put("items/a", { ...mine(), ch: old }); await put("items/back", { ...mine(), ch: old });
+          await put("meta/restored", { at: "2026-12-25 8 pm" });
+        };
+        let l = await visit();
+        await wait(() => seen.get("a")?.level === "middle" && localStorage.getItem(key));
+        l.stop();
+        if (!open) await restore();
+        l = await visit();
+        if (open) { assert.equal(seen.get("a")?.level, "middle"); await restore(); }
+        await wait(() => seen.get("a")?.level === "top" && seen.get("back"));
+        await wait(() => JSON.parse(localStorage.getItem(key)).r);
+        l.stop();
+        // The next visit catches up again: a change without ch isn't heard, so not everything was read.
+        await put("items/q", mine({ job: "Job 2" }));
+        const full = JSON.parse(localStorage.getItem(key)).full;
+        l = await visit();
+        await new Promise(r => setTimeout(r, 1000));
+        assert.equal(seen.get("q")?.job, "Job 4100");
+        assert.equal(JSON.parse(localStorage.getItem(key)).full, full);
+        l.stop(); await terminate(kay.db); await deleteApp(kay.app);
+      });
+    test("everyone on the list can read meta/restored, and nobody can write it from the app", async () => {
+      await put("meta/restored", { at: "1" });
+      assert.ok((await getDoc(doc(ana.db, "meta", "restored"))).exists());
+      for (const c of [alice, ana, bob, nobody]) await assert.rejects(rawSet(doc(c.db, "meta", "restored"), { at: "2" }), DENIED);
+      for (const c of [bob, nobody]) await assert.rejects(getDoc(doc(c.db, "meta", "restored")), DENIED);
+    });
   });
 
   describe("live sync between two phones", () => {
