@@ -24,6 +24,7 @@ import { drawItem } from "../map/draw-items.js";
 import { st } from "../base/state.js";
 import { geo, drawElev, renderSide } from "./aisle.js";
 import { persist } from "../data/saving.js";
+import { askCustomer } from "../items/customer-name.js";
 import { moveTo, endMove, drag } from "./drag-item.js";
 import { COMPANY } from "../base/company-now.js";
 
@@ -131,6 +132,11 @@ export function placeClick(e) {
     if (j) j.focus();
     return;
   }
+  const say = t => {
+    $("#msg").className = "msg";
+    $("#msg").textContent = t;
+  };
+  if (askCustomer($("#pCust"), null, () => say("Now click the spot."))) return say("Check the customer first.");
   const it = {
     type: st.draft.type,
     l: st.draft.l,

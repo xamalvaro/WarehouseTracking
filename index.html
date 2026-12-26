@@ -448,7 +448,7 @@
   <div class="view ov" id="ov">
    <div class="ovl">
     <div class="card plancard">
-     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><div class="vsw" role="group" aria-label="How the floor plan shows"><button class="btn" id="viewFlat" type="button" aria-pressed="false" title="The plan seen from straight above">Flat</button><button class="btn" id="tilt" type="button" aria-pressed="true" title="Racks and shelves standing up off the plan">Tilted</button><button class="btn" id="open3d" type="button" aria-pressed="false" hidden title="A model of the floor you can turn and zoom">3D</button></div><p id="planHint">Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
+     <div class="planhead"><h2 style="font-size:18px">Floor plan</h2><div class="vsw" role="group" aria-label="How the floor plan shows"><button class="btn" id="viewFlat" type="button" aria-pressed="false" title="The plan seen from straight above">Flat</button><button class="btn" id="tilt" type="button" aria-pressed="true" title="Racks and shelves standing up off the plan">Tilted</button><button class="btn" id="open3d" type="button" aria-pressed="false" hidden title="A model of the floor you can turn and zoom">3D</button></div><p id="planHint">Click either side of a rack to walk into that aisle, or a shelf or floor storage to look inside it.</p><div class="tools"><button class="btn" id="spotOv" type="button">Find a spot</button><button class="btn" id="countOv" type="button">Count</button><button class="btn pickbtn" id="pickOv" type="button">Pick list</button><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn go" id="setupOpen" type="button" hidden>Set up your warehouse</button><button class="btn" id="editPlan" type="button" hidden disabled>Edit floor plan</button></div></div>
      <div class="edbar" id="edbar" role="region" aria-label="Edit floor plan" hidden></div>
      <div class="edbar pinbar" id="pinbar" role="region" aria-label="Pin on the floor plan" hidden></div>
      <div id="planwrap"></div>
@@ -483,6 +483,7 @@
      <button class="btn" id="addHere" type="button">Add item here</button>
      <button class="btn" id="spotAv" type="button">Find a spot</button>
      <button class="btn" id="countAv" type="button">Count this side</button>
+     <button class="btn pickbtn" id="pickAv" type="button">Pick list</button>
      <button class="btn" id="editRack" type="button" hidden>Edit rack</button>
     </div>
    </div>
@@ -503,6 +504,7 @@
     <div class="acts">
      <button class="btn" id="spotFv" type="button">Find a spot</button>
      <button class="btn" id="countFv" type="button">Count this floor storage</button>
+     <button class="btn pickbtn" id="pickFv" type="button">Pick list</button>
     </div>
    </div>
    <div class="avgrid" id="fvbody">
@@ -559,6 +561,8 @@
   <section class="tkstage" aria-label="The truck">
    <div class="tktools"><div class="tkprog" id="tkProg" hidden><b id="tkProgN"></b><div class="prog"><i id="tkProgBar"></i></div></div><button class="btn tktruck" id="tkTruckBtn" type="button" aria-expanded="false" aria-controls="tkWhich"><small>Truck</small> <b id="tkTruckName"></b><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="tkmvtools" id="tkMvTools" hidden><button class="btn" id="tkUndo" type="button">Undo</button><button class="btn" id="tkRepack" type="button">Pack again</button></div><div class="cuseg tklook" id="tkLook" role="group" aria-label="View"><button class="btn" id="tk3d" type="button" aria-pressed="false">3D</button><button class="btn" id="tkFlat" type="button" aria-pressed="true">Flat</button></div></div>
    <!-- Our trucks and saved plans (TP:6): one panel at a time (src/app/truck/panels.js). -->
+   <!-- The pick list's saved plan (src/app/truck/plans.js, renderListed). -->
+   <div class="tkstack tklisted" id="tkListed" hidden><span id="tkListedSay" role="status"></span><button class="btn" id="tkListedGo" type="button" aria-describedby="tkListedSay"></button></div>
    <div class="tkpanels" id="tkPanels">
     <section class="tkpanel" id="tkWhich" aria-labelledby="tkWhichH" hidden><h3 id="tkWhichH" tabindex="-1">Which truck?</h3><ul class="ctlist" id="tkTruckList"></ul><div class="btns"><button class="btn go" id="tkAddTruck" type="button" hidden>Add a truck</button><button class="btn" type="button" data-tkclose>Close</button></div></section>
     <form class="form tkpanel" id="tkSize" aria-labelledby="tkSizeH" novalidate hidden>
@@ -611,7 +615,7 @@
   <section class="tkside tksteps" id="tkSteps" aria-label="Loading, step by step" hidden>
    <div class="tknews" id="tkNews" hidden><div id="tkNewsSay" role="status"></div><div class="btns"><button class="btn" id="tkAgain" type="button">Start again with the new plan</button><button class="btn" id="tkKeepOn" type="button">Keep going</button></div></div>
    <div class="tkstep" id="tkStep" role="status"></div>
-   <div class="tkfoot" id="tkFoot"><div class="shipbar tkship" id="tkShip" hidden><label>Ship from<select id="tkDock"></select></label><button class="btn go" id="tkShipGo" type="button"></button></div><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button></div><p id="tkThen"></p></div>
+   <div class="tkfoot" id="tkFoot"><div class="shipbar tkship" id="tkShip" hidden><label>Ship from<select id="tkDock"></select></label><button class="btn go" id="tkShipGo" type="button"></button></div><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button><button class="btn go" id="tkSlips" type="button" hidden></button></div><p id="tkThen"></p></div>
   </section>
  </div>
 </div>
@@ -769,6 +773,9 @@
     <li><b>"That rack label is out of date"</b>: the rack was changed (a level added or removed, or its length changed). Print new labels for that aisle and replace the old ones. <b>"That shelf label is out of date"</b> is the same for a shelf; if the shelf was deleted, take its labels down.</li>
     <li><b>"On hold: not shipped"</b>: an admin put the item on hold, and the scanner says why. It stays in hand until you put it down; an admin releases the hold before it can ship.</li>
     <li><b>"Still needs a spot"</b>: you scanned a second item before putting the first one away. Tap <b>Carry both</b> to take them together, or <b>OK</b> to leave the first on the Needs a spot list.</li>
+    <li><b>"Save this item first"</b>: you scanned something while a new item was typed in but not saved. Tap <b>Save and pick it up</b>, then scan where it goes. Don't want it? Tap <b>Cancel</b>.</li>
+    <li><b>"Did you mean Harbor Glass?"</b>: the customer you typed is spelled almost like one already on the map. Tap <b>Yes</b> to use that one, or <b>No</b> if yours is a different customer.</li>
+    <li><b>"No label 7KQ2 found"</b>: the code was probably mistyped. Check the 4 characters on the label. If it really is a new blank label, tap <b>It's a new blank label</b>.</li>
     <li><b>"Not a Warehouse map label"</b>: you scanned some other barcode, like a shipping label. Find the map's square label.</li>
     <li><b>Scanned the wrong item?</b> Tap <b>✕</b> next to it under In hand. Nothing moves.</li>
    </ul>
@@ -802,7 +809,7 @@
     <li>Build the list: open an item and tap <b>Add to pick list</b>, or tap <b>Pick list</b> on the map and type a job or a customer: every item stored for it is added.</li>
     <li>The list is sorted in walking order, walkway by walkway, so you don't double back.</li>
     <li>Tap <b>Scan to pick</b> and scan each item as you pull it. It's ticked off, and the scanner shows where the next one is. (Or tick the box by hand.)</li>
-    <li>At the dock, scan the <b>dock label</b>: everything you picked is shipped at once, with Undo. Items on hold stay behind.</li>
+    <li>Planned a truck for these items? Tap <b>Start loading</b> when everything is picked. If not, at the dock scan the <b>dock label</b>: everything you picked is shipped at once, with Undo. Items on hold stay behind.</li>
     <li>Print the <b>packing slips</b>, one for each customer, from the scanner or the pick list.</li>
     <li>Prefer paper? Tap <b>Print pick list</b> for a printed list in the same order.</li>
    </ol>
@@ -816,7 +823,7 @@
     <li>More than one stop? Under <b>Stops</b>, choose <b>By job</b> or <b>By customer</b>, then use the arrows to put them in delivery order. The last stop loads first, nearest the front wall.</li>
     <li>Nothing is stacked until you say what can take it. Tap <b>Choose</b> and tick what is <b>OK to stack on</b>. Both items need a weight entered, and nothing carries more than it weighs.</li>
     <li>Look at <b>Not on this truck</b>: it says why each item was left out. When the truck is too full, the first stop's items are the ones left behind. Items on hold never go on.</li>
-    <li>Tap <b>Save plan</b> and give it a name. Everyone can then open it from <b>Saved plans</b>.</li>
+    <li>Tap <b>Save plan</b> and give it a name. Everyone who then taps <b>Plan truck</b> with the same items on the pick list gets that plan. If the list is different by then, the page says how. All plans are under <b>Saved plans</b>.</li>
    </ol>
    <p class="tip"><b>Send to driver</b>, on a saved plan, makes a link for this trip. The driver points their camera at the code, or you tap <b>Share link</b> and text it. They need no account: they tap <b>Drop-off done</b> at each stop, or <b>Report a delay</b>. You see each one under <b>This trip</b> on the plan. If a stop was marked done by mistake, tap <b>Mark not done</b> there. If emails are turned on for this map, then a minute and a half after a drop-off the customer's contacts get an email about their own items, and another if you mark it not done after that. An admin picks who gets them in Settings › <b>Customer access</b>. You tell customers about a delay yourself. The link stops by itself a day after the last stop is done, or after 3 days. <b>Turn off link</b> stops it at once.</p>
    <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. A heavy load may start a few feet from the front wall, to take weight off the front. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
@@ -827,12 +834,12 @@
    <h4>Load it</h4>
    <div class="clipslot" data-clip="load"></div>
    <ol>
-    <li>Tap <b>Start loading</b>. It shows one item at a time: where to get it, and where to put it in the truck.</li>
+    <li>Tap <b>Start loading</b>. It shows one item at a time: where to get it (or that it's already picked), and where to put it in the truck.</li>
     <li>Put it there, then tap <b>Loaded, next</b>. Pressed it too soon? Tap <b>Back</b>.</li>
     <li>Called away? Tap <b>Stop loading</b>, and later <b>Continue loading</b> on the same phone.</li>
     <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item and the weight on each axle, and where the load bars go.</li>
    </ol>
-   <p class="tip"><b>Loaded, next</b> also ticks the item on the pick list, and <b>Back</b> takes the tick off again. After the last item, choose the dock and tap <b>Ship</b>: only what is on this truck ships, with Undo. Truck not leaving yet? Tap <b>Close</b>, and ship from the pick list later.</p>
+   <p class="tip"><b>Loaded, next</b> also ticks the item on the pick list, and <b>Back</b> takes the tick off again. After the last item, choose the dock and tap <b>Ship</b>: only what is on this truck ships, with Undo. Then tap <b>Print packing slip</b> right there. Truck not leaving yet? Tap <b>Close</b>, and ship from the pick list later.</p>
   </details>
 
   <details class="gsec" id="g-gun"><summary>14. Use a scanner gun (optional)</summary>

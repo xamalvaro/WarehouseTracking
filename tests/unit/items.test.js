@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appSource } from "../app-source.mjs";
 import {
-  codeFor, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START,
+  codeFor, numberOf, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START,
   misfit, OVERHANG, alongOf, deepOf, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue,
   stillHereWords, lastSeen, SEEN_MS, searchWords, matchesWords,
 } from "../../src/model.js";
@@ -26,6 +26,10 @@ test("codes: every number gets its own 4-character code, in every range that is 
   for (const n of [0, ITEM_START, FALLBACK_START, BLANK_START, 1048575]) assert.match(codeFor(n), /^I-[0-9A-HJKMNP-TV-Z]{4}$/);
 });
 
+test("codes: numberOf turns a code back into its number; letters no label uses give -1", () => {
+  for (const n of [0, 1, 5000, 400000, 600000, 1048575]) assert.equal(numberOf(codeFor(n)), n);
+  assert.equal(numberOf("I-7KO2"), -1);
+});
 test("items: the saved record has only known fields, a worked-out status and short history", () => {
   const it = { id: "x", code: "I-7F3K", job: "Job 1", po: "None", type: "pallet", l: 40, w: 48, h: 50, rack: "R2", side: "w", level: "top", at: 10,
     flag: false, by: "Sam R.", t: 1, junk: "no", hist: Array.from({ length: 80 }, (_, k) => ({ t: k })) };

@@ -61,11 +61,11 @@ export function redrawRemote() {
   if (st.view === "av") {
     closeIfGone();
     drawElev();
-    // The hold form (6A) keeps its cursor and what is typed: not redrawn while someone types in it (standard 23).
+    // The hold form (6A) and "Did you mean…?" keep their cursor and what is typed: not redrawn while in use (standard 23).
     if (
       st.mode !== "details" &&
       (!(st.mode === "place" || st.mode === "rack") || !typing($("#side"))) &&
-      !document.activeElement?.closest?.("#side [data-holdform]")
+      !document.activeElement?.closest?.("#side [data-holdform], #side .didyou")
     )
       renderSide();
   } else if (st.view === "fv") renderFloorView();

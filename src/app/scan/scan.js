@@ -1,5 +1,6 @@
 // What a scan does: a label read by the camera, a scanner gun or typed.
 import { sectionAt, levelsIn } from "../../racks.js";
+import * as Sync from "../../sync.js";
 import { misfit } from "../../model.js";
 import { $, plural, toast } from "../base/dom.js";
 import { BY } from "../base/racks-drawn.js";
@@ -11,7 +12,7 @@ import { parseCode, parseTyped, locInfo, locName } from "../base/places.js";
 import { placeItems, shipItems, heldOf, heldWords, altSpot } from "../items/moves.js";
 import { changed } from "../data/redraw.js";
 import { onFloorLabel } from "../items/floor-loads.js";
-import { openScan, renderScan, renderInHand } from "./scan-sheet.js";
+import { openScan, renderScan, renderInHand, unsavedForm } from "./scan-sheet.js";
 import { CT, renderCount } from "../lists/count.js";
 import { taskItem } from "../lists/task-bar.js";
 import { renderPick, pickDock } from "../lists/pick-list.js";
@@ -53,6 +54,14 @@ export function handleCode(raw, src) {
   try {
     navigator.vibrate && navigator.vibrate(40);
   } catch (e) {}
+  // A new item is typed in but not saved: it stays, whatever is scanned next.
+  const form = unsavedForm();
+  if (form) {
+    if (p?.code === SC.view.code) return;
+    $("#newMsg").textContent = "Save this item first, then scan where it goes.";
+    form.querySelector('button[type="submit"]').scrollIntoView({ block: "center" });
+    return;
+  }
   if (!p) {
     SC.view = {
       type: "bad",
@@ -63,7 +72,7 @@ export function handleCode(raw, src) {
   }
   if (SC.task && p.kind === "item" && taskItem(p.code)) return renderScan();
   if (SC.task === "pick" && p.kind === "dock" && pickDock(p.n)) return;
-  if (p.kind === "item") onItem(p.code);
+  if (p.kind === "item") onItem(p.code, src === "typed" && String(raw).trim().length === 4);
   else if (p.kind === "loc") onLoc(p);
   else if (p.kind === "floor") onFloorLabel(p.letter);
   else onDock(p.n);
@@ -75,10 +84,11 @@ export function carryAdd(id) {
   persist();
   renderInHand();
 }
-function onItem(code) {
+// typed: the 4 characters typed by hand. A code nobody was handed is most likely a slip, not a blank label.
+function onItem(code, typed) {
   const it = byCode(code);
   if (!it) {
-    SC.view = { type: "blank", code };
+    SC.view = { type: typed && !Sync.labelKnown(code) ? "nolabel" : "blank", code };
     return renderScan();
   }
   if (it.shippedAt) {

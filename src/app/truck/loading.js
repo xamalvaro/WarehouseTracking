@@ -15,7 +15,8 @@ import { placeText, whereText } from "../base/places.js";
 import { persist } from "../data/saving.js";
 import { changed } from "../data/redraw.js";
 import { shipItems } from "../items/moves.js";
-import { pickLoaded, renderPick, unpickLoaded } from "../lists/pick-list.js";
+import { SLIPS, printSlips, slipsBtn } from "../lists/packing-slips.js";
+import { isPicked, pickLoaded, renderPick, unpickLoaded } from "../lists/pick-list.js";
 import { renderInHand } from "../scan/scan-sheet.js";
 import { mayLoad } from "./axle-weights.js";
 import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
@@ -244,7 +245,8 @@ function stepHtml(L, p, steps) {
     under = p.on === null ? 0 : L.loads.find(q => q.id === p.on).n,
     from = startOf(steps),
     lines = [
-      ["Get it from", esc(placeText(it))],
+      // Picked by hand or by scan: it isn't where the map has it any more.
+      isPicked(p.id) ? ["Get it", "Already picked"] : ["Get it from", esc(placeText(it))],
       L.loads.some(q => q.via) && ["Go in by", p.via ? `<b class="tkvia">Side door</b>` : "Rear doors"],
       ["Put it", `<b>${putWords(p, L.truck, under)}</b>`, p === steps.find(q => q.x === from) && from > 0 && HOLD_IT],
       way && ["Which way", way],
@@ -335,7 +337,13 @@ export function renderLoading(P, open) {
   const go = now ? 0 : toShip(L).length,
     docks = LAYOUT.filter(o => o.kind === "dock").length;
   $("#tkShip").hidden = !go || !docks;
-  $("#tkEnd").classList.toggle("go", $("#tkShip").hidden); // one main button at a time
+  // This truck's slips, right after its Ship: in Back's place, which can't be pressed then, and clear of the message with Undo.
+  const slips =
+    !now && !go && $("#tkBack").disabled && !!SLIPS?.recs.some(r => r.items.some(row => L.done.includes(row.id)));
+  $("#tkSlips").hidden = !slips;
+  $("#tkBack").hidden = slips;
+  if (slips) $("#tkSlips").textContent = slipsBtn();
+  $("#tkEnd").classList.toggle("go", $("#tkShip").hidden && !slips); // one main button at a time
   put("#tkDock", Array.from({ length: docks }, (_, d) => `<option value="${d + 1}">Dock ${d + 1}</option>`).join(""));
   $("#tkShipGo").textContent = `Ship ${plural(go, "item", "items")}`;
   $("#tkThen").textContent = !now
@@ -344,10 +352,10 @@ export function renderLoading(P, open) {
         ? "They are ticked on the pick list. Not leaving yet? Close, and ship from the pick list later."
         : "Nothing is shipped yet: ship from the pick list as usual."
       : steps.some(p => goneWhy(p.id) === "shipped")
-        ? "Shipped. The packing slips are at the top of the pick list."
+        ? `Shipped. The packing slips are ${slips ? "also " : ""}at the top of the pick list.`
         : ""
     : next
-      ? `Next: ${next.n} · ${jobOf(itemOf(next))} ${TYPES[itemOf(next).type].name.toLowerCase()}, from ${whereText(itemOf(next))}`
+      ? `Next: ${next.n} · ${jobOf(itemOf(next))} ${TYPES[itemOf(next).type].name.toLowerCase()}, ${isPicked(next.id) ? "already picked" : `from ${whereText(itemOf(next))}`}`
       : "This is the last one.";
   // A button that went from under the cursor hands it to the one to press next.
   const lost = !document.activeElement?.checkVisibility() || document.activeElement.disabled;
@@ -424,6 +432,8 @@ export function wireLoading({ planNow, draw, stop }) {
     toast(`Shipped ${plural(moved.length, "item", "items")} from Dock ${dock}.`, { undo: true });
     focusNext();
   });
+  // Not on the second tap of a double one.
+  $("#tkSlips").addEventListener("click", () => performance.now() - pressed > 700 && SLIPS && printSlips(SLIPS.recs));
   $("#tkEnd").addEventListener("click", () => performance.now() - pressed > 350 && !justMoved() && stop());
   $("#tkStop").addEventListener("click", stop);
 }

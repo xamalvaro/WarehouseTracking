@@ -20,7 +20,8 @@ import { $, ME, esc, plural, toast } from "../base/dom.js";
 import { when } from "../base/items.js";
 import { findAny } from "../base/item-lists.js";
 import { parseCode } from "../base/places.js";
-import { KEPT, OPEN, STEPS, begun, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
+import { PL, renderPick } from "../lists/pick-list.js";
+import { KEPT, OPEN, STEPS, begun, followList, fresh, planLoading, setOpen, stepsNow, stopKey } from "./kept.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
 import { linkOn, linkUnknown } from "./trip.js";
 import { copyIdOf, copyName, forgetSave, keepMine, noteSave } from "./waiting.js";
@@ -32,25 +33,88 @@ let list = null, // the saved plans, newest change first; null until heard
   refused = false,
   asked = PAGE,
   stopList = null,
+  waiting = false, // Plan truck was pressed before the plans were heard, and nothing was touched on the page since
   stopOne = null,
   naming = "new", // what the name box is for: "new", "copy" (mine, beside theirs) or "rename"
   P = null, // the plan on the page, from planNow() in truck-page.js
   page = { planNow: () => null, draw: () => {}, turned: () => {} };
 
-export function listenSaved() {
+// From the first time the pick list or the truck page is opened, until the map is closed: what comes after picking
+// depends on them (afterPicking).
+export function listenSaved({ again = false } = {}) {
+  if (stopList && !refused && !again) return;
   stopList?.();
   stopList = Sync.listenPlans(asked, l => {
+    const was = JSON.stringify(afterPicking());
     refused = !l;
     list = l || [];
+    if (waiting) openListed();
     page.draw();
+    if (!$("#pick").hidden && JSON.stringify(afterPicking()) !== was) renderPick();
   });
 }
 export function leaveSaved() {
-  stopList?.();
-  stopList = null;
-  asked = PAGE;
-  list = null;
+  waiting = false;
   show(null);
+}
+
+// ---------- The pick list's saved plan ----------
+const toGo = ids => ids.filter(id => findAny(id) && !findAny(id).shippedAt);
+// The saved plans with items that are on the pick list, newest change first. same: the one for exactly the items on the
+// list; what has shipped counts on neither side.
+function listPlans() {
+  const here = toGo(PL.ids),
+    near = (list || []).filter(d => toGo(d.ids).some(id => here.includes(id)));
+  return { here, near, same: near.find(d => sameIds(toGo(d.ids), here)) };
+}
+// Plan truck opens the saved plan of the same items, so its stops aren't set twice, or loaded in another order. When the
+// list is different, nothing is opened by itself: a line says how they differ (renderListed). A loading under way
+// by the pick list's own plan is gone on with. Returns whether one was opened.
+export function openListed() {
+  followList();
+  const { same } = listPlans();
+  waiting = !same;
+  if (OPEN || !same || begun(KEPT.loading)) return false;
+  show(same);
+  return true;
+}
+const loadedHere = d => {
+  const L = planLoading(d.id);
+  return begun(L) && !stepsNow(L, d.ids).now;
+};
+// What to do once everything on the list is picked, when a truck is planned for it: null when none is (or it was loaded
+// on this phone), and then a dock label ships, as always.
+export function afterPicking() {
+  const { near, same } = listPlans();
+  if (same)
+    return loadedHere(same)
+      ? null
+      : {
+          load: true,
+          say: "load the truck next.",
+          btn: begun(planLoading(same.id)) ? "Continue loading" : "Start loading",
+        };
+  return near.some(d => !loadedHere(d))
+    ? { load: false, say: "check the truck plan, or scan a dock label to ship them.", btn: "Plan truck" }
+    : null;
+}
+// The line on the pick list's plan about the saved ones, when it isn't one of them.
+function renderListed() {
+  const { here, near, same } = OPEN || begun(KEPT.loading) ? { near: [] } : listPlans(),
+    one = same || (near.length === 1 && near[0]);
+  $("#tkListed").hidden = !near.length;
+  if (!near.length) return;
+  const ids = one && toGo(one.ids),
+    more = one && here.filter(id => !ids.includes(id)).length,
+    less = one && ids.filter(id => !here.includes(id)).length,
+    are = (n, where) => n && `${plural(n, "item isn't", "items aren't")} ${where}`;
+  $("#tkListedSay").textContent = !one
+    ? `${near.length} saved plans have items from this pick list.`
+    : same
+      ? `${one.name} is a saved plan for these items.`
+      : `The pick list isn't the same as ${one.name}, a saved plan: ${[are(more, "in the plan"), are(less, "on the list")].filter(Boolean).join(", ")}.`;
+  $("#tkListedGo").textContent = one ? "Open that plan" : "Saved plans";
+  $("#tkListedGo").dataset.id = one ? one.id : "";
 }
 
 // ---------- The plan on the page ----------
@@ -334,6 +398,7 @@ function rowHtml(d) {
 // p: the plan on the page. Called by renderTruck.
 export function renderPlans(p, put) {
   P = p;
+  renderListed();
   const saved = !!OPEN && !OPEN.gone && !unsaved(),
     items = plural(P.count, "item", "items");
   $("#tkSub").textContent = OPEN
@@ -392,12 +457,18 @@ export function wirePlans(to) {
   page = to;
   $("#tkSave").addEventListener("click", pressSave);
   $("#tkPlansBtn").addEventListener("click", () => (panelOpen() === "#tkPlans" ? closePanel() : openSaved()));
+  $("#tkListedGo").addEventListener("click", e => {
+    const d = list.find(x => x.id === e.target.dataset.id);
+    if (d) openPlan(d);
+    else openSaved();
+  });
+  for (const did of ["pointerdown", "keydown"]) $("#truck").addEventListener(did, () => (waiting = false), true);
   $("#tkPlans").addEventListener("click", e => {
     const b = e.target.closest("[data-tplan]"),
       d = b && list.find(x => x.id === b.dataset.id);
     if (e.target.closest("#tkOlder")) {
       asked += PAGE;
-      listenSaved();
+      listenSaved({ again: true });
     } else if (!d) return;
     else if (b.dataset.tplan === "open") openPlan(d);
     else if (b.dataset.tplan === "rename") askName("rename", OPEN.name);
