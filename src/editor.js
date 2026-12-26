@@ -140,7 +140,9 @@ export const box = () => (E.drag ? E.vb : null);
 
 // hooks from src/app/map/edit-plan.js:
 //   wrap, card, bar, panel, startBtn: page elements
-//   rackForm(el, rackId): put the rack's length and levels form in el (it saves on its own, with Save rack)
+//   rackForm(el, rackId): put the rack's length and levels form in el (it saves on its own, with Save rack, or with the plan's Save)
+//   saveRackForm(form): the plan's own Save saves that form too: null (nothing changed in it), { name, words } saved, or
+//     { name, bad } refused, and the plan isn't saved either
 //   plan(): the items shown now        show(items): draw these items (with overlay())
 //   box(): the shown part of the plan  save(items, baseRev): Sync.saveLayout
 //   end(items | null): editing ended; show these, or the latest saved plan
@@ -251,6 +253,13 @@ export function start(saved, pick) {
   H.bar.querySelector(".edlead").focus({ preventScroll: true });
 }
 
+// A rack or shelf was saved: "Rack 1 isn't saved yet" in the bar is over.
+export function rackSaved() {
+  if (!E.on || !E.bad.length) return;
+  E.bad = [];
+  bar();
+}
+
 // Another admin saved while this one is editing: say so now; Save will ask whose version to keep.
 export function serverChanged(saved) {
   // While saving, a new revision is most likely this save arriving; the save itself catches anyone else's.
@@ -265,6 +274,13 @@ export function adminLost() {
   E.lost = true;
   bar();
   panel(true);
+}
+
+// Leaves the editor when nothing on the plan was changed (Show me's last rack): false when there is something to save.
+export function leaveUnchanged() {
+  if (!E.on || E.saving || E.conflict || dirty()) return false;
+  end(null);
+  return true;
 }
 
 function end(items) {
@@ -512,8 +528,8 @@ function panel(force) {
       // A rack added on screen (SU:3a) also says its aisles and has Delete, between the words and Edit rack.
       const known = H.rack(it.id).added ? rackKnown(it) : "";
       h += measured()
-        ? `<p class="legend">Drag it to move it. It's drawn at its real length and depth below (one side's depth × its sides); Save rack saves them straight away, on their own.${H.racks()[it.id] && !(H.racks()[it.id].depth > 0) ? " <b>No depth yet:</b> it's drawn at its old width until one is entered." : ""}</p>${known}<p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="edrack"></div>`
-        : `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below; Save rack saves them straight away, on their own.</p>${known}<div class="edrack"></div>`;
+        ? `<p class="legend">Drag it to move it. It's drawn at its real length and depth below (one side's depth × its sides). Save rack saves them straight away; the floor plan's Save saves them too.${H.racks()[it.id] && !(H.racks()[it.id].depth > 0) ? " <b>No depth yet:</b> it's drawn at its old width until one is entered." : ""}</p>${known}<p class="warnbox edover" id="edOver"${overlapText(it) ? "" : " hidden"}>${esc(overlapText(it))}</p><div class="edrack"></div>`
+        : `<p class="legend">Drag it to move it, or a corner to resize the drawing. Its real length and levels are below. Save rack saves them straight away; the floor plan's Save saves them too.</p>${known}<div class="edrack"></div>`;
     } else if (it.kind === "dock")
       h += `<p class="legend">Docks can be moved and resized, not renamed or deleted: dock labels (D-1) and shipped items carry the number.</p>`;
     else {
@@ -1142,10 +1158,16 @@ async function save(rev) {
         `${r.name}'s labels were printed, so it is taken off the floor plan only with Delete, which asks first. Undo, or keep the other version.`,
       );
   if (E.bad.length) return bar();
+  // A rack's or shelf's form open beside the plan is saved too: what was typed in it isn't lost with the editor closing.
+  const rack = H.saveRackForm(H.panel.querySelector(".rackform"));
+  if (rack && rack.bad) {
+    E.bad = [`${rack.name} isn't saved yet, so the floor plan isn't either. ${rack.bad}`];
+    return bar();
+  }
   // Nothing changed: there's nothing to send (and nobody else's save to choose against).
   if (!dirty() && !E.conflict) {
     end(null);
-    H.toast("No changes to save.");
+    H.toast(rack ? `${rack.name} saved. ${rack.words}` : "No changes to save.");
     return;
   }
   const run = E.session;
@@ -1183,6 +1205,6 @@ async function save(rev) {
     moved = E.pinBase && H.pinsFollow ? H.pinsFollow(E.pinBase, E.draft) : 0;
   end(E.draft);
   H.toast(
-    `Floor plan saved. Every phone shows it within seconds.${moved ? ` ${moved === 1 ? "1 pin" : `${moved} pins`} moved with the plan.` : ""}${missing ? ` Still to measure: ${missing}` : ""}`,
+    `${rack ? `Floor plan and ${rack.name} saved. ${rack.words}` : "Floor plan saved."} Every phone shows it within seconds.${moved ? ` ${moved === 1 ? "1 pin" : `${moved} pins`} moved with the plan.` : ""}${missing ? ` Still to measure: ${missing}` : ""}`,
   );
 }

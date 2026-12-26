@@ -472,6 +472,33 @@ export const SABOTAGE = [
     put: '  step("depth", racks.length > 0,',
     fails: ["SU:4: …the sample's racks tick Draw your racks and shelves; the depth step is next and names what's left"],
   },
+  // The admin's test of 2026-12-25 (fixes 3 and 5, and the smaller things).
+  {
+    name: "The floor plan's Save drops the open rack's form (AT)",
+    file: "src/app/map/edit-plan.js",
+    find: "      return saveOpenRack(form);",
+    put: "      return null;",
+    fails: [
+      "the floor plan's Save stops on a rack number that can't be saved, and says which rack",
+      "the floor plan's Save saves the open rack too, and keeps the depth and height another admin saved while its form was open",
+    ],
+  },
+  {
+    name: "Saving a rack's depth checks its heights (AT)",
+    suite: "copy",
+    file: "src/app/aisle/edit-rack.js",
+    find: "  if (tall !== heights(JSON.parse(D.levels0)) || tall === D.okHeights) r.levelsGuess = false;",
+    put: "  r.levelsGuess = false;",
+    fails: ["TU:2: after the last rack's depth, Show me goes back to the checklist, the levels not ticked by the depths"],
+  },
+  {
+    name: "Show me's note is never put beside a long rack (AT)",
+    suite: "copy",
+    file: "src/app/setup/show-me.js",
+    find: "if (t.height > (below ? under : over) && beside !== undefined && t.height <= innerHeight - 16) {",
+    put: "if (false) {",
+    fails: ["TU:2: on a laptop, Show me step 1's Got it is whole on screen, beside the rack"],
+  },
   {
     name: "Printing labels isn't noted for the checklist (SU:4)",
     suite: "copy",

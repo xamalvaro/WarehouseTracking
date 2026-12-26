@@ -16,6 +16,7 @@ import {
   RACK_LEN_MAX,
 } from "../../racks.js";
 import { MAX_LBS } from "../../model.js";
+import * as Editor from "../../editor.js";
 import { $, esc, plural, listWords, toast } from "../base/dom.js";
 import { BY, SHELF_SET, RACK_SET, RK, FC, faceName, faceOfItem } from "../base/racks-drawn.js";
 import { along, weightIn, levelOf, lvWords, itemName, problems, cap1 } from "../base/items.js";
@@ -44,9 +45,9 @@ export const rackFormHtml = (D, cancel) => {
   return `<form class="form rackform" data-rack="${esc(D.id)}" novalidate><label>${sh ? "Shelf length" : "Rack length"} (in)<input name="len" type="number" min="${sh ? SHELF_LEN_MIN : RACK_LEN_MIN}" max="${RACK_LEN_MAX}" value="${D.len}" inputmode="numeric" data-infeet><small class="infeet">${inFeet(D.len)}</small></label>${sh ? "" : `<label>Bay length (in)<input name="bay" type="number" min="${BAY_MIN}" max="${BAY_MAX}" value="${D.bay ?? ""}" inputmode="numeric" placeholder="Not set (8 ft sections)" data-infeet><small class="infeet">${inFeet(D.bay)}</small><small class="bayw">${bayLine(D.len, D.bay)}</small></label>`}<label>${sh ? "Depth" : "Depth of one side"} (in)<input name="depth" type="number" min="${MIN_DEPTH}" max="${MAX_DEPTH}" value="${D.depth ?? ""}" inputmode="numeric" placeholder="Not entered" data-infeet><small class="infeet">${inFeet(D.depth)}</small>${sh ? "" : DEPTH_PIC}</label>${sh ? `<label>Reached from<select name="reach">${["f", "b"].map(v => `<option value="${v}"${D.reach === v ? " selected" : ""}>${cap1(side(v))}</option>`).join("")}</select></label>` : ""}
   ${sh ? "" : levelsForHtml(D)}<div class="lvbox" style="display:grid;gap:6px">${lv && D.pick === "all" ? LEVELS_PIC : ""}${
     lv
-      ? `<span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess until they're saved. ` : ""}${D.pick === "all" ? "Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)" : `Bay ${D.pick}'s levels, bottom first`}</span>`
+      ? `<span class="legend" style="margin:0">${D.guess ? `<b class="chk-this">Check this:</b> these levels are a guess. ` : ""}${D.pick === "all" ? "Levels, bottom first: name, the tallest item it fits (in) and the heaviest load it takes (lbs; empty for no limit)" : `Bay ${D.pick}'s levels, bottom first`}</span>`
       : `<span class="legend" style="margin:0">Bay ${D.pick} uses every bay's levels.</span>`
-  }${(lv || []).map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(lvWords(l))}"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}</div>
+  }${(lv || []).map((l, i) => `<div class="lvrow"><label><span class="sr">Level ${i + 1} name</span><input name="n${i}" value="${esc(l.name)}" maxlength="20"></label><label><span class="sr">Fits up to (in)</span><input name="c${i}" type="number" min="${sh ? SHELF_CLEAR_MIN : 12}" max="200" value="${l.clear}" inputmode="numeric"></label><label><span class="sr">Weight limit (lbs)</span><input name="m${i}" type="number" min="1" max="${MAX_LBS}" step="1" value="${l.maxWeight ?? ""}" inputmode="numeric" placeholder="No limit"></label><button type="button" data-rk="rmlvl" data-i="${i}" aria-label="Remove ${esc(lvWords(l))}"${lv.length < 2 ? " disabled" : ""}>✕</button></div>`).join("")}${lv && D.guess && D.pick === "all" ? `<div class="warnbox lvguess"><p>Change the heights to fit yours. Already right?</p><button class="btn" type="button" data-rk="lvok">The heights are right</button></div>` : ""}</div>
   <div class="btns">${lv ? `<button class="btn" type="button" data-rk="addlvl"${lv.length >= 6 ? " disabled" : ""}>Add a level on top</button>` : `<button class="btn" type="button" data-rk="ownlv">Give Bay ${D.pick} its own levels</button>`}${lv && D.pick !== "all" ? `<button class="btn" type="button" data-rk="stdlv">Use every bay's levels</button>` : ""}</div>${
     D.pick === "all" && Object.keys(D.bays || {}).length
       ? `<div class="ownbays"><span class="legend" style="margin:0">Bays with their own levels</span><div class="btns">${Object.keys(
@@ -92,11 +93,14 @@ export function rackFormFollows() {
   if (D.reach === D.reach0) D.reach = now;
   D.reach0 = now;
 }
-// depth0 and each level's w0: the depth and weight limit when the form opened. Save sends them only if they were changed
-// here, so a depth or weight limit another admin saved meanwhile isn't wiped by a form that was open before it arrived.
+// len0, depth0, levels0 and each level's w0: the length, depth, levels and weight limit when the form opened. Save sends
+// them only if they were changed here, so what another admin saved meanwhile isn't wiped by a form that was open before
+// it arrived.
 export const rackDraftOf = id => ({
   id,
   len: RK(id).len,
+  len0: RK(id).len,
+  levels0: bayKey(RK(id).levels),
   depth: RK(id).depth ?? null,
   depth0: RK(id).depth ?? null,
   bay: bayOf(RK(id)),
@@ -108,6 +112,34 @@ export const rackDraftOf = id => ({
   ...(RK(id).shelf ? { shelf: true, reach: RK(id).reach, reach0: RK(id).reach, guess: RK(id).levelsGuess } : {}),
   ...(RK(id).added && RK(id).levelsGuess ? { guess: true } : {}), // a rack added on screen (SU:3a)
 });
+// Whether anything in the form was changed since it opened.
+const rackChanged = D =>
+  D.len !== D.len0 ||
+  !Object.is(D.depth, D.depth0) ||
+  (!D.shelf && !Object.is(D.bay, D.bay0)) ||
+  D.reach !== D.reach0 ||
+  bayKey(D.levels) !== D.levels0 ||
+  [...new Set([...Object.keys(D.bays), ...Object.keys(D.bays0)])].some(
+    n => bayKey(D.bays[n]) !== (D.bays0[n] ?? bayKey()),
+  );
+// The levels' heights alone, to tell whether a guess was looked at: a new name or weight limit says nothing of them.
+const heights = levels => levels.map(l => l.clear).join();
+// The floor plan's own Save, with a rack's or shelf's form open beside it: its changes are saved too, never dropped.
+// null: nothing to save. { name, words }: saved. { name, bad }: refused, or a question the form asks first.
+export function saveOpenRack(form) {
+  if (!form || !st.rackDraft || form.dataset.rack !== st.rackDraft.id || !RK(st.rackDraft.id)) return null;
+  const D = syncDraft(form),
+    name = RK(D.id).name;
+  if (!rackChanged(D)) return null;
+  const words = saveRack(form, true);
+  if (words) return { name, words };
+  return {
+    name,
+    bad: form.querySelector(".rackmsg [data-rk]")
+      ? "Answer the question under its sizes, then press Save again."
+      : form.querySelector(".rackmsg").textContent,
+  };
+}
 export const LIMIT_ERR = `Weight limits must be whole pounds from 1 to ${MAX_LBS.toLocaleString()}, or left empty.`;
 // Draws the form again (a level added or removed) and returns it.
 export function redrawRackForm(form) {
@@ -152,6 +184,12 @@ export function rackAct(form, b) {
     }
     delete D.bays[n];
     redrawRackForm(form)?.querySelector(`[data-rk="ownlv"]`)?.focus();
+    return;
+  }
+  // The heights are right: the guess confirmed as shown, and saved. Only these heights: one typed since is a change.
+  if (b.dataset.rk === "lvok") {
+    D.okHeights = heights(D.levels);
+    saveRack(form);
     return;
   }
   // The shortening warning (P6): Shorten anyway saves this length; Keep the old length puts the saved one back.
@@ -227,11 +265,15 @@ export function syncDraft(form) {
   });
   return D;
 }
-export function saveRack(form) {
+// Saves the form: the words said about it, or nothing when it was refused or asks first (.rackmsg says why).
+// fromPlan: saved by the floor plan's Save, so the cursor stays there.
+export function saveRack(form, fromPlan) {
   const D = syncDraft(form),
     r = RK(D.id),
     msg = form.querySelector(".rackmsg"),
-    len = D.len,
+    refuse = words => void (msg.textContent = words),
+    // Not changed here: as saved now, maybe by another admin since the form opened (standard 7).
+    len = D.len === D.len0 ? r.len : D.len,
     lv = D.levels,
     // Every list of levels in the form, each with where it is for (4A: the rack's, then each bay's own).
     lists = [{ lv, at: "" }, ...Object.entries(D.bays || {}).map(([n, l]) => ({ lv: l, at: ` (Bay ${n})` }))];
@@ -240,27 +282,29 @@ export function saveRack(form) {
     lenMin = sh ? SHELF_LEN_MIN : RACK_LEN_MIN,
     clearMin = sh ? SHELF_CLEAR_MIN : 12;
   if (!(len >= lenMin && len <= RACK_LEN_MAX))
-    return (msg.textContent = `${word} length must be between ${lenMin} and ${RACK_LEN_MAX.toLocaleString("en-US")} in.`);
+    return refuse(`${word} length must be between ${lenMin} and ${RACK_LEN_MAX.toLocaleString("en-US")} in.`);
   if (D.depth !== null && !goodDepth(D.depth))
-    return (msg.textContent = `${word} depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
+    return refuse(`${word} depth must be whole inches between ${MIN_DEPTH} and ${MAX_DEPTH}, or left empty.`);
   if (!sh && D.bay !== null && !goodBay(D.bay))
-    return (msg.textContent = `Bay length must be whole inches between ${BAY_MIN} and ${BAY_MAX}, or left empty.`);
+    return refuse(`Bay length must be whole inches between ${BAY_MIN} and ${BAY_MAX}, or left empty.`);
   for (const L of lists) {
-    if (L.lv.some(l => !l.name)) return (msg.textContent = `Every level needs a name${L.at}.`);
+    if (L.lv.some(l => !l.name)) return refuse(`Every level needs a name${L.at}.`);
     if (L.lv.some(l => !(l.clear >= clearMin && l.clear <= 200)))
-      return (msg.textContent = `Level heights must be between ${clearMin} and 200 in${L.at}.`);
+      return refuse(`Level heights must be between ${clearMin} and 200 in${L.at}.`);
   }
   // A shelf's items are stored on the side it's reached from, so that can't change under them (BA:6): refused only
   // when changed in this form (another phone may have turned it while the form was open, standard 27).
   if (sh && D.reach !== D.reach0 && D.reach !== r.reach) {
     const n = ITEMS.filter(i => i.rack === r.id).length;
-    if (n) return (msg.textContent = `Move the ${plural(n, "item", "items")} off ${r.name} first.`);
+    if (n) return refuse(`Move the ${plural(n, "item", "items")} off ${r.name} first.`);
   }
-  if (lists.some(L => L.lv.some(l => Number.isNaN(l.maxWeight)))) return (msg.textContent = LIMIT_ERR);
+  if (lists.some(L => L.lv.some(l => Number.isNaN(l.maxWeight)))) return refuse(LIMIT_ERR);
   // A bay's own levels go by its number (4A), so the bay length stays while any bay has them.
   if (!sh && !Object.is(D.bay, D.bay0) && Object.keys(D.bays).length) {
     const ns = Object.keys(D.bays).map(n => `Bay ${n}`);
-    return (msg.textContent = `${listWords(ns)} ${ns.length > 1 ? "have their" : "has its"} own levels. Set ${ns.length > 1 ? "them" : "it"} back to every bay's levels before changing the bay length.`);
+    return refuse(
+      `${listWords(ns)} ${ns.length > 1 ? "have their" : "has its"} own levels. Set ${ns.length > 1 ? "them" : "it"} back to every bay's levels before changing the bay length.`,
+    );
   }
   // Shortening under items (P6): said once, with the items, before it saves. Items already past the old end aren't news.
   const cut = ITEMS.filter(i => i.rack === D.id && i.at + along(i) > len && i.at + along(i) <= r.len);
@@ -303,12 +347,16 @@ export function saveRack(form) {
     if (D.bay === null) delete r.bay;
     else r.bay = D.bay;
   }
-  r.levels = lv.map(({ w0, ...l }) => {
-    const mw = Object.is(l.maxWeight, w0) ? (r.levels.find(c => c.id === l.id)?.maxWeight ?? null) : l.maxWeight;
-    if (mw === null) delete l.maxWeight;
-    else l.maxWeight = mw;
-    return l;
-  });
+  if (bayKey(lv) !== D.levels0)
+    r.levels = lv.map(({ w0, ...l }) => {
+      const mw = Object.is(l.maxWeight, w0) ? (r.levels.find(c => c.id === l.id)?.maxWeight ?? null) : l.maxWeight;
+      if (mw === null) delete l.maxWeight;
+      else l.maxWeight = mw;
+      return l;
+    });
+  // Its heights are a guess until one is changed or The heights are right is pressed: saving a depth isn't a check.
+  const tall = heights(lv);
+  if (tall !== heights(JSON.parse(D.levels0)) || tall === D.okHeights) r.levelsGuess = false;
   // Levels per bay (4A): only the bays changed in this form, so another admin's bay saved meanwhile stays (standard 7).
   // A bay past a shortened rack's end loses its own levels.
   if (!sh) {
@@ -322,15 +370,21 @@ export function saveRack(form) {
     if (Object.keys(now).length) r.bayLevels = now;
     else delete r.bayLevels;
   }
-  // A shelf: its levels are no longer a guess, and its setup is kept for when shelves are built again (BA:6).
+  // A shelf: its setup is kept for when shelves are built again (BA:6).
   if (sh) {
     if (D.reach !== D.reach0) r.reach = D.reach;
-    r.levelsGuess = false;
-    SHELF_SET[r.id] = { kind: "shelf", letter: r.letter, reach: r.reach, len: r.len, depth: r.depth, levels: r.levels };
+    SHELF_SET[r.id] = {
+      kind: "shelf",
+      letter: r.letter,
+      reach: r.reach,
+      len: r.len,
+      depth: r.depth,
+      levels: r.levels,
+      ...(r.levelsGuess ? { levelsGuess: true } : {}),
+    };
   }
   // A rack added on screen (SU:3a): the same, so it is built again from what was saved here.
   if (r.added) {
-    r.levelsGuess = false;
     RACK_SET[r.id] = {
       kind: "rack",
       sides: { ...r.sides },
@@ -339,6 +393,7 @@ export function saveRack(form) {
       ...(r.bay ? { bay: r.bay } : {}),
       ...(r.bayLevels ? { bayLevels: r.bayLevels } : {}),
       levels: r.levels,
+      ...(r.levelsGuess ? { levelsGuess: true } : {}),
       ...(r.printed ? { printed: true } : {}),
     };
   }
@@ -356,17 +411,19 @@ export function saveRack(form) {
     const host = form.parentElement;
     st.rackDraft = rackDraftOf(r.id);
     host.innerHTML = rackFormHtml(st.rackDraft, false);
-    host.querySelector('[name="len"]').focus({ preventScroll: true });
+    Editor.rackSaved();
+    if (!fromPlan) host.querySelector('[name="len"]').focus({ preventScroll: true });
     renderOverview();
     chainSaved(r.id); // Show me rack by rack (TU:2): on to the next rack or shelf still to do
   }
   const bad = ITEMS.filter(i => i.rack === r.id && problems(i).length).length,
     reprint = newBay
       ? ` Print new labels for ${listWords(["w", "e"].filter(sd => FC(r.id + sd)).map(sd => faceName(r.id + sd)))}.`
-      : "";
-  toast(
-    (bad
-      ? `Saved. ${plural(bad, "item no longer fits", "items no longer fit")} and ${bad === 1 ? "is" : "are"} marked.`
-      : "Saved. Everything still fits.") + reprint,
-  );
+      : "",
+    words =
+      (bad
+        ? `${plural(bad, "item no longer fits", "items no longer fit")} and ${bad === 1 ? "is" : "are"} marked.`
+        : "Everything still fits.") + reprint;
+  toast(`Saved. ${words}`);
+  return words;
 }

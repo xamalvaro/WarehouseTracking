@@ -1,0 +1,12 @@
+# 2026-12-26: Admin setup no longer loses rack sizes
+- Asked: Alvaro asked for the changes in the report "New worker and admin test". This is fixes 3, 5 and 8, and two of its smaller things. The other fixes are in their own pull requests.
+- **Save on the floor plan** saves the open rack's or shelf's form too. A number that can't be saved, or a question the form asks first (items past the new end), stops Save and names the rack; nothing on the plan is saved until it is put right.
+- **Levels are checked** only once a height is changed or **The heights are right** is pressed. Saving a depth, a length, a name or a weight limit leaves the guess to check. In the levels guide, that button saves the rack and goes on to the next one, so it takes no more taps than Save rack did.
+- **A form sends only what was changed in it** (coding standard 7), now for a rack's length and levels too: a height another admin saved while the form was open was put back by it.
+- **Print the items' labels** on the setup checklist has a line about printing blank item labels, and so does its Show me.
+- **After the last rack**, the guide closes the editor and goes back to the checklist. When the floor plan itself has changes, it stays open and says to press Save.
+- **Show me's note** goes beside a long rack when there is no room above or below it, so Got it isn't cut off on a laptop.
+- Chosen: levels already ticked by an earlier save stay ticked. A copy set up before this can't tell a checked height from a guessed one.
+- Left as it was: picking another shape on the plan still drops what was typed in a rack's form (a browser check says so on purpose).
+- Evidence: see the pull request.
+- Not tested: a real laptop or phone.
