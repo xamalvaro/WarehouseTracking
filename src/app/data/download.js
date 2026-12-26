@@ -1,7 +1,8 @@
 // Export to Excel and Download everything.
 import * as Sync from "../../sync.js";
 import { SLOTS, fieldBoxes, fieldValue } from "../../fields.js";
-import { goodWeight, onHold } from "../../model.js";
+import { goodWeight } from "../../model.js";
+import { onHold, holdWhy } from "../base/holds.js";
 import { $, plural, toast } from "../base/dom.js";
 import { RK, FC, isShelf, faceOfItem } from "../base/racks-drawn.js";
 import { TYPES, SIZEN, sizeOf, along, levelOf, needsAttn } from "../base/items.js";
@@ -47,7 +48,7 @@ function exportRow(it) {
     onMap: !shipped && pinnedOf(it) ? "Yes" : "",
     attention: !shipped && needsAttn(it) ? "Yes" : "",
     damaged: it.damage || "",
-    hold: onHold(it) ? it.hold : "",
+    hold: onHold(it) ? holdWhy(it) : "",
     notes: it.note || "",
     by: it.by || "",
     movedAt: it.t || null,

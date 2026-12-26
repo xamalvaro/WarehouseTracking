@@ -1,6 +1,6 @@
 // What a scan means while counting or picking, and the bar that says so.
 import { labelWords } from "../../storage.js";
-import { onHold } from "../../model.js";
+import { onHold, holdWhy } from "../base/holds.js";
 import { esc } from "../base/dom.js";
 import { itemName, typeName } from "../base/items.js";
 import { placeText } from "../base/places.js";
@@ -60,7 +60,7 @@ export function taskItem(code) {
       SC.view = {
         type: "bad",
         big: `${itemName(it)} is on hold`,
-        text: `${it.hold}. An admin releases it before it can ship.`,
+        text: `${holdWhy(it)}. An admin releases it before it can ship.`,
       };
       return true;
     }

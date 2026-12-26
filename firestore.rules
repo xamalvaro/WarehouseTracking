@@ -145,7 +145,32 @@ service cloud.firestore {
     function keepsHold(d, before) {
       let h = d.get('hold', null);
       return (h == before.get('hold', null) || (admin() && 'hold' in d))
-        && (h == null || d.status != 'shipped' || before.get('status', '') == 'shipped');
+        && (d.status != 'shipped' || before.get('status', '') == 'shipped' || (h == null && !heldAll(d)));
+    }
+    // Group holds (ADR 0033): whether everything of this item's customer, or of its job, is on hold. The key as holdKey in
+    // src/model.js makes it: spaces tidied, small letters, a new line between customer and job. Read only when an item ships.
+    function holdName(v) { return v.replace('\\s+', ' ').trim().lower(); }
+    function holdKey(c, j) { return holdName(j) == '' ? holdName(c) : holdName(c) + '\n' + holdName(j); }
+    function heldAll(d) {
+      let c = d.get('customer', '');
+      return c != '' && exists(/databases/$(database)/documents/meta/holds)
+        && get(/databases/$(database)/documents/meta/holds).data.holds.keys().hasAny([holdKey(c, ''), holdKey(c, d.job)]);
+    }
+    // Everyone on the list reads them (the pick list says why); admins put them on and release them, one a save (last: its
+    // key), so the one that changed can be checked. At most 200.
+    match /meta/holds {
+      allow read: if allowed();
+      allow create, update: if admin() && validHolds(request.resource.data, resource == null ? {} : resource.data);
+    }
+    function validHolds(d, old) {
+      return d.keys().hasOnly(['holds', 'last']) && str(d.last, 1, 170) && d.holds is map && d.holds.size() <= 200
+        && d.holds.diff(old.get('holds', {})).affectedKeys().hasOnly([d.last])
+        && (!(d.last in d.holds) || validHold(d.holds[d.last], d.last));
+    }
+    function validHold(h, key) {
+      return h.keys().hasOnly(['customer', 'job', 'why', 'by', 't']) && str(h.customer, 1, 80) && str(h.get('job', ''), 0, 80)
+        && key == holdKey(h.customer, h.get('job', '')) && holdName(h.customer) != ''
+        && str(h.why, 1, 100) && h.why.matches('(?s).*\\S.*') && str(h.by, 1, 60) && h.t is number;
     }
     function keepsPin(d, before) {
       return before.get('pin', null) == null || ('pin' in d);

@@ -3,6 +3,8 @@ import { storageReport, dateWords, viewKey, viewsOf } from "../../storage.js";
 import { storageListSheet, storageListFile } from "../../storagelist.js";
 import { $, esc, plural, toast } from "../base/dom.js";
 import { typeName } from "../base/items.js";
+import { HOLDS } from "../base/holds.js";
+import { groupBox } from "../items/item-details.js";
 import { ITEMS, LOST, needsSpot, FLOOR_LOADS } from "../base/item-lists.js";
 import { COMPANY } from "../base/company-now.js";
 import { saveFile } from "../data/download.js";
@@ -25,8 +27,10 @@ export function renderStorage() {
     had = fa?.dataset.stcust,
     hadAcc = fa?.dataset.stacc,
     hadXl = fa?.dataset.stxlsx;
+  // Group holds first, also one whose items have all left: nowhere else could release it.
+  const holds = Object.values(HOLDS).map(groupBox).join("");
   if (!R.count) {
-    box.innerHTML = `<p class="legend">Nothing is stored yet.</p>`;
+    box.innerHTML = `${holds}<p class="legend">Nothing is stored yet.</p>`;
     return;
   }
   const int = n => n.toLocaleString("en-US"),
@@ -38,7 +42,7 @@ export function renderStorage() {
         ? cell(none === 1 ? "Weight not entered" : `${int(none)} not entered`, "", "stmuted")
         : cell(int(n), none ? `lbs, ${int(none)} not entered` : "lbs") +
           (none ? `<small class="stnote" aria-hidden="true">${int(none)} not entered</small>` : "");
-  box.innerHTML = `<p class="stsum"><b>${plural(R.count, "item", "items")}</b> · ${sqftWords(R.sqft)} sq ft · ${int(R.lbs)} lbs · ${plural(R.customers.length, "customer", "customers")}</p>
+  box.innerHTML = `${holds}<p class="stsum"><b>${plural(R.count, "item", "items")}</b> · ${sqftWords(R.sqft)} sq ft · ${int(R.lbs)} lbs · ${plural(R.customers.length, "customer", "customers")}</p>
 <div class="strow sthead" aria-hidden="true"><span>Customer</span><span>Items</span><span>Sq ft</span><span>Lbs</span><span>Longest stored</span></div>
 <ul class="stlist">${R.customers
     .map(c => {

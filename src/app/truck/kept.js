@@ -7,7 +7,7 @@
 // is on the page. How far its loading got is kept on this phone too, by plan; its other choices only once it is saved.
 import { PL } from "../lists/pick-list.js";
 import { findAny } from "../base/item-lists.js";
-import { onHold } from "../../model.js";
+import { onHold } from "../base/holds.js";
 import { stepsOf } from "./steps.js";
 
 const KEEP = "ns-truck-stops",

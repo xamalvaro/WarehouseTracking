@@ -371,6 +371,42 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   await until(async () => (await get("items/" + others[0]))?.status !== "shipped");
 }
 
+// Everything of one customer on hold (ADR 0033): Sam holds it from one of its items; an item that arrives later is held
+// too, Ana can't ship it, and it is released from the Storage report.
+{
+  const P = sam.page, A = ana.page;
+  const base = { customer: "Holdall Glass", po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "A", flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "stored" };
+  await putMany([["items/ha1", { ...base, code: codeFor(BLANK_START + 81), job: "Pier One" }], ["items/ha2", { ...base, code: codeFor(BLANK_START + 82), job: "Pier Two" }]]);
+  await search(P, "Pier One"); await P.click('#rlist [data-item="ha1"]');
+  await P.click('#floorBody [data-hold="open"]');
+  const said = await P.textContent("#floorBody .holdscope").catch(() => "");
+  { const ts = await tapSizes(P, "#floorBody .holdscope label"); ok("hold all: the form offers only this item, its job or everything of its customer, each at least 44 px tall", ts.length === 3 && tall44(ts) && /Only this item, label/.test(said) && /Holdall Glass · Pier One1 item now/.test(said) && /Everything for Holdall Glass2 items now/.test(said), said + JSON.stringify(ts)); }
+  await P.click('#floorBody .holdscope label:last-child'); await P.click('#floorBody [data-holdpick="Unpaid"]');
+  await P.screenshot({ path: SHOTS + "hold-all-desktop.png" });
+  await P.click('#floorBody [data-holdform] button[type="submit"]');
+  const saved = await until(async () => { const h = Object.values((await get("meta/holds"))?.holds || {}); return h.length === 1 && h[0]; });
+  ok("…Everything for the customer is on hold, said with how many, and no item is changed", saved?.customer === "Holdall Glass" && !saved.job && saved.why === "Unpaid" && /Everything for Holdall Glass is on hold: Unpaid\. 2 items now/.test(await P.textContent("#toast")) && !(await get("items/ha2")).hold, JSON.stringify(saved) + (await P.textContent("#toast")));
+  await P.click("#floorClose");
+  await put("items/ha3", { ...base, customer: "HOLDALL  glass", code: codeFor(BLANK_START + 83), job: "Pier Three", t: Date.now(), addedAt: Date.now() });
+  await search(A, "Pier Three"); await A.click('#rlist [data-item="ha3"]');
+  ok("…an item that arrives later is on hold too, on Ana's phone, with no button to release it", !!(await until(async () => /On hold Everything for Holdall Glass: Unpaid/.test(await A.textContent("#floorBody")))) && (await A.locator("#floorBody [data-holdall]").count()) === 0, await A.textContent("#floorBody"));
+  await A.screenshot({ path: SHOTS + "hold-all-phone.png" });
+  await A.click("#floorClose"); await clearSearch(A);
+  await openScan(A); await typeCode(A, codeFor(BLANK_START + 83)); await typeCode(A, "D-1");
+  ok("…and a dock label leaves it in hand", /On hold: not shipped/.test(await A.textContent("#sstate")) && (await get("items/ha3")).status === "stored", await A.textContent("#sstate"));
+  await clearSearch(P); await P.click("#acct"); await P.click("#acctStore");
+  { const ts = await tapSizes(P, "#store [data-holdall]"); ok("hold all: the Storage report lists it, with Release at least 44 px tall", ts.length === 1 && tall44(ts), JSON.stringify(ts)); }
+  await P.screenshot({ path: SHOTS + "hold-all-storage-desktop.png" });
+  await P.click("#store [data-holdall]");
+  ok("…released there, it goes for every item", !!(await until(async () => Object.keys((await get("meta/holds")).holds).length === 0)) && (await P.locator("#store .holdbox").count()) === 0 && (await P.locator("#store .stcust").count()) > 0);
+  await toMap(P);
+  await until(async () => !/On hold/.test(await A.textContent("#inhand").catch(() => "")));
+  await A.waitForTimeout(500); await typeCode(A, "D-1");
+  ok("…and it ships", !!(await until(async () => (await get("items/ha3")).status === "shipped")), await A.textContent("#sstate"));
+  await closeScan(A);
+  for (const id of ["ha1", "ha2", "ha3"]) await remove("items/" + id);
+}
+
 // Delete item (9B): Sam (an admin) deletes an item on a rack from its details; Ana (a worker) never sees Delete item.
 // Undo puts it back; once the Undo has gone it is deleted, with its deleted note, and leaves the pick list and Ana's map.
 {

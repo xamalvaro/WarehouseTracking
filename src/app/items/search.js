@@ -3,7 +3,8 @@ import { quick, afterPaint } from "../../motion.js";
 import { storageFreeWords } from "../../space.js";
 import * as Editor from "../../editor.js";
 import { fieldBoxes, fieldValue } from "../../fields.js";
-import { onFloor, onOther, searchWords, matchesWords, onHold } from "../../model.js";
+import { onFloor, onOther, searchWords, matchesWords } from "../../model.js";
+import { onHold, holdWhy } from "../base/holds.js";
 import { $, esc, plural } from "../base/dom.js";
 import { SHELVES, RK, FC, isShelf, faceName, faceOfItem } from "../base/racks-drawn.js";
 import { lvWords, whereWords, itemName, typeName, needsAttn, onFace } from "../base/items.js";
@@ -45,7 +46,7 @@ const wordsHit = (i, words) =>
     typeName(i),
     i.note,
     i.damage && `damaged ${i.damage}`,
-    onHold(i) && `on hold ${i.hold}`,
+    onHold(i) && `on hold ${holdWhy(i)}`,
     !i.shippedAt && (i.rack || onFloor(i)) && whereText(i),
     !i.shippedAt && i.rack && !onFloor(i) && RK(i.rack)?.name,
   ]);
