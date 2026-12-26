@@ -206,7 +206,8 @@ export function handlingLines(it, s, m) {
     from = cameIn(it),
     to = Number.isFinite(it.shippedAt) && it.shippedAt > 0 ? it.shippedAt : null;
   if (!p) return out;
-  const line = (dir, at, price) => ({ id: it.id || "", code: it.code || "", job: it.job || "", type: it.type || "", dir, at, each: price, cents: cents(price) });
+  const size = [it.l, it.w, it.h].every(Number.isFinite) ? { l: it.l, w: it.w, h: it.h } : {}, // for the type's words ("Crate · Large")
+    line = (dir, at, price) => ({ id: it.id || "", code: it.code || "", job: it.job || "", type: it.type || "", ...size, dir, at, each: price, cents: cents(price) });
   if (from !== null && p.in > 0 && monthOf(from) === m) out.push(line("in", from, p.in));
   if (to !== null && p.out > 0 && monthOf(to) === m) out.push(line("out", to, p.out));
   return out;

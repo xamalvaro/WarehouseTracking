@@ -9,6 +9,7 @@
 import { companyOf } from "./company.js";
 import { daysStored, dateWords as day, labelWords, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
 import { toXlsx } from "./xlsx.js";
+import { storageListSheet, storageListFile } from "./storagelist.js";
 import { SHIPPED_PAGE, TYPE_WORDS, shippedMatches, shippedHtml } from "./shippedlist.js";
 import { billHtml } from "./custbill.js";
 import { billSheets, billingOf, monthWords, money } from "./billing.js";
@@ -326,21 +327,10 @@ export function start(o) {
   $("cuXlsx").addEventListener("click", () => {
     const v = S.view;
     if (!v) return;
-    const bold = t => ({ v: t, b: true });
-    const F = S.company.fields,
-      sheet = {
-      name: "Storage",
-      widths: [12, 26, 14, 14, 16, 11, 11, 11, 10, 10, 12, 12, 28],
-      rows: [
-        [bold(o.link.name), `${num(v.count)} items · ${num(v.sqft, 1)} sq ft · ${num(v.lbs)} lbs`],
-        [],
-        ["Label", "Job", ...(F.po ? ["PO"] : []), ...(F.itemNo ? ["Item #"] : []), "Type", "Length (in)", "Width (in)", "Height (in)", "Lbs", "Sq ft", "Came in", "Days stored", "Damaged on arrival"].map(bold),
-        ...rows().map(r => [r.code, r.job, ...(F.po ? [r.po] : []), ...(F.itemNo ? [r.itemNo] : []), TYPE_WORDS[r.type] || r.type, r.l, r.w, r.h, r.lbs || null, r.sqft, Number.isFinite(r.since) ? { v: r.since, f: "date" } : null, r.days, r.damage || ""]),
-      ],
-    };
+    const sheet = storageListSheet(o.link.name, v, rows(), S.company.fields);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([toXlsx([sheet])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-    a.download = `${o.link.name.replace(/[^\w .-]+/g, "").trim() || "storage"} storage ${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.download = storageListFile(o.link.name);
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

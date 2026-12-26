@@ -21,7 +21,7 @@ import {
   syncDraft,
   saveRack,
 } from "./aisle/edit-rack.js";
-import { search, showRes, toggleFilter, applyFilters, goToItem } from "./items/search.js";
+import { search, showRes, toggleFilter, applyFilters, goToItem, lookInShipped } from "./items/search.js";
 import { persist } from "./data/saving.js";
 import { carryAdd } from "./scan/scan.js";
 import { openScan, closeScan } from "./scan/scan-sheet.js";
@@ -96,6 +96,11 @@ export function wirePageEvents() {
     const itb = t.closest("[data-item]");
     if (itb) {
       goToItem(itb.dataset.item);
+      return;
+    }
+    const shq = t.closest("[data-shipq]");
+    if (shq) {
+      lookInShipped(shq.dataset.shipq);
       return;
     }
     const rvf = t.closest("[data-rvface]");

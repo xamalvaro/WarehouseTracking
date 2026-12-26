@@ -6,6 +6,21 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Blind test round 2 (2026-12-26): no list for one customer, and a shipped label searched for said only "No matches".
+  {
+    name: "Storage report: Download Excel under a customer does nothing",
+    file: "src/app/lists/storage-report.js",
+    find: "    if (x) return downloadList(x.dataset.name);\n",
+    put: "",
+    fails: ["storage report: Download Excel under a customer gives that customer's items alone, with no staff names"],
+  },
+  {
+    name: "search: a shipped label says only No matches",
+    file: "src/app/items/search.js",
+    find: "  const gone = shippedHits(q);",
+    put: "  const gone = [];",
+    fails: ["Sam: searching a shipped label says when it shipped, and opens Shipped with it typed"],
+  },
   // New item form (2026-12-26): a scan or another phone's change emptied it, a misspelled customer became a new one.
   {
     name: "new item form: a rack scanned before Save takes the form away",

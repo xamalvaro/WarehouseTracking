@@ -228,7 +228,16 @@ function customerBill(R, b) {
     last = B.daysInMonth(m),
     head = `<div class="billbar"><div><h3 class="billwho" id="billWho">${esc(b.name)}</h3><p class="legend billsub">${esc(B.monthWords(m))} · ${B.monthName(m).slice(0, 3)} 1 to ${B.monthName(m).slice(0, 3)} ${last} · <span class="pill ${cls}">${words}</span></p></div><div class="billacts"><button type="button" class="btn" data-billback data-billfocus="back">‹ All customers</button>${sendButtons(R, b.key)}<button type="button" class="btn" data-billxlsx="${esc(b.key)}" data-billfocus="xlsx1">Download Excel</button></div></div>`;
   H.$("#billTotal").innerHTML = totalLine(R, b);
-  return head + B.SECTIONS.map(x => section(R, b, x, st)).join("");
+  return head + sendHelp(b, m, st) + B.SECTIONS.map(x => section(R, b, x, st)).join("");
+}
+// How to send this bill, while its page has no Check and send yet: the month still open, or sending not turned on.
+function sendHelp(b, m, st) {
+  if ((st === "closed" && SETTINGS.send) || !Object.keys(b.sections).length) return "";
+  const steps = [];
+  if (!SETTINGS.send) steps.push("turn on Send bills to customers' pages in Settings");
+  if (st !== "closed") steps.push(`close ${B.monthName(m)}${st === "open" ? " once the month is over" : " from All customers"}`);
+  steps.push("tap Check and send here");
+  return `<p class="legend billnote" id="billSendHelp">To put this bill on ${H.esc(b.name)}'s page: ${steps.length > 2 ? `${steps[0]}, ${steps[1]}, then ${steps[2]}` : steps.join(", then ")}. Or tap Download Excel and email it yourself.${SETTINGS.send ? "" : ` <button type="button" class="btn" data-billgo="send" data-billfocus="gosend">Open that setting</button>`}</p>`;
 }
 function section(R, b, x, st) {
   const { esc } = H,
@@ -276,7 +285,9 @@ function storageRow(l, t, m) {
   return `<li class="bline" data-billline="${esc(l.code)}"><span class="bname"><b>${esc(labelWords(l.code))}</b> · ${esc(typeWord(l))}<small>${esc(l.job || "No job")} · ${esc(when)}</small></span><span class="bc"><span class="bu">Size </span>${int(l.l)} × ${int(l.w)} × ${int(l.h)}<span class="bu"> in</span></span><span class="bc ${l.lbs === null ? "bmuted" : ""}"><span class="bu">Actual </span>${l.lbs === null ? `<span class="bne">not entered</span>` : `${int(l.lbs)} lb`}</span><span class="bc"><span class="bu">Dimensional </span>${int(l.dim)} lb</span><span class="bc bbilled"><span class="bu">Billed </span><b>${int(l.billed)} lb</b>${tag}</span><b class="bc">${B.money(Number(l.cents) || 0)}</b></li>`;
 }
 // A type's name as the map writes it ("Crate · Medium"); a type the map doesn't know (a closed bill read back) as saved.
+// A line with no size (handling on a bill closed before 2026-12-26) is only "Crate", never a size it may not be.
 function typeWord(l) {
+  if (![l.l, l.w, l.h].every(Number.isFinite)) return B.TYPE_NAMES[l.type] || String(l.type || "");
   try {
     return H.typeWord(l);
   } catch (e) {
@@ -480,7 +491,7 @@ function saveBilling(e) {
     setBilling(now);
   }
   msg.className = "msg ok";
-  msg.textContent = `Saved. Storage is ${B.rateWords(rate)} per lb a month, divisor ${div}, ${partial === "days" ? "only the days stored" : "the full month"}.${ch.handling && !first ? " Handling prices saved." : ""}`;
+  msg.textContent = `Saved. Storage is ${B.rateWords(rate)} per lb a month, divisor ${div}, ${partial === "days" ? "only the days stored" : "the full month"}.${ch.handling && !first ? " Handling prices saved." : ""}${Object.keys(ch).length ? " This changes every month that isn't closed yet, last month too. Closed months keep their prices." : ""}`;
 }
 
 // ---- wiring (once) ----
@@ -545,6 +556,10 @@ export function initBills(h) {
       const c = H.$("#billCard");
       c.scrollIntoView({ block: "start" });
       H.$("#billRate").focus({ preventScroll: true });
+    } else if (d.billgo === "send") {
+      H.showSettings("settings", "billing");
+      H.$("#billSendCard").scrollIntoView({ block: "start" });
+      H.$("#billSend").focus({ preventScroll: true });
     }
   });
   $("#billAdd").addEventListener("submit", addCharge);

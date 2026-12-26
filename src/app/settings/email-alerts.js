@@ -11,6 +11,8 @@ import { PEOPLE, ppMe } from "./people.js";
 // listed: someone made a worker keeps their tick in the database but gets nothing (functions/alerts.js, recipients).
 let ALERTS = null; // { to, emailAt, backupAt, emailError, backupError }, or null: not an admin, or not heard yet
 export const setAlerts = v => (ALERTS = v);
+// Whether the server part has ever run for this map: until it has, ticking someone sends them nothing.
+const emailsOn = () => !!ALERTS && !!(ALERTS.emailAt || ALERTS.backupAt || ALERTS.emailError || ALERTS.backupError);
 export function showAlerts() {
   const box = $("#alList");
   if (!PEOPLE || PEOPLE.unknown || !ALERTS) {
@@ -42,7 +44,7 @@ export function showAlerts() {
     st = [];
   if (a.emailError) st.push(`The last email wasn't sent: ${a.emailError}`);
   if (a.backupError) st.push(`The last nightly backup didn't work: ${a.backupError}`);
-  if (!a.emailAt && !a.backupAt && !st.length)
+  if (!emailsOn())
     st.push(
       "Emails and the nightly backup aren't turned on for this map yet, so nothing is sent. Ticks are kept for when they are.",
     );
@@ -69,6 +71,8 @@ export function wireEmailAlerts() {
     }
     Sync.setAlert(email, on);
     msg.className = "msg ok";
-    msg.textContent = on ? `${email} gets the emails from now on.` : `${email} no longer gets the emails.`;
+    msg.textContent = !on
+      ? `${email} no longer gets the emails.`
+      : `${email} gets the emails ${emailsOn() ? "from now on" : "once they're turned on for this map"}.`;
   });
 }
