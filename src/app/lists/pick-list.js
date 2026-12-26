@@ -2,7 +2,8 @@
 import { LAYOUT } from "../../floorplan.js";
 import { labelWords } from "../../storage.js";
 import * as Sync from "../../sync.js";
-import { onFloor, onOther, onHold } from "../../model.js";
+import { onFloor, onOther } from "../../model.js";
+import { onHold, holdWhy } from "../base/holds.js";
 import { $, esc, plural, toast } from "../base/dom.js";
 import { BY, WALKS, RK, FC, isShelf, faceOfItem } from "../base/racks-drawn.js";
 import { itemName, typeName } from "../base/items.js";
@@ -198,7 +199,7 @@ export function renderPick() {
           said.add(by + note);
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(it.hold)}</span>` : ""}${by ? ` <span class="reqtag">Requested by ${esc(by)}</span>` : ""}${note ? `<span class="reqsaid${again ? " again" : ""}">“${esc(note)}”</span>` : ""}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(holdWhy(it))}</span>` : ""}${by ? ` <span class="reqtag">Requested by ${esc(by)}</span>` : ""}${note ? `<span class="reqsaid${again ? " again" : ""}">“${esc(note)}”</span>` : ""}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +

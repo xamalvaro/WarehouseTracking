@@ -12,6 +12,7 @@ import {
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { AXLES } from "../src/axles.js";
 import { BACKUP_UNDER } from "../src/backup.js";
+import { holdKey } from "../src/model.js";
 import { changesTo, planTruckDoc, truckDoc } from "../src/ourtrucks.js";
 import { TRUCKS } from "../src/packer.js";
 import { codeFor, ITEM_START, BLANK_START } from "../src/model.js";
@@ -514,6 +515,29 @@ describe("warehouse map against the emulators", () => {
       await updateDoc(doc(alice.db, "items", "h"), { hold: null });
       await updateDoc(doc(ana.db, "items", "h"), { status: "shipped", shippedAt: Date.now(), dock: 1 });
       assert.equal((await get("items/h")).status, "shipped");
+    });
+    // Group holds (ADR 0033): alice, an admin, from an item's details; the key is made here and in the rules alike.
+    test("everything of a customer or a job on hold: admins only, and nothing of theirs ships, new arrivals too", async () => {
+      const ship = { status: "shipped", shippedAt: Date.now(), dock: 1 }, h = (o = {}) => ({ customer: "Harbor  Glass", why: "Unpaid", by: "Alice T.", t: 1, ...o });
+      const save = (c, hold, key = holdKey(hold.customer, hold.job)) => setDoc(doc(c.db, "meta", "holds"), { holds: { [key]: hold }, last: key }, { merge: true });
+      const drop = (c, key) => setDoc(doc(c.db, "meta", "holds"), { holds: { [key]: deleteField() }, last: key }, { merge: true });
+      await assert.rejects(save(ana, h()), DENIED, "a worker");
+      for (const bad of [h({ why: " " }), h({ why: "x".repeat(101) }), h({ extra: 1 })]) await assert.rejects(save(alice, bad), DENIED);
+      await assert.rejects(save(alice, h(), "someone else"), DENIED, "a key that isn't its customer's");
+      await save(alice, h());
+      await save(alice, h({ customer: "Acme Steel", job: "Pier 9" }));
+      const mine = { addedBy: "ana@example.com" };
+      await setDoc(doc(ana.db, "items", "g1"), item({ customer: "HARBOR Glass ", job: "Any", ...mine }));
+      await setDoc(doc(ana.db, "items", "g2"), item({ customer: "Acme Steel", job: "pier  9", ...mine }));
+      await setDoc(doc(ana.db, "items", "g3"), item({ customer: "Acme Steel", job: "Pier 10", ...mine }));
+      for (const id of ["g1", "g2"]) await assert.rejects(updateDoc(doc(ana.db, "items", id), ship), DENIED, id);
+      await updateDoc(doc(ana.db, "items", "g1"), { flag: true }); // everything but shipping still goes
+      await updateDoc(doc(ana.db, "items", "g3"), ship);
+      await assert.rejects(drop(ana, holdKey("Harbor Glass")), DENIED, "a worker releases it");
+      await drop(alice, holdKey("Harbor Glass"));
+      await updateDoc(doc(ana.db, "items", "g1"), ship);
+      await assert.rejects(updateDoc(doc(ana.db, "items", "g2"), ship), DENIED, "the other hold stays");
+      await drop(alice, holdKey("Acme Steel", "Pier 9"));
     });
     test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
       const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];

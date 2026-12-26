@@ -241,6 +241,14 @@ export const SABOTAGE = [
     put: "\n",
     fails: ["…in the floor plan's place, the camera glides in to it before its view opens"],
   },
+  // Everything of one customer on hold (ADR 0033): an item that arrives after the hold is held too.
+  {
+    name: "a hold on a customer leaves out an item whose customer is written in other capitals",
+    file: "src/model.js",
+    find: 'const holdName = v => String(v ?? "").replace(/\\s+/g, " ").trim().toLowerCase();',
+    put: 'const holdName = v => String(v ?? "").replace(/\\s+/g, " ").trim();',
+    fails: ["…an item that arrives later is on hold too, on Ana's phone, with no button to release it"],
+  },
   // Flag needs attention asks why (2026-12-26): the reason goes in the note, and leaves it with the flag.
   {
     name: "Clear attention flag leaves the reason in the notes",
