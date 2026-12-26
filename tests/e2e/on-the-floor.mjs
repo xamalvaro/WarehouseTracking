@@ -326,7 +326,12 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   const pr2 = await P.evaluate(() => window.__printed || 0);
   await P.click('#sstate [data-sc="reslip"]');
   ok("…the same slip", !!(await until(async () => (await P.evaluate(() => window.__printed || 0)) > pr2 && (await P.evaluate(() => window.__printedHtml)).includes(slip))));
-  await P.click(`#sstate [data-putdown="${hid}"]`).catch(() => {}); // the held item, still in hand
+  // It came back: off the pick list, where it was still ticked. Then put down, so it stays shipped here.
+  const tickedStill = (await get("meta/picklist")).picked.includes(others[0]);
+  await P.click('#sstate [data-sc="unship"]');
+  ok("shipped item: It came back also takes it off the pick list, so a dock label can't ship it again",
+    tickedStill && !!(await until(async () => { const d = await get("meta/picklist"); return !d.ids.includes(others[0]) && !d.picked.includes(others[0]); })) && /is off the pick list now/.test(await P.textContent("#sstate")));
+  await P.click(`#sstate [data-putdown="${others[0]}"]`).catch(() => {}); // in hand now, instead of the held item
   await closeScan(P);
   // Released, it can ship again.
   await search(P, hjob); await P.click(`#res [data-item="${hid}"]`);

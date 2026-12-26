@@ -16,7 +16,7 @@ import { changed } from "../data/redraw.js";
 import { OTHER_NAME } from "../base/floor-places.js";
 import { openScan, renderInHand } from "../scan/scan-sheet.js";
 import { openDlg, closeDlg } from "../base/dialogs.js";
-import { reqsHtml, answerReq } from "./requests.js";
+import { reqsHtml, answerReq, askedFor } from "./requests.js";
 import { SLIPS, setSlips, printSlips, slipsHtml, printPick } from "./packing-slips.js";
 import { afterPicking, listenSaved } from "../truck/plans.js";
 import { openTruck } from "../truck/truck-page.js";
@@ -91,11 +91,17 @@ export function pickGroupName(it) {
             ? RK(it.rack).name
             : `Walkway ${WALKS.find(x => x.id === k).name}`;
 }
+// Off the list, with its tick and who asked for it. True when it was on it.
+export function takeOff(id) {
+  const on = PL.ids.includes(id);
+  PL.ids = PL.ids.filter(x => x !== id);
+  PL.picked = PL.picked.filter(x => x !== id);
+  if (PL.asked) delete PL.asked[id];
+  return on;
+}
 export function togglePick(id) {
   const it = findAny(id);
-  if (PL.ids.includes(id)) {
-    PL.ids = PL.ids.filter(x => x !== id);
-    PL.picked = PL.picked.filter(x => x !== id);
+  if (takeOff(id)) {
     toast(`Removed ${itemName(it)} from the pick list.`);
   } else {
     PL.ids.push(id);
@@ -179,6 +185,7 @@ export function renderPick() {
     h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>${load ? afterCard(after, "data-pk") : ""}
   <div class="btns"><button class="btn${load ? "" : " go"}" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : ""}${plans}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
     let w = null;
+    const said = new Set(); // requests whose note is written out above: on their other items it is cut to one line
     h +=
       `<ul class="ctlist">` +
       its
@@ -186,10 +193,13 @@ export function renderPick() {
           const wk = pickGroup(it),
             head = wk !== w ? ((w = wk), `<li class="cthead">${esc(pickGroupName(it))}</li>`) : "",
             held = onHold(it),
-            pk = PL.picked.includes(it.id) && !held;
+            pk = PL.picked.includes(it.id) && !held,
+            { name: by, note } = askedFor(it.id),
+            again = said.has(by + note);
+          said.add(by + note);
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(holdWhy(it))}</span>` : ""}${PL.asked && PL.asked[it.id] ? ` <span class="reqtag">Requested by ${esc(PL.asked[it.id])}</span>` : ""}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(holdWhy(it))}</span>` : ""}${by ? ` <span class="reqtag">Requested by ${esc(by)}</span>` : ""}${note ? `<span class="reqsaid${again ? " again" : ""}">“${esc(note)}”</span>` : ""}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
@@ -300,11 +310,7 @@ export function wirePickList() {
     if (a === "truck") return openTruck();
     if (a === "load") return openTruck({ load: true });
     if (a === "plans") return openTruck({ plans: true });
-    if (a === "rm") {
-      if (PL.asked) delete PL.asked[id];
-      PL.ids = PL.ids.filter(x => x !== id);
-      PL.picked = PL.picked.filter(x => x !== id);
-    }
+    if (a === "rm") takeOff(id);
     if (a === "clear") {
       if (!confirm("Clear the whole pick list?")) return;
       PL = { ids: [], picked: [], asked: {} };

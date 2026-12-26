@@ -411,17 +411,21 @@ import { SETUP, roomy, sam, ana, sectionClean } from "./start.mjs";
     await P.fill(depthBox, "42");
     await P.click(saveRack);
     await until(async () => (await get("meta/racks"))?.racks?.R1?.depth === 42);
-    // A form open before another admin saved a depth: saving a different change keeps their depth.
+    // A form open before another admin saved a depth and a height: saving a different change keeps theirs. It is saved
+    // with the floor plan's own Save, which saves the open rack too, and stops on a number that can't be saved.
     await P.click('#planwrap [data-ed="R3"]');
     ok("…Rack 3's form opens with no depth", (await P.inputValue(depthBox)) === "");
     const rk = (await get("meta/racks")).racks;
-    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48 } }, updatedBy: "Lee K.", updatedAt: Date.now() });
+    await put("meta/racks", { racks: { ...rk, R3: { ...rk.R3, depth: 48, levels: rk.R3.levels.map((l, i) => (i ? l : { ...l, clear: l.clear + 1 })) } }, updatedBy: "Lee K.", updatedAt: Date.now() });
     await until(async () => /^Rack 3 \| 2,400 \|/.test(await row(P, "Rack 3")));
-    await P.fill('#edpanel .rackform [name="len"]', "1210");
-    await P.click(saveRack);
+    await P.fill('#edpanel .rackform [name="len"]', "5");
+    await P.click('#edbar [data-ed-act="save"]');
+    ok("the floor plan's Save stops on a rack number that can't be saved, and says which rack", /Rack 3 isn't saved yet.*Rack length must be between/.test(await P.textContent("#edbar")) && (await P.inputValue('#edpanel .rackform [name="len"]', { timeout: 3000 }).catch(() => "")) === "5" && (await get("meta/racks")).racks.R3.len === rk.R3.len, await P.textContent("#edbar"));
+    await P.fill('#edpanel .rackform [name="len"]', "1210", { timeout: 3000 }).catch(() => {});
+    await P.click('#edbar [data-ed-act="save"]', { timeout: 3000 }).catch(() => {});
     const r3 = await until(async () => { const r = (await get("meta/racks"))?.racks?.R3; return r && r.len === 1210 && r; });
-    ok("a rack form open before another admin saved a depth keeps their depth when it saves", !!r3 && r3.depth === 48, JSON.stringify(r3));
-    await P.click('#edbar [data-ed-act="cancel"]');
+    ok("the floor plan's Save saves the open rack too, and keeps the depth and height another admin saved while its form was open", !!r3 && r3.depth === 48 && r3.levels[0].clear === rk.R3.levels[0].clear + 1 && (await P.isHidden("#edbar")), JSON.stringify(r3));
+    if (await P.isVisible("#edbar")) await P.click('#edbar [data-ed-act="cancel"]');
     // Edit rack in an aisle saves the depth too.
     await P.click('#fill [data-face="R2w"]');
     await P.waitForSelector("#av:not([hidden])");

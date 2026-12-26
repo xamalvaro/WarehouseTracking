@@ -15,7 +15,7 @@
 //             newest import whose labels were printed (meta/printed).
 
 // Each step: its stage (1 Build your map, 2 Invite your team, 3 Bring items in) and where it's easiest done: Computer,
-// Printer or Any (a phone works).
+// Printer or Any (a phone works). note: a line shown with the step whether it is ticked or not.
 export const STEPS = [
   { id: "draw", title: "Draw your racks and shelves", stage: 1, where: "Computer" },
   { id: "depth", title: "Type each rack's depth", stage: 1, where: "Computer" },
@@ -24,7 +24,13 @@ export const STEPS = [
   { id: "people", title: "Add people", stage: 2, where: "Any" },
   { id: "items", title: "Add or import items", stage: 3, where: "Computer" },
   { id: "places", title: "Print labels for racks, shelves, floor storage and docks", stage: 3, where: "Printer" },
-  { id: "itemlabels", title: "Print the items' labels", stage: 3, where: "Printer" },
+  {
+    id: "itemlabels",
+    title: "Print the items' labels",
+    stage: 3,
+    where: "Printer",
+    note: "Also print a sheet of blank item labels: workers stick one on each new arrival.",
+  },
   { id: "away", title: "Put the items away", stage: 3, where: "Any" },
   { id: "scan", title: "Scan a first item", stage: 3, where: "Any" },
 ];

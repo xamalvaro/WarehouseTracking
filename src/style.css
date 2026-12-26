@@ -344,6 +344,7 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .reqnote{margin:6px 0 0;font-style:italic;overflow-wrap:anywhere}.reqq{margin:8px 0 0;font-weight:600}
 .reqits{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px;font-size:14px}.reqits small{display:block;color:var(--mist)}
 .reqits .reqgone{color:var(--mist)}.req .btns{margin-top:6px}.req .btn{min-height:44px}
+.reqsaid{display:block;font-size:13px;font-style:italic;overflow-wrap:anywhere}.reqsaid.again{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
 .reqtag{display:inline-block;font-size:12px;border-radius:999px;padding:0 8px;background:var(--accent);color:var(--onAccent);white-space:nowrap}
 /* Hold (6A): the box in an item's details and a load's pop-up, its form, and the tag on the pick list. */
 .holdbox{border:2px solid var(--brick);border-radius:8px;padding:8px 10px;font-size:13.5px;margin:8px 0;overflow-wrap:anywhere}
@@ -827,7 +828,8 @@ body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 .edsteps li{counter-increment:ed;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
 .edsteps li::before{content:counter(ed);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--onAccent);font-weight:700;font-size:13px}
 .edtask .btn{min-height:44px}
-.edguess p{margin:0 0 6px}
+.edguess p,.lvguess p{margin:0 0 6px}
+.lvguess{margin:0}.lvguess .btn{min-height:44px}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}
 .chk-this{color:var(--accentT)}
 .sp-chk{display:block;font-size:11px;font-weight:600;padding:0 0 4px 20px;margin-top:-8px}
