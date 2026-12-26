@@ -32,6 +32,7 @@ import { shelfSub } from "./open-views.js";
 import { updDraftSize } from "./place-item.js";
 import { rackFormHtml } from "./edit-rack.js";
 import { delItemBtn } from "../items/moves.js";
+import { flagHtml } from "../items/flag.js";
 import { histHtml, damageInputs, damageBox, holdHtml } from "../items/item-details.js";
 import { drag } from "./drag-item.js";
 import { PL } from "../lists/pick-list.js";
@@ -443,7 +444,7 @@ export function renderSide() {
       more = st.more === it.id;
     el.innerHTML = `<h3>${esc(itemName(it))}</h3><p style="margin:0;color:var(--mist)">${esc(typeName(it))}</p>${holdHtml(it)}${damageBox(it)}${p.map(x => `<div class="warnbox">${esc(x)}</div>`).join("")}
   <dl class="dl"><dt>Where</dt><dd>${esc(placeText(it))}</dd><dt>Customer</dt><dd>${esc(it.customer || "Not set")}</dd><dt>Job</dt><dd>${esc(it.job || "Not set")}</dd>${fieldsDl(it)}<dt>Size</dt><dd>${it.l} × ${it.w} × ${it.h} in</dd><dt>Weight</dt><dd>${goodWeight(it.weight) ? `${it.weight.toLocaleString()} lbs` : "Not entered"}</dd><dt>Notes</dt><dd>${esc(it.note || "None")}</dd><dt>Moved by</dt><dd>${esc(it.by)}, ${when(it.t)}</dd><dt>Label</dt><dd>${esc(it.code.slice(2))}</dd></dl>
-  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="more" aria-expanded="${more}" aria-controls="itemMore">More <span aria-hidden="true">${more ? "▴" : "▾"}</span></button><button class="btn" type="button" data-act="close">Close</button></div><div class="morelist" id="itemMore"${more ? "" : " hidden"}><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button><button class="btn" type="button" data-act="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}</div>${histHtml(it)}`;
+  <div class="btns"><button class="btn go" type="button" data-act="move">Move</button><button class="btn" type="button" data-act="addpick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-act="more" aria-expanded="${more}" aria-controls="itemMore">More <span aria-hidden="true">${more ? "▴" : "▾"}</span></button><button class="btn" type="button" data-act="close">Close</button></div><div class="morelist" id="itemMore"${more ? "" : " hidden"}><button class="btn" type="button" data-act="details">Edit details</button><button class="btn" type="button" data-act="findspot">Find a spot</button><button class="btn" type="button" data-act="pickup">Pick up to scan</button><button class="btn" type="button" data-act="printone">Print label</button>${flagHtml(it)}${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}</div>${histHtml(it)}`;
     return;
   }
   if (st.mode === "details" && st.sel) {

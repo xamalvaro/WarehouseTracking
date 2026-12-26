@@ -4,7 +4,7 @@ import { spaceReport, shownSpace, countedPlan, MEASURE_WORDS } from "../../space
 import { ownBays, allLevels, levelSpans, levelRoom } from "../../racks.js";
 import * as Editor from "../../editor.js";
 import { COPY } from "../../copy.js";
-import { onFloor } from "../../model.js";
+import { flagWords, onFloor } from "../../model.js";
 import { $, esc, plural, listWords } from "../base/dom.js";
 import { ITEMS_L, RACKS, FACES, SHELVES, RK, faceName } from "../base/racks-drawn.js";
 import { along, levelOf, itemName, typeName, problems, needsAttn, onFace, when } from "../base/items.js";
@@ -326,7 +326,7 @@ function itemLi(i, why) {
   const lv = onFloor(i) ? null : levelOf(i),
     p = problems(i),
     where = placeText(i);
-  return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc(p[0] || i.note || "Flagged") : `${esc(where)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
+  return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc([p[0], i.flag && flagWords(i)].filter(Boolean).join(". ")) : `${esc(where)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
 }
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.

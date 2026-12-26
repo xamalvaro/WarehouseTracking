@@ -2,7 +2,7 @@
 // (tests/unit/). Plain text only: nothing a customer typed can become a link or markup in an admin's inbox.
 // Stored too long and Still here? come from the map's own src/model.js (copied to shared/ by
 // scripts/functions-shared.mjs), so the email and the Needs attention card count them the same way (standard 35).
-import { goodTooLong, TOO_LONG_DAYS, onFloor, storedTooLong, storedTooLongWords, stillHereDue, stillHereWords } from "./shared/model.js";
+import { flagWords, goodTooLong, TOO_LONG_DAYS, onFloor, storedTooLong, storedTooLongWords, stillHereDue, stillHereWords } from "./shared/model.js";
 import { labelWords, NO_CUSTOMER } from "./shared/storage.js";
 import { CUSTOMER_EMAILS, LATE_WHY, doneCount, doneTime, lateWords, markOf, nextStop } from "./shared/trips.js";
 import { atWords, timeWords } from "./shared/dates.js";
@@ -20,7 +20,7 @@ const itemWords = it =>
 export function attentionLines(it, tooLongDays, now) {
   if (it.shippedAt) return [];
   const p = [];
-  if (it.flag) p.push(it.note ? `Flagged: ${it.note}` : "Flagged");
+  if (it.flag) p.push(it.note || it.damage ? `Flagged: ${flagWords(it)}` : "Flagged");
   if (it.unknown) p.push("Unknown item: fill in its details");
   if ((it.rack || onFloor(it)) && storedTooLong(it, tooLongDays, now)) p.push(storedTooLongWords(it, tooLongDays, now));
   if (stillHereDue(it, now)) p.push(stillHereWords(it, now));

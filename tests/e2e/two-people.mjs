@@ -217,7 +217,7 @@ ok("a search finds it by customer too", /Ridgeview Elementary/.test(await search
   // under More (Delete item last, apart), each row 44 px tall.
   const P = sam.page, d = await P.evaluate(() => ({ where: document.querySelector("#side .dl dd")?.textContent, front: [...(document.querySelector('#side [data-act="move"]')?.parentElement.children || [])].map(b => b.dataset.act).join(), shut: !!document.querySelector("#itemMore")?.hidden }));
   await P.click('#side [data-act="more"]');
-  const m = await P.evaluate(() => [...document.querySelectorAll("#itemMore .btn")].map(b => b.dataset.act || (b.dataset.delitem ? "delete" : "")));
+  const m = await P.evaluate(() => [...document.querySelectorAll("#itemMore .btn")].map(b => b.dataset.act || (b.dataset.flag ? "flag" : b.dataset.delitem ? "delete" : "")));
   const ts = await tapSizes(P, "#itemMore .btn");
   ok("UX 5 and 8: its details say the bay and where along the rack, Move and Add to pick list up front, the rest under More, Delete item last", /^Aisle C · .+ · bay \d+ \((near the back wall|middle of the rack|near the front)\)$/.test(d.where) && d.front === "move,addpick,more,close" && d.shut && m[0] === "details" && m.includes("flag") && m.at(-1) === "delete" && tall44(ts), JSON.stringify([d, m, ts]));
   await P.click('#side [data-act="more"]');
