@@ -32,7 +32,7 @@ function trendData() {
     add(it.id, it.t);
     // Not moves: details changed, imported, Still here (FP:1), pins (FP:2), damage marks (7A) and holds (6A).
     (it.hist || []).forEach(
-      h => !["details", "import", "seen", "pin", "damage", "hold"].includes(h.how) && add(it.id, h.t),
+      h => !["details", "import", "seen", "pin", "damage", "hold", "flag"].includes(h.how) && add(it.id, h.t),
     );
     if (it.shippedAt) add(it.id, it.shippedAt);
   });

@@ -1,6 +1,6 @@
 // A floor load's pop-up, and choosing a floor storage (BA:4b).
 import { quick } from "../../motion.js";
-import { onFloor, onOther, OTHER, cleanNote, stillHereDue, stillHereWords } from "../../model.js";
+import { flagWords, onFloor, onOther, OTHER, cleanNote, stillHereDue, stillHereWords } from "../../model.js";
 import { supplyButton } from "../../supplies.js";
 import { $, esc, RM, plural, toast, lockPage } from "../base/dom.js";
 import { itemName, typeName, problems, needsAttn } from "../base/items.js";
@@ -29,6 +29,7 @@ import {
 } from "./floor-loads.js";
 import { openScan, renderScan } from "../scan/scan-sheet.js";
 import { printOne } from "../scan/print-labels.js";
+import { flagHtml } from "./flag.js";
 import { damageBox, holdHtml } from "./item-details.js";
 import { closeQuick } from "../aisle/drag-item.js";
 import { openSpot } from "./find-spot.js";
@@ -122,9 +123,9 @@ export function renderFloor() {
       holdHtml(it) +
       damageBox(it) +
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
-      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button><button class="btn" type="button" data-fl="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button class="btn" type="button" data-fl="print">Print label</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}</div>` +
+      `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button>${flagHtml(it)}<button class="btn" type="button" data-fl="print">Print label</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}</div>` +
       (needsAttn(it)
-        ? `<p class="legend">Needs attention: ${esc([...problems(it), it.flag ? it.note || "Flagged" : ""].filter(Boolean).join(". "))}.</p>`
+        ? `<p class="legend">Needs attention: ${esc([...problems(it), it.flag ? flagWords(it) : ""].filter(Boolean).join(". "))}.</p>`
         : "");
   }
   $("#floorBody").innerHTML = h;
@@ -268,7 +269,7 @@ export function wireFloorLoadPopup() {
       const why = notFound(it.id);
       renderFloor();
       if (why) toast(`Flagged: ${why}.`, { undo: true });
-      return $('#floorBody [data-fl="flag"]')?.focus({ preventScroll: true });
+      return $('#floorBody [data-flag="clear"]')?.focus({ preventScroll: true });
     }
     if (a === "other" || a === "renote") {
       Object.assign(FD, { mode: a === "other" ? "note" : "renote", warn: null, done: null, noteWas: it.floorNote });
@@ -289,12 +290,6 @@ export function wireFloorLoadPopup() {
       if (removePin([it.id]).length) FD.done = "Pin removed";
       renderFloor();
       return $('#floorBody [data-fl="undo"]')?.focus({ preventScroll: true });
-    }
-    if (a === "flag") {
-      it.flag = !it.flag;
-      if (it.flag && !it.note) it.note = "Flagged from the floor";
-      changed();
-      return renderFloor();
     }
     closeFloor();
     if (a === "pickup") {

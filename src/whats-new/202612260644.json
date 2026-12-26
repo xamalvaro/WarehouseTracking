@@ -1,0 +1,7 @@
+{
+  "map": [
+    "Flag needs attention asks why: Can't find it, We damaged it, or your own words.",
+    "Items damaged on arrival are under Needs attention until an admin clears them.",
+    "Putting an item on hold names its label: only that item is held."
+  ]
+}
