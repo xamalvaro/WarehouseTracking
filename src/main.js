@@ -439,6 +439,9 @@ function showNet(s) {
   else if (back) { cls = "on"; text = "Back online"; title = "The connection is back." + (s.waiting ? " Sending your changes." : ""); }
   else if (s.waiting) { text = `Sending ${s.waiting}…`; title = "Sending changes."; }
   else if (slow) { cls = "off"; text = "Connecting…"; title = "Online, but the map can't reach the warehouse data yet. Changes are kept on this phone."; }
+  // The scanner covers the pill, and its "✓ Moved" looks the same with no signal: it says so itself.
+  const sn = $("scanNet"), noSignal = !s.online || slow ? "No signal. Scans are saved on this phone and sent when the signal is back." : "";
+  if (sn && sn.textContent !== noSignal) sn.textContent = noSignal;
   b.hidden = !text;
   b.className = "netpill" + (cls ? " " + cls : "");
   b.textContent = text;

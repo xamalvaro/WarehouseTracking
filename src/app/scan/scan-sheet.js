@@ -1,6 +1,7 @@
 // The scanner sheet: what it shows after each scan, and what is in hand.
 import { quick } from "../../motion.js";
 import * as Sync from "../../sync.js";
+import { labelWords } from "../../storage.js";
 import { misfit, deepLimit, MAX_SIZE, MAX_LBS, onFloor, numberOf } from "../../model.js";
 import { $, esc, RM, PHONE, plural, lockPage } from "../base/dom.js";
 import { RK, faceName } from "../base/racks-drawn.js";
@@ -78,7 +79,7 @@ export function renderScan() {
     h += `<div class="inhand"><b>In hand</b>${SC.carry
       .map(id => {
         const it = findAny(id);
-        return `<div class="ih"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(placeText(it))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(itemName(it))}">✕</button></div>`;
+        return `<div class="ih"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(itemName(it))}">✕</button></div>`;
       })
       .join("")}</div>`;
   }
