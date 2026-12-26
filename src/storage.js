@@ -144,8 +144,8 @@ function viewRow(r, onList) {
 }
 // Every customer's view, from the items in the warehouse now (as storageReport takes them). Returns a Map of key ->
 // { name, count, sqft, lbs, noWeight, items }, longest stored first, at most VIEW_MAX rows (count is all of them).
-// onList: the labels of the items on the pick list.
-export function viewsOf(items, now = Date.now(), onList = []) {
+// onList: the labels of the items on the pick list. max: Infinity for a file, which has no size limit.
+export function viewsOf(items, now = Date.now(), onList = [], max = VIEW_MAX) {
   const pl = new Set(onList);
   const out = new Map();
   for (const c of storageReport(items, now).customers) {
@@ -157,9 +157,9 @@ export function viewsOf(items, now = Date.now(), onList = []) {
       sqft: tenth(c.sqft),
       lbs: c.lbs,
       noWeight: c.noWeight,
-      items: c.items.slice(0, VIEW_MAX).map(r => viewRow(r, pl)),
+      items: c.items.slice(0, max).map(r => viewRow(r, pl)),
       // The rows' labels (CR): firestore.rules checks a customer's request against them.
-      codes: c.items.slice(0, VIEW_MAX).map(r => r.it.code || ""),
+      codes: c.items.slice(0, max).map(r => r.it.code || ""),
     });
   }
   return out;

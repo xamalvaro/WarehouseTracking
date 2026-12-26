@@ -85,6 +85,7 @@ import * as Bill from "../../src/billing.js";
       R = Bill.billsFor({ items, settings: h, month: "2026-12", now }),
       hs = R.customers[0].sections.handling;
     assert.deepEqual(hs.lines.map(l => [l.id, l.dir, l.cents]), [["b", "in", 500], ["a", "in", 500], ["e", "in", 125], ["b", "out", 750], ["c", "out", 750]]);
+    assert.deepEqual([hs.lines[0].l, hs.lines[0].w, hs.lines[0].h], [items[1].l, items[1].w, items[1].h], "its size, for the type's words");
     assert.equal(hs.cents, 2625);
     assert.equal(R.customers[0].cents, R.customers[0].sections.storage.cents + 2625);
     assert.equal(Bill.billsFor({ items, settings: h, month: "2026-11", now }).customers[0].sections.handling.cents, 1000, "November: c and d came in");

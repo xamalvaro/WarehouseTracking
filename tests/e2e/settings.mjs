@@ -1,7 +1,9 @@
 // Part of the browser test (tests/e2e.mjs): Settings.
+import { readFileSync } from "node:fs";
 import { remove, put, putMany, get, list } from "../seed.mjs";
 import { codeFor, toDoc } from "../../src/model.js";
 import { DEFAULT_LAYOUT, normalize } from "../../src/layout.js";
+import { readXlsx, values } from "../xlsx-read.mjs";
 import {
   devices, SHOTS, toSettings, toScanInfo, toMap, ok, until, person, search, clearSearch, tapSizes, tall44,
 } from "./tools.mjs";
@@ -134,6 +136,11 @@ import { first, firstId, sectionClean } from "./start.mjs";
   await step(() => P.locator('#store [data-stcust="c:storage check co"]').click({ timeout: 8000 }));
   const srRow = await P.textContent("#store .stitems").catch(() => "");
   ok("storage report: an item added on another phone shows up; its customer opens to the item's sq ft, lbs and days stored", /Job SR/.test(srRow) && /13\.3/.test(srRow) && /250/.test(srRow) && /3 days/.test(srRow), srRow);
+  // Download Excel under a customer: their list alone, without who added it.
+  const [cl] = await Promise.all([P.waitForEvent("download", { timeout: 15000 }), P.click('#store [data-stxlsx="c:storage check co"]', { timeout: 8000 })]).catch(() => [null]),
+    clRows = cl ? values(readXlsx(readFileSync(await cl.path())).sheets[0]) : [];
+  ok("storage report: Download Excel under a customer gives that customer's items alone, with no staff names",
+    /^Storage Check Co storage .*\.xlsx$/.test(cl?.suggestedFilename() || "") && clRows.length === 4 && clRows[3][0] === codeFor(777001) && clRows[3][1] === "Job SR" && !JSON.stringify(clRows).includes("Ana T."), JSON.stringify(clRows));
   // Give access (UX 11): an admin's button under the customer's row opens Customer access with the customer chosen.
   await step(() => P.click('#store [data-stacc="c:storage check co"]', { timeout: 8000 }));
   const ga = await P.evaluate(() => ({ settings: !document.getElementById("setMain").hidden, card: document.getElementById("custCard").getBoundingClientRect().height > 0, pick: document.getElementById("cuPick").value, focus: document.activeElement?.id })).catch(e => ({ err: e.message }));

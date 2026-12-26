@@ -1006,7 +1006,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .track input[type=checkbox]{width:auto;min-height:0}
 /* Bills and Settings › Billing (ADR 0027): src/bills.js */
 .billbanner{background:color-mix(in srgb,var(--accent) 14%,transparent);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;font-size:14px;margin:0 0 12px;line-height:1.5}
-.billbanner .linkbtn{margin:-11px 0} /* a link in the sentence keeps its 44 px tap height without spreading the lines apart (sweep A1) */
+.billbanner .linkbtn,.billnote .linkbtn{margin:-11px 0} /* a link in the sentence keeps its 44 px tap height without spreading the lines apart (sweep A1) */
 .linkbtn{background:none;border:0;padding:0;min-height:44px;font:inherit;font-weight:600;color:var(--accentT);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .billbar{display:flex;gap:10px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .billmonth{display:flex;align-items:center;gap:6px}.billmonth b{font:700 18px Oxanium,sans-serif;min-width:150px;text-align:center}
@@ -1089,7 +1089,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .acctmenu [role=group]{display:grid}
 .acctmenu .qg{margin:6px 12px 0;font:600 12px "IBM Plex Sans";letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
 /* Storage report: Give access under a customer's row (UX 11, admins). */
-.stacc{padding:6px 8px 10px 34px;border-bottom:1px solid var(--line)}
+.stacc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px 10px 34px;border-bottom:1px solid var(--line)}
 .stacc .btn{min-height:44px}
 .stacc small{color:var(--mist);font-size:13px;overflow-wrap:anywhere}
 .stlist li:has(> .stacc) > .stcust{border-bottom:0}

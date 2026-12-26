@@ -6,6 +6,7 @@ import { toXlsx } from "../../src/xlsx.js";
 import { readXlsx, values } from "../xlsx-read.mjs";
 import { shipmentsOf, customerCopyOf, SHIPMENT_ROW, SHIPMENT_MAX } from "../../src/shipments.js";
 import { shipmentsSheet, storageSheet } from "../../src/export.js";
+import { storageListSheet } from "../../src/storagelist.js";
 import { shippedHtml, shippedMatches } from "../../src/shippedlist.js";
 import { readFileSync } from "node:fs";
 import { companyOf } from "../../src/company.js";
@@ -222,6 +223,10 @@ test("customer views: each row holds only the customer's fields (no person, note
   for (const v of V.values()) assert.deepEqual(v.codes, v.items.map(r => r.code));
   const text = JSON.stringify([...V.values()]);
   for (const secret of ["ana@example.com", "Ana P.", "fragile", "R2", "by the door", "Moved"]) assert.ok(!text.includes(secret), secret);
+  // One customer's Excel file, theirs or the staff's: only that customer's items, PO only when the company tracks it.
+  const file = values(readXlsx(toXlsx([storageListSheet(a.name, a, a.items, { po: true }, now)])).sheets[0]);
+  assert.deepEqual(file[2].slice(0, 4), ["Label", "Job", "PO", "Type"]);
+  assert.deepEqual(file.slice(3).map(r => [r[0], r[2], r[7], r[10]]), [["I-7F3K", "PO-1", 640, 3], ["I-7F3M", "", "", 0]]);
   // At most VIEW_MAX rows (the rules refuse more); count is still all of them.
   const many = viewsOf(Array.from({ length: VIEW_MAX + 5 }, (_, i) => ({ code: "I-" + i, customer: "Big", job: "J", type: "box", l: 1, w: 1, h: 1, addedAt: now - i })), now).get(viewKey("Big"));
   assert.deepEqual([many.count, many.items.length, many.codes.length], [VIEW_MAX + 5, VIEW_MAX, VIEW_MAX]);
