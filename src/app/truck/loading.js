@@ -337,9 +337,11 @@ export function renderLoading(P, open) {
   const go = now ? 0 : toShip(L).length,
     docks = LAYOUT.filter(o => o.kind === "dock").length;
   $("#tkShip").hidden = !go || !docks;
-  // This truck's slips, right after its Ship.
-  const slips = !now && !go && !!SLIPS?.recs.some(r => r.items.some(row => L.done.includes(row.id)));
+  // This truck's slips, right after its Ship: in Back's place, which can't be pressed then, and clear of the message with Undo.
+  const slips =
+    !now && !go && $("#tkBack").disabled && !!SLIPS?.recs.some(r => r.items.some(row => L.done.includes(row.id)));
   $("#tkSlips").hidden = !slips;
+  $("#tkBack").hidden = slips;
   if (slips) $("#tkSlips").textContent = slipsBtn();
   $("#tkEnd").classList.toggle("go", $("#tkShip").hidden && !slips); // one main button at a time
   put("#tkDock", Array.from({ length: docks }, (_, d) => `<option value="${d + 1}">Dock ${d + 1}</option>`).join(""));
@@ -430,7 +432,7 @@ export function wireLoading({ planNow, draw, stop }) {
     toast(`Shipped ${plural(moved.length, "item", "items")} from Dock ${dock}.`, { undo: true });
     focusNext();
   });
-  // It comes up where Ship was, so not on the second tap of a double one.
+  // Not on the second tap of a double one.
   $("#tkSlips").addEventListener("click", () => performance.now() - pressed > 700 && SLIPS && printSlips(SLIPS.recs));
   $("#tkEnd").addEventListener("click", () => performance.now() - pressed > 350 && !justMoved() && stop());
   $("#tkStop").addEventListener("click", stop);
