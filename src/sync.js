@@ -13,7 +13,7 @@ import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
 import { CUSTOMER_EMAILS, LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
 import {
-  toDoc, diffFields, same, cleanRack, codeFor, numberOf, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
+  toDoc, diffFields, same, cleanRack, codeFor, numberOf, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS, goodHold
 } from "./model.js";
 
 let db = null, auth = null, user = null, keeps = false;
@@ -263,6 +263,8 @@ export function listen(dataFn, statusFn) {
   unsubs.push(onSnapshot(query(collection(db, "requests"), where("status", "==", "open")), s => {
     onData({ requests: s.docs.map(d => requestOf(d)).sort((a, b) => a.at - b.at) });
   }, () => onData({ requests: [] })));
+  // Drivers who said they will be late (DR:1), for the overview.
+  unsubs.push(listenLate(l => onData({ late: l })));
   unsubs.push(onSnapshot(doc(db, "meta", "counts"), { includeMetadataChanges: true }, s => {
     if (s.metadata.hasPendingWrites && knownCounts) return;
     const f = s.exists() && s.data().faces || {};
@@ -317,6 +319,11 @@ export function listen(dataFn, statusFn) {
   unsubs.push(onSnapshot(doc(db, "meta", "company"), s => {
     const d = s.exists() ? s.data() : {};
     onData({ company: { name: typeof d.name === "string" ? d.name : null, logo: typeof d.logo === "string" ? d.logo : null, theme: typeof d.theme === "string" ? d.theme : null, tooLongDays: d.tooLongDays, contact: d.contact, fields: d.fields } });
+  }, () => {}));
+  // Everything on hold for a customer or a job (ADR 0033).
+  unsubs.push(onSnapshot(doc(db, "meta", "holds"), s => {
+    const h = s.exists() ? s.data().holds : null;
+    onData({ holds: Object.fromEntries(Object.entries(h || {}).filter(([, v]) => goodHold(v))) });
   }, () => {}));
   unsubs.push(onSnapshot(doc(db, "meta", "seq"), s => {
     const d = s.exists() ? s.data() : {};
@@ -596,6 +603,11 @@ export function saveCompany(ch) {
   if ("fields" in ch) out.fields = ch.fields;
   send(setDoc(doc(db, "meta", "company"), out, { merge: true }));
 }
+
+// A group hold (ADR 0033), put on (hold: { customer, job?, why, by, t }) or released (null) by an admin, from an item's
+// details, a load's pop-up or the Storage report. One a save, so two admins' holds both stay.
+export const saveHold = (key, hold) =>
+  send(setDoc(doc(db, "meta", "holds"), { holds: { [key]: hold || deleteField() }, last: key }, { merge: true }));
 
 // The allowed list (SU:5a, admins only; the rules refuse anyone else and anyone's change to their own entry).
 // Adding someone already on it only sets their admin flag; the screen says so before it gets here.
@@ -1011,6 +1023,33 @@ const msOf = t => (t && t.toMillis ? t.toMillis() : null);
 const toldOf = d => Object.fromEntries(Object.entries(d?.stops || {}).map(([k, s]) => [k, Object.values(s.customers || {}).map(c => ({
   name: c.name, at: c.at, done: msOf(c.done), people: c.to.length - c.bad.length, more: c.sent < CUSTOMER_EMAILS,
 }))]));
+const marksOf = s => Object.fromEntries(s.docs.map(x => { const m = x.data(); return [x.id, { done: m.done ?? null, late: m.late ?? null, at: msOf(m.at) }]; }));
+const tripOf = d => ({ name: d.name, stops: d.stops, made: msOf(d.made), off: d.off, doneAt: msOf(d.doneAt) });
+// The trips whose link may work and where a driver reported a delay: [{ id, plan, …, marks }], as src/trips.js's lateNow
+// takes them. fn only when they change. Listened to by every phone on the list, so only a trip still under way has its
+// marks read. Returns the stop function.
+function listenLate(fn) {
+  const open = new Map(); // trip id -> { d, marks, stop }
+  let was = "[]";
+  const tell = () => {
+    const l = [...open].filter(([, t]) => Object.values(t.marks).some(m => m.late)).map(([id, t]) => ({ id, ...t.d, marks: t.marks })), now = JSON.stringify(l);
+    if (now !== was) { was = now; fn(l); }
+  };
+  const drop = id => { open.get(id)?.stop(); open.delete(id); };
+  const stop = onSnapshot(query(collection(db, "trips"), where("made", ">", Timestamp.fromMillis(Date.now() - LINK_DAYS * 864e5))), s => {
+    for (const { type, doc: x } of s.docChanges()) {
+      const d = x.data();
+      if (type === "removed" || d.off || d.doneAt) { drop(x.id); continue; }
+      const t = open.get(x.id) || { marks: {} };
+      t.d = { plan: d.plan, ...tripOf(d) };
+      if (open.has(x.id)) continue;
+      open.set(x.id, t);
+      t.stop = onSnapshot(collection(db, "trips", x.id, "marks"), m => { t.marks = marksOf(m); tell(); }, () => {});
+    }
+    tell();
+  }, () => {});
+  return () => { stop(); for (const id of [...open.keys()]) drop(id); };
+}
 // A plan's trips, newest first, with what the drivers pressed as it comes in (the shape in src/trips.js). fn(trips), or
 // fn(null) when the database refuses (its rules are older than this app). Returns the stop function.
 export function listenTrips(plan, fn) {
@@ -1025,7 +1064,7 @@ export function listenTrips(plan, fn) {
     const t = { d: null, marks: null, items: undefined, told: undefined, stop: () => {} };
     open.set(id, t);
     const marks = onSnapshot(collection(db, "trips", id, "marks"), s => {
-      t.marks = Object.fromEntries(s.docs.map(x => { const m = x.data(); return [x.id, { done: m.done ?? null, late: m.late ?? null, at: msOf(m.at) }]; }));
+      t.marks = marksOf(s);
       tell();
     }, () => { t.marks = t.marks || {}; tell(); });
     // Listened to, though it never changes: with no signal the first time, it comes in once there is.
@@ -1041,8 +1080,7 @@ export function listenTrips(plan, fn) {
     for (const c of s.docChanges()) {
       const { id } = c.doc;
       if (c.type === "removed") { open.get(id)?.stop(); open.delete(id); continue; }
-      const d = c.doc.data();
-      (open.get(id) || start(id)).d = { name: d.name, stops: d.stops, made: msOf(d.made), off: d.off, doneAt: msOf(d.doneAt) };
+      (open.get(id) || start(id)).d = tripOf(c.doc.data());
     }
     tell();
   }, () => live && fn(null));

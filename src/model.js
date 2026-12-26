@@ -98,7 +98,30 @@ export const cleanDamage = v => (typeof v === "string" ? v.replace(/\s+/g, " ").
 export const HOLD_MAX = 100;
 export const HOLD_REASONS = ["Unpaid", "Damaged", "Customer asked"];
 export const cleanHold = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, HOLD_MAX).trim() : "");
-export const onHold = it => !!it && typeof it.hold === "string" && !!it.hold && !it.shippedAt;
+// Group holds (ADR 0033): everything of one customer, or of one of their jobs, on hold at once, items that arrive later
+// too. Kept in meta/holds, { holds: { key: { customer, job?, why, by, t } }, last: the key a save is about }, not on the
+// items. The key is the customer (and job) as compared: spaces tidied, small letters; heldAll in firestore.rules makes
+// the same one, and refuses to ship an item it finds. The map asks through src/app/base/holds.js, which has both kinds.
+const holdName = v => String(v ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+export const holdKey = (customer, job = "") => holdName(customer) + (holdName(job) ? `\n${holdName(job)}` : "");
+// The group holds an item is under: its customer's, its job's, or both. An item with no customer is under none.
+export const groupHolds = (holds, it) =>
+  !it || it.shippedAt || !holdName(it.customer)
+    ? []
+    : [...new Set([holdKey(it.customer), holdKey(it.customer, it.job)])].filter(k => Object.hasOwn(holds, k)).map(k => holds[k]);
+export const goodHold = h => !!h && typeof h === "object" && !!holdName(h.customer) && !!cleanHold(h.why);
+
+// Flag needs attention: `flag`, and why at the start of its note ("Can't find it"), where the office reads it. The
+// flag's history line keeps the reason too, so clearing the flag takes just that off the note.
+export const FLAG_MAX = 100;
+export const FLAG_REASONS = ["Can't find it", "We damaged it", "Label won't scan"];
+export const cleanFlag = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, FLAG_MAX).trim() : "");
+export const noteFlagged = (note, why) => (note ? `${why}. ${note}` : why).slice(0, 300);
+export const noteUnflagged = (note, why) =>
+  !why || !note ? note || "" : note === why ? "" : note.startsWith(`${why}. `) ? note.slice(why.length + 2) : note;
+// Why a flagged item needs attention, in words. One damaged on arrival is flagged as it comes in.
+export const flagWords = it =>
+  [it.damage && `Damaged on arrival: ${it.damage}`, it.note].filter(Boolean).join(". ") || "Flagged";
 
 // Stored (on a rack or on the floor), Needs a spot (has a label, not on a rack or the floor yet) or Shipped.
 export const statusOf = it => it.shippedAt ? "shipped" : onFloor(it) ? "stored" : !it.rack ? "needsSpot" : "stored";

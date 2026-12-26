@@ -6,6 +6,21 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Blind test round 2 (2026-12-26): no list for one customer, and a shipped label searched for said only "No matches".
+  {
+    name: "blind round 2: Download Excel under a customer on the Storage report does nothing",
+    file: "src/app/lists/storage-report.js",
+    find: "    if (x) return downloadList(x.dataset.name);\n",
+    put: "",
+    fails: ["storage report: Download Excel under a customer gives that customer's items alone, with no staff names"],
+  },
+  {
+    name: "blind round 2: a shipped label searched for says only No matches",
+    file: "src/app/items/search.js",
+    find: "  const gone = shippedHits(q);",
+    put: "  const gone = [];",
+    fails: ["search: a shipped label says when it shipped, and opens Shipped with it typed"],
+  },
   // New item form (2026-12-26): a scan or another phone's change emptied it, a misspelled customer became a new one.
   {
     name: "new item form: a rack scanned before Save takes the form away",
@@ -241,6 +256,22 @@ export const SABOTAGE = [
     put: "\n",
     fails: ["…in the floor plan's place, the camera glides in to it before its view opens"],
   },
+  // Everything of one customer on hold (ADR 0033): an item that arrives after the hold is held too.
+  {
+    name: "a hold on a customer leaves out an item whose customer is written in other capitals",
+    file: "src/model.js",
+    find: 'const holdName = v => String(v ?? "").replace(/\\s+/g, " ").trim().toLowerCase();',
+    put: 'const holdName = v => String(v ?? "").replace(/\\s+/g, " ").trim();',
+    fails: ["…an item that arrives later is on hold too, on Ana's phone, with no button to release it"],
+  },
+  // Flag needs attention asks why (2026-12-26): the reason goes in the note, and leaves it with the flag.
+  {
+    name: "Clear attention flag leaves the reason in the notes",
+    file: "src/app/items/flag.js",
+    find: "noteUnflagged(it.note, last?.what)",
+    put: "it.note",
+    fails: ["…Clear attention flag takes the flag and the reason off"],
+  },
   // Show all under Needs attention (QA 2, 2026-12-16): the card lists every item the tile counts, not only the first 8.
   {
     name: "Show all still lists only the first 8 (QA 2)",
@@ -325,6 +356,21 @@ export const SABOTAGE = [
     find: "  setTooLong(c.tooLongDays);\n",
     put: "\n",
     fails: ["…a limit of 150 saved there takes it off Needs attention on the other phone"],
+  },
+  // The scanner with no signal (report round 2, 14).
+  {
+    name: "The scanner doesn't say there is no signal (SN)",
+    file: "src/main.js",
+    find: 'noSignal = !s.online || slow ? ',
+    put: 'noSignal = false ? ',
+    fails: ["offline: the scanner says the scan is saved on this phone and not sent yet"],
+  },
+  {
+    name: "Items in hand don't show their label's code (SN)",
+    file: "src/app/scan/scan-sheet.js",
+    find: '${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small>',
+    put: '${esc(placeText(it))}</small>',
+    fails: ["…Carry both turns on Move several and keeps both in hand, each with its label's code"],
   },
   // Today's activity (TA, 2026-12-16): only today's events, and a change from another phone shows while it's open.
   {

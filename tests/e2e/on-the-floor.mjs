@@ -75,10 +75,12 @@ import { added } from "./two-people.mjs";
   ok("…ticked there, it's saved as stacked", !!(await until(async () => (await get("items/fl3"))?.stacked === true)));
   await P.uncheck('#floorBody [data-fl="stack"]');
   ok("…and unticked, it isn't any more", !!(await until(async () => { const d = await get("items/fl3"); return d && !("stacked" in d); })));
-  await P.click('#floorBody [data-fl="flag"]');
-  ok("Flag needs attention from a load's menu: it's listed under Needs attention on the other phone", !!(await until(async () => (await get("items/fl3"))?.flag === true && /Floor Load Three/.test(await A.textContent("#attn")))), await A.textContent("#attn"));
-  await P.click('#floorBody [data-fl="flag"]');
-  await until(async () => (await get("items/fl3"))?.flag === false);
+  await P.click('#floorBody [data-flag="open"]');
+  { const ts = await tapSizes(P, "#floorBody [data-flagform] button"); ok("Flag needs attention asks why, its buttons at least 44 px tall", ts.length === 5 && tall44(ts) && (await get("items/fl3")).flag === false, JSON.stringify(ts)); }
+  await P.click('#floorBody [data-flagpick="Can\'t find it"]');
+  ok("…one tap says why, and it's listed with it under Needs attention on the other phone", !!(await until(async () => (await get("items/fl3"))?.flag === true && /Floor Load Three.*Can't find it/.test(await A.textContent("#attn")))), await A.textContent("#attn"));
+  await P.click('#floorBody [data-flag="clear"]');
+  ok("…Clear attention flag takes the flag and the reason off", !!(await until(async () => { const d = await get("items/fl3"); return d?.flag === false && d.note === ""; })), JSON.stringify(await get("items/fl3")));
   await P.click("#floorClose");
   // A load's pop-up from search: move it to Floor B, which looks full, then Put it there anyway; then Undo.
   await search(P, "Floor Load Three");
@@ -290,6 +292,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   ok("hold: a label scanned into the reason box is refused", /That's a label, not a reason/.test(await P.textContent("#side [data-holdform]")) && !(await get(seeded[10][0])).hold);
   await P.click('#side [data-holdpick="Unpaid"]'); await P.click('#side [data-holdform] button[type="submit"]');
   ok("hold: Sam puts it on hold as Unpaid, with its own history line", !!(await until(async () => { const d = await get(seeded[10][0]); return d?.hold === "Unpaid" && d.hist.at(-1).how === "hold"; })));
+  ok("…the message names its label, not only the customer and job", (await P.textContent("#toast")).includes(`Label ${seeded[10][1].code.slice(2)} (`), await P.textContent("#toast"));
   ok("…its details say On hold and Put on hold: Unpaid in its history", /On hold Unpaid/.test(await P.textContent("#side")) && /Put on hold: Unpaid/.test(await P.textContent("#side .hist")));
   ok("…and Ana's phone shows it on hold too", !!(await until(async () => /On hold Unpaid/.test(await A.textContent("#side")))));
   { const ts = await tapSizes(P, "#pickAv"); await P.click("#pickAv"); ok("pick list: its button is over an aisle too, at least 44 px, and opens the list", tall44(ts) && (await P.isVisible("#pickBody")) && (await P.textContent("#pickAv")) === (await P.textContent("#pickOv")), JSON.stringify(ts)); await P.click('#pick [data-close="pick"]'); }
@@ -366,6 +369,42 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   await Promise.all(Object.entries(was).map(([k, v]) => put(k, v)));
   await Promise.all(recs.map(r => remove("shipments/" + r.id)));
   await until(async () => (await get("items/" + others[0]))?.status !== "shipped");
+}
+
+// Everything of one customer on hold (ADR 0033): Sam holds it from one of its items; an item that arrives later is held
+// too, Ana can't ship it, and it is released from the Storage report.
+{
+  const P = sam.page, A = ana.page;
+  const base = { customer: "Holdall Glass", po: "", type: "pallet", l: 40, w: 48, h: 40, rack: null, floor: "A", flag: false, by: "Sam R.", t: Date.now(), addedAt: Date.now(), addedBy: "sam@example.com", note: "", status: "stored" };
+  await putMany([["items/ha1", { ...base, code: codeFor(BLANK_START + 81), job: "Pier One" }], ["items/ha2", { ...base, code: codeFor(BLANK_START + 82), job: "Pier Two" }]]);
+  await search(P, "Pier One"); await P.click('#rlist [data-item="ha1"]');
+  await P.click('#floorBody [data-hold="open"]');
+  const said = await P.textContent("#floorBody .holdscope").catch(() => "");
+  { const ts = await tapSizes(P, "#floorBody .holdscope label"); ok("hold all: the form offers only this item, its job or everything of its customer, each at least 44 px tall", ts.length === 3 && tall44(ts) && /Only this item, label/.test(said) && /Holdall Glass · Pier One1 item now/.test(said) && /Everything for Holdall Glass2 items now/.test(said), said + JSON.stringify(ts)); }
+  await P.click('#floorBody .holdscope label:last-child'); await P.click('#floorBody [data-holdpick="Unpaid"]');
+  await P.screenshot({ path: SHOTS + "hold-all-desktop.png" });
+  await P.click('#floorBody [data-holdform] button[type="submit"]');
+  const saved = await until(async () => { const h = Object.values((await get("meta/holds"))?.holds || {}); return h.length === 1 && h[0]; });
+  ok("…Everything for the customer is on hold, said with how many, and no item is changed", saved?.customer === "Holdall Glass" && !saved.job && saved.why === "Unpaid" && /Everything for Holdall Glass is on hold: Unpaid\. 2 items now/.test(await P.textContent("#toast")) && !(await get("items/ha2")).hold, JSON.stringify(saved) + (await P.textContent("#toast")));
+  await P.click("#floorClose");
+  await put("items/ha3", { ...base, customer: "HOLDALL  glass", code: codeFor(BLANK_START + 83), job: "Pier Three", t: Date.now(), addedAt: Date.now() });
+  await search(A, "Pier Three"); await A.click('#rlist [data-item="ha3"]');
+  ok("…an item that arrives later is on hold too, on Ana's phone, with no button to release it", !!(await until(async () => /On hold Everything for Holdall Glass: Unpaid/.test(await A.textContent("#floorBody")))) && (await A.locator("#floorBody [data-holdall]").count()) === 0, await A.textContent("#floorBody"));
+  await A.screenshot({ path: SHOTS + "hold-all-phone.png" });
+  await A.click("#floorClose"); await clearSearch(A);
+  await openScan(A); await typeCode(A, codeFor(BLANK_START + 83)); await typeCode(A, "D-1");
+  ok("…and a dock label leaves it in hand", /On hold: not shipped/.test(await A.textContent("#sstate")) && (await get("items/ha3")).status === "stored", await A.textContent("#sstate"));
+  await clearSearch(P); await P.click("#acct"); await P.click("#acctStore");
+  { const ts = await tapSizes(P, "#store [data-holdall]"); ok("hold all: the Storage report lists it, with Release at least 44 px tall", ts.length === 1 && tall44(ts), JSON.stringify(ts)); }
+  await P.screenshot({ path: SHOTS + "hold-all-storage-desktop.png" });
+  await P.click("#store [data-holdall]");
+  ok("…released there, it goes for every item", !!(await until(async () => Object.keys((await get("meta/holds")).holds).length === 0)) && (await P.locator("#store .holdbox").count()) === 0 && (await P.locator("#store .stcust").count()) > 0);
+  await toMap(P);
+  await until(async () => !/On hold/.test(await A.textContent("#inhand").catch(() => "")));
+  await A.waitForTimeout(500); await typeCode(A, "D-1");
+  ok("…and it ships", !!(await until(async () => (await get("items/ha3")).status === "shipped")), await A.textContent("#sstate"));
+  await closeScan(A);
+  for (const id of ["ha1", "ha2", "ha3"]) await remove("items/" + id);
 }
 
 // Delete item (9B): Sam (an admin) deletes an item on a rack from its details; Ana (a worker) never sees Delete item.

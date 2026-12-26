@@ -3,7 +3,7 @@
 // No page and no Firebase here, so all of it is unit-tested (tests/unit/).
 
 // Not moves: details changed, Still here (FP:1) and pins (FP:2). As in the Trends chart (trendData in src/app/map/trends.js).
-const NOT_MOVES = ["details", "seen", "pin", "damage", "hold"];
+const NOT_MOVES = ["details", "seen", "pin", "damage", "hold", "flag"];
 const DAY = 86400000;
 
 // Midnight at the start of today on this phone, and of tomorrow.

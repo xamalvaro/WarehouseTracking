@@ -1,8 +1,13 @@
 // The Storage report (SR): what each customer has here.
-import { storageReport, dateWords, viewKey } from "../../storage.js";
-import { $, esc, plural } from "../base/dom.js";
+import { storageReport, dateWords, viewKey, viewsOf } from "../../storage.js";
+import { storageListSheet, storageListFile } from "../../storagelist.js";
+import { $, esc, plural, toast } from "../base/dom.js";
 import { typeName } from "../base/items.js";
+import { HOLDS } from "../base/holds.js";
+import { groupBox } from "../items/item-details.js";
 import { ITEMS, LOST, needsSpot, FLOOR_LOADS } from "../base/item-lists.js";
+import { COMPANY } from "../base/company-now.js";
+import { saveFile } from "../data/download.js";
 import { ADMIN } from "../data/from-server.js";
 import { CUSTS, fillCustPick } from "../settings/customer-access.js";
 import { showSettings } from "../settings/settings.js";
@@ -20,9 +25,12 @@ export function renderStorage() {
     box = $("#store"),
     fa = box.contains(document.activeElement) ? document.activeElement : null,
     had = fa?.dataset.stcust,
-    hadAcc = fa?.dataset.stacc;
+    hadAcc = fa?.dataset.stacc,
+    hadXl = fa?.dataset.stxlsx;
+  // Group holds first, also one whose items have all left: nowhere else could release it.
+  const holds = Object.values(HOLDS).map(groupBox).join("");
   if (!R.count) {
-    box.innerHTML = `<p class="legend">Nothing is stored yet.</p>`;
+    box.innerHTML = `${holds}<p class="legend">Nothing is stored yet.</p>`;
     return;
   }
   const int = n => n.toLocaleString("en-US"),
@@ -34,7 +42,7 @@ export function renderStorage() {
         ? cell(none === 1 ? "Weight not entered" : `${int(none)} not entered`, "", "stmuted")
         : cell(int(n), none ? `lbs, ${int(none)} not entered` : "lbs") +
           (none ? `<small class="stnote" aria-hidden="true">${int(none)} not entered</small>` : "");
-  box.innerHTML = `<p class="stsum"><b>${plural(R.count, "item", "items")}</b> · ${sqftWords(R.sqft)} sq ft · ${int(R.lbs)} lbs · ${plural(R.customers.length, "customer", "customers")}</p>
+  box.innerHTML = `${holds}<p class="stsum"><b>${plural(R.count, "item", "items")}</b> · ${sqftWords(R.sqft)} sq ft · ${int(R.lbs)} lbs · ${plural(R.customers.length, "customer", "customers")}</p>
 <div class="strow sthead" aria-hidden="true"><span>Customer</span><span>Items</span><span>Sq ft</span><span>Lbs</span><span>Longest stored</span></div>
 <ul class="stlist">${R.customers
     .map(c => {
@@ -53,22 +61,42 @@ export function renderStorage() {
     .join("")}</ul>
 <div class="strow sttotal"><span class="stname">Total</span>${cell(int(R.count), "items")}${cell(sqftWords(R.sqft), "sq ft")}<span class="stc">${lbs(R.lbs, R.noWeight)}</span><span></span></div>`;
   if (had !== undefined) $(`#store [data-stcust="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+  else if (hadXl !== undefined) $(`#store [data-stxlsx="${CSS.escape(hadXl)}"]`)?.focus({ preventScroll: true });
   else if (hadAcc !== undefined)
     ($(`#store [data-stacc="${CSS.escape(hadAcc)}"]`) || $(`#store [data-stcust="${CSS.escape(hadAcc)}"]`))?.focus({
       preventScroll: true,
     });
 }
-// Give access (UX 11), admins only: under a customer's row, who of theirs can see their items, or Give access, which
-// opens Settings › Customer access with the customer chosen. Not for items with no customer (they have no page).
+// Under a customer's row: Download Excel, the customer's own list to email them, for everyone. Then for admins (UX 11)
+// who of theirs can see their items, or Give access, which opens Settings › Customer access with the customer chosen.
+// Not for items with no customer (they have no page, and nobody to send a list to).
 function stAccess(c) {
-  if (!ADMIN || !c.key) return "";
+  if (!c.key) return "";
+  const xl = `<button class="btn" type="button" data-stxlsx="${esc(c.key)}" data-name="${esc(c.name)}" aria-label="Download Excel: ${esc(c.name)}">Download Excel</button>`;
+  if (!ADMIN) return `<div class="stacc">${xl}</div>`;
   const v = viewKey(c.name),
     who = CUSTS && !CUSTS.unknown ? CUSTS.list.filter(x => x.view === v).map(x => x.email) : [];
-  return `<div class="stacc">${
+  return `<div class="stacc">${xl}${
     who.length
       ? `<small>${esc(who.join(", "))} can see this</small>`
       : `<button class="btn" type="button" data-stacc="${esc(c.key)}" data-name="${esc(c.name)}">Give access</button>`
   }</div>`;
+}
+// The same file the customer downloads from their own page: only what they may see, and only their items.
+async function downloadList(name) {
+  const v = viewsOf(inWarehouse(), Date.now(), [], Infinity).get(viewKey(name));
+  if (!v) return;
+  try {
+    const { toXlsx } = await import("../../xlsx.js");
+    saveFile(
+      toXlsx([storageListSheet(v.name, v, v.items, COMPANY.fields)]),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      storageListFile(v.name),
+    );
+  } catch (e) {
+    console.error(e);
+    toast("The Excel file couldn't be made. Try again.");
+  }
 }
 function giveAccess(name) {
   showSettings(true, "settings", "people");
@@ -92,6 +120,8 @@ export function wireStorageReport() {
   $("#store").addEventListener("click", e => {
     const g = e.target.closest("[data-stacc]");
     if (g) return giveAccess(g.dataset.name);
+    const x = e.target.closest("[data-stxlsx]");
+    if (x) return downloadList(x.dataset.name);
     const b = e.target.closest("[data-stcust]");
     if (!b) return;
     const k = b.dataset.stcust;

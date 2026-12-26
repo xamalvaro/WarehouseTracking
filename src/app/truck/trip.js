@@ -15,6 +15,7 @@ import {
   loadedStops,
   markOf,
   nextStops,
+  notShipped,
   planChanged,
   stoppedWords,
   whyWords,
@@ -69,6 +70,17 @@ const whereIs = id => {
 };
 const onTruck = P => loadedStops(P.stops, new Set(P.loads.map(p => p.id)));
 const toSend = P => nextStops(onTruck(P), trips || [], whereIs);
+// What the driver's link has that didn't ship with the truck: how many items, and at which stops. "" when nothing.
+function shortWords() {
+  const short = notShipped(trips, whereIs),
+    n = short.reduce((a, s) => a + s.items.length, 0);
+  return n
+    ? `${plural(n, "item", "items")} on the driver's link ${n === 1 ? "hasn't" : "haven't"} shipped (${listWords(short.map(s => s.name))})`
+    : "";
+}
+// The driver's link isn't what a new one would be.
+const isOld = P =>
+  leftOut(onTruck(P), trips, whereIs).length > 0 || planChanged(onTruck(P), trips, whereIs) || !!shortWords();
 const linkOf = id => `${location.origin}/driver/#${id}`;
 
 // ---------- The button and its panel ----------
@@ -108,7 +120,9 @@ function sayWords(t, P, works) {
       ? `<b>${listWords(back)} ${back.length === 1 ? "is" : "are"} left to do again. The driver's link doesn't have ${back.length === 1 ? "it" : "them"}: make a new one.</b> `
       : planChanged(onTruck(P), trips, whereIs)
         ? "<b>The plan has changed. The driver still has the stops from before.</b> "
-        : "";
+        : shortWords()
+          ? `<b>${esc(shortWords())}. If the truck has left, ${toSend(P).length ? "make a new link" : "turn off the link: it has nothing else to deliver"}.</b> `
+          : "";
   return `${news}The driver points their camera at this, or you text them the link. It works until ${timeWords(linkEnds(t))}.`;
 }
 // The question Mark not done asks, about the stop as it was shown (standard 24). A stop no longer done has nothing to ask.
@@ -171,13 +185,12 @@ export function renderTrip(P, put) {
   if (panelOpen() !== "#tkTrip") return;
   if (!t) return showPanel(null);
   const works = linkWorks(t),
-    changed = leftOut(onTruck(P), trips, whereIs).length || planChanged(onTruck(P), trips, whereIs),
     no = numbersOf(t, P),
     on = document.activeElement;
   put("#tkTripSay", sayWords(t, P, works));
   put("#tkTripQr", works ? qrSvg(linkOf(t.id)) : "");
   $("#tkTripShare").hidden = $("#tkTripOff").hidden = !works;
-  $("#tkTripNew").hidden = works ? !changed : !toSend(P).length;
+  $("#tkTripNew").hidden = !toSend(P).length || (works && !isOld(P));
   put("#tkTripStops", [...earlierRows(), ...t.stops.map((s, k) => stopRow(t, s, k, no[k]))].join(""));
   drawAsked(put);
   // Drawn again because the driver pressed something: the cursor stays on the button it was on (standard 23).
@@ -228,6 +241,7 @@ async function makeLink() {
       linkOn() && "The link the driver has stops working.",
       done.length &&
         `${listWords(done)} ${done.length === 1 ? "is" : "are"} done already, so the new one leaves ${done.length === 1 ? "it" : "them"} out.`,
+      shortWords() && `${shortWords()}: left out too.`,
     ].filter(Boolean);
   if (words.length && !confirm(`Make a new link? ${words.join(" ")}`)) return;
   const { id, name } = OPEN,
@@ -240,8 +254,8 @@ async function makeLink() {
   )
     openTrip(id);
 }
-// Shows the panel once the new trip has come in, if its plan is still the one on the page.
-function openTrip(id, tries = 20) {
+// Shows the panel once the trip has come in, if its plan is still the one on the page.
+export function openTrip(id, tries = 20) {
   if (OPEN?.id !== id || $("#truck").hidden) return;
   if (!linkOn()) return void (tries && setTimeout(() => openTrip(id, tries - 1), 100));
   showPanel("#tkTrip");

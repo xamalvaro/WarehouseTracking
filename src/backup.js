@@ -10,7 +10,7 @@ import { zip } from "./xlsx.js";
 export const BACKUP_COLLECTIONS = ["items", "deleted", "allowed", "boxes", "customers", "views", "requests", "shipments", "charges", "bills", "sent", "plans", "trips"];
 // Collections under those that nothing else can make again: what a driver pressed, and a trip's staff part (DR:1).
 export const BACKUP_UNDER = { trips: ["marks", "staff"] };
-export const BACKUP_META = ["racks", "printed", "picklist", "counts", "seq", "migrated", "cleanup", "layout", "company", "alerts", "billing", "trucks", "restored"];
+export const BACKUP_META = ["racks", "printed", "picklist", "counts", "seq", "migrated", "cleanup", "layout", "company", "alerts", "billing", "trucks", "holds", "restored"];
 export const BACKUP_FORMAT = "warehouse-backup";
 export const BACKUP_VERSION = 1;
 

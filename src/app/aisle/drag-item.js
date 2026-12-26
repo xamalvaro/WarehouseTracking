@@ -14,6 +14,7 @@ import { carryAdd } from "../scan/scan.js";
 import { openScan } from "../scan/scan-sheet.js";
 import { printOne } from "../scan/print-labels.js";
 import { addHist } from "../items/item-details.js";
+import { clearFlag, mayClear, openFlag } from "../items/flag.js";
 import { openSpot } from "../items/find-spot.js";
 import { openFloor } from "../items/floor-load-popup.js";
 import { PL, togglePick } from "../lists/pick-list.js";
@@ -137,7 +138,7 @@ function openQuick(id, x, y) {
   mark("sel", id);
   renderSide();
   m.dataset.id = id;
-  m.innerHTML = `<p class="qh">${esc(itemName(it))}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="floor">Put on the floor</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button><button type="button" role="menuitem" data-q="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button><button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id) ? "Remove from pick list" : "Add to pick list"}</button>`;
+  m.innerHTML = `<p class="qh">${esc(itemName(it))}</p><button type="button" role="menuitem" data-q="move">Move</button><button type="button" role="menuitem" data-q="spot">Find a spot</button><button type="button" role="menuitem" data-q="floor">Put on the floor</button><button type="button" role="menuitem" data-q="pickup">Pick up to scan</button>${mayClear(it) ? `<button type="button" role="menuitem" data-q="flag">${it.flag ? "Clear attention flag" : "Flag needs attention"}</button>` : ""}<button type="button" role="menuitem" data-q="print">Print label</button><button type="button" role="menuitem" data-q="addpick">${PL.ids.includes(id) ? "Remove from pick list" : "Add to pick list"}</button>`;
   // Open beside the finger or pointer, never under it.
   m.hidden = false;
   const w = m.offsetWidth,
@@ -268,9 +269,10 @@ export function wireDragItem() {
       openScan({ camera: true });
     }
     if (a === "flag") {
-      it.flag = !it.flag;
-      if (it.flag && !it.note) it.note = "Flagged from the rack view";
-      changed();
+      // Its details are open beside the rack: the form asks why there.
+      st.more = id;
+      if (it.flag) clearFlag(id);
+      else openFlag(id);
     }
   });
   $("#qmenu").addEventListener("keydown", e => {

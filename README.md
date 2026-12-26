@@ -62,7 +62,7 @@ A copy marked `"demo": true` in `copies.json` is a **demo** (ADR 0026): its sign
 The old map kept boxes in the `boxes` collection. They are real stock, but they are **not brought over**: the new map starts fresh (ADR 0009), and the Bring over button is gone. The `boxes` collection (and `meta/migrated`) stay in the database as they were; the map doesn't read them. Deleting them is a separate decision.
 
 ## Hold, and packing slips
-An admin can put an item **on hold** (unpaid, damaged, the customer asked to wait): **Put on hold** in the item's details or a load's pop-up, with a reason. Until an admin taps **Release hold**, the pick list can't tick it, **Ship** and a dock label leave it where it is, and the database refuses to save it as shipped (ADR 0024).
+An admin can put an item **on hold** (unpaid, damaged, the customer asked to wait): **Put on hold** in the item's details or a load's pop-up, with a reason. Choose what to hold: only that item (the message names its label), everything for its job, or everything for its customer. The last two cover items that arrive later too, and are also released at the top of the **Storage report** (ADR 0033). Until an admin taps **Release hold**, the pick list can't tick it, **Ship** and a dock label leave it where it is, and the database refuses to save it as shipped (ADR 0024).
 
 Every ship prints as **packing slips**, one per customer: right after **Ship** on the pick list (**Print packing slips**) or a dock label in the scanner (**Print packing slip**), and later by scanning a shipped item's label (**Print its packing slip**). A slip is a letter page with the company's logo, the slip number (PS-date-count, like PS-20261217-014, also on the shipping record), the items, and lines for the Shipper's, Consignee's and Driver's signatures and the Carrier / truck #.
 
@@ -116,7 +116,7 @@ The **Space** card on the overview splits the building into **Floor space**, rac
 - **Export to Excel** (Settings) downloads an Excel file with an **Items** sheet and a **Space** sheet holding the Space card's numbers. PO, job and item numbers stay exactly as typed; sizes, the section and the square feet are numbers; Last moved and Added are dates Excel can sort. It works without signal too.
 
 ## Without signal, and installing
-- The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online.
+- The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online. The scanner covers that pill, so it has its own line: "No signal. Scans are saved on this phone and sent when the signal is back."
 - Signing in needs a connection the first time on each phone.
 - Printing blank labels needs a connection (it reserves the label numbers so two phones never print the same one).
 - Install on a phone: Chrome > menu > **Install app** (Android); Safari > Share > **Add to Home Screen** (iPhone).

@@ -34,7 +34,7 @@ export const DEMO_COLLECTIONS = ["items", "allowed", "customers", "views", "requ
 // meta documents written whole each night. meta/seq (label and slip numbers) is never lowered: a phone may still hold
 // numbers it took yesterday, so the reset only raises it past the sample's labels. meta/alerts is left alone (emails
 // are off on a demo copy).
-export const DEMO_META = ["layout", "racks", "company", "picklist", "counts", "printed", "cleanup", "billing", "trucks"];
+export const DEMO_META = ["layout", "racks", "company", "picklist", "counts", "printed", "cleanup", "billing", "trucks", "holds"];
 
 // The building: 200 by 180 ft, a sketch with its real size (Set up your warehouse's sample warehouse inside it).
 const SIZE = { lengthFt: 200, widthFt: 180 };
@@ -156,7 +156,7 @@ export function demoData(now = Date.now()) {
   onRacks.filter((_, k) => k % 37 === 5).slice(0, 6).forEach((it, k) => { it.addedAt = now - (95 + k * 23) * DAY; it.t = it.addedAt; });
   Object.assign(onRacks[11], { flag: true, note: "Wrap torn on one corner" });
   Object.assign(onRacks[48], { flag: true, note: "Label hard to read" });
-  onRacks[23].damage = "Corner crushed";
+  Object.assign(onRacks[23], { flag: true, damage: "Corner crushed" });
   onRacks[64].hold = "Unpaid";
   // Floor A: six loads, one stacked on the one before it.
   for (let k = 0; k < 6; k++) Object.assign(make({ type: k % 3 ? "pallet" : "crate" }), { rack: null, floor: "A", ...(k === 3 ? { stacked: true } : {}) });
@@ -187,6 +187,7 @@ export function demoData(now = Date.now()) {
   // The pick list: four items, one picked; one of them asked for by a customer.
   const pickIds = [onRacks[3].id, onRacks[30].id, onRacks[71].id, onRacks[90].id];
   docs.push(["meta/picklist", { ids: pickIds, picked: [pickIds[0]], asked: { [pickIds[1]]: onRacks[30].customer } }]);
+  docs.push(["meta/holds", { holds: {}, last: "none" }]); // a visitor's holds on a whole customer go each night
   // One request from a customer contact, not answered yet: two of their items.
   const asks = onRacks.filter(it => it.customer === CUSTOMERS[1].name && !it.hold).slice(0, 2);
   docs.push(["requests/demo-request-1", { view: viewKey(CUSTOMERS[1].name), name: CUSTOMERS[1].name, by: CUSTOMERS[1].contact, codes: asks.map(it => it.code), note: "Can these go out Thursday morning?", status: "open" }]);

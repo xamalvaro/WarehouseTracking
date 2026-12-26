@@ -34,11 +34,13 @@ import {
 } from "../base/racks-drawn.js";
 import { SCK } from "../setup/checklist-card.js";
 import { ITEMS, LOST, SHIPPED, needsSpot, FLOOR_LOADS, sortItems } from "../base/item-lists.js";
+import { setHolds } from "../base/holds.js";
 import { st } from "../base/state.js";
 import { renderSide } from "../aisle/aisle.js";
 import { setPlanNew, redrawRemote } from "./redraw.js";
 import { dropDeleting, suppliesChanged } from "../items/moves.js";
 import { storageShown, renderStorage } from "../lists/storage-report.js";
+import { setLate } from "../map/late-card.js";
 import { setCounts } from "../lists/count.js";
 import { PL } from "../lists/pick-list.js";
 import { listHeard } from "../truck/kept.js";
@@ -131,7 +133,9 @@ export function fromServer(d) {
     PL.asked = { ...(d.pl.asked || {}) };
     listHeard();
   }
+  if (d.holds) setHolds(d.holds);
   if (d.requests) setReqs(d.requests);
+  if (d.late) setLate(d.late);
   if (d.counts) setCounts(d.counts);
   if (d.prints) SCK.prints = d.prints;
   if (d.printed) {

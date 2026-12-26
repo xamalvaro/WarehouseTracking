@@ -1,0 +1,11 @@
+# 2026-12-26: Office lists and bills are clearer
+- Asked: findings 16, 18, 23, 24, 26 and 27 of the report "New worker and admin test: where they get stuck" (Round 2).
+- Done (16): **Download Excel** under each customer on the Storage report, for everyone on the list. It is the file the customer downloads from their own page, made by the same code (`src/storagelist.js`): no staff names, notes or places.
+- Done (18): a bill that can't be sent yet says how: turn on sending (with a button to that setting), close the month, then Check and send. Or Download Excel and email it.
+- Done (23): saving prices says they change every month that isn't closed yet, last month too.
+- Done (24): a search with nothing in the warehouse lists what shipped in the last 8 days that matches, with when and which dock. **Look for "…" in Shipped** opens Shipped already searched, for older ones.
+- Done (26): ticking someone for emails says they get them "once they're turned on for this map" while nothing has ever been sent.
+- Done (27): handling lines carry the item's size, so "Crate · Large" isn't "Crate · Medium". Bills closed before this say only "Crate".
+- Tests: one browser check for 16 and one for 24, in parts that exist, each with a line in `tests/sabotage.mjs`; lines added to two unit tests. 18, 23 and 26 are words only and have none of their own.
+- Evidence: see the pull request. Not tested: a real email.
+- Merge danger: two-way door. Handling lines of months closed from now on hold three more numbers; no change to `firestore.rules`.

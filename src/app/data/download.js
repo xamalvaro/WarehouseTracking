@@ -1,7 +1,8 @@
 // Export to Excel and Download everything.
 import * as Sync from "../../sync.js";
 import { SLOTS, fieldBoxes, fieldValue } from "../../fields.js";
-import { goodWeight, onHold } from "../../model.js";
+import { goodWeight } from "../../model.js";
+import { onHold, holdWhy } from "../base/holds.js";
 import { $, plural, toast } from "../base/dom.js";
 import { RK, FC, isShelf, faceOfItem } from "../base/racks-drawn.js";
 import { TYPES, SIZEN, sizeOf, along, levelOf, needsAttn } from "../base/items.js";
@@ -11,6 +12,7 @@ import { secOf, whereText } from "../base/places.js";
 import { ADMIN } from "./from-server.js";
 import { storageRows } from "../lists/storage-report.js";
 import { holdWhat, damageWhat } from "../items/item-details.js";
+import { flagWhat } from "../items/flag.js";
 import { pinnedOf } from "../base/floor-places.js";
 import { PIN_WORDS } from "../map/pins.js";
 import { COMPANY } from "../base/company-now.js";
@@ -46,7 +48,7 @@ function exportRow(it) {
     onMap: !shipped && pinnedOf(it) ? "Yes" : "",
     attention: !shipped && needsAttn(it) ? "Yes" : "",
     damaged: it.damage || "",
-    hold: onHold(it) ? it.hold : "",
+    hold: onHold(it) ? holdWhy(it) : "",
     notes: it.note || "",
     by: it.by || "",
     movedAt: it.t || null,
@@ -98,6 +100,7 @@ function historyWhat(h) {
   if (h.how === "pin") return PIN_WORDS[h.what] || "Pin moved";
   if (h.how === "damage") return damageWhat(h);
   if (h.how === "hold") return holdWhat(h);
+  if (h.how === "flag") return flagWhat(h);
   if (h.how === "ship") return "Shipped";
   return h.how === "scan" ? "Moved (scanned)" : "Moved";
 }

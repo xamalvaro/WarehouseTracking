@@ -3,11 +3,12 @@ import { quick, afterPaint } from "../../motion.js";
 import { storageFreeWords } from "../../space.js";
 import * as Editor from "../../editor.js";
 import { fieldBoxes, fieldValue } from "../../fields.js";
-import { onFloor, onOther, searchWords, matchesWords, onHold } from "../../model.js";
+import { onFloor, onOther, searchWords, matchesWords } from "../../model.js";
+import { onHold, holdWhy } from "../base/holds.js";
 import { $, esc, plural } from "../base/dom.js";
 import { SHELVES, RK, FC, isShelf, faceName, faceOfItem } from "../base/racks-drawn.js";
 import { lvWords, whereWords, itemName, typeName, needsAttn, onFace } from "../base/items.js";
-import { ITEMS, LOST, needsSpot, FLOOR_LOADS, findAny } from "../base/item-lists.js";
+import { ITEMS, LOST, SHIPPED, needsSpot, FLOOR_LOADS, findAny } from "../base/item-lists.js";
 import { placeText, whereText } from "../base/places.js";
 import { mark } from "../map/draw-items.js";
 import { freeWords } from "../map/floor-plan.js";
@@ -23,7 +24,7 @@ import { openSpot } from "./find-spot.js";
 import { openFloor } from "./floor-load-popup.js";
 import { lookAtPin } from "../map/pins.js";
 import { COMPANY } from "../base/company-now.js";
-import { leaveSettings } from "../settings/settings.js";
+import { leaveSettings, showSettings } from "../settings/settings.js";
 
 const SHOWN = 50;
 // A result was opened from typed text: back on the overview the old text is cleared, ready for the next search.
@@ -32,29 +33,37 @@ export function dropUsedSearch() {
   if (searchUsed) $("#q").value = "";
   searchUsed = false;
 }
+// Whether every word typed is in one of an item's own words (QA 4). A load on the floor is found by its place, and so is
+// an item on a rack or shelf (its aisle, rack and shelf names). "job 4100" and "job4100" find job 4100.
+const wordsHit = (i, words) =>
+  matchesWords(words, [
+    i.job,
+    i.job && `job ${i.job}`,
+    i.job && `job${i.job}`,
+    i.code,
+    ...fieldBoxes(COMPANY.fields).map(b => fieldValue(i, b.key)),
+    itemName(i),
+    typeName(i),
+    i.note,
+    i.damage && `damaged ${i.damage}`,
+    onHold(i) && `on hold ${holdWhy(i)}`,
+    !i.shippedAt && (i.rack || onFloor(i)) && whereText(i),
+    !i.shippedAt && i.rack && !onFloor(i) && RK(i.rack)?.name,
+  ]);
+// What shipped in the last 8 days (all the phone keeps) that matches the text, newest first: listed when nothing in the
+// warehouse matches, so a label that left says so.
+const shippedHits = q => {
+  const words = searchWords(q.trim().toLowerCase());
+  return SHIPPED.filter(i => wordsHit(i, words)).sort((a, b) => b.shippedAt - a.shippedAt);
+};
 // All items that match the filters and the typed text (text is optional when a filter is on).
 // Items that need a spot are found by text (filters are about racks, so they leave them out).
 export function search(q) {
   q = q.trim().toLowerCase();
   if (!q && !filtering()) return [];
   const words = searchWords(q),
-    // Every word must be in one of these (QA 4). A load on the floor is found by its place, and so is an item on a
-    // rack or shelf (its aisle, rack and shelf names). "job 4100" and "job4100" find job 4100.
     hit = i =>
-      matchesWords(words, [
-        i.job,
-        i.job && `job ${i.job}`,
-        i.job && `job${i.job}`,
-        i.code,
-        ...fieldBoxes(COMPANY.fields).map(b => fieldValue(i, b.key)),
-        itemName(i),
-        typeName(i),
-        i.note,
-        i.damage && `damaged ${i.damage}`,
-        onHold(i) && `on hold ${i.hold}`,
-        (i.rack || onFloor(i)) && whereText(i),
-        i.rack && !onFloor(i) && RK(i.rack)?.name,
-      ]) ||
+      wordsHit(i, words) ||
       (onFloor(i)
         ? q.length >= 4 && "on the floor".includes(q)
         : !i.rack && q.length >= 4 && "needs a spot".includes(q));
@@ -151,8 +160,33 @@ export function showRes() {
             `<li><button type="button" data-item="${i.id}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small>`}</button></li>`,
         )
         .join("")
-    : `<li class="legend" style="padding:8px 10px">No matches${filtering() ? " with this filter" : ""}.</li>`;
+    : filtering()
+      ? `<li class="legend" style="padding:8px 10px">No matches with this filter.</li>`
+      : noneHere(q);
   panel.hidden = false;
+}
+// Nothing in the warehouse matches: what shipped lately that does, then Shipped itself, which goes back 2 years.
+function noneHere(q) {
+  const gone = shippedHits(q);
+  return (
+    `<li class="legend" style="padding:8px 10px">${gone.length ? "Not in the warehouse now." : "No matches in the warehouse."}</li>` +
+    gone
+      .slice(0, 5)
+      .map(
+        i =>
+          `<li><button type="button" data-shipq="${esc(i.code.slice(2))}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Label ${esc(i.code.slice(2))} · ${esc(whereText(i))}${i.dock ? ` from Dock ${esc(i.dock)}` : ""}</small></button></li>`,
+      )
+      .join("") +
+    `<li><button type="button" data-shipq="${esc(q)}">Look for “${esc(q)}” in Shipped<small>Everything that left in the last 2 years</small></button></li>`
+  );
+}
+// Shipped, already searched for q (a label, or what was typed).
+export function lookInShipped(q) {
+  searchUsed = true;
+  $("#res").hidden = true;
+  $("#shipQ").value = q;
+  $("#shipQ").dispatchEvent(new Event("input"));
+  showSettings(true, "ship");
 }
 // Turn a filter on or off, then redraw whatever is on screen with matches standing out.
 export function toggleFilter(k) {

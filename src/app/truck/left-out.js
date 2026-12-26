@@ -2,6 +2,7 @@
 import { goodWeight } from "../../model.js";
 import { labelWords } from "../../storage.js";
 import { esc, plural } from "../base/dom.js";
+import { holdWhy } from "../base/holds.js";
 import { TYPES, itemName } from "../base/items.js";
 import { wordsFor } from "./van-words.js";
 
@@ -43,6 +44,7 @@ const GROUPS = [
   // Only once items were moved by hand (TP:7): what a person did, and why a place can't be held any more.
   ["packed", "Didn't fit when the truck was packed"],
   ["hand", "Taken off by hand"],
+  ["behind", "Left behind while loading"],
   ["new", "Added since"],
   ["under", "Needs a place: what it was on is gone"],
   ["overlap", "Needs a place: another item is in the way of its size now"],
@@ -68,7 +70,7 @@ export function leftReasons({ left, held, truck }) {
     add = (why, it) => by.set(why, [...(by.get(why) || []), shortName(it)]);
   for (const x of left)
     add(alone(x, truck) ? whyWords(x.it, x.why, truck) : wordsFor(truck, GROUPS.find(([w]) => w === x.why)[1]), x.it);
-  for (const it of held) add(`On hold: ${it.hold}`, it);
+  for (const it of held) add(`On hold: ${holdWhy(it)}`, it);
   return [...by].map(([why, names]) => ({ why, names }));
 }
 // left: [{ it, why }] from packTruck; held: items on hold; trucks: how many trucks the ones that can go would take;
@@ -117,7 +119,7 @@ export function leftHtml({ left, held, truck, trucks, open, stopOf, place = fals
           : ""
       }</li>`;
     }),
-    ...held.map(it => `<li><span>${nameHtml(it)}<small>On hold: ${esc(it.hold)}</small></span></li>`),
+    ...held.map(it => `<li><span>${nameHtml(it)}<small>On hold: ${esc(holdWhy(it))}</small></span></li>`),
   ].join("");
 }
 

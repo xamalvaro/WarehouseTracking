@@ -3,7 +3,7 @@ import { put, putMany, get } from "../seed.mjs";
 import { codeFor, toDoc } from "../../src/model.js";
 import { DEFAULT_LAYOUT, normalize } from "../../src/layout.js";
 import {
-  toSettings, toMap, exportXlsx, ok, until, typeCode, openScan, closeScan, search, clearSearch, openList, tapSizes,
+  SHOTS, toSettings, toMap, exportXlsx, ok, until, typeCode, openScan, closeScan, search, clearSearch, openList, tapSizes,
   tall44, big44, refusesLabel,
 } from "./tools.mjs";
 import { first, sam, ana, sectionClean } from "./start.mjs";
@@ -48,6 +48,18 @@ import { first, sam, ana, sectionClean } from "./start.mjs";
     ok(`${who}: the pick list shows an item of every kind`, !!pk, await txt(p, "#pickBody"));
     await p.click('#pick [data-close="pick"]');
   }
+  // A shipped label: nothing in the warehouse has it, so search says when it left, and opens Shipped searched for it.
+  const shipLab = codeFor(9815).slice(2);
+  await openList(A);
+  await A.locator("#q").pressSequentially(shipLab);
+  const gone = !!(await until(async () => (t => t.includes("Not in the warehouse now") && t.includes(job("ekShip")) && /shipped .* from Dock 1/.test(t))(await txt(A, "#rlist"))));
+  const goneWas = await txt(A, "#rlist");
+  await A.screenshot({ path: SHOTS + "search-shipped-phone.png" }).catch(() => {});
+  await A.locator(`#rlist [data-shipq="${shipLab}"]`).first().click({ timeout: 3000 }).catch(() => {});
+  ok("search: a shipped label says when it shipped, and opens Shipped with it typed", gone && (await A.isVisible("#shipPage")) && (await A.inputValue("#shipQ")) === shipLab, goneWas);
+  await A.fill("#shipQ", "");
+  await toMap(A);
+  await clearSearch(A);
   const xi = (await exportXlsx(P)).sheet("Items"), rows = xi.map(r => r.join(" "));
   ok("export lists an item of every kind still in the warehouse", live.every(id => rows.some(r => r.includes(job(id)))), rows.filter(r => /Every Kind/.test(r)).join(" | "));
   await put("meta/picklist", { ids: [], picked: [] });

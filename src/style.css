@@ -349,7 +349,9 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 /* Hold (6A): the box in an item's details and a load's pop-up, its form, and the tag on the pick list. */
 .holdbox{border:2px solid var(--brick);border-radius:8px;padding:8px 10px;font-size:13.5px;margin:8px 0;overflow-wrap:anywhere}
 .holdbox b{color:var(--brickT);margin-right:4px}.holdbox small{display:block;color:var(--mist);font-size:12px;margin-top:2px}
-.holdform{margin:8px 0}.holdform .btn,.btn[data-hold]{min-height:44px}
+.holdform,.flagform{margin:8px 0}.flagform .btn,.btn[data-flag],.flagform input{min-height:44px}.flagform{flex:1 1 100%}.flagadmin{margin:0;padding:10px 14px}
+.morelist .flagform{margin:0;padding:12px 14px;border-top:1px solid var(--line)}.morelist .flagform .btn{border:1px solid var(--line);border-radius:8px}.holdform .btn,.btn[data-hold],.btn[data-holdall]{min-height:44px}.btn[data-holdall]{white-space:normal;text-align:left;margin-top:6px}
+.holdscope{border:0;padding:0;margin:0}.holdscope legend{padding:0;color:var(--mist);font-size:13px}.holdscope .chk{align-items:flex-start;min-height:44px;padding:8px 0;margin:0}.holdscope small{display:block;color:var(--mist);font-size:12px}
 .btn[data-delitem]{min-height:44px}
 .holdtag{display:inline-block;font-size:12px;border:1px solid var(--brick);color:var(--brickT);border-radius:999px;padding:0 8px;overflow-wrap:anywhere}
 .ctlist li.held{opacity:.85}
@@ -512,6 +514,8 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .cam.off{aspect-ratio:auto;max-height:none;min-height:0;background:var(--floor);border:1px dashed var(--line)}
 .cam.off video,.cam.off .reticle{display:none}
 .cam.off .camnote{position:static;background:none;color:var(--mist);padding:12px}
+.scannet{margin:10px 0 0;padding:10px 12px;border-radius:10px;border:1px dashed var(--mist);font-size:14px}
+.scannet:empty{display:none}
 .prompt{font:700 20px/1.25 Oxanium;margin:14px 0 6px}
 .inhand{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;display:grid;gap:6px}
 .inhand .ih{display:flex;gap:8px;align-items:center}
@@ -1002,7 +1006,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .track input[type=checkbox]{width:auto;min-height:0}
 /* Bills and Settings › Billing (ADR 0027): src/bills.js */
 .billbanner{background:color-mix(in srgb,var(--accent) 14%,transparent);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;font-size:14px;margin:0 0 12px;line-height:1.5}
-.billbanner .linkbtn{margin:-11px 0} /* a link in the sentence keeps its 44 px tap height without spreading the lines apart (sweep A1) */
+.billbanner .linkbtn,.billnote .linkbtn{margin:-11px 0} /* a link in the sentence keeps its 44 px tap height without spreading the lines apart (sweep A1) */
 .linkbtn{background:none;border:0;padding:0;min-height:44px;font:inherit;font-weight:600;color:var(--accentT);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .billbar{display:flex;gap:10px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .billmonth{display:flex;align-items:center;gap:6px}.billmonth b{font:700 18px Oxanium,sans-serif;min-width:150px;text-align:center}
@@ -1085,7 +1089,7 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .acctmenu [role=group]{display:grid}
 .acctmenu .qg{margin:6px 12px 0;font:600 12px "IBM Plex Sans";letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
 /* Storage report: Give access under a customer's row (UX 11, admins). */
-.stacc{padding:6px 8px 10px 34px;border-bottom:1px solid var(--line)}
+.stacc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px 10px 34px;border-bottom:1px solid var(--line)}
 .stacc .btn{min-height:44px}
 .stacc small{color:var(--mist);font-size:13px;overflow-wrap:anywhere}
 .stlist li:has(> .stacc) > .stcust{border-bottom:0}

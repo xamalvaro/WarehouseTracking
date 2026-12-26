@@ -7,7 +7,7 @@
 // is on the page. How far its loading got is kept on this phone too, by plan; its other choices only once it is saved.
 import { PL } from "../lists/pick-list.js";
 import { findAny } from "../base/item-lists.js";
-import { onHold } from "../../model.js";
+import { onHold } from "../base/holds.js";
 import { stepsOf } from "./steps.js";
 
 const KEEP = "ns-truck-stops",
@@ -54,9 +54,13 @@ export function goneWhy(id, ids = idsNow()) {
   if (!it) return "lost";
   return onHold(it) ? "hold" : "";
 }
-export const stepsNow = (L, ids) => stepsOf(L.loads, L.done, id => !!goneWhy(id, ids));
-// Something is on the truck already: loaded by this plan, or waiting to come off for it.
-export const begun = L => !!L && L.done.length + L.off.length > 0;
+// What Leave it behind was pressed for (loading.js): it is on the pick list still, and not on this truck. One kept by an
+// older app has none.
+export const behindOf = L => L?.behind || [];
+export const isBehind = (L, id) => behindOf(L).some(b => b.id === id);
+export const stepsNow = (L, ids) => stepsOf(L.loads, L.done, id => !!goneWhy(id, ids) || isBehind(L, id));
+// Something is on the truck already: loaded by this plan, or waiting to come off for it. Or something was left behind.
+export const begun = L => !!L && L.done.length + L.off.length + behindOf(L).length > 0;
 export const setLoadingOpen = v => (loadingOpen = v);
 
 const low = s => (s || "").trim().toLowerCase();

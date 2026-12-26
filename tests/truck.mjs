@@ -534,6 +534,23 @@ try {
   await A.evaluate(() => (window.print = () => (window.__sheet = document.querySelector("#printArea").innerHTML)));
   await A.click("#tkOver"); // asks first
   ok("Start over begins the plan as it is now, from the first item", /^1 of \d+$/.test(await at1()) && (await A.isDisabled("#tkBack")), await at1());
+  // ---- one that can't be found ----
+  {
+    const gone = (await drawn()).now, all = (await rows()).length, said = await label(gone);
+    await press("#tkLeave");
+    const next = await at1(), then = await text(A, "#tkThen"), tiny = await small(A);
+    await A.screenshot({ path: SHOTS + "truck-phone-left-behind.png" });
+    await press("#tkBack");
+    const back = await at1();
+    await press("#tkLeave");
+    for (let k = 0; k < 20 && ((await A.isVisible("#tkNext")) || (await A.isVisible("#tkNews"))); k++) await press((await A.isVisible("#tkNews")) ? "#tkKeepOn" : "#tkNext");
+    const pl = await until(async () => { const l = await get("meta/picklist"); return l.picked.length >= all - 1 && l; });
+    ok("Leave it behind: on to the next, Back brings it back; at the end it is said, isn't ticked, and isn't shipped with the rest", /^[2-9] of/.test(next) && then.startsWith(`Left behind: ${said} `) && !tiny.length && /^1 of/.test(back) && (await step()).includes("Left behind while loading") && pl?.ids.includes(gone) && !pl.picked.includes(gone) && (await text(A, "#tkShipGo")) === `Ship ${all - 1} items`, JSON.stringify({ next, then, tiny, back, step: await step(), ship: await text(A, "#tkShipGo"), all }));
+    await A.screenshot({ path: SHOTS + "truck-phone-left-behind-end.png" });
+    await press("#tkEnd");
+    ok("…and the plan's page lists it as left behind too", /Left behind while loading/.test(await text(A, "#tkLeft")), await text(A, "#tkLeft"));
+    await A.click("#tkOver");
+  }
   await press("#tkStop");
   await A.click("#tkPrint");
   const codes = await Promise.all((await rows()).map(label)),

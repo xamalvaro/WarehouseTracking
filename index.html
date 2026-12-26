@@ -353,7 +353,7 @@
   <div class="setin" id="storePage" hidden>
    <div class="avtop"><button class="btn" id="storeBack" type="button">‹ Map</button><div class="ttl"><h2 id="storeTitle" tabindex="-1">Storage report</h2><p>What each customer has in the warehouse now</p></div></div>
    <div class="card" id="store"></div>
-   <p class="legend">Square feet are each item's length × width, wherever it is, stacked loads too. Days stored are whole days since it came in (0 the first day), as Stored too long counts them. Lbs adds up the weights entered; items without one are counted under it. Shipped items aren't counted. Tap a customer to see their items; Export to Excel (Settings) has every item on its Storage sheet.</p>
+   <p class="legend">Square feet are each item's length × width, wherever it is, stacked loads too. Days stored are whole days since it came in (0 the first day), as Stored too long counts them. Lbs adds up the weights entered; items without one are counted under it. Shipped items aren't counted. Tap a customer to see their items. Download Excel under a customer is their list alone, with no staff names or notes, ready to email them; Export to Excel (Settings) has every item on its Storage sheet.</p>
   </div>
   <!-- Bills (ADR 0027, admins): every customer's bill for a month (src/bills.js; the sums in src/billing.js). -->
   <div class="setin" id="billPage" hidden>
@@ -469,6 +469,7 @@
    <div class="ovr" id="ovside">
     <div class="tiles" id="tiles"></div>
     <div class="card sck" id="sck" role="region" aria-labelledby="sckTitle" hidden></div>
+    <div class="card" id="lateCard" hidden><h3>Drivers running late</h3><ul class="list" id="late"></ul></div>
     <div class="card edpanel" id="edpanel" role="region" aria-label="Selected on the floor plan" hidden></div>
     <div class="card fillcard"><h3>Fill by aisle, shelf and floor storage</h3><div class="rows" id="fill"></div><details class="howis"><summary>How is this worked out?</summary><p class="legend">Each aisle's gauge shows the top, middle and bottom level, in that order; a shelf's, its levels, top first. A floor storage's shows how much of its floor its loads take (stacked loads take none). Amber means more than 85% full.</p></details></div>
     <div class="card trends"><h3>Trends</h3><div id="trends"></div></div>
@@ -537,6 +538,7 @@
  <div class="scanbox" id="scanbox">
   <div class="scanhead"><h2 id="scanTitle">Scan</h2><button class="btn" type="button" data-guide="move">How to scan</button><button class="btn" id="scanClose" type="button">Close</button></div>
   <div class="cam off" id="cam"><video id="video" playsinline muted autoplay></video><div class="reticle"></div><button class="btn torch" id="torch" type="button" hidden aria-pressed="false">Light</button><p class="camnote" id="camNote"></p></div>
+  <p class="scannet" id="scanNet" role="status"></p>
   <div id="sstate" aria-live="polite"></div>
   <div class="scanopts"><label class="chk"><input type="checkbox" id="multi"> Move several at once</label><button class="btn" id="camToggle" type="button">Start camera</button></div>
   <form class="codeform" id="codeForm"><input id="codeIn" autocomplete="off" autocapitalize="characters" placeholder="Or type a code, like 7F3K" aria-label="Type a label code"><button class="btn" type="submit">Use code</button></form>
@@ -615,7 +617,7 @@
   <section class="tkside tksteps" id="tkSteps" aria-label="Loading, step by step" hidden>
    <div class="tknews" id="tkNews" hidden><div id="tkNewsSay" role="status"></div><div class="btns"><button class="btn" id="tkAgain" type="button">Start again with the new plan</button><button class="btn" id="tkKeepOn" type="button">Keep going</button></div></div>
    <div class="tkstep" id="tkStep" role="status"></div>
-   <div class="tkfoot" id="tkFoot"><div class="shipbar tkship" id="tkShip" hidden><label>Ship from<select id="tkDock"></select></label><button class="btn go" id="tkShipGo" type="button"></button></div><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button><button class="btn go" id="tkSlips" type="button" hidden></button></div><p id="tkThen"></p></div>
+   <div class="tkfoot" id="tkFoot"><div class="shipbar tkship" id="tkShip" hidden><label>Ship from<select id="tkDock"></select></label><button class="btn go" id="tkShipGo" type="button"></button></div><div class="btns"><button class="btn" id="tkBack" type="button">Back</button><button class="btn" id="tkLeave" type="button">Leave it behind</button><button class="btn go" id="tkNext" type="button">Loaded, next</button><button class="btn go" id="tkEnd" type="button" hidden>Close</button><button class="btn go" id="tkSlips" type="button" hidden></button></div><p id="tkThen"></p></div>
   </section>
  </div>
 </div>
@@ -778,6 +780,7 @@
     <li><b>"No label 7KQ2 found"</b>: the code was probably mistyped. Check the 4 characters on the label. If it really is a new blank label, tap <b>It's a new blank label</b>.</li>
     <li><b>"Not a Warehouse map label"</b>: you scanned some other barcode, like a shipping label. Find the map's square label.</li>
     <li><b>Scanned the wrong item?</b> Tap <b>✕</b> next to it under In hand. Nothing moves.</li>
+    <li><b>Two items have each other's label?</b> Open each item on the map, tap <b>More</b>, then <b>Print label</b>. Stick each new label on the right item and throw the old ones away. Then scan each item and the label of the spot it's in, so the map is right too. If it says there's no room, put one on a floor storage first.</li>
    </ul>
   </details>
 
@@ -825,7 +828,7 @@
     <li>Look at <b>Not on this truck</b>: it says why each item was left out. When the truck is too full, the first stop's items are the ones left behind. Items on hold never go on.</li>
     <li>Tap <b>Save plan</b> and give it a name. Everyone who then taps <b>Plan truck</b> with the same items on the pick list gets that plan. If the list is different by then, the page says how. All plans are under <b>Saved plans</b>.</li>
    </ol>
-   <p class="tip"><b>Send to driver</b>, on a saved plan, makes a link for this trip. The driver points their camera at the code, or you tap <b>Share link</b> and text it. They need no account: they tap <b>Drop-off done</b> at each stop, or <b>Report a delay</b>. You see each one under <b>This trip</b> on the plan. If a stop was marked done by mistake, tap <b>Mark not done</b> there. If emails are turned on for this map, then a minute and a half after a drop-off the customer's contacts get an email about their own items, and another if you mark it not done after that. An admin picks who gets them in Settings › <b>Customer access</b>. You tell customers about a delay yourself. The link stops by itself a day after the last stop is done, or after 3 days. <b>Turn off link</b> stops it at once.</p>
+   <p class="tip"><b>Send to driver</b>, on a saved plan, makes a link for this trip. The driver points their camera at the code, or you tap <b>Share link</b> and text it. They need no account: they tap <b>Drop-off done</b> at each stop, or <b>Report a delay</b>. You see each one under <b>This trip</b> on the plan, and a delay on the map's first page too. If something on the link didn't ship with the truck, <b>This trip</b> says so: tap <b>New link</b>. If a stop was marked done by mistake, tap <b>Mark not done</b> there. If emails are turned on for this map, then a minute and a half after a drop-off the customer's contacts get an email about their own items, and another if you mark it not done after that. An admin picks who gets them in Settings › <b>Customer access</b>. You tell customers about a delay yourself. The link stops by itself a day after the last stop is done, or after 3 days. <b>Turn off link</b> stops it at once.</p>
    <p class="tip"><b>Weight on each axle</b> shows what each axle carries, with the full truck and after each stop. When one is <b>over</b>, it says which way to move heavy items; a weigh station can make you reload. A heavy load may start a few feet from the front wall, to take weight off the front. <b>Can't tell</b> means some items have no weight: tap <b>Enter weights</b>. It's an estimate, so weigh a heavy load before the highway.</p>
    <p class="tip"><b>Loading a van?</b> The front wall is called the <b>partition</b>. Nothing on the floor stands on a <b>wheel well</b>, and what is too wide to go past the wells goes behind them, or is left out. Everything goes in through the rear doors. When more would fit through the <b>side door</b> too, the page says so: tap <b>Use it</b> only if there is a forklift on the van's right side, here and at the stops of those items. <b>Side to side</b> says when one side carries too much.</p>
    <p class="tip"><b>Hold it in place</b> says where a load bar goes and what your straps must be rated for in all. The rating is on each strap's or bar's label. A strap that goes from the truck to the cargo, or back to the same side of the truck, counts for only half of its rating. <b>Too heavy for the liftgate</b> lists what weighs more than this truck's liftgate takes: load and unload it at a dock or with a forklift. An admin sets <b>Liftgate limit</b> under <b>Truck</b> (0 means no liftgate).</p>
@@ -835,7 +838,7 @@
    <div class="clipslot" data-clip="load"></div>
    <ol>
     <li>Tap <b>Start loading</b>. It shows one item at a time: where to get it (or that it's already picked), and where to put it in the truck.</li>
-    <li>Put it there, then tap <b>Loaded, next</b>. Pressed it too soon? Tap <b>Back</b>.</li>
+    <li>Put it there, then tap <b>Loaded, next</b>. Can't find it, or it isn't going? Tap <b>Leave it behind</b>: it stays on the pick list. Pressed too soon? Tap <b>Back</b>.</li>
     <li>Called away? Tap <b>Stop loading</b>, and later <b>Continue loading</b> on the same phone.</li>
     <li>Prefer paper? Tap <b>Print loading sheet</b>: the same order, with a box to tick for each item and the weight on each axle, and where the load bars go.</li>
    </ol>

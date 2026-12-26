@@ -1,7 +1,7 @@
 // A trip (DR:1, src/trips.js): what is sent to a driver, what a press means, and when a plan is no longer what was sent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doneTime, leftOut, linkEnds, linkWorks, loadedStops, nextStop, nextStops, planChanged } from "../src/trips.js";
+import { doneTime, leftOut, linkEnds, linkWorks, loadedStops, nextStop, nextStops, notShipped, planChanged } from "../src/trips.js";
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR, T0 = Date.UTC(2026, 11, 24, 16);
 const it = id => ({ id });
@@ -49,6 +49,10 @@ test("a changed plan: another order or another item is one; what has shipped is 
   assert.deepEqual(names(nextStops([stop("B", "b"), stop("A", "a1")], t, gone)), ["B: b", "A: a1"], "…and the plan's stops are sent");
   // The truck's items ship, and an item there was no room for is packed for the next truck.
   assert.equal(planChanged([stop("C", "c")], t, left), false);
+  // It left without a2 and b: the driver has a stop with nothing on the truck for it, and one count too high.
+  const some = id => (id === "a1" ? "shipped" : "here");
+  assert.deepEqual([names(notShipped(t, here)), names(notShipped(t, left)), names(notShipped(t, some))], [[], [], ["A: a2", "B: b"]]);
+  assert.deepEqual(names(nextStops([stop("C", "c")], t, some)), ["A: a1"], "a new link has what shipped, and nothing of the next truck's");
 });
 
 test("a new link: the plan's stops without those done already, or the truck's own once its items have shipped", () => {

@@ -1,0 +1,7 @@
+{
+  "map": [
+    "Admins can put everything for a customer or a job on hold at once.",
+    "Items that arrive later are held too, until an admin releases them.",
+    "The Storage report lists these holds at the top, with Release."
+  ]
+}

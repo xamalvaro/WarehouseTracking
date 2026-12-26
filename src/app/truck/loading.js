@@ -19,7 +19,19 @@ import { SLIPS, printSlips, slipsBtn } from "../lists/packing-slips.js";
 import { isPicked, pickLoaded, renderPick, unpickLoaded } from "../lists/pick-list.js";
 import { renderInHand } from "../scan/scan-sheet.js";
 import { mayLoad } from "./axle-weights.js";
-import { KEPT, OPEN, begun, goneWhy, isHeard, saveKept, setLoadingOpen, stepsNow, stopKey } from "./kept.js";
+import {
+  KEPT,
+  OPEN,
+  begun,
+  behindOf,
+  goneWhy,
+  isBehind,
+  isHeard,
+  saveKept,
+  setLoadingOpen,
+  stepsNow,
+  stopKey,
+} from "./kept.js";
 import { jobOf, leftHtml, leftReasons, nameHtml, shortName, sizeWords } from "./left-out.js";
 import { HOLD_IT } from "./holding.js";
 import { stopColor } from "./stops.js";
@@ -64,6 +76,8 @@ function planOf(P) {
     setup: setupOf(P.truck),
     done: [],
     off: [], // loaded, but somewhere else than this plan has them (a new plan taken up part way)
+    // Not found, or not going: { id, after: how many were loaded when it was left, was: it was ticked on the pick list }.
+    behind: [],
     seen: [], // the changes already said
     ticks: {}, // what loading each item did to the pick list: { id: "added" or "ticked" }
   };
@@ -121,6 +135,8 @@ function startAgain(P) {
     loads = was.done.length && !KEPT.held ? sameStart(was.loads, { ...P.load, placed: P.loads }) : P.loads,
     next = planOf({ ...P, loads });
   KEPT.loading = { ...next, ...carryOver(was.loads, was.done, next.loads), ticks: was.ticks };
+  // They stay behind. Back can't bring one back: it has no place in the new plan.
+  KEPT.loading.behind = behindOf(was).map(b => ({ ...b, after: -1 }));
   untick(KEPT.loading, KEPT.loading.off);
   // What had to come off before and is still not where the plan has it.
   const here = new Set(KEPT.loading.done);
@@ -128,6 +144,8 @@ function startAgain(P) {
   saveKept();
   listChanged();
 }
+// The last thing pressed was Leave it behind: Back takes that back first.
+const justLeft = L => (behindOf(L).at(-1)?.after === L.done.length ? L.behind.at(-1) : null);
 const itemOf = p => findAny(p.id) || p.it;
 // On the plan's page: "3 of 17 loaded", or "" when no loading was begun.
 export function loadedWords() {
@@ -182,6 +200,7 @@ function changesOf(L, P, { noPlace }) {
       wordsFor(P.truck, "The truck, the stops, what is stacked or where items go was changed"),
     );
   for (const p of L.loads) {
+    if (isBehind(L, p.id)) continue;
     const it = itemOf(p),
       why = goneWhy(p.id),
       done = L.done.includes(p.id);
@@ -194,7 +213,12 @@ function changesOf(L, P, { noPlace }) {
     else if (!why && !done && resized(p)) say(p.id, `size${sizeWords(it)}`, `${shortName(it)} is now ${sizeWords(it)}`);
   }
   for (const p of L.loads)
-    if (L.stops.length && !goneWhy(p.id) && stopKey[L.setup.by](itemOf(p)) !== L.stops[p.stop].key)
+    if (
+      L.stops.length &&
+      !goneWhy(p.id) &&
+      !isBehind(L, p.id) &&
+      stopKey[L.setup.by](itemOf(p)) !== L.stops[p.stop].key
+    )
       say(
         p.id,
         `stop${stopKey[L.setup.by](itemOf(p))}`,
@@ -264,7 +288,8 @@ export const tripOf = ({ truck, stops, loads }) => ({
 });
 // What isn't on the truck: left out of the plan, on hold, and with no place in it (come too late, or a size changed).
 function notOn(L, P, noPlace) {
-  const out = L.left.filter(x => !goneWhy(x.id) && findAny(x.id));
+  const behind = L.loads.filter(p => isBehind(L, p.id)).map(p => ({ ...p, why: "behind" })),
+    out = [...L.left, ...behind].filter(x => !goneWhy(x.id) && findAny(x.id));
   return {
     left: out.filter(x => !resized(x)).map(x => ({ it: findAny(x.id), why: x.why })),
     held: P.held.filter(it => !L.done.includes(it.id)),
@@ -331,8 +356,10 @@ export function renderLoading(P, open) {
   put("#tkStep", now ? stepHtml(L, now, steps) : endHtml(L, P, S, open));
   if (show) ($(`#tkStep [data-tshow="${show}"]`) || $("#tkEnd")).focus({ preventScroll: true });
   const foot = $("#tkFoot").contains(document.activeElement);
-  $("#tkBack").disabled = !k || goneWhy(L.done[k - 1]) === "shipped"; // that one can't come off the truck here
-  $("#tkNext").hidden = !now;
+  const left = justLeft(L),
+    lastShipped = k > 0 && goneWhy(L.done[k - 1]) === "shipped"; // that one can't come off the truck here
+  $("#tkBack").disabled = left ? !now && lastShipped : !k || lastShipped;
+  $("#tkNext").hidden = $("#tkLeave").hidden = !now;
   $("#tkEnd").hidden = !!now;
   const go = now ? 0 : toShip(L).length,
     docks = LAYOUT.filter(o => o.kind === "dock").length;
@@ -346,17 +373,21 @@ export function renderLoading(P, open) {
   $("#tkEnd").classList.toggle("go", $("#tkShip").hidden && !slips); // one main button at a time
   put("#tkDock", Array.from({ length: docks }, (_, d) => `<option value="${d + 1}">Dock ${d + 1}</option>`).join(""));
   $("#tkShipGo").textContent = `Ship ${plural(go, "item", "items")}`;
-  $("#tkThen").textContent = !now
-    ? go
-      ? docks
-        ? "They are ticked on the pick list. Not leaving yet? Close, and ship from the pick list later."
-        : "Nothing is shipped yet: ship from the pick list as usual."
-      : steps.some(p => goneWhy(p.id) === "shipped")
-        ? `Shipped. The packing slips are ${slips ? "also " : ""}at the top of the pick list.`
-        : ""
-    : next
-      ? `Next: ${next.n} · ${jobOf(itemOf(next))} ${TYPES[itemOf(next).type].name.toLowerCase()}, ${isPicked(next.id) ? "already picked" : `from ${whereText(itemOf(next))}`}`
-      : "This is the last one.";
+  const leftIt = left && findAny(left.id);
+  $("#tkThen").textContent =
+    leftIt && !$("#tkBack").disabled
+      ? `Left behind: ${shortName(leftIt)}. Back brings it back.${go ? " What is loaded is ticked on the pick list." : ""}`
+      : !now
+        ? go
+          ? docks
+            ? "They are ticked on the pick list. Not leaving yet? Close, and ship from the pick list later."
+            : "Nothing is shipped yet: ship from the pick list as usual."
+          : steps.some(p => goneWhy(p.id) === "shipped")
+            ? `Shipped. The packing slips are ${slips ? "also " : ""}at the top of the pick list.`
+            : ""
+        : next
+          ? `Next: ${next.n} · ${jobOf(itemOf(next))} ${TYPES[itemOf(next).type].name.toLowerCase()}, ${isPicked(next.id) ? "already picked" : `from ${whereText(itemOf(next))}`}`
+          : "This is the last one.";
   // A button that went from under the cursor hands it to the one to press next.
   const lost = !document.activeElement?.checkVisibility() || document.activeElement.disabled;
   if ((inNews || foot) && (lost || document.activeElement === document.body)) focusNext();
@@ -400,8 +431,24 @@ export function wireLoading({ planNow, draw, stop }) {
   $("#tkBack").addEventListener(
     "click",
     once(() => {
-      const L = KEPT.loading;
-      untick(L, [L.done.pop()]);
+      const L = KEPT.loading,
+        left = justLeft(L);
+      if (left) {
+        L.behind.pop();
+        if (left.was) pickLoaded(left.id);
+      } else untick(L, [L.done.pop()]);
+      listChanged();
+    }),
+  );
+  // Its tick goes too, or Ship on the pick list would send it.
+  $("#tkLeave").addEventListener(
+    "click",
+    once(() => {
+      const L = KEPT.loading,
+        { now } = stepsNow(L);
+      if (!now || justMoved()) return;
+      L.behind = [...behindOf(L), { id: now.id, after: L.done.length, was: isPicked(now.id) }];
+      unpickLoaded(now.id, "ticked");
       listChanged();
     }),
   );
