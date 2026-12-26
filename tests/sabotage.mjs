@@ -241,6 +241,14 @@ export const SABOTAGE = [
     put: "\n",
     fails: ["…in the floor plan's place, the camera glides in to it before its view opens"],
   },
+  // Flag needs attention asks why (2026-12-26): the reason goes in the note, and leaves it with the flag.
+  {
+    name: "Clear attention flag leaves the reason in the notes",
+    file: "src/app/items/flag.js",
+    find: "noteUnflagged(it.note, last?.what)",
+    put: "it.note",
+    fails: ["…Clear attention flag takes the flag and the reason off"],
+  },
   // Show all under Needs attention (QA 2, 2026-12-16): the card lists every item the tile counts, not only the first 8.
   {
     name: "Show all still lists only the first 8 (QA 2)",

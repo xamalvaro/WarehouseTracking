@@ -65,7 +65,7 @@ export function redrawRemote() {
     if (
       st.mode !== "details" &&
       (!(st.mode === "place" || st.mode === "rack") || !typing($("#side"))) &&
-      !document.activeElement?.closest?.("#side [data-holdform], #side .didyou")
+      !document.activeElement?.closest?.("#side [data-holdform], #side [data-flagform], #side .didyou")
     )
       renderSide();
   } else if (st.view === "fv") renderFloorView();

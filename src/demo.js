@@ -156,7 +156,7 @@ export function demoData(now = Date.now()) {
   onRacks.filter((_, k) => k % 37 === 5).slice(0, 6).forEach((it, k) => { it.addedAt = now - (95 + k * 23) * DAY; it.t = it.addedAt; });
   Object.assign(onRacks[11], { flag: true, note: "Wrap torn on one corner" });
   Object.assign(onRacks[48], { flag: true, note: "Label hard to read" });
-  onRacks[23].damage = "Corner crushed";
+  Object.assign(onRacks[23], { flag: true, damage: "Corner crushed" });
   onRacks[64].hold = "Unpaid";
   // Floor A: six loads, one stacked on the one before it.
   for (let k = 0; k < 6; k++) Object.assign(make({ type: k % 3 ? "pallet" : "crate" }), { rack: null, floor: "A", ...(k === 3 ? { stacked: true } : {}) });

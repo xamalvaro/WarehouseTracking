@@ -28,7 +28,7 @@ import { SHIP, renderShipped } from "../lists/shipped.js";
 import { NS } from "../map/needs-spot.js";
 import { changed } from "../data/redraw.js";
 import { renderScan, renderInHand } from "../scan/scan-sheet.js";
-import { addHist } from "./item-details.js";
+import { addHist, labelName } from "./item-details.js";
 import { FD, closeFloor, renderFloor } from "./floor-load-popup.js";
 import { setCT, COUNTS } from "../lists/count.js";
 import { PL, renderPick } from "../lists/pick-list.js";
@@ -207,7 +207,7 @@ export function shipItems(ids, dock) {
 export const heldOf = ids => ids.map(findAny).filter(onHold);
 export const heldWords = held =>
   held.length === 1
-    ? `${itemName(held[0])} is on hold (${held[0].hold}), so it stayed. An admin releases it before it can ship.`
+    ? `${labelName(held[0])} is on hold (${held[0].hold}), so it stayed. An admin releases it before it can ship.`
     : `${plural(held.length, "item is", "items are")} on hold, so they stayed. An admin releases them before they can ship.`;
 // Another spot for items that did not fit: the nearest section on a level it fits (height, weight and depth), with room for the first one.
 export function altSpot(ids, L) {

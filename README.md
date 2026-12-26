@@ -62,7 +62,7 @@ A copy marked `"demo": true` in `copies.json` is a **demo** (ADR 0026): its sign
 The old map kept boxes in the `boxes` collection. They are real stock, but they are **not brought over**: the new map starts fresh (ADR 0009), and the Bring over button is gone. The `boxes` collection (and `meta/migrated`) stay in the database as they were; the map doesn't read them. Deleting them is a separate decision.
 
 ## Hold, and packing slips
-An admin can put an item **on hold** (unpaid, damaged, the customer asked to wait): **Put on hold** in the item's details or a load's pop-up, with a reason. Until an admin taps **Release hold**, the pick list can't tick it, **Ship** and a dock label leave it where it is, and the database refuses to save it as shipped (ADR 0024).
+An admin can put an item **on hold** (unpaid, damaged, the customer asked to wait): **Put on hold** in the item's details or a load's pop-up, with a reason. A hold is on that one item, and the message names its label. Until an admin taps **Release hold**, the pick list can't tick it, **Ship** and a dock label leave it where it is, and the database refuses to save it as shipped (ADR 0024).
 
 Every ship prints as **packing slips**, one per customer: right after **Ship** on the pick list (**Print packing slips**) or a dock label in the scanner (**Print packing slip**), and later by scanning a shipped item's label (**Print its packing slip**). A slip is a letter page with the company's logo, the slip number (PS-date-count, like PS-20261217-014, also on the shipping record), the items, and lines for the Shipper's, Consignee's and Driver's signatures and the Carrier / truck #.
 

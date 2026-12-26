@@ -288,6 +288,7 @@ export function wireScanEvents() {
     };
     if (dmg) {
       it.damage = dmg;
+      it.flag = true; // under Needs attention until an admin clears it
       it.hist = [damageHist(dmg)];
     }
     needsSpot.push(it);

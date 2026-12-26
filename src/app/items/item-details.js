@@ -2,6 +2,7 @@
 import { SLOTS } from "../../fields.js";
 import { MAX_SIZE, cleanDamage, DAMAGE_MAX, HOLD_MAX, HOLD_REASONS, cleanHold } from "../../model.js";
 import { ME, $, esc, plural, toast } from "../base/dom.js";
+import { labelWords } from "../../storage.js";
 import { RK, faceOfItem } from "../base/racks-drawn.js";
 import {
   along,
@@ -23,6 +24,7 @@ import { ADMIN } from "../data/from-server.js";
 import { typing, changed } from "../data/redraw.js";
 import { freeAt } from "./moves.js";
 import { askCustomer } from "./customer-name.js";
+import { flagWhat } from "./flag.js";
 import { FD, renderFloor } from "./floor-load-popup.js";
 import { PIN_WORDS } from "../map/pins.js";
 import { PL, renderPick } from "../lists/pick-list.js";
@@ -49,7 +51,9 @@ export function histHtml(it) {
                 ? `<li>${esc(damageWhat(h))}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
                 : h.how === "hold"
                   ? `<li>${esc(holdWhat(h))}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
-                  : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
+                  : h.how === "flag"
+                    ? `<li>${esc(flagWhat(h))}<small>${esc(h.by)}, ${when(h.t)}</small></li>`
+                    : `<li>${h.how === "ship" ? "Shipped" : `Moved to <b>${esc(h.to)}</b>`}<small>from ${esc(h.from)} · ${esc(h.by)}, ${when(h.t)}${h.how === "scan" ? " · scanned" : ""}</small></li>`,
     )
     .join(
       "",
@@ -94,6 +98,8 @@ function holdRedraw(id, focus) {
   if (!$("#pick").hidden && !typing($("#pickbox"))) renderPick();
   if (focus) document.querySelector(focus)?.focus({ preventScroll: true });
 }
+// "Label 0C1S (Harbor Glass · Pier 9)": a hold is on one item, so its words never sound like the whole job.
+export const labelName = (it, label = "Label") => `${label} ${labelWords(it.code)} (${itemName(it)})`;
 function setHold(it, why) {
   if (!ADMIN || !it || it.shippedAt) return;
   it.hold = why || null; // released to null, never deleted (keepsHold)
@@ -103,7 +109,7 @@ function setHold(it, why) {
   if (why) PL.picked = PL.picked.filter(x => x !== it.id);
   HOLDF = null;
   changed();
-  toast(why ? `${itemName(it)} is on hold: ${why}.` : `Released the hold on ${itemName(it)}.`);
+  toast(why ? `${labelName(it)} is on hold: ${why}.` : `Released the hold on ${labelName(it, "label")}.`);
 }
 // Its history line: "Marked damaged: Corner crushed", or "Damage mark cleared".
 export const damageHist = what => ({ how: "damage", what: what || "", by: ME(), t: Date.now(), from: "", to: "" });
@@ -215,7 +221,12 @@ export function saveDetails(form) {
       to: "",
       ...(cleared.length ? { cleared } : {}),
     });
-  if (changedKeys.includes("damage")) it.hist.push(damageHist(d.damage));
+  if (changedKeys.includes("damage")) {
+    it.hist.push(damageHist(d.damage));
+    // Newly marked, it goes under Needs attention; unticked, it leaves, unless it was flagged for something else too.
+    if (d.damage && !base.damage) it.flag = true;
+    else if (!d.damage && !it.note) it.flag = false;
+  }
   if (it.hist.length > HIST_MAX) it.hist.splice(0, it.hist.length - HIST_MAX);
   st.mode = "item";
   changed();

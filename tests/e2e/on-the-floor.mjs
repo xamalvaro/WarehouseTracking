@@ -75,10 +75,12 @@ import { added } from "./two-people.mjs";
   ok("…ticked there, it's saved as stacked", !!(await until(async () => (await get("items/fl3"))?.stacked === true)));
   await P.uncheck('#floorBody [data-fl="stack"]');
   ok("…and unticked, it isn't any more", !!(await until(async () => { const d = await get("items/fl3"); return d && !("stacked" in d); })));
-  await P.click('#floorBody [data-fl="flag"]');
-  ok("Flag needs attention from a load's menu: it's listed under Needs attention on the other phone", !!(await until(async () => (await get("items/fl3"))?.flag === true && /Floor Load Three/.test(await A.textContent("#attn")))), await A.textContent("#attn"));
-  await P.click('#floorBody [data-fl="flag"]');
-  await until(async () => (await get("items/fl3"))?.flag === false);
+  await P.click('#floorBody [data-flag="open"]');
+  { const ts = await tapSizes(P, "#floorBody [data-flagform] button"); ok("Flag needs attention asks why, its buttons at least 44 px tall", ts.length === 5 && tall44(ts) && (await get("items/fl3")).flag === false, JSON.stringify(ts)); }
+  await P.click('#floorBody [data-flagpick="Can\'t find it"]');
+  ok("…one tap says why, and it's listed with it under Needs attention on the other phone", !!(await until(async () => (await get("items/fl3"))?.flag === true && /Floor Load Three.*Can't find it/.test(await A.textContent("#attn")))), await A.textContent("#attn"));
+  await P.click('#floorBody [data-flag="clear"]');
+  ok("…Clear attention flag takes the flag and the reason off", !!(await until(async () => { const d = await get("items/fl3"); return d?.flag === false && d.note === ""; })), JSON.stringify(await get("items/fl3")));
   await P.click("#floorClose");
   // A load's pop-up from search: move it to Floor B, which looks full, then Put it there anyway; then Undo.
   await search(P, "Floor Load Three");
@@ -290,6 +292,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   ok("hold: a label scanned into the reason box is refused", /That's a label, not a reason/.test(await P.textContent("#side [data-holdform]")) && !(await get(seeded[10][0])).hold);
   await P.click('#side [data-holdpick="Unpaid"]'); await P.click('#side [data-holdform] button[type="submit"]');
   ok("hold: Sam puts it on hold as Unpaid, with its own history line", !!(await until(async () => { const d = await get(seeded[10][0]); return d?.hold === "Unpaid" && d.hist.at(-1).how === "hold"; })));
+  ok("…the message names its label, not only the customer and job", (await P.textContent("#toast")).includes(`Label ${seeded[10][1].code.slice(2)} (`), await P.textContent("#toast"));
   ok("…its details say On hold and Put on hold: Unpaid in its history", /On hold Unpaid/.test(await P.textContent("#side")) && /Put on hold: Unpaid/.test(await P.textContent("#side .hist")));
   ok("…and Ana's phone shows it on hold too", !!(await until(async () => /On hold Unpaid/.test(await A.textContent("#side")))));
   { const ts = await tapSizes(P, "#pickAv"); await P.click("#pickAv"); ok("pick list: its button is over an aisle too, at least 44 px, and opens the list", tall44(ts) && (await P.isVisible("#pickBody")) && (await P.textContent("#pickAv")) === (await P.textContent("#pickOv")), JSON.stringify(ts)); await P.click('#pick [data-close="pick"]'); }
