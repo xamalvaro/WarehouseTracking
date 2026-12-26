@@ -106,9 +106,14 @@ import { sam, ana, sectionClean } from "./start.mjs";
   await ana.page.click('#pickBody [data-rq="add"]');
   const ids = mine.filter(m => ticks.includes(m.code)).map(m => m.id);
   ok("customer requests: Add to pick list puts both items on the shared list, each Requested by the customer",
-    !!(await until(async () => { const d = await get("meta/picklist"); return d && ids.every(id => d.ids.includes(id) && d.asked && d.asked[id] === chosen); })), JSON.stringify(await get("meta/picklist")));
+    !!(await until(async () => { const d = await get("meta/picklist"); return d && ids.every(id => d.ids.includes(id) && d.asked && d.asked[id] === chosen + "\nMonday morning please"); })), JSON.stringify(await get("meta/picklist")));
   ok("…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
-    (await ana.page.locator("#pickBody .ctlist .reqtag").count()) === 2 && !(await shown(ana.page, "#pickBody .reqs")) && !!(await until(async () => { const r = await get("requests/" + sent.id); return r && r.status === "added" && !("doneBy" in r); })));
+    (await ana.page.locator("#pickBody .ctlist .reqtag").count()) === 2 && (await ana.page.locator("#pickBody .ctlist .reqsaid").allTextContents()).join() === "“Monday morning please”,“Monday morning please”" && !(await shown(ana.page, "#pickBody .reqs")) && !!(await until(async () => { const r = await get("requests/" + sent.id); return r && r.status === "added" && !("doneBy" in r); })));
+  await ana.page.locator("#pick").screenshot({ path: SHOTS + "pick-list-note-phone.png" }).catch(() => {});
+  const printed = await ana.page.evaluate(() => window.__printed || 0);
+  await ana.page.click('#pickBody [data-pk="print"]');
+  ok("customer requests: the printed pick list says who asked and their note",
+    !!(await until(() => ana.page.evaluate(([n, t]) => (window.__printed || 0) > n && window.__printedHtml.includes(t), [printed, `Requested by ${chosen}: “Monday morning please”`]))));
   const tagOf = c => cu.page.evaluate(c => document.querySelector(`.culist li[data-code="${c}"] .cureq`)?.textContent || "", c);
   ok("…and the contact's page says Accepted, and On the pick list on both items",
     !!(await until(async () => /Accepted/.test(await cu.page.textContent("#cuReqs")) && (await tagOf(ticks[0])) === "On the pick list" && (await tagOf(ticks[1])) === "On the pick list")));
@@ -117,6 +122,9 @@ import { sam, ana, sectionClean } from "./start.mjs";
   await ana.page.click(`#pickBody [data-pk="rm"][data-id="${ids[0]}"]`).catch(() => {});
   ok("customer requests: an item taken off the pick list stops saying On the pick list on the contact's page, and can be ticked again",
     !!(await until(async () => (await tagOf(ticks[0])) === "" && (await cu.page.$(`.culist [data-tick="${ticks[0]}"]`)) !== null)) && (await tagOf(ticks[1])) === "On the pick list");
+  { const rq = await cu.page.textContent("#cuReqList li").catch(() => "");
+    ok("customer requests: …and their request says which item isn't on the pick list now", /1 of 2 items isn't on .* pick list now/.test(rq) && (await cu.page.locator("#cuReqList li .cureqits .cutag").count()) === 1 && (await cu.page.textContent("#cuReqList .cureqits li:has(.cutag)")).includes(ticks[0].slice(2)), rq); }
+  await cu.page.locator("#cuReqs").screenshot({ path: SHOTS + "request-item-off-phone.png" }).catch(() => {});
   // A request whose items have all shipped since: Mark as already shipped (not only Dismiss), and the customer sees it.
   const gone = codeFor(BLANK_START + 44);
   await put("items/cv4", { ...cv, code: gone, customer: chosen, job: "Shipped Job", type: "box", l: 10, w: 10, h: 10, addedAt: Date.now() - 864e5, status: "shipped", shippedAt: Date.now() });

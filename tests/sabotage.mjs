@@ -153,7 +153,7 @@ export const SABOTAGE = [
   {
     name: "UX-T4: a customer's request doesn't list its items",
     file: "src/customer.js",
-    find: "${reqItems(r)}",
+    find: "${reqItems(r, rows)}",
     put: "",
     fails: ["customer requests (UX 12): the request under Your requests lists both items by label and job, and says what comes next"],
   },
@@ -277,12 +277,38 @@ export const SABOTAGE = [
   {
     name: "Add to pick list drops the Requested by mark (CR)",
     file: "src/app/lists/requests.js",
-    find: "      PL.asked[i.id] = r.name;\n",
+    find: "      PL.asked[i.id] = askedText(r);\n",
     put: "\n",
     fails: [
       "customer requests: Add to pick list puts both items on the shared list, each Requested by the customer",
       "…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
     ],
+  },
+  // Second blind test (2026-12-26): what a request said, and what became of it, stayed hidden; a refused pallet shipped again.
+  {
+    name: "Add to pick list drops the request's note (blind test 2)",
+    file: "src/app/lists/requests.js",
+    find: "[r.name, r.note.replace(/\\s+/g, \" \").trim()]",
+    put: "[r.name]",
+    fails: [
+      "customer requests: Add to pick list puts both items on the shared list, each Requested by the customer",
+      "…shown on the list with the tag, and the request marked added (not who did it: the customer reads it)",
+      "customer requests: the printed pick list says who asked and their note",
+    ],
+  },
+  {
+    name: "The customer's request doesn't say an item was taken off the pick list (blind test 2)",
+    file: "src/customer.js",
+    find: "const reqOff = (r, c, rows) => offList(r, rows.get(c)) &&",
+    put: "const reqOff = (r, c, rows) => !offList(r, rows.get(c)) && !r.at &&",
+    fails: ["customer requests: …and their request says which item isn't on the pick list now"],
+  },
+  {
+    name: "An item that came back stays ticked on the pick list (blind test 2)",
+    file: "src/app/scan/scan-events.js",
+    find: "const off = takeOff(v.id);",
+    put: "const off = false;",
+    fails: ["shipped item: It came back also takes it off the pick list, so a dock label can't ship it again"],
   },
   // Requests for shipped items (QA wave 3): the customer's item says On the pick list only while it is on it, and a
   // request whose items have all shipped can be answered Already shipped.
