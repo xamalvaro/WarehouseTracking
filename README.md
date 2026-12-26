@@ -116,7 +116,7 @@ The **Space** card on the overview splits the building into **Floor space**, rac
 - **Export to Excel** (Settings) downloads an Excel file with an **Items** sheet and a **Space** sheet holding the Space card's numbers. PO, job and item numbers stay exactly as typed; sizes, the section and the square feet are numbers; Last moved and Added are dates Excel can sort. It works without signal too.
 
 ## Without signal, and installing
-- The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online.
+- The map keeps a copy of the warehouse on each phone. Without signal it opens, shows what the phone last saw, and lets you scan, move, ship and count. An **Offline** pill at the top shows how many changes are waiting; they are sent by themselves when the phone is back online. The scanner covers that pill, so it has its own line: "No signal. Scans are saved on this phone and sent when the signal is back."
 - Signing in needs a connection the first time on each phone.
 - Printing blank labels needs a connection (it reserves the label numbers so two phones never print the same one).
 - Install on a phone: Chrome > menu > **Install app** (Android); Safari > Share > **Add to Home Screen** (iPhone).

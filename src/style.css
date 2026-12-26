@@ -514,6 +514,8 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .cam.off{aspect-ratio:auto;max-height:none;min-height:0;background:var(--floor);border:1px dashed var(--line)}
 .cam.off video,.cam.off .reticle{display:none}
 .cam.off .camnote{position:static;background:none;color:var(--mist);padding:12px}
+.scannet{margin:10px 0 0;padding:10px 12px;border-radius:10px;border:1px dashed var(--mist);font-size:14px}
+.scannet:empty{display:none}
 .prompt{font:700 20px/1.25 Oxanium;margin:14px 0 6px}
 .inhand{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;display:grid;gap:6px}
 .inhand .ih{display:flex;gap:8px;align-items:center}
