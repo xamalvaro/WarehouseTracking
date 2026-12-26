@@ -1,0 +1,9 @@
+{
+  "map": [
+    "A customer's note stays beside their items on the pick list, on screen and on paper.",
+    "It came back also takes the item off the pick list, so it can't ship again by mistake."
+  ],
+  "customer": [
+    "Your requests now say when an item isn't on the pick list any more."
+  ]
+}

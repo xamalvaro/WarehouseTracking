@@ -28,10 +28,15 @@ const REQ_NEXT = {
   open: co => `${co} will add these to their next pick list. You'll see <b>Accepted</b> here, then each one under <b>Shipped</b> with its packing slip.`,
   added: co => `On ${co}'s pick list. Once they ship, they're under <b>Shipped</b> with the packing slip.`,
 };
+// An accepted request with items staff took off the pick list since, or that shipped and came back. off: how many of n.
+const REQ_OFF = (co, off, n) =>
+  off === n
+    ? `${n === 1 ? "This isn't" : "These aren't"} on ${co}'s pick list now. Still need ${n === 1 ? "it" : "them"}? Tick ${n === 1 ? "it" : "them"} below and send a new request, or call ${co}.`
+    : `${num(off)} of ${num(n)} items ${off === 1 ? "isn't" : "aren't"} on ${co}'s pick list now. Still need ${off === 1 ? "it" : "them"}? Tick ${off === 1 ? "it" : "them"} below and send a new request, or call ${co}. The rest are under <b>Shipped</b> once they ship.`;
 // A packing slip's reprint (6A's src/slip.js): there once that work is in this build, else no Reprint button.
 const SLIP = import.meta.glob ? import.meta.glob("./slip.js") : {};
 export function start(o) {
-  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false,
+  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false, lag: new Map(),
     tab: "now", ships: null, shipN: SHIPPED_PAGE, shipQ: "", shipOff: null, bills: [], billM: "", billOpen: false };
   const box = document.createElement("div");
   box.id = "cust";
@@ -72,13 +77,19 @@ export function start(o) {
   // Labels asked for and not ticked again: "Requested" while a request waits, "On the pick list" once it's accepted
   // and while the item is on the list (its row's pick; a view saved by an older app has none, and is taken at its
   // word). An item taken off the list since, or in a request turned down, can be asked for again.
+  const rowsNow = () => new Map((S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => [r.code, r]));
+  // Still here and not on the pick list, though its request was accepted. A request accepted while this page is open
+  // arrives a moment before the list that says its items are on it: until that comes (S.lag), they're taken as on it.
+  const offList = (r, row) => r.status === "added" && !!row && row.pick === false && !(S.lag.has(r.id) && S.lag.get(r.id) === S.view.at);
+  // The same, as its request says it: unless a newer request asks for that item again, which has its own answer.
+  const reqOff = (r, c, rows) => offList(r, rows.get(c)) && !S.reqs.some(x => x.at > r.at && x.codes.includes(c));
   const asked = () => {
     const m = new Map(),
-      rows = new Map((S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => [r.code, r]));
+      rows = rowsNow();
     for (const r of [...S.reqs].reverse())
       for (const c of r.codes)
         if (r.status === "open") m.set(c, "Requested");
-        else if (r.status === "added" && (rows.get(c) || {}).pick !== false) m.set(c, "On the pick list");
+        else if (r.status === "added" && !offList(r, rows.get(c))) m.set(c, "On the pick list");
     return m;
   };
   const when = ms => `${new Date(ms).toDateString() === new Date().toDateString() ? "Today" : day(ms)} ${new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
@@ -93,20 +104,27 @@ export function start(o) {
   function drawReqs() {
     const list = S.reqs.slice(0, 10);
     $("cuReqs").hidden = !list.length;
+    const rows = rowsNow();
     $("cuReqList").innerHTML = list
-      .map(r => `<li><span><b>${when(r.at)}</b> · ${num(r.codes.length)} ${r.codes.length === 1 ? "item" : "items"}${r.note ? ` · “${esc(r.note)}”` : ""}</span><span class="cust-${esc(r.status)}">${esc(REQ_WORDS[r.status] || "")}${r.status === "dismissed" ? `: call ${esc(S.company.name)}` : ""}</span>${reqItems(r)}${REQ_NEXT[r.status] ? `<p class="cureqnext">${REQ_NEXT[r.status](esc(S.company.name))}</p>` : ""}</li>`)
+      .map(r => {
+        const off = r.codes.filter(c => reqOff(r, c, rows)).length,
+          all = off === r.codes.length,
+          co = esc(S.company.name),
+          next = off ? REQ_OFF(co, off, r.codes.length) : REQ_NEXT[r.status] ? REQ_NEXT[r.status](co) : "";
+        return `<li><span><b>${when(r.at)}</b> · ${num(r.codes.length)} ${r.codes.length === 1 ? "item" : "items"}${r.note ? ` · “${esc(r.note)}”` : ""}</span><span class="cust-${esc(r.status)}">${all ? "Not on the pick list" : esc(REQ_WORDS[r.status] || "")}${r.status === "dismissed" ? `: call ${esc(S.company.name)}` : ""}</span>${reqItems(r, rows)}${next ? `<p class="cureqnext">${next}</p>` : ""}</li>`;
+      })
       .join("");
   }
   // A request's items (UX 12): label · job · type, from the customer's list while each is still on it (one shipped
-  // since is shown by its label alone). The first 5, then how many more.
-  function reqItems(r) {
-    const by = new Map((S.view && Array.isArray(S.view.items) ? S.view.items : []).map(x => [x.code, x])),
+  // since is shown by its label alone). Those no longer on the pick list first, saying so. The first 5, then how many more.
+  function reqItems(r, by) {
+    const off = c => reqOff(r, c, by),
       line = c => {
         const x = by.get(c);
-        return `<li>${esc(labelWords(c))}${x ? ` · ${esc(x.job)} · ${esc(TYPE_WORDS[x.type] || x.type)}` : ""}</li>`;
+        return `<li>${esc(labelWords(c))}${x ? ` · ${esc(x.job)} · ${esc(TYPE_WORDS[x.type] || x.type)}` : ""}${off(c) ? ` <span class="cutag">Not on the pick list</span>` : ""}</li>`;
       },
       more = r.codes.length - 5;
-    return `<ul class="cureqits">${r.codes.slice(0, 5).map(line).join("")}${more > 0 ? `<li>and ${num(more)} more</li>` : ""}</ul>`;
+    return `<ul class="cureqits">${[...r.codes.filter(off), ...r.codes.filter(c => !off(c))].slice(0, 5).map(line).join("")}${more > 0 ? `<li>and ${num(more)} more</li>` : ""}</ul>`;
   }
 
   function draw() {
@@ -398,7 +416,11 @@ export function start(o) {
     if ("view" in m) { S.view = m.view; S.heard = true; S.error = ""; }
     draw();
   });
-  o.listenRequests(o.link.view, list => { S.reqs = list; draw(); });
+  o.listenRequests(o.link.view, list => {
+    for (const r of list) if (r.status === "added" && S.view && S.reqs.some(x => x.id === r.id && x.status === "open")) S.lag.set(r.id, S.view.at);
+    S.reqs = list;
+    draw();
+  });
   // Days stored go up at midnight without a new save: draw again every few minutes while the page is open.
   setInterval(() => { draw(); if (S.tab === "shipped") drawShipped(); }, 5 * 60000);
 }

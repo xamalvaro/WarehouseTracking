@@ -6,6 +6,7 @@ import { itemName, typeName } from "../base/items.js";
 import { placeText } from "../base/places.js";
 import { SHIPPED } from "../base/item-lists.js";
 import { printNow } from "../scan/print-labels.js";
+import { askedFor } from "./requests.js";
 import { PL, pickOrder, pickGroup, pickGroupName, openPick } from "./pick-list.js";
 import { clock } from "../map/today-card.js";
 import { COMPANY } from "../base/company-now.js";
@@ -51,10 +52,11 @@ export function printPick() {
     `<div class="picksheet"><h1>Pick list</h1><p>${esc(new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))} · ${plural(its.length, "item", "items")} · in walking order</p><table><thead><tr><th style="width:24pt">✓</th><th>Job</th><th>What</th><th>Where</th><th>Label</th></tr></thead><tbody>${its
       .map(i => {
         const wk = pickGroup(i),
-          head = wk !== w ? ((w = wk), `<tr class="wk"><td colspan="5">${esc(pickGroupName(i))}</td></tr>`) : "";
+          head = wk !== w ? ((w = wk), `<tr class="wk"><td colspan="5">${esc(pickGroupName(i))}</td></tr>`) : "",
+          { name: by, note } = askedFor(i.id);
         return (
           head +
-          `<tr><td>☐</td><td>${esc(itemName(i))}${PL.asked && PL.asked[i.id] ? `<br><small>Requested by ${esc(PL.asked[i.id])}</small>` : ""}</td><td>${esc(typeName(i))}</td><td>${esc(placeText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
+          `<tr><td>☐</td><td>${esc(itemName(i))}${by ? `<br><small>Requested by ${esc(by)}${note ? `: “${esc(note)}”` : ""}</small>` : ""}</td><td>${esc(typeName(i))}</td><td>${esc(placeText(i))}</td><td>${esc(i.code.slice(2))}</td></tr>`
         );
       })
       .join("")}</tbody></table></div>`,
