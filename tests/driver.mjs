@@ -170,7 +170,7 @@ try {
   await S.click('#pick [data-close="pick"]');
   const lateSays = await text(S, "#lateCard");
   await S.screenshot({ path: SHOTS + "driver-staff-late.png" });
-  await S.click("#late button");
+  await S.click("#late button", { timeout: 5000 }).catch(() => {});
   ok("The overview says who is running late, how late and why, and a tap opens This trip", /^Drivers running late ?Harbor Library · 1 hour late ?Traffic · <b>I-10<\/b> is shut · said \d+:\d\d [AP]M · Thursday, north route$/.test(lateSays) && !!(await until(() => S.isVisible("#tkTripQr svg"))) && /1 hour late/.test(await rows()), lateSays);
 
   // ---- the plan changes, and changes back ----
