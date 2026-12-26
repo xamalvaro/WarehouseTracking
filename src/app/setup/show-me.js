@@ -6,7 +6,7 @@ import { RACKS, FACES, SHELVES } from "../base/racks-drawn.js";
 import { LB, setLabSeen, renderLabels } from "../scan/print-labels.js";
 import { lastImport } from "../settings/import-items.js";
 import { modalOpen, showSettings, showLabels } from "../settings/settings.js";
-import { sckFacts } from "./checklist-card.js";
+import { goToChecklist, sckFacts } from "./checklist-card.js";
 
 export const CO = { el: null, ring: null, tip: null, t: 0, n: 0 }; // Show me
 // Show me: opens the screen for a step and rings the box or button to use, with a short note. Taps still reach the
@@ -32,12 +32,19 @@ function coachPlace() {
     width: b.width + "px",
     height: b.height + "px",
   });
-  // Below the box, or above it; where neither fits, on the roomier side, scrolling inside: never over the box (TU:2).
+  // Below the box, or above it; where neither fits (a long rack on a laptop), beside it; else on the roomier side,
+  // scrolling inside: never over the box (TU:2).
   CO.tip.style.maxHeight = "";
   const t = CO.tip.getBoundingClientRect(),
     under = innerHeight - b.bottom - 22,
     over = b.top - 22,
     below = t.height <= under || (t.height > over && under >= over);
+  const beside = [b.right + 14, b.left - 14 - t.width].find(x => x >= 8 && x + t.width <= innerWidth - 8);
+  if (t.height > (below ? under : over) && beside !== undefined && t.height <= innerHeight - 16) {
+    CO.tip.style.left = beside + "px";
+    CO.tip.style.top = Math.max(8, Math.min(b.top, innerHeight - t.height - 8)) + "px";
+    return;
+  }
   if (t.height > (below ? under : over)) CO.tip.style.maxHeight = Math.max(120, below ? under : over) + "px";
   const h = CO.tip.getBoundingClientRect().height;
   CO.tip.style.top = (below ? b.bottom + 14 : b.top - 14 - h) + "px";
@@ -133,7 +140,7 @@ async function chainShow() {
   else if (CH.step === "levels")
     coach(
       "#edpanel .rackform .lvbox",
-      `Check ${esc(x.name)}'s levels: each one's name and the tallest item it fits. Then press <b>${save}</b>${then}.`,
+      `Check ${esc(x.name)}'s levels: each one's name and the tallest item it fits. Right already? Press <b>The heights are right</b>. If not, change them and press <b>${save}</b>.${next ? ` Then I'll take you to ${esc(next.name)}.` : ""}`,
       null,
       head,
     );
@@ -162,14 +169,28 @@ function chainNext() {
   if (k >= CH.list.length || !Editor.editing()) {
     const measure = CH.step === "measure";
     chainStop();
-    return toast(`That was the last one.${measure ? " Press Save to keep the sizes." : ""}`);
+    // Back to the checklist, for its next step; a floor plan with changes stays open, since leaving would lose them.
+    if (Editor.leaveUnchanged()) {
+      goToChecklist();
+      return toast("That was the last one. Back to the setup checklist.");
+    }
+    return toast(
+      `That was the last one.${Editor.editing() ? ` Press Save to keep ${measure ? "the sizes" : "your floor plan"} and go back to the setup checklist.` : ""}`,
+    );
   }
   CH.at = k;
   chainShow();
 }
-// Save rack in the editor: when it was the one shown, on to the next.
+// Save rack in the editor: when it was the one shown, on to the next. Levels saved while still a guess (only a name
+// changed, say) aren't checked yet, so it stays and says what to press.
 export function chainSaved(id) {
-  if ((CH.step === "depth" || CH.step === "levels") && CH.list[CH.at]?.id === id) setTimeout(chainNext, 0);
+  const x = CH.list[CH.at];
+  if (!(CH.step === "depth" || CH.step === "levels") || x?.id !== id) return;
+  setTimeout(() => {
+    if (CH.step !== "levels" || !chainTodo("levels").some(t => t.id === id)) return chainNext();
+    chainShow();
+    toast(`${x.name}'s heights are still a guess. Press The heights are right, or change them.`);
+  }, 0);
 }
 // Measure: both sizes typed, or The size is right, is that shape done (it is saved with the floor plan's Save).
 function chainMeasured() {
@@ -262,7 +283,7 @@ export async function showMe(id) {
     }[LB.what];
     coach(
       "#labPrint",
-      `This prints ${what}. Press <b>Print</b>, then stick each label where it belongs.${id === "places" ? " Each kind ticks once it's printed." : ""}`,
+      `This prints ${what}. Press <b>Print</b>, then stick each label where it belongs.${id === "places" ? " Each kind ticks once it's printed." : " For new arrivals, also print <b>Blank item labels</b>: pick them under What to print."}`,
     );
   } else if (id === "away") {
     coach(
