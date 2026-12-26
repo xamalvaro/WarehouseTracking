@@ -6,6 +6,35 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // New item form (2026-12-26): a scan or another phone's change emptied it, a misspelled customer became a new one.
+  {
+    name: "new item form: a rack scanned before Save takes the form away",
+    file: "src/app/scan/scan.js",
+    find: "  if (form) {\n",
+    put: "  if (form && !form) {\n",
+    fails: ["receiving: a rack scanned before Save keeps the new item form as typed and says to save first"],
+  },
+  {
+    name: "new item form: another phone's change empties the form",
+    file: "src/app/scan/scan-sheet.js",
+    find: "  if (form && form.dataset.code === v.code) {",
+    put: "  if (form && !form) {",
+    fails: ["receiving: a rack scanned before Save keeps the new item form as typed and says to save first"],
+  },
+  {
+    name: "new item form: a misspelled customer is saved without asking",
+    file: "src/app/items/customer-name.js",
+    find: "  if (!name || pair === kept) return false;",
+    put: "  if (name || !name) return false;",
+    fails: ["receiving: a customer spelled nearly like one stored asks Did you mean, and Yes saves it under that one"],
+  },
+  {
+    name: "new item form: a mistyped code opens it",
+    file: "src/app/scan/scan.js",
+    find: "typed && !Sync.labelKnown(code)",
+    put: "typed && code === null",
+    fails: ["receiving: Cancel leaves the new item form; a mistyped code says No label found, and opens the form only when told it's new"],
+  },
   // Taken off the list (2026-12-22): signing out reloaded the page while it was being sent to the not-authorized page.
   {
     name: "off the list: signing out reloads the map while the not-authorized page is opening",
@@ -173,6 +202,14 @@ export const SABOTAGE = [
     find: "  follow($(\"#billDivisor\"), String(SETTINGS.divisor));\n",
     put: "\n",
     fails: ["bills: saving the rate keeps another admin's newer divisor, and the box followed it while unchanged here (standard 7)"],
+  },
+  // Undo with the item's details open (the demo's errors of 2026-12-21).
+  {
+    name: "Undo leaves open the details of an item that is no longer on a rack",
+    file: "src/app/data/redraw.js",
+    find: "    closeIfGone();\n    drawElev();\n    renderSide();\n",
+    put: "    drawElev();\n    renderSide();\n",
+    fails: ["…Undo says so and closes the details, without an error"],
   },
   // The shipping record (5B, 2026-12-17): Undo of a ship takes its record back, and a record holds only a row's fields.
   {

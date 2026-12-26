@@ -17,6 +17,7 @@ import { openScan, renderInHand } from "../scan/scan-sheet.js";
 import { openDlg, closeDlg } from "../base/dialogs.js";
 import { reqsHtml, answerReq } from "./requests.js";
 import { SLIPS, setSlips, printSlips, slipsHtml, printPick } from "./packing-slips.js";
+import { afterPicking, listenSaved } from "../truck/plans.js";
 import { openTruck } from "../truck/truck-page.js";
 
 export let PL = { ids: [], picked: [] };
@@ -32,6 +33,10 @@ export function pickStats() {
     held,
   };
 }
+export const allPicked = t => t.n > 0 && t.picked === t.n;
+// Everything is picked and a truck is planned for it (afterPicking): here and in the scanner.
+export const afterCard = (after, act) =>
+  `<div class="picknext"><small>All picked</small><b class="big">${after.load ? "Load the truck" : "Check the truck plan"}</b><div class="btns"><button class="btn go" type="button" ${act}="load">${after.btn}</button></div></div>`;
 // Walking order: walkway by walkway; down one and back up the next, so nobody doubles back.
 export function pickOrder(ids) {
   // Loads on the floor come after the walkways, by floor storage letter, then On the floor – other; anything that
@@ -99,6 +104,7 @@ export function togglePick(id) {
   renderInHand();
   if (!$("#pick").hidden) renderPick();
 }
+export const isPicked = id => PL.picked.includes(id);
 // Loaded on the truck (loading.js): on the list and picked, so nobody ticks it a second time. A saved plan's item may not
 // be on the list yet. Returns what this did, for Back to take back only that: "added", "ticked" or "" (it was picked).
 export function pickLoaded(id) {
@@ -114,6 +120,7 @@ export function unpickLoaded(id, did) {
 }
 export function openPick() {
   Sync.refillSlips();
+  listenSaved();
   openDlg("pick");
   renderPick();
 }
@@ -166,8 +173,10 @@ export function renderPick() {
   if (!its.length)
     h += `<p class="legend">The list is empty. Add a job or customer above, or open an item and tap <b>Add to pick list</b>.</p><div class="btns">${plans}</div>`;
   else {
-    h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>
-  <div class="btns"><button class="btn go" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : ""}${plans}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
+    const after = allPicked(t) && afterPicking(),
+      load = after?.load;
+    h += `<div class="ctbar"><b>${plural(t.n, "item", "items")} to pick</b><span>${t.picked} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</span><div class="prog"><i style="width:${((t.picked / Math.max(1, t.n)) * 100).toFixed(1)}%"></i></div></div>${load ? afterCard(after, "data-pk") : ""}
+  <div class="btns"><button class="btn${load ? "" : " go"}" type="button" data-pk="scan">Scan to pick</button><button class="btn" type="button" data-pk="print">Print pick list</button>${t.n ? `<button class="btn" type="button" data-pk="truck">Plan truck</button>` : ""}${plans}<button class="btn" type="button" data-pk="clear">Clear list</button></div>`;
     let w = null;
     h +=
       `<ul class="ctlist">` +
@@ -192,7 +201,7 @@ export function renderPick() {
         .map((_, k) => `<option value="${k + 1}">Dock ${k + 1}</option>`)
         .join(
           "",
-        )}</select></label><button class="btn go" type="button" data-pk="ship">Ship ${plural(ready, "picked item", "picked items")}</button></div>`;
+        )}</select></label><button class="btn${load ? "" : " go"}" type="button" data-pk="ship">Ship ${plural(ready, "picked item", "picked items")}</button></div>`;
     if (t.shipped)
       h += `<div class="btns" style="margin-top:10px"><button class="btn" type="button" data-pk="clearshipped">Clear shipped from the list</button></div>`;
   }
@@ -288,6 +297,7 @@ export function wirePickList() {
       return;
     }
     if (a === "truck") return openTruck();
+    if (a === "load") return openTruck({ load: true });
     if (a === "plans") return openTruck({ plans: true });
     if (a === "rm") {
       if (PL.asked) delete PL.asked[id];

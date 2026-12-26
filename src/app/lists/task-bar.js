@@ -9,7 +9,8 @@ import { byCode } from "../base/item-lists.js";
 import { persist } from "../data/saving.js";
 import { renderInHand } from "../scan/scan-sheet.js";
 import { CT, ctName, ctStats } from "./count.js";
-import { PL, pickStats, pickOrder } from "./pick-list.js";
+import { afterPicking } from "../truck/plans.js";
+import { PL, pickStats, pickOrder, afterCard, allPicked } from "./pick-list.js";
 
 // What a scan means while counting or picking. Returns true when it was handled.
 export function taskItem(code) {
@@ -78,7 +79,7 @@ export function taskItem(code) {
     SC.view = {
       type: "ok",
       big: `Picked ${itemName(it)}`,
-      text: `${t.picked} of ${t.n} picked.${t.picked === t.n ? " All picked: scan a dock label to ship them." : ""}`,
+      text: `${t.picked} of ${t.n} picked.${t.picked === t.n ? ` All picked: ${afterPicking()?.say || "scan a dock label to ship them."}` : ""}`,
     };
     return true;
   }
@@ -91,18 +92,23 @@ export function taskBar() {
   }
   if (SC.task === "pick") {
     const t = pickStats();
+    const after = allPicked(t) && afterPicking();
     // The next item to pick in walking order (UX 4), where it is, and the one after it.
     const [nx, then] = pickOrder(PL.ids).filter(i => !i.shippedAt && !onHold(i) && !PL.picked.includes(i.id));
     return (
       `<div class="taskbar"><span><b>Picking</b><small>${t.picked} of ${t.n} picked${t.shipped ? ` · ${t.shipped} shipped` : ""}</small></span><button class="btn" type="button" data-sc="tasklist">See the list</button></div>` +
       (nx
         ? `<div class="picknext"><small>Next on the list (${t.picked + 1} of ${t.n})</small><b class="big">${esc(placeText(nx))}</b><p>${esc(itemName(nx))} · ${esc(typeName(nx))} · label <b>${esc(labelWords(nx.code))}</b></p>${then ? `<small>Then: ${esc(placeText(then))} · label ${esc(labelWords(then.code))}</small>` : ""}</div>`
-        : "")
+        : after
+          ? afterCard(after, "data-sc")
+          : "")
     );
   }
   return "";
 }
-export const taskPrompt = () =>
-  SC.task === "count"
-    ? `Scan each item label on ${CT ? ctName() : "this aisle"}.`
-    : "Scan each item on the pick list, then a dock label to ship them.";
+export function taskPrompt() {
+  if (SC.task === "count") return `Scan each item label on ${CT ? ctName() : "this aisle"}.`;
+  const load = afterPicking()?.load;
+  if (load && allPicked(pickStats())) return "Everything is picked.";
+  return `Scan each item on the pick list, then ${load ? "load the truck" : "a dock label to ship them"}.`;
+}

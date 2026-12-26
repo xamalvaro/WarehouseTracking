@@ -22,6 +22,7 @@ import { whereText, parseCode } from "../base/places.js";
 import { ADMIN } from "../data/from-server.js";
 import { typing, changed } from "../data/redraw.js";
 import { freeAt } from "./moves.js";
+import { askCustomer } from "./customer-name.js";
 import { FD, renderFloor } from "./floor-load-popup.js";
 import { PIN_WORDS } from "../map/pins.js";
 import { PL, renderPick } from "../lists/pick-list.js";
@@ -185,6 +186,7 @@ export function saveDetails(form) {
     renderSide();
     return;
   }
+  if (changedKeys.includes("customer") && askCustomer(form.customer, it.id, () => form.requestSubmit())) return;
   for (const k of keys) {
     if (!changedKeys.includes(k)) continue;
     if (k === "damage")

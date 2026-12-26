@@ -59,16 +59,13 @@ export function redrawRemote() {
   if (planNew && st.view === "av") renderAisleHead();
   planNew = false;
   if (st.view === "av") {
-    if ((st.mode === "item" || st.mode === "details") && !ITEMS.some(i => i.id === st.sel)) {
-      st.mode = "info";
-      st.sel = null;
-    }
+    closeIfGone();
     drawElev();
-    // The hold form (6A) keeps its cursor and what is typed: not redrawn while someone types in it (standard 23).
+    // The hold form (6A) and "Did you mean…?" keep their cursor and what is typed: not redrawn while in use (standard 23).
     if (
       st.mode !== "details" &&
       (!(st.mode === "place" || st.mode === "rack") || !typing($("#side"))) &&
-      !document.activeElement?.closest?.("#side [data-holdform]")
+      !document.activeElement?.closest?.("#side [data-holdform], #side .didyou")
     )
       renderSide();
   } else if (st.view === "fv") renderFloorView();
@@ -87,12 +84,21 @@ export function redrawRemote() {
   // Find a spot (BA:6c review): its spots worked out again, so a shelf turned around or deleted on another phone isn't offered.
   if (!$("#spot").hidden && !typing($("#spotbox"))) renderSpotList();
 }
+// An item whose details are open and that is no longer on a rack or shelf (another phone's change, or Undo here):
+// its details close, as there is nothing left to draw them from.
+function closeIfGone() {
+  if ((st.mode === "item" || st.mode === "details") && !ITEMS.some(i => i.id === st.sel)) {
+    st.mode = "info";
+    st.sel = null;
+  }
+}
 // After any change: save, and redraw whatever is on screen.
 export function changed() {
   st.dirty = true;
   setDV(DV + 1);
   persist();
   if (st.view === "av") {
+    closeIfGone();
     drawElev();
     renderSide();
   } else if (st.view === "fv") renderFloorView();

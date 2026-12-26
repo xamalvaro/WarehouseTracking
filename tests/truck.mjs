@@ -521,7 +521,7 @@ try {
     await A.waitForTimeout(500); // the last Loaded, next and this can't be one press
     await press("#tkShipGo");
     const went = await until(async () => (await stay()) === 0);
-    ok("Ship on the last screen: what is on this truck goes, from the dock chosen, and what else is ticked stays", went && n > 1 && says === `Ship ${n} items` && !tiny.length && !(await get(`items/${other}`)).shippedAt && (await all()).some(i => i.dock === 2) && (await A.isHidden("#tkShip")) && /^Shipped\./.test(await text(A, "#tkThen")), JSON.stringify({ says, n, tiny, other, stay: await stay() }));
+    ok("Ship on the last screen: what is on this truck goes, from the dock chosen, and what else is ticked stays", went && n > 1 && says === `Ship ${n} items` && !tiny.length && !(await get(`items/${other}`)).shippedAt && (await all()).some(i => i.dock === 2) && (await A.isHidden("#tkShip")) && /^Shipped\./.test(await text(A, "#tkThen")) && /^Print packing slip/.test(await text(A, "#tkSlips")) && (await A.isVisible("#tkSlips")), JSON.stringify({ says, n, tiny, other, stay: await stay() }));
     await A.click("#toast [data-undo]");
     ok("…Undo brings them back, and Ship is offered again", !!(await until(async () => (await stay()) === n)) && (await text(A, "#tkShipGo")) === says);
     await put("meta/picklist", pl);
@@ -573,7 +573,33 @@ try {
   await A.keyboard.press("Enter");
   const doc1 = await until(async () => (await planDocs())[0]);
   ok("…saved by a worker: what it is worked out from, and the page says so", doc1?.name === "Thursday, north route" && doc1.ids.length === mine.of && doc1.truck.name === "26 ft box truck" && doc1.fit === mine.fit && !doc1.placed && /^Thursday, north route · \d+ items · saved$/.test(await sub(A)) && (await text(A, "#tkSave")) === "Saved", (await sub(A)) + JSON.stringify(doc1));
+  // ---- on a second phone Plan truck opens that plan, and says so when the pick list has changed; after picking, loading is next ----
   if (await S.isVisible("#truck")) await S.click('#truck [data-close="truck"]');
+  const onList = await get("meta/picklist"), lastOne = doc1.ids[0];
+  await S.click('[data-pk="truck"]');
+  ok("Plan truck on a second phone opens the saved plan of the same items, its stops in the order set", !!(await until(async () => /^Thursday, north route .* saved$/.test(await sub(S)), 3000)) && (await stops(S)) === order && (await S.isHidden("#tkListed")), (await sub(S)) + (await stops(S)));
+  await S.click('#truck [data-close="truck"]');
+  await put("meta/picklist", { ...onList, ids: [...onList.ids.slice(1), "truck40", "truck00"] });
+  await until(async () => (await S.locator('#pickBody [data-id="truck40"]').count()) > 0);
+  await S.click('[data-pk="truck"]');
+  const differs = await S.textContent("#tkListedSay", { timeout: 1000 }).catch(() => ""), ownPlan = await sub(S), lineTiny = await small(S);
+  await S.screenshot({ path: SHOTS + "truck-desktop-list-differs.png" });
+  await S.click("#tkListedGo", { timeout: 1000 }).catch(() => {});
+  ok("…the pick list changed since: its own plan, with a line saying how the saved one differs and a button that opens it", differs === "The pick list isn't the same as Thursday, north route, a saved plan: 2 items aren't in the plan, 1 item isn't on the list." && /^From the pick list/.test(ownPlan) && !lineTiny.length && /^Thursday, north route/.test(await sub(S)), differs + ownPlan + lineTiny.join());
+  await S.click('#truck [data-close="truck"]');
+  await put("meta/picklist", { ...onList, picked: onList.ids.filter(id => id !== lastOne) });
+  await until(async () => (await S.locator('#pickBody [data-pk="tick"]:checked').count()) === onList.ids.length - 1 && !(await S.locator('#pickBody [data-id="truck40"]').count()));
+  await S.click('[data-pk="scan"]');
+  await S.fill("#codeIn", (await get(`items/${lastOne}`)).code.slice(2));
+  await S.press("#codeIn", "Enter");
+  const said = await text(S, "#sstate");
+  await S.screenshot({ path: SHOTS + "truck-desktop-all-picked.png" });
+  await S.click('#sstate [data-sc="load"]', { timeout: 1000 }).catch(() => {});
+  ok("All picked with a saved truck plan: the scanner offers Start loading, not a dock label, and the first item is already picked", /All picked: load the truck next\./.test(said) && !/dock label/.test(said) && /Get it ?Already picked/.test(await text(S, "#tkStep")) && /, already picked$/.test(await text(S, "#tkThen")), said + (await text(S, "#tkStep")));
+  await S.screenshot({ path: SHOTS + "truck-desktop-already-picked.png" });
+  if (await S.isVisible("#tkStop")) await S.click("#tkStop");
+  if (await S.isVisible("#truck")) await S.click('#truck [data-close="truck"]');
+  await S.screenshot({ path: SHOTS + "truck-desktop-pick-list-load.png" });
   await S.click('[data-pk="clear"]');
   await S.click('[data-pk="plans"]');
   await until(() => planRow(S, "Thursday, north route").isVisible());

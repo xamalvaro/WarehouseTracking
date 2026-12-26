@@ -16,7 +16,7 @@ import { whereText } from "../base/places.js";
 import { COMPANY } from "../base/company-now.js";
 import { printNow } from "../scan/print-labels.js";
 import { labelWords } from "../../storage.js";
-import { PL } from "../lists/pick-list.js";
+import { PL, isPicked } from "../lists/pick-list.js";
 import { closeWeights, enteringWeights, mayLoad, renderAxles, resetAxles, wireAxles } from "./axle-weights.js";
 import { flatView, typeColor } from "./flat-view.js";
 import { renderHolding } from "./hold-list.js";
@@ -54,7 +54,7 @@ import {
 } from "./moving.js";
 import { leaveOurs, listenOurs, renderTrucks, truckNow, wireOurs } from "./our-trucks.js";
 import { closePanel, panelOpen, showPanel } from "./panels.js";
-import { leaveSaved, listenSaved, mayLeave, openSaved, renderPlans, wirePlans } from "./plans.js";
+import { leaveSaved, listenSaved, mayLeave, openListed, openSaved, renderPlans, wirePlans } from "./plans.js";
 import { sheetHtml } from "./sheet.js";
 import { renderSideDoor, wireSideDoor } from "./side-door.js";
 import { putWords } from "./steps.js";
@@ -241,7 +241,7 @@ function showSteps(on) {
   $("#truckTitle").textContent = on ? "Loading" : "Plan truck";
   $("#tkStop").hidden = $("#tkProg").hidden = $("#tkSteps").hidden = !on;
   for (const el of ["#truck .dclose", "#tkTruckBtn", "#tkPlanBtns", "#tkPanels", "#tkSide"]) $(el).hidden = on;
-  if (on) $("#tkBarBox").hidden = true;
+  if (on) $("#tkBarBox").hidden = $("#tkListed").hidden = true;
 }
 function renderSteps(P) {
   const L = renderLoading(P, TK.open);
@@ -318,7 +318,7 @@ function printSheet() {
         type: TYPES[it.type].name,
         size: `${it.l}×${it.w}×${it.h}`,
         weight: goodWeight(it.weight) ? it.weight : 0,
-        from: whereText(it),
+        from: isPicked(it.id) ? "Already picked" : whereText(it),
         put: putWords(p, truck, under, true),
       })),
       name: COMPANY.name,
@@ -456,18 +456,22 @@ function renderPicked({ loads, several, stopAt }) {
   );
 }
 
-// plans: opened for its saved plans, with nothing on the pick list to plan.
-export function openTruck({ plans = false } = {}) {
+const pressStart = () => (loadedWords() || mayLoad(planNow())) && enterSteps();
+// plans: opened for its saved plans, with nothing on the pick list to plan. load: everything is picked, so straight to
+// loading by the saved plan, while there still is one.
+export function openTruck({ plans = false, load = false } = {}) {
   startOver();
   stopLoading();
   showSteps(false);
   openDlg("truck"); // before the pick list goes out of reach, so Close knows where the cursor was
   $("#pick").inert = true;
   $("#truck").scrollTop = $("#tkSide").scrollTop = 0;
+  const listed = !plans && openListed();
   renderTruck();
   listenOurs();
   listenSaved();
   if (plans) openSaved();
+  else if (load && listed && !$("#tkStart").hidden) pressStart();
 }
 // Another plan is on the page: nothing picked or opened in it yet.
 function startOver() {
@@ -553,7 +557,7 @@ export function wireTruck() {
     goToItem(id);
   });
   for (const b of $("#tkPanels").querySelectorAll("[data-tkclose]")) b.addEventListener("click", closePanel);
-  $("#tkStart").addEventListener("click", () => (loadedWords() || mayLoad(planNow())) && enterSteps());
+  $("#tkStart").addEventListener("click", pressStart);
   $("#tkOver").addEventListener("click", () => {
     if (!mayLoad(planNow(), "Start over? What is marked as loaded is forgotten.")) return;
     forgetLoading();

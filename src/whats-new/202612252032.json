@@ -1,0 +1,5 @@
+{
+  "map": [
+    "Undo right after moving an item no longer gets stuck when the item's details are open."
+  ]
+}

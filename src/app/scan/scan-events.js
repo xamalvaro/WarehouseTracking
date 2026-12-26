@@ -14,14 +14,25 @@ import { undoLast } from "../items/moves.js";
 import { changed } from "../data/redraw.js";
 import { handleCode, carryAdd, doPlace } from "./scan.js";
 import { setStacked, doFloor } from "../items/floor-loads.js";
-import { openScan, closeScan, renderScan, bestSpotFor, LAST_LINK, lastLink, renderInHand } from "./scan-sheet.js";
+import {
+  openScan,
+  closeScan,
+  renderScan,
+  bestSpotFor,
+  LAST_LINK,
+  lastLink,
+  renderInHand,
+  unsavedForm,
+} from "./scan-sheet.js";
 import { camStart, camStop } from "./camera.js";
 import { DAMAGE_ERR, damageIn, damageHist } from "../items/item-details.js";
+import { askCustomer } from "../items/customer-name.js";
 import { openSpot } from "../items/find-spot.js";
 import { openFloor } from "../items/floor-load-popup.js";
 import { PL, pickStats, openPick } from "../lists/pick-list.js";
 import { openCount } from "../lists/count.js";
 import { SLIPS, printSlips, slipOfItem } from "../lists/packing-slips.js";
+import { openTruck } from "../truck/truck-page.js";
 import { leaveSettings } from "../settings/settings.js";
 
 // Open the rack view at a section; optionally start "Add item here" for an item that needs a spot.
@@ -109,7 +120,7 @@ export function wireScanEvents() {
     const pd = t.closest("[data-putdown]");
     if (pd) {
       SC.carry = SC.carry.filter(id => id !== pd.dataset.putdown);
-      SC.view = null;
+      if (!unsavedForm()) SC.view = null;
       persist();
       renderScan();
       return;
@@ -132,6 +143,11 @@ export function wireScanEvents() {
       closeScan();
       k === "count" ? openCount() : openPick();
       return;
+    }
+    if (a === "load") {
+      closeScan();
+      openPick();
+      return openTruck({ load: true });
     }
     if (a === "pickadd" && v) {
       if (!PL.ids.includes(v.id)) PL.ids.push(v.id);
@@ -177,7 +193,11 @@ export function wireScanEvents() {
       persist();
       renderScan();
     }
-    if (a === "okay") {
+    if (a === "newlabel" && v) {
+      SC.view = { type: "blank", code: v.code };
+      renderScan();
+    }
+    if (a === "okay" || a === "newcancel") {
       SC.view = null;
       renderScan();
     }
@@ -252,6 +272,7 @@ export function wireScanEvents() {
       f.damage.focus();
       return;
     }
+    if (askCustomer(f.customer, null, () => f.requestSubmit())) return;
     const it = {
       id: Sync.newId(),
       addedAt: Date.now(),

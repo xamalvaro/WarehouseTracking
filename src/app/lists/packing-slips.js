@@ -15,6 +15,7 @@ import { COMPANY } from "../base/company-now.js";
 // scanner (scan its label: Print its packing slip), from the items this phone still keeps.
 export let SLIPS = null;
 export const setSlips = v => (SLIPS = v);
+export const slipsBtn = () => `Print packing ${SLIPS.recs.length === 1 ? "slip" : `slips (${SLIPS.recs.length})`}`;
 export const printSlips = recs =>
   printNow(recs.map(r => slipHtml(r, { name: COMPANY.name, logo: COMPANY.logo })).join(""));
 const lastShip = it => (it.hist || []).filter(h => h.how === "ship").pop() || {};
@@ -62,5 +63,5 @@ export function printPick() {
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.
 export function wirePackingSlips() {
-  $("#pickOv").addEventListener("click", openPick);
+  for (const b of document.querySelectorAll(".pickbtn")) b.addEventListener("click", openPick);
 }

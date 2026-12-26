@@ -499,6 +499,11 @@ service cloud.firestore {
     match /meta/cleanup {
       allow read, write: if allowed();
     }
+    // Written by hand in the Firebase console after a backup is put back (docs/new-customer.md): every phone that hears
+    // it change reads everything again. Nobody writes it from the app.
+    match /meta/restored {
+      allow read: if allowed();
+    }
     // The floor plan: racks, shelves, areas, docks. Saved whole by admins (ADR 0008), with the version before the last save
     // kept in prev. The revision goes up by exactly one per save, so a save made from an old copy is refused.
     function validPlan(d) {

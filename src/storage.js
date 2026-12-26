@@ -92,6 +92,34 @@ export function viewKey(name) {
   const slug = n.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   return `c-${slug ? slug + "-" : ""}${(h >>> 0).toString(36)}`;
 }
+// The customer a typed name was probably meant to be ("Habor Glass" for "Harbor Glass"), or "". Only a close match: one
+// letter wrong, missing, extra or swapped with the next, two in a name of 10 letters or more, and never a name with
+// other digits ("Unit 12" isn't "Unit 13"). A name that is already a customer is right as it is.
+export function closeCustomer(typed, names) {
+  const tidy = s => String(s || "").replace(/\s+/g, " ").trim(),
+    digits = s => s.replace(/\D/g, ""),
+    t = tidy(typed).toLowerCase(),
+    all = [...new Set(names.map(tidy).filter(Boolean))];
+  if (!t || all.some(n => n.toLowerCase() === t)) return "";
+  let best = "", least = 3;
+  for (const name of all) {
+    const n = name.toLowerCase(), len = Math.min(n.length, t.length), most = len >= 10 ? 2 : len >= 4 ? 1 : 0;
+    if (Math.abs(n.length - t.length) > most || digits(n) !== digits(t)) continue;
+    const d = lettersApart(t, n);
+    if (d <= most && d < least) { best = name; least = d; }
+  }
+  return best;
+}
+// How many letters to change, add, drop or swap with the next one to turn a into b.
+function lettersApart(a, b) {
+  const D = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => i + j)); // only its edges count: the rest is worked out below
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) D[i][j] = Math.min(D[i][j], D[i - 2][j - 2] + 1);
+    }
+  return D[a.length][b.length];
+}
 // One row: the item's own fields that a customer may see. spot: true while it still needs a spot ("Not put away yet").
 // pick: true while it is on the pick list (QA wave 3): their page says "On the pick list" from it, not from the request.
 const tenth = n => Math.round(n * 10) / 10;

@@ -13,7 +13,7 @@ import { SHIPMENT_KEEP_DAYS, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
 import { CUSTOMER_EMAILS, LINK_DAYS, TRIP_KEEP_DAYS } from "./trips.js";
 import {
-  toDoc, diffFields, same, cleanRack, codeFor, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
+  toDoc, diffFields, same, cleanRack, codeFor, numberOf, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS
 } from "./model.js";
 
 let db = null, auth = null, user = null, keeps = false;
@@ -93,6 +93,9 @@ const send = p => { p.catch(failed); };
 // from an offline phone still counts as new). A phone keeps, in its browser storage, the newest ch it has heard and
 // when it last read everything; the next visit reads only items with a newer ch. Read everything at least weekly
 // (deleted notes are kept 30 days), and each visit re-reads the last few minutes before the newest ch it heard.
+// A backup put back (docs/new-customer.md) brings items back with their old ch, which catching up never asks for. So
+// whoever restores writes meta/restored by hand, and a phone that hears a value it hasn't read everything since (kept
+// as r) reads everything again.
 export const FULL_EVERY = 7 * 864e5, CATCH_UP_OVERLAP = 10 * 60000, DELETED_KEEP_DAYS = 30;
 const markKey = () => "wm-sync-" + (db && db.app && db.app.options.projectId || "") + "-" + uid();
 function loadMark() {
@@ -101,7 +104,7 @@ function loadMark() {
     return m && Number.isFinite(m.w) && Number.isFinite(m.full) ? m : null;
   } catch (e) { return null; }
 }
-function saveMark(w, full) { try { localStorage.setItem(markKey(), JSON.stringify({ w, full })); } catch (e) { /* private mode: reads everything next time */ } }
+function saveMark(w, full, r) { try { localStorage.setItem(markKey(), JSON.stringify({ w, full, r })); } catch (e) { /* private mode: reads everything next time */ } }
 // An item as the map knows it: without ch, which only the database sets and the map never compares or sends back.
 const itemData = s => { const { ch, ...d } = s.data(); return d; };
 
@@ -185,7 +188,7 @@ export function listen(dataFn, statusFn) {
   };
   // The newest change heard from the database (its ch, set by the database's own clock), kept on this phone: the next
   // visit catches up from there. Only once both lists (or the catch-up listener) have heard the database itself.
-  let lost = false, seen = 0, heardAll = 0, dropping = 0, dropFailed = false, heardDeleted = false;
+  let restored = (mark && mark.r) || "", lost = false, seen = 0, heardAll = 0, dropping = 0, dropFailed = false, heardDeleted = false;
   function heard(snap, k) {
     if (snap.metadata.fromCache) return;
     for (const d of snap.docs) {
@@ -199,7 +202,7 @@ export function listen(dataFn, statusFn) {
   function keepMark() {
     if (heardAll !== 3) return;
     if (catchUpNow && (!heardDeleted || dropping || dropFailed)) return;
-    saveMark(seen, catchUpNow ? mark.full : fullAt);
+    saveMark(seen, catchUpNow ? mark.full : fullAt, restored);
   }
   let catchUpNow = catchUp, fullAt = Date.now();
   if (catchUp) seen = mark.w;
@@ -210,6 +213,15 @@ export function listen(dataFn, statusFn) {
   itemUnsubs = listenLists(!catchUp);
   if (catchUp) itemUnsubs.push(...listenChanges());
   const unsubs = [() => itemUnsubs.forEach(u => u())];
+  // Only the database's own answer counts, not this phone's copy. Both lists read from the database already hear a
+  // restore as it happens, so then it is only written down.
+  unsubs.push(onSnapshot(doc(db, "meta", "restored"), { includeMetadataChanges: true }, s => {
+    if (s.metadata.fromCache) return;
+    const at = s.exists() ? JSON.stringify(s.data()) : "";
+    if (at === restored) return;
+    restored = at;
+    if (catchUpNow) restart(); else keepMark();
+  }, () => {}));
 
   unsubs.push(onSnapshot(doc(db, "meta", "racks"), { includeMetadataChanges: true }, s => {
     status.cache[2] = s.metadata.fromCache; report();
@@ -798,6 +810,11 @@ export async function reserveItems(n, isUsed) {
   return out;
 }
 export const blankNext = () => seq.blank;
+// Has a label with this code been handed out, as far as this phone has heard? (Not one printed since it lost signal.)
+export function labelKnown(code) {
+  const n = numberOf(code);
+  return (n >= ITEM_START && n < seq.item) || (n >= BLANK_START && n < seq.blank);
+}
 export async function reserveBlank(n) {
   try { const at = await reserve("blank", n, BLANK_START); seq.blank = Math.max(seq.blank, at + n); return at; }
   catch (e) { throw new Error("Connect to the internet to print blank labels, so no two sheets get the same numbers."); }
