@@ -233,11 +233,9 @@ function customerBill(R, b) {
 // How to send this bill, while its page has no Check and send yet: the month still open, or sending not turned on.
 function sendHelp(b, m, st) {
   if ((st === "closed" && SETTINGS.send) || !Object.keys(b.sections).length) return "";
-  const steps = [];
-  if (!SETTINGS.send) steps.push("turn on Send bills to customers' pages in Settings");
-  if (st !== "closed") steps.push(`close ${B.monthName(m)}${st === "open" ? " once the month is over" : " from All customers"}`);
-  steps.push("tap Check and send here");
-  return `<p class="legend billnote" id="billSendHelp">To put this bill on ${H.esc(b.name)}'s page: ${steps.length > 2 ? `${steps[0]}, ${steps[1]}, then ${steps[2]}` : steps.join(", then ")}. Or tap Download Excel and email it yourself.${SETTINGS.send ? "" : ` <button type="button" class="btn" data-billgo="send" data-billfocus="gosend">Open that setting</button>`}</p>`;
+  const on = SETTINGS.send ? "" : `<button type="button" class="linkbtn" data-billgo="send" data-billfocus="gosend">turn on sending bills</button>`,
+    close = st === "closed" ? "" : `close ${B.monthName(m)}${st === "open" ? " once it's over" : ""}`;
+  return `<p class="legend billnote" id="billSendHelp">To send this bill to ${H.esc(b.name)}'s page, ${[on, close].filter(Boolean).join(", then ")}. Or email the Excel file.</p>`;
 }
 function section(R, b, x, st) {
   const { esc } = H,
