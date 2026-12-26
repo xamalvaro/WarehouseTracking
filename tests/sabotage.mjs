@@ -174,6 +174,14 @@ export const SABOTAGE = [
     put: "\n",
     fails: ["bills: saving the rate keeps another admin's newer divisor, and the box followed it while unchanged here (standard 7)"],
   },
+  // Undo with the item's details open (the demo's errors of 2026-12-21).
+  {
+    name: "Undo leaves open the details of an item that is no longer on a rack",
+    file: "src/app/data/redraw.js",
+    find: "    closeIfGone();\n    drawElev();\n    renderSide();\n",
+    put: "    drawElev();\n    renderSide();\n",
+    fails: ["…Undo says so and closes the details, without an error"],
+  },
   // The shipping record (5B, 2026-12-17): Undo of a ship takes its record back, and a record holds only a row's fields.
   {
     name: "Undo of a ship leaves its shipping record (5B)",

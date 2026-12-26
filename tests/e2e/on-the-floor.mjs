@@ -395,6 +395,28 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   await until(() => A.evaluate(id => !!window.__app.peek(id), did));
 }
 
+// Undo with the item's details open (the demo's errors of 2026-12-21): Sam moves an item that needs a spot into the
+// aisle on screen, so its details open; Undo takes it off the rack again, and there is nothing left to draw them from.
+{
+  const P = sam.page, errs = sam.errors.length;
+  await put("items/undoOpen", { code: codeFor(BLANK_START + 72), customer: "Test Builders", job: "Undo Open Job", po: "", type: "box", l: 20, w: 20, h: 20, rack: null, flag: false, by: "Kim L.", t: Date.now(), addedAt: Date.now(), addedBy: "kim@example.com", note: "", status: "needsSpot" });
+  await until(async () => /Undo Open Job/.test(await nsText(P)));
+  await P.click('#nsList [data-ns="undoOpen"]');
+  await P.click('#nsList [data-nsdo="spot"]');
+  await P.waitForSelector("#spot:not([hidden])");
+  await P.click('#spotList [data-spot="0"]:not([data-do="move"])'); // Show: its aisle opens
+  await until(() => P.isVisible("#spotAv"));
+  await P.click("#spotAv");
+  await P.click('#spotList [data-spot="0"][data-do="move"]');
+  ok("Undo with details open: moved into the aisle on screen, the item's details open", !!(await until(async () => /Undo Open Job/.test(await P.textContent("#side")) && (await P.isVisible('#side [data-act="move"]')))) && !!(await until(async () => (await get("items/undoOpen"))?.rack)));
+  await P.click("#toast [data-undo]");
+  ok("…Undo says so and closes the details, without an error", !!(await until(async () => /^Undone\./.test(await P.textContent("#toast")))) && !(await P.isVisible('#side [data-act="move"]')) && sam.errors.length === errs, (await P.textContent("#toast")) + " " + sam.errors.slice(errs).join(" | "));
+  ok("…and the item needs a spot again", !!(await until(async () => (await get("items/undoOpen"))?.rack === null)) && /Undo Open Job/.test(await nsText(P)));
+  if (await P.isVisible("#av")) { await P.click("#back"); await P.waitForSelector("#ov:not([hidden])"); }
+  await remove("items/undoOpen");
+  await until(async () => !/Undo Open Job/.test(await nsText(P)));
+}
+
 // Today's activity: everything moved, added or shipped today, by person, from what the items already carry.
 {
   const P = sam.page, day = new Date(); day.setHours(0, 0, 0, 0);
