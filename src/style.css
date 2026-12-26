@@ -825,7 +825,8 @@ body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 .edsteps li{counter-increment:ed;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
 .edsteps li::before{content:counter(ed);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--onAccent);font-weight:700;font-size:13px}
 .edtask .btn{min-height:44px}
-.edguess p{margin:0 0 6px}
+.edguess p,.lvguess p{margin:0 0 6px}
+.lvguess{margin:0}.lvguess .btn{min-height:44px}
 .edpanel input:not([type=radio]),.edpanel .lvrow button{min-height:44px}
 .chk-this{color:var(--accentT)}
 .sp-chk{display:block;font-size:11px;font-weight:600;padding:0 0 4px 20px;margin-top:-8px}

@@ -13,7 +13,7 @@ import { when } from "../base/items.js";
 import { drawPlan, renderOverview } from "./overview.js";
 import { st } from "../base/state.js";
 import { setDV, DV, drawElev } from "../aisle/aisle.js";
-import { rackFormHtml, rackDraftOf } from "../aisle/edit-rack.js";
+import { rackFormHtml, rackDraftOf, saveOpenRack } from "../aisle/edit-rack.js";
 import { close3dView } from "./view-3d.js";
 import { whereText } from "../base/places.js";
 import { persist } from "../data/saving.js";
@@ -54,6 +54,10 @@ export function wireEditPlan() {
       if (!RK(id)) return;
       st.rackDraft = rackDraftOf(id);
       el.innerHTML = rackFormHtml(st.rackDraft, false);
+    },
+    saveRackForm: form => {
+      chainStop(); // Show me rack by rack doesn't go on to the next rack: the editor is closing
+      return saveOpenRack(form);
     },
     plan: () => ITEMS_L,
     show: items => {
