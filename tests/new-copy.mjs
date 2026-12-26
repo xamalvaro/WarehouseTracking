@@ -528,6 +528,19 @@ try {
   await dClick("#editPlan");
   await until(() => D.isVisible("#edpanel .edtask"), 5000);
   const ftOn = /Make the map look like your warehouse/.test(await dTxt("#edpanel")) && (await D.isVisible('#edpanel [data-ed-act="ftshow"]'));
+  // On a laptop, where a long rack leaves no room above or below it: Got it is all on screen, and not over the rack.
+  await D.setViewportSize({ width: 1366, height: 650 });
+  // The plan redrawn (the new screen size, a save heard back) ends Show me: pressed again until its note stays.
+  const gotIt = await until(async () => {
+    await dClick('#edpanel [data-ed-act="ftshow"]');
+    await until(() => D.isVisible(".coachtip"), 3000);
+    await D.waitForTimeout(400);
+    return D.evaluate(() => { const [b, t, r] = [".coachtip [data-coach=ok]", ".coachtip", ".coach"].map(s => document.querySelector(s)?.getBoundingClientRect()); return b && { bottom: b.bottom, tipBottom: t.bottom, over: t.left < r.right && t.right > r.left && t.top < r.bottom && t.bottom > r.top }; });
+  }, 12000);
+  ok("TU:2: on a laptop, Show me step 1's Got it is whole on screen, beside the rack", !!gotIt && gotIt.bottom <= 650 && gotIt.bottom <= gotIt.tipBottom && !gotIt.over, JSON.stringify(gotIt));
+  await D.screenshot({ path: SHOTS + "first-task-laptop.png" });
+  await dClick(".coachtip [data-coach=ok]");
+  await D.setViewportSize({ width: 1280, height: 800 });
   await D.focus('#planwrap [data-ed="R4"]').catch(() => {});
   await D.keyboard.press("ArrowLeft");
   await dClick('#edbar [data-ed-act="save"]');
@@ -558,8 +571,13 @@ try {
   // Show me for the other steps: each opens its screen and rings its box.
   await dClick('#sck [data-sck-show="levels"]');
   await until(() => D.isVisible(".coach"), 5000);
-  // Rack 1's levels were saved with its depth (Save rack saves the form): Rack 2 is the first still to check.
-  ok("SU:4: Show me (levels) rings the first rack still to check (Rack 2), the cursor in its first level's name", /Rack 2/.test(await dTxt("#edpanel h3")) && (await ringOn("#edpanel .rackform .lvbox")) && (await D.evaluate(() => document.activeElement && document.activeElement.name === "n0")), `${await dTxt("#edpanel h3")} ${await D.evaluate(() => document.activeElement && (document.activeElement.name || document.activeElement.id))}`);
+  // Rack 1's depth was saved, its heights never looked at: it is still to check, until The heights are right.
+  ok("SU:4: Show me (levels) rings the first rack still to check (Rack 1: saving its depth didn't check its heights), the cursor in its first level's name", /Rack 1/.test(await dTxt("#edpanel h3")) && (await ringOn("#edpanel .rackform .lvbox")) && (await D.evaluate(() => document.activeElement && document.activeElement.name === "n0")), `${await dTxt("#edpanel h3")} ${await D.evaluate(() => document.activeElement && (document.activeElement.name || document.activeElement.id))}`);
+  await D.screenshot({ path: SHOTS + "levels-check-laptop.png" });
+  await dClick('#edpanel [data-rk="lvok"]');
+  await until(async () => /Rack 2 of 4/.test(await dTxt(".coachtip")), 5000);
+  const lvR = (await get("meta/racks"))?.racks || {};
+  ok("SU:4: …The heights are right checks Rack 1 and goes on to Rack 2", !!lvR.R1 && !("levelsGuess" in lvR.R1) && lvR.R2?.levelsGuess === true && /Rack 2 of 4/.test(await dTxt(".coachtip")), JSON.stringify(lvR.R1));
   await D.keyboard.press("Escape");
   ok("SU:4: …Esc ends Show me (the ring and its note go), and leaves the editor open", (await coachGone()) && (await D.isVisible("#edbar")));
   await dClick('#edbar [data-ed-act="cancel"]');
@@ -585,9 +603,16 @@ try {
   ok("SU:4: Show me (scan) rings How to scan; opening the guide ends the ring", scanRing && (await coachGone()));
   await D.keyboard.press("Escape");
   ok("SU:4: …a depth saved ticks nothing yet but the step names what's left: Rack 2, Rack 3, Rack 4", /Not entered yet: Rack 2, Rack 3, Rack 4/.test((await rowOf("Type each rack's depth")).text), (await rowOf("Type each rack's depth")).text);
-  // Every depth typed (another admin's phone, say): the step ticks by itself.
-  const rk = (await get("meta/racks")).racks;
-  await put("meta/racks", { racks: Object.fromEntries(Object.entries(rk).map(([id, r]) => [id, { ...r, depth: 50 }])) });
+  // The rest of the depths, rack by rack: after the last one the editor closes and the checklist is back.
+  await dClick('#sck [data-sck-show="depth"]');
+  for (const n of [2, 3, 4]) {
+    await until(async () => new RegExp(`Rack ${n - 1} of 3`).test(await dTxt(".coachtip")), 5000);
+    await D.fill('#edpanel .rackform input[name="depth"]', "50", { timeout: 3000 }).catch(() => {});
+    await dClick('#edpanel .rackform button[type="submit"]');
+  }
+  await until(() => D.isVisible("#sck"), 5000);
+  ok("TU:2: after the last rack's depth, Show me goes back to the checklist, the levels not ticked by the depths", !!(await until(() => D.evaluate(() => { const b = document.querySelector("#sckTitle")?.getBoundingClientRect(); return !!b && b.top > 60 && b.bottom < innerHeight; }), 3000)) && (await D.isVisible("#sck")) && !(await D.isVisible("#edbar")) && (await rowOf("Check each rack's")).done === false && /Check this: Rack 2, Rack 3, Rack 4/.test((await rowOf("Check each rack's")).text), (await rowOf("Check each rack's")).text);
+  await D.screenshot({ path: SHOTS + "checklist-after-depths-laptop.png", fullPage: true });
   await until(async () => (await rowOf("Type each rack's depth")).done === true, 5000);
   ok("SU:4: …once every rack has its depth, the step ticks itself (no click), and Show me goes from it", (await rowOf("Type each rack's depth")).done === true && !(await rowOf("Type each rack's depth")).show);
   // Show me (people): Settings opens, the email box ringed; a person added there ticks the step.
