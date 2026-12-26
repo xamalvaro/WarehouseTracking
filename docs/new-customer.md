@@ -138,19 +138,29 @@ company's name.
   run on each copy.
 
 ## Put a backup back (about 30 minutes)
-Each copy has two backups, both kept 30 days: Firestore's own **daily backup** (Disaster Recovery) and the **nightly
-export** to the `acme-warehouse-backups` bucket. Try it once on the **Test** copy before you need it on a client's.
+A copy can have two backups, both kept 30 days: the **nightly export** to the `acme-warehouse-backups` bucket, and
+Firestore's own **daily backup** if it was turned on (Disaster Recovery says **Disabled** if not). The nightly export
+was tried on the **Test** copy on 2026-12-25: a tiny database took under a minute to save and a second to put back.
 
 1. Tell the client's admin first: changes made since the backup are lost for the documents it puts back, and phones
-   working offline send their changes again afterwards.
+   working offline send their changes again afterwards. Everyone gets their phone online until nothing is waiting to
+   send, closes the map, and stays off it until step 4. To save how things are now before you start, make an export
+   (Import/Export › Export to the backups bucket, a folder like `before-restore`).
 2. **The whole database, from the daily backup** (the usual choice after a bad mistake): Google Cloud console › the
    project › **Firestore › Disaster Recovery** › pick the day › **Restore** › restore into a **new** database id
    (like `restore-1218`). Check it in Firestore's data viewer. To make it the live one, copy what you need back, or
    export it (Import/Export › Export to the backups bucket) and import that export into `(default)` (step 3).
 3. **From a nightly export** (a few collections, or the daily backup is off): **Firestore › Import/Export ›
-   Import**, browse to the bucket and the night's folder (`2026-12-16`), **Import**. It writes over documents with the
-   same names and leaves the rest, so an item added since stays, and an item deleted since comes back.
-4. Open the map on a phone: the items show where they were that night. Ask everyone to reload.
+   Import** › **Browse** › the bucket › the night's folder (`2026-12-16`) › pick the **file** inside it that ends in
+   `.overall_export_metadata` (a folder can't be picked) › **Select** › **Import**. It writes over documents with the
+   same names and leaves the rest, so an item added since stays, and an item deleted since comes back. No emails are
+   sent by it. Numbers go back too, so packing slip numbers given out since the backup can be given out again.
+4. **Clear the map on every phone and computer that has used it. A reload is not enough**: a phone asks only for items
+   changed since it last looked (ADR 0016), and a restored item carries its old time, so the phone keeps showing where
+   it was before the restore, or not at all, for up to 7 days. On each one: open the browser's settings, delete the
+   data of the map's address, open the map and sign in again. If the map is installed as an app, remove it, clear the
+   data, and install it again. Clearing also drops changes that phone hasn't sent, so do step 1 first.
+   Then the items show where they were that night.
 5. Write down in `progress/` how long it took and anything that surprised you, so these steps can be fixed.
 
 ## Give a client their own web address (about 30 minutes, plus waiting for DNS)
