@@ -292,6 +292,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   ok("hold: Sam puts it on hold as Unpaid, with its own history line", !!(await until(async () => { const d = await get(seeded[10][0]); return d?.hold === "Unpaid" && d.hist.at(-1).how === "hold"; })));
   ok("…its details say On hold and Put on hold: Unpaid in its history", /On hold Unpaid/.test(await P.textContent("#side")) && /Put on hold: Unpaid/.test(await P.textContent("#side .hist")));
   ok("…and Ana's phone shows it on hold too", !!(await until(async () => /On hold Unpaid/.test(await A.textContent("#side")))));
+  { const ts = await tapSizes(P, "#pickAv"); await P.click("#pickAv"); ok("pick list: its button is over an aisle too, at least 44 px, and opens the list", tall44(ts) && (await P.isVisible("#pickBody")) && (await P.textContent("#pickAv")) === (await P.textContent("#pickOv")), JSON.stringify(ts)); await P.click('#pick [data-close="pick"]'); }
   for (const p of [A, P]) { await p.click('#side [data-act="close"]').catch(() => {}); await p.click("#back"); await p.waitForSelector("#ov:not([hidden])"); await clearSearch(p); }
   await P.click("#pickOv");
   await until(async () => (await P.locator('#pickBody [data-pk="tick"]').count()) === 3);

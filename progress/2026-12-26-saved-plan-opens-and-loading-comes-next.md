@@ -1,0 +1,14 @@
+# 2026-12-26: Plan truck opens the saved plan, and loading comes after picking
+- Asked: Alvaro asked for the fixes in the report "New worker and admin test: where they get stuck". Here: fixes 1 and 2, and two of the smaller things.
+- Was: **Plan truck** always made a new plan from the pick list, so a second phone lost the stop order that was saved. After picking, the scanner said to ship, though a truck was planned, and loading said to get a picked item from its old spot.
+- Done:
+  - **Plan truck** opens the newest saved plan for exactly the items on the pick list. What has shipped counts on neither side.
+  - The list and the plan aren't the same: nothing opens by itself. A line says how they differ, with **Open that plan** (or **Saved plans** when several share items with the list).
+  - Everything picked and that plan not loaded yet: the scanner and the pick list offer **Start loading**. With no saved plan for these items they say to scan a dock label, as before.
+  - Loading and the loading sheet say **Already picked** for an item ticked on the pick list.
+  - **Pick list** is over an aisle, a shelf and a floor storage too. **Print packing slip** is on the last loading screen after **Ship**.
+- Chosen: a loading already begun by the pick list's own plan goes on; it isn't swapped for a saved one. An unsaved change to the stops on one phone gives way to a saved plan of the same items.
+- Left as it is: a tick on the pick list means picked or loaded, so a second phone can still offer **Start loading** for a truck that was loaded on another one.
+- The saved plans are now listened to from the first time the pick list opens, not only on the truck page: up to 50 small reads the first time.
+- Evidence: see the pull request.
+- Not tested: a real phone in a warehouse.

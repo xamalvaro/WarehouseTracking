@@ -1,0 +1,7 @@
+{
+  "map": [
+    "Plan truck opens the saved plan when it has the same items as the pick list, with its stops in order. If they differ, it says how.",
+    "Everything picked and a truck plan saved? The scanner and the pick list offer Start loading. Picked items say Already picked.",
+    "The Pick list button is over an aisle too, and you can print the packing slip right after Ship on the loading screen."
+  ]
+}

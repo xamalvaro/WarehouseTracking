@@ -22,6 +22,7 @@ import { openFloor } from "../items/floor-load-popup.js";
 import { PL, pickStats, openPick } from "../lists/pick-list.js";
 import { openCount } from "../lists/count.js";
 import { SLIPS, printSlips, slipOfItem } from "../lists/packing-slips.js";
+import { openTruck } from "../truck/truck-page.js";
 import { leaveSettings } from "../settings/settings.js";
 
 // Open the rack view at a section; optionally start "Add item here" for an item that needs a spot.
@@ -132,6 +133,11 @@ export function wireScanEvents() {
       closeScan();
       k === "count" ? openCount() : openPick();
       return;
+    }
+    if (a === "load") {
+      closeScan();
+      openPick();
+      return openTruck({ load: true });
     }
     if (a === "pickadd" && v) {
       if (!PL.ids.includes(v.id)) PL.ids.push(v.id);

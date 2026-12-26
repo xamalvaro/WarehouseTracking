@@ -134,6 +134,7 @@
 .tkaxover{margin-top:12px;padding:8px 12px;border:1px solid var(--brick);border-radius:10px}.tkaxover[hidden]{display:none}
 .tkaxover b{display:block;color:var(--brickT)}.tkaxover p{margin:2px 0 0}
 .tkstack[hidden]{display:none}
+.tklisted{margin:0 14px 10px;background:var(--panel)}
 /* Hold it in place, and Too heavy for the liftgate (WD:5). */
 .tkhold li{flex-wrap:nowrap;gap:12px;padding:10px 12px}.tkhold li>span{min-width:0}.tkhold svg{flex:none}
 .tkhold b{display:block}.tkhold small{color:var(--ink)}.tkhold .miss b{color:var(--brickT)}
@@ -156,6 +157,7 @@
 .tkfoot .btns{display:grid;grid-template-columns:1fr 2fr;gap:10px}
 .truck .tkfoot .btn{min-height:56px;justify-content:center;font-size:17px;touch-action:manipulation}
 .tkship{margin:0 0 10px;padding:0;border:0}.tkship[hidden]{display:none}.tkship .btn{flex:1}.tkship select{min-height:56px}
+.truck .tkslips{width:100%;margin:0 0 10px}
 .tkfoot p{margin:8px 0 0;font-size:13px;color:var(--mist)}
 .tknews{margin-bottom:14px;padding:10px 12px;border:1px solid var(--accent);border-radius:10px;overflow-wrap:anywhere}
 .tknews ul{margin:4px 0 10px;padding-left:18px;font-size:14px}.tknews .btns{display:flex;flex-wrap:wrap;gap:8px}
