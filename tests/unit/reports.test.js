@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { companyOf } from "../../src/company.js";
 import { todayActivity, todayEvents, todaySpan, countWords } from "../../src/today.js";
 import {
-  storageReport, daysStored, cameIn, dateWords, labelWords, viewsOf, viewKey, VIEW_FIELDS, VIEW_MAX, REQUEST_MAX,
+  storageReport, daysStored, cameIn, dateWords, labelWords, viewsOf, viewKey, closeCustomer, VIEW_FIELDS, VIEW_MAX, REQUEST_MAX,
   REQUEST_NOTE_MAX,
 } from "../../src/storage.js";
 import { slipHtml, slipNo, slipDay, SLIP_RE } from "../../src/slip.js";
@@ -260,4 +260,11 @@ test("a shipment says when it was dropped off (DR:3): all of it, some of it in a
   const before = new Date(2026, 11, 22, 13, 20).getTime();
   assert.deepEqual(lines([{ key: "k2", at, codes: codes(2) }, { key: "k", at: before, codes: codes(3) }]), ["3 of 5 items dropped off Dec 22 1:20 PM", "2 of 5 items dropped off today 2:14 PM"]);
   assert.deepEqual([lines(undefined), lines([])], [[], []]);
+});
+test("a customer typed nearly like one already stored is a close match; names that only share words aren't", () => {
+  const names = ["Harbor Glass", "Test Builders", "Unit 12 Storage", "Acme", null];
+  for (const t of ["Habor Glass", "harbor  glas", "Harbro Glass", "Habor Glas"]) assert.equal(closeCustomer(t, names), "Harbor Glass", t);
+  assert.equal(closeCustomer("Acmee", names), "Acme");
+  for (const t of ["", "HARBOR GLASS", "Harbor Steel", "Unit 13 Storage", "Acorn", "Glass"]) assert.equal(closeCustomer(t, names), "", t);
+  assert.equal(closeCustomer("Habor Glass", [...names, "Habor Glass"]), "", "already a customer of its own");
 });

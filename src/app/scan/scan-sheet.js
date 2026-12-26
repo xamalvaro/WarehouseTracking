@@ -1,7 +1,7 @@
 // The scanner sheet: what it shows after each scan, and what is in hand.
 import { quick } from "../../motion.js";
 import * as Sync from "../../sync.js";
-import { misfit, deepLimit, MAX_SIZE, MAX_LBS, onFloor } from "../../model.js";
+import { misfit, deepLimit, MAX_SIZE, MAX_LBS, onFloor, numberOf } from "../../model.js";
 import { $, esc, RM, PHONE, plural, lockPage } from "../base/dom.js";
 import { RK, faceName } from "../base/racks-drawn.js";
 import {
@@ -148,17 +148,20 @@ export function renderScan() {
         ).sort((p, q) => p.at - q.at);
         h += `<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length ? `${plural(its.length, "item", "items")} here. Pick one up to move it, or scan an item first and then this label to put it here.` : "Empty. Scan an item first, then this label, to put it here."}</p>${its.length ? `<ul>${its.map(i => itemRow(i, `<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>` : ""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the ${L.r.shelf ? "shelf" : "rack"}</button></div></div>`;
       }
+    } else if (v.type === "nolabel") {
+      const can = numberOf(v.code) >= 0;
+      h += `<div class="scard bad pop"><b class="big">No label ${esc(v.code.slice(2))} found</b><p>Check the 4 characters on the label and type them again.${can ? "" : " A code never has I, L, O or U: it's a one or a zero."}</p>${can ? `<div class="btns"><button class="btn" type="button" data-sc="newlabel">It's a new blank label</button></div>` : ""}</div>`;
     } else if (v.type === "blank") {
       const last = lastLink();
       h += `<div class="scard info pop"><b class="big">Blank label ${esc(v.code.slice(2))}</b><p>This label isn't linked to anything yet. What is it on?</p>
-   <form class="form" id="newForm" novalidate>${last ? `<button class="btn samelast" type="button" data-sc="samelast">↻ Same as last: ${esc(last.customer)} · ${esc(last.job)}${last.type ? `<br>${esc(TYPES[last.type].name)} · ${last.l}×${last.w}×${last.h} in · ${last.weight ? `${last.weight} lb` : "no weight"}` : ""}</button>` : ""}<div class="g2"><label>Customer<input name="customer" list="dlCust" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" list="dlJob" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
+   <form class="form" id="newForm" data-code="${esc(v.code)}" novalidate>${last ? `<button class="btn samelast" type="button" data-sc="samelast">↻ Same as last: ${esc(last.customer)} · ${esc(last.job)}${last.type ? `<br>${esc(TYPES[last.type].name)} · ${last.l}×${last.w}×${last.h} in · ${last.weight ? `${last.weight} lb` : "no weight"}` : ""}</button>` : ""}<div class="g2"><label>Customer<input name="customer" list="dlCust" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" list="dlJob" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
      TYPES,
    )
      .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
      .join("")}</select></label>
    <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="${MAX_SIZE}" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label></div>
    ${weightBox("weight", null)}${damageInputs(null)}
-   <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button></div></form></div>`;
+   <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button><button class="btn" type="button" data-sc="newcancel">Cancel</button></div></form></div>`;
     }
   }
   // The result of the last scan comes first, then what to scan next.
@@ -175,8 +178,30 @@ export function renderScan() {
           ? ""
           : `<p class="prompt">${SC.task ? taskPrompt() : done ? "Next: scan another item." : "Scan an item, a rack or shelf label, a floor storage label or a dock label."}</p>`;
   h = taskBar() + (done ? out + next + bestSpotCard() + hand : next + bestSpotCard() + hand + out);
+  // The new item form stays as it is while its label is the one on screen (standard 23): a second look at the same label
+  // or another phone's change must not empty it.
+  const form = v && v.type === "blank" && $("#newForm"),
+    at = form && form.contains(document.activeElement) ? document.activeElement : null;
   el.innerHTML = h;
+  if (form && form.dataset.code === v.code) {
+    $("#newForm").replaceWith(form);
+    at?.focus({ preventScroll: true });
+  }
   renderInHand();
+}
+// The new item form, once anything in it has been filled in or changed: a scan must not take it away.
+export function unsavedForm() {
+  const f = SC.view?.type === "blank" && $("#newForm");
+  return f &&
+    [...f.elements].some(el =>
+      el.type === "checkbox"
+        ? el.checked
+        : el.tagName === "SELECT"
+          ? el.selectedIndex > 0
+          : el.tagName === "INPUT" && el.value !== el.defaultValue,
+    )
+    ? f
+    : null;
 }
 // Best spot (UX 3): with one item in hand (Move several off), the first spot Find a spot would offer, worked out again on
 // every draw (standard 27). Not while counting or picking, on a blank label's form, or over a card that already offers one.

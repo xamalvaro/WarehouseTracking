@@ -158,6 +158,32 @@ import { SETUP, sam, ana, sectionClean } from "./start.mjs";
   await A.fill('#newForm [name="customer"]', ""); await A.locator('#newForm [name="customer"]').pressSequentially("Test");
   const sugg = await A.evaluate(() => [...document.querySelectorAll("#dlCust option")].map(o => `${o.value} (${o.label})`).join("; "));
   ok("receiving: Customer suggests the customers already stored, with their item counts", (await A.getAttribute('#newForm [name="customer"]', "list")) === "dlCust" && /Test Builders \(\d+ items?\)/.test(sugg), sugg);
+  // The rack scanned before Save, then another phone's change arriving: the form stays as typed, and says what to do.
+  await A.fill('#newForm [name="customer"]', "Test Bilders");
+  await typeCode(A, label); await A.evaluate(() => document.activeElement.blur());
+  await put("items/ba4light", { ...(await get("items/ba4light")), note: "moved a bit", t: Date.now() });
+  await until(() => A.evaluate(() => window.__app.peek("ba4light")?.note === "moved a bit"));
+  const early = await A.evaluate(() => { const f = document.querySelector("#newForm"); return f && { customer: f.customer.value, job: f.job.value, l: f.l.value, msg: document.querySelector("#newMsg").textContent }; });
+  await A.screenshot({ path: SHOTS + "save-this-item-first-phone.png" });
+  ok("receiving: a rack scanned before Save keeps the new item form as typed and says to save first", early?.customer === "Test Bilders" && early.job === "Weighed Arrival" && early.l === "42" && /Save this item first/.test(early.msg), JSON.stringify(early));
+  // A customer nearly like one already stored is asked about, once, and nothing is saved until it's answered.
+  const code6 = codeFor(BLANK_START + 6), saved6 = async () => (await list("items")).find(i => i.code === code6);
+  await A.click('#newForm button[type="submit"]');
+  const asked = await A.textContent("#newForm .didyou").catch(() => ""), tooSoon = await saved6();
+  await A.screenshot({ path: SHOTS + "did-you-mean-phone.png" });
+  await A.click("#newForm .didyou .go", { timeout: 3000 }).catch(() => {});
+  const meant = await until(saved6);
+  ok("receiving: a customer spelled nearly like one stored asks Did you mean, and Yes saves it under that one", /Did you mean Test Builders\?/.test(asked) && !tooSoon && meant?.customer === "Test Builders", JSON.stringify([asked, meant]));
+  await A.click('#sstate [data-sc="undo"]').catch(() => {});
+  // Cancel leaves the form, and a mistyped code says so instead of opening one.
+  await typeCode(A, code6); await A.waitForSelector("#newForm"); await A.fill('#newForm [name="job"]', "Wrong label");
+  await A.click('#newForm [data-sc="newcancel"]');
+  const left = await A.isVisible("#newForm");
+  await typeCode(A, codeFor(BLANK_START + 90000).slice(2));
+  const slip = await A.textContent("#sstate"), opened = await A.isVisible("#newForm");
+  await A.screenshot({ path: SHOTS + "no-label-found-phone.png" });
+  await A.click('#sstate [data-sc="newlabel"]', { timeout: 3000 }).catch(() => {});
+  ok("receiving: Cancel leaves the new item form; a mistyped code says No label found, and opens the form only when told it's new", !left && /No label .... found/.test(slip) && !opened && (await A.isVisible("#newForm")), JSON.stringify([left, slip, opened]));
   await closeScan(A);
   // Sam empties the weight limit again in the rack form: it's deleted from the database, and nothing else of Rack 2 changes.
   await P.click('#fill [data-face="R2w"]');

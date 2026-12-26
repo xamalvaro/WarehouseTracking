@@ -69,6 +69,7 @@ Use these exact words on screen, in code, comments, tests and docs. Where the co
 - **Code**: the text in an item label's QR code, like `I-7KQ2`. Made from a label number.
 - **Label number**: the number behind a code. Handed out by `meta/seq`; each phone holds 20 so it can label items offline.
 - **Link**: scanning a blank item label for the first time, which creates the item it belongs to. Who linked it is kept in `addedBy` (their email), never changed; Add item here keeps it too. Items from before T4 have none.
+- **Did you mean…?**: asked when a form is saved with a customer spelled almost like one already on the map; Yes uses that one, No keeps the name as typed. *Code:* `closeCustomer` in `src/storage.js`, `askCustomer` in `src/app/items/customer-name.js`.
 - **Move**: scan an item label, then a rack label (or a floor storage label, or a dock label).
 - **Put on the floor**: putting an item in a floor storage by choosing it on screen (from an aisle's item menu, the Needs a spot card, or a load's pop-up), instead of scanning its label.
 
