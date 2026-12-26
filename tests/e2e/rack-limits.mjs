@@ -168,8 +168,8 @@ import { SETUP, sam, ana, sectionClean } from "./start.mjs";
   ok("receiving: a rack scanned before Save keeps the new item form as typed and says to save first", early?.customer === "Test Bilders" && early.job === "Weighed Arrival" && early.l === "42" && /Save this item first/.test(early.msg), JSON.stringify(early));
   // A customer nearly like one already stored is asked about, once, and nothing is saved until it's answered.
   const code6 = codeFor(BLANK_START + 6), saved6 = async () => (await list("items")).find(i => i.code === code6);
-  await A.click('#newForm button[type="submit"]');
-  const asked = await A.textContent("#newForm .didyou").catch(() => ""), tooSoon = await saved6();
+  await A.click('#newForm button[type="submit"]', { timeout: 3000 }).catch(() => {});
+  const asked = await A.textContent("#newForm .didyou", { timeout: 3000 }).catch(() => ""), tooSoon = await saved6();
   await A.screenshot({ path: SHOTS + "did-you-mean-phone.png" });
   await A.click("#newForm .didyou .go", { timeout: 3000 }).catch(() => {});
   const meant = await until(saved6);
@@ -177,7 +177,7 @@ import { SETUP, sam, ana, sectionClean } from "./start.mjs";
   await A.click('#sstate [data-sc="undo"]').catch(() => {});
   // Cancel leaves the form, and a mistyped code says so instead of opening one.
   await typeCode(A, code6); await A.waitForSelector("#newForm"); await A.fill('#newForm [name="job"]', "Wrong label");
-  await A.click('#newForm [data-sc="newcancel"]');
+  await A.click('#newForm [data-sc="newcancel"]', { timeout: 3000 }).catch(() => {});
   const left = await A.isVisible("#newForm");
   await typeCode(A, codeFor(BLANK_START + 90000).slice(2));
   const slip = await A.textContent("#sstate"), opened = await A.isVisible("#newForm");
