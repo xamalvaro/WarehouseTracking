@@ -55,6 +55,7 @@ const WHY = {
   none: "no size entered",
   packed: "no room left",
   hand: "taken off by hand",
+  behind: "left behind",
   new: "added since",
 };
 // "Short 4 items: no room left"; several reasons each say how many. left: the stop's own [{ it, why }].
