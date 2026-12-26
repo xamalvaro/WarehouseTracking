@@ -134,6 +134,8 @@
 .tkaxover{margin-top:12px;padding:8px 12px;border:1px solid var(--brick);border-radius:10px}.tkaxover[hidden]{display:none}
 .tkaxover b{display:block;color:var(--brickT)}.tkaxover p{margin:2px 0 0}
 .tkstack[hidden]{display:none}
+.tkstack.tklisted>span{flex:1 1 220px}
+.tklisted{flex-wrap:wrap;margin:0 14px 10px;background:var(--panel)}
 /* Hold it in place, and Too heavy for the liftgate (WD:5). */
 .tkhold li{flex-wrap:nowrap;gap:12px;padding:10px 12px}.tkhold li>span{min-width:0}.tkhold svg{flex:none}
 .tkhold b{display:block}.tkhold small{color:var(--ink)}.tkhold .miss b{color:var(--brickT)}

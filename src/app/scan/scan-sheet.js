@@ -29,7 +29,7 @@ import { findSpots } from "../items/find-spot.js";
 import { PL } from "../lists/pick-list.js";
 import { taskBar, taskPrompt } from "../lists/task-bar.js";
 import { REQS } from "../lists/requests.js";
-import { SLIPS, slipOfItem } from "../lists/packing-slips.js";
+import { SLIPS, slipOfItem, slipsBtn } from "../lists/packing-slips.js";
 
 let scanOpener = null;
 export function openScan(o = {}) {
@@ -89,7 +89,7 @@ export function renderScan() {
           v.stack && v.stack.some(id => onFloor(findAny(id)))
             ? `<label class="chk"><input type="checkbox" data-sc="stack"${v.stack.every(id => findAny(id)?.stacked) ? " checked" : ""}> Stacked on another load</label>`
             : ""
-        }${v.undo || v.slips ? `<div class="btns">${v.slips && SLIPS ? `<button class="btn go" type="button" data-sc="slips">Print packing ${SLIPS.recs.length === 1 ? "slip" : `slips (${SLIPS.recs.length})`}</button>` : ""}${v.undo ? `<button class="btn" type="button" data-sc="undo">Undo</button>` : ""}</div>` : ""}</div>`;
+        }${v.undo || v.slips ? `<div class="btns">${v.slips && SLIPS ? `<button class="btn go" type="button" data-sc="slips">${slipsBtn()}</button>` : ""}${v.undo ? `<button class="btn" type="button" data-sc="undo">Undo</button>` : ""}</div>` : ""}</div>`;
       if (v.held && v.held.length)
         h += `<div class="scard bad pop"><b class="big">On hold: not shipped</b><p>${esc(heldWords(v.held.map(findAny).filter(Boolean)))}</p></div>`;
       const pr = v.problem;
@@ -250,8 +250,8 @@ function fillNameLists(cust) {
 }
 const custBoxOf = el => el.form?.customer || (el.id === "pJob" ? $("#pCust") : null);
 export function renderInHand() {
-  const pb = $("#pickOv");
-  if (pb) {
+  // On the overview, and over an aisle or a floor storage, where Show leaves someone who is picking.
+  for (const pb of document.querySelectorAll(".pickbtn")) {
     pb.textContent =
       (PL.ids.length ? `Pick list · ${PL.ids.filter(id => !findAny(id)?.shippedAt).length}` : "Pick list") +
       (REQS.length ? ` · ${plural(REQS.length, "request", "requests")}` : "");
