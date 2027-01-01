@@ -29,6 +29,13 @@
    <div id="gDemo" hidden>
     <div class="btns"><button class="btn go" id="gDemoBtn" type="button">Try the demo</button></div>
     <p class="gdemonote">A sample warehouse with made-up items. You're an admin there, so you can try everything, Settings too. Everyone shares it, and it all goes back to the sample at 3 AM (Pacific time) each night.</p>
+    <!-- Take a look: what the others see, before the demo itself (data-demo: src/main.js, demoButton). -->
+    <p class="gdemolook" id="gDemoLook">Or look at one part first:</p>
+    <div class="gdemoviews" role="group" aria-labelledby="gDemoLook">
+     <button class="btn" type="button" data-demo="client"><b>Client</b><small>Their items and bills</small></button>
+     <button class="btn" type="button" data-demo="driver"><b>Driver</b><small>Today's drop-offs</small></button>
+     <button class="btn" type="button" data-demo="billing"><b>Billing</b><small>What you charge</small></button>
+    </div>
     <p class="msg bad" id="gDemoMsg" role="status" aria-live="polite"></p>
     <p class="gateor" aria-hidden="true"><span>or sign in</span></p>
    </div>
