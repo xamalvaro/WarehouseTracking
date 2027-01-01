@@ -73,7 +73,7 @@ function startDrag(e) {
   drag.on = true;
   st.moving = drag.id;
   st.draft = dimsOf(it);
-  const g = SCR.querySelector(`.it[data-id="${drag.id}"]`);
+  const g = SCR.querySelector(`.it[data-id="${CSS.escape(drag.id)}"]`);
   if (g) {
     drag.g = g;
     g.classList.add("lifted");

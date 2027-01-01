@@ -334,7 +334,7 @@ export function afterDraw() {
   // Only when the redraw took focus away from the plan: typing in the side panel, or a button, keeps it.
   const a = document.activeElement;
   if (a && a !== document.body && !H.wrap.contains(a)) return;
-  const el = H.wrap.querySelector(`[data-ed="${E.focus}"]`);
+  const el = H.wrap.querySelector(`[data-ed="${CSS.escape(E.focus)}"]`);
   if (el && document.activeElement !== el) el.focus({ preventScroll: true });
 }
 
@@ -437,7 +437,7 @@ function bar() {
   } else if (E.adding && !E.saving) {
     h += `<div class="btns edadd" id="edAdd" role="group" aria-label="Add to the floor plan">${ADD.map(a => {
       const full = FULL[a.key] && FULL[a.key]();
-      return `<button class="btn" type="button" data-ed-add="${a.key}"${full ? " disabled" : ""}>${a.name}${full ? ` (${full})` : ""}</button>`;
+      return `<button class="btn" type="button" data-ed-add="${esc(a.key)}"${full ? " disabled" : ""}>${esc(a.name)}${full ? ` (${full})` : ""}</button>`;
     }).join("")}</div>`;
   }
   H.bar.innerHTML = h;

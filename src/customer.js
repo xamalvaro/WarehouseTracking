@@ -193,11 +193,11 @@ export function start(o) {
       L.innerHTML =
         `<table class="cutbl"><thead><tr><th class="cutk"><span class="sr">Ask to send</span></th><th>Label</th><th>Job</th>${po ? "<th>PO</th>" : ""}<th>Type</th><th class="n">Size (in)</th><th class="n">Weight (lbs)</th><th class="n">Sq ft</th><th>In since</th><th class="n">Stored</th></tr></thead><tbody>` +
         list
-          .map(r => `<tr data-code="${esc(r.code)}"><td class="cutk">${tick(r)}</td><td class="cucode">${esc(labelWords(r.code))}</td><td>${esc(r.job)}${tag(r)}</td>${po ? `<td>${esc(r.po)}</td>` : ""}<td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${r.l}×${r.w}×${r.h}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
+          .map(r => `<tr data-code="${esc(r.code)}"><td class="cutk">${tick(r)}</td><td class="cucode">${esc(labelWords(r.code))}</td><td>${esc(r.job)}${tag(r)}</td>${po ? `<td>${esc(r.po)}</td>` : ""}<td>${esc(TYPE_WORDS[r.type] || r.type)}</td><td class="n">${esc(`${r.l}×${r.w}×${r.h}`)}</td><td class="n">${lbs(r)}</td><td class="n">${num(r.sqft, 1)}</td><td>${Number.isFinite(r.since) ? day(r.since) : ""}</td><td class="n${long(r.days) ? " culong" : ""}">${daysWords(r.days)}</td></tr>`)
           .join("") +
         `</tbody></table><ul class="culist">` +
         list
-          .map(r => `<li data-code="${esc(r.code)}">${tick(r)}<div class="curb"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code))}</span>${po && r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${r.l}×${r.w}×${r.h} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></div></li>`)
+          .map(r => `<li data-code="${esc(r.code)}">${tick(r)}<div class="curb"><div class="cur1"><b>${esc(r.job)}</b><span class="${long(r.days) ? "culong" : ""}">${daysWords(r.days)}</span></div><div class="cur2"><span class="cucode">${esc(labelWords(r.code))}</span>${po && r.po ? ` · ${esc(r.po)}` : ""} · ${esc(TYPE_WORDS[r.type] || r.type)}${tag(r)}</div><div class="cur3"><span>${esc(`${r.l}×${r.w}×${r.h}`)} in</span><span>${r.lbs ? `${num(r.lbs)} lbs` : "—"}</span><span>${num(r.sqft, 1)} sq ft</span>${Number.isFinite(r.since) ? `<span>In since ${day(r.since)}</span>` : ""}</div></div></li>`)
           .join("") +
         `</ul>`;
     }

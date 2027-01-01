@@ -207,7 +207,9 @@ service cloud.firestore {
     }
     match /items/{id} {
       allow read: if allowed();
-      allow create: if allowed() && validItem(request.resource.data) && stamped(request.resource.data)
+      // Its id as the app makes them: letters and numbers (- and _ too). Only here: an item already saved keeps its id.
+      allow create: if allowed() && id.matches('[0-9A-Za-z_-]{1,40}')
+        && validItem(request.resource.data) && stamped(request.resource.data)
         && request.resource.data.get('addedBy', '') == request.auth.token.email
         && request.resource.data.get('addedAt', null) is number
         && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000
@@ -491,12 +493,29 @@ service cloud.firestore {
         && request.resource.data.stops.size() == getAfter(/databases/$(database)/documents/trips/$(id)).data.stops.size();
       allow delete: if allowed() && !existsAfter(/databases/$(database)/documents/trips/$(id));
     }
+    // Only the counts that are new or changed are checked, so one from before never stops another place's. A save has one, or a
+    // few made before the phone heard from the database: up to 8.
+    // All five there and all numbers, in few steps (a save may take 1,000): taking anything else away is an error.
+    function goodCount(c) {
+      return c.keys().hasOnly(['t', 'found', 'total', 'missing', 'extra']) && (c.t - c.found - c.total - c.missing - c.extra) is number;
+    }
+    function goodCounts(now, before) {
+      let places = now.keys().removeAll(before.keys());
+      let counts = now.values().removeAll(before.values());
+      let n = counts.size();
+      return (places.size() == 0 || places.join('/').matches('[0-9A-Za-z_-]{1,41}(/[0-9A-Za-z_-]{1,41})*'))
+        && n <= 8
+        && (n < 1 || goodCount(counts[0])) && (n < 2 || goodCount(counts[1])) && (n < 3 || goodCount(counts[2]))
+        && (n < 4 || goodCount(counts[3])) && (n < 5 || goodCount(counts[4])) && (n < 6 || goodCount(counts[5]))
+        && (n < 7 || goodCount(counts[6])) && (n < 8 || goodCount(counts[7]));
+    }
     // The last count of each aisle side, floor storage (F-A) and On the floor – other (F-OTHER).
     match /meta/counts {
       allow read: if allowed();
       allow create, update: if allowed()
         && request.resource.data.keys().hasOnly(['faces'])
-        && request.resource.data.faces is map && request.resource.data.faces.size() <= 100;
+        && request.resource.data.faces is map && request.resource.data.faces.size() <= 100
+        && goodCounts(request.resource.data.faces, resource == null ? {} : resource.data.faces);
     }
     // Label numbers handed out so far. They only ever go up, a few hundred at a time,
     // so two phones never print the same label.

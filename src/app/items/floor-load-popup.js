@@ -103,9 +103,9 @@ export function renderFloor() {
           const r = floorRoom(f.code, FD.ids),
             full = looksFull(r),
             n = loadsOn(f.code).length;
-          return `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(n, "load", "loads")} · ${r.free === null ? noSizeWords() : full ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free` : `${r.free.toLocaleString("en-US")} sq ft free`}</small></span><button class="btn go" type="button" data-flput="${f.code}">Put it here</button></li>${
+          return `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(n, "load", "loads")} · ${r.free === null ? noSizeWords() : full ? `looks full: ${Math.max(0, r.free).toLocaleString("en-US")} sq ft free` : `${r.free.toLocaleString("en-US")} sq ft free`}</small></span><button class="btn go" type="button" data-flput="${esc(f.code)}">Put it here</button></li>${
             FD.warn === f.code
-              ? `<li class="flwarn"><div class="scard bad"><b class="big">${esc(fullWords(f.code, r))}</b><div class="btns"><button class="btn go" type="button" data-flput="${f.code}" data-anyway="1">Put it there anyway</button><button class="btn" type="button" data-fl="nowarn">Cancel</button></div></div></li>`
+              ? `<li class="flwarn"><div class="scard bad"><b class="big">${esc(fullWords(f.code, r))}</b><div class="btns"><button class="btn go" type="button" data-flput="${esc(f.code)}" data-anyway="1">Put it there anyway</button><button class="btn" type="button" data-fl="nowarn">Cancel</button></div></div></li>`
               : ""
           }`;
         })

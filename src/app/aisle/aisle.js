@@ -161,7 +161,7 @@ function itemSvg(f, g, win) {
   let s = "";
   allLevels(r).forEach(l => {
     s +=
-      `<g class="lvl" data-level="${l.id}">` +
+      `<g class="lvl" data-level="${esc(l.id)}">` +
       onFace(f, l.id)
         .filter(it => it.id === st.sel || inWin(win, xOf(f, it, g), along(it) * g.s))
         .map(it => itemOne(f, it, g))
@@ -187,7 +187,7 @@ export function ensureWin() {
     r = RK(FC(f).rack),
     g = geo(r, FC(f).side);
   allLevels(r).forEach(lv => {
-    const grp = B.querySelector(`.lvl[data-level="${lv.id}"]`);
+    const grp = B.querySelector(`.lvl[data-level="${CSS.escape(lv.id)}"]`);
     if (!grp) return;
     const have = new Set();
     for (const el of [...grp.children]) {
@@ -374,7 +374,8 @@ export function renderAisleHead() {
     t.setAttribute("aria-label", `Turn around to ${faceName(other)}, ${RK(FC(other).rack).name}`);
   }
   $("#walks").innerHTML = WALKS.map(
-    x => `<button type="button" role="tab" data-walk="${x.id}" aria-selected="${x.id === w.id}">${x.name}</button>`,
+    x =>
+      `<button type="button" role="tab" data-walk="${esc(x.id)}" aria-selected="${x.id === w.id}">${esc(x.name)}</button>`,
   ).join("");
 }
 // Where the rack starts in the picture, last drawn (P6): an east side's rack moves right when its past-the-end stretch
@@ -454,7 +455,7 @@ export function renderSide() {
     el.innerHTML = `<h3>Edit details</h3><p style="margin:0 0 8px;color:var(--mist)">${esc(itemName(it))} · label ${esc(it.code.slice(2))}</p><form class="form" id="detForm" novalidate>${inp("customer", "Customer", it.customer, 80)}${inp("job", "Job", it.job, 80)}${fieldInputs(it)}<label>Type<select name="type">${Object.entries(
       TYPES,
     )
-      .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v.name}</option>`)
+      .map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${esc(v.name)}</option>`)
       .join(
         "",
       )}</select></label><div class="g3"><label>Length<input name="l" type="number" min="1" max="${MAX_SIZE}" value="${it.l}" inputmode="numeric"></label><label>Width<input name="w" type="number" min="1" max="${MAX_SIZE}" value="${it.w}" inputmode="numeric"></label><label>Height<input name="h" type="number" min="1" max="${MAX_SIZE}" value="${it.h}" inputmode="numeric"></label></div>${weightBox("weight", it.weight)}${damageInputs(it.damage)}<label>Notes<textarea name="note" maxlength="300" rows="3">${esc(it.note || "")}</textarea></label>${it.unknown ? `<p class="legend" style="margin:0">Fill in the customer and job to stop it being an unknown item.</p>` : ""}<p class="msg bad" id="detMsg" style="margin:0" aria-live="polite"></p><div class="btns"><button class="btn go" type="submit">Save details</button><button class="btn" type="button" data-act="detcancel">Cancel</button></div></form>`;
@@ -472,7 +473,7 @@ export function renderSide() {
     el.innerHTML = `<h3>Add item here</h3><div class="form"><label>Customer<input id="pCust" list="dlCust" autocomplete="off" maxlength="80" value="${esc(d.customer || "")}"></label><label>Job<input id="pJob" list="dlJob" autocomplete="off" maxlength="80" value="${esc(d.job || "")}"></label>${fieldInputs(d, placeId)}<label class="chk"><input type="checkbox" id="pUnk"${d.unknown ? " checked" : ""}> Unknown item: fill in later</label><label>Type<select id="pType">${Object.entries(
       TYPES,
     )
-      .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${v.name}</option>`)
+      .map(([k, v]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${esc(v.name)}</option>`)
       .join(
         "",
       )}</select></label><div class="g3"><label>Length<input id="pL" type="number" min="1" max="${MAX_SIZE}" value="${d.l}" inputmode="numeric"></label><label>Width<input id="pW" type="number" min="1" max="${MAX_SIZE}" value="${d.w}" inputmode="numeric"></label><label>Height<input id="pH" type="number" min="1" max="${MAX_SIZE}" value="${d.h}" inputmode="numeric"></label></div>${weightBox("", d.weight, "pWt")}<p class="legend" id="pSize" style="margin:0"></p><p style="margin:0">Now click a level and a spot on the rack. Press Esc to stop.</p><div class="btns"><button class="btn" type="button" data-act="cancel">Cancel</button></div></div>`;
@@ -485,7 +486,7 @@ export function renderSide() {
   }
   const items = onFace(f),
     bad = items.filter(needsAttn);
-  el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${r.letter}` : `${faceName(f)} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin checks them (${r.shelf ? "Edit shelf" : "Edit rack"}).</p>` : ""}
+  el.innerHTML = `<h3>${r.shelf ? `${esc(r.name)} · ${esc(r.letter)}` : `${esc(faceName(f))} side`}</h3><p style="margin:0 0 6px;color:var(--mist)">${r.shelf ? cap1(shelfReachWords(r)) : esc(r.name)} · ${r.len.toLocaleString()} in long · ${plural(items.length, "item", "items")}</p>${r.levelsGuess ? `<p class="legend"><b class="chk-this">Check this:</b> its levels are a guess until an admin checks them (${r.shelf ? "Edit shelf" : "Edit rack"}).</p>` : ""}
  <table><thead><tr><th>Level</th><th>Fits up to</th><th>Weight limit</th><th>Full</th></tr></thead><tbody>${allLevels(r)
    .slice()
    .reverse()

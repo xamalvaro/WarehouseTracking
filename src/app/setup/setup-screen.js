@@ -163,7 +163,7 @@ function setupProblem(text, box) {
 // Taps, typing and what is drawn once at the start. Called by src/app.js.
 export function wireSetupScreen() {
   $("#suTheme").innerHTML = THEMES.map(
-    t => `<button type="button" data-sutheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`,
+    t => `<button type="button" data-sutheme="${esc(t.id)}">${swatch(t.id)}${esc(t.name)}</button>`,
   ).join("");
   $("#setup").addEventListener("change", e => {
     if (e.target.name === "suSize") suSizeShown();

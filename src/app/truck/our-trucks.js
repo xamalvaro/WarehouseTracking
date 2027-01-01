@@ -101,7 +101,7 @@ function rowHtml(r) {
       : r.id && T.ours[r.id]
         ? `<button class="btn" type="button" data-tchange="${esc(r.id)}" aria-label="Change ${esc(r.truck.name)}">Change</button>`
         : r.note === "your size" && T.ours && !T.refused
-          ? `<button class="btn" type="button" data-tmine="${r.truck.id}">Save as one of our trucks</button>`
+          ? `<button class="btn" type="button" data-tmine="${esc(r.truck.id)}">Save as one of our trucks</button>`
           : "";
   return `<li${on ? ` class="here"` : ""}><button class="tkrow" type="button" data-tpick="${esc(r.pick)}" aria-pressed="${on}"><i></i><span><b>${esc(nameOf(r))}</b><small>${sizeLine(r.truck)}</small></span></button>${btn}</li>`;
 }

@@ -79,7 +79,7 @@ export function renderScan() {
     h += `<div class="inhand"><b>In hand</b>${SC.carry
       .map(id => {
         const it = findAny(id);
-        return `<div class="ih"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span><button class="xbtn" type="button" data-putdown="${it.id}" aria-label="Put down ${esc(itemName(it))}">✕</button></div>`;
+        return `<div class="ih"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span><button class="xbtn" type="button" data-putdown="${esc(it.id)}" aria-label="Put down ${esc(itemName(it))}">✕</button></div>`;
       })
       .join("")}</div>`;
   }
@@ -147,7 +147,7 @@ export function renderScan() {
         const its = ITEMS.filter(
           i => i.rack === L.F.rack && i.side === L.F.side && i.level === L.lv.id && i.at < L.b && i.at + along(i) > L.a,
         ).sort((p, q) => p.at - q.at);
-        h += `<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length ? `${plural(its.length, "item", "items")} here. Pick one up to move it, or scan an item first and then this label to put it here.` : "Empty. Scan an item first, then this label, to put it here."}</p>${its.length ? `<ul>${its.map(i => itemRow(i, `<button class="btn" type="button" data-carry="${i.id}">Pick up</button>`)).join("")}</ul>` : ""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${v.code}">Show on the ${L.r.shelf ? "shelf" : "rack"}</button></div></div>`;
+        h += `<div class="scard info pop"><b class="big">${esc(locName(L))}</b><p>${its.length ? `${plural(its.length, "item", "items")} here. Pick one up to move it, or scan an item first and then this label to put it here.` : "Empty. Scan an item first, then this label, to put it here."}</p>${its.length ? `<ul>${its.map(i => itemRow(i, `<button class="btn" type="button" data-carry="${esc(i.id)}">Pick up</button>`)).join("")}</ul>` : ""}<div class="btns"><button class="btn" type="button" data-sc="show" data-code="${esc(v.code)}">Show on the ${L.r.shelf ? "shelf" : "rack"}</button></div></div>`;
       }
     } else if (v.type === "nolabel") {
       const can = numberOf(v.code) >= 0;
@@ -158,7 +158,7 @@ export function renderScan() {
    <form class="form" id="newForm" data-code="${esc(v.code)}" novalidate>${last ? `<button class="btn samelast" type="button" data-sc="samelast">↻ Same as last: ${esc(last.customer)} · ${esc(last.job)}${last.type ? `<br>${esc(TYPES[last.type].name)} · ${last.l}×${last.w}×${last.h} in · ${last.weight ? `${last.weight} lb` : "no weight"}` : ""}</button>` : ""}<div class="g2"><label>Customer<input name="customer" list="dlCust" autocomplete="off" maxlength="80" required></label><label>Job<input name="job" list="dlJob" autocomplete="off" maxlength="80" required></label></div><label class="chk"><input type="checkbox" name="unknown"> Unknown item: fill in later</label>${fieldInputs()}<label>Type<select name="type">${Object.entries(
      TYPES,
    )
-     .map(([k, t]) => `<option value="${k}">${t.name}</option>`)
+     .map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`)
      .join("")}</select></label>
    <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="${MAX_SIZE}" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label></div>
    ${weightBox("weight", null)}${damageInputs(null)}

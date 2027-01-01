@@ -88,7 +88,7 @@ function renderSpot() {
     (it
       ? `<div class="scard info"><p><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<br><small style="color:var(--mist)">${along(it)} in along the rack, ${deepOf(it, RK(it.rack)?.depth)} in front to back, ${it.h} in tall · now ${esc(placeText(it))}</small></p><div class="btns"><button class="btn" type="button" data-spotsize>Use a different size</button></div></div>`
       : `<form class="form" id="spotForm" novalidate><label>Type<select name="type">${Object.entries(TYPES)
-          .map(([k, t]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${t.name}</option>`)
+          .map(([k, t]) => `<option value="${k}"${k === d.type ? " selected" : ""}>${esc(t.name)}</option>`)
           .join(
             "",
           )}</select></label><div class="g3">${num("l", "Length")}${num("w", "Width")}${num("h", "Height")}</div>${weightBox("weight", d.weight)}</form>`) +
@@ -119,9 +119,9 @@ function spotFloorHtml(it) {
   return `<h4 class="hh" id="spotFloorHead">On the floor</h4><p class="rcount" style="margin:6px 0 8px">${none ? `No floor storage has room for ${it ? "it" : "this"}.` : !list.length ? "There's no floor storage on the floor plan." : list.every(x => x.r.free === null) ? (!spaceNow().sketch ? "Floor storage: how much is free shows once the building's real length and width are entered." : "Floor storage: how much is free shows on a measured floor plan.") : `Floor storage with room for ${it ? "it" : "this"}, most free first.`}</p><ul class="spots">${list
     .map(
       ({ f, r }) =>
-        `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(loadsOn(f.code).length, "load", "loads")} · ${words(r)}</small></span>${it ? `<button class="btn go" type="button" data-spotfloor="${f.code}">Put it here</button>` : ""}</li>${
+        `<li><span><b>${esc(floorTitle(f))}</b><small>${plural(loadsOn(f.code).length, "load", "loads")} · ${words(r)}</small></span>${it ? `<button class="btn go" type="button" data-spotfloor="${esc(f.code)}">Put it here</button>` : ""}</li>${
           it && SP.warn === f.code
-            ? `<li class="flwarn"><div class="scard bad"><b class="big">${esc(fullWords(f.code, r))}</b><div class="btns"><button class="btn go" type="button" data-spotfloor="${f.code}" data-anyway="1">Put it there anyway</button><button class="btn" type="button" data-spotnowarn>Cancel</button></div></div></li>`
+            ? `<li class="flwarn"><div class="scard bad"><b class="big">${esc(fullWords(f.code, r))}</b><div class="btns"><button class="btn go" type="button" data-spotfloor="${esc(f.code)}" data-anyway="1">Put it there anyway</button><button class="btn" type="button" data-spotnowarn>Cancel</button></div></div></li>`
             : ""
         }`,
     )
@@ -134,7 +134,7 @@ export function renderSpotList() {
   if (total) SP.warn = null;
   $("#spotList").innerHTML =
     `<p class="rcount" style="margin:14px 0 8px">${total ? `${plural(total, "bay or unit has", "bays and units have")} room for ${it ? "it" : "this"}. ${list.some(s => s.r.shelf) ? "Shelves first, then racks; best first: least wasted height, then a shelf's first unit or the rack end closest to the docks." : "Best first: least wasted height, then closest to the docks."}` : [...Object.values(RACKS), ...Object.values(SHELVES)].some(r => r.levels.some(l => !misfit(SP.d, l, r.depth))) ? `No section has room for ${it ? "it" : "this size"}. Try a smaller size, or make room first.` : `No rack or shelf level takes ${it ? "it" : "this"}: too tall, too heavy or too deep for every level.`}</p>
- <ul class="spots">${list.map((s, k) => `<li><span><b>${s.r.shelf ? `${esc(s.r.name)} · ${lvWords(s.lv)} · unit ${s.sec}` : `${faceName(s.F.id)} · ${esc(lvWords(s.lv))} · bay ${s.sec}`}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
+ <ul class="spots">${list.map((s, k) => `<li><span><b>${s.r.shelf ? `${esc(s.r.name)} · ${esc(lvWords(s.lv))} · unit ${s.sec}` : `${esc(faceName(s.F.id))} · ${esc(lvWords(s.lv))} · bay ${s.sec}`}</b><small>${s.head ? `${s.head} in to spare above` : "Fits the height exactly"} · ${s.r.shelf ? cap1(shelfReachWords(s.r)) : whereWords({ rack: s.F.rack, at: s.a, l: s.b - s.a, w: s.b - s.a })}</small></span>${it ? `<button class="btn go" type="button" data-spot="${k}" data-do="move">Move here</button>` : ""}<button class="btn" type="button" data-spot="${k}" data-do="show">Show</button></li>`).join("")}</ul>${total ? "" : spotFloorHtml(it)}`;
 }
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.

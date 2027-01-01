@@ -183,6 +183,31 @@ import { sam, ana, sectionClean } from "./start.mjs";
   ok("shipped history: the Shipped tab fits a phone's width", await cu.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
   await cu.page.screenshot({ path: SHOTS + "customer-shipped-phone.png", fullPage: true }).catch(() => {});
   { const vp = cu.page.viewportSize(); await cu.page.setViewportSize({ width: 1280, height: 900 }); await cu.page.locator("#cuShip").screenshot({ path: SHOTS + "customer-shipped-desktop.png" }).catch(() => {}); await cu.page.setViewportSize(vp); }
+  // Saved values show as the words they are: one of each kind (an id, a size, a count), looked at by an admin and the
+  // customer. Looked for in the page itself, not by running, so the browser rules can't hide a screen that forgot esc().
+  {
+    const ODD = 'x"><i class="oddvalue">odd', seen = p => p.evaluate(() => document.querySelectorAll(".oddvalue").length).catch(() => -1),
+      row = { code: gone, job: "Shipped Job", type: "box", l: ODD, w: 10, h: 10 }, cBefore = await get("meta/counts"), id = "items/" + encodeURIComponent(ODD),
+      said = [];
+    await put(`views/${link.view}/shipped/csOld`, { at: Date.now() - 40 * 864e5, dock: 1, items: [row], saved: new Date() });
+    await put("shipments/csOld", { at: Date.now() - 40 * 864e5, dock: 1, by: "Sam R.", email: "sam@example.com", customer: chosen, view: link.view, items: [{ id: "x", ...row }], saved: new Date() });
+    await put("meta/counts", { faces: { ...(cBefore?.faces || {}), "F-OTHER": { t: 1, found: ODD, total: ODD, missing: ODD, extra: ODD } } });
+    await put(id, { ...cv, code: codeFor(BLANK_START + 48), customer: chosen, job: "Odd Job", type: "box", l: 10, w: 10, h: 10, addedAt: Date.now() });
+    const size = await until(async () => /oddvalue/.test(await cu.page.textContent("#cuShipList")));
+    said.push(["customer, Shipped", !!size, await seen(cu.page)]);
+    const spot = await until(async () => /Odd Job/.test(await sam.page.textContent("#nsList")));
+    said.push(["admin, Needs a spot", !!spot, await seen(sam.page)]);
+    await sam.page.click("#countOv");
+    said.push(["admin, Last counts", !!(await until(async () => /On the floor – other.* of .* found/.test(await sam.page.textContent("#countBody")))), await seen(sam.page)]);
+    await sam.page.click('#count [data-close="count"]');
+    await sam.page.click("#acct");
+    await sam.page.click("#acctShip");
+    said.push(["admin, Shipped", !!(await until(async () => /oddvalue/.test(await sam.page.textContent("#shipList")))), await seen(sam.page)]);
+    await sam.page.click("#shipBack");
+    ok("saved values: an id, a size and a count with odd characters show as text, for an admin and a customer", said.every(([, there, n]) => there && n === 0), JSON.stringify(said));
+    await remove(id);
+    if (cBefore) await put("meta/counts", cBefore); else await remove("meta/counts");
+  }
   await cu.page.click("#cuTabNow");
   ok("…and In storage brings their list back", (await shown(cu.page, "#cuNow")) && !(await shown(cu.page, "#cuShip")));
   // Access taken away while the page is open: it goes, and they land on the not-authorized page.

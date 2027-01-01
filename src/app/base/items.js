@@ -87,7 +87,7 @@ export const fieldInputs = (vals = {}, idOf = null) => {
   return B.length
     ? `<div class="g2">${B.map(
         b =>
-          `<label>${esc(b.name)} (optional)<input ${idOf ? `id="${idOf(b.key)}" data-pd="${b.key}"` : `name="${b.key}"`} autocomplete="off" maxlength="${b.max}" value="${esc(fieldValue(vals, b.key))}"></label>`,
+          `<label>${esc(b.name)} (optional)<input ${idOf ? `id="${idOf(b.key)}" data-pd="${esc(b.key)}"` : `name="${esc(b.key)}"`} autocomplete="off" maxlength="${b.max}" value="${esc(fieldValue(vals, b.key))}"></label>`,
       ).join("")}</div>`
     : "";
 };

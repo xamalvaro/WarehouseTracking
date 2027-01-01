@@ -29,7 +29,7 @@ function showTheme() {
 // ---- What you track (wave 5, src/fields.js): PO and Item # ticks, then the company's own fields, each a tick and a
 // name, and Add a field (up to OWN_MAX). The same boxes on the setup screen and in Settings (admins).
 export const ownRow = f =>
-  `<div class="tkrow" data-tid="${f.id}"><label class="chk tkon"><input type="checkbox" data-tkon${f.on ? " checked" : ""}><span class="sr">Show this field</span></label><input data-tkname maxlength="${OWN_NAME_MAX}" autocomplete="off" value="${esc(f.name)}" placeholder="Field name, like BOL" aria-label="Field name"></div>`;
+  `<div class="tkrow" data-tid="${esc(f.id)}"><label class="chk tkon"><input type="checkbox" data-tkon${f.on ? " checked" : ""}><span class="sr">Show this field</span></label><input data-tkname maxlength="${OWN_NAME_MAX}" autocomplete="off" value="${esc(f.name)}" placeholder="Field name, like BOL" aria-label="Field name"></div>`;
 export function showCompany(c) {
   const was = COMPANY;
   setCompany(c);
@@ -95,9 +95,11 @@ function showMotion() {
 export function wireCompany() {
   $("#myTheme").innerHTML =
     `<button type="button" data-mytheme="">${swatch(COMPANY.theme)}<span>Company's theme (<span class="coth"></span>)</span></button>` +
-    THEMES.map(t => `<button type="button" data-mytheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`).join("");
+    THEMES.map(t => `<button type="button" data-mytheme="${esc(t.id)}">${swatch(t.id)}${esc(t.name)}</button>`).join(
+      "",
+    );
   $("#coTheme").innerHTML = THEMES.map(
-    t => `<button type="button" data-cotheme="${t.id}">${swatch(t.id)}${esc(t.name)}</button>`,
+    t => `<button type="button" data-cotheme="${esc(t.id)}">${swatch(t.id)}${esc(t.name)}</button>`,
   ).join("");
   // The demo (ADR 0026): every buyer is the same admin, so the rules refuse their changes to the company's name, contact,
   // logo and theme, and to People, for the next visitor. Shown locked, with why; People's rows have no buttons (showPeople).

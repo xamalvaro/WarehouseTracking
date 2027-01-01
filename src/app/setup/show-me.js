@@ -271,8 +271,9 @@ export async function showMe(id) {
     setLabSeen(true);
     $("#labWhat").value = LB.what;
     renderLabels();
-    if (LB.face && $("#labFace").querySelector(`option[value="${LB.face}"]`)) $("#labFace").value = LB.face;
-    if (LB.shelf && $("#labShelf").querySelector(`option[value="${LB.shelf}"]`)) $("#labShelf").value = LB.shelf;
+    if (LB.face && $("#labFace").querySelector(`option[value="${CSS.escape(LB.face)}"]`)) $("#labFace").value = LB.face;
+    if (LB.shelf && $("#labShelf").querySelector(`option[value="${CSS.escape(LB.shelf)}"]`))
+      $("#labShelf").value = LB.shelf;
     showLabels();
     const what = {
       rack: `${esc(r ? r.name : "")}'s rack labels`,

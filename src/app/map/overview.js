@@ -54,7 +54,7 @@ export function renderOverview() {
       .map(f => {
         const all = onFace(f.id),
           p = all.reduce((a, i) => a + along(i), 0) / levelRoom(RK(f.rack));
-        return `<button class="row" type="button" data-face="${f.id}" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}, ${Math.round(p * 100)}% full"><span class="chip">${f.letter}</span><span class="nm">${faceName(f.id)}<small>${RK(f.rack).name} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
+        return `<button class="row" type="button" data-face="${esc(f.id)}" aria-label="Walk into ${esc(faceName(f.id))}, ${esc(RK(f.rack).name)}, ${Math.round(p * 100)}% full"><span class="chip">${esc(f.letter)}</span><span class="nm">${esc(faceName(f.id))}<small>${esc(RK(f.rack).name)} · ${plural(all.length, "item", "items")}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f.id)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
       })
       .join("") +
     // Then a row per shelf (BA:6c), by letter: how full its levels are; tap it for its shelf view.
@@ -64,7 +64,7 @@ export function renderOverview() {
         const f = r.id + r.reach,
           all = onFace(f),
           p = all.reduce((a, i) => a + along(i), 0) / (r.len * r.levels.length);
-        return `<button class="row" type="button" data-face="${f}" aria-label="Open ${esc(r.name)}, ${Math.round(p * 100)}% full"><span class="chip shelfchip">${r.letter}</span><span class="nm">${esc(r.name)}<small>Shelf · ${plural(all.length, "item", "items")}${r.levelsGuess ? ` · <span class="chk-this">levels: check this</span>` : ""}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
+        return `<button class="row" type="button" data-face="${esc(f)}" aria-label="Open ${esc(r.name)}, ${Math.round(p * 100)}% full"><span class="chip shelfchip">${esc(r.letter)}</span><span class="nm">${esc(r.name)}<small>Shelf · ${plural(all.length, "item", "items")}${r.levelsGuess ? ` · <span class="chk-this">levels: check this</span>` : ""}${filtering() ? ` · <span class="mt">${all.filter(matchF).length} match</span>` : ""}</small></span>${gaugeSvg(f)}<span class="pc">${Math.round(p * 100)}%</span></button>`;
       })
       .join("") +
     // Then a row per floor storage (BA:5): how much of its floor its loads take; tap it for its floor view.
@@ -190,8 +190,8 @@ function renderSpace() {
       `<table class="sptbl spsplit">${head("The building", ["Sq ft", "Of building"])}<tbody>${S.split
         .map(r =>
           r.sqft === null
-            ? `<tr><td>${r.name}</td><td colspan="2" class="num legend">${r.name === "Floor space" && S.notMeasured.length ? "Needs every size" : "Needs every rack's depth"}</td></tr>`
-            : `<tr><td>${r.name}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.of)}</td></tr>`,
+            ? `<tr><td>${esc(r.name)}</td><td colspan="2" class="num legend">${r.name === "Floor space" && S.notMeasured.length ? "Needs every size" : "Needs every rack's depth"}</td></tr>`
+            : `<tr><td>${esc(r.name)}</td><td class="num">${num(r.sqft)}</td><td class="num">${pc(r.of)}</td></tr>`,
         )
         .join("")}</tbody></table>` +
       `<p class="legend">Floor space is walkways, stage zones, floor storage and open floor. <b>Used: ${num(S.floorUsed.sqft)} sq ft</b> (${pc(S.floorUsed.of)} of the building), by loads in floor storage and on the floor – other.${
@@ -326,7 +326,7 @@ function itemLi(i, why) {
   const lv = onFloor(i) ? null : levelOf(i),
     p = problems(i),
     where = placeText(i);
-  return `<li><button type="button" data-item="${i.id}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc([p[0], i.flag && flagWords(i)].filter(Boolean).join(". ")) : `${esc(where)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
+  return `<li><button type="button" data-item="${esc(i.id)}"><b>${why ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${why ? esc([p[0], i.flag && flagWords(i)].filter(Boolean).join(". ")) : `${esc(where)} · ${esc(i.by)}, ${when(i.t)}`}</small></button></li>`;
 }
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.

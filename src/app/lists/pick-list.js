@@ -199,7 +199,7 @@ export function renderPick() {
           said.add(by + note);
           return (
             head +
-            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${it.id}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(holdWhy(it))}</span>` : ""}${by ? ` <span class="reqtag">Requested by ${esc(by)}</span>` : ""}${note ? `<span class="reqsaid${again ? " again" : ""}">“${esc(note)}”</span>` : ""}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${it.id}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
+            `<li class="${it.shippedAt ? "done" : held ? "held" : pk ? "here" : ""}"><label class="chk"><input type="checkbox" data-pk="tick" data-id="${esc(it.id)}"${pk || it.shippedAt ? " checked" : ""}${it.shippedAt || held ? " disabled" : ""}><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}${held ? ` <span class="holdtag">On hold: ${esc(holdWhy(it))}</span>` : ""}${by ? ` <span class="reqtag">Requested by ${esc(by)}</span>` : ""}${note ? `<span class="reqsaid${again ? " again" : ""}">“${esc(note)}”</span>` : ""}<small>${esc(placeText(it))} · label ${esc(labelWords(it.code))}</small></span></label><button class="xbtn" type="button" data-pk="rm" data-id="${esc(it.id)}" aria-label="Remove ${esc(itemName(it))} from the list">✕</button></li>`
           );
         })
         .join("") +
@@ -292,7 +292,7 @@ export function wirePickList() {
     PL.picked = c.checked ? [...new Set([...PL.picked, id])] : PL.picked.filter(x => x !== id);
     persist();
     renderPick();
-    $(`#pickBody [data-pk="tick"][data-id="${id}"]`)?.focus({ preventScroll: true });
+    $(`#pickBody [data-pk="tick"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   });
   $("#pick").addEventListener("click", e => {
     const q = e.target.closest("[data-rq]");

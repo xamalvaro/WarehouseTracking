@@ -1,0 +1,7 @@
+# 2027-01-01: Clean saved values before showing them (QA ticket 5)
+
+- Done: every screen that builds its HTML from saved data puts ids, names, sizes and counts through `esc()` (or makes them numbers): search, overview, trends, pick list, needs a spot, counts, scan sheet, labels, truck pages, bills, Shipped and the customer page. `firestore.rules`: a new item's id has the shape the app makes, and a new or changed count has the app's five numbers. `firebase.json`: our pages can't be shown inside another site, and a Content Security Policy that only reports for now.
+- Evidence: `tests/unit/clean-html.test.js` lists any saved id, name or code put into HTML without `esc()`; the browser test checks one odd id, size and count as an admin and as a customer (shown failing first), and runs with the policy enforced; `tests/publish.test.js` keeps the fingerprints of the scripts written in our pages up to date; the emulator test has a worker saving counts and items.
+- The rules' 1,000-step limit: nothing added to changing an item. The fullest items that Edit details and a hold still save were measured before and after: the same.
+- Merge danger: **two-way door**, blast radius every screen. The rules go out with the site; an id or a count from before is left alone.
+- Later: Google sign-in can't be tried in the browser test, so the policy is switched from reporting to blocking only after a signed-in check on the Test copy.

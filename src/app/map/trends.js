@@ -84,8 +84,8 @@ export function renderTrends() {
   $("#trends").innerHTML =
     `<p class="tsub">Moves recorded each day, last 7 days · ${wk} in all</p><div class="chartwrap">${trendSvg(days)}<div class="ttip" hidden></div></div>
  <details class="tdata"><summary>Show as a table</summary><table><thead><tr><th>Day</th><th>Moves</th></tr></thead><tbody>${days.map((x, k) => `<tr><td>${dayName(x.d, k)} ${x.d.toLocaleDateString([], { month: "short", day: "numeric" })}</td><td>${x.n}</td></tr>`).join("")}</tbody></table></details>
- <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x => `<li><button type="button" data-face="${x.f}"><b>${faceName(x.f)}</b> · ${esc(lvWords(x.l))}<small>${Math.round(x.p * 100)}% full · ${RK(FC(x.f).rack).name}</small></button></li>`).join("")}</ul>
- <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${i.id}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${esc(placeText(i))}</small></button></li>`).join("")}</ul>`;
+ <h4 class="hh">Fullest levels</h4><ul class="list">${full.map(x => `<li><button type="button" data-face="${esc(x.f)}"><b>${esc(faceName(x.f))}</b> · ${esc(lvWords(x.l))}<small>${Math.round(x.p * 100)}% full · ${esc(RK(FC(x.f).rack).name)}</small></button></li>`).join("")}</ul>
+ <h4 class="hh">Sitting longest</h4><ul class="list">${old.map(i => `<li><button type="button" data-item="${esc(i.id)}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Not moved since ${when(i.t)} · ${esc(placeText(i))}</small></button></li>`).join("")}</ul>`;
   const wrap = $("#trends .chartwrap"),
     tip = wrap.querySelector(".ttip"),
     svg = wrap.querySelector("svg");
