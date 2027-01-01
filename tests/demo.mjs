@@ -19,7 +19,7 @@ const fnRequire = createRequire(new URL("../functions/package.json", import.meta
 fnRequire("firebase-admin/app").initializeApp({ projectId: PROJECT });
 const auth = fnRequire("firebase-admin/auth").getAuth(),
   db = fnRequire("firebase-admin/firestore").getFirestore();
-const { resetDemo } = await import("../functions/demo.js");
+const { demoToken, resetDemo, TRIPS_MAX } = await import("../functions/demo.js");
 const DEMO_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false, demo: true }],
   REAL_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false }];
 
@@ -29,7 +29,7 @@ mkdirSync(SHOTS, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const server = http.createServer((q, r) => {
   let p = decodeURIComponent(new URL(q.url, BASE).pathname);
-  if (p === "/") p = "/index.html";
+  if (p.endsWith("/")) p += "index.html";
   const f = join(DIST, p);
   if (!f.startsWith(DIST) || !existsSync(f)) { r.writeHead(404); return r.end("not found"); }
   r.writeHead(200, { "content-type": TYPES[extname(p)] || "application/octet-stream", "cache-control": "no-cache" });
@@ -167,6 +167,51 @@ try {
   ok("the demo's tour ends with the sample file: the ring on its button, then on its check; 6 items imported, 4 on racks, and found by search", im.button && im.tall && im.go && /4 go where the file says/.test(im.check) && im.saved && im.placed === 4 && im.onMap && im.found, JSON.stringify(im));
   ok("no errors on the phone", B.errors.length === 0, B.errors.slice(0, 3).join(" | "));
   await B.ctx.close();
+  // ---- Take a look: Client, Driver and Billing, from the sign-in screen ----
+  const C = await visitor({ ...devices["Pixel 7"] }), cp = C.page;
+  const looks = await cp.evaluate(() => [...document.querySelectorAll("[data-demo]")].map(b => { const r = b.getBoundingClientRect(); return r.height >= 43.5 && r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth; }));
+  ok("the demo's sign-in screen on a phone: Client, Driver and Billing, each at least 44 px tall and whole", looks.length === 3 && looks.every(Boolean), JSON.stringify(looks));
+  await cp.click('[data-demo="client"]');
+  const theirs = SAMPLE.docs.filter(([p, d]) => p.startsWith("items/") && d.customer === "Harbor Glass Co" && !d.shippedAt).length;
+  ok("…Client opens the customer's own page with their items and last month's bill, though nobody has opened the map since the reset",
+    !!(await until(async () => (await cp.textContent("#cuName")) === "Harbor Glass Co" && (await cp.textContent("#cuTiles b")) === String(theirs), 15000)) && !!(await until(() => cp.isVisible("#cuTabBills"), 5000)));
+  await cp.screenshot({ path: SHOTS + "demo-client-phone.png" });
+  await cp.click("#cuTabBills");
+  await cp.click("#cuBillList button");
+  ok("…their bill has storage, handling, supplies and the other charge", /Storage.*Handling.*Supplies.*Stretch wrap.*Saturday delivery/s.test(await cp.textContent("#cuBill")));
+  await cp.screenshot({ path: SHOTS + "demo-client-bill-phone.png" });
+  await cp.click('#cust [data-acct="out"]');
+  ok("…Sign out goes back to the demo's sign-in screen", !!(await cp.waitForSelector('[data-demo="driver"]', { state: "visible", timeout: 15000 }).catch(() => null)));
+  await cp.click('[data-demo="driver"]');
+  const atStop = !!(await cp.waitForSelector('[data-do="done"]', { timeout: 15000 }).catch(() => null)), first = atStop && (await cp.textContent("#main h1"));
+  await cp.screenshot({ path: SHOTS + "demo-driver-phone.png" });
+  await new Promise(r => setTimeout(r, 500)); // a tap this soon after the page is drawn is taken for a double tap
+  await cp.click('[data-do="done"]').catch(() => {});
+  const mark = await until(() => get(`trips/${new URL(cp.url()).hash.slice(1)}/marks/0`), 8000);
+  ok("…Driver opens a trip at its first stop, and Drop-off done is saved", first === "Ridgeview Elementary" && !!mark?.done, `${first} ${JSON.stringify(mark)}`);
+  const one = cp.url();
+  await cp.click(".demoback");
+  await cp.click('[data-demo="driver"]', { timeout: 15000 });
+  ok("…pressed again, it is a new trip with no stop done", !!(await until(async () => cp.url().includes("/driver/") && cp.url() !== one && (await cp.textContent("#main h1")) === "Ridgeview Elementary", 15000)));
+  let latest = "";
+  for (let k = 0; k < TRIPS_MAX; k++) latest = (await demoToken({ auth, db, copies: DEMO_COPIES, project: PROJECT, as: "driver" })).trip;
+  ok("…at most 20 trips at once: the oldest goes, with its plan and what was pressed", (await list("trips")).length === TRIPS_MAX && (await list("plans")).length === TRIPS_MAX && !(await get(`trips/${new URL(one).hash.slice(1)}/marks/0`)));
+  ok("no errors on that phone", C.errors.length === 0, C.errors.slice(0, 3).join(" | "));
+  await C.ctx.close();
+  const M = await visitor(), mp = M.page;
+  await mp.screenshot({ path: SHOTS + "demo-look-desktop.png" });
+  await mp.click('[data-demo="billing"]');
+  ok("…Billing opens the Bills page as the demo admin, with this month's bills, real prices and no card over it", !!(await until(async () => (await mp.isVisible("#billPage")) && /Harbor Glass Co/.test(await mp.textContent("#billBody")), 30000)) && !(await mp.$("#billPlaceholder")) && !(await mp.$("#demoCard")));
+  await mp.screenshot({ path: SHOTS + "demo-billing-desktop.png" });
+  // A delay the driver reports shows on the map and leads to the plan.
+  await put(`trips/${latest}/marks/1`, { done: null, late: { min: 30, why: "traffic", note: "" }, at: new Date() });
+  await mp.goto(BASE);
+  await mp.click("#late [data-late]", { timeout: 30000 }).catch(() => {});
+  ok("…a driver's delay shows on the map, and a tap opens that trip's truck plan, nothing on it out of date", !!(await until(() => mp.evaluate(() => /Send to driver[^]*It works until[^]*Pine Valley Library[^]*30 minutes late/.test(document.body.innerText) && !/left to do again|plan has changed/.test(document.body.innerText)), 8000)));
+  await mp.screenshot({ path: SHOTS + "demo-late-desktop.png" });
+  ok("no errors on that computer", M.errors.length === 0, M.errors.slice(0, 3).join(" | "));
+  await M.ctx.close();
+
   // Nothing the visitors did reached a collection the sample doesn't write.
   ok("9C: the sample's requests and shipping record are there for the pick list and Shipped", (await list("requests")).length === 1 && (await list("shipments")).length === 1);
 } catch (e) {

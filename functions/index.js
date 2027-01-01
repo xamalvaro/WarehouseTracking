@@ -13,7 +13,8 @@
 // Each writes when it last ran (or why it failed) to meta/alerts, which Settings › Email alerts shows.
 // The words of each email are in alerts.js.
 // A demo copy (9C, ADR 0026: "demo": true in copies.json) gets none of these, and two of its own instead (demo.js):
-// - demoSignIn: Try the demo on the sign-in screen asks it for a sign-in as the shared demo admin.
+// - demoSignIn: Try the demo on the sign-in screen asks it for a sign-in as the shared demo admin; its Client and Driver
+//   buttons, for one as a customer contact and for a driver's trip.
 // - demoReset: every night at 3, the sample warehouse is put back.
 // Which set a copy gets is decided when firebase deploy reads this file for that project (GCLOUD_PROJECT), so the demo's
 // functions are never published to GK's or a customer's copy.
@@ -192,10 +193,10 @@ export const reportError = onCall({ invoker: "public", cors: true, maxInstances:
 
 // ---- the demo copy (9C, ADR 0026) ----
 // Try the demo: a sign-in as the shared demo admin, for anyone (no sign-in needed to ask). At most 3 at once, so a
-// flood of presses costs nothing much; each answer is a few reads.
-export const demoSignIn = !DEMO ? undefined : onCall({ invoker: "public", cors: true, maxInstances: 3 }, async () => {
+// flood of presses costs nothing much; each answer is a few reads. data.as: "client" or "driver" (demoToken).
+export const demoSignIn = !DEMO ? undefined : onCall({ invoker: "public", cors: true, maxInstances: 3 }, async req => {
   try {
-    return await demoToken({ auth: getAuth(), db, copies: COPIES, project: project() });
+    return await demoToken({ auth: getAuth(), db, copies: COPIES, project: project(), as: req.data?.as });
   } catch (e) {
     logger.error(`Try the demo: ${e.message}`);
     throw new HttpsError("unavailable", "The demo couldn't start. Try again in a minute.");

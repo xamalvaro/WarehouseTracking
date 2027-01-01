@@ -29,7 +29,9 @@ service cloud.firestore {
     // Every field is checked, so a broken or oversized record can never be saved.
     // Customer and item number are optional: items from before they existed have none, and an unknown item (unknown: true)
     // is saved before anyone knows them. Only an unknown item may have an empty job.
-    function validItem(d) {
+    function validItem(d) { return validDetails(d) && validPlace(d); }
+    // What the item is: none of it depends on where the item is, so a save that changes none of it skips this (validChange).
+    function validDetails(d) {
       return d.keys().hasOnly(['code', 'customer', 'job', 'po', 'itemNo', 'c1', 'c2', 'c3', 'c4', 'c5', 'unknown', 'note', 'type', 'l', 'w', 'h', 'weight', 'rack', 'side', 'level', 'at', 'flag',
                                'by', 't', 'hist', 'addedAt', 'addedBy', 'shippedAt', 'dock', 'status', 'floor', 'stacked', 'floorNote',
                                'seenAt', 'pin', 'damage', 'hold', 'ch'])
@@ -47,13 +49,21 @@ service cloud.firestore {
         && num(d.l, 1, 1200) && num(d.w, 1, 1200) && num(d.h, 1, 1200)
         // Weight (BA:4a): optional, whole pounds 1 to 10,000 (MAX_LBS in src/model.js).
         && (opt(d, 'weight') || (d.weight is int && num(d.weight, 1, 10000)))
-        && d.status in ['stored', 'needsSpot', 'shipped']
-        && str(d.by, 1, 60) && d.t is number
-        && d.flag is bool
         && (opt(d, 'note') || str(d.note, 0, 300))
-        && (opt(d, 'hist') || (d.hist is list && d.hist.size() <= 60))
         && (opt(d, 'addedAt') || d.addedAt is number)
         && (opt(d, 'addedBy') || str(d.addedBy, 3, 254))
+        // Damaged on arrival (7A): a few words of what was damaged, 1 to 100 characters (DAMAGE_MAX in src/model.js),
+        // not only spaces; null once cleared.
+        && (opt(d, 'damage') || d.damage == null || (str(d.damage, 1, 100) && d.damage.matches('(?s).*\\S.*')))
+        // Hold (6A): why an admin stopped it shipping, 1 to 100 characters (HOLD_MAX in src/model.js); null once released.
+        && (d.get('hold', null) == null || (str(d.hold, 1, 100) && d.hold.matches('(?s).*\\S.*')));
+    }
+    // Where it is, who moved it and when: every field validChange lets change without validDetails is checked here.
+    function validPlace(d) {
+      return d.status in ['stored', 'needsSpot', 'shipped']
+        && str(d.by, 1, 60) && d.t is number
+        && d.flag is bool
+        && (opt(d, 'hist') || (d.hist is list && d.hist.size() <= 60))
         && (opt(d, 'dock') || d.dock is number)
         && (d.status == 'shipped') == ('shippedAt' in d && d.shippedAt is number)
         // On the floor (BA:4b, ADR 0011): floor is the floor storage's letter, with no rack; null once the load has left
@@ -72,11 +82,6 @@ service cloud.firestore {
         && (opt(d, 'pin') || d.pin == null
               || (d.pin is map && d.pin.keys().hasOnly(['x', 'y']) && num(d.pin.get('x', null), -100000, 100000)
                   && num(d.pin.get('y', null), -100000, 100000) && other(d)))
-        // Damaged on arrival (7A): a few words of what was damaged, 1 to 100 characters (DAMAGE_MAX in src/model.js),
-        // not only spaces; null once cleared.
-        && (opt(d, 'damage') || d.damage == null || (str(d.damage, 1, 100) && d.damage.matches('(?s).*\\S.*')))
-        // Hold (6A): why an admin stopped it shipping, 1 to 100 characters (HOLD_MAX in src/model.js); null once released.
-        && (d.get('hold', null) == null || (str(d.hold, 1, 100) && d.hold.matches('(?s).*\\S.*')))
         // On a rack: side w or e (c from long ago); on a shelf (BA:6): the side it's reached from, f (front) or b (back).
         && (d.rack == null
               ? (d.status != 'stored' || onFloor(d))
@@ -152,9 +157,10 @@ service cloud.firestore {
     function holdName(v) { return v.replace('\\s+', ' ').trim().lower(); }
     function holdKey(c, j) { return holdName(j) == '' ? holdName(c) : holdName(c) + '\n' + holdName(j); }
     function heldAll(d) {
-      let c = d.get('customer', '');
+      let c = holdName(d.get('customer', ''));
+      let j = holdName(d.job);
       return c != '' && exists(/databases/$(database)/documents/meta/holds)
-        && get(/databases/$(database)/documents/meta/holds).data.holds.keys().hasAny([holdKey(c, ''), holdKey(c, d.job)]);
+        && get(/databases/$(database)/documents/meta/holds).data.holds.keys().hasAny([c, j == '' ? c : c + '\n' + j]);
     }
     // Everyone on the list reads them (the pick list says why); admins put them on and release them, one a save (last: its
     // key), so the one that changed can be checked. At most 200.
@@ -179,6 +185,26 @@ service cloud.firestore {
     // only the items changed since it last heard. An older app doesn't send it: refused (the phone is told to reload),
     // or its change would never reach the phones catching up.
     function stamped(d) { return d.get('ch', null) == request.time; }
+    // A change to an item. A save may take 1,000 steps in all, and every check at once took a full item over it, so shipping
+    // was refused (2027-01-01; now about half is free). So what the item is (validDetails) is checked only when it changes:
+    // not when only the fields listed here do, each checked by validPlace or stamped. And each keeps check runs only when
+    // its field is gone: a new one goes on that list too, or it never runs (tests/unit/items.test.js checks).
+    function validChange(d, before) {
+      let diff = d.diff(before);
+      let gone = diff.removedKeys();
+      return stamped(d) && validPlace(d) && sameAdded(d, before)
+        && (diff.affectedKeys().hasOnly(['rack', 'side', 'level', 'at', 'floor', 'stacked', 'floorNote', 'seenAt', 'pin', 'status',
+                                         'shippedAt', 'dock', 'flag', 'by', 't', 'hist', 'ch']) || validDetails(d))
+        // A whole weight sent as 50.0 counts as unchanged, so its kind is checked here.
+        && (opt(d, 'weight') || d.weight is int)
+        && (gone.size() == 0
+              || ((!('weight' in gone) || keepsWeight(d, before))
+                  && (!gone.hasAny(['c1', 'c2', 'c3', 'c4', 'c5']) || keepsOwn(d, before))
+                  && (!gone.hasAny(['floor', 'floorNote', 'seenAt', 'pin', 'damage'])
+                        || (keepsFloor(d, before) && keepsFloorNote(d, before) && keepsSeenAt(d, before)
+                            && keepsPin(d, before) && keepsDamage(d, before)))))
+        && seenNow(d, before) && keepsHold(d, before);
+    }
     match /items/{id} {
       allow read: if allowed();
       allow create: if allowed() && validItem(request.resource.data) && stamped(request.resource.data)
@@ -186,12 +212,7 @@ service cloud.firestore {
         && request.resource.data.get('addedAt', null) is number
         && request.resource.data.addedAt <= request.time.toMillis() + 5 * 60 * 1000
         && seenNow(request.resource.data, {}) && (request.resource.data.get('hold', null) == null || admin());
-      allow update: if allowed() && validItem(request.resource.data) && stamped(request.resource.data) && sameAdded(request.resource.data, resource.data)
-        && keepsWeight(request.resource.data, resource.data) && keepsFloor(request.resource.data, resource.data)
-        && keepsFloorNote(request.resource.data, resource.data) && keepsSeenAt(request.resource.data, resource.data)
-        && keepsPin(request.resource.data, resource.data) && keepsOwn(request.resource.data, resource.data)
-        && keepsDamage(request.resource.data, resource.data) && seenNow(request.resource.data, resource.data)
-        && keepsHold(request.resource.data, resource.data);
+      allow update: if allowed() && validChange(request.resource.data, resource.data);
       // Shipped items: anyone (the 60-day cleanup), once it shipped 59 days ago or more (a day for a phone clock running
       // fast): phones catching up keep shipped items for 8 days and would never hear an earlier delete.
       // Any other item only with its deleted note (below), so phones catching up take it off their map too: an item

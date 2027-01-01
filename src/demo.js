@@ -8,14 +8,24 @@ import { setupPlan } from "./setup.js";
 import { EMPTY_LAYOUT, PLAN_VERSION } from "./layout.js";
 import { EMPTY_RACK_SETUP, nextLetters, buildRacks } from "./racks.js";
 import { codeFor, ITEM_START, alongOf, toDoc } from "./model.js";
-import { viewKey } from "./storage.js";
+import { viewKey, viewsOf } from "./storage.js";
 import { shipmentsOf, customerCopyOf } from "./shipments.js";
 import { slipDay, slipNo } from "./slip.js";
+import { billingOf, billsFor, closedBills, customerCopy, monthBefore, monthOf, supplyCharge } from "./billing.js";
+import { truckDoc, usualTruck } from "./ourtrucks.js";
 
 // The one account every demo visitor signs in as: an admin, so buyers see Settings too (9C, agreed with Alvaro).
 export const DEMO_EMAIL = "demo@example.com",
   DEMO_UID = "demo-visitor",
   DEMO_NAME = "Demo visitor";
+// Take a look (the sign-in screen's Client, Driver and Billing buttons, 2027-01-01): Client signs in as this contact of
+// the first customer below, on their own read-only page. Billing is the demo admin, and Driver needs no sign-in.
+export const CLIENT_EMAIL = "jo@example.com",
+  CLIENT_UID = "demo-client",
+  CLIENT_NAME = "Jo";
+// Raised by one when the sample changes in a way a view needs at once: the next press then puts the new sample in place,
+// not the next 3 AM.
+export const DEMO_SAMPLE = 2;
 // When the sample is put back each night, in the copy's time zone (ALERTS_TIME_ZONE, Los Angeles unless set). The
 // sign-in screen (index.html, #gDemo) and the demo card (src/main.js) say it in words: change them together.
 export const DEMO_RESET = "every day 03:00";
@@ -47,7 +57,7 @@ const LEVELS = [
 const DEPTH = 48;
 
 const CUSTOMERS = [
-  { name: "Harbor Glass Co", jobs: ["Ridgeview Elementary", "Lakeside Clinic", "Oak Street Lofts"], contact: "jo@example.com" },
+  { name: "Harbor Glass Co", jobs: ["Ridgeview Elementary", "Lakeside Clinic", "Oak Street Lofts"], contact: CLIENT_EMAIL },
   { name: "Summit Millwork", jobs: ["Pine Valley Library", "Westgate Offices"], contact: "lee@example.com" },
   { name: "Northline Steel", jobs: ["Riverside Hospital Wing B", "Maple Court Apartments"] },
   { name: "Cedar Ridge Cabinets", jobs: ["Hillcrest Middle School", "Oak Street Lofts"] },
@@ -192,6 +202,30 @@ export function demoData(now = Date.now()) {
   const asks = onRacks.filter(it => it.customer === CUSTOMERS[1].name && !it.hold).slice(0, 2);
   docs.push(["requests/demo-request-1", { view: viewKey(CUSTOMERS[1].name), name: CUSTOMERS[1].name, by: CUSTOMERS[1].contact, codes: asks.map(it => it.code), note: "Can these go out Thursday morning?", status: "open" }]);
 
+  // Each customer's list on their own page, as staff phones save it (src/sync.js): there before anyone opens the map.
+  for (const [key, v] of viewsOf(items, now, pickIds.map(id => items.find(i => i.id === id).code))) docs.push([`views/${key}`, v]);
+
+  // Billing: made-up prices, a few charges, and last month closed. One customer's bill is sent to their page; the others
+  // are left to try Check and send on.
+  const rates = { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "days", handling: { pallet: { in: 6, out: 6 }, crate: { in: 8, out: 8 } }, supplies: [{ name: "Stretch wrap", cents: 1200 }, { name: "Pallet", cents: 1500 }], send: true },
+    settings = billingOf(rates),
+    last = monthBefore(monthOf(now)),
+    by = { by: PEOPLE[0].short, email: PEOPLE[0].email },
+    used = (c, supply, qty, at) => ({ ...supplyCharge({ customer: c.name, supply: settings.supplies[supply], qty, now: at }), at, ...by }),
+    lastAt = new Date(now).setDate(0), // the last day of last month
+    charges = [
+      used(CUSTOMERS[0], 0, 3, lastAt),
+      { ...used(CUSTOMERS[0], 0, 1, lastAt), kind: "manual", desc: "Saturday delivery", unit: 8500, cents: 8500 },
+      used(CUSTOMERS[1], 1, 2, now - HOUR),
+    ].map((c, k) => ({ id: `demo-charge-${k + 1}`, ...c })),
+    bills = billsFor({ items, charges, settings, month: last, now });
+  docs.push(["meta/billing", rates]);
+  for (const { id, ...c } of charges) docs.push([`charges/${id}`, c]);
+  docs.push([`bills/${last}`, { month: last, ...by }]);
+  for (const b of closedBills(bills)) docs.push([`bills/${last}_${b.key}`, { ...b, ...by }]);
+  const sent = bills.customers.find(b => b.key === viewKey(CUSTOMERS[0].name));
+  docs.push([`sent/${last}_${sent.key}`, customerCopy(last, sent, now)]);
+
   // The floor plan, racks, company, people and customer contacts.
   docs.push(["meta/layout", { v: PLAN_VERSION, items: plan.items, rev: 1, updatedBy: PEOPLE[0].short, updatedAt: now - 30 * DAY }]);
   docs.push(["meta/racks", { racks: plan.racks, updatedBy: PEOPLE[0].short, updatedAt: now - 30 * DAY }]);
@@ -206,6 +240,22 @@ export function demoData(now = Date.now()) {
   return { docs, labels: n };
 }
 
+// What Driver opens, one for each visitor, so nobody gets one that is already done: a saved truck plan with three stops
+// and the trip made from it, as Save and Send to driver write them (savePlan and sendTrip in src/sync.js) but for at and
+// made, the database's time. A plan of its own, because a plan's newest link is the only one meant to be in use: a delay
+// reported on the trip leads from the map to this plan. id: the plan's. Returns { plan, trip, staff }.
+export function demoTrip(id, company) {
+  const items = demoData().docs.filter(([p, d]) => p.startsWith("items/") && d.rack && d.type === "pallet" && !d.hold).map(([p, d]) => ({ id: p.slice(6), ...d })),
+    stops = ["Ridgeview Elementary", "Pine Valley Library", "Granite Bay Hotel"].map((name, k) => ({ name, items: items.filter(it => it.job === name).slice(0, k === 1 ? 2 : 3) })),
+    ids = stops.flatMap(s => s.items.map(it => it.id)),
+    name = "Morning deliveries";
+  return {
+    plan: { name, truck: truckDoc(usualTruck("box")), ids, by: "job", order: stops.map(s => s.name.toLowerCase()), stackOn: [], fit: ids.length, of: ids.length, stops: stops.length, who: PEOPLE[0].short, save: "demo", was: "" },
+    trip: { company, theme: "teal", name, plan: id, stops: stops.map(s => ({ name: s.name, n: s.items.length })), off: false, doneAt: null },
+    staff: { who: PEOPLE[0].short, stops: stops.map(s => ({ items: s.items.map(it => ({ id: it.id, code: it.code, job: it.job, customer: it.customer, view: viewKey(it.customer) })) })) },
+  };
+}
+
 // The fields the writer sets to the database's time when it writes the sample, by collection (firestore.rules wants
 // them so: an item's ch for catch-up sync, ADR 0016; a request's at; a shipping record's and its copy's saved).
-export const DEMO_STAMPS = { items: ["ch"], requests: ["at"], shipments: ["saved"], shipped: ["saved"] };
+export const DEMO_STAMPS = { items: ["ch"], requests: ["at"], shipments: ["saved"], shipped: ["saved"], views: ["at"], bills: ["closedAt"], sent: ["sentAt"] };

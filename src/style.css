@@ -696,6 +696,10 @@ body.locked{overflow:hidden}
 .legallinks a{display:inline-flex;align-items:center;min-height:44px;color:var(--accentT)}
 .cuwrap>.legallinks{margin-top:14px!important}
 .gdemonote{margin:10px 0 0!important;font-size:14px}
+.gatebox .gdemolook{margin:14px 0 8px;font-size:15px}
+.gdemoviews{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gdemoviews .btn{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;gap:2px;padding:10px 6px;text-align:center;white-space:normal}
+.gdemoviews small{font-size:13px;line-height:1.3;font-weight:400;color:var(--mist)}
 #gDemoMsg{margin:10px 0 0}
 #gDemoMsg:empty{display:none}
 #gVerify .msg{margin:10px 0 0}
