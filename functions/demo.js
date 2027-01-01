@@ -31,13 +31,17 @@ export async function demoToken({ auth, db, copies, project, as = "", now = Date
   return { token: await signInAs(auth, DEMO_UID, DEMO_EMAIL, DEMO_NAME) };
 }
 
-// A trip of the visitor's own, with its plan, gone at the next reset. At TRIPS_MAX, the newest one is shared instead, so a flood of
-// presses can't fill the database.
+// A trip of the visitor's own, with its plan, gone at the next reset. At TRIPS_MAX the oldest one goes first, so a flood of presses
+// can't fill the database.
 export const TRIPS_MAX = 20;
 const ID_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 async function newTrip(db, company) {
   const had = (await db.collection("trips").where("plan", ">=", "demo-").where("plan", "<", "demo.").get()).docs;
-  if (had.length >= TRIPS_MAX) return had.sort((a, b) => b.data().made.toMillis() - a.data().made.toMillis())[0].id;
+  had.sort((a, b) => a.data().made.toMillis() - b.data().made.toMillis());
+  for (const old of had.slice(0, Math.max(0, had.length - TRIPS_MAX + 1))) {
+    await db.recursiveDelete(old.ref); // what was pressed and its staff part too
+    await db.doc("plans/" + old.data().plan).delete();
+  }
   const id = Array.from({ length: 22 }, () => ID_CHARS[randomInt(62)]).join(""), // as newTripId in src/sync.js
     ref = db.doc("trips/" + id),
     planId = "demo-" + id,

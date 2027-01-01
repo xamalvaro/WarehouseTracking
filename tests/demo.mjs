@@ -19,7 +19,7 @@ const fnRequire = createRequire(new URL("../functions/package.json", import.meta
 fnRequire("firebase-admin/app").initializeApp({ projectId: PROJECT });
 const auth = fnRequire("firebase-admin/auth").getAuth(),
   db = fnRequire("firebase-admin/firestore").getFirestore();
-const { resetDemo } = await import("../functions/demo.js");
+const { demoToken, resetDemo, TRIPS_MAX } = await import("../functions/demo.js");
 const DEMO_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false, demo: true }],
   REAL_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false }];
 
@@ -193,6 +193,9 @@ try {
   await cp.click(".demoback");
   await cp.click('[data-demo="driver"]', { timeout: 15000 });
   ok("…pressed again, it is a new trip with no stop done", !!(await until(async () => cp.url().includes("/driver/") && cp.url() !== one && (await cp.textContent("#main h1")) === "Ridgeview Elementary", 15000)));
+  let latest = "";
+  for (let k = 0; k < TRIPS_MAX; k++) latest = (await demoToken({ auth, db, copies: DEMO_COPIES, project: PROJECT, as: "driver" })).trip;
+  ok("…at most 20 trips at once: the oldest goes, with its plan and what was pressed", (await list("trips")).length === TRIPS_MAX && (await list("plans")).length === TRIPS_MAX && !(await get(`trips/${new URL(one).hash.slice(1)}/marks/0`)));
   ok("no errors on that phone", C.errors.length === 0, C.errors.slice(0, 3).join(" | "));
   await C.ctx.close();
   const M = await visitor(), mp = M.page;
@@ -201,7 +204,7 @@ try {
   ok("…Billing opens the Bills page as the demo admin, with this month's bills, real prices and no card over it", !!(await until(async () => (await mp.isVisible("#billPage")) && /Harbor Glass Co/.test(await mp.textContent("#billBody")), 30000)) && !(await mp.$("#billPlaceholder")) && !(await mp.$("#demoCard")));
   await mp.screenshot({ path: SHOTS + "demo-billing-desktop.png" });
   // A delay the driver reports shows on the map and leads to the plan.
-  await put(`trips/${new URL(one).hash.slice(1)}/marks/1`, { done: null, late: { min: 30, why: "traffic", note: "" }, at: new Date() });
+  await put(`trips/${latest}/marks/1`, { done: null, late: { min: 30, why: "traffic", note: "" }, at: new Date() });
   await mp.goto(BASE);
   await mp.click("#late [data-late]", { timeout: 30000 }).catch(() => {});
   ok("…a driver's delay shows on the map, and a tap opens that trip's truck plan, nothing on it out of date", !!(await until(() => mp.evaluate(() => /Send to driver[^]*It works until[^]*Pine Valley Library[^]*30 minutes late/.test(document.body.innerText) && !/left to do again|plan has changed/.test(document.body.innerText)), 8000)));
