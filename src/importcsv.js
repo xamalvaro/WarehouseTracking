@@ -12,6 +12,7 @@
 
 import { readTyped } from "./labels.js";
 import { MAX_ITEM_NO, MAX_LBS, MAX_SIZE, itemCodes, tidyItemNo } from "./model.js";
+import { closeCustomer } from "./storage.js";
 import { OWN_VALUE_MAX } from "./fields.js";
 const ALL_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
@@ -254,12 +255,37 @@ function readRow(cells, at, unit, own) {
   return why.length ? { why } : { item, where, warn };
 }
 
+// The customers in the file that are spelled almost like another (closeCustomer): like one already known, or else like
+// another new one in the file (the one on more rows is taken as the right one, then the one named first).
+// rows: each row's customer, in file order. Returns [{ typed, name, rows: how many rows say `typed`, also: true when `name` is new too }], in file order.
+function askAbout(rows, known) {
+  const have = new Set(known.map(n => tidy(n))),
+    groups = new Map();
+  for (const typed of rows) {
+    const key = tidy(typed);
+    if (!key || have.has(key)) continue;
+    if (!groups.has(key)) groups.set(key, { typed, name: "", rows: 0 });
+    groups.get(key).rows++;
+  }
+  const taken = [];
+  for (const g of [...groups.values()].sort((a, b) => b.rows - a.rows)) {
+    g.name = closeCustomer(g.typed, known);
+    if (g.name) continue;
+    g.name = closeCustomer(g.typed, taken);
+    if (g.name) g.also = true; // the other one is new too, from this file
+    else taken.push(g.typed);
+  }
+  return [...groups.values()].filter(g => g.name);
+}
+
 // The whole file, checked. `onMap`: the items already in the warehouse (not shipped), for skipping.
 // Returns { err } when the file can't be read at all, otherwise
 // { ready: [{ line, item, where, warn, qty }], refused: [{ line, why }], skipped: [{ line, item, where, warn, qty }],
-//   ignored: ["Label", ...], hasWhere }. warn: what was read leniently in that row ([] when nothing). qty: its quantity when that isn't 1 (qtyOf), or null. where: the row's Where cell as typed ("" when empty or when the file has no Where column).
+//   ignored: ["Label", ...], hasWhere, ask }. ask: customer names still to be asked about (askAbout). known: every
+// customer name the map has. answers: what the person said to those questions, by the typed name in lower case: the
+// customer to use instead, or "" to keep it as typed. warn: what was read leniently in that row ([] when nothing). qty: its quantity when that isn't 1 (qtyOf), or null. where: the row's Where cell as typed ("" when empty or when the file has no Where column).
 // own: the company's own fields that are on ([{ id, name }], What you track): each read from a column headed with its name.
-export function readItems(text, onMap = [], own = []) {
+export function readItems(text, onMap = [], own = [], known = [], answers = new Map()) {
   if (String(text || "").length > MAX_BYTES) return { err: "This file is over 2 MB. Split it into smaller files." };
   const rows = parseCsv(text).filter(r => r.cells.some(c => c.trim()));
   if (!rows.length) return { err: "This file is empty." };
@@ -289,23 +315,33 @@ export function readItems(text, onMap = [], own = []) {
   if (!Object.keys(at).length || (missing.length === 3 && at.type === undefined && at.customer === undefined && at.job === undefined))
     return { err: "The first row must hold the column headings: Length, Width and Height at least (or Dimensions), and Customer, Job and Type if you have them. Download the template to see them." };
   if (missing.length) return { err: `No ${listWords(missing.map(k => NAME[k]))} column${missing.length > 1 ? "s" : ""}. The first row must hold the column headings: Length, Width and Height, or one Dimensions column.` };
-  if (!body.length) return { err: "This file has headings but no items." };
+  if (!body.length) return { err: "This file is empty." };
   if (body.length > MAX_ROWS) return { err: `This file has ${body.length.toLocaleString("en-US")} items. Import at most ${MAX_ROWS.toLocaleString("en-US")} at a time: split the file.` };
   const have = new Map();
   for (const it of onMap) have.set(sameKey(it), (have.get(sameKey(it)) || 0) + 1);
   const ready = [],
     refused = [],
     skipped = [];
-  for (const r of body) {
-    const x = readRow(r.cells, at, unit, own),
-      qty = qtyOf(r.cells, qtyAt, head.cells[qtyAt] || "");
+  const read = body.map(r => ({ r, x: readRow(r.cells, at, unit, own) })),
+    ask = askAbout(
+      read.map(({ x }) => x.item?.customer),
+      known,
+    );
+  for (const { r, x } of read) {
+    // A name the person said to change, said in the row's warn (never silently).
+    const use = x.item?.customer && answers.get(tidy(x.item.customer));
+    if (use) {
+      x.warn.push(`customer "${x.item.customer}" changed to "${use}"`);
+      x.item.customer = use;
+    }
+    const qty = qtyOf(r.cells, qtyAt, head.cells[qtyAt] || "");
     if (x.why) refused.push({ line: r.line, why: x.why.join("; ") });
     else if (have.get(sameKey(x.item))) {
       have.set(sameKey(x.item), have.get(sameKey(x.item)) - 1);
       skipped.push({ line: r.line, item: x.item, where: x.where, warn: x.warn, qty });
     } else ready.push({ line: r.line, item: x.item, where: x.where, warn: x.warn, qty });
   }
-  return { ready, refused, skipped, ignored, hasWhere: at.where !== undefined };
+  return { ready, refused, skipped, ignored, hasWhere: at.where !== undefined, ask: ask.filter(a => !answers.has(tidy(a.typed))) };
 }
 const listWords = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
