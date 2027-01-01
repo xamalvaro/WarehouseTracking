@@ -63,7 +63,7 @@ Scores and times are from Artificial Analysis ([OpenAI](https://artificialanalys
 
 **Why not local:** the app lives on the web, so the computer would have to stay on and reachable all day, for every warehouse. It saves about $26 a month, scores about half as well, and becomes yours to fix when it stops. It makes sense only if a buyer refuses to let questions leave the building.
 
-**Before choosing for good:** run the same 40 warehouse questions through GPT-6.2 Sol and Sonnet 5.6, and keep the one that reads more of them correctly. The server part is written so that changing the AI touches one file.
+**Before choosing for good:** run the same 40 warehouse questions through GPT-6.2 Sol and Sonnet 5.6, and keep the one that reads more of them correctly. The server part is written so that changing the AI touches one file. The test is ready in `tests/ask/`: changing `tests/ask/run.txt` on this branch makes GitHub run it with the repository secrets `ASK_TEST_OPENAI_KEY` and `ASK_TEST_CLAUDE_KEY`. Its log is public, so it prints made-up questions only, never a key. Delete both secrets and keys after choosing; the app gets its own.
 
 ## Good cop and bad cop
 
