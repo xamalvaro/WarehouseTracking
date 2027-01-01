@@ -31,17 +31,39 @@ With no signal, or if the AI is down, the normal search still works.
 
 ## What it costs to run
 
-These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 300 out per question. We'd measure real ones on the demo. Prices are from [Anthropic's price page](https://platform.claude.com/docs/en/about-claude/pricing), checked 2027-01-01.
+These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 300 out per question. We'd measure real ones on the demo. Prices are from [OpenAI](https://developers.openai.com/docs/models/gpt-6.2-sol) and [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), checked 2027-01-01. Thinking counts as tokens out, so the real cost could be higher.
 
 | Way of doing it | Per 1,000 questions | A busy warehouse, 4,400 questions a month |
 | --- | --- | --- |
-| Claude Haiku 5.5, question only | about $0.30 | about $1.30 |
-| Claude Sonnet 5.6, question only (recommended) | about $6 | about $26 |
-| Claude Haiku 5.5, sending 3,000 items every time | about $90 | about $400 |
+| GPT-6.2 Sol or Claude Sonnet 5.6, question only (recommended) | about $6 | about $26 |
+| Claude Haiku 5.5, the cheapest Claude, sending 3,000 items every time | about $90 | about $400 |
 
-- It needs its own pay-as-you-go API account. A Claude subscription can't power it.
-- Use Sonnet at its low effort setting. In [Artificial Analysis tests](https://artificialanalysis.ai/models/comparisons/claude-haiku-5-5-vs-claude-sonnet-5-6), it scored 46 for intelligence against 17 for Haiku at low effort, and started answering in about the same time (6.4 and 6.0 seconds). Those tests use harder prompts than ours, so we time both on our own questions before choosing for good.
+- It needs its own pay-as-you-go API account. A ChatGPT or Claude subscription can't power it.
 - Each person and each copy gets a daily limit, and the API account gets a monthly spending limit. The demo needs this most, because anyone can open it.
+
+## Which AI
+
+**Recommended: GPT-6.2 Sol (OpenAI, the company behind ChatGPT) at medium effort, with Claude Sonnet 5.6 as the backup.** They cost the same and score about the same, and GPT starts answering in less than half the time. Checked 2027-01-01.
+
+| Choice | Intelligence score | Starts answering | Estimated cost a month, busy warehouse | Catch |
+| --- | --- | --- | --- | --- |
+| **GPT-6.2 Sol, medium** | 48 | 2.7 seconds | $26 | None found that rules it out |
+| GPT-6.2 Sol, low | 36 | 1.4 seconds | $26 | Less accurate |
+| Claude Sonnet 5.6, low | 46 | 6.4 seconds | $26 | Slower |
+| Claude Opus 5.6, low | 59 | 8.7 seconds | $53 | Slowest good one, and more than we need |
+| Grok 5 (beta), low | 48 | 3.1 seconds | $11, then $21 after the promotion | Only open to selected enterprise teams |
+| Grok 4.7, low | 28 | 13.4 seconds | $21 | Slow and weaker |
+| Gemini Helium, low | 25 | 2.9 seconds | $20 | Weaker for a similar price |
+| DeepSeek V4.1 Flash, no thinking | 25 | 0.7 seconds | $1 to $2 | Weaker, and a Chinese company, which buyers may question |
+| GPT-6 Luna, low | 9 | 1.9 seconds | $1.30 | Weakest |
+| Claude Haiku 5.5, low | 17 | 6.0 seconds | $1.30 | Weak and not faster |
+| Local: Qwen4 35B on our own computer | 24 at its highest effort | Depends on the computer | Computer from about $1,699, plus power | One more machine to keep running |
+
+Scores and times are from Artificial Analysis ([OpenAI](https://artificialanalysis.ai/providers/openai), [Claude](https://artificialanalysis.ai/providers/anthropic), [Grok](https://artificialanalysis.ai/providers/xai), [Google](https://artificialanalysis.ai/providers/google), [DeepSeek](https://artificialanalysis.ai/providers/deepseek)). Its questions are harder than ours, so ours should be quicker. Mistral 5 is left out because only its slowest setting was tested there.
+
+**Why not local:** the app lives on the web, so the computer would have to stay on and reachable all day, for every warehouse. It saves about $26 a month, scores about half as well, and becomes yours to fix when it stops. It makes sense only if a buyer refuses to let questions leave the building.
+
+**Before choosing for good:** run the same 40 warehouse questions through GPT-6.2 Sol and Sonnet 5.6, and keep the one that reads more of them correctly. The server part is written so that changing the AI touches one file.
 
 ## Good cop and bad cop
 
