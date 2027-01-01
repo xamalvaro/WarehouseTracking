@@ -83,6 +83,9 @@ test("Shipped (9A): every word must be found; staff also search whose it is, its
   assert.deepEqual(ids("0c1t po-77"), ["a:1"]);
   assert.deepEqual(ids("po-77", true, { po: false }), [], "PO only when the company tracks it");
   assert.deepEqual(ids("ana", false), [], "the customer page never searches who shipped");
+  assert.deepEqual(ids("did the Riverside Lofts box ship?"), ["a:1"], "a question");
+  assert.deepEqual(ids("has it shipped?"), [], "a question that names nothing finds nothing");
+  assert.deepEqual(ids("did Ana ship it?", false), [], "a question never searches who shipped either");
 });
 
 // ---------- Today's activity (src/today.js) ----------

@@ -3,7 +3,7 @@ import { quick, afterPaint } from "../../motion.js";
 import { storageFreeWords } from "../../space.js";
 import * as Editor from "../../editor.js";
 import { fieldBoxes, fieldValue } from "../../fields.js";
-import { onFloor, onOther, searchWords, matchesWords } from "../../model.js";
+import { onFloor, onOther, searchWords, askedWords, matchesWords } from "../../model.js";
 import { onHold, holdWhy } from "../base/holds.js";
 import { $, esc, plural } from "../base/dom.js";
 import { SHELVES, RK, FC, isShelf, faceName, faceOfItem } from "../base/racks-drawn.js";
@@ -53,20 +53,25 @@ const wordsHit = (i, words) =>
 // What shipped in the last 8 days (all the phone keeps) that matches the text, newest first: listed when nothing in the
 // warehouse matches, so a label that left says so.
 const shippedHits = q => {
-  const words = searchWords(q.trim().toLowerCase());
-  return SHIPPED.filter(i => wordsHit(i, words)).sort((a, b) => b.shippedAt - a.shippedAt);
+  const found = words => SHIPPED.filter(i => wordsHit(i, words)).sort((a, b) => b.shippedAt - a.shippedAt),
+    list = found(searchWords(q));
+  return list.length ? list : found(askedWords(q, true));
 };
 // All items that match the filters and the typed text (text is optional when a filter is on).
 // Items that need a spot are found by text (filters are about racks, so they leave them out).
+// Nothing has every word typed: searched again as a question ("where is job 4100").
 export function search(q) {
   q = q.trim().toLowerCase();
   if (!q && !filtering()) return [];
-  const words = searchWords(q),
-    hit = i =>
-      wordsHit(i, words) ||
-      (onFloor(i)
-        ? q.length >= 4 && "on the floor".includes(q)
-        : !i.rack && q.length >= 4 && "needs a spot".includes(q));
+  const list = searchFor(q, searchWords(q));
+  if (list.length || !q) return list;
+  const words = askedWords(q);
+  return words.length ? searchFor(words.join(" "), words) : list;
+}
+function searchFor(q, words) {
+  const hit = i =>
+    wordsHit(i, words) ||
+    (onFloor(i) ? q.length >= 4 && "on the floor".includes(q) : !i.rack && q.length >= 4 && "needs a spot".includes(q));
   // Loads on the floor (BA:4b) and items that need a spot are found by text; filters are about racks.
   return [
     ...(q && !filtering() ? needsSpot.filter(hit) : []),

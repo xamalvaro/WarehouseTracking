@@ -93,6 +93,8 @@ await ana.page.locator("#nsCard").scrollIntoViewIfNeeded();
 await ana.page.screenshot({ path: SHOTS + "needs-a-spot-phone.png" });
 await sam.page.fill("#q", ""); await sam.page.locator("#q").pressSequentially("harbor", { delay: 30 }); await sam.page.waitForTimeout(250);
 ok("search finds an item that needs a spot, marked Needs a spot", /Harbor Clinic[\s\S]*Needs a spot/.test(await sam.page.textContent("#res")), await sam.page.textContent("#res"));
+await sam.page.fill("#q", ""); await sam.page.locator("#q").pressSequentially("where's the Harbor Clinic pallet?", { delay: 30 }); await sam.page.waitForTimeout(250);
+ok("…and asked as a question", (await sam.page.locator(`#res [data-item="${anaItem && anaItem.id}"]`).count()) === 1, await sam.page.textContent("#res"));
 await sam.page.click(`#res [data-item="${anaItem && anaItem.id}"]`, { timeout: 3000 }).catch(() => {});
 ok("…and tapping it there offers Find a spot", await sam.page.isVisible("#spot") && /Harbor Clinic/.test(await sam.page.textContent("#spotBody")) && (await sam.page.locator('#spotList [data-do="move"]').count()) > 0);
 await sam.page.click("#spotClose").catch(() => {});

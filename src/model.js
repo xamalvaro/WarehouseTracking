@@ -280,3 +280,18 @@ export function matchesWords(words, texts) {
   const s = texts.filter(Boolean).map(t => String(t).toLowerCase());
   return words.length > 0 && words.every(w => s.some(t => t.includes(w)));
 }
+// A question ("Where's job 4100?", "pallets for Acme"): its words without the ones that only ask, so it can be searched
+// again when nothing has every word as typed (a customer named "The Home Co" is still found as typed). A word that
+// changes the answer ("not", "over", "yesterday") stays, so those find nothing rather than the wrong items.
+// shipped: for a list of what shipped, where "did it ship" and "left" say nothing new. Only small words: [].
+const ASKING = new Set(("where wheres what whats which who when how many much is are was were do does did have has had be been can could " +
+  "i im we you me my our your their his her its it they them a an the this that these those any all some of for from to in at on by with there here " +
+  "find show get give tell see look looking need want please item items stuff thing things job jobs po label customer").split(" "));
+const SHIPPED_ASKING = new Set(["ship", "shipped", "ships", "shipping", "shipment", "shipments", "leave", "left", "gone", "go", "went", "out", "yet"]);
+const ONE_OF = { pallets: "pallet", crates: "crate", boxes: "box" };
+export function askedWords(q, shipped = false) {
+  const plain = String(q).toLowerCase().replace(/[’‘]/g, "'").split(/\s+/)
+    .map(t => t.replace(/^[("'“]+|[)"'”?!.,;:]+$/g, "").replace(/'s$/, ""))
+    .map(t => (Object.hasOwn(ONE_OF, t) ? ONE_OF[t] : t));
+  return searchWords(plain.join(" ")).filter(w => !ASKING.has(w) && !(shipped && SHIPPED_ASKING.has(w)));
+}

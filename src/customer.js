@@ -10,6 +10,7 @@ import { companyOf } from "./company.js";
 import { daysStored, dateWords as day, labelWords, REQUEST_MAX, REQUEST_NOTE_MAX as NOTE_MAX } from "./storage.js";
 import { toXlsx } from "./xlsx.js";
 import { storageListSheet, storageListFile } from "./storagelist.js";
+import { askedWords, matchesWords } from "./model.js";
 import { SHIPPED_PAGE, TYPE_WORDS, shippedMatches, shippedHtml } from "./shippedlist.js";
 import { billHtml } from "./custbill.js";
 import { billSheets, billingOf, monthWords, money } from "./billing.js";
@@ -77,7 +78,13 @@ export function start(o) {
       q = S.q.trim().toLowerCase(),
       now = Date.now();
     let list = (v && Array.isArray(v.items) ? v.items : []).map(r => ({ ...r, days: Number.isFinite(r.since) ? daysStored(r.since, now) : null }));
-    if (q) list = list.filter(r => [r.code, r.job, S.company.fields.po && r.po, S.company.fields.itemNo && r.itemNo, TYPE_WORDS[r.type]].some(x => String(x || "").toLowerCase().includes(q)));
+    if (q) {
+      // As typed first; when nothing has that, as a question or words in any order ("where is job 4100", askedWords).
+      const texts = r => [r.code, r.job, r.job && `job ${r.job}`, S.company.fields.po && r.po, S.company.fields.itemNo && r.itemNo, TYPE_WORDS[r.type]],
+        typed = list.filter(r => matchesWords([q], texts(r))),
+        words = askedWords(q);
+      list = typed.length ? typed : list.filter(r => matchesWords(words, texts(r)));
+    }
     if (S.sort === "job") list.sort((a, b) => a.job.localeCompare(b.job, undefined, { sensitivity: "base" }) || (b.days ?? -1) - (a.days ?? -1));
     return list;
   };

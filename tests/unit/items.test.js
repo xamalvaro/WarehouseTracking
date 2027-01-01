@@ -5,7 +5,7 @@ import { appSource } from "../app-source.mjs";
 import {
   codeFor, numberOf, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START,
   misfit, OVERHANG, alongOf, deepOf, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue,
-  stillHereWords, lastSeen, SEEN_MS, searchWords, matchesWords,
+  stillHereWords, lastSeen, SEEN_MS, searchWords, askedWords, matchesWords,
 } from "../../src/model.js";
 import { readFileSync } from "node:fs";
 
@@ -257,4 +257,14 @@ test("search: every word must match, and a place keeps its letter or number (QA 
   const it = ["Acme Builders · 4100", "Pallet · Large", "Aisle A, Top level, section 2", "Rack 1"];
   for (const q of ["acme 4100", "pallet large", "Aisle A", "rack 1", "large aisle a"]) assert.ok(matchesWords(searchWords(q), it), q);
   for (const q of ["acme 4200", "Aisle B", "rack 2", ""]) assert.ok(!matchesWords(searchWords(q), it), q);
+});
+
+test("search as a question: the words that only ask are left out; one that changes the answer isn't", () => {
+  const it = ["Acme Builders · 4100", "job 4100", "Pallet · Large", "Aisle A, Top level, section 2"];
+  for (const q of ["where is job 4100", "Where’s Acme's pallet?", "pallets for acme", "how many pallets do we have for Acme?", "what's in aisle a"])
+    assert.ok(matchesWords(askedWords(q), it), q);
+  for (const q of ["where is job 4200?", "boxes for acme", "what's in aisle b", "pallets not for acme", "acme over 90 days", "did job 4100 ship?"])
+    assert.ok(!matchesWords(askedWords(q), it), q);
+  assert.deepEqual(askedWords("where is my stuff?"), [], "nothing to look for: never the whole warehouse");
+  assert.deepEqual(askedWords("did job 4100 ship yet?", true), ["job 4100"], "a list of what shipped");
 });

@@ -4,6 +4,7 @@
 // shipments). Staff also see whose it is and who shipped it; a customer never does (ADR 0018).
 // No page and no Firebase here, so tests/unit/ checks the search. Styles: the .cu* rules in src/style.css.
 import { dateWords, labelWords } from "./storage.js";
+import { askedWords } from "./model.js";
 
 // How many shipments are asked for at first, and how many more each Show older adds.
 export const SHIPPED_PAGE = 30;
@@ -19,8 +20,15 @@ export const shippedWhen = (ms, now = Date.now()) =>
 // slip number or who shipped it) counts for every item in it, so "acme 0C1S" finds that label in Acme's shipments and
 // "PS-20261217-014" lists the whole shipment. fields: the company's (src/company.js) for PO and Item #.
 // staff: search whose it is, its slip and who shipped it too (the customer page searches only its items).
+// Nothing has them all: searched again as a question ("did job 4100 ship?", askedWords).
 export function shippedMatches(ships, q, fields = {}, staff = false) {
-  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean),
+    list = withWords(ships, words, fields, staff);
+  if (list.length || !words.length) return list;
+  const asked = askedWords(q, true);
+  return asked.length ? withWords(ships, asked, fields, staff) : list;
+}
+function withWords(ships, words, fields, staff) {
   const has = (xs, w) => xs.some(x => String(x || "").toLowerCase().includes(w));
   return (ships || [])
     .map(sh => {
@@ -28,7 +36,7 @@ export function shippedMatches(ships, q, fields = {}, staff = false) {
       if (!words.length) return { ...sh, rows: items };
       const top = staff ? [sh.customer, sh.slip, sh.by] : [];
       const rows = items.filter(r => {
-        const its = [r.code, labelWords(r.code || ""), r.job, fields.po && r.po, fields.itemNo && r.itemNo, TYPE_WORDS[r.type]];
+        const its = [r.code, labelWords(r.code || ""), r.job, r.job && `job ${r.job}`, fields.po && r.po, fields.itemNo && r.itemNo, TYPE_WORDS[r.type]];
         return words.every(w => has(top, w) || has(its, w));
       });
       return { ...sh, rows };
