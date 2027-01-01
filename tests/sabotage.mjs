@@ -78,8 +78,8 @@ export const SABOTAGE = [
   {
     name: "off the list: signing out reloads the map while the not-authorized page is opening",
     file: "src/main.js",
-    find: "    if (refusing) return;\n",
-    put: "",
+    find: "      if (refusing || leaving) return;\n",
+    put: "      if (leaving) return;\n",
     fails: ["…straight there: signing them out doesn't reload the map on the way"],
   },
   // iPhone speed (2026-12-22): Safari zooms in on small writing and then holds every tap, and starts moves late.
@@ -1445,8 +1445,8 @@ export const SABOTAGE = [
   {
     name: "Switch account opens Google's chooser for a password account (SU:5b)",
     file: "src/main.js",
-    find: ' || !hasGoogle(auth.currentUser)) { await signOut(auth); return; }',
-    put: ') { await signOut(auth); return; }',
+    find: ' || !hasGoogle(auth.currentUser) || !chooser) return leaveOut();',
+    put: ' || !chooser) return leaveOut();',
     fails: ["password: Switch account goes back to the sign-in screen"],
   },
   {

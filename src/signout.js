@@ -7,8 +7,8 @@ const SEND_WAIT = 60000,  // how long waiting changes get to be sent before the 
   NO_SIGNAL_WAIT = 3000,  // with no signal and nothing waiting: only small jobs are left
   BLOCKED_WAIT = 3000;    // the copy should be gone by then, unless another tab is holding it
 // Set from just before the account changes until the copy is gone, so every tab, and the next visit of one that was
-// closed half way, finishes the job before anyone's database starts. Its value: what else goes (see forgetWork).
-const FLAG = "wm-wipe";
+// closed half way, finishes the job before anyone's database starts. Its value: { how, uid } (see forgetWork).
+export const FLAG = "wm-wipe";
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; /* private mode */ } };
 const put = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
 
@@ -17,40 +17,61 @@ const WORK = ["wm-local-v1", "ns-truck-stops", "ns-truck-loads", "ns-truck", "ns
 const WORK_STARTING = ["wm-sync-", "wm-views-", "wm-ok-", "wm-had-", "wm-import-"];
 // how: "" signed out with everything sent; "lose" they chose to lose what wasn't; "removed" taken off the map.
 // A shipment the database hasn't answered (wm-ships-) and a truck plan save it hasn't (ns-truck-saves) are kept until
-// they are settled, the next time that person signs in (coding standard 45). Someone removed can't settle them.
-function forgetWork(how) {
-  const names = [...WORK], starting = [...WORK_STARTING];
-  if (how === "lose" || how === "removed") names.push("ns-truck-saves");
-  if (how === "removed") starting.push("wm-ships-");
+// they are settled, the next time that person signs in (coding standard 45). Only this person's go: theirs they chose
+// to lose, or, removed, both. Anyone else's stay.
+function forgetWork({ how, uid }) {
   try {
-    for (const k of Object.keys(localStorage)) if (names.includes(k) || starting.some(p => k.startsWith(p))) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) {
+      if (WORK.includes(k) || WORK_STARTING.some(p => k.startsWith(p))) localStorage.removeItem(k);
+      else if (how === "removed" && k.startsWith("wm-ships-") && k.endsWith("-" + uid)) localStorage.removeItem(k);
+    }
+    if (how !== "lose" && how !== "removed") return;
+    const saves = Object.entries(JSON.parse(get("ns-truck-saves") || "{}")).filter(([, e]) => e && e.uid !== uid);
+    put("ns-truck-saves", saves.length ? JSON.stringify(Object.fromEntries(saves)) : null);
   } catch (e) { /* private mode: nothing was kept */ }
 }
 
 // One tab deletes at a time; the others wait their turn, then find it done.
 const locked = fn => (navigator.locks ? navigator.locks.request(FLAG, fn) : fn());
-// screen(title, msg): the gate. Resolves once the saved copy and the work are gone.
-async function wipe(db, screen, how) {
+// screen(title, msg): the gate. Deletes the saved copy and the work. false when the copy couldn't be deleted: the flag
+// still goes, because left set it would delete whatever the next person here hadn't sent.
+async function wipe(db, screen, job) {
   const t = setTimeout(() => screen("Signing out…", "Close the map's other tabs to finish signing out."), BLOCKED_WAIT);
+  let gone = true;
   try { await Sync.clearCopy(db); }
-  catch (e) { try { sessionStorage.setItem("wm-copy-left", "1"); } catch (x) { /* private mode */ } }
-  finally { clearTimeout(t); }
-  forgetWork(how);
+  catch (e) {
+    gone = false;
+    try { sessionStorage.setItem("wm-copy-left", "1"); } catch (x) { /* private mode */ }
+  } finally { clearTimeout(t); }
+  forgetWork(job);
   put(FLAG, null);
+  return gone;
 }
 // On every visit, before anyone is signed in or the database starts: a job another tab, or an earlier visit, began.
 export async function finishSignOut(db, screen) {
-  if (get(FLAG) == null) return false;
+  if (get(FLAG) == null) return;
   screen("Signing out…", "Clearing this device.");
-  await locked(async () => { const how = get(FLAG); if (how != null) await wipe(db, screen, how); });
-  return true;
+  await locked(async () => {
+    let job = null;
+    try { job = JSON.parse(get(FLAG)); } catch (e) { /* spoilt: the copy and the work still go */ }
+    if (get(FLAG) != null) await wipe(db, screen, job || {});
+  });
 }
-// next: what changes the account (sign out, or sign in as the next person).
-export function clearDevice(db, screen, how, next) {
+// job: { how, uid } (forgetWork). next: what changes the account (sign out, or sign in as the next person). out: sign
+// out, used instead when next fails (no signal, a chooser's answer grown old) or when the copy couldn't be deleted, so
+// nobody else's map opens on top of it. Returns { switched, gone }.
+export function clearDevice(db, screen, job, next, out) {
   return locked(async () => {
-    put(FLAG, how);
-    await next();
-    await wipe(db, screen, how);
+    put(FLAG, JSON.stringify(job));
+    let switched = true;
+    try { await next(); }
+    catch (e) {
+      switched = false;
+      try { await out(); } catch (x) { put(FLAG, null); throw x; }
+    }
+    const gone = await wipe(db, screen, job);
+    if (!gone) await out();
+    return { switched, gone };
   });
 }
 

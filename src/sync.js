@@ -539,7 +539,7 @@ export function deleteItem(id) {
   const b = writeBatch(db);
   b.delete(doc(db, "items", id));
   b.set(doc(db, "deleted", id), { at: serverTimestamp() });
-  return b.commit();
+  return counted(b.commit());
 }
 
 // ---- the shipping record (5B, ADR 0023) ----
@@ -876,10 +876,10 @@ export const REQUEST_KEEP_DAYS = 60;
 // Made by a customer contact, from their page: the labels they ticked and an optional note. link: their { view, name }.
 // Resolves once the database has it; rejects when it is refused or can't be reached.
 export function sendRequest(link, by, codes, note) {
-  return setDoc(doc(collection(db, "requests")), {
+  return counted(setDoc(doc(collection(db, "requests")), {
     view: link.view, name: link.name, by, codes: [...new Set(codes)].slice(0, REQUEST_MAX),
     note: String(note || "").trim().slice(0, REQUEST_NOTE_MAX), status: "open", at: serverTimestamp(),
-  });
+  }));
 }
 // A customer contact's own customer's requests, newest first. fn(list) on each change.
 export function listenRequests(key, fn) {
@@ -893,11 +893,17 @@ export const answerRequest = (id, status) => send(updateDoc(doc(db, "requests", 
 
 // ---- signing out (src/signout.js, ADR 0034) ----
 export const refused = () => refusals;
+// For a save whose screen hears of a refusal itself: signing out must still not hide it.
+const counted = p => { p.catch(() => { refusals++; }); return p; };
 // How many changes made on this device the database hasn't taken yet, whoever made them; null when it can't be told.
 // Firestore has no count of its own, so its list of waiting writes is read (the browser test checks the number). A
 // customer's page saved along with a change isn't counted: it is worked out again from the items.
 export async function waitingCount() {
   if (!db || !keeps) return null;
+  // Never more than 3 seconds: a copy another tab is deleting can't be opened, and the buttons mustn't wait for it.
+  return Promise.race([readWaiting(), new Promise(r => setTimeout(r, 3000, null))]);
+}
+async function readWaiting() {
   const name = `firestore/${db.app.name}/${db.app.options.projectId}/main`;
   try {
     const idb = await new Promise((yes, no) => {

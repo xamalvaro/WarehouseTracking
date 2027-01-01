@@ -1,7 +1,7 @@
 // Part of the browser test (tests/e2e.mjs): signing out, switching account and being removed leave nothing of the
 // person's on the device (ADR 0034). Each on a context of its own, so the other parts' two phones aren't signed out.
 import { allow, disallow, get, put, remove } from "../seed.mjs";
-import { devices, SHOTS, ok, until, person, OFFLINE_NOISE, tapSizes, tall44, search } from "./tools.mjs";
+import { devices, SHOTS, ok, until, person, OFFLINE_NOISE, tapSizes, tall44, search, openMore } from "./tools.mjs";
 import { seeded, sectionClean } from "./start.mjs";
 
 const MAP_COPY = "firestore/[DEFAULT]/demo-warehouse/main";
@@ -20,7 +20,7 @@ const spare = [];
 for (const [path] of seeded) {
   const id = path.split("/").pop(), d = await get(`items/${id}`);
   if (d?.status === "stored" && !(await picked()).includes(id)) spare.push({ id, code: d.code });
-  if (spare.length === 2) break;
+  if (spare.length === 3) break;
 }
 const addToPickList = async (p, item) => {
   await search(p, item.code.slice(2));
@@ -88,12 +88,35 @@ await allow("kit@example.com", { admin: false });
   // ---- removed from People ----
   await signIn(p, "kit@example.com", "Kit Worker");
   const hadAgain = await hasCopy(p);
+  await p.evaluate(() => {
+    localStorage.setItem("wm-ships-demo-warehouse-someone-else", "{}");
+    localStorage.setItem("ns-truck-saves", JSON.stringify({ a: { uid: "someone-else", saves: [], t: Date.now() } }));
+  });
   await disallow("kit@example.com");
   await p.waitForURL(/\/not-authorized\.html$/, { timeout: 20000 }).catch(() => {});
   ok("removed from People: the not-authorized page, with no saved copy left", hadAgain && /not-authorized/.test(p.url()) && !(await hasCopy(p)) && (await left(p)).length === 0, p.url() + " " + JSON.stringify(await copies(p)) + JSON.stringify(await left(p)));
+  ok("…and another person's unanswered shipment and plan save stay", await p.evaluate(() => !!localStorage.getItem("wm-ships-demo-warehouse-someone-else") && /someone-else/.test(localStorage.getItem("ns-truck-saves") || "")));
   ok("sign out: no errors in the console", realErrors(K.errors).length === 0, K.errors.slice(0, 3).join(" | "));
   await K.ctx.close();
 }
+// ---- a delete still waiting out its Undo ----
+await allow("max@example.com", { admin: true });
+{
+  const M = await person("max@example.com", "Max Admin"), p = M.page;
+  p.on("dialog", d => d.accept());
+  const gone = spare[2];
+  await step(async () => {
+    await search(p, gone.code.slice(2));
+    await p.press("#q", "Enter");
+    await openMore(p);
+    await p.click(`#side [data-delitem="${gone.id}"]`, { timeout: 5000 });
+  });
+  await step(() => signOutTap(p));
+  ok("sign out right after Delete item: the delete is sent first", (await signInShown(p)) && !(await get(`items/${gone.id}`)));
+  await M.ctx.close();
+}
+await disallow("max@example.com");
+
 // ---- Switch account: Google's chooser is stood in for (window.__testChooser), as this machine can't reach Google ----
 await allow("kit@example.com", { admin: false });
 await allow("lee@example.com", { admin: false });
@@ -110,6 +133,10 @@ await allow("lee@example.com", { admin: false });
   const inAs = await until(async () => (await p.evaluate(() => window.__app && window.__app.ready && document.body.textContent.includes("lee@example.com"))), 25000);
   ok("switch account: the next person's map opens, with nothing of the last person's left", !!inAs && (await p.evaluate(() => localStorage.getItem("ns-recent"))) !== '["kit-was-here"]' && (await left(p)).every(k => !k.includes("kit")), JSON.stringify(await left(p)));
   ok("switch account: no errors in the console", realErrors(K.errors).length === 0, K.errors.slice(0, 3).join(" | "));
+  // The next person's sign-in can't be used after all: nobody is left half signed out.
+  await p.evaluate(() => { window.__testChooser = async () => ({ user: { uid: "someone" }, cred: { providerId: "google.com", signInMethod: "google.com" } }); });
+  await step(switchTap);
+  ok("switch account that fails: signed out, the copy deleted, and it says to sign in again", (await signInShown(p)) && !(await hasCopy(p)) && !!(await until(async () => /Couldn't switch account/.test(await p.textContent("#gSignInMsg")))), await p.textContent("#gSignInMsg").catch(() => ""));
   await K.ctx.close();
 }
 await disallow("kit@example.com");
