@@ -24,6 +24,7 @@ const PARTS = [
   "lists-pins",
   "import",
   "company-people",
+  "sign-out",
   "customers",
   "offline-install",
   "layout-screens",

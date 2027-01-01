@@ -691,6 +691,8 @@ body.locked{overflow:hidden}
 .gatebox h1{font:600 22px Oxanium,sans-serif;margin:6px 0 8px;color:var(--ink)}
 .gatebox p{margin:0 0 14px;color:var(--mist)}
 .gatebox .btns{margin:0}
+.gatebox .btns[hidden]{display:none}
+.gatebox:has(#gLeave:not([hidden])) .gatelegal{display:none} /* not signing in now */
 .gatebox .btn{min-height:44px}
 .gateform{margin:0}
 .gateform input{min-height:44px;font-size:16px}

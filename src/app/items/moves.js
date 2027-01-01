@@ -380,7 +380,7 @@ function undoDelete(id) {
   if (d.pl.asked && PL.asked) PL.asked[id] = d.pl.asked;
   sortItems([...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot, ...SHIPPED, d.it]);
 }
-const sendAllDeletes = () => [...DELETING.keys()].forEach(sendDelete);
+export const sendAllDeletes = () => [...DELETING.keys()].forEach(sendDelete);
 // The supplies price list changed (or was first heard): the Add supplies buttons come and go with it.
 export function suppliesChanged() {
   if (st.view === "av" && st.mode === "item") renderSide();

@@ -4,13 +4,15 @@ import { initializeApp, getApps } from "firebase/app";
 import {
   getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut,
   connectAuthEmulator, signInWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  sendEmailVerification, sendPasswordResetEmail, updateProfile, signInWithCustomToken
+  sendEmailVerification, sendPasswordResetEmail, updateProfile, signInWithCustomToken,
+  initializeAuth, inMemoryPersistence, browserPopupRedirectResolver
 } from "firebase/auth";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, CACHE_SIZE_UNLIMITED,
   doc, getDoc
 } from "firebase/firestore";
 import * as Sync from "./sync.js";
+import { sendFirst, clearDevice, finishSignOut, FLAG } from "./signout.js";
 import { useSaved } from "./floorplan.js";
 import { COPY } from "./copy.js";
 import { companyOf } from "./company.js";
@@ -47,10 +49,13 @@ function gate(title, msg, opts = {}) {
   if (view !== shownView) for (const id of ["gSignInMsg", "gCreateMsg", "gForgotMsg", "gVerifyMsg", "gDemoMsg"]) say(id, "");
   shownView = view;
   $("gateOut").hidden = !opts.signOut;
+  $("gLeave").hidden = true;
 }
 // A line under a sign-in form: bad (red) or not.
 function say(id, text, bad = true) { const m = $(id); m.textContent = text; m.classList.toggle("bad", bad); m.classList.toggle("ok", !bad && !!text); }
 function openUp() { $("gate").hidden = true; document.body.classList.remove("locked"); }
+// While signing out, nothing behind the gate can be pressed, typed into or scanned at.
+const behind = on => { for (const el of document.body.children) if (el.id !== "gate" && el.tagName !== "SCRIPT") el.inert = on; };
 
 const cfg = settings && settings.firebaseConfig;
 const FIX = "Open src/firebase.js, paste the settings from Firebase console > Project settings > Your apps > Web app (apiKey starts with AIza), then run npm run build and npx firebase deploy again.";
@@ -96,9 +101,10 @@ function boot(app) {
   $("gateOut").addEventListener("click", () => signOut(auth));
   if (COPY.demo) demoButton(app, auth);
 
-  let started = false, startedUid = "", refusing = false;
+  let started = false, startedUid = "", refusing = false, leaving = false, onCustomerPage = false;
   // Not on the allowed list (or taken off it): sign out and show the "not authorized" page.
-  async function refuse(email) {
+  // had: this browser may hold a copy of the map (or of their page) from when they could use it.
+  async function refuse(email, had) {
     if (refusing) return; // the lists and the allowed list can each say so
     refusing = true;
     gate("Not authorized", "This account isn't on the map's allowed list.");
@@ -111,27 +117,110 @@ function boot(app) {
     // And who to contact there (Settings › Company), or none.
     const c = companyOf(co, COPY.name);
     try { sessionStorage.setItem("wm-company", c.name); sessionStorage.setItem("wm-contact", c.contact); } catch (x) { /* private mode */ }
-    try { await signOut(auth); } catch (x) { /* already signed out */ }
+    const out = async () => { try { await signOut(auth); } catch (x) { /* already signed out */ } };
+    const uid = auth.currentUser ? auth.currentUser.uid : "";
+    // Removed from People: the copy goes before the page says so. What wasn't sent would be refused, so it goes too.
+    if (had) {
+      try { await Sync.close(); } catch (x) { /* never started */ }
+      const done = await clearDevice(db, signingOut, { how: "removed", uid }, out, out);
+      // It doesn't move on as if nothing were left behind.
+      if (!done.gone) return gate("Not authorized", "This account isn't on the map's allowed list. The map saved on this device couldn't be removed: clear this site's data in the browser.");
+    } else await out();
     location.replace("/not-authorized.html");
   }
+  const signingOut = (title, msg) => gate(title, msg);
+  // Had this account ever got in on this device? (wm-ok: the map, before wm-had was kept.)
+  const hadCopy = uid => { try { return localStorage.getItem("wm-had-" + uid) === "1" || localStorage.getItem("wm-ok-" + uid) === "1"; } catch (x) { return false; } };
+  const markCopy = uid => { try { localStorage.setItem("wm-had-" + uid, "1"); } catch (x) { /* private mode */ } };
+
+  // Sign out and Switch account (ADR 0034). next: what changes the account once everything is sent or given up.
+  async function leave(title, next) {
+    if (leaving || refusing) return;
+    // Nobody got in yet (no map, no customer page): there is nothing of theirs here.
+    if (!started) return next();
+    leaving = true;
+    // A delete still waiting out its Undo goes now, so it is sent, or counted, with the rest.
+    if (!onCustomerPage) (await import("./app/items/moves.js")).sendAllDeletes();
+    const back = document.activeElement;
+    behind(true);
+    const ui = {
+      title, screen: signingOut,
+      buttons(which, onStay, onLose) {
+        $("gLeave").hidden = false;
+        $("gLose").hidden = which !== "ask";
+        $("gStay").onclick = onStay;
+        $("gLose").onclick = onLose;
+        $("gStay").focus(); // Enter, from a hand or a scanner gun, is the safe answer
+      }
+    };
+    const extra = onCustomerPage ? null : () => import("./app/truck/waiting.js").then(m => m.checkWaiting());
+    const how = await sendFirst(ui, extra, EMU ? window.__sendWait : undefined);
+    // Signed out or switched some other way while we waited: nothing here is this account's any more.
+    if (auth.currentUser?.uid !== startedUid) return location.reload();
+    if (how == null) { leaving = false; behind(false); openUp(); if (back && back.isConnected) back.focus(); return; }
+    signingOut(title, "Clearing this device.");
+    try { await Sync.close(); } catch (x) { /* stopped already */ }
+    try {
+      const done = await clearDevice(db, signingOut, { how, uid: startedUid }, next, () => signOut(auth));
+      if (!done.switched) try { sessionStorage.setItem("wm-switch-failed", "1"); } catch (x) { /* private mode */ }
+    } catch (x) { /* not even signing out worked: the page starts again, still signed in, and says so by showing the map */ }
+    location.reload();
+  }
+  const leaveOut = () => leave("Signing out…", () => signOut(auth));
   // The account menu in the header: Switch account opens Google's account chooser straight from the tap
-  // (a popup must come from a tap); if it's blocked, sign out so the sign-in screen offers the chooser.
+  // (a popup must come from a tap), on a sign-in of its own, so the map stays as it is until someone else is chosen and
+  // what waits has been sent; if the chooser is blocked, sign out so the sign-in screen offers it.
   // A password account (SU:5b) goes back to the sign-in screen, where Google or another password can be chosen.
+  let chooser = null; // made once someone is in, so the tap can open it at once
+  function makeChooser() {
+    if (chooser) return;
+    if (EMU) window.__testChoose = async email => {
+      const cred = GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name: email.split("@")[0] }));
+      return { user: (await signInWithCredential(chooser, cred)).user, cred };
+    };
+    chooser = initializeAuth(initializeApp(app.options, "switch"), { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
+    if (EMU) connectAuthEmulator(chooser, "http://127.0.0.1:9099", { disableWarnings: true });
+  }
   document.addEventListener("click", async e => {
     const b = e.target.closest && e.target.closest("[data-acct]");
     if (!b) return;
-    if (b.dataset.acct === "out" || !hasGoogle(auth.currentUser)) { await signOut(auth); return; }
+    if (b.dataset.acct === "out" || !hasGoogle(auth.currentUser) || !chooser) return leaveOut();
     const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
-    try { await signInWithPopup(auth, p); }
-    catch (x) { if (!x || (x.code !== "auth/popup-closed-by-user" && x.code !== "auth/cancelled-popup-request")) await signOut(auth); }
+    let picked;
+    // The browser test can't reach Google's chooser, so it stands in for it (test builds only).
+    try { picked = await (EMU && window.__testChooser ? window.__testChooser() : signInWithPopup(chooser, p)); }
+    catch (x) {
+      const code = x && x.code;
+      // Blocked: sign out, and the sign-in screen offers the chooser. Anything else leaves things as they are.
+      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") await leaveOut();
+      else if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") alert(authWords(code, "google", navigator.onLine));
+      return;
+    }
+    const cred = picked.cred || GoogleAuthProvider.credentialFromResult(picked), same = picked.user.uid === startedUid;
+    await signOut(chooser);
+    if (!same) await leave("Switching account…", () => signInWithCredential(auth, cred));
   });
-  onAuthStateChanged(auth, async user => {
-    // Signed out by refuse(), which goes to the not-authorized page: a reload here would race it.
-    if (refusing) return;
-    // Signed out, or switched to another account: start again with the new one.
-    if (started) { if (!user || user.uid !== startedUid) location.reload(); return; }
-    if (!user) return gate("Warehouse map", SIGN_IN_WORDS, { signIn: true });
-    enter(user);
+  // Another tab is signing out: this one stops showing the map at once (its database is about to be deleted under it,
+  // and what is pressed on it then is lost), and starts again to help finish.
+  addEventListener("storage", e => { if (e.key === FLAG && e.newValue != null && started && !refusing) location.reload(); });
+  // Started once nothing of a signed-out account is left here.
+  finishSignOut(db, signingOut).then(() => {
+    onAuthStateChanged(auth, async user => {
+      // Signed out by refuse(), which goes to the not-authorized page, or by leave(), which reloads once the device is
+      // clear: a reload here would race them.
+      if (refusing || leaving) return;
+      // Signed out, or switched to another account: start again with the new one.
+      if (started) { if (!user || user.uid !== startedUid) location.reload(); return; }
+      if (!user) {
+        gate("Warehouse map", SIGN_IN_WORDS, { signIn: true });
+        const once = k => { try { const v = sessionStorage.getItem(k) === "1"; sessionStorage.removeItem(k); return v; } catch (x) { return false; } };
+        const left = once("wm-copy-left"), failed = once("wm-switch-failed");
+        if (left) say("gSignInMsg", "Signed out, but the map saved on this device couldn't be removed. Clear this site's data in the browser.");
+        else if (failed) say("gSignInMsg", "Couldn't switch account. Sign in again.");
+        return;
+      }
+      enter(user);
+    });
   });
   // Confirm your email (SU:5b): the database refuses an account whose email isn't confirmed, so it waits here. Pressing
   // I've confirmed it (or coming back to this tab) asks Firebase again and, once it's confirmed, gets a sign-in that
@@ -164,6 +253,9 @@ function boot(app) {
   async function customerPage(user, link) {
     started = true;
     startedUid = user.uid;
+    onCustomerPage = true;
+    markCopy(user.uid);
+    makeChooser();
     Sync.init(db, auth, user, { keepsCopy });
     gate("Loading…", "Getting what you have in the warehouse.");
     const C = await import("./customer.js");
@@ -200,12 +292,15 @@ function boot(app) {
       try { localStorage.setItem(okKey, "1"); } catch (e) { /* private mode */ }
     } catch (e) {
       if (e && e.code === "permission-denied") {
+        const had = hadCopy(user.uid);
+        if (had) markCopy(user.uid); // kept if the signal drops before we know whether they are a customer
         try { localStorage.removeItem(okKey); } catch (x) { /* ignore */ }
         // Not on the allowed list: a customer contact (CV, ADR 0018) gets their customer's page instead of the map.
-        let link = null;
-        try { Sync.init(db, auth, user, { keepsCopy }); link = await Sync.customerLink(cleanEmail(user.email)); } catch (x) { /* not a customer, or offline */ }
+        let link = null, asked = false;
+        try { Sync.init(db, auth, user, { keepsCopy }); link = await Sync.customerLink(cleanEmail(user.email)); asked = true; } catch (x) { /* not a customer, or offline */ }
         if (link && link.view) return customerPage(user, link);
-        return refuse(user.email);
+        // Only when the database answered: a copy is never deleted on a guess.
+        return refuse(user.email, asked && had);
       }
       // Offline: let in someone who has opened the map on this phone before.
       let ok = false; try { ok = localStorage.getItem(okKey) === "1"; } catch (x) { /* ignore */ }
@@ -213,6 +308,8 @@ function boot(app) {
     }
     started = true;
     startedUid = user.uid;
+    markCopy(user.uid);
+    makeChooser();
     useSaved(layout);
     gate("Loading the map…", "Getting the latest from the warehouse.");
     Sync.init(db, auth, user, { keepsCopy });
@@ -220,7 +317,7 @@ function boot(app) {
     // A refusal only counts while this same account is still signed in (signing out also cuts reading off).
     const L = Sync.listen(App.fromServer, s => {
       if (!s.refused) return showNet(s);
-      if (auth.currentUser && auth.currentUser.uid === user.uid) refuse(user.email);
+      if (auth.currentUser && auth.currentUser.uid === user.uid) refuse(user.email, true);
     });
     await Promise.race([L.firstIn, new Promise(r => setTimeout(r, 8000))]);
     App.account(Sync.me(), user.email || "");
