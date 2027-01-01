@@ -240,9 +240,13 @@ test("item fields: each new field has a guard against older apps wiping it, and 
   assert.deepEqual([...FIELDS].sort(), [...KNOWN_TO_EVERY_APP, ...Object.keys(OLDER_APP_GUARD)].sort());
   const rules = readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8");
   const emu = readFileSync(new URL("../emulator.test.js", import.meta.url), "utf8");
+  // The update rule's function: each guard, and its field on the list of those gone (stacked goes with floor; hold's always runs).
+  assert.match(rules, /allow update:[^;]*validChange\(/);
+  const change = rules.split("function validChange(")[1].split("\n    }")[0];
   for (const [f, g] of Object.entries(OLDER_APP_GUARD)) {
     assert.match(rules, new RegExp(`function ${g.rule}\\(`), `${f}: rules function ${g.rule}`);
-    assert.match(rules, new RegExp(`allow update:[^;]*${g.rule}\\(`), `${f}: ${g.rule} is used on item updates`);
+    assert.ok(change.includes(`${g.rule}(`), `${f}: ${g.rule} is used on item updates`);
+    assert.ok(g.rule === "keepsHold" || change.split("gone.size()")[1].includes(`'${f === "stacked" ? "floor" : f}'`), `${f}: on the list of fields gone`);
     assert.ok(emu.includes(`test("${g.test}"`), `${f}: emulator test "${g.test}"`);
   }
 });

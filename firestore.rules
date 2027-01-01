@@ -186,17 +186,23 @@ service cloud.firestore {
     // or its change would never reach the phones catching up.
     function stamped(d) { return d.get('ch', null) == request.time; }
     // A change to an item. A save may take 1,000 steps in all, and every check at once took a full item over it, so shipping
-    // was refused (2027-01-01; now about half is free). Checks are skipped only where they can't say no: what the item is
-    // (validDetails) when only the fields listed here changed, each checked by validPlace or stamped (any other field gets
-    // the full check); and the keeps checks, each about a field that is gone, when none of their fields is.
+    // was refused (2027-01-01; now about half is free). So what the item is (validDetails) is checked only when it changes:
+    // not when only the fields listed here do, each checked by validPlace or stamped. And each keeps check runs only when
+    // its field is gone: a new one goes on that list too, or it never runs (tests/unit/items.test.js checks).
     function validChange(d, before) {
       let diff = d.diff(before);
+      let gone = diff.removedKeys();
       return stamped(d) && validPlace(d) && sameAdded(d, before)
         && (diff.affectedKeys().hasOnly(['rack', 'side', 'level', 'at', 'floor', 'stacked', 'floorNote', 'seenAt', 'pin', 'status',
                                          'shippedAt', 'dock', 'flag', 'by', 't', 'hist', 'ch']) || validDetails(d))
-        && (!diff.removedKeys().hasAny(['weight', 'floor', 'floorNote', 'seenAt', 'pin', 'damage', 'c1', 'c2', 'c3', 'c4', 'c5'])
-              || (keepsWeight(d, before) && keepsFloor(d, before) && keepsFloorNote(d, before) && keepsSeenAt(d, before)
-                  && keepsPin(d, before) && keepsOwn(d, before) && keepsDamage(d, before)))
+        // A whole weight sent as 50.0 counts as unchanged, so its kind is checked here.
+        && (opt(d, 'weight') || d.weight is int)
+        && (gone.size() == 0
+              || ((!('weight' in gone) || keepsWeight(d, before))
+                  && (!gone.hasAny(['c1', 'c2', 'c3', 'c4', 'c5']) || keepsOwn(d, before))
+                  && (!gone.hasAny(['floor', 'floorNote', 'seenAt', 'pin', 'damage'])
+                        || (keepsFloor(d, before) && keepsFloorNote(d, before) && keepsSeenAt(d, before)
+                            && keepsPin(d, before) && keepsDamage(d, before)))))
         && seenNow(d, before) && keepsHold(d, before);
     }
     match /items/{id} {

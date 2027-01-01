@@ -480,6 +480,11 @@ describe("warehouse map against the emulators", () => {
       await updateDoc(doc(ana.db, "items", "o"), { c1: deleteField(), hist: cleared });
       const d = await get("items/o");
       assert.ok(!("c1" in d) && d.c3 === "Seal 9");
+      // An everyday item, its own field and its weight emptied one at a time, stays within the rules' 1,000 steps.
+      const less = (what, o) => ({ ...o, hist: [...hist, { how: "details", what, by: "Ana T.", t: 4, from: "", to: "", ...(o.c1 ? { cleared: ["c1"] } : {}) }] });
+      await setDoc(doc(alice.db, "items", "q"), item({ customer: "Acme Steel", c1: "BOL-1", c2: "b", weight: 50, hist }));
+      await updateDoc(doc(ana.db, "items", "q"), less("BOL", { c1: deleteField() }));
+      await updateDoc(doc(ana.db, "items", "q"), less("weight", { weight: deleteField() }));
       // The most an item holds: all five, a weight and a full history, all five cleared at once.
       const full = Array.from({ length: 50 }, (_, t) => ({ how: "scan", what: "", by: "Ana T.", t, from: "Rack 1", to: "Rack 2" }));
       await setDoc(doc(alice.db, "items", "p"), item({ c1: "a", c2: "b", c3: "c", c4: "d", c5: "e", weight: 50, hist: full }));
