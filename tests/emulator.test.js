@@ -22,7 +22,15 @@ import { slipDay } from "../src/slip.js";
 const FS = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const AU = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
 const [fsHost, fsPort] = FS.split(":");
-const DENIED = /permission|PERMISSION_DENIED/i;
+// A refusal from the rules. A check that says no shows as "false for …". A save that ran out of the rules' 1,000 steps
+// instead has no such answer: the test fails, because the save may be one that should go through (shipping once did),
+// and the check the test is about may never have run. "Maximum … reached" alone is no sign: refusals by a check have it too.
+const DENIED = e => {
+  const why = `${e.code} ${e.message}`;
+  assert.match(why, /permission/i);
+  if (/maximum of \d+ expressions/i.test(why)) assert.match(why, /false for '/, "refused because the rules ran out of steps, not by a check");
+  return true;
+};
 // Writes to an item as the app makes them (catch-up sync, ADR 0016): every change stamped with ch, and a delete with its
 // deleted note. The rules' own checks of both use rawSet, rawUpdate and rawDelete.
 const isItem = ref => ref.path.startsWith("items/");
@@ -557,15 +565,14 @@ describe("warehouse map against the emulators", () => {
       await put("meta/holds", { holds: Object.fromEntries(held.map(x => [holdKey(x.customer, x.job), x])), last: "harbor glass" });
       await put("items/rack", item(full)); await put("items/damaged", item({ ...full, damage })); await put("items/floor", onFloor({ ...full, ...pinned, damage }));
       await put("items/small", item({ customer: "Acme Steel", c1: "BOL-1", weight: 50, damage }));
-      const NO = /PERMISSION_DENIED[\s\S]*false for 'update'/; // a check said no, rather than the steps running out
       // Nothing slips in with a ship unchecked: a field that isn't an item's, a value too long, a name emptied, a field dropped.
-      for (const bad of [{ extra: 1 }, { c1: "x".repeat(101) }, { customer: "" }, { weight: deleteField() }, { damage: deleteField() }]) await assert.rejects(ship("small", bad), NO, Object.keys(bad)[0]);
+      for (const bad of [{ extra: 1 }, { c1: "x".repeat(101) }, { customer: "" }, { weight: deleteField() }, { damage: deleteField() }]) await assert.rejects(ship("small", bad), DENIED, Object.keys(bad)[0]);
       await ship("rack"); await ship("damaged"); await ship("floor", gone);
       for (const id of ["rack", "damaged", "floor"]) assert.equal((await get("items/" + id)).status, "shipped", id);
       // Held, in other capitals and spaces: by its customer, by its job, by its own hold.
       await put("items/byCustomer", item({ ...full, customer: " HARBOR   glass " })); await put("items/byJob", onFloor({ ...full, ...pinned, damage, customer: "ACME  Steel", job: " pier   9" }));
       await put("items/own", item({ ...full, hold: "Unpaid" }));
-      for (const [id, o] of [["byCustomer"], ["byJob", gone], ["own"]]) await assert.rejects(ship(id, o), NO, id);
+      for (const [id, o] of [["byCustomer"], ["byJob", gone], ["own"]]) await assert.rejects(ship(id, o), DENIED, id);
     });
     test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
       const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
@@ -1220,6 +1227,8 @@ describe("warehouse map against the emulators", () => {
         assert.deepEqual((await list(`views/${left.view}/shipped`)).map(r => [r.id, r.items.length]), [[left.id, N - 1]]);
         assert.equal((await list("items")).filter(d => d.status === "shipped").length, N - 1);
         assert.equal(heard.get("big7").status, "stored", "back in stock on the phone");
+        // The app keeps the database's answer to itself, so the held item is asked for again: refused by a check.
+        await assert.rejects(updateDoc(doc(ana.db, "items", "big7"), { status: "shipped", shippedAt: at, dock: 2 }), DENIED);
         await wait(() => store.get("wm-ships-" + PROJECT + "-" + ana.user.uid) === "{}");
       } finally { L.stop(); }
     });
