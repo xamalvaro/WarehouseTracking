@@ -224,10 +224,11 @@ function boot(app) {
     });
     await Promise.race([L.firstIn, new Promise(r => setTimeout(r, 8000))]);
     App.account(Sync.me(), user.email || "");
+    const onBills = location.hash === "#bills"; // the demo's Billing button: its card waits for the next visit
     App.start();
     openUp();
     showNews("map", knownPhone);
-    if (COPY.demo) showDemoCard();
+    if (COPY.demo && !onBills) showDemoCard();
     if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists, uid: () => Sync.uid(), v3d: App._v3d, truck3d: App._truck3d };
     if (navigator.onLine) {
       Sync.cleanup().catch(() => {});
@@ -378,23 +379,33 @@ function reportErrors(app, auth) {
 // ---- Try the demo (9C, ADR 0026): a demo copy only ----
 // The server part (functions/index.js, demoSignIn) answers with a sign-in as the shared demo admin; from there the map
 // opens as for anyone (the allowed list, then the map). Firebase's functions code is loaded only on the press.
+// The three under it (data-demo) show one part first: Client signs in as a made-up customer's contact, Driver opens the
+// driver's page on a trip of the visitor's own, and Billing is the same admin, on the Bills page (its address, #bills).
 function demoButton(app, auth) {
   $("gDemo").hidden = false;
   $("gateBtn").classList.remove("go");
-  const b = $("gDemoBtn");
+  const all = [$("gDemoBtn"), ...document.querySelectorAll("[data-demo]")];
   let fns = null;
-  b.addEventListener("click", async () => {
-    if (b.disabled) return;
-    b.disabled = true; b.textContent = "Opening the demo…"; say("gDemoMsg", "");
+  const open = async b => {
+    const as = b.dataset.demo || "", words = b === all[0] ? b : b.querySelector("b"), was = words.textContent;
+    for (const x of all) x.disabled = true;
+    words.textContent = b === all[0] ? "Opening the demo…" : "Opening…"; say("gDemoMsg", "");
     try {
       const F = await import("firebase/functions");
       if (!fns) { fns = F.getFunctions(app); if (EMU) F.connectFunctionsEmulator(fns, "127.0.0.1", 5001); }
-      const r = await F.httpsCallable(fns, "demoSignIn", { timeout: 30000 })();
-      await signInWithCustomToken(auth, r.data.token);
+      const r = await F.httpsCallable(fns, "demoSignIn", { timeout: 30000 })({ as });
+      if (as === "driver") {
+        if (!r.data.trip) throw new Error("no trip");
+        location.assign("/driver/#" + r.data.trip);
+      } else {
+        history.replaceState(null, "", as === "billing" ? "#bills" : location.pathname);
+        await signInWithCustomToken(auth, r.data.token);
+      }
     } catch (e) {
       say("gDemoMsg", navigator.onLine === false ? "You're offline. The demo needs a connection." : "The demo couldn't open. Try again in a minute.");
-    } finally { b.disabled = false; b.textContent = "Try the demo"; }
-  });
+    } finally { for (const x of all) x.disabled = false; words.textContent = was; }
+  };
+  for (const b of all) b.addEventListener("click", () => open(b));
 }
 // Once the map opens on a demo copy: what the demo is, once per visit (a reload in the same tab doesn't show it again).
 function showDemoCard() {

@@ -271,7 +271,7 @@ await sectionClean("email alerts (ADR 0021)");
       /Terms of service/.test(terms) && tmpl(terms) && /Privacy policy/.test(priv) && tmpl(priv) && /Firebase/.test(priv) && /Resend/.test(priv) && /United States/.test(priv) && /kept for 30 days/.test(priv), (terms + priv).slice(0, 200));
     await L.close();
   }
-  { const ts = await tapSizes(O, "#gSignIn button:not(#gDemoBtn), #gSignIn input, #gateLegal a"); ok("password: its buttons, links and boxes are at least 44 px tall on a computer", tall44(ts), JSON.stringify(ts)); }
+  { const ts = await tapSizes(O, "#gSignIn button:not(#gDemo *), #gSignIn input, #gateLegal a"); ok("password: its buttons, links and boxes are at least 44 px tall on a computer", tall44(ts), JSON.stringify(ts)); }
   await O.screenshot({ path: SHOTS + "signin-desktop.png" });
 
   // Create a password, refused until it's right: nothing is created.
@@ -337,7 +337,7 @@ await sectionClean("email alerts (ADR 0021)");
   const ph = await person(null, null, { ...devices["iPhone 13"] }, { signIn: false });
   const F = ph.page;
   await step(() => F.waitForSelector("#gSignInForm [name=email]", { timeout: 10000 }));
-  { const ts = await tapSizes(F, "#gSignIn button:not(#gDemoBtn), #gSignIn input"); ok("password: on a phone the sign-in screen's buttons, links and boxes are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
+  { const ts = await tapSizes(F, "#gSignIn button:not(#gDemo *), #gSignIn input"); ok("password: on a phone the sign-in screen's buttons, links and boxes are at least 44 px tall", tall44(ts), JSON.stringify(ts)); }
   ok("password: on a phone the sign-in screen fits the width", await F.evaluate(() => { const b = document.querySelector(".gatebox").getBoundingClientRect(); return b.left >= 0 && b.right <= document.documentElement.clientWidth + 1; }));
   await F.screenshot({ path: SHOTS + "signin-phone.png" });
   // Offline: says so, nothing else happens.

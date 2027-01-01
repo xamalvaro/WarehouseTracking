@@ -2,6 +2,7 @@
 // one for a delay. No account. The database is link.js; what a trip and a press mean is src/trips.js.
 import "./driver.css";
 import { LATE_MIN, LATE_WHY, NOTE_MAX, UNDO_MS, allDone, doneCount, doneTime, isDone, lateWords, linkWorks, markOf, nextStop, whyWords } from "../trips.js"; // prettier-ignore
+import { COPY } from "../copy.js";
 import { timeWords } from "../dates.js";
 import { allAnswered, connect, listen, markInDatabase, press } from "./link.js";
 
@@ -355,6 +356,11 @@ else {
   }
 }
 draw();
+// The demo copy only: the way back to its sign-in screen, where the other views are.
+if (COPY.demo)
+  document.body.prepend(
+    Object.assign(document.createElement("a"), { className: "demoback", href: "/", textContent: "‹ Back to the demo" }),
+  );
 // The page's own worker (sw-template.js) opens it again with no signal; the letters come after it, never before.
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   navigator.serviceWorker.register("/driver/sw.js").catch(() => {});

@@ -79,6 +79,8 @@ export function renderBills() {
     body.innerHTML = `<p class="legend">Only admins see bills.</p>`;
     return showForm();
   }
+  // Opened by its address before this phone heard it's an admin's (the demo's Billing button): listening starts now.
+  if (!BILL.stop) listen();
   if (!loaded() || failed()) {
     body.innerHTML = monthBar(null) + `<p class="legend">${failed() ? "Couldn't load the bills. Check the connection and open Bills again." : "Loading…"}</p>`;
     showForm();

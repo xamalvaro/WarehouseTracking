@@ -9,8 +9,8 @@ import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-// model.js and the files it imports; the demo's sample (demo.js, 9C) and the files it imports; errors.js (reportError); trips.js (driver-alerts.js).
-const SHARED = ["model.js", "storage.js", "dates.js", "space.js", "layout.js", "racks.js", "copy.js", "demo.js", "setup.js", "shipments.js", "fields.js", "slip.js", "errors.js", "trips.js"];
+// model.js and the files it imports; the demo's sample (demo.js, 9C) and the files it imports (billing.js, ourtrucks.js, packer.js and axles.js too); errors.js (reportError); trips.js (driver-alerts.js).
+const SHARED = ["model.js", "storage.js", "dates.js", "space.js", "layout.js", "racks.js", "copy.js", "demo.js", "setup.js", "shipments.js", "fields.js", "slip.js", "errors.js", "trips.js", "billing.js", "ourtrucks.js", "packer.js", "axles.js"];
 
 rmSync(ROOT + "functions/shared", { recursive: true, force: true });
 mkdirSync(ROOT + "functions/shared");
