@@ -280,3 +280,29 @@ export function matchesWords(words, texts) {
   const s = texts.filter(Boolean).map(t => String(t).toLowerCase());
   return words.length > 0 && words.every(w => s.some(t => t.includes(w)));
 }
+// A question ("Where's job 4100?", "pallets for Acme"): its words without the ones that only ask, so it can be searched
+// again when nothing has every word as typed (a customer named "The Home Co" is still found as typed). A word that
+// changes the answer ("not", "over", "yesterday") stays, so those find nothing rather than the wrong items.
+// shipped: for a list of what shipped, where "did it ship" and "left" say nothing new. Only small words: [].
+const ASKING = new Set(("where wheres what whats which who when how many much is are was were do does did have has had be been can could " +
+  "i im we you me my our your their his her its it they them a an the this that these those any all some of for from to in at on by with there here " +
+  "find show get give tell see look looking need want please item items stuff thing things job jobs label customer").split(" "));
+const SHIPPED_ASKING = new Set(["ship", "shipped", "ships", "shipping", "shipment", "shipments", "leave", "left", "gone", "go", "went", "out", "yet"]);
+// Whether an item has every word of a question: in its own texts, or as what a question calls its job and PO
+// ("job 4100", "po 77" for the PO saved as PO-77).
+export const matchesAsked = (words, texts, job, po) =>
+  words.length > 0 && words.every(w => matchesWords([w], [...texts, /^job ./.test(w) && job && `job ${job}`, /^po ./.test(w) && po && `po ${String(po).replace(/^po[\s#:-]*/i, "")}`]));
+const ONE_OF = { pallets: "pallet", crates: "crate", boxes: "box" };
+export function askedWords(q, shipped = false) {
+  const plain = String(q).toLowerCase().replace(/[’‘]/g, "'").split(/\s+/)
+    .map(t => t.replace(/^[("'“#]+|[)"'”?!.,;:]+$/g, "").replace(/'s$/, ""))
+    .map(t => (Object.hasOwn(ONE_OF, t) ? ONE_OF[t] : t));
+  // "PO 4100" and "on hold" stay whole, as a place does, so they never find job 4100 or a customer named Holden.
+  const words = [];
+  for (const w of searchWords(plain.filter(Boolean).join(" "))) {
+    const last = words[words.length - 1];
+    if ((last === "po" && /\d/.test(w)) || (last === "on" && w === "hold")) words[words.length - 1] += " " + w;
+    else words.push(w);
+  }
+  return words.filter(w => !ASKING.has(w) && !(shipped && SHIPPED_ASKING.has(w)));
+}
