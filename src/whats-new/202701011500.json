@@ -1,0 +1,4 @@
+{
+  "map": ["Sign out clears the map from this device. Signing back in needs a signal."],
+  "customer": ["Sign out clears your page from this device."]
+}

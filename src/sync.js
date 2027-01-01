@@ -5,7 +5,8 @@
 // - Catch-up sync: a visit reads only the items changed since this phone last heard, the rest from its copy (ADR 0016).
 import {
   collection, doc, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, runTransaction,
-  getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp
+  getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, arrayUnion, arrayRemove, waitForPendingWrites, serverTimestamp, Timestamp,
+  terminate, clearIndexedDbPersistence
 } from "firebase/firestore";
 import { PLAN_VERSION } from "./layout.js";
 import { viewsOf, viewKey, emptyView, REQUEST_MAX, REQUEST_NOTE_MAX } from "./storage.js";
@@ -16,7 +17,8 @@ import {
   toDoc, diffFields, same, cleanRack, codeFor, numberOf, ITEM_START, BLANK_START, FALLBACK_START, pickExpiredItems, RETENTION_DAYS, goodHold
 } from "./model.js";
 
-let db = null, auth = null, user = null, keeps = false;
+let db = null, auth = null, user = null, keeps = false, closed = false;
+let refusals = 0; // saves the database has refused since the page opened
 const known = new Map();          // item id -> the record as last read from or sent to the database
 // item id -> how many of this phone's writes to it are still on their way. While any are, the database's answers
 // to it are skipped: one can be older than a change this phone has made since, and would undo it on screen and in
@@ -86,6 +88,7 @@ function report() {
 // says it until someone closes it (src/app/data/not-saved.js). what: { words } said as they are, { item } the record
 // that wasn't saved, or { ship } (settleShip).
 function failed(what) {
+  refusals++;
   status.error = "A change wasn't saved. Reload the page, then try again.";
   report();
   onData({ notSaved: what });
@@ -440,7 +443,7 @@ export function markPrints(what) {
 }
 const COUNT_LOST = "Your count wasn't saved.";
 export function push({ items, racks, pl, counts }) {
-  if (!db) return;
+  if (!db || closed) return;
   for (const it of items) {
     const d = toDoc(it), k = known.get(it.id), df = diffFields(k, d);
     if (!df.changed) continue;
@@ -770,7 +773,8 @@ function touchViews(names, wait = VIEW_WAIT) {
 // leaving: the map is being hidden or closed, so the save may be cut off. Its mark is left open ("") then, as for one
 // the database refused, and the next pass saves it again.
 export function saveViews(all = false, leaving = false) {
-  if (!db) return 0;
+  // Not once signed out, or switched: the page is about to start again.
+  if (!db || closed || (auth && auth.currentUser?.uid !== uid())) return 0;
   clearTimeout(viewTimer);
   viewTimer = 0;
   // Rows say whether they're on the pick list: not saved while listening before the list is heard, or every row
@@ -816,7 +820,8 @@ export function listenView(email, key, fn) {
     onSnapshot(doc(db, "customers", email), s => {
       if (s.metadata.fromCache) return;
       if (!s.exists() || s.data().view !== key) fn({ gone: true });
-    }, () => fn({ gone: true })),
+      // Not when signing out stopped the database: the page would start again half way, still signed in.
+    }, () => closed || fn({ gone: true })),
     onSnapshot(doc(db, "views", key), s => {
       if (!s.exists()) return fn({ view: null });
       const d = s.data();
@@ -885,6 +890,56 @@ export function listenRequests(key, fn) {
 // Staff, from the pick list (anyone on the list): "added" once its items are on the pick list, or "dismissed".
 // Who answered isn't saved: the customer reads the request, and never learns who did what (ADR 0018).
 export const answerRequest = (id, status) => send(updateDoc(doc(db, "requests", id), { status }), "Your answer to the customer's request wasn't saved.");
+
+// ---- signing out (src/signout.js, ADR 0034) ----
+export const refused = () => refusals;
+// How many changes made on this device the database hasn't taken yet, whoever made them; null when it can't be told.
+// Firestore has no count of its own, so its list of waiting writes is read (the browser test checks the number). A
+// customer's page saved along with a change isn't counted: it is worked out again from the items.
+export async function waitingCount() {
+  if (!db || !keeps) return null;
+  const name = `firestore/${db.app.name}/${db.app.options.projectId}/main`;
+  try {
+    const idb = await new Promise((yes, no) => {
+      const r = indexedDB.open(name);
+      r.onupgradeneeded = () => r.transaction.abort(); // none there: don't make an empty one
+      r.onsuccess = () => yes(r.result);
+      r.onerror = () => no(r.error);
+    });
+    try {
+      const rows = await new Promise((yes, no) => {
+        const r = idb.transaction("mutations").objectStore("mutations").getAll();
+        r.onsuccess = () => yes(r.result);
+        r.onerror = () => no(r.error);
+      });
+      const path = m => (m.update && m.update.name) || m.delete || (m.transform && m.transform.document) || "";
+      return rows.filter(row => row.mutations.some(m => !path(m).includes("/documents/views/"))).length;
+    } finally { idb.close(); }
+  } catch (e) { return null; }
+}
+// Resolves once everything made here is sent, answered and followed up: customers' pages due, ships (packing slips put
+// right) and whatever extra adds. With no signal it waits.
+export async function settle(extra) {
+  if (viewWant.size) saveViews(false);
+  await waitForPendingWrites(db);
+  await checkShips();
+  const busy = () => inFlight.size || onItsWay.size || plInFlight;
+  for (let i = 0; i < 50 && busy(); i++) await new Promise(r => setTimeout(r, 100));
+  if (extra) await extra();
+  await waitForPendingWrites(db);
+}
+// Stops the database for good: nothing is read or sent after this, and the page has to start again.
+export async function close() {
+  closed = true;
+  listening = false;
+  clearTimeout(viewTimer);
+  clearInterval(viewHour);
+  viewTimer = viewHour = 0;
+  viewWant.clear();
+  await terminate(db);
+}
+// The copy kept on this device. Only before the database starts, or after close(). It waits while another tab holds it.
+export const clearCopy = d => clearIndexedDbPersistence(d);
 
 // ---- label numbers ----
 // Each phone keeps a few item-label numbers reserved, so it can label new arrivals offline.

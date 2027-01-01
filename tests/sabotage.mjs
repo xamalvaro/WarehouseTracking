@@ -6,6 +6,14 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Security check 2027-01-01 (S4): the saved copy of the map stayed on the device after signing out.
+  {
+    name: "sign out: the saved copy of the map stays on the device",
+    file: "src/signout.js",
+    find: "  try { await Sync.clearCopy(db); }\n",
+    put: "  try { }\n",
+    fails: ["sign out: no saved copy of the map is left in the browser"],
+  },
   // QA 2027-01-01 (Q2): a ship the database refused said Shipped, and its packing slip stayed.
   {
     name: "refused ship: nobody is told, and the slip stays",
