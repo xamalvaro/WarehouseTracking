@@ -597,8 +597,9 @@ export function howtoClips(load) {
       .map((t, i) => `<li ${K.during(i * 20, i * 20 + 20)}><b>${i + 1}</b> ${escTxt(t)}</li>`)
       .join("");
     const scene = c.scene(K, load); // drawn once: its keyframes are written into K.css, shared by every copy
+    const own = "clip-" + c.id;
     drawn[c.id] = (pre, full) =>
-      `<article class="clip card" id="${pre}clip-${c.id}" style="--loop:${LOOP}s;--still:${f((c.still / 100) * LOOP)}s" aria-labelledby="${pre}clip-${c.id}-t"><h4 id="${pre}clip-${c.id}-t">${c.title}</h4><svg viewBox="0 0 480 230" role="img" aria-label="${escTxt(c.alt)}">${scene}</svg><ol class="clipsteps">${steps}</ol><div class="btns"><button class="btn clippause" type="button" aria-label="Pause ${c.title}">Pause</button>${full ? `<button class="btn" type="button" data-guide="${c.guide}">Full steps</button>` : ""}</div></article>`;
+      `<article class="clip card" id="${pre}${own}" style="--loop:${LOOP}s;--still:${f((c.still / 100) * LOOP)}s" aria-labelledby="${pre}${own}-t"><h4 id="${pre}${own}-t">${c.title}</h4><svg viewBox="0 0 480 230" role="img" aria-label="${escTxt(c.alt)}">${scene}</svg><ol class="clipsteps">${steps}</ol><div class="btns"><button class="btn clippause" type="button" aria-label="Pause ${c.title}">Pause</button>${full ? `<button class="btn" type="button" data-guide="${c.guide}">Full steps</button>` : ""}</div></article>`;
   }
   return {
     html: CLIPS.map(c => drawn[c.id]("", true)).join(""),

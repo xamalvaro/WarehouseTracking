@@ -26,6 +26,7 @@ export const setCT = v => (CT = v);
 export const setCounts = v => (COUNTS = v);
 // What can be counted (BA:4c): an aisle side ("R2w"), a floor storage ("F-A") or On the floor – other ("F-OTHER").
 // The same key names its last count in meta/counts.
+const num = n => (Number(n) || 0).toLocaleString("en-US");
 const ctFloor = k => (/^F-([A-Z]|OTHER)$/.test(k) ? k.slice(2) : null);
 const placeName = k => {
   const c = ctFloor(k);
@@ -110,7 +111,7 @@ function fillCtLv() {
     allLevels(r)
       .slice()
       .reverse()
-      .map(l => `<option value="${l.id}">${esc(cap1(lvWords(l)))}</option>`)
+      .map(l => `<option value="${esc(l.id)}">${esc(cap1(lvWords(l)))}</option>`)
       .join("");
 }
 export function renderCount() {
@@ -120,7 +121,7 @@ export function renderCount() {
     const cur = st.view === "av" ? st.face : st.view === "fv" ? `F-${st.floor}` : firstFace();
     el.innerHTML = `<p style="margin-top:0">Walk one aisle side, shelf or floor storage and check that everything the map lists is really there. Scan each label, or tap <b>Here</b> or <b>Missing</b> on the list.</p>
   <form class="form" id="ctForm" novalidate><div class="g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"><label>Where<select name="f">${countPlaces()
-    .map(p => `<option value="${p.k}"${p.k === cur ? " selected" : ""}>${esc(p.name)}</option>`)
+    .map(p => `<option value="${esc(p.k)}"${p.k === cur ? " selected" : ""}>${esc(p.name)}</option>`)
     .join(
       "",
     )}</select></label><label>Levels<select name="lv"></select></label></div><div class="btns"><button class="btn go" type="submit">Start count</button></div></form>
@@ -129,7 +130,7 @@ export function renderCount() {
     .map(p => ({ ...p, c: COUNTS[ctKey(p.k)] }))
     .sort((a, b) => (a.c?.t || 0) - (b.c?.t || 0))
     .map(({ k, name, c }) => {
-      return `<li><span>${esc(ctFloor(k) ? name : faceName(k))}<small>${c ? `${when(c.t)} · ${c.found} of ${c.total} found${c.missing ? ` · ${c.missing} missing` : ""}${c.extra ? ` · ${c.extra} out of place` : ""}` : "Not counted yet"}</small></span><button class="btn" type="button" data-ctstart="${esc(k)}" aria-label="Count ${esc(name)}">Count</button></li>`;
+      return `<li><span>${esc(ctFloor(k) ? name : faceName(k))}<small>${c ? `${when(c.t)} · ${num(c.found)} of ${num(c.total)} found${c.missing ? ` · ${num(c.missing)} missing` : ""}${c.extra ? ` · ${num(c.extra)} out of place` : ""}` : "Not counted yet"}</small></span><button class="btn" type="button" data-ctstart="${esc(k)}" aria-label="Count ${esc(name)}">Count</button></li>`;
     })
     .join("")}</ul>`;
     fillCtLv();
@@ -177,7 +178,7 @@ export function renderCount() {
         const it = findAny(id);
         return CT.noteFor === id
           ? `<li class="miss ctnote"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(placeText(it))}</small></span>${noteForm("count", "Move it here")}</li>`
-          : `<li class="miss"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(placeText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${id}">Move it here on the map</button></li>`;
+          : `<li class="miss"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>Map says: ${esc(placeText(it))}</small></span><button class="btn" type="button" data-ct="fix" data-id="${esc(id)}">Move it here on the map</button></li>`;
       })
       .join("")}</ul>`;
   h +=
@@ -195,11 +196,11 @@ export function renderCount() {
               : "",
           stt = CT.seen.includes(id) ? "here" : CT.miss.includes(id) ? "miss" : "",
           sub = fl
-            ? `${onFloor(it) && it.floor === fl ? (it.stacked ? "Stacked · " : "") : `Now ${placeText(it)} · `}label ${esc(it.code.slice(2))}`
+            ? `${onFloor(it) && it.floor === fl ? (it.stacked ? "Stacked · " : "") : `Now ${esc(placeText(it))} · `}label ${esc(it.code.slice(2))}`
             : `${esc(cap1(lvWords(levelOf(it))))} · label ${esc(it.code.slice(2))}`;
         return (
           head +
-          `<li class="${stt}"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${sub}</small></span><button class="btn ctb" type="button" data-ct="here" data-id="${id}" aria-pressed="${stt === "here"}">Here</button><button class="btn ctb" type="button" data-ct="miss" data-id="${id}" aria-pressed="${stt === "miss"}">Missing</button></li>`
+          `<li class="${stt}"><span><b>${esc(itemName(it))}</b> · ${esc(typeName(it))}<small>${sub}</small></span><button class="btn ctb" type="button" data-ct="here" data-id="${esc(id)}" aria-pressed="${stt === "here"}">Here</button><button class="btn ctb" type="button" data-ct="miss" data-id="${esc(id)}" aria-pressed="${stt === "miss"}">Missing</button></li>`
         );
       })
       .join("") +
@@ -359,7 +360,9 @@ export function wireCount() {
     renderCount();
     // After All here its button is spent: the cursor goes on to the next bay's.
     const sel =
-      a === "allhere" ? '[data-ct="allhere"]:not(:disabled)' : `[data-ct="${a}"]${id ? `[data-id="${id}"]` : ""}`;
+      a === "allhere"
+        ? '[data-ct="allhere"]:not(:disabled)'
+        : `[data-ct="${a}"]${id ? `[data-id="${CSS.escape(id)}"]` : ""}`;
     ($(`#countBody ${sel}`) || $("#countBody button"))?.focus({
       preventScroll: true,
     });

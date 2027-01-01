@@ -17,11 +17,15 @@ export function renderNeedsSpot() {
   const had = document.activeElement && $("#nsList").contains(document.activeElement) ? document.activeElement : null,
     refocus =
       had &&
-      (had.dataset.ns ? `[data-ns="${had.dataset.ns}"]` : had.dataset.nsdo ? `[data-nsdo="${had.dataset.nsdo}"]` : "");
+      (had.dataset.ns
+        ? `[data-ns="${CSS.escape(had.dataset.ns)}"]`
+        : had.dataset.nsdo
+          ? `[data-nsdo="${had.dataset.nsdo}"]`
+          : "");
   $("#nsList").innerHTML = list
     .map(i => {
       const open = NS.open === i.id;
-      return `<li><button type="button" data-ns="${i.id}" aria-expanded="${open}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${i.addedAt ? `${i.hist && i.hist[0] && i.hist[0].how === "import" ? "imported" : "linked"} ${ago(i.addedAt)}` : `by ${esc(i.by)}`} · label ${esc(i.code.slice(2))}</small></button>${
+      return `<li><button type="button" data-ns="${esc(i.id)}" aria-expanded="${open}"><b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${i.addedAt ? `${i.hist && i.hist[0] && i.hist[0].how === "import" ? "imported" : "linked"} ${ago(i.addedAt)}` : `by ${esc(i.by)}`} · label ${esc(i.code.slice(2))}</small></button>${
         open
           ? `<div class="btns nsbtns"><button class="btn go" type="button" data-nsdo="spot">Find a spot</button><button class="btn" type="button" data-nsdo="floor">Put on the floor</button>${mayDelete(i) ? `<button class="btn" type="button" data-nsdo="del">Delete</button>` : ""}</div>`
           : ""

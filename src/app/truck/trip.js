@@ -85,7 +85,7 @@ const linkOf = id => `${location.origin}/driver/#${id}`;
 
 // ---------- The button and its panel ----------
 const undoBtn = (t, s, k) =>
-  `<button class="btn" type="button" data-tundo="${t.id}/${k}" aria-label="Mark ${esc(s.name)} not done">Mark not done</button>`;
+  `<button class="btn" type="button" data-tundo="${esc(t.id)}/${k}" aria-label="Mark ${esc(s.name)} not done">Mark not done</button>`;
 function stopRow(t, s, k, no) {
   const m = markOf(t, k),
     [cls, words] =
@@ -195,7 +195,7 @@ export function renderTrip(P, put) {
   drawAsked(put);
   // Drawn again because the driver pressed something: the cursor stays on the button it was on (standard 23).
   if (on.dataset.tundo && !on.isConnected)
-    ($(`[data-tundo="${on.dataset.tundo}"]`) || $("#tkTripH")).focus({ preventScroll: true });
+    ($(`[data-tundo="${CSS.escape(on.dataset.tundo)}"]`) || $("#tkTripH")).focus({ preventScroll: true });
   if ($("#tkTrip").contains(on) && !on.checkVisibility()) $("#tkTripH").focus({ preventScroll: true });
 }
 
@@ -287,7 +287,7 @@ function askNotDone(id, k) {
 function closeAsked(was = asked) {
   asked = null;
   page.draw();
-  ($(`[data-tundo="${was.id}/${was.k}"]`) || $("#tkTripH")).focus({ preventScroll: true });
+  ($(`[data-tundo="${CSS.escape(`${was.id}/${was.k}`)}"]`) || $("#tkTripH")).focus({ preventScroll: true });
 }
 async function notDone() {
   if (busy || !asked) return;

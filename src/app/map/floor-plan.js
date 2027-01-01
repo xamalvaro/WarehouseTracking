@@ -226,7 +226,7 @@ export function planSvg() {
       tap = edit
         ? ""
         : ` class="fstore" data-fv="${esc(f.code)}" tabindex="0" role="button" aria-label="Open ${esc(floorTitle(f))}, ${plural(n, "load", "loads")}"`;
-    s += `<g data-floor="${f.id}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>${freeRect(f)}`;
+    s += `<g data-floor="${esc(f.id)}"${tap}><rect class="p-store" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="2"/>${freeRect(f)}`;
     s += loadsTop(FL[f.code] ? FL[f.code].spots : [], false);
     s += `<g${turned ? ` transform="rotate(-90 ${cx} ${cy})"` : ""}>${lines.map(l => T(cx, cy + l.dy, l.text, cls[l.kind], ` style="font-size:${l.size}px"`)).join("")}</g></g>`;
   });
@@ -300,7 +300,7 @@ export function planSvg() {
       y1 = Math.max(...r.map(q => q.y + q.h)),
       hw = w.faces.length === 2 ? (r[1].x - (r[0].x + r[0].w)) / 2 - 6 : 16;
     s += `<line class="p-paint" x1="${w.x - hw}" x2="${w.x - hw}" y1="${y0 + 4}" y2="${y1}"/><line class="p-paint" x1="${w.x + hw}" x2="${w.x + hw}" y1="${y0 + 4}" y2="${y1}"/>`;
-    s += `<rect class="lane" data-walk="${w.id}" x="${w.x - hw}" y="${y0}" width="${2 * hw}" height="${y1 - y0}" rx="4"/>`;
+    s += `<rect class="lane" data-walk="${esc(w.id)}" x="${w.x - hw}" y="${y0}" width="${2 * hw}" height="${y1 - y0}" rx="4"/>`;
     const tw = w.name.length > 1 ? 40 : 22;
     // On top too (FP:2): a pin may stand in a walkway, by its letter.
     topWords +=
@@ -369,7 +369,7 @@ export function planSvg() {
         hx = Math.min(Math.max(x + r.w / 4 - hw / 2, W.x + 4), W.x + W.w - hw - 4);
       s +=
         liftG(rackH(RK(f.rack)), r) +
-        `<g class="face" data-face="${f.id}" tabindex="0" role="button" aria-label="Walk into ${faceName(f.id)}, ${RK(f.rack).name}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${faceName(f.id)} side</text></g></g></g>`;
+        `<g class="face" data-face="${esc(f.id)}" tabindex="0" role="button" aria-label="Walk into ${esc(faceName(f.id))}, ${esc(RK(f.rack).name)}"><rect x="${x}" y="${r.y}" width="${r.w / 2}" height="${r.h}"/><g class="hint"><rect x="${hx}" y="${r.y + r.h + 30}" width="${hw}" height="24" rx="5"/><text x="${hx + hw / 2}" y="${r.y + r.h + 46}" text-anchor="middle">Open ${esc(faceName(f.id))} side</text></g></g></g>`;
     });
   if (!edit) s += pinsSvg(vb);
   s += `<g pointer-events="none">${shelfNames}${plates}${topWords}</g>`;

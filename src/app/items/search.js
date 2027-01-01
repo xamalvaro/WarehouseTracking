@@ -83,7 +83,7 @@ function renderChips() {
         .filter(([, f]) => f.g === g)
         .map(([k, f]) => {
           const n = f.space ? gaps().length : ITEMS.filter(f.test).length;
-          return `<button class="fchip" type="button" data-filter="${k}" aria-pressed="${st.filters.has(k)}">${f.name}<small>${n}</small></button>`;
+          return `<button class="fchip" type="button" data-filter="${k}" aria-pressed="${st.filters.has(k)}">${esc(f.name)}<small>${n}</small></button>`;
         })
         .join("")}</span>`,
   ).join("");
@@ -121,13 +121,13 @@ export function showRes() {
           const f = r.id + r.reach,
             free = r.levels.reduce((t, l) => t + gapsOn(f, l.id).reduce((u, [a, b]) => u + b - a, 0), 0),
             ft = Math.round(free / 12);
-          return `<li><button type="button" data-sv="${esc(r.id)}">${esc(r.name)} · ${free < GAPMIN ? "no empty space" : `${ft.toLocaleString("en-US")} ft free`}<small>Shelf · ${r.letter} · ${plural(onFace(f).length, "item", "items")} · ${plural(r.levels.length, "level", "levels")}${r.levelsGuess ? " · levels: check this" : ""}</small></button></li>`;
+          return `<li><button type="button" data-sv="${esc(r.id)}">${esc(r.name)} · ${free < GAPMIN ? "no empty space" : `${ft.toLocaleString("en-US")} ft free`}<small>Shelf · ${esc(r.letter)} · ${plural(onFace(f).length, "item", "items")} · ${plural(r.levels.length, "level", "levels")}${r.levelsGuess ? " · levels: check this" : ""}</small></button></li>`;
         })
         .join("") +
       G.slice(0, SHOWN)
         .map(
           g =>
-            `<li><button type="button" data-gap="${g.f}|${g.lv.id}|${g.a}|${g.b}">${faceName(g.f)} · ${esc(lvWords(g.lv))} · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
+            `<li><button type="button" data-gap="${esc(g.f)}|${esc(g.lv.id)}|${g.a}|${g.b}">${esc(faceName(g.f))} · ${esc(lvWords(g.lv))} · ${g.w} in free<small>Fits up to ${g.lv.clear} in tall · ${gapWords(g)}</small></button></li>`,
         )
         .join("");
     panel.hidden = false;
@@ -139,10 +139,10 @@ export function showRes() {
     ul.innerHTML = R.map(x => {
       if (x.k === "f")
         return isShelf(x.id)
-          ? `<li><button type="button" data-rvface="${x.id}">${esc(faceName(x.id))} · ${FC(x.id).letter}<small>Shelf</small></button></li>`
-          : `<li><button type="button" data-rvface="${x.id}">${faceName(x.id)} · ${RK(FC(x.id).rack).name}<small>Aisle side</small></button></li>`;
+          ? `<li><button type="button" data-rvface="${esc(x.id)}">${esc(faceName(x.id))} · ${esc(FC(x.id).letter)}<small>Shelf</small></button></li>`
+          : `<li><button type="button" data-rvface="${esc(x.id)}">${esc(faceName(x.id))} · ${esc(RK(FC(x.id).rack).name)}<small>Aisle side</small></button></li>`;
       const i = ITEMS.find(y => y.id === x.id);
-      return `<li><button type="button" data-item="${i.id}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small></button></li>`;
+      return `<li><button type="button" data-item="${esc(i.id)}">${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small></button></li>`;
     }).join("");
     panel.hidden = false;
     return;
@@ -157,7 +157,7 @@ export function showRes() {
         .slice(0, SHOWN)
         .map(
           i =>
-            `<li><button type="button" data-item="${i.id}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small>`}</button></li>`,
+            `<li><button type="button" data-item="${esc(i.id)}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small>`}</button></li>`,
         )
         .join("")
     : filtering()
@@ -213,7 +213,7 @@ export function renderFbar() {
   }
   fbarWas = keys;
   bar.innerHTML = keys
-    ? `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${FILTERS[k].name}">${FILTERS[k].name} ✕</button>`).join("")}<span class="cnt"></span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`
+    ? `<span>Filter on:</span>${[...st.filters].map(k => `<button class="fchip" type="button" data-unfilter="${k}" aria-label="Remove filter ${esc(FILTERS[k].name)}">${esc(FILTERS[k].name)} ✕</button>`).join("")}<span class="cnt"></span><button class="btn clr" type="button" data-unfilter="all">Clear filters</button>`
     : "";
   if (keys) bar.querySelector(".cnt").textContent = cnt;
   bar.hidden = !keys;

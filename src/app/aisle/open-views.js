@@ -120,7 +120,7 @@ export async function openFace(f, opt = {}) {
   if (from === "ov") {
     stageIntoView();
     const walk = aimOf(f),
-      lane = $(`#planwrap .lane[data-walk="${walk.id}"]`);
+      lane = $(`#planwrap .lane[data-walk="${CSS.escape(walk.id)}"]`);
     if (lane) lane.classList.add("on");
     av.hidden = false;
     av.style.willChange = "transform,opacity";
@@ -280,8 +280,8 @@ export async function backToOverview() {
   const b = fromFloor
     ? $(`#planwrap .fstore[data-fv="${st.floor}"]`)
     : walk.shelf
-      ? $(`#planwrap .shelfv[data-sv="${walk.shelf}"]`)
-      : $(`#planwrap .face[data-face="${walk.faces[0]}"]`);
+      ? $(`#planwrap .shelfv[data-sv="${CSS.escape(walk.shelf)}"]`)
+      : $(`#planwrap .face[data-face="${CSS.escape(walk.faces[0])}"]`);
   st.floor = null;
   if (b) b.focus({ preventScroll: true });
 }

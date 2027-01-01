@@ -44,7 +44,7 @@ function check() {
   const s = Math.min(2.2, 170 / Math.max(along(it), it.h));
   $("#ckSvg").outerHTML = objSvg(it, s, { alt: "Preview of the item" }).replace("<svg", '<svg id="ckSvg"');
   $("#ckOut").innerHTML =
-    `<p style="margin:0;font:600 18px Oxanium">${esc(typeName(it))}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length ? `Fits on: ${fits.join(", ")}.` : "Too tall or too deep for every level."}</p>${sz === "XL" && t.sized ? `<p class="legend">Oversize: bigger than Large (over 50 × 50 × 85).</p>` : ""}`;
+    `<p style="margin:0;font:600 18px Oxanium">${esc(typeName(it))}</p><p style="margin:4px 0 0;color:var(--mist)">${along(it)} in along the rack. ${fits.length ? `Fits on: ${esc(fits.join(", "))}.` : "Too tall or too deep for every level."}</p>${sz === "XL" && t.sized ? `<p class="legend">Oversize: bigger than Large (over 50 × 50 × 85).</p>` : ""}`;
 }
 
 // Taps, typing and what is drawn once at the start. Called by src/app.js.
@@ -62,7 +62,7 @@ export function wireSizeCheck() {
         ["stock", [46, 24, 24]],
       ].map(([t, d]) => {
         const it = { type: t, l: d[0], w: d[1], h: d[2] };
-        return `<div class="obj">${objSvg(it, 1.7)}<b>${TYPES[t].name}</b><small>Any size · fits on every level and on shelves</small></div>`;
+        return `<div class="obj">${objSvg(it, 1.7)}<b>${esc(TYPES[t].name)}</b><small>Any size · fits on every level and on shelves</small></div>`;
       }),
     )
     .join("");
@@ -80,7 +80,7 @@ export function wireSizeCheck() {
       .join("");
   })();
   $("#ckType").innerHTML = Object.entries(TYPES)
-    .map(([k, v]) => `<option value="${k}">${v.name}</option>`)
+    .map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`)
     .join("");
   ["ckType", "ckL", "ckW", "ckH"].forEach(id => $("#" + id).addEventListener("input", check));
   check();

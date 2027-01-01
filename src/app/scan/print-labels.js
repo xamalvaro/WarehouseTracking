@@ -177,7 +177,7 @@ function pageHtml(pg, T, live) {
       if (!lab) return "";
       const c = k % T.cols,
         r = Math.floor(k / T.cols);
-      return `<div class="lab t${T.id}" ${live ? `role="button" tabindex="0" aria-label="Use the ${esc(lab.big)} label as a scan" ` : ""}data-code="${lab.code}" style="left:${T.left + c * T.dx}in;top:${T.top + r * T.dy}in;width:${T.w}in;height:${T.h}in"><div class="qr">${qrSvg(qrText(lab.code))}</div><div class="tx"><span class="k">${esc(lab.k)}</span><span class="big">${lab.bars || ""}${esc(lab.big)}</span><span class="sub">${esc(lab.sub)}</span><span class="sm">${esc(lab.sm)}</span></div></div>`;
+      return `<div class="lab t${esc(T.id)}" ${live ? `role="button" tabindex="0" aria-label="Use the ${esc(lab.big)} label as a scan" ` : ""}data-code="${esc(lab.code)}" style="left:${T.left + c * T.dx}in;top:${T.top + r * T.dy}in;width:${T.w}in;height:${T.h}in"><div class="qr">${qrSvg(qrText(lab.code))}</div><div class="tx"><span class="k">${esc(lab.k)}</span><span class="big">${lab.bars || ""}${esc(lab.big)}</span><span class="sub">${esc(lab.sub)}</span><span class="sm">${esc(lab.sm)}</span></div></div>`;
     })
     .join("")}</div>`;
 }
@@ -203,7 +203,7 @@ export function renderLabels() {
         ? `<option value="" disabled>Choose an aisle: that one's rack is no longer on the floor plan</option>`
         : "") +
       Object.values(FACES)
-        .map(f => `<option value="${f.id}">${faceName(f.id)} · ${esc(RK(f.rack).name)}</option>`)
+        .map(f => `<option value="${esc(f.id)}">${esc(faceName(f.id))} · ${esc(RK(f.rack).name)}</option>`)
         .join("");
   if (sel.dataset.opts !== faceOpts) {
     sel.innerHTML = faceOpts;
@@ -214,7 +214,7 @@ export function renderLabels() {
   // Shelves come and go (Edit floor plan, on any phone): the list is filled again only when it changed.
   const ss = $("#labShelf"),
     opts = labShelves()
-      .map(f => `<option value="${f.rack}">${esc(RK(f.rack).name)} · ${f.letter}</option>`)
+      .map(f => `<option value="${esc(f.rack)}">${esc(RK(f.rack).name)} · ${esc(f.letter)}</option>`)
       .join("");
   if (ss.dataset.opts !== opts) {
     ss.innerHTML = opts;

@@ -73,11 +73,11 @@ function drawing(truck, rows, holding) {
 // is over is in a frame, as there is no colour. w: from legWeights in src/axles.js.
 function axles(truck, w) {
   const over = words => `<b class="shover">${words}</b>`,
-    line = l => `<span>${l.name} ${l.state === "over" ? over(l.words) : l.words}</span>`,
+    line = l => `<span>${esc(l.name)} ${l.state === "over" ? over(l.words) : l.words}</span>`,
     later = w.legs.flatMap((leg, k) => (k && legOver(leg) ? oversOf(w, k) : [])),
     side = sideLine(w, 0),
     advice = side && sideAdvice(w, 0);
-  return `<p class="shaxles">${linesOf(w, 0).map(line).join("")}${side ? `<span>${side.name} ${side.state === "heavy" ? over(side.words) : side.words}</span>` : ""}${advice ? `<span>${advice}</span>` : ""}${later.map(over).join("")}${w.noWeight ? `<b>${missingWords(w)}</b>` : ""}<small>${estimateWords(truck)}</small></p>`;
+  return `<p class="shaxles">${linesOf(w, 0).map(line).join("")}${side ? `<span>${esc(side.name)} ${side.state === "heavy" ? over(side.words) : side.words}</span>` : ""}${advice ? `<span>${advice}</span>` : ""}${later.map(over).join("")}${w.noWeight ? `<b>${missingWords(w)}</b>` : ""}<small>${estimateWords(truck)}</small></p>`;
 }
 
 // truck: its name and sizes. weights: legWeights for what is on it. holding: from holdingOf in holding.js.

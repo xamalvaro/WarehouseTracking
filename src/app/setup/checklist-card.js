@@ -134,7 +134,7 @@ export function renderChecklist() {
         ? `<button class="sckwatch" type="button" data-sck-watch="${WATCH[st.id]}" aria-label="Watch how: ${esc(st.title)}"><span aria-hidden="true">▶</span> Watch (${CLIP_LOOP} s)</button>`
         : "",
     row = (st, label) =>
-      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label} ${where(st)}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small>${st.note ? `<small>${esc(st.note)}</small>` : ""}${st.done ? "" : watch(st)}</span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${st.id}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
+      `<li class="${st.done ? "done" : st === c.next ? "next" : ""}"><span class="tk" aria-hidden="true">${st.done ? "✓" : ""}</span><span class="nm">${label} ${where(st)}<span class="sr">${st.done ? " (done)" : " (not done yet)"}</span><small>${esc(st.words)}</small>${st.note ? `<small>${esc(st.note)}</small>` : ""}${st.done ? "" : watch(st)}</span>${st.done ? "" : `<button class="btn${st === c.next ? " go" : ""}" type="button" data-sck-show="${esc(st.id)}" aria-label="Show me: ${esc(st.title)}">Show me</button>`}</li>`,
     // A stage's name and its "n of m"; its steps follow in their own list.
     stageHead = g =>
       `<h4 class="sckstage"><span>${g.n} · ${esc(g.title)}</span><span class="sckn">${g.done} of ${g.total}</span></h4>`,
@@ -144,7 +144,7 @@ export function renderChecklist() {
       ? `<div class="sckbar" role="progressbar" aria-label="Setup checklist" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}"><i style="width:${pct}%"></i></div>` +
         `<div class="sckone"><h3 id="sckTitle" tabindex="-1"><button class="sckmore" type="button" data-sck="all" aria-expanded="false" aria-label="Setup checklist, ${c.done} of ${c.total} done: show all ${c.total} steps">Setup · ${c.done} of ${c.total} done</button></h3>` +
         (c.next
-          ? `<p class="sckwhat">Next: ${esc(c.next.title)}${(c.next.title + c.next.words).length <= 56 ? ` · ${esc(c.next.words)}` : ""}</p><button class="btn go" type="button" data-sck-show="${c.next.id}" aria-label="Show me: ${esc(c.next.title)}">Show me</button>`
+          ? `<p class="sckwhat">Next: ${esc(c.next.title)}${(c.next.title + c.next.words).length <= 56 ? ` · ${esc(c.next.words)}` : ""}</p><button class="btn go" type="button" data-sck-show="${esc(c.next.id)}" aria-label="Show me: ${esc(c.next.title)}">Show me</button>`
           : `<p class="sckwhat">Every step is done</p>`) +
         `</div>`
       : `<div class="sckh"><h3 id="sckTitle" tabindex="-1">Setup checklist</h3><span class="legend">${c.done} of ${c.total} done</span>${short || NARROW.matches ? "" : hideBtn}</div>` +

@@ -24,7 +24,7 @@ export function showTrack(box, F) {
       ? a.dataset.tk
         ? `[data-tk="${a.dataset.tk}"]`
         : a.closest(".tkrow")
-          ? `.tkrow[data-tid="${a.closest(".tkrow").dataset.tid}"] [${"tkname" in a.dataset ? "data-tkname" : "data-tkon"}]`
+          ? `.tkrow[data-tid="${CSS.escape(a.closest(".tkrow").dataset.tid)}"] [${"tkname" in a.dataset ? "data-tkname" : "data-tkon"}]`
           : null
       : null;
   box.innerHTML = trackHtml(F);

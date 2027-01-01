@@ -175,7 +175,7 @@ export function wireEditPlan() {
     document.querySelectorAll("#planwrap .lane.on").forEach(l => {
       if (!st.busy) l.classList.remove("on");
     });
-    if (f) $(`#planwrap .lane[data-walk="${FC(f.dataset.face).walk}"]`)?.classList.add("on");
+    if (f) $(`#planwrap .lane[data-walk="${CSS.escape(FC(f.dataset.face).walk)}"]`)?.classList.add("on");
   });
   [PHONE, SHORT].forEach(m =>
     m.addEventListener("change", () => {

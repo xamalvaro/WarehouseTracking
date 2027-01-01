@@ -53,7 +53,7 @@ export const dropWords = (sh, now = Date.now()) =>
 // its customer, and says who shipped it. supplies: staff only, supplyButton (src/supplies.js) for Add supplies on a
 // shipment with a customer (data-supship: its id).
 export function shippedHtml(list, { q = "", po = false, reprint = false, staff = false, supplies = null, now = Date.now() } = {}) {
-  const size = r => (r.l ? `${r.l}×${r.w}×${r.h}` : ""),
+  const size = r => (r.l ? esc(`${r.l}×${r.w}×${r.h}`) : ""),
     lbs = r => (r.weight ? num(r.weight) : "—");
   return list
     .map(sh => {

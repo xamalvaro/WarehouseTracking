@@ -353,7 +353,7 @@ export function saveRack(form, fromPlan) {
   if (cut.length && D.okLen !== len) {
     const named = cut
       .slice(0, 5)
-      .map(i => `${esc(itemName(i))} (${esc(lvWords(levelOf(i)))}, ${faceName(faceOfItem(i))})`);
+      .map(i => `${esc(itemName(i))} (${esc(lvWords(levelOf(i)))}, ${esc(faceName(faceOfItem(i)))})`);
     if (cut.length > 5) named.push(plural(cut.length - 5, "more", "more"));
     D.warn = `${cut.length === 1 ? "1 item would" : `${cut.length} items would`} run past the new end: ${listWords(named)}. Move them first, or shorten anyway. <span class="btns" style="margin-top:8px"><button class="btn" type="button" data-rk="shorten">Shorten anyway</button><button class="btn" type="button" data-rk="keeplen">Keep the old length</button></span>`;
     D.warnLen = len;
@@ -373,7 +373,7 @@ export function saveRack(form, fromPlan) {
   if (across.length && !Object.is(D.okBay, D.bay)) {
     const named = across
       .slice(0, 5)
-      .map(i => `${esc(itemName(i))} (${esc(lvWords(levelOf(i)))}, ${faceName(faceOfItem(i))})`);
+      .map(i => `${esc(itemName(i))} (${esc(lvWords(levelOf(i)))}, ${esc(faceName(faceOfItem(i)))})`);
     if (across.length > 5) named.push(plural(across.length - 5, "more", "more"));
     D.warn = `${across.length === 1 ? "1 item would" : `${across.length} items would`} cross an upright: ${listWords(named)}. Save anyway and move them into one bay, or keep the old bay length. <span class="btns" style="margin-top:8px"><button class="btn" type="button" data-rk="bayok">Save anyway</button><button class="btn" type="button" data-rk="keepbay">Keep the old bay length</button></span>`;
     D.warnBay = D.bay;

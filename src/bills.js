@@ -262,13 +262,13 @@ function section(R, b, x, st) {
   }
   if (!s && x.id !== "manual") return "";
   const lines = s ? s.lines : [];
-  return `<section class="bsec" data-billsec="${x.id}"><div class="bsechead"><h4>${x.title}</h4><b class="bamt">${B.money(s ? s.cents : 0)}</b></div>${
+  return `<section class="bsec" data-billsec="${esc(x.id)}"><div class="bsechead"><h4>${x.title}</h4><b class="bamt">${B.money(s ? s.cents : 0)}</b></div>${
     lines.length
       ? `<ul class="blines">${lines
           .sort((a, c) => a.at - c.at)
           .map(
             l =>
-              `<li class="bcharge"><span class="bname">${esc(l.desc)}${l.qty !== 1 ? ` × ${l.qty}` : ""}<small>${l.at ? H.dateWords(l.at) : ""}${l.by ? ` · ${esc(l.by)}` : ""}${B.usedOn(l) ? ` · ${esc(B.usedOn(l))}` : ""}</small></span>${
+              `<li class="bcharge"><span class="bname">${esc(l.desc)}${l.qty !== 1 ? ` × ${int(l.qty)}` : ""}<small>${l.at ? H.dateWords(l.at) : ""}${l.by ? ` · ${esc(l.by)}` : ""}${B.usedOn(l) ? ` · ${esc(B.usedOn(l))}` : ""}</small></span>${
                 st === "closed" ? "<span></span>" : `<button type="button" class="btn bremove" data-billremove="${esc(l.id)}" data-billfocus="r:${esc(l.id)}" aria-label="Remove ${esc(l.desc)}">Remove</button>`
               }<b class="bc">${B.money(l.cents)}</b></li>`,
           )

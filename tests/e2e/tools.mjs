@@ -77,7 +77,9 @@ if (MUT === "swcache") HOSTING.headers.forEach(h => h.headers.forEach(x => { if 
 // Firebase-style globs: ** any folders, * one name, @(a|b) one of.
 const globRe = g => new RegExp("^" + g.split(/(\*\*\/|\*\*|\*|@\([^)]*\))/).map(t =>
   t === "**/" ? "(?:.*/)?" : t === "**" ? ".*" : t === "*" ? "[^/]*" : t.startsWith("@(") ? "(?:" + t.slice(2, -1) + ")" : t.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("") + "$");
-const cacheFor = paths => { let v = ""; for (const h of HOSTING.headers) if (paths.some(p => globRe(h.source).test(p))) for (const x of h.headers) if (x.key.toLowerCase() === "cache-control") v = x.value; return v; };
+// The browser policy only reports on the live site. Here it is enforced (the emulators added), so a screen it would stop
+// fails its own check before the policy is ever switched on.
+const headerFor = (paths, key) => { let v = ""; for (const h of HOSTING.headers) if (paths.some(p => globRe(h.source).test(p))) for (const x of h.headers) if (x.key.toLowerCase() === key) v = x.value; return v; };
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const server = http.createServer((q, r) => {
   const asked = decodeURIComponent(new URL(q.url, BASE).pathname);
@@ -86,8 +88,8 @@ const server = http.createServer((q, r) => {
   if (!f.startsWith(DIST) || !existsSync(f)) { r.writeHead(404); return r.end("not found"); }
   let body = readFileSync(f);
   if (p === "/sw.js") body = body.toString() + swExtra;
-  const cc = cacheFor([asked, p]);
-  r.writeHead(200, { "content-type": TYPES[extname(p)] || "application/octet-stream", ...(cc ? { "cache-control": cc } : {}) });
+  const cc = headerFor([asked, p], "cache-control"), policy = headerFor([asked, p], "content-security-policy-report-only");
+  r.writeHead(200, { "content-type": TYPES[extname(p)] || "application/octet-stream", ...(cc ? { "cache-control": cc } : {}), ...(policy ? { "content-security-policy": policy.replace("connect-src", "connect-src http://127.0.0.1:*") } : {}) });
   r.end(body);
 });
 await new Promise(ok => server.listen(PORT, ok));

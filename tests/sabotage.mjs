@@ -1503,6 +1503,13 @@ export const SABOTAGE = [
     put: "for (let lv = r.levels, li = lv.length; li >= 1; li--)",
     fails: ["bay levels: labels name each bay's own levels (R-A4-03 is bay 3's Level 4; bay 2 has no level 4)"],
   },
+  {
+    name: "saved values: an item's id goes into the page as it was saved",
+    file: "src/app/map/needs-spot.js",
+    find: 'data-ns="${esc(i.id)}"',
+    put: 'data-ns="${i.id}"',
+    fails: ["saved values: an id, a size and a count with odd characters show as text, for an admin and a customer"],
+  },
 ];
 
 // The source with every sabotage applied, file by file: { "src/app/aisle/aisle.js": text }. Throws, naming it, when a `find`

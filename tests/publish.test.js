@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,6 +63,18 @@ test("publish: `firebase deploy` builds the site with the check first", () => {
 // ---- copies (SU:2a, ADR 0015) ----
 import { copyProblems, copySecrets, escHtml, copiesToPublish } from "../src/copy.js";
 const COPIES = JSON.parse(readFileSync(new URL("../copies.json", import.meta.url), "utf8")).copies;
+test("publish: every page has the browser policy, with the fingerprint of each script written in a page and no other way in for one", () => {
+  const { headers } = JSON.parse(readFileSync(new URL("../firebase.json", import.meta.url), "utf8")).hosting,
+    of = (source, key) => headers.find(h => h.source === source).headers.find(h => h.key.startsWith(key))?.value || "",
+    policies = ["/", "**/*.@(html|webmanifest)", "/driver/**"].map(s => (assert.equal(of(s, "X-Frame-Options"), "DENY", s), of(s, "Content-Security-Policy"))),
+    scripts = policies[0].match(/script-src ([^;]*)/)[1],
+    pages = ["index.html", "driver/index.html", "terms.html", "privacy.html", "public/not-authorized.html"];
+  assert.equal(new Set(policies).size, 1, "the same policy everywhere");
+  assert.doesNotMatch(scripts, /unsafe|data:|blob:|\*/);
+  for (const p of pages)
+    for (const [, text] of readFileSync(new URL("../" + p, import.meta.url), "utf8").matchAll(/<script>([^]*?)<\/script>/g))
+      assert.ok(scripts.includes(createHash("sha256").update(text).digest("base64")), `${p}: put this script's fingerprint in firebase.json: ${text.slice(0, 60)}`);
+});
 test("copies: copies.json is well-formed, keeps GK's copy, and only GK's has the built-in plan", () => {
   assert.deepEqual(copyProblems(COPIES), []);
   const gk = COPIES.find(c => c.id === "gk");
