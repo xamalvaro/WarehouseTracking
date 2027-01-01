@@ -42,6 +42,7 @@ const IM = {
   hasWhere: false,
   note: "",
   shown: "",
+  answers: new Map(), // "Did you mean…?" (readItems' ask): typed name in lower case → the name to use, or "" to keep it
 };
 // Import's Where column (IW): where each row goes on the map as it is now, in the file's order, each taking its room
 // before the next (side by side from the start of the section). { put: { F, r, lv, at } | { floor, note } } or
@@ -120,6 +121,18 @@ const planKey = plan =>
 // The rows Import would add, in the file's order: the ready ones, and the skipped ones too when Import them anyway.
 const importRows = (r, anyway) => [...r.ready, ...(anyway ? r.skipped : [])].sort((a, b) => a.line - b.line);
 const onMapNow = () => [...ITEMS, ...LOST, ...FLOOR_LOADS, ...needsSpot];
+// The file checked against the map as it is now, with the answers so far.
+const checkFile = () =>
+  IM.readItems(
+    IM.text,
+    onMapNow(),
+    ownOn(),
+    [...onMapNow(), ...SHIPPED].map(i => i.customer),
+    IM.answers,
+  );
+// "Did you mean Harbor Glass?" (as the forms ask, src/app/items/customer-name.js), once for each name in the file.
+const askCard = (a, k) =>
+  `<div class="scard bad didyou"><b class="big">Did you mean ${esc(a.name)}?</b><p>${a.rows === 1 ? "1 row says" : `${a.rows} rows say`} ${esc(a.typed)}, and there is no customer called that yet. Until you answer, ${a.rows === 1 ? "it is" : "they are"} imported as typed.</p><div class="btns"><button class="btn go" type="button" data-imp="use" data-ask="${k}">Yes, use ${esc(a.name)}</button><button class="btn" type="button" data-imp="keep" data-ask="${k}">No, ${esc(a.typed)} is new</button></div></div>`;
 function renderImport() {
   const box = $("#importBox"),
     r = IM.res,
@@ -155,7 +168,7 @@ function renderImport() {
       r.hasWhere && n
         ? `<p><b>${put === n ? (n === 1 ? "It goes" : `All ${n} go`) : put ? `${put} ${put === 1 ? "goes" : "go"}` : "None go"} where the file says.</b>${off.length ? ` ${off.length} ${off.length === 1 ? "goes" : "go"} to Needs a spot:` : ""}</p>${off.length ? rowList(off, x => x.why) : ""}`
         : "";
-    box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${
+    box.innerHTML = `${IM.note ? `<p class="msg bad">${esc(IM.note)}</p>` : ""}<p><b>${esc(IM.name)}</b>: ${plural(r.ready.length, "item", "items")} ready to import.</p>${r.ask.map(askCard).join("")}${
       counted.length
         ? `<div class="warnbox">${plural(counted.length, "row has", "rows have")} a quantity, but each row adds only 1 item. If the quantity means separate items, give each one its own row in the file and import it again. If it means pieces in one load, import it as it is.</div>${rowList(counted, x => `${x.qty.head} says ${x.qty.says}, but it adds 1 item.`)}`
         : ""
@@ -169,7 +182,7 @@ function renderImport() {
         : ""
     }${
       r.skipped.length
-        ? `<p>${plural(r.skipped.length, "row has", "rows have")} the same customer, job, PO and item # as an item already on the map, so ${r.skipped.length === 1 ? "it is" : "they are"} skipped.</p>${rowList(r.skipped, x => `${x.item.customer} · ${x.item.job}${x.item.po ? ` · PO ${x.item.po}` : ""}`)}<label class="chk"><input type="checkbox" id="impAnyway"${anyway ? " checked" : ""}> Import ${r.skipped.length === 1 ? "it" : "them"} anyway</label>`
+        ? `<p>${plural(r.skipped.length, "row has", "rows have")} the same customer, job, PO and item # as an item already on the map, so ${r.skipped.length === 1 ? "it is" : "they are"} skipped.</p>${rowList(r.skipped, x => `${x.item.customer} · ${x.item.job}${x.item.po ? ` · PO ${x.item.po}` : ""}${x.warn.filter(w => w.startsWith("customer ")).map(w => ` (${w})`)}`)}<label class="chk"><input type="checkbox" id="impAnyway"${anyway ? " checked" : ""}> Import ${r.skipped.length === 1 ? "it" : "them"} anyway</label>`
         : ""
     }${r.ignored.length ? `<p class="legend">Columns not read: ${esc(r.ignored.join(", "))}.</p>` : ""}<div class="btns">${
       n ? `<button class="btn go" type="button" data-imp="go">Import ${plural(n, "item", "items")}</button>` : ""
@@ -184,10 +197,10 @@ export function wireImportItems() {
     const f = e.target.files && e.target.files[0];
     e.target.value = ""; // the same file can be chosen again
     if (!f) return;
-    Object.assign(IM, { name: f.name, text: "", res: null, err: "", done: 0, note: "" });
+    Object.assign(IM, { name: f.name, text: "", res: null, err: "", done: 0, note: "", answers: new Map() });
     try {
       const { readItems, decodeCsv, readWhere, MAX_BYTES } = await import("../../importcsv.js");
-      IM.readWhere = readWhere;
+      Object.assign(IM, { readItems, readWhere });
       // An Excel file (II) is read as it is, its first sheet turned into CSV (src/xlsxread.js) and then checked the
       // same way. The old .xls isn't a zip of XML: it has to be saved again.
       const xlsx = /\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type);
@@ -204,8 +217,9 @@ export function wireImportItems() {
           return "";
         });
       } else IM.text = decodeCsv(new Uint8Array(await f.arrayBuffer()));
-      if (IM.text) {
-        const r = readItems(IM.text, onMapNow(), ownOn());
+      // An empty file has no text, and says so too.
+      if (!IM.err) {
+        const r = checkFile();
         if (r.err) IM.err = r.err;
         else IM.res = r;
       }
@@ -227,18 +241,18 @@ export function wireImportItems() {
     $("#importChoose").after(b);
     b.addEventListener("click", async () => {
       if (IM.busy) return;
-      Object.assign(IM, { name: "", text: "", res: null, err: "", done: 0, note: "" });
+      Object.assign(IM, { name: "", text: "", res: null, err: "", done: 0, note: "", answers: new Map() });
       try {
         const [{ readItems, readWhere }, { sampleCsv, SAMPLE_FILE }] = await Promise.all([
           import("../../importcsv.js"),
           import("../../demofile.js"),
         ]);
-        Object.assign(IM, { readWhere, name: SAMPLE_FILE });
+        Object.assign(IM, { readItems, readWhere, name: SAMPLE_FILE });
         // Other visitors' items may fill the bays it names: a few tries find free ones. When none do, the check says
         // what goes to Needs a spot, as for any file.
         for (let k = 0; k < 20; k++) {
           IM.text = sampleCsv();
-          IM.res = readItems(IM.text, onMapNow(), ownOn());
+          IM.res = checkFile();
           if (planWhere(IM.res.ready, readWhere).every((x, i) => x.put || !IM.res.ready[i].where)) break;
         }
       } catch (err) {
@@ -286,6 +300,15 @@ export function wireImportItems() {
       showLabels();
       return;
     }
+    if ((act === "use" || act === "keep") && IM.res) {
+      const a = IM.res.ask[+b.dataset.ask];
+      IM.answers.set(a.typed.toLowerCase(), act === "use" ? a.name : "");
+      IM.res = checkFile();
+      IM.note = "";
+      renderImport();
+      ($("#importBox .didyou button") || $("#importBox [data-imp=go]") || $("#importBox [data-imp=cancel]")).focus();
+      return;
+    }
     if (act !== "go" || !IM.res || IM.busy) return;
     if (!ADMIN) {
       IM.note = "Only admins can import items.";
@@ -294,10 +317,10 @@ export function wireImportItems() {
     }
     // Checked again against the map as it is now (standard 24): items added on another phone since the check may change
     // what is skipped, and Import goes ahead only with what it said.
-    const { readItems, readWhere } = await import("../../importcsv.js"),
+    const { readWhere } = IM,
       anyway = !!$("#impAnyway")?.checked,
       shown = IM.res,
-      now = readItems(IM.text, onMapNow(), ownOn()),
+      now = checkFile(),
       rows = now.err ? [] : importRows(now, anyway),
       // Where each goes, worked out again on the map as it is now (another phone may have filled a section).
       plan = !now.err && now.hasWhere ? planWhere(rows, readWhere) : [];
@@ -305,6 +328,7 @@ export function wireImportItems() {
       now.err ||
       now.ready.length !== shown.ready.length ||
       now.skipped.length !== shown.skipped.length ||
+      JSON.stringify(now.ask) !== JSON.stringify(shown.ask) ||
       (now.hasWhere ? planKey(plan) : "") !== IM.shown
     ) {
       IM.res = now.err ? null : now;

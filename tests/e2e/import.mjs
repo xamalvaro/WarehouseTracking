@@ -77,6 +77,32 @@ import { sam, ana, sectionClean } from "./start.mjs";
   }
   await P.setInputFiles("#importFile", csv(["a,b", "1,2"]));
   ok("import: a file without the headings says so, and offers nothing to import", !!(await until(async () => /column headings/.test(await box()))) && !(await P.locator("#importBox [data-imp=go]").count()), await box());
+  // QA 4: an empty file, or headings with no rows, says so.
+  for (const [what, rows] of [["an empty file", []], ["a file with headings and no rows", ["Customer,Job,Type,Length,Width,Height"]]]) {
+    await step(() => toSettings(P, "data"));
+    await P.setInputFiles("#importFile", rows.length ? csv(rows) : { name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) });
+    ok(`import: ${what} says it is empty`, !!(await until(async () => (await box()) === "This file is empty.", 5000)), await box());
+    await step(() => P.setInputFiles("#importFile", csv(["a,b", "1,2"])));
+    await until(async () => /column headings/.test(await box()));
+  }
+  // QA 4: a customer spelled almost like one on the map (Test Builders, put there above) is asked about once.
+  const TYPO = csv(["Customer,Job,Type,Length,Width,Height", ...[1, 2, 3].map(n => `Test Bulders,Import Typo ${n},Box,20,20,20`)]);
+  const custs = () => P.$$eval("#importBox .implist li", l => l.map(e => e.textContent));
+  for (const [answer, says] of [["keep", "Test Bulders"], ["use", "Test Builders"]]) {
+    await P.setInputFiles("#importFile", TYPO);
+    const q = await until(async () => /3 items ready to import/.test(await box()) && box());
+    ok("import: a misspelled customer on three rows is asked about once, before importing", !!q && (await P.locator("#importBox .didyou").count()) === 1 && /Did you mean Test Builders\?3 rows say Test Bulders/.test(q) && /Until you answer, they are imported as typed/.test(q) && (await goText()) === "Import 3 items", q || (await box()));
+    ok("…its buttons are at least 44 px tall", tall44(await tapSizes(P, "#importBox .didyou .btn")), JSON.stringify(await tapSizes(P, "#importBox .didyou .btn")));
+    await step(() => P.click(`#importBox [data-imp=${answer}]`));
+    const after = await box();
+    ok(answer === "use" ? "import: Yes lists every changed row in the check" : "import: No changes nothing", !(await P.locator("#importBox .didyou").count()) && (answer === "use" ? (await custs()).filter(t => /Customer "Test Bulders" changed to "Test Builders"/.test(t)).length === 3 : !/changed/.test(after)), after);
+    await step(() => P.click("#importBox [data-imp=go]"));
+    const typo = await until(async () => { const l = (await list("items")).filter(i => /^Import Typo/.test(i.job) && i.status !== "shipped"); return l.length === 3 && l; });
+    ok(`…and all three are imported under ${says}`, !!typo && typo.every(i => i.customer === says), JSON.stringify((typo || []).map(i => i.customer)));
+    for (const i of typo || []) await remove("items/" + i.id);
+    await until(() => P.evaluate(ids => ids.every(id => !window.__app?.peek?.(id)), (typo || []).map(i => i.id)));
+    await step(() => toSettings(P));
+  }
   // An Excel file is read as it is (II): its first sheet, checked as a CSV would be.
   await P.setInputFiles("#importFile", { name: "stock.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(toXlsx([{ name: "Stock", rows: [["Customer", "Job", "Part #", "Length", "Width", "Height"], ["Test Builders", "Import Excel", "AB-7", 40, 48, 50]] }])) });
   ok("import: an Excel file is checked from its first sheet, as a CSV is", !!(await until(async () => /stock\.xlsx: 1 item ready to import/.test(await box()))) && (await goText()) === "Import 1 item", await box());
