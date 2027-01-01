@@ -5,7 +5,7 @@ import { appSource } from "../app-source.mjs";
 import {
   codeFor, numberOf, toDoc, diffFields, cleanRack, statusOf, FIELDS, pickExpiredItems, ITEM_START, BLANK_START, FALLBACK_START,
   misfit, OVERHANG, alongOf, deepOf, goodWeight, MAX_LBS, NOTE_MAX, cleanNote, onOther, onFloor, stillHereDue,
-  stillHereWords, lastSeen, SEEN_MS, searchWords, askedWords, matchesWords,
+  stillHereWords, lastSeen, SEEN_MS, searchWords, askedWords, matchesAsked, matchesWords,
 } from "../../src/model.js";
 import { readFileSync } from "node:fs";
 
@@ -266,5 +266,9 @@ test("search as a question: the words that only ask are left out; one that chang
   for (const q of ["where is job 4200?", "boxes for acme", "what's in aisle b", "pallets not for acme", "acme over 90 days", "did job 4100 ship?"])
     assert.ok(!matchesWords(askedWords(q), it), q);
   assert.deepEqual(askedWords("where is my stuff?"), [], "nothing to look for: never the whole warehouse");
+  assert.deepEqual(askedWords("where is job #4100?"), ["job 4100"]);
+  assert.deepEqual(askedWords("what is on hold"), ["on hold"], "never a customer named Holden");
+  const po = q => matchesAsked(askedWords(q), ["4100", "PO-77"], "4100", "PO-77");
+  assert.ok(po("where is PO 77?") && po("where is po-77") && !po("where is PO 4100?"), "a PO's number never finds a job's");
   assert.deepEqual(askedWords("did job 4100 ship yet?", true), ["job 4100"], "a list of what shipped");
 });

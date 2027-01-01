@@ -3,7 +3,7 @@ import { quick, afterPaint } from "../../motion.js";
 import { storageFreeWords } from "../../space.js";
 import * as Editor from "../../editor.js";
 import { fieldBoxes, fieldValue } from "../../fields.js";
-import { onFloor, onOther, searchWords, askedWords, matchesWords } from "../../model.js";
+import { onFloor, onOther, searchWords, askedWords, matchesAsked, matchesWords } from "../../model.js";
 import { onHold, holdWhy } from "../base/holds.js";
 import { $, esc, plural } from "../base/dom.js";
 import { SHELVES, RK, FC, isShelf, faceName, faceOfItem } from "../base/racks-drawn.js";
@@ -35,8 +35,8 @@ export function dropUsedSearch() {
 }
 // Whether every word typed is in one of an item's own words (QA 4). A load on the floor is found by its place, and so is
 // an item on a rack or shelf (its aisle, rack and shelf names). "job 4100" and "job4100" find job 4100.
-const wordsHit = (i, words) =>
-  matchesWords(words, [
+const wordsHit = (i, words, asked = false) => {
+  const texts = [
     i.job,
     i.job && `job ${i.job}`,
     i.job && `job${i.job}`,
@@ -49,28 +49,33 @@ const wordsHit = (i, words) =>
     onHold(i) && `on hold ${holdWhy(i)}`,
     !i.shippedAt && (i.rack || onFloor(i)) && whereText(i),
     !i.shippedAt && i.rack && !onFloor(i) && RK(i.rack)?.name,
-  ]);
+  ];
+  return asked ? matchesAsked(words, texts, i.job, COMPANY.fields.po && i.po) : matchesWords(words, texts);
+};
 // What shipped in the last 8 days (all the phone keeps) that matches the text, newest first: listed when nothing in the
 // warehouse matches, so a label that left says so.
 const shippedHits = q => {
-  const found = words => SHIPPED.filter(i => wordsHit(i, words)).sort((a, b) => b.shippedAt - a.shippedAt),
-    list = found(searchWords(q));
-  return list.length ? list : found(askedWords(q, true));
+  const found = (words, asked) =>
+      SHIPPED.filter(i => wordsHit(i, words, asked)).sort((a, b) => b.shippedAt - a.shippedAt),
+    list = found(searchWords(q), false);
+  return list.length ? list : found(askedWords(q, true), true);
 };
 // All items that match the filters and the typed text (text is optional when a filter is on).
 // Items that need a spot are found by text (filters are about racks, so they leave them out).
-// Nothing has every word typed: searched again as a question ("where is job 4100").
+// Nothing has every word typed, not even something that shipped lately (the list shows that): searched again as a
+// question ("where is job 4100").
 export function search(q) {
   q = q.trim().toLowerCase();
   if (!q && !filtering()) return [];
-  const list = searchFor(q, searchWords(q));
-  if (list.length || !q) return list;
+  const typed = searchWords(q),
+    list = searchFor(q, typed);
+  if (list.length || !q || SHIPPED.some(i => wordsHit(i, typed))) return list;
   const words = askedWords(q);
-  return words.length ? searchFor(words.join(" "), words) : list;
+  return words.length ? searchFor(words.join(" "), words, true) : list;
 }
-function searchFor(q, words) {
+function searchFor(q, words, asked = false) {
   const hit = i =>
-    wordsHit(i, words) ||
+    wordsHit(i, words, asked) ||
     (onFloor(i) ? q.length >= 4 && "on the floor".includes(q) : !i.rack && q.length >= 4 && "needs a spot".includes(q));
   // Loads on the floor (BA:4b) and items that need a spot are found by text; filters are about racks.
   return [

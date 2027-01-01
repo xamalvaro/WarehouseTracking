@@ -4,7 +4,7 @@
 // shipments). Staff also see whose it is and who shipped it; a customer never does (ADR 0018).
 // No page and no Firebase here, so tests/unit/ checks the search. Styles: the .cu* rules in src/style.css.
 import { dateWords, labelWords } from "./storage.js";
-import { askedWords } from "./model.js";
+import { askedWords, matchesAsked } from "./model.js";
 
 // How many shipments are asked for at first, and how many more each Show older adds.
 export const SHIPPED_PAGE = 30;
@@ -26,9 +26,9 @@ export function shippedMatches(ships, q, fields = {}, staff = false) {
     list = withWords(ships, words, fields, staff);
   if (list.length || !words.length) return list;
   const asked = askedWords(q, true);
-  return asked.length ? withWords(ships, asked, fields, staff) : list;
+  return asked.length ? withWords(ships, asked, fields, staff, true) : list;
 }
-function withWords(ships, words, fields, staff) {
+function withWords(ships, words, fields, staff, asked = false) {
   const has = (xs, w) => xs.some(x => String(x || "").toLowerCase().includes(w));
   return (ships || [])
     .map(sh => {
@@ -36,8 +36,8 @@ function withWords(ships, words, fields, staff) {
       if (!words.length) return { ...sh, rows: items };
       const top = staff ? [sh.customer, sh.slip, sh.by] : [];
       const rows = items.filter(r => {
-        const its = [r.code, labelWords(r.code || ""), r.job, r.job && `job ${r.job}`, fields.po && r.po, fields.itemNo && r.itemNo, TYPE_WORDS[r.type]];
-        return words.every(w => has(top, w) || has(its, w));
+        const its = [r.code, labelWords(r.code || ""), r.job, fields.po && r.po, fields.itemNo && r.itemNo, TYPE_WORDS[r.type]];
+        return words.every(w => has(top, w) || (asked ? matchesAsked([w], its, r.job, fields.po && r.po) : has(its, w)));
       });
       return { ...sh, rows };
     })

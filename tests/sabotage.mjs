@@ -6,6 +6,14 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // Search as a question (2027-01-01): "where is job 4100" found nothing.
+  {
+    name: "search: a question finds nothing",
+    file: "src/model.js",
+    find: "  const words = [];\n  for (const w of searchWords(plain",
+    put: "  const words = [];\n  for (const w of [].concat() || searchWords(plain",
+    fails: ["…and asked as a question", "customer access: …and asked as a question"],
+  },
   // Security check 2027-01-01 (S4): the saved copy of the map stayed on the device after signing out.
   {
     name: "sign out: the saved copy of the map stays on the device",
