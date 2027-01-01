@@ -209,7 +209,7 @@ function settle(o) {
   } else if (d.save === o.sure) {
     // Refused, and nobody else saved it: it is as it was before this phone's save.
     Object.assign(o, { save: o.sure, gone: false });
-    toast(`${o.name} couldn't be saved: the database refused it.`);
+    toast(`${o.name} couldn't be saved. Reload the page, then try again.`, { stay: true });
   } else {
     o.gone = false;
     const base = baseOf(d),
@@ -290,7 +290,7 @@ function send(o, d, was = o.save) {
 // The database refused it: someone saved the plan first, or it takes no plans (its rules are older than this app).
 function couldNot(o, d, e) {
   if (e?.code !== "permission-denied" && e?.code !== "not-found")
-    toast(`${o.name} couldn't be saved. Check the connection and press Save plan again.`);
+    toast(`${o.name} couldn't be saved. Check the connection and press Save plan again.`, { stay: true });
   o.refused = true;
   if (d.ids) o.lost = true;
   const copy = copyIdOf(o.id),
@@ -299,13 +299,13 @@ function couldNot(o, d, e) {
   if (o === OPEN) {
     if (o.there) return settle(o);
     o.gone = true; // a new plan that never got there
-    toast(refused ? NOT_YET : `${o.name} couldn't be saved: the database refused it.`);
+    toast(refused ? NOT_YET : `${o.name} couldn't be saved. Reload the page, then try again.`, { stay: true });
     return page.draw();
   }
   // Left for another plan or closed by now, so nobody can be asked: mine is kept beside theirs.
   if (o.sent || o.deleted) return;
-  if (!o.there) return toast(`${o.name} couldn't be saved: the database refused it.`);
-  if (!o.lost) return toast(`${o.name} couldn't be renamed: someone else changed it first.`);
+  if (!o.there) return toast(`${o.name} couldn't be saved. Reload the page, then try again.`, { stay: true });
+  if (!o.lost) return toast(`${o.name} couldn't be renamed: someone else changed it first.`, { stay: true });
   keepMine(o.id, o.name, o.mine, copy);
 }
 function pressSave() {
@@ -461,10 +461,14 @@ function deletePlan(d) {
   show(null);
   closePanel();
   page.turned();
-  Sync.deletePlan(o.id).catch(() => toast(`${o.name} couldn't be deleted. Check the connection and try again.`));
+  Sync.deletePlan(o.id).catch(() =>
+    toast(`${o.name} couldn't be deleted. Check the connection and try again.`, { stay: true }),
+  );
   toast(`Deleted ${o.name}. This is the pick list's plan.`, {
     onUndo: () =>
-      Sync.savePlan(o.id, back, { save: Sync.newId(), was: "" }).catch(() => toast(`${o.name} couldn't be put back.`)),
+      Sync.savePlan(o.id, back, { save: Sync.newId(), was: "" }).catch(() =>
+        toast(`${o.name} couldn't be put back.`, { stay: true }),
+      ),
   });
 }
 

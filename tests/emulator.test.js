@@ -7,7 +7,7 @@ import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
 import {
   getFirestore, initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, connectFirestoreEmulator, collection, doc, query, where, getDoc, getDocs, setDoc as rawSet, updateDoc as rawUpdate, deleteDoc as rawDelete,
-  deleteField, terminate, serverTimestamp, writeBatch, collectionGroup, getDocFromServer, getDocsFromServer
+  deleteField, terminate, serverTimestamp, writeBatch, disableNetwork, enableNetwork, collectionGroup, getDocFromServer, getDocsFromServer
 } from "firebase/firestore";
 import { put, get, list, clearAll, allow, PROJECT } from "./seed.mjs";
 import { AXLES } from "../src/axles.js";
@@ -1176,6 +1176,32 @@ describe("warehouse map against the emulators", () => {
         await assert.rejects(getDoc(doc(c.db, "shipments", id)), DENIED);
         await assert.rejects(raw(c, { email: "bob@example.com" }), DENIED);
       }
+    });
+    // 100 full items at once, with a hold saved: each is checked on its own, so one refused doesn't hold back the rest.
+    test("a worker ships 100 items and one is refused: the rest ship, the record is saved again without it, and the phone says which", async () => {
+      const N = 100, ids = Array.from({ length: N }, (_, k) => "big" + k), full = { customer: "Test Builders", itemNo: "1".repeat(100), c1: "x".repeat(50), c5: "y".repeat(50), weight: 500, damage: "dent" };
+      await put("meta/holds", { holds: { [holdKey("Acme Steel", "")]: { customer: "Acme Steel", why: "Unpaid", by: "Alice T.", t: 1 } }, last: holdKey("Acme Steel", "") });
+      await Promise.all(ids.map(id => put("items/" + id, item(full))));
+      const heard = new Map(); let said = null;
+      const L = ana.sync.listen(d => { if (d.items) d.items.forEach((v, k) => heard.set(k, v)); if (d.notSaved) said = d.notSaved; }, () => {});
+      try {
+        await L.firstIn;
+        await wait(() => heard.size === N);
+        await disableNetwork(ana.db);
+        const at = Date.now(), [{ id }] = ana.sync.recordShipments([rec({ at, items: ids.map(id => ({ id, code: "I-7F3K", job: "Job 4100" })) })]);
+        ana.sync.push({ items: ids.map(id => ({ ...heard.get(id), id, status: "shipped", shippedAt: at, dock: 2, hist: [{ t: at, how: "ship", by: "Ana T." }] })) });
+        await put("items/big7", { ...item(full), hold: "Unpaid" });
+        await enableNetwork(ana.db);
+        await wait(() => said, 20000);
+        assert.deepEqual([said.ship.at, said.ship.stayed.map(r => r.id), said.ship.noSlip], [at, ["big7"], []]);
+        const [left] = await wait(async () => { const r = await list("shipments"); return r.length === 1 && r[0].id !== id && r; });
+        assert.equal(left.items.length, N - 1);
+        assert.ok(!left.items.some(r => r.id === "big7"));
+        assert.deepEqual((await list(`views/${left.view}/shipped`)).map(r => [r.id, r.items.length]), [[left.id, N - 1]]);
+        assert.equal((await list("items")).filter(d => d.status === "shipped").length, N - 1);
+        assert.equal(heard.get("big7").status, "stored", "back in stock on the phone");
+        await wait(() => store.get("wm-ships-" + PROJECT + "-" + ana.user.uid) === "{}");
+      } finally { L.stop(); }
     });
     test("a broken record is refused, and nobody changes one", async () => {
       const refused = [

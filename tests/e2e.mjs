@@ -31,6 +31,7 @@ const PARTS = [
   "bays-fields",
   "bills",
   "tours-errors",
+  "refused-saves",
   "last",
 ];
 for (const part of PARTS) await import(`./e2e/${part}.mjs`);

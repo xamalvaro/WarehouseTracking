@@ -253,8 +253,9 @@ function typed() {
 const failed = words => e =>
   toast(
     e?.code === "permission-denied"
-      ? `${words}: the database refused it. Someone may have changed it first, or you may not be an admin any more.`
+      ? `${words}. Someone may have changed it first, or you may not be an admin any more.`
       : `${words}. Check the connection and try again.`,
+    { stay: true },
   );
 function saveForm() {
   const F = T.form,

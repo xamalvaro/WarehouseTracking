@@ -2,7 +2,7 @@
 // Shared data (items, racks, pick list, counts) lives in Firestore through sync.js;
 // what's in your hand, Undo and an unfinished count stay on this device.
 // This file only puts the map together: each screen is its own file in src/app/ (docs/adr/0029-app-in-files.md).
-import { $ } from "./app/base/dom.js";
+import { $, wireNotSaved } from "./app/base/dom.js";
 import { ITEMS, LOST, SHIPPED, needsSpot, FLOOR_LOADS, findAny } from "./app/base/item-lists.js";
 import { renderOverview, wireOverview } from "./app/map/overview.js";
 import { loadLocal } from "./app/data/saving.js";
@@ -39,6 +39,7 @@ import { wireCount } from "./app/lists/count.js";
 import { wirePickList } from "./app/lists/pick-list.js";
 import { wireTruck } from "./app/truck/truck-page.js";
 import { checkWaiting } from "./app/truck/waiting.js";
+import { checkShips } from "./sync.js";
 import { wirePackingSlips } from "./app/lists/packing-slips.js";
 import { wireLateCard } from "./app/map/late-card.js";
 import { wireTodayCard } from "./app/map/today-card.js";
@@ -73,6 +74,7 @@ wireLights();
 wireView3d();
 wireSizeCheck();
 wireMoves();
+wireNotSaved();
 wireShipped();
 wireStorageReport();
 wireNeedsSpot();
@@ -133,6 +135,7 @@ export function start() {
   renderOverview();
   setStarted(true);
   checkWaiting();
+  checkShips();
   checkSetup();
   fromLink();
   // Reloaded on Settings or Scanning info: open it again (its history step was lost with the reload).

@@ -303,7 +303,7 @@ export function deleteNeedsSpot(id, refused) {
     if (!$("#scan").hidden) {
       SC.view = { type: "bad", big: "Not deleted", text };
       renderScan();
-    } else toast(text);
+    } else toast(text, { stay: true });
   });
   changed();
 }
@@ -368,6 +368,7 @@ function sendDelete(id) {
       e && e.code === "permission-denied"
         ? `${itemName(d.it)} wasn't deleted: only an admin can delete an item, and not once it has shipped.`
         : "The item couldn't be deleted. Check the connection and try again.",
+      { stay: true },
     ),
   );
 }

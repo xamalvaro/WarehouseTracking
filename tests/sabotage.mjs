@@ -6,6 +6,14 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // QA 2027-01-01 (Q2): a ship the database refused said Shipped, and its packing slip stayed.
+  {
+    name: "refused ship: nobody is told, and the slip stays",
+    file: "src/sync.js",
+    find: "    if (!off.length) return;\n",
+    put: "    if (off.length || !off.length) return;\n",
+    fails: ["…one packing slip, and one on the customer's page, without it"],
+  },
   // QA 2027-01-01 (Q4): a request said Accepted for good, after everything on it had shipped.
   {
     name: "customer requests: a request whose items shipped still says Accepted",

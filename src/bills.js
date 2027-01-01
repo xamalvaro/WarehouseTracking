@@ -202,7 +202,7 @@ async function sendBill(key) {
     BILL.open = "";
   } catch (e) {
     console.error(e);
-    H.toast(`${b.name}'s bill couldn't be sent. Check the connection and try again.`);
+    H.toast(`${b.name}'s bill couldn't be sent. Check the connection and try again.`, { stay: true });
   }
   BILL.busy = false;
   renderBills();
@@ -217,7 +217,7 @@ async function takeBack(key) {
     H.toast(`Taken back: ${b ? b.name + "'s" : "the"} bill is off their page.`);
   } catch (e) {
     console.error(e);
-    H.toast("Couldn't take it back. Check the connection and try again.");
+    H.toast("Couldn't take it back. Check the connection and try again.", { stay: true });
   }
 }
 
@@ -310,7 +310,7 @@ async function closeMonth() {
     H.toast(`${B.monthName(m)} is closed: its bills are saved as they are.`);
   } catch (e) {
     console.error(e);
-    H.toast(`${B.monthName(m)} couldn't be closed. Check the connection and try again.`);
+    H.toast(`${B.monthName(m)} couldn't be closed. Check the connection and try again.`, { stay: true });
   }
   BILL.busy = false;
   if (BILL.month === m) renderBills();
@@ -326,7 +326,7 @@ async function reopenMonth() {
     H.toast(`${B.monthName(m)} is open again.`);
   } catch (e) {
     console.error(e);
-    H.toast(`${B.monthName(m)} couldn't be reopened. Check the connection and try again.`);
+    H.toast(`${B.monthName(m)} couldn't be reopened. Check the connection and try again.`, { stay: true });
   }
   BILL.busy = false;
   if (BILL.month === m) renderBills();

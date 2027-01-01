@@ -210,12 +210,13 @@ async function ask(go, failed) {
   } catch (e) {
     toast(
       e?.code === "permission-denied"
-        ? `${failed}: the database refused it.`
+        ? `${failed}. Reload the page, then try again.`
         : e?.message === "done-since"
           ? "The driver just marked a stop done. Look at the list, then make the new link."
           : e?.message === "undone-since"
             ? "A stop was just marked not done. Look at the list, then make the new link."
             : `${failed}. Check the connection and try again.`,
+      { stay: true },
     );
     return false;
   } finally {
