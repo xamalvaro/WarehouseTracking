@@ -70,6 +70,7 @@ test("publish: every page has the browser policy, with the fingerprint of each s
     scripts = policies[0].match(/script-src ([^;]*)/)[1],
     pages = ["index.html", "driver/index.html", "terms.html", "privacy.html", "public/not-authorized.html"];
   assert.equal(new Set(policies).size, 1, "the same policy everywhere");
+  assert.match(policies[0], /connect-src [^;]*https:\/\/\*\.cloudfunctions\.net/, "Try the demo and error reports");
   assert.doesNotMatch(scripts, /unsafe|data:|blob:|\*/);
   for (const p of pages)
     for (const [, text] of readFileSync(new URL("../" + p, import.meta.url), "utf8").matchAll(/<script>([^]*?)<\/script>/g))

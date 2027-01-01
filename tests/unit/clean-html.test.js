@@ -1,4 +1,5 @@
-// Every saved name, code or id put into a page's HTML goes through esc() first.
+// Every saved name, code or id put into a page's HTML goes through esc() first. It sees a value written straight into a
+// piece of HTML; one put in a variable first, or a field not listed here, is for the review to catch.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -6,8 +7,8 @@ import { parseAst } from "rollup/parseAst";
 
 // Properties and helpers that hold saved words. A fixed list whose names are in the code goes through esc() too: it
 // costs nothing, and then nobody has to know which is which.
-const SAVED = /^(id|ids|name|code|email|customer|job|note|ref|key|rack|letter|who|by)$/;
-const WORDS = /^(faceName|lvWords|itemName|typeName|placeText|placeName|locName|floorTitle|shortName|jobOf|itemTitle)$/;
+const SAVED = /^(id|ids|name|code|email|customer|job|note|ref|key|rack|letter|who|by|level|floorNote|desc|slip|from|to)$/;
+const WORDS = /^(faceName|lvWords|itemName|typeName|placeText|placeName|locName|floorTitle|shortName|jobOf|itemTitle|whereText|labelWords|holdWhy|ctName)$/;
 
 function unclean(src) {
   const found = [];

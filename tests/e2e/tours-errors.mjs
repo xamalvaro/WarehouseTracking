@@ -95,7 +95,9 @@ await sectionClean("first-time tours (TR)");
     r.fulfill({ status: 200, headers: CORS, contentType: "application/json", body: '{"result":{"ok":true}}' });
   });
   // Thrown twice from the same place in the page's own script, as an app bug in a loop would.
-  const boom = msg => v.page.evaluate(m => { const s = document.createElement("script"); s.textContent = `for (let i = 0; i < 2; i++) setTimeout(() => { throw new Error(${JSON.stringify(m)}); });`; document.body.append(s); }, msg);
+  // (A file of the site's, not written into the page: the browser policy stops those.)
+  await v.page.route("**/boom.js?*", r => r.fulfill({ contentType: "text/javascript", body: `for (let i = 0; i < 2; i++) setTimeout(() => { throw new Error(${JSON.stringify(decodeURIComponent(r.request().url().split("?")[1]))}); });` }));
+  const boom = msg => v.page.evaluate(m => { const s = document.createElement("script"); s.src = "/boom.js?" + encodeURIComponent(m); document.body.append(s); }, msg);
   await boom("Test error one");
   await until(() => got.length, 5000);
   await v.page.waitForTimeout(500);

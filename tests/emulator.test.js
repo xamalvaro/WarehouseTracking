@@ -865,7 +865,7 @@ describe("warehouse map against the emulators", () => {
     test("a count is saved as the app saves it, and a new item under the app's kind of id; anything else is refused", async () => {
       const counts = (c, faces) => setDoc(doc(c.db, "meta", "counts"), { faces }, { merge: true }),
         one = (o = {}) => ({ t: Date.now(), found: 3, total: 4, missing: 1, extra: 0, ...o });
-      // One from before these checks stays, and never stops the next one.
+      // One from before these checks stays, and never stops another place's.
       await put("meta/counts", { faces: { R1e: { t: 1, found: "3 or 4" } } });
       await counts(ana, { R2w: one() });
       for (const bad of [{ found: "3" }, { total: null }, { missing: [1] }, { extra: { a: 1 } }, { t: "now" }, { note: "x" }, { found: new Date() }]) await assert.rejects(counts(ana, { "F-A": one(bad) }), DENIED, JSON.stringify(bad));
