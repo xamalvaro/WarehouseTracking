@@ -719,10 +719,11 @@ export function listenView(email, key, fn) {
 }
 
 // Shipped history (6B): a customer contact's own customer's shipments, newest first, at most n of them (their page
-// asks for more with Show older). fn(list) on each change, list: [{ id, at, dock, slip, items, drops }]; fn(null) when the
+// asks for more with Show older). since: only those shipped after that time (ms). fn(list) on each change, list: [{ id, at, dock, slip, items, drops }]; fn(null) when the
 // database refuses. drops: written by the server part only (DR:3, functions/driver-alerts.js).
-export function listenShipped(key, n, fn) {
-  return onSnapshot(query(collection(db, "views", key, "shipped"), orderBy("at", "desc"), limit(n)), s => {
+export function listenShipped(key, n, fn, since) {
+  const after = since ? [where("at", ">", since)] : [];
+  return onSnapshot(query(collection(db, "views", key, "shipped"), ...after, orderBy("at", "desc"), limit(n)), s => {
     fn(s.docs.map(d => {
       const x = d.data();
       return { id: d.id, at: Number(x.at) || 0, dock: Number(x.dock) || 0, slip: String(x.slip || ""), items: Array.isArray(x.items) ? x.items : [], drops: Array.isArray(x.drops) ? x.drops : [] };

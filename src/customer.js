@@ -34,17 +34,24 @@ const REQ_OFF = (co, off, n) =>
   off === n
     ? `${n === 1 ? "This isn't" : "These aren't"} on ${co}'s pick list now. Still need ${n === 1 ? "it" : "them"}? Tick ${n === 1 ? "it" : "them"} below and send a new request, or call ${co}.`
     : `${num(off)} of ${num(n)} items ${off === 1 ? "isn't" : "aren't"} on ${co}'s pick list now. Still need ${off === 1 ? "it" : "them"}? Tick ${off === 1 ? "it" : "them"} below and send a new request, or call ${co}. The rest are under <b>Shipped</b> once they ship.`;
+// The most shipments read to tell which accepted requests have shipped (only those since the oldest of them).
+const REQ_SHIPS = 100;
+// An accepted request with k of its n items shipped since it was sent.
+const REQ_LEFT = (co, k, n) =>
+  k === n
+    ? `${n === 1 ? "It has" : "All of it has"} shipped. See <b>Shipped</b> for the packing slip.`
+    : `${num(k)} of ${num(n)} items ${k === 1 ? "has" : "have"} shipped: see <b>Shipped</b> for the packing slip. The rest show there once ${co} ships them.`;
 // A packing slip's reprint (6A's src/slip.js): there once that work is in this build, else no Reprint button.
 const SLIP = import.meta.glob ? import.meta.glob("./slip.js") : {};
 export function start(o) {
-  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false, lag: new Map(),
+  const S = { view: null, heard: false, sort: "long", q: "", company: companyOf(null, o.fallbackName), error: "", tick: new Set(), reqs: [], sending: false, lag: new Map(), left: null, leftSince: Infinity,
     tab: "now", ships: null, shipN: SHIPPED_PAGE, shipQ: "", shipOff: null, bills: [], billM: "", billOpen: false };
   const box = document.createElement("div");
   box.id = "cust";
   box.className = "cust";
   const who = o.name ? esc(o.name) : esc(o.email);
   box.innerHTML = `<header class="top"><div class="brand"><img class="brandlogo" id="cuLogo" alt="" hidden><div class="brandtx"><b id="cuCo"></b><span>Your goods in storage</span></div></div>
-<div class="cuwho"><span class="curo">View only</span><div class="cuchip"><span class="cuav" aria-hidden="true">${esc(initials(o.name || o.email))}</span><span class="cuid"><b>${who}</b><small>${esc(o.link.name)}</small></span></div><button class="btn" type="button" data-acct="out">Sign out</button></div></header>
+<div class="cuwho"><span class="curo">Customer page</span><div class="cuchip"><span class="cuav" aria-hidden="true">${esc(initials(o.name || o.email))}</span><span class="cuid"><b>${who}</b><small>${esc(o.link.name)}</small></span></div><button class="btn" type="button" data-acct="out">Sign out</button></div></header>
 <main class="wrap cuwrap"><div class="cuhead"><div><h1 id="cuName">${esc(o.link.name)}</h1><p id="cuSub"></p><p class="cucontact" id="cuContact" hidden></p></div><p class="cuupd" id="cuUpd" aria-live="polite"></p></div>
 <div class="cutiles" id="cuTiles"></div>
 <section class="card cureqs" id="cuReqs" hidden aria-labelledby="cuReqsT"><h2 id="cuReqsT">Your requests</h2><ul id="cuReqList"></ul></section>
@@ -102,17 +109,44 @@ export function start(o) {
     $("cuSend").disabled = S.sending;
     $("cuSend").textContent = S.sending ? "Sending…" : "Send request";
   }
+  // How many of an accepted request's items have shipped since it was sent. Gone from the list isn't enough (it may
+  // have been deleted): a shipped copy from after the request says so. 0 when it can't tell.
+  function shippedOf(r, rows) {
+    if (r.status !== "added" || !S.view || !S.left) return 0;
+    const n = r.codes.filter(c => !rows.has(c) && S.left.some(s => s.at > r.at && s.items.some(x => x.code === c))).length;
+    // Only the newest REQ_SHIPS came: an older request's count could be short.
+    return n < r.codes.length && S.left.length >= REQ_SHIPS && r.at < S.left[S.left.length - 1].at ? 0 : n;
+  }
+  // Reads the shipping copies only while a shown request is accepted and an item of it has left the list, and only
+  // those since the oldest such request.
+  function listenLeft(list, rows) {
+    if (!S.view) return;
+    const since = Math.min(...list.filter(r => r.status === "added" && r.codes.some(c => !rows.has(c))).map(r => r.at));
+    if (since >= S.leftSince) return;
+    S.leftSince = since;
+    S.leftStop?.();
+    S.leftStop = o.listenShipped(o.link.view, REQ_SHIPS, ships => {
+      if (!ships) return;
+      S.left = ships;
+      drawReqs();
+    }, since);
+  }
   function drawReqs() {
     const list = S.reqs.slice(0, 10);
     $("cuReqs").hidden = !list.length;
     const rows = rowsNow();
+    listenLeft(list, rows);
     $("cuReqList").innerHTML = list
       .map(r => {
         const off = r.codes.filter(c => reqOff(r, c, rows)).length,
           all = off === r.codes.length,
           co = esc(S.company.name),
-          next = off ? REQ_OFF(co, off, r.codes.length) : REQ_NEXT[r.status] ? REQ_NEXT[r.status](co) : "";
-        return `<li><span><b>${when(r.at)}</b> · ${num(r.codes.length)} ${r.codes.length === 1 ? "item" : "items"}${r.note ? ` · “${esc(r.note)}”` : ""}</span><span class="cust-${esc(r.status)}">${all ? "Not on the pick list" : esc(REQ_WORDS[r.status] || "")}${r.status === "dismissed" ? `: call ${esc(S.company.name)}` : ""}</span>${reqItems(r, rows)}${next ? `<p class="cureqnext">${next}</p>` : ""}</li>`;
+          n = r.codes.length,
+          gone = shippedOf(r, rows),
+          status = gone === n ? "shipped" : r.status,
+          words = gone ? (gone === n ? "Shipped" : `${num(gone)} of ${num(n)} shipped`) : all ? "Not on the pick list" : REQ_WORDS[r.status] || "",
+          next = off ? REQ_OFF(co, off, n) + (gone ? ` ${num(gone)} already shipped: see <b>Shipped</b>.` : "") : gone ? REQ_LEFT(co, gone, n) : REQ_NEXT[r.status] ? REQ_NEXT[r.status](co) : "";
+        return `<li><span><b>${when(r.at)}</b> · ${num(r.codes.length)} ${r.codes.length === 1 ? "item" : "items"}${r.note ? ` · “${esc(r.note)}”` : ""}</span><span class="cust-${esc(status)}">${esc(words)}${r.status === "dismissed" ? `: call ${esc(S.company.name)}` : ""}</span>${reqItems(r, rows)}${next ? `<p class="cureqnext">${next}</p>` : ""}</li>`;
       })
       .join("");
   }

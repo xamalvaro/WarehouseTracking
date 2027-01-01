@@ -29,7 +29,7 @@ import { getAuth } from "firebase-admin/auth";
 import { readFileSync } from "node:fs";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { logger } from "firebase-functions";
-import { summaryEmail, requestEmail, recipients, sendEmail, companyName, bucketLocation, backupFolder, BACKUP_DAYS } from "./alerts.js";
+import { REQUEST_EMAILS, summaryEmail, requestEmail, recipients, sendEmail, companyName, bucketLocation, backupFolder, BACKUP_DAYS } from "./alerts.js";
 import { driverPressed } from "./driver-alerts.js";
 import { demoToken, resetDemo } from "./demo.js";
 import { isDemoCopy, DEMO_RESET } from "./shared/demo.js";
@@ -82,6 +82,19 @@ async function send(mail, to, company, replyTo) {
   }
 }
 
+// Counts this email against the customer's REQUEST_EMAILS a day, before it is sent: which one it is (1, 2 …), or 0 when
+// there is none left. requestMail/{view key}: { sent: [ms] }. firestore.rules names no such collection, so only this
+// server part reads or writes it.
+const claimRequestEmail = view =>
+  db.runTransaction(async tx => {
+    const ref = db.doc(`requestMail/${view}`),
+      now = Date.now(),
+      sent = ((await tx.get(ref)).data()?.sent || []).filter(t => t > now - 864e5);
+    if (sent.length >= REQUEST_EMAILS) return 0;
+    tx.set(ref, { sent: [...sent, now] });
+    return sent.length + 1;
+  });
+
 // A customer's request: read who asked for which items, and tell the ticked admins.
 export const requestAlert = !EMAILS ? undefined : onDocumentCreated({ document: "requests/{id}", secrets: [RESEND_API_KEY] }, async event => {
   const request = event.data && event.data.data();
@@ -94,7 +107,10 @@ export const requestAlert = !EMAILS ? undefined : onDocumentCreated({ document: 
     s.forEach(d => items.push(d.data()));
   }
   const company = await data("meta/company");
-  await send(requestEmail({ request, items, company, site: site() }), to, company, request.by);
+  // Counted by customer, not contact. The request is saved either way, and still in the morning summary.
+  const nth = await claimRequestEmail(request.view || "none");
+  if (!nth) return logger.info("Request: this customer's emails for 24 hours are used.");
+  await send(requestEmail({ request, items, company, site: site(), last: nth === REQUEST_EMAILS }), to, company, request.by);
 });
 
 // What a driver pressed (driver-alerts.js). A drop-off is waited for inside the function: waiting costs next to nothing,

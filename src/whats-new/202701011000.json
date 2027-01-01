@@ -1,0 +1,8 @@
+{
+  "map": [
+    "A customer's requests email admins at most 10 times in 24 hours."
+  ],
+  "customer": [
+    "Your requests now say when the items have shipped."
+  ]
+}
