@@ -1189,11 +1189,18 @@ export const SABOTAGE = [
   {
     name: "Import doesn't ask about a misspelled customer (QA 4)",
     file: "src/importcsv.js",
-    find: "    g.name = closeCustomer(g.typed, known) || closeCustomer(g.typed, taken);",
-    put: '    g.name = "";',
+    find: "    g.name = closeCustomer(g.typed, known);\n",
+    put: '    continue;\n',
     fails: [
       "import: a misspelled customer on three rows is asked about once, before importing",
     ],
+  },
+  {
+    name: "An empty import file says nothing (QA 4)",
+    file: "src/app/settings/import-items.js",
+    find: "      if (!IM.err) {\n        const r = checkFile();",
+    put: "      if (IM.text) {\n        const r = checkFile();",
+    fails: ["import: an empty file says it is empty"],
   },
   // Several codes in one Item # cell (2026-12-16).
   {

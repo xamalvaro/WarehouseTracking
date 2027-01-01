@@ -190,7 +190,7 @@ test("import (QA 4): a customer spelled almost like another is asked about once,
   const r = readItems(file, [], [], known);
   assert.deepEqual(r.ask, [
     { typed: "Habor Glass Co", name: "Harbor Glass Co", rows: 3 },
-    { typed: "Mapel Works", name: "Maple Works", rows: 1 },
+    { typed: "Mapel Works", name: "Maple Works", rows: 1, also: true },
   ]);
   assert.deepEqual(r.ready.slice(0, 3).map(x => x.item.customer), ["Habor Glass Co", "habor glass co", "Habor Glass Co"], "unanswered stays as typed");
   const yes = readItems(file, [], [], known, new Map([["habor glass co", "Harbor Glass Co"], ["mapel works", ""]]));

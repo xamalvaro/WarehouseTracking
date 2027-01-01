@@ -132,15 +132,17 @@ const checkFile = () =>
   );
 // "Did you mean Harbor Glass?" (as the forms ask, src/app/items/customer-name.js), once for each name in the file.
 const askCard = (a, k) =>
-  `<div class="scard bad didyou"><b class="big">Did you mean ${esc(a.name)}?</b><p>${a.rows === 1 ? "1 row says" : `${a.rows} rows say`} ${esc(a.typed)}, and there is no customer called that yet. Until you answer, ${a.rows === 1 ? "it is" : "they are"} imported as typed.</p><div class="btns"><button class="btn go" type="button" data-imp="use" data-ask="${k}">Yes, use ${esc(a.name)}</button><button class="btn" type="button" data-imp="keep" data-ask="${k}">No, ${esc(a.typed)} is new</button></div></div>`;
+  `<div class="scard bad didyou"><b class="big">Did you mean ${esc(a.name)}?</b><p>${a.rows === 1 ? "1 row says" : `${a.rows} rows say`} ${esc(a.typed)}${a.also ? `. ${esc(a.name)} is also in this file, and neither is a customer yet.` : ", and there is no customer called that yet."} Until you answer, ${a.rows === 1 ? "it is" : "they are"} imported as typed.</p><div class="btns"><button class="btn go" type="button" data-imp="use" data-ask="${k}">Yes, use ${esc(a.name)}</button><button class="btn" type="button" data-imp="keep" data-ask="${k}">No, ${esc(a.typed)} is new</button></div></div>`;
 function renderImport() {
   const box = $("#importBox"),
     r = IM.res,
-    rowList = (rows, words) =>
+    rowList = (rows, words, max = 50) =>
       `<ul class="implist">${rows
-        .slice(0, 50)
+        .slice(0, max)
         .map(x => `<li>Row ${x.line}: ${esc(words(x))}</li>`)
-        .join("")}${rows.length > 50 ? `<li>and ${plural(rows.length - 50, "more row", "more rows")}</li>` : ""}</ul>`;
+        .join(
+          "",
+        )}${rows.length > max ? `<li>and ${plural(rows.length - max, "more row", "more rows")}</li>` : ""}</ul>`;
   if (IM.busy) box.innerHTML = `<p>Importing ${esc(IM.name)}…</p>`;
   else if (IM.done) {
     const left = IM.done - IM.placed,
@@ -178,7 +180,12 @@ function renderImport() {
         : ""
     }${
       eased.length
-        ? `<p>${plural(eased.length, "row is", "rows are")} imported with a change. Check ${eased.length === 1 ? "it" : "them"}, or fix the file and import it again:</p>${rowList(eased, x => x.warn.join("; ").replace(/^./, c => c.toUpperCase()) + ".")}`
+        ? `<p>${plural(eased.length, "row is", "rows are")} imported with a change. Check ${eased.length === 1 ? "it" : "them"}, or fix the file and import it again:</p>${rowList(
+            eased,
+            x => x.warn.join("; ").replace(/^./, c => c.toUpperCase()) + ".",
+            // A changed customer is listed on every one of its rows (standard 34): the list scrolls.
+            eased.some(x => x.warn.some(w => w.startsWith("customer "))) ? eased.length : 50,
+          )}`
         : ""
     }${
       r.skipped.length

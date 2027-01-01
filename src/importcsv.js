@@ -257,7 +257,7 @@ function readRow(cells, at, unit, own) {
 
 // The customers in the file that are spelled almost like another (closeCustomer): like one already known, or else like
 // another new one in the file (the one on more rows is taken as the right one, then the one named first).
-// rows: each row's customer, in file order. Returns [{ typed, name, rows: how many rows say `typed` }], in file order.
+// rows: each row's customer, in file order. Returns [{ typed, name, rows: how many rows say `typed`, also: true when `name` is new too }], in file order.
 function askAbout(rows, known) {
   const have = new Set(known.map(n => tidy(n))),
     groups = new Map();
@@ -269,8 +269,11 @@ function askAbout(rows, known) {
   }
   const taken = [];
   for (const g of [...groups.values()].sort((a, b) => b.rows - a.rows)) {
-    g.name = closeCustomer(g.typed, known) || closeCustomer(g.typed, taken);
-    if (!g.name) taken.push(g.typed);
+    g.name = closeCustomer(g.typed, known);
+    if (g.name) continue;
+    g.name = closeCustomer(g.typed, taken);
+    if (g.name) g.also = true; // the other one is new too, from this file
+    else taken.push(g.typed);
   }
   return [...groups.values()].filter(g => g.name);
 }

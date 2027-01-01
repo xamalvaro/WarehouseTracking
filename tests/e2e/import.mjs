@@ -78,13 +78,15 @@ import { sam, ana, sectionClean } from "./start.mjs";
   await P.setInputFiles("#importFile", csv(["a,b", "1,2"]));
   ok("import: a file without the headings says so, and offers nothing to import", !!(await until(async () => /column headings/.test(await box()))) && !(await P.locator("#importBox [data-imp=go]").count()), await box());
   // QA 4: an empty file, or headings with no rows, says so.
-  for (const [what, rows] of [["an empty file", []], ["a file with headings and no rows", ["Customer,Job,Type,Length,Width,Height"]]]) {
-    await step(() => toSettings(P, "data"));
-    await P.setInputFiles("#importFile", rows.length ? csv(rows) : { name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) });
-    ok(`import: ${what} says it is empty`, !!(await until(async () => (await box()) === "This file is empty.", 5000)), await box());
+  const emptied = async file => {
     await step(() => P.setInputFiles("#importFile", csv(["a,b", "1,2"])));
     await until(async () => /column headings/.test(await box()));
-  }
+    await step(() => P.setInputFiles("#importFile", file));
+    return !!(await until(async () => (await box()) === "This file is empty.", 5000));
+  };
+  await step(() => toSettings(P, "data"));
+  ok("import: an empty file says it is empty", await emptied({ name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) }), await box());
+  ok("import: a file with headings and no rows says it is empty", await emptied(csv(["Customer,Job,Type,Length,Width,Height"])), await box());
   // QA 4: a customer spelled almost like one on the map (Test Builders, put there above) is asked about once.
   const TYPO = csv(["Customer,Job,Type,Length,Width,Height", ...[1, 2, 3].map(n => `Test Bulders,Import Typo ${n},Box,20,20,20`)]);
   const custs = () => P.$$eval("#importBox .implist li", l => l.map(e => e.textContent));
