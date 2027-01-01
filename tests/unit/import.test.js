@@ -78,7 +78,7 @@ test("import (SU:1): a file that can't be read at all says why", () => {
   assert.match(readItems("Customer,Job\nT,J\n").err, /^No Length, Width and Height columns/, "sizes are the only columns needed");
   assert.match(readItems("Customer,Job,Type,Length,Width\n").err, /^No Height column/);
   assert.match(readItems("Customer,Job,Type\n").err, /^No Length, Width and Height columns/);
-  assert.match(readItems(HEAD).err, /no items/);
+  assert.match(readItems(HEAD).err, /empty/);
   assert.match(readItems(HEAD + "T,J,,,Box,1,1,1,,\n".repeat(MAX_ROWS + 1)).err, /at most 1,000/);
   assert.equal(readItems(HEAD + "T,J,,,Box,1,1,1,,\n".repeat(MAX_ROWS)).ready.length, MAX_ROWS);
 });
@@ -182,4 +182,31 @@ test("import from Excel (II): a file as Excel writes it: compressed, shared and 
   };
   assert.deepEqual(await readXlsxRows(deflatedZip(files)), [["Job", "", "Day"], ["Ridgeview & Co", "TRUE", "2026-12-16", "2026-12-16 12:00", "", "Job1", "1200"]]);
   await assert.rejects(readXlsxRows(new TextEncoder().encode("Customer,Job\n")), /couldn't be read. Save it again/);
+});
+
+test("import (QA 4): a customer spelled almost like another is asked about once, for every row with that name", () => {
+  const file = HEAD + ["Habor Glass Co", "habor  glass co", "Habor Glass Co", "Harbor Glass Co", "Maple Works", "Mapel Works", "Maple Works", "Unit 12"].map((c, i) => `${c},J${i},,,Box,1,1,1,,`).join("\n");
+  const known = ["Harbor Glass Co", "Unit 13"];
+  const r = readItems(file, [], [], known);
+  assert.deepEqual(r.ask, [
+    { typed: "Habor Glass Co", name: "Harbor Glass Co", rows: 3 },
+    { typed: "Mapel Works", name: "Maple Works", rows: 1, also: true },
+  ]);
+  assert.deepEqual(r.ready.slice(0, 3).map(x => x.item.customer), ["Habor Glass Co", "habor glass co", "Habor Glass Co"], "unanswered stays as typed");
+  const yes = readItems(file, [], [], known, new Map([["habor glass co", "Harbor Glass Co"], ["mapel works", ""]]));
+  assert.deepEqual(yes.ask, [], "an answered name isn't asked again");
+  assert.deepEqual(yes.ready.slice(0, 3).map(x => x.item.customer), ["Harbor Glass Co", "Harbor Glass Co", "Harbor Glass Co"]);
+  assert.match(yes.ready[0].warn.join(), /customer "Habor Glass Co" changed to "Harbor Glass Co"/);
+  assert.equal(yes.ready[5].item.customer, "Mapel Works", "No keeps it");
+});
+
+test("import (QA 4): a renamed row that is already on the map is skipped, and says what was changed", () => {
+  const onMap = [{ customer: "Harbor Glass Co", job: "J", po: "", l: 1, w: 1, h: 1 }];
+  const r = readItems(HEAD + "Habor Glass Co,J,,,Box,1,1,1,,", onMap, [], ["Harbor Glass Co"], new Map([["habor glass co", "Harbor Glass Co"]]));
+  assert.equal(r.skipped.length, 1);
+  assert.match(r.skipped[0].warn.join(), /changed to "Harbor Glass Co"/);
+});
+
+test("import (QA 4): an empty file, or headings with no rows, says it is empty", () => {
+  for (const t of ["", "\r\n,,\r\n", HEAD]) assert.equal(readItems(t).err, "This file is empty.", JSON.stringify(t));
 });
