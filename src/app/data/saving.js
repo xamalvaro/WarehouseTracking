@@ -29,7 +29,7 @@ export function persist() {
   });
   saveLocal();
 }
-function saveLocal() {
+export function saveLocal() {
   try {
     localStorage.setItem(
       LOCAL_KEY,

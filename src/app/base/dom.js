@@ -44,20 +44,22 @@ export function notSaved(words, names = [], help = "") {
   // Words first, button after: only the words are read out again when one is added.
   $("#notSavedText").innerHTML =
     [...LOST_SAVES]
-      .map(
-        ([w, n]) =>
-          `<p>${esc(w)}</p>${n.size ? `<ul tabindex="0" aria-label="Not saved">${[...n].map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`,
-      )
+      .map(([w, n]) => `<p>${esc(w)}</p>${n.size ? `<ul>${[...n].map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`)
       .join("") + (lostHelp ? `<p class="legend">${esc(lostHelp)}</p>` : "");
   // Other messages go above it (src/style.css).
   document.body.style.setProperty("--staysH", $("#notSaved").offsetHeight + 8 + "px");
 }
 export function wireNotSaved() {
+  // Closed, the cursor goes back to where it was: the scanner's box, for a scanner gun.
+  let back = null;
+  $("#notSavedOk").addEventListener("focus", e => (back = e.relatedTarget));
   $("#notSavedOk").addEventListener("click", () => {
     $("#notSaved").hidden = true;
     LOST_SAVES.clear();
     lostHelp = "";
     document.body.style.removeProperty("--staysH");
+    if (back?.isConnected) back.focus({ preventScroll: true });
+    back = null;
   });
 }
 export const html = document.documentElement;

@@ -90,7 +90,7 @@ function failed(what) {
   report();
   onData({ notSaved: what });
 }
-const send = (p, words) => { p.catch(() => failed({ words })); };
+const send = (p, words, names) => { p.catch(() => failed({ words, names })); };
 
 // ---- catch-up sync (ADR 0016) ----
 // Every item saved carries ch, the database's time of its last change (set by the database, so a change sent late
@@ -337,7 +337,7 @@ export function listen(dataFn, statusFn) {
     addEventListener("online", report); addEventListener("offline", report);
     // Customers' pages waiting to be saved are saved when the map is hidden or closed: a phone put away may not come
     // back for hours, and the page would show shipped items as in storage.
-    const leaving = () => { if (listening && viewWant.size) saveViews(false); };
+    const leaving = () => { if (listening && viewWant.size) saveViews(false, true); };
     addEventListener("pagehide", leaving);
     document.addEventListener("visibilitychange", () => document.hidden && leaving());
   }
@@ -614,7 +614,11 @@ function settleShip(ship, went, saved) {
   });
   // Written down until the records are right, so closing the map now doesn't leave one behind. Refused when another tab
   // did it first, or the ship is over 8 days old: nothing more can be done here.
-  if (sent.length) { keepShip({ key: mine.key, recs: mine.recs, told: true }); Promise.allSettled(sent).then(() => forgetShip(ship.key)); }
+  if (sent.length) { keepShip({ key: mine.key, recs: mine.recs, told: true }); Promise.allSettled(sent).then(r => {
+    if (r.every(x => x.status === "fulfilled" || (x.reason && x.reason.code === "permission-denied"))) forgetShip(ship.key);
+    // The database takes a record back for 8 days only (firestore.rules): a phone without signal for longer.
+    if (r.some(x => x.status === "rejected") && Date.now() - ship.recs[0].rec.at > 8 * 864e5) failed({ words: "A packing slip still lists items that didn't ship." });
+  }); }
   else forgetShip(ship.key);
   if (mine.told || !(stayed.length || noSlip.length)) return;
   failed({ ship: { at: ship.recs[0].rec.at, dock: ship.recs[0].rec.dock, stayed, moved, noSlip } });
@@ -637,7 +641,7 @@ export async function checkShips() {
       const saved = await Promise.all(s.recs.map(async ({ id }) => (await getDocFromServer(doc(db, "shipments", id))).exists()));
       settleShip(s, went, saved);
     }
-  } catch (e) { /* the signal went: looked at again the next time the map opens */ }
+  } catch (e) { if (typeof window !== "undefined") addEventListener("online", checkShips, { once: true }); /* no signal: looked at again when it is back, or the next time the map opens */ }
 }
 // Undo of a ship: it didn't ship, so its records and their copies go. Only by the person who shipped, within 8 days
 // (firestore.rules, as long as a phone keeps shipped items). Refused later than that, the record stays and nothing is
@@ -679,7 +683,7 @@ export async function saveLayout(items, baseRev) {
   // No time limit: a save given up on too early could still go through afterwards. Firestore retries, then fails.
   try { return await go; }
   catch (e) {
-    if (e && e.code === "permission-denied") throw new Error("The floor plan couldn't be saved: the database refused it. Check you're still an admin, then try again.");
+    if (e && e.code === "permission-denied") throw new Error("The floor plan couldn't be saved. Check you're still an admin, then try again.");
     throw new Error("The floor plan couldn't be saved. Check the connection and press Save again; your changes are still here.");
   }
 }
@@ -763,7 +767,9 @@ function touchViews(names, wait = VIEW_WAIT) {
 }
 // all: every customer this phone knows of, and every view it saved before (so a customer whose items all left
 // empties); else only those waiting. Returns how many were saved.
-export function saveViews(all = false) {
+// leaving: the map is being hidden or closed, so the save may be cut off. Its mark is left open ("") then, as for one
+// the database refused, and the next pass saves it again.
+export function saveViews(all = false, leaving = false) {
   if (!db) return 0;
   clearTimeout(viewTimer);
   viewTimer = 0;
@@ -775,8 +781,11 @@ export function saveViews(all = false) {
   for (const k of keys) {
     const was = m.v[k], v = built.get(k) || emptyView(viewWant.get(k) || (was && was.n)), f = print(v);
     if (was && was.f === f) continue;
-    send(setDoc(doc(db, "views", k), { ...v, at: serverTimestamp() }), `${v.name || "A customer"}'s page wasn't updated.`);
-    if (v.count) m.v[k] = { f, n: v.name };
+    const p = setDoc(doc(db, "views", k), { ...v, at: serverTimestamp() });
+    p.catch(() => { const now = viewMarks(); now.v[k] = { f: "", n: v.name }; keepMarks(now); });
+    send(p, "These customers' pages weren't updated:", [v.name || "No name"]);
+    if (leaving) m.v[k] = { f: "", n: v.name };
+    else if (v.count) m.v[k] = { f, n: v.name };
     else delete m.v[k];
     n++;
   }

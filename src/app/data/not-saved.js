@@ -3,17 +3,24 @@
 import { labelWords } from "../../storage.js";
 import { $, notSaved, plural, toast, toastUndo } from "../base/dom.js";
 import { itemName } from "../base/items.js";
+import { findAny } from "../base/item-lists.js";
+import { onHold, holdWhy } from "../base/holds.js";
+import { saveLocal } from "./saving.js";
 import { LOG, setLog, SC } from "../base/state.js";
 import { renderScan } from "../scan/scan-sheet.js";
 import { SLIPS, setSlips } from "../lists/packing-slips.js";
 
 const HELP = "Reload the page, then try again.",
-  name = it => `${itemName(it)} · label ${labelWords(it.code)}`;
+  // As it is now, if it is still here: on hold meanwhile is the usual reason.
+  name = r => {
+    const it = findAny(r.id) || r;
+    return `${itemName(it)} · label ${labelWords(it.code)}${onHold(it) ? ` · on hold: ${holdWhy(it)}` : ""}`;
+  };
 
-export function sayNotSaved({ words, item, ship }) {
+export function sayNotSaved({ words, names, item, ship }) {
   if (ship) return shipRefused(ship);
   if (item) notSaved("These changes weren't saved, so they're back as they were:", [name(item)], HELP);
-  else notSaved(words, [], HELP);
+  else notSaved(words, names, HELP);
 }
 function shipRefused({ at, dock, stayed, moved, noSlip }) {
   const off = new Set(stayed.map(r => r.id)),
@@ -26,6 +33,7 @@ function shipRefused({ at, dock, stayed, moved, noSlip }) {
       return x ? (x.now ? [x.now] : []) : [s];
     });
     if (!entry.moves.length) setLog(LOG.filter(a => a !== entry));
+    saveLocal();
   }
   if (SLIPS?.at === at) {
     const recs = SLIPS.recs
@@ -48,7 +56,12 @@ function shipRefused({ at, dock, stayed, moved, noSlip }) {
       // Redrawn here: another phone's change leaves the scanner alone while the cursor is in its box, and it always is.
       if (!$("#scan").hidden) renderScan();
     }
-    notSaved("These didn't ship. They're still in stock:", stayed.map(name), HELP);
+    const here = r => findAny(r.id) && !findAny(r.id).shippedAt,
+      gone = stayed.filter(r => !here(r));
+    if (gone.length < stayed.length)
+      notSaved("These didn't ship. They're still in stock:", stayed.filter(here).map(name), HELP);
+    if (gone.length)
+      notSaved("Shipped or deleted on another phone first, so not on this packing slip:", gone.map(name));
   }
   for (const no of noSlip)
     notSaved(`The items shipped, but ${no ? "packing slip " + no : "their packing slip"} wasn't saved.`);
