@@ -82,11 +82,15 @@ function report() {
     }, () => { confirming = null; });
   }
 }
-function failed(e) {
-  status.error = e && e.code === "permission-denied" ? "A change was refused by the database. Reload the page." : "A change couldn't be saved: " + (e && e.message || "unknown error");
+// A save the database refused. Firestore keeps trying one that only lacks signal, so an error here is final. The screen
+// says it until someone closes it (src/app/data/not-saved.js). what: { words } said as they are, { item } the record
+// that wasn't saved, or { ship } (settleShip).
+function failed(what) {
+  status.error = "A change wasn't saved. Reload the page, then try again.";
   report();
+  onData({ notSaved: what });
 }
-const send = p => { p.catch(failed); };
+const send = (p, words, names) => { p.catch(() => failed({ words, names })); };
 
 // ---- catch-up sync (ADR 0016) ----
 // Every item saved carries ch, the database's time of its last change (set by the database, so a change sent late
@@ -329,7 +333,14 @@ export function listen(dataFn, statusFn) {
     const d = s.exists() ? s.data() : {};
     seq = { item: Number.isInteger(d.item) ? d.item : ITEM_START, blank: Number.isInteger(d.blank) ? d.blank : BLANK_START };
   }, () => {}));
-  if (typeof window !== "undefined") { addEventListener("online", report); addEventListener("offline", report); }
+  if (typeof window !== "undefined") {
+    addEventListener("online", report); addEventListener("offline", report);
+    // Customers' pages waiting to be saved are saved when the map is hidden or closed: a phone put away may not come
+    // back for hours, and the page would show shipped items as in storage.
+    const leaving = () => { if (listening && viewWant.size) saveViews(false, true); };
+    addEventListener("pagehide", leaving);
+    document.addEventListener("visibilitychange", () => document.hidden && leaving());
+  }
   refill();
   unsubs.push(() => { clearTimeout(viewTimer); viewTimer = 0; clearInterval(viewHour); viewHour = 0; listening = false; });
   return { firstIn, stop: () => unsubs.forEach(u => u()) };
@@ -367,27 +378,35 @@ function hearPl(s) {
 // meanwhile) is applied.
 function sendPl(p) {
   plInFlight++;
-  p.catch(failed).finally(async () => {
+  p.catch(() => failed({ words: "Your change to the pick list wasn't saved." })).finally(async () => {
     if (--plInFlight) return;
     let c = null;
     try { c = await getDocFromCache(doc(db, "meta", "picklist")); } catch (e) { return; /* not in the phone's copy: the listener brings it */ }
     if (!plInFlight) hearPl(c); // another save started meanwhile: its own end applies it
   });
 }
-function sendItem(ref, p) {
+// d: the item as sent. ship: the ship on its way this save belongs to (shipOnItsWay), which tells of a refusal itself.
+// Refused, the item goes back to what the database has before anything is said.
+async function sendItem(ref, p, d, ship) {
   const id = ref.id;
   inFlight.set(id, (inFlight.get(id) || 0) + 1);
-  p.catch(failed).finally(async () => {
-    const n = inFlight.get(id) - 1;
-    if (n > 0) { inFlight.set(id, n); return; }
-    inFlight.delete(id);
-    let s = null;
-    try { s = await getDocFromCache(ref); } catch (e) { return; }
-    if (inFlight.has(id) || !known.has(id)) return;
-    const d = s.exists() ? itemData(s) : null;
-    if (!d || same(known.get(id), d)) return;
-    known.set(id, d); onData({ items: new Map([[id, copy(d)]]) });
-  });
+  const ok = await p.then(() => true, () => false);
+  await heardBack(ref);
+  if (ship) ship.tell(id, ok);
+  else if (!ok) failed({ item: { ...d, id } });
+  // Its customer's page may have been saved with the change in it.
+  if (!ok) touchViews([d.customer, known.get(id) && known.get(id).customer]);
+}
+async function heardBack(ref) {
+  const id = ref.id, n = inFlight.get(id) - 1;
+  if (n > 0) { inFlight.set(id, n); return; }
+  inFlight.delete(id);
+  let s = null;
+  try { s = await getDocFromCache(ref); } catch (e) { return; }
+  if (inFlight.has(id) || !known.has(id)) return;
+  const d = s.exists() ? itemData(s) : null;
+  if (!d || same(known.get(id), d)) return;
+  known.set(id, d); onData({ items: new Map([[id, copy(d)]]) });
 }
 // Notes of labels printed, sent and not answered yet. One print can send several, and the phone hears each one back
 // before the next is in its copy: without the ones still on their way, the checklist's step would untick for a moment.
@@ -404,7 +423,7 @@ function sendNote(what) {
   notesOut.add(what);
   setDoc(doc(db, "meta", "printed"), what, { merge: true }).then(
     () => notesOut.delete(what),
-    e => { if (notesOut.delete(what) && hearPrinted) hearPrinted(); failed(e); }, // refused: not printed after all
+    () => { if (notesOut.delete(what) && hearPrinted) hearPrinted(); failed({ words: "Which labels were printed wasn't saved." }); }, // refused: not printed after all
   );
 }
 // Rack labels printed for a rack added on screen (SU:3a): saved on its own, never with the rack's sizes (a print isn't
@@ -419,6 +438,7 @@ export function markPrinted(id) {
 export function markPrints(what) {
   sendNote(what);
 }
+const COUNT_LOST = "Your count wasn't saved.";
 export function push({ items, racks, pl, counts }) {
   if (!db) return;
   for (const it of items) {
@@ -426,10 +446,10 @@ export function push({ items, racks, pl, counts }) {
     if (!df.changed) continue;
     known.set(it.id, copy(d));
     touchViews([k && k.customer, d.customer]);
-    const ref = doc(db, "items", it.id);
+    const ref = doc(db, "items", it.id), ship = shipOnItsWay(it.id, k, d);
     // ch: when the database got this change (catch-up sync, ADR 0016); the rules refuse an item change without it.
-    if (!k) sendItem(ref, setDoc(ref, { ...d, ch: serverTimestamp() }));
-    else { const u = { ...df.set, ch: serverTimestamp() }; df.removed.forEach(f => { u[f] = deleteField(); }); sendItem(ref, updateDoc(ref, u)); }
+    if (!k) sendItem(ref, setDoc(ref, { ...d, ch: serverTimestamp() }), d, ship);
+    else { const u = { ...df.set, ch: serverTimestamp() }; df.removed.forEach(f => { u[f] = deleteField(); }); sendItem(ref, updateDoc(ref, u), d, ship); }
   }
 
   if (racks && knownRacks) {
@@ -468,7 +488,7 @@ export function push({ items, racks, pl, counts }) {
       set[id] = out;
       knownRacks[id] = r;
     }
-    if (Object.keys(set).length) send(setDoc(doc(db, "meta", "racks"), { racks: set, updatedBy: me(), updatedAt: Date.now() }, { merge: true }));
+    if (Object.keys(set).length) send(setDoc(doc(db, "meta", "racks"), { racks: set, updatedBy: me(), updatedAt: Date.now() }, { merge: true }), "Your change to the racks wasn't saved.");
   }
   if (pl && knownPl) {
     // asked (CR): only for items still on the list. was holds every entry saved, so one left behind (an older app's
@@ -497,8 +517,8 @@ export function push({ items, racks, pl, counts }) {
     const set = {}, del = {};
     for (const [f, c] of Object.entries(counts)) if (!same(knownCounts[f], c)) set[f] = c;
     for (const f of Object.keys(knownCounts)) if (!(f in counts)) del["faces." + f] = deleteField();
-    if (Object.keys(set).length) send(setDoc(doc(db, "meta", "counts"), { faces: set }, { merge: true }));
-    if (Object.keys(del).length) send(updateDoc(doc(db, "meta", "counts"), del));
+    if (Object.keys(set).length) send(setDoc(doc(db, "meta", "counts"), { faces: set }, { merge: true }), COUNT_LOST);
+    if (Object.keys(del).length) send(updateDoc(doc(db, "meta", "counts"), del), COUNT_LOST);
     knownCounts = JSON.parse(JSON.stringify(counts));
   }
 }
@@ -520,36 +540,118 @@ export function deleteItem(id) {
 }
 
 // ---- the shipping record (5B, ADR 0023) ----
-// Saves the records src/shipments.js made for items just shipped, in one batch (queued while offline, like every
-// change). Made by anyone on the list (a worker ships from the pick list or a dock label). A record with a customer
-// also gets its customer's copy (shipped history, 6B: customerCopyOf), same id, in the same batch, so there is never
-// one without the other. Returns [{ id, view }] for Undo (view "" for no customer: no copy).
+// Saves the records src/shipments.js made for items just shipped (queued while offline, like every change). Made by
+// anyone on the list (a worker ships from the pick list or a dock label). A record with a customer also gets its
+// customer's copy (shipped history, 6B: customerCopyOf), same id, in the same batch, so there is never one without the
+// other. Returns [{ id, view }] for Undo (view "" for no customer: no copy).
+// A batch each, as the database limits how many other documents one batch may look up (a copy looks up its record).
+//
+// The items are saved on their own (push), so the database can refuse some of them, minutes later after no signal. The
+// record is sent with them rather than after them: a ship it accepts is then complete even if the phone is put away at
+// once. For one it refuses, the record is taken back and saved again without the items that stayed (settleShip). Until
+// every answer is in, the ship is written down on this phone, so one answered after the map was closed is looked at the
+// next time it opens (checkShips, standard 45). The items and their records aren't one batch: the emulator allows it, but
+// the limits on a whole batch in the real database couldn't be tried, and one refused item would hold back the rest.
 export function recordShipments(list) {
   if (!db || !list.length) return [];
-  const b = writeBatch(db), out = [];
-  for (const s of list) {
-    const ref = doc(collection(db, "shipments")), copy = customerCopyOf(s);
-    // saved: the database's time, as against at (the phone's time when it shipped, which may be offline a while).
-    b.set(ref, { ...s, saved: serverTimestamp() });
-    if (copy) b.set(doc(db, "views", s.view, "shipped", ref.id), { ...copy, saved: serverTimestamp() });
-    out.push({ id: ref.id, view: copy ? s.view : "" });
-  }
-  send(b.commit());
-  return out;
+  const recs = list.map(rec => ({ id: newId(), redo: newId(), rec }));
+  const ids = recs.flatMap(r => r.rec.items.map(x => x.id)), ship = { key: recs[0].id, recs }, went = new Set();
+  const waiting = new Set(ids);
+  let all;
+  const items = new Promise(done => { all = done; });
+  ship.at = list[0].at;
+  ship.waits = id => waiting.has(id);
+  ship.tell = (id, ok) => { if (ok) went.add(id); if (waiting.delete(id) && !waiting.size) all(); };
+  onItsWay.set(ship.key, ship);
+  keepShip({ key: ship.key, recs });
+  const saved = recs.map(({ id, rec }) => { const b = writeBatch(db); saveBoth(b, id, rec); return b.commit().then(() => true, () => false); });
+  Promise.all([Promise.all(saved), items]).then(([saved]) => settleShip(ship, went, saved));
+  return recs.map(({ id, rec }) => ({ id, view: copyView(rec) }));
+}
+const copyView = rec => (customerCopyOf(rec) ? rec.view : "");
+// saved: the database's time, as against at (the phone's time when it shipped, which may be offline a while).
+function saveBoth(b, id, rec) {
+  const copy = customerCopyOf(rec);
+  b.set(doc(db, "shipments", id), { ...rec, saved: serverTimestamp() });
+  if (copy) b.set(doc(db, "views", rec.view, "shipped", id), { ...copy, saved: serverTimestamp() });
 }
 // A record and its customer's copy, deleted together (firestore.rules refuses a copy's delete while its record stays).
 function dropBoth(b, id, view) {
   b.delete(doc(db, "shipments", id));
   if (view) b.delete(doc(db, "views", view, "shipped", id));
 }
+// Ships the database hasn't answered in full. onItsWay: made since this page opened. In the browser storage, by key:
+// { key, recs: [{ id, redo: the id of the record saved instead, rec }], told: what stayed was said already }.
+const onItsWay = new Map();
+const shipsKey = () => "wm-ships-" + (db && db.app && db.app.options.projectId || "") + "-" + uid();
+function loadShips() {
+  try { const m = JSON.parse(localStorage.getItem(shipsKey()) || "null"); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; }
+}
+function saveShips(m) { try { localStorage.setItem(shipsKey(), JSON.stringify(m)); } catch (e) { /* private mode, or full: only while the page stays open */ } }
+function keepShip(s) { saveShips({ ...loadShips(), [s.key]: s }); }
+function forgetShip(key) { const m = loadShips(); onItsWay.delete(key); if (m[key]) { delete m[key]; saveShips(m); } }
+// The ship this save of an item is part of, if it is the one that ships it.
+function shipOnItsWay(id, was, d) {
+  if (d.status !== "shipped" || (was && was.shippedAt === d.shippedAt)) return null;
+  return [...onItsWay.values()].find(s => s.at === d.shippedAt && s.waits(id)) || null;
+}
+// Every item and record of a ship is answered. went: the ids of the items that shipped. saved: for each record, whether
+// it is in the database. Records lose the items that stayed, and the screen is told.
+function settleShip(ship, went, saved) {
+  const mine = loadShips()[ship.key] || onItsWay.get(ship.key);
+  if (!mine) return; // undone meanwhile, and its records went with it
+  const stayed = [], moved = [], noSlip = [], sent = [];
+  ship.recs.forEach(({ id, redo, rec }, k) => {
+    const rows = rec.items.filter(r => went.has(r.id)), off = rec.items.filter(r => !went.has(r.id));
+    stayed.push(...off.map(r => ({ ...r, customer: rec.customer })));
+    if (!saved[k]) { if (rows.length) noSlip.push(rec.slip || ""); return; }
+    if (!off.length) return;
+    const b = writeBatch(db), view = copyView(rec);
+    dropBoth(b, id, view);
+    if (rows.length) saveBoth(b, redo, { ...rec, items: rows });
+    sent.push(b.commit());
+    moved.push({ was: id, now: rows.length ? { id: redo, view } : null });
+  });
+  // Written down until the records are right, so closing the map now doesn't leave one behind. Refused when another tab
+  // did it first, or the ship is over 8 days old: nothing more can be done here.
+  if (sent.length) { keepShip({ key: mine.key, recs: mine.recs, told: true }); Promise.allSettled(sent).then(r => {
+    if (r.every(x => x.status === "fulfilled" || (x.reason && x.reason.code === "permission-denied"))) forgetShip(ship.key);
+    // The database takes a record back for 8 days only (firestore.rules): a phone without signal for longer.
+    if (r.some(x => x.status === "rejected") && Date.now() - ship.recs[0].rec.at > 8 * 864e5) failed({ words: "A packing slip still lists items that didn't ship." });
+  }); }
+  else forgetShip(ship.key);
+  if (mine.told || !(stayed.length || noSlip.length)) return;
+  failed({ ship: { at: ship.recs[0].rec.at, dock: ship.recs[0].rec.dock, stayed, moved, noSlip } });
+  touchViews(stayed.map(r => r.customer));
+}
+// Once the map has opened (src/app.js): ships made on this phone whose answers came, or will come, after the map was
+// closed. With no signal it waits for it.
+export async function checkShips() {
+  const open = Object.values(loadShips()).filter(s => s && Array.isArray(s.recs) && !onItsWay.has(s.key));
+  if (!open.length) return;
+  try {
+    await waitForPendingWrites(db);
+    for (const s of open) {
+      const went = new Set(), { at } = s.recs[0].rec;
+      await Promise.all(s.recs.flatMap(({ rec }) => rec.items.map(async ({ id }) => {
+        const d = await getDocFromServer(doc(db, "items", id)), x = d.exists() ? d.data() : null;
+        // Shipped then, even if it came back since (its history says so), or shipped so long ago the cleanup took it.
+        if (x ? x.shippedAt === at || (x.hist || []).some(h => h && h.how === "ship" && h.slip && h.slip === rec.slip) : Date.now() - at > 59 * 864e5) went.add(id);
+      })));
+      const saved = await Promise.all(s.recs.map(async ({ id }) => (await getDocFromServer(doc(db, "shipments", id))).exists()));
+      settleShip(s, went, saved);
+    }
+  } catch (e) { if (typeof window !== "undefined") addEventListener("online", checkShips, { once: true }); /* no signal: looked at again when it is back, or the next time the map opens */ }
+}
 // Undo of a ship: it didn't ship, so its records and their copies go. Only by the person who shipped, within 8 days
 // (firestore.rules, as long as a phone keeps shipped items). Refused later than that, the record stays and nothing is
 // said: the item's own history shows it back. list: what recordShipments returned (an older app saved bare ids).
 export function dropShipments(list) {
   if (!db || !list || !list.length) return;
-  const b = writeBatch(db);
-  for (const x of list) typeof x === "string" ? dropBoth(b, x, "") : dropBoth(b, x.id, x.view);
-  b.commit().catch(e => { if (!(e && e.code === "permission-denied")) failed(e); });
+  const gone = list.map(x => (typeof x === "string" ? { id: x, view: "" } : x));
+  for (const s of [...Object.values(loadShips()), ...onItsWay.values()])
+    if (s.recs.some(r => gone.some(x => x.id === r.id || x.id === r.redo))) forgetShip(s.key);
+  for (const { id, view } of gone) { const b = writeBatch(db); dropBoth(b, id, view); b.commit().catch(() => {}); }
 }
 
 // ---- the floor plan (meta/layout): saved whole, with a revision number (ADR 0008) ----
@@ -581,7 +683,7 @@ export async function saveLayout(items, baseRev) {
   // No time limit: a save given up on too early could still go through afterwards. Firestore retries, then fails.
   try { return await go; }
   catch (e) {
-    if (e && e.code === "permission-denied") throw new Error("The floor plan couldn't be saved: the database refused it. Check you're still an admin, then try again.");
+    if (e && e.code === "permission-denied") throw new Error("The floor plan couldn't be saved. Check you're still an admin, then try again.");
     throw new Error("The floor plan couldn't be saved. Check the connection and press Save again; your changes are still here.");
   }
 }
@@ -601,30 +703,31 @@ export function saveCompany(ch) {
   if ("contact" in ch) out.contact = ch.contact ? ch.contact : deleteField();
   // What you track (admins, set up and Settings): the whole choice, { po, itemNo, own } (checkFields in src/fields.js).
   if ("fields" in ch) out.fields = ch.fields;
-  send(setDoc(doc(db, "meta", "company"), out, { merge: true }));
+  send(setDoc(doc(db, "meta", "company"), out, { merge: true }), "Your change to the company's settings wasn't saved.");
 }
 
 // A group hold (ADR 0033), put on (hold: { customer, job?, why, by, t }) or released (null) by an admin, from an item's
 // details, a load's pop-up or the Storage report. One a save, so two admins' holds both stay.
 export const saveHold = (key, hold) =>
-  send(setDoc(doc(db, "meta", "holds"), { holds: { [key]: hold || deleteField() }, last: key }, { merge: true }));
+  send(setDoc(doc(db, "meta", "holds"), { holds: { [key]: hold || deleteField() }, last: key }, { merge: true }), "Your change to what's on hold wasn't saved.");
 
 // The allowed list (SU:5a, admins only; the rules refuse anyone else and anyone's change to their own entry).
 // Adding someone already on it only sets their admin flag; the screen says so before it gets here.
-export const addPerson = (email, admin) => send(setDoc(doc(db, "allowed", email), { admin: !!admin }, { merge: true }));
-export const setAdmin = (email, admin) => send(updateDoc(doc(db, "allowed", email), { admin: !!admin }));
-export const removePerson = email => send(deleteDoc(doc(db, "allowed", email)));
+const PEOPLE_LOST = "Your change to who can use the map wasn't saved.", CUSTOMERS_LOST = "Your change to customer access wasn't saved.";
+export const addPerson = (email, admin) => send(setDoc(doc(db, "allowed", email), { admin: !!admin }, { merge: true }), PEOPLE_LOST);
+export const setAdmin = (email, admin) => send(updateDoc(doc(db, "allowed", email), { admin: !!admin }), PEOPLE_LOST);
+export const removePerson = email => send(deleteDoc(doc(db, "allowed", email)), PEOPLE_LOST);
 // Settings › Email alerts (ADR 0021), admins: tick or untick one email, keeping any other admin's tick made meanwhile.
-export const setAlert = (email, on) => send(setDoc(doc(db, "meta", "alerts"), { to: on ? arrayUnion(email) : arrayRemove(email) }, { merge: true }));
+export const setAlert = (email, on) => send(setDoc(doc(db, "meta", "alerts"), { to: on ? arrayUnion(email) : arrayRemove(email) }, { merge: true }), "Your change to email alerts wasn't saved.");
 
 // ---- customer access (CV, ADR 0018) ----
 // Customer contacts (Settings › Customer access, admins only; the rules refuse anyone else, and an email on the
 // allowed list). view: the customer's key (viewKey in src/storage.js); name: the customer's name as shown.
 // Merged, so giving a contact another customer keeps their emailDrops tick.
-export const addCustomer = (email, name) => send(setDoc(doc(db, "customers", email), { view: viewKey(name), name: String(name).replace(/\s+/g, " ").trim().slice(0, 80) }, { merge: true }));
+export const addCustomer = (email, name) => send(setDoc(doc(db, "customers", email), { view: viewKey(name), name: String(name).replace(/\s+/g, " ").trim().slice(0, 80) }, { merge: true }), CUSTOMERS_LOST);
 // Email them drop-offs (DR:3), admins. emailDrops: true or false; a contact without it is ticked.
-export const setCustomerEmails = (email, on) => send(updateDoc(doc(db, "customers", email), { emailDrops: on }));
-export const removeCustomer = email => send(deleteDoc(doc(db, "customers", email)));
+export const setCustomerEmails = (email, on) => send(updateDoc(doc(db, "customers", email), { emailDrops: on }), CUSTOMERS_LOST);
+export const removeCustomer = email => send(deleteDoc(doc(db, "customers", email)), CUSTOMERS_LOST);
 
 // Customer views: staff phones (anyone on the list) save each customer's summary from the items they hold, so a
 // customer's visit reads one document and never an item. Saved VIEW_WAIT after this phone changes a customer's item
@@ -664,7 +767,9 @@ function touchViews(names, wait = VIEW_WAIT) {
 }
 // all: every customer this phone knows of, and every view it saved before (so a customer whose items all left
 // empties); else only those waiting. Returns how many were saved.
-export function saveViews(all = false) {
+// leaving: the map is being hidden or closed, so the save may be cut off. Its mark is left open ("") then, as for one
+// the database refused, and the next pass saves it again.
+export function saveViews(all = false, leaving = false) {
   if (!db) return 0;
   clearTimeout(viewTimer);
   viewTimer = 0;
@@ -676,8 +781,11 @@ export function saveViews(all = false) {
   for (const k of keys) {
     const was = m.v[k], v = built.get(k) || emptyView(viewWant.get(k) || (was && was.n)), f = print(v);
     if (was && was.f === f) continue;
-    send(setDoc(doc(db, "views", k), { ...v, at: serverTimestamp() }));
-    if (v.count) m.v[k] = { f, n: v.name };
+    const p = setDoc(doc(db, "views", k), { ...v, at: serverTimestamp() });
+    p.catch(() => { const now = viewMarks(); now.v[k] = { f: "", n: v.name }; keepMarks(now); });
+    send(p, "These customers' pages weren't updated:", [v.name || "No name"]);
+    if (leaving) m.v[k] = { f: "", n: v.name };
+    else if (v.count) m.v[k] = { f, n: v.name };
     else delete m.v[k];
     n++;
   }
@@ -776,7 +884,7 @@ export function listenRequests(key, fn) {
 }
 // Staff, from the pick list (anyone on the list): "added" once its items are on the pick list, or "dismissed".
 // Who answered isn't saved: the customer reads the request, and never learns who did what (ADR 0018).
-export const answerRequest = (id, status) => send(updateDoc(doc(db, "requests", id), { status }));
+export const answerRequest = (id, status) => send(updateDoc(doc(db, "requests", id), { status }), "Your answer to the customer's request wasn't saved.");
 
 // ---- label numbers ----
 // Each phone keeps a few item-label numbers reserved, so it can label new arrivals offline.
@@ -1142,7 +1250,7 @@ export function listenBilling(fn) {
   return onSnapshot(doc(db, "meta", "billing"), s => fn(s.exists() ? s.data() : null), () => {});
 }
 export function saveBilling(ch) {
-  send(setDoc(doc(db, "meta", "billing"), ch, { merge: true }));
+  send(setDoc(doc(db, "meta", "billing"), ch, { merge: true }), "Your change to billing wasn't saved.");
 }
 // The Bills page, while it shows a month (admins). fn({ shipped }) with the items shipped since the month began (they
 // may have been stored in it; the phone keeps only 8 days of shipped items), fn({ charges }) with the ledger's charges
@@ -1180,7 +1288,7 @@ export function addCharge(c) {
   return Object.assign(setDoc(ref, { ...c, at: Date.now(), by: me().slice(0, 60), email: email() }), { id: ref.id });
 }
 // Remove (admins, on the Bills page) and Undo of Add supplies (who added it, within SUPPLY_UNDO_MS: firestore.rules).
-export const removeCharge = id => send(deleteDoc(doc(db, "charges", id)));
+export const removeCharge = id => send(deleteDoc(doc(db, "charges", id)), "The charge wasn't taken off.");
 // Close month (admins): every customer's bill for the month saved as it is shown, in one batch (all or nothing), so its
 // rates, weights and lines never change after; bills: closedBills (src/billing.js). Throws when the database refuses.
 // Reopen month deletes them again. A month has at most a few hundred customers (a batch takes 500).

@@ -235,7 +235,9 @@ function fullscreen3d(on, quiet) {
   const v = $("#v3d");
   if (on === v3dFull() || !v3dOpen()) return;
   if (on) {
-    V3D.inert = [...document.body.children].filter(e => e !== v && e !== $("#toast") && !e.inert);
+    V3D.inert = [...document.body.children].filter(
+      e => e !== v && e !== $("#toast") && e !== $("#notSaved") && !e.inert,
+    );
     V3D.inert.forEach(e => (e.inert = true));
     document.body.appendChild(v);
     v.classList.add("full");

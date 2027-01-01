@@ -58,7 +58,7 @@ export async function keepMine(id, name, d, copy) {
   } catch (e) {
     // Refused as it is there already: made by another tab, or just before the map was closed.
     if (!(await Sync.planOnServer(copy).catch(() => null)))
-      toast(`${name} couldn't be saved: the database refused it.`);
+      toast(`${name} couldn't be saved. Reload the page, then try again.`, { stay: true });
   }
   forgetSave(id);
 }
@@ -77,7 +77,7 @@ export async function checkWaiting() {
       else if (e.d) await keepMine(id, e.name, e.d, e.copy);
       else {
         forgetSave(id);
-        toast(`${e.name} couldn't be renamed: someone else changed it first.`);
+        toast(`${e.name} couldn't be renamed: someone else changed it first.`, { stay: true });
       }
     }
   } catch (e) {} // the signal went, or another person signed in: looked at again the next time the map opens

@@ -171,7 +171,7 @@ function add(e) {
   p.catch(err => {
     console.error(err);
     drop(r.id);
-    H.toast(`${c.desc} × ${qty} wasn't saved on ${c.customer}'s bill. Check the connection and add it again.`);
+    H.toast(`${c.desc} × ${qty} wasn't saved on ${c.customer}'s bill. Check the connection and add it again.`, { stay: true });
   });
   H.closeDlg("supply");
   FOR = null;

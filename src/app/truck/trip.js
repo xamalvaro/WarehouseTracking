@@ -208,15 +208,16 @@ async function ask(go, failed) {
     await go();
     return true;
   } catch (e) {
-    toast(
-      e?.code === "permission-denied"
-        ? `${failed}: the database refused it.`
-        : e?.message === "done-since"
-          ? "The driver just marked a stop done. Look at the list, then make the new link."
-          : e?.message === "undone-since"
-            ? "A stop was just marked not done. Look at the list, then make the new link."
-            : `${failed}. Check the connection and try again.`,
-    );
+    // What the driver changed first is for now; what wasn't saved stays until it is closed.
+    if (e?.message === "done-since")
+      toast("The driver just marked a stop done. Look at the list, then make the new link.");
+    else if (e?.message === "undone-since")
+      toast("A stop was just marked not done. Look at the list, then make the new link.");
+    else
+      toast(
+        `${failed}. ${e?.code === "permission-denied" ? "Reload the page, then try again." : "Check the connection and try again."}`,
+        { stay: true },
+      );
     return false;
   } finally {
     busy = false;

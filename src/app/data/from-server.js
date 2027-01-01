@@ -38,6 +38,7 @@ import { setHolds } from "../base/holds.js";
 import { st } from "../base/state.js";
 import { renderSide } from "../aisle/aisle.js";
 import { setPlanNew, redrawRemote } from "./redraw.js";
+import { sayNotSaved } from "./not-saved.js";
 import { dropDeleting, suppliesChanged } from "../items/moves.js";
 import { storageShown, renderStorage } from "../lists/storage-report.js";
 import { setLate } from "../map/late-card.js";
@@ -160,6 +161,7 @@ export function fromServer(d) {
     if (Editor.editing()) Editor.serverChanged(SAVED);
     else showSaved();
   }
+  if (d.notSaved) sayNotSaved(d.notSaved);
   if (started) redrawRemote();
   checkSetup();
 }
