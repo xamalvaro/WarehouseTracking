@@ -35,12 +35,12 @@ These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 30
 
 | Way of doing it | Per 1,000 questions | A busy warehouse, 4,400 questions a month |
 | --- | --- | --- |
-| Claude Haiku 5.5, question only (recommended) | about $0.30 | about $1.30 |
-| Claude Sonnet 5.6, question only | about $6 | about $26 |
+| Claude Haiku 5.5, question only | about $0.30 | about $1.30 |
+| Claude Sonnet 5.6, question only (recommended) | about $6 | about $26 |
 | Claude Haiku 5.5, sending 3,000 items every time | about $90 | about $400 |
 
 - It needs its own pay-as-you-go API account. A Claude subscription can't power it.
-- Start with Haiku. Move to Sonnet only if Haiku misreads too many test questions.
+- Use Sonnet at its low effort setting. In [Artificial Analysis tests](https://artificialanalysis.ai/models/comparisons/claude-haiku-5-5-vs-claude-sonnet-5-6), it scored 46 for intelligence against 17 for Haiku at low effort, and started answering in about the same time (6.4 and 6.0 seconds). Those tests use harder prompts than ours, so we time both on our own questions before choosing for good.
 - Each person and each copy gets a daily limit, and the API account gets a monthly spending limit. The demo needs this most, because anyone can open it.
 
 ## Good cop and bad cop
@@ -50,7 +50,7 @@ These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 30
 | It can replace the "where is it?" calls and emails your boss's warehouse gets now. | Nobody has paid yet, and no warehouse has asked for AI. |
 | It makes a strong demo moment, and rivals are advertising it. | A flashy demo that misreads one question hurts the sale. |
 | There is nothing new to learn: it's the same search box. | Typing a question is slower than scanning a label, so floor workers won't use it. |
-| It costs about a dollar a month per warehouse. | The real cost is your time, one more account to run, and one more thing to support. |
+| It costs about $26 a month for a busy warehouse, and less for a quiet one. | The real cost is your time, one more account to run, and one more thing to support. |
 
 **Verdict:** the bad cop wins on building all of it now. The good cop wins on step 1, which helps everyone for free, and on a small demo version if it helps you pitch.
 
@@ -71,14 +71,15 @@ A copy gets Ask only if its AI key is set, the same way emails work now. So merg
 ## Stop if
 
 - Step 1 already answers what people really type.
-- Ask reads fewer than 9 in 10 of the test questions correctly, even on Sonnet.
+- Ask reads fewer than 9 in 10 of the test questions correctly.
 - Buyers see it in the demo and don't mention it.
 
 ## Questions for Alvaro
 
-1. Who should it help first: the warehouse's customers, the office, or floor workers? Claude suggests customers, because that replaces phone calls.
-2. After that: build step 1 now, or hold everything until after the first pitches?
-3. Later: is it included in the price, or an add-on?
+1. When to build the mock-up (step 2): now, or after the first pitches?
+2. Later: is it included in the price, or an add-on?
+
+Decided 2027-01-01: Alvaro wants it for customers, the office and floor workers. Step 1 goes to main on its own (PR 206); everything with AI stays on this branch.
 
 ## For whoever builds it
 
