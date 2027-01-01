@@ -539,6 +539,29 @@ describe("warehouse map against the emulators", () => {
       await assert.rejects(updateDoc(doc(ana.db, "items", "g2"), ship), DENIED, "the other hold stays");
       await drop(alice, holdKey("Acme Steel", "Pier 9"));
     });
+    // The rules stop at 1,000 steps for one save: the fullest item there is, with holds saved for others, still ships.
+    test("the fullest item ships while others are on hold: on a rack, damaged, pinned on the floor; held, it doesn't", async () => {
+      const line = (o = {}) => ({ how: "scan", what: "x".repeat(30), by: "Ana T.", t: 1, from: "Rack 1", to: "Rack 2", ...o }), hist = Array.from({ length: 50 }, () => line());
+      const full = { customer: "C".repeat(80), job: "J".repeat(80), po: "P".repeat(40), itemNo: "1".repeat(100), note: "n".repeat(300), unknown: false, type: "stock", l: 1200, w: 1200, h: 1200, weight: 10000, flag: true, hold: null, hist,
+        ...Object.fromEntries(["c1", "c2", "c3", "c4", "c5"].map(k => [k, k.repeat(50)])) }, damage = "d".repeat(100);
+      const pinned = { floor: "OTHER", floorNote: "f".repeat(40), seenAt: 1000, pin: { x: 1.5, y: 2.5 }, stacked: true };
+      // As the app ships one (toDoc): a worker, a new history line, last seen and pin gone to null.
+      const ship = (id, o = {}) => updateDoc(doc(ana.db, "items", id), { status: "shipped", shippedAt: Date.now(), dock: 1, by: "Ana T.", t: Date.now(), hist: [...hist.slice(1), line({ how: "ship", slip: 1001 })], ...o });
+      const gone = { seenAt: null, pin: null }, h = o => ({ why: "Unpaid", by: "Alice T.", t: 1, ...o });
+      const held = [h({ customer: "Harbor Glass" }), h({ customer: "Acme Steel", job: "Pier 9" })];
+      await put("meta/holds", { holds: Object.fromEntries(held.map(x => [holdKey(x.customer, x.job), x])), last: "harbor glass" });
+      await put("items/rack", item(full)); await put("items/damaged", item({ ...full, damage })); await put("items/floor", onFloor({ ...full, ...pinned, damage }));
+      await put("items/small", item({ customer: "Acme Steel", c1: "BOL-1", weight: 50, damage }));
+      const NO = /PERMISSION_DENIED[\s\S]*false for 'update'/; // a check said no, rather than the steps running out
+      // Nothing slips in with a ship unchecked: a field that isn't an item's, a value too long, a name emptied, a field dropped.
+      for (const bad of [{ extra: 1 }, { c1: "x".repeat(101) }, { customer: "" }, { weight: deleteField() }, { damage: deleteField() }]) await assert.rejects(ship("small", bad), NO, Object.keys(bad)[0]);
+      await ship("rack"); await ship("damaged"); await ship("floor", gone);
+      for (const id of ["rack", "damaged", "floor"]) assert.equal((await get("items/" + id)).status, "shipped", id);
+      // Held, in other capitals and spaces: by its customer, by its job, by its own hold.
+      await put("items/byCustomer", item({ ...full, customer: " HARBOR   glass " })); await put("items/byJob", onFloor({ ...full, ...pinned, damage, customer: "ACME  Steel", job: " pier   9" }));
+      await put("items/own", item({ ...full, hold: "Unpaid" }));
+      for (const [id, o] of [["byCustomer"], ["byJob", gone], ["own"]]) await assert.rejects(ship(id, o), NO, id);
+    });
     test("a load on the floor keeps its floor field; an older app's change to it is refused", async () => {
       const hist = [{ how: "scan", what: "", by: "Ana T.", t: 1, from: "", to: "" }];
       await setDoc(doc(alice.db, "items", "f"), onFloor({ stacked: true, hist }));
