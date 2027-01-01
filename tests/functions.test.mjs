@@ -360,3 +360,23 @@ test("an address Resend refuses stops nobody else, is named to the company, and 
   assert.equal(sent[0].reply_to, undefined);
   assert.match(sent[0].text, /Something missing\? Contact Maria L\., maria@example\.com\./);
 });
+
+// At most REQUEST_EMAILS a customer in 24 hours.
+test("12 requests in a row from one customer send 10 emails, the 10th saying so; another customer's still emails", async () => {
+  sent.length = 0;
+  refuseTo = "";
+  await put("meta/alerts", { to: ["sam@example.com"] }); // the tests above leave nobody ticked
+  const ask = (id, name) => put("requests/" + id, { view: viewKey(name), name, by: "jo@example.com", codes: ["I-5001"], note: "", status: "open", at: new Date() });
+  for (let i = 0; i < 12; i++) await ask("lim" + i, "Acme Steel");
+  await ask("limOther", "Harbor Library");
+  assert.ok(await until(() => mails(/Harbor Library asked/).length), "the other customer's request sent no email");
+  assert.ok(await until(() => mails(/Acme Steel asked/).length >= 10), `${mails(/Acme Steel asked/).length} emails`);
+  await quiet(3000);
+  assert.equal(mails(/Acme Steel asked/).length, 10);
+  assert.equal(mails(/Acme Steel asked/).filter(m => /may not be emailed/.test(m.text)).length, 1);
+  assert.equal((await Promise.all(Array.from({ length: 12 }, (_, i) => get("requests/lim" + i)))).filter(Boolean).length, 12);
+  // The count is the server part's alone: the rules close it to everyone.
+  const count = `http://127.0.0.1:8080/v1/projects/demo-warehouse/databases/(default)/documents/requestMail/${viewKey("Acme Steel")}`;
+  assert.equal((await fetch(count)).status, 403);
+  assert.ok(await get(`requestMail/${viewKey("Acme Steel")}`));
+});

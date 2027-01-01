@@ -6,6 +6,14 @@
 // A new check that guards a fix gets a line here when it is added. A line with suite "copy" names checks in
 // tests/new-copy.mjs (a new customer's copy, npm run test:copy) instead; test:prove runs that suite too when one is listed.
 export const SABOTAGE = [
+  // QA 2027-01-01 (Q4): a request said Accepted for good, after everything on it had shipped.
+  {
+    name: "customer requests: a request whose items shipped still says Accepted",
+    file: "src/customer.js",
+    find: "    listenLeft(list, rows);\n",
+    put: "",
+    fails: ["customer requests: an accepted request with one of two items shipped says 1 of 2 shipped, and points to Shipped", "customer requests: …and once both have shipped it says Shipped, not Accepted"],
+  },
   // Blind test round 2 (2026-12-26): no list for one customer, and a shipped label searched for said only "No matches".
   {
     name: "blind round 2: Download Excel under a customer on the Storage report does nothing",

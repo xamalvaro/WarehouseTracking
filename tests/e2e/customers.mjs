@@ -146,6 +146,21 @@ import { sam, ana, sectionClean } from "./start.mjs";
   await ana.page.click('#pickBody [data-rq="dismiss"]').catch(() => {});
   ok("customer requests: Dismiss asks once more, then marks it dismissed, and the customer sees Not taken",
     asked && !!(await until(async () => (await get("requests/crDis"))?.status === "dismissed")) && !!(await until(async () => /Not taken/.test(await cu.page.textContent("#cuReqs")))));
+  // An accepted request says once its items have shipped, from the customer's copies of the shipping record.
+  {
+    const two = [codeFor(BLANK_START + 46), codeFor(BLANK_START + 47)], said = () => cu.page.textContent("#cuReqList li:first-child").catch(() => "");
+    const ship = (id, code) => put(`views/${link.view}/shipped/${id}`, { at: Date.now(), dock: 2, items: [{ code, job: "Left Job", type: "box", l: 10, w: 10, h: 10 }], saved: new Date() });
+    await put("requests/crLeft", { view: link.view, name: chosen, by: "dana@example.com", codes: two, note: "", status: "added", at: new Date() });
+    await ship("csReqA", two[0]);
+    ok("customer requests: an accepted request with one of two items shipped says 1 of 2 shipped, and points to Shipped",
+      !!(await until(async () => /1 of 2 shipped/.test(await said()) && /under Shipped|see Shipped/i.test(await said()))), await said());
+    await ship("csReqB", two[1]);
+    ok("customer requests: …and once both have shipped it says Shipped, not Accepted",
+      !!(await until(async () => (await cu.page.textContent("#cuReqList li:first-child .cust-shipped").catch(() => "")) === "Shipped")) && !/Accepted/.test(await said()), await said());
+    await cu.page.locator("#cuReqs").screenshot({ path: SHOTS + "request-shipped-phone.png" }).catch(() => {});
+    for (const id of ["csReqA", "csReqB"]) await remove(`views/${link.view}/shipped/${id}`);
+    await remove("requests/crLeft");
+  }
   await ana.page.click('#pick [data-close="pick"]');
   await put("meta/picklist", plWas || { ids: [], picked: [] });
   // Shipped history (6B): the Shipped tab lists their customer's copies of the shipping record, newest first: when,

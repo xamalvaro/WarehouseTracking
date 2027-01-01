@@ -59,8 +59,12 @@ export function summaryEmail({ items, requests, company, site, now }) {
   return { subject: `${name}: ${head.join(", ")}`, text: lines.join("\n") };
 }
 
+// At most this many request emails for one customer in 24 hours (index.js counts them).
+export const REQUEST_EMAILS = 10;
+
 // A customer's request (requests/{id}, ADR 0020): { subject, text }. items: the items with the request's labels.
-export function requestEmail({ request, items, company, site }) {
+// last: this is the last one emailed for this customer for now.
+export function requestEmail({ request, items, company, site, last }) {
   const byCode = new Map(items.map(it => [it.code, it])),
     n = request.codes.length,
     lines = [`${request.name} (${request.by}) asked for ${n === 1 ? "this item" : `these ${n} items`} to be sent:`, ""];
@@ -69,6 +73,8 @@ export function requestEmail({ request, items, company, site }) {
     lines.push(`- ${it ? [labelWords(code), it.job, it.po && `PO ${it.po}`].filter(Boolean).join(" · ") : `${labelWords(code)} (not in the warehouse now)`}`);
   }
   if (request.note) lines.push("", `Their note: ${request.note}`);
+  if (last)
+    lines.push("", `That's ${REQUEST_EMAILS} request emails for ${request.name} in 24 hours, the most that are sent. Later requests from them are on the pick list, but may not be emailed for up to 24 hours.`);
   lines.push(
     "",
     `Open the pick list to add them or answer: ${site}`,
