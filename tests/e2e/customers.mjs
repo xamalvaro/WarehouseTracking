@@ -80,8 +80,11 @@ import { sam, ana, sectionClean } from "./start.mjs";
   // Search: finds by job; nothing of anyone else even when searched for.
   if (mine[0]) await cu.page.fill("#cuQ", mine[0].job);
   ok("customer access: search finds their item by job", !!mine[0] && (await cu.page.textContent("#cuList")).includes(mine[0].job));
+  const ask = async q => { await cu.page.fill("#cuQ", ""); await cu.page.locator("#cuQ").pressSequentially(q); return cu.page.textContent("#cuList"); };
+  ok("customer access: …and asked as a question", !!mine[0] && !/Nothing matches/.test(await ask(`Where is ${mine[0].job}?`)) && (await cu.page.textContent("#cuList li")).includes(mine[0].job));
   if (theirsOnly[0]) await cu.page.fill("#cuQ", theirsOnly[0]);
   ok("…and another customer's job finds nothing", !!theirsOnly[0] && /Nothing matches/.test(await cu.page.textContent("#cuList")));
+  ok("…nor asked as a question", !!theirsOnly[0] && /Nothing matches/.test(await ask(`Where is ${theirsOnly[0]}?`)));
   // Customer requests (CR, ADR 0020): the contact ticks two items and sends them with a note; a worker sees it at the
   // top of the pick list and adds it; the items are on the list "Requested by" the customer; the contact sees it.
   await cu.page.fill("#cuQ", "");
