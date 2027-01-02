@@ -3,3 +3,4 @@ Run 2: 2027-01-02, harder questions and the cheaper AIs, because both got all 40
 Run 3: 2027-01-02, worker, admin and customer questions about the whole app; Haiku asked each 5 times
 Run 4: 2027-01-02, Haiku only: clearer instructions, a date check, and 22 questions it hasn't met
 Run 5: 2027-01-02, Haiku only: says when it isn't sure, with 18 vague questions
+Run 6: 2027-01-02, Haiku only: one choice of four (items, page, no, unsure) instead of two yes/no answers
