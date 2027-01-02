@@ -41,6 +41,20 @@ These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 30
 - It needs its own pay-as-you-go API account. A ChatGPT or Claude subscription can't power it.
 - Each person and each copy gets a daily limit, and the API account gets a monthly spending limit. The demo needs this most, because anyone can open it.
 
+## When it isn't sure
+
+**Decided by Alvaro on 2027-01-02: use Claude Haiku 5.5, and when it isn't sure, point to a page instead of showing a guess.** [See the mock-up](https://claude.ai/artifact/QCnBU9Ux5EgmhWdMRMuLra).
+
+The AI sorts each question into one of four kinds: items, another page, can't do that, or not sure. Only the first shows items.
+
+Tested with 186 made-up questions, 18 of them vague ("where is it", "the big one"), each asked 3 times:
+
+- It never guessed at a vague question, never showed the wrong items, and made nothing up.
+- 541 of 558 answers were right. Of the other 17, 14 said "not sure" to a clear question, mostly ones no page answers, such as "what are your hours". 3 left out the page.
+- Asking it two separate yes/no questions ("can't answer?" and "not sure?") worked much worse, so the build must use the one choice of four.
+
+Usually 0.8 seconds, and about $1 a month for 4,400 questions. The questions are in `tests/ask/`.
+
 ## Test across the whole app
 
 **Run on 2027-01-02: Claude Haiku 5.5 read every question about items correctly, and made nothing up.** 168 made-up questions from workers, admins and customers, each asked 3 times.
@@ -117,14 +131,14 @@ Scores and times are from Artificial Analysis ([OpenAI](https://artificialanalys
 Each step is its own branch and pull request, and waits for your yes.
 
 1. **Search understands questions (no AI).** Small. Covers the map, the customer's page and its Shipped tab.
-2. **Mock-up of Ask.** Pictures of the box, the "what I understood" line and "Nothing found", on a phone and a computer.
+2. **Mock-up of Ask.** Made 2027-01-02, waiting for Alvaro's yes. Pictures of the box, the "what I understood" line and "Nothing found", on a phone and a computer.
 3. **Ask on the demo only.** Medium. The server part, the limits, and about 40 made-up test questions it must read correctly.
 4. **Pitch with it.** Note what buyers ask, and whether they care.
 5. **Turn it on for a real warehouse.** Only once one wants it. Try it on the Test copy first, and add the AI company to the privacy page and the service agreement.
 
 A copy gets Ask only if its AI key is set, the same way emails work now. So merging the code changes nothing for GK or any client.
 
-**Not included:** answers in sentences, moving or shipping by chat, a voice assistant (the phone keyboard's microphone already types for you), questions about bills, and a chat bubble.
+**Not included:** answers in sentences, moving or shipping by chat, a voice assistant (the phone keyboard's microphone already types for you), amounts from bills (Ask only opens the Bills page), and a chat bubble.
 
 ## Stop if
 
