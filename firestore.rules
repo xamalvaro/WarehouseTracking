@@ -751,8 +751,14 @@ service cloud.firestore {
       return h is map && h.keys().hasOnly(['pallet', 'crate', 'box', 'unpal', 'stock'])
         && fee(h, 'pallet') && fee(h, 'crate') && fee(h, 'box') && fee(h, 'unpal') && fee(h, 'stock');
     }
+    // What every bill says about paying it: days to pay from the day the month is closed (0: no due date), and how to
+    // pay. On Settings › Billing, and kept on each sent bill as it was sent.
+    function validTerms(d) {
+      return (opt(d, 'due') || (d.due is int && d.due >= 0 && d.due <= 365)) && (opt(d, 'pay') || str(d.pay, 0, 300));
+    }
     function validBilling(d) {
-      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'handling', 'supplies', 'send'])
+      return d.keys().hasOnly(['method', 'rates', 'divisor', 'partial', 'handling', 'supplies', 'send', 'due', 'pay'])
+        && validTerms(d)
         && (opt(d, 'send') || d.send is bool)
         && (opt(d, 'handling') || validHandling(d.handling))
         && (opt(d, 'supplies') || (d.supplies is list && d.supplies.size() <= 40))
@@ -824,7 +830,8 @@ service cloud.firestore {
     // and with its customer and total. Nobody changes one; an admin takes it back (deletes it), and Reopen month does.
     function validSent(d, id) {
       let bill = get(/databases/$(database)/documents/bills/$(id)).data;
-      return d.keys().hasOnly(['month', 'key', 'customer', 'sections', 'cents', 'closedAt', 'sentAt'])
+      return d.keys().hasOnly(['month', 'key', 'customer', 'sections', 'cents', 'closedAt', 'sentAt', 'due', 'pay'])
+        && validTerms(d)
         && month(d.month) && str(d.key, 1, 100) && id == d.month + '_' + d.key && closedMonth(d.month)
         && exists(/databases/$(database)/documents/bills/$(id))
         && bill.customer == d.customer && bill.cents == d.cents

@@ -9,7 +9,7 @@
 // Money is whole cents everywhere (a rate may have more decimals: $0.035 per lb); amounts on screen go through money().
 
 import { goodWeight, RETENTION_DAYS, TYPES } from "./model.js";
-import { cameIn, viewKey, labelWords, NO_CUSTOMER } from "./storage.js";
+import { cameIn, viewKey, dateWords, labelWords, NO_CUSTOMER } from "./storage.js";
 
 // ---- Settings › Billing ----
 // How storage is charged. Only by the pound so far; the other methods (by the pallet, the sq ft, the cubic ft) are
@@ -38,6 +38,9 @@ export function billingOf(d) {
     supplies: suppliesOf(x.supplies),
     // Send bills to customers' pages (off until an admin turns it on): Check and send on a closed month.
     send: x.send === true,
+    // On every closed bill: days to pay, counted from the day the month is closed (0: no due date), and how to pay.
+    due: goodDue(x.due) ? x.due : 0,
+    pay: payOf(x.pay),
     // Only handling or the supplies list saved (wave 2) still leaves storage on the starting values.
     placeholder: !["method", "rates", "divisor", "partial"].some(k => k in x),
   };
@@ -48,6 +51,16 @@ function handlingOf(h) {
   return Object.fromEntries(TYPES.map(t => [t, { in: goodRate(x[t]?.in) ? x[t].in : 0, out: goodRate(x[t]?.out) ? x[t].out : 0 }]));
 }
 export const goodRate = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= RATE_MAX;
+export const DUE_MAX = 365;
+export const PAY_MAX = 300; // firestore.rules has the same limits
+const goodDue = v => Number.isInteger(v) && v >= 0 && v <= DUE_MAX;
+const payOf = v => (typeof v === "string" ? v.trim().slice(0, PAY_MAX) : "");
+// The days to pay as typed: "" is 0 (no due date); null when it isn't a whole number of days.
+export function readDue(s) {
+  const t = String(s ?? "").trim(),
+    v = Number(t || 0);
+  return /^\d*$/.test(t) && goodDue(v) ? v : null;
+}
 export const goodDivisor = v => Number.isInteger(v) && v >= 1 && v <= DIVISOR_MAX;
 // A rate typed in a box: "$0.05", "0.05", ".05" → 0.05, at most 4 decimals. null when it isn't one.
 export function readRate(s) {
@@ -318,7 +331,9 @@ const KEEP = {
   charge: ["desc", "qty", "unit", "cents", "at", "item", "slip"],
 };
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined && o[k] !== "").map(k => [k, o[k]]));
-export function customerCopy(month, b, closedAt) {
+// terms: what the bill says about paying it (due and pay, billingOf's or an earlier sent copy's); kept in the copy, so a
+// later change in Settings never changes a bill already sent. Only what is set is kept.
+export function customerCopy(month, b, closedAt, terms = {}) {
   const sections = {};
   for (const x of SECTIONS) {
     const v = b.sections[x.id];
@@ -326,10 +341,26 @@ export function customerCopy(month, b, closedAt) {
     const keys = KEEP[x.charges ? "charge" : x.id] || KEEP.charge;
     sections[x.id] = { ...pick(v, ["method", "rate", "divisor", "partial"]), cents: v.cents, lines: (v.lines || []).map(l => pick(l, keys)) };
   }
-  return { month, key: b.key, customer: b.name.slice(0, 80), sections, cents: b.cents, closedAt: Number(closedAt) || 0 };
+  return { month, key: b.key, customer: b.name.slice(0, 80), sections, cents: b.cents, closedAt: Number(closedAt) || 0, ...(terms.due ? { due: terms.due } : {}), ...(terms.pay ? { pay: terms.pay } : {}) };
+}
+// A closed bill's number, "2612-K7QF": its month, then four letters and digits that are always the same for that customer.
+// Worked out from the bill, not counted or saved, so it's the same everywhere, after Reopen month too, and bills closed
+// before there were numbers have one. No 0, 1 or L, so it can be read out on the phone, and no vowels, so it never spells a word.
+const NO_CHARS = "23456789BCDFGHJKMNPQRSTVWXZ";
+export function billNumber(month, key) {
+  let h = 2166136261;
+  for (const ch of String(key)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  let out = "";
+  for (let k = 0; k < 4; k++) { out += NO_CHARS[h % NO_CHARS.length]; h = Math.floor(h / NO_CHARS.length); }
+  return `${String(month).slice(2).replace("-", "")}-${out}`;
+}
+// The day a closed bill is due (ms), or 0: no due date set, or nothing to pay.
+export function dueDay(b) {
+  if (!goodDue(b.due) || !b.due || !(b.closedAt > 0) || !(b.cents > 0)) return 0;
+  return new Date(b.closedAt).setDate(new Date(b.closedAt).getDate() + b.due);
 }
 // What Check and send points out before a bill goes to a customer: [{ ok, text }]. settings: billingOf's.
-export function billChecks(b, settings) {
+export function billChecks(b, settings, now = Date.now()) {
   const lines = b.sections.storage?.lines || [],
     noWeight = lines.filter(l => l.lbs === null || l.lbs === undefined),
     out = [];
@@ -339,6 +370,11 @@ export function billChecks(b, settings) {
   out.push(noWeight.length
     ? { ok: false, text: `${noWeight.length === 1 ? "1 item has" : `${noWeight.length.toLocaleString("en-US")} items have`} no weight entered, so ${noWeight.length === 1 ? "it is" : "they are"} billed by size: ${noWeight.slice(0, 5).map(l => labelWords(l.code)).join(", ")}${noWeight.length > 5 ? "…" : ""}.` }
     : { ok: true, text: `Every item stored has a weight entered${lines.length ? ` (${lines.length.toLocaleString("en-US")})` : ""}.` });
+  const due = dueDay({ ...b, due: settings.due });
+  if (b.cents > 0) {
+    if (due && new Date(due).setHours(23, 59, 59, 999) < now) out.push({ ok: false, text: `The due date has already passed: ${dateWords(due)}.` });
+    if (!due || !settings.pay) out.push({ ok: false, text: `The bill doesn't say ${[!due && "when it's due", !settings.pay && "how to pay"].filter(Boolean).join(" or ")}: add it in Settings › Billing.` });
+  }
   if (b.cents <= 0) out.push({ ok: false, text: `The total is ${money(b.cents)}.` });
   return out;
 }
@@ -368,7 +404,9 @@ export function billSheets(R, list, typeWord, summary = true) {
       ],
     });
   for (const c of list) {
-    const rows = [[bold(c.name)], [`Bill for ${month}`], [state], []],
+    // A closed bill's number, due date and how to pay (c.due and c.pay), as on the page.
+    const due = R.closed ? dueDay(c) : 0,
+      rows = [[bold(c.name)], [`Bill for ${month}`], ...(R.closed ? [[`Bill number ${billNumber(R.month, c.key)}`]] : []), [state], ...(due ? [[`Due ${dateWords(due)}`]] : []), ...(R.closed && c.pay && c.cents > 0 ? [[`How to pay: ${c.pay.replace(/\s*\n\s*/g, ", ")}`]] : []), []],
       st = c.sections.storage;
     const t = st && st.rate !== undefined ? st : { method: R.settings.method, rate: R.settings.rates[R.settings.method], divisor: R.settings.divisor, partial: R.settings.partial };
     rows.push([bold("Storage"), `${termsWords(t)[0].toUpperCase()}${termsWords(t).slice(1)}`]);

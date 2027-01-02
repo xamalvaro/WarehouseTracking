@@ -1004,7 +1004,8 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .cbtbl{width:100%;border-collapse:collapse;font-size:14px}.cbtbl th{font:600 13px Oxanium;color:var(--mist);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
 .cbtbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.cbtbl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.cbtbl small{color:var(--mist)}.cbn{display:none}
 .cbtotal{display:flex;justify-content:space-between;gap:8px;margin-top:16px;padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--accent) 14%,transparent);font:700 18px Oxanium}
-.cbfoot{margin:12px 0 0;font-size:13px}
+.cbfoot{margin:12px 0 0;font-size:13px}.cbhead .cbno{color:var(--ink);white-space:nowrap}
+.cbpay{margin-top:10px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:14px;break-inside:avoid}.cbpay p{margin:0}.cbpay h4{font-size:14px;margin:0}.cbpay p+h4{margin-top:8px}.cbhow{white-space:pre-line;overflow-wrap:anywhere}
 .cbframe{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}.cbframe .cbhead{padding-right:0}
 .billchecks{list-style:none;margin:8px 0;padding:0;font-size:14px}.billchecks li{padding:3px 0 3px 22px;position:relative}
 .billchecks li::before{position:absolute;left:2px;font-weight:700}.billchecks .ok::before{content:"✓";color:var(--goodT)}.billchecks .warn{color:var(--brickT)}.billchecks .warn::before{content:"!";color:var(--brickT)}

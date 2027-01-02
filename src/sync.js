@@ -1391,11 +1391,13 @@ export async function reopenMonth(month, keys) {
   await b.commit();
 }
 // ---- sent bills (customers see their bills, ADR 0027) ----
-// The Bills page (admins): which of the month's bills are on customers' pages. fn(Map key -> sentAt ms) on each
+// The Bills page (admins): which of the month's bills are on customers' pages. fn(Map key -> { at: ms, due, pay }) on each
 // change, fn(null) when the database refuses. Returns the stop function.
+// What a sent bill says about paying it, as sent (customerCopy); none on one sent before there were any.
+const termsOf = x => ({ due: Number(x.due) || 0, pay: String(x.pay || "") });
 const sentAtOf = x => (x.sentAt && x.sentAt.toMillis ? x.sentAt.toMillis() : 0);
 export function listenSent(month, fn) {
-  return onSnapshot(query(collection(db, "sent"), where("month", "==", month)), s => fn(new Map(s.docs.map(d => [String(d.data().key || ""), sentAtOf(d.data({ serverTimestamps: "estimate" }))]))), () => fn(null));
+  return onSnapshot(query(collection(db, "sent"), where("month", "==", month)), s => fn(new Map(s.docs.map(d => { const x = d.data({ serverTimestamps: "estimate" }); return [String(x.key || ""), { at: sentAtOf(x), ...termsOf(x) }]; }))), () => fn(null));
 }
 // Check and send: copy is customerCopy's (src/billing.js). Throws when the database refuses.
 export async function sendBill(copy) {
@@ -1408,7 +1410,7 @@ export function listenMyBills(key, fn) {
   return onSnapshot(query(collection(db, "sent"), where("key", "==", key)), s => {
     fn(s.docs.map(d => {
       const x = d.data();
-      return { month: String(x.month || ""), customer: String(x.customer || ""), sections: x.sections && typeof x.sections === "object" ? x.sections : {}, cents: Number(x.cents) || 0, closedAt: Number(x.closedAt) || 0, sentAt: sentAtOf(x) };
+      return { month: String(x.month || ""), key, ...termsOf(x), customer: String(x.customer || ""), sections: x.sections && typeof x.sections === "object" ? x.sections : {}, cents: Number(x.cents) || 0, closedAt: Number(x.closedAt) || 0, sentAt: sentAtOf(x) };
     }).sort((a, b) => b.month.localeCompare(a.month)));
   }, () => fn(null));
 }

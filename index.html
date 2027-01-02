@@ -317,6 +317,17 @@
        <p class="msg" id="supListMsg" aria-live="polite"></p>
       </form>
      </div>
+     <div class="card datacard" id="billPayCard" hidden>
+      <h3>Due date and how to pay</h3>
+      <p class="legend">Shown on every bill once its month is closed. Bills already sent don't change.</p>
+      <form class="form coform" id="billPayForm" novalidate>
+       <label>Days to pay, from the day you close the month<input id="billDays" type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="30"></label>
+       <label>How to pay<textarea id="billPay" rows="3" maxlength="300" placeholder="Check payable to your company, and where to mail it"></textarea></label>
+       <p class="legend">Customers see this as you type it. Everyone on your list can read it too. Leave a box empty to show nothing.</p>
+       <div class="btns"><button class="btn go" id="billPaySave" type="submit">Save</button></div>
+       <p class="msg" id="billPayMsg" aria-live="polite"></p>
+      </form>
+     </div>
      <div class="card datacard" id="billSendCard" hidden>
       <h3>Bills on customers' pages</h3>
       <!-- Sent bills (customers see their bills, ADR 0027): off until an admin turns it on. -->

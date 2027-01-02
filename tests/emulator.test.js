@@ -1350,11 +1350,13 @@ describe("warehouse map against the emulators", () => {
       alice.sync.saveBilling({ handling: { crate: { in: 5, out: 7.5 } } });
       await wait(async () => (await get("meta/billing"))?.handling?.crate?.out === 7.5);
       await assert.rejects(rawSet(doc(ana.db, "meta", "billing"), { divisor: 139 }, { merge: true }), DENIED, "a worker");
+      alice.sync.saveBilling({ due: 30, pay: "By check" });
+      await wait(async () => (await get("meta/billing"))?.pay === "By check");
       alice.sync.saveBilling({ supplies: [{ name: "Blanket", cents: 1500 }] });
       assert.deepEqual((await wait(async () => { const d = (await getDoc(doc(ana.db, "meta", "billing"))).data(); return d?.supplies && d; })).supplies, [{ name: "Blanket", cents: 1500 }], "a worker reads the price list");
       await assert.rejects(rawSet(doc(ana.db, "meta", "billing"), { supplies: [] }, { merge: true }), DENIED, "a worker can't change it");
       for (const c of [bob, nobody]) await assert.rejects(getDoc(doc(c.db, "meta", "billing")), DENIED);
-      for (const [why, d] of [["divisor 0", { divisor: 0 }], ["divisor 1.5", { divisor: 1.5 }], ["a minus rate", { rates: { lb: -1 } }], ["another method", { method: "pallet" }], ["another rule", { partial: "week" }], ["another field", { note: "x" }], ["a minus handling price", { handling: { crate: { in: -1 } } }], ["another type", { handling: { truck: { in: 5 } } }], ["41 supplies", { supplies: Array.from({ length: 41 }, (_, i) => ({ name: "S" + i, cents: 100 })) }]])
+      for (const [why, d] of [["divisor 0", { divisor: 0 }], ["divisor 1.5", { divisor: 1.5 }], ["a minus rate", { rates: { lb: -1 } }], ["another method", { method: "pallet" }], ["another rule", { partial: "week" }], ["another field", { note: "x" }], ["a due date of half a day", { due: 1.5 }], ["over a year to pay", { due: 366 }], ["301 letters on how to pay", { pay: "x".repeat(301) }], ["a minus handling price", { handling: { crate: { in: -1 } } }], ["another type", { handling: { truck: { in: 5 } } }], ["41 supplies", { supplies: Array.from({ length: 41 }, (_, i) => ({ name: "S" + i, cents: 100 })) }]])
         await assert.rejects(rawSet(doc(alice.db, "meta", "billing"), d, { merge: true }), DENIED, why);
     });
     // Supplies (wave 2A): Add supplies on an item or a shipment, by anyone on the list (a worker here); Undo by who
@@ -1422,12 +1424,13 @@ describe("warehouse map against the emulators", () => {
       await alice.sync.closeMonth("2026-11", [{ month: "2026-11", key: KEY, customer: "Test Builders", sections: copy.sections, cents: 2475 }]);
       await assert.rejects(alice.sync.sendBill({ ...copy, cents: 1 }), DENIED, "not with another total");
       await assert.rejects(ana.sync.sendBill(copy), DENIED, "not by a worker");
-      await alice.sync.sendBill(copy);
+      await assert.rejects(alice.sync.sendBill({ ...copy, due: 30, pay: "x".repeat(301) }), DENIED, "how to pay is at most 300 letters");
+      await alice.sync.sendBill({ ...copy, due: 30, pay: "By check" });
       await put("customers/tess@example.com", { view: KEY, name: "Test Builders" });
       await put("customers/olga@example.com", { view: viewKey("Other Co"), name: "Other Co" });
       const tess = await client("tess", "tess@example.com"), olga = await client("olga", "olga@example.com");
       const heard = await new Promise(ok => { const stop = tess.sync.listenMyBills(KEY, l => { if (l && l.length) { stop(); ok(l); } }); });
-      assert.deepEqual([heard[0].month, heard[0].cents], ["2026-11", 2475]);
+      assert.deepEqual([heard[0].month, heard[0].cents, heard[0].key, heard[0].due, heard[0].pay], ["2026-11", 2475, KEY, 30, "By check"]);
       await assert.rejects(getDocs(query(collection(olga.db, "sent"), where("key", "==", KEY))), DENIED, "another customer's contact");
       for (const c of [ana, olga]) await assert.rejects(getDoc(doc(c.db, "sent", `2026-11_${KEY}`)), DENIED);
       await assert.rejects(rawDelete(doc(tess.db, "sent", `2026-11_${KEY}`)), DENIED, "a customer can't remove it");

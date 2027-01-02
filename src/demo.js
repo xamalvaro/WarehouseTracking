@@ -207,7 +207,7 @@ export function demoData(now = Date.now()) {
 
   // Billing: made-up prices, a few charges, and last month closed. One customer's bill is sent to their page; the others
   // are left to try Check and send on.
-  const rates = { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "days", handling: { pallet: { in: 6, out: 6 }, crate: { in: 8, out: 8 } }, supplies: [{ name: "Stretch wrap", cents: 1200 }, { name: "Pallet", cents: 1500 }], send: true },
+  const rates = { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "days", handling: { pallet: { in: 6, out: 6 }, crate: { in: 8, out: 8 } }, supplies: [{ name: "Stretch wrap", cents: 1200 }, { name: "Pallet", cents: 1500 }], send: true, due: 30, pay: "Check payable to Sample Storage Co\nPut the bill number on your check" },
     settings = billingOf(rates),
     last = monthBefore(monthOf(now)),
     by = { by: PEOPLE[0].short, email: PEOPLE[0].email },
@@ -224,7 +224,7 @@ export function demoData(now = Date.now()) {
   docs.push([`bills/${last}`, { month: last, ...by }]);
   for (const b of closedBills(bills)) docs.push([`bills/${last}_${b.key}`, { ...b, ...by }]);
   const sent = bills.customers.find(b => b.key === viewKey(CUSTOMERS[0].name));
-  docs.push([`sent/${last}_${sent.key}`, customerCopy(last, sent, now)]);
+  docs.push([`sent/${last}_${sent.key}`, customerCopy(last, sent, now, settings)]);
 
   // The floor plan, racks, company, people and customer contacts.
   docs.push(["meta/layout", { v: PLAN_VERSION, items: plan.items, rev: 1, updatedBy: PEOPLE[0].short, updatedAt: now - 30 * DAY }]);
