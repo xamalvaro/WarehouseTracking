@@ -999,6 +999,8 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
 .cbill{min-width:0}.cbhead{margin:0 0 6px;padding-right:250px}.cbhead h3{font-size:20px;margin:0}.cbhead p{margin:2px 0 0;color:var(--mist);font-size:13px}
 .cbpill{font-size:12px;border-radius:999px;padding:1px 9px;border:1px solid var(--goodT);color:var(--goodT)}.cbpill.cbdraft{border-color:var(--line);color:var(--mist)}
 .cubills{scroll-margin-top:90px}
+.cudemo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px;background:var(--bg)}.cudemo .linkbtn,.cudemo .btn{min-height:44px}.cudemo .btn{text-decoration:none}
+
 .cbsec{margin-top:16px}.cbsechead{display:flex;justify-content:space-between;gap:8px}.cbsechead h4{font-size:15px;margin:0}.cbsechead b{font-variant-numeric:tabular-nums}
 .cbterms{color:var(--mist);font-size:13px;margin:2px 0 4px}
 .cbtbl{width:100%;border-collapse:collapse;font-size:14px}.cbtbl th{font:600 13px Oxanium;color:var(--mist);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
@@ -1213,6 +1215,7 @@ html[data-motion=calm] .setpage.pg-in,html[data-motion=calm] .wrap.pg-back>*{ani
 #askForm .btn,.askans .btn{min-height:44px;padding:8px 16px}
 .askans{margin-top:12px;overflow-wrap:anywhere}
 .askans p{margin:0 0 8px}
+.asktry{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .asklist{list-style:none;margin:4px -10px 8px;padding:0}
 .asklist button,.asklist div{display:block;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:7px;background:none;color:inherit;text-align:left}
 .asklist button{cursor:pointer}

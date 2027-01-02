@@ -25,7 +25,7 @@ export const CLIENT_EMAIL = "jo@example.com",
   CLIENT_NAME = "Jo";
 // Raised by one when the sample changes in a way a view needs at once: the next press then puts the new sample in place,
 // not the next 3 AM.
-export const DEMO_SAMPLE = 2;
+export const DEMO_SAMPLE = 3;
 // When the sample is put back each night, in the copy's time zone (ALERTS_TIME_ZONE, Los Angeles unless set). The
 // sign-in screen (index.html, #gDemo) and the demo card (src/main.js) say it in words: change them together.
 export const DEMO_RESET = "every day 03:00";
@@ -174,25 +174,31 @@ export function demoData(now = Date.now()) {
   Object.assign(make({ type: "pallet", t: now - 3 * DAY, addedAt: now - 3 * DAY }), { rack: null, floor: "OTHER", floorNote: "by Dock 2", seenAt: now - 3 * DAY });
   // Needs a spot: three just labelled, not put away yet.
   for (let k = 0; k < 3; k++) Object.assign(make({ addedAt: now - (k + 2) * HOUR, t: now - (k + 2) * HOUR }), { rack: null });
-  // Shipped two days ago from Dock 1: four of Harbor Glass Co's, with their shipping record and packing slip.
-  const shipAt = now - 2 * DAY,
-    shipped = [];
-  for (let k = 0; k < 4; k++) {
-    const it = make({ c: CUSTOMERS[0], job: "Ridgeview Elementary", type: "pallet", addedAt: now - (20 + k) * DAY });
-    shipped.push({ it: { ...it }, from: "Aisle B, Level 1" });
-    Object.assign(it, { rack: null, shippedAt: shipAt, dock: 1, t: shipAt, by: PEOPLE[1].short });
-  }
-  const slip = slipNo(slipDay(shipAt), 1),
-    [rec] = shipmentsOf(shipped, { at: shipAt, dock: 1, by: PEOPLE[1].short, email: PEOPLE[1].email });
-  rec.slip = slip;
-  for (const { it } of shipped) items.find(x => x.id === it.id).hist = [{ how: "ship", from: "Aisle B, Level 1", to: "", by: PEOPLE[1].short, t: shipAt, slip }];
+  // Shipped: Harbor Glass Co's two days ago (on their page too), and one for each other customer before it, each with its
+  // shipping record and packing slip.
+  const ships = [
+    { c: CUSTOMERS[0], job: "Ridgeview Elementary", n: 4, days: 2, dock: 1, who: PEOPLE[1] },
+    { c: CUSTOMERS[3], job: "Hillcrest Middle School", n: 3, days: 4, dock: 2, who: PEOPLE[2] },
+    { c: CUSTOMERS[1], job: "Westgate Offices", n: 5, days: 6, dock: 1, who: PEOPLE[1] },
+    { c: CUSTOMERS[4], job: "Granite Bay Hotel", n: 2, days: 11, dock: 2, who: PEOPLE[0] },
+    { c: CUSTOMERS[2], job: "Riverside Hospital Wing B", n: 6, days: 19, dock: 1, who: PEOPLE[2] },
+  ].map(({ c, job, n: many, days, dock, who }, s) => {
+    const at = now - days * DAY,
+      slip = slipNo(slipDay(at), 1),
+      out = [];
+    for (let k = 0; k < many; k++) {
+      const it = make({ c, job, type: "pallet", addedAt: now - (days + 18 + k) * DAY });
+      out.push({ it: { ...it }, from: "Aisle B, Level 1" });
+      Object.assign(it, { rack: null, shippedAt: at, dock, t: at, by: who.short, hist: [{ how: "ship", from: "Aisle B, Level 1", to: "", by: who.short, t: at, slip }] });
+    }
+    return [`demo-ship-${s + 1}`, { ...shipmentsOf(out, { at, dock, by: who.short, email: who.email })[0], slip }];
+  });
 
   for (const it of items) {
     const { id, ...rest } = it;
     docs.push([`items/${id}`, toDoc(rest)]);
   }
-  docs.push([`shipments/demo-ship-1`, rec]);
-  docs.push([`views/${rec.view}/shipped/demo-ship-1`, customerCopyOf(rec)]);
+  for (const [id, rec] of ships) docs.push([`shipments/${id}`, rec], [`views/${rec.view}/shipped/${id}`, customerCopyOf(rec)]);
 
   // The pick list: four items, one picked; one of them asked for by a customer.
   const pickIds = [onRacks[3].id, onRacks[30].id, onRacks[71].id, onRacks[90].id];
@@ -232,7 +238,12 @@ export function demoData(now = Date.now()) {
   docs.push(["meta/company", { theme: "teal", tooLongDays: 90, fields: { po: true, itemNo: true, own: [{ id: "c1", name: "BOL", on: true }] } }]);
   // Every place's labels printed, so the setup checklist (hidden on the demo until Settings shows it) has those steps done.
   docs.push(["meta/printed", { faces: Object.fromEntries(Object.keys(built.faces).map(f => [f, true])), floors: { A: true }, docks: 2 }]);
-  docs.push(["meta/counts", { faces: {} }]);
+  // Last counts: four of the six aisle sides, one with an item not found. The others say Not counted yet.
+  const counted = (face, days, missing = 0) => {
+    const total = onRacks.filter(it => it.rack + it.side === face).length;
+    return [face, { t: now - days * DAY, found: total - missing, total, missing, extra: 0 }];
+  };
+  docs.push(["meta/counts", { faces: Object.fromEntries([counted("R1e", 3), counted("R2w", 5, 1), counted("R2e", 9), counted("R3w", 16)]) }]);
   docs.push(["meta/cleanup", { at: now }]);
   docs.push([`allowed/${DEMO_EMAIL}`, { admin: true }]);
   for (const p of PEOPLE) docs.push([`allowed/${p.email}`, { admin: p.admin }]);

@@ -11,6 +11,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const ICON = `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M11.2 5.1A7 7 0 1 0 16.9 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="m15 17 5.6 5.4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17.6.6c.8 4 2 5.2 6 6-4 .8-5.2 2-6 6-.8-4-2-5.2-6-6 4-.8 5.2-2 6-6Z" fill="currentColor"/></svg>`;
 const LOOK = { kind: "items", find: [], type: null, place: null, list: "here", only: null, over: null, under: null, from: null, to: null, longest: false };
 
+// The last 7 days, today counted, as a lookup of what shipped.
+export const shippedLately = () => ({ list: "shipped", from: dayOf(Date.now() - 6 * 864e5), to: dayOf() });
+
 const OLDER = "Only the newest shipments were looked through. Shipped goes back 2 years.";
 const LOOSE = "Nothing has that as its customer, job, PO or label. It's in these items' notes or other details:";
 // What a lookup finds: { look (as answered), rows, head, note }, or { cant } when the records don't say. here(): the
@@ -48,7 +51,8 @@ export async function lookUp(look, { here, shipped }, now = Date.now()) {
 }
 
 // o: { input (the search box it sits beside), inline (the panel is part of the page, not over it),
-//      hint, names (what to try when it isn't sure),
+//      hint, tries (questions to tap while it's empty: [words, () => what to look up, as LOOK]),
+//      names (what to try when it isn't sure),
 //      ask(q, today) (src/sync.js askServer), here(), shipped(from, to), row(r, list) -> HTML of a row's inside,
 //      tap(r, list) -> attributes for a row that can be tapped, or "", cant(look) -> why this screen can't say, or "", short() -> what to say when this
 //      screen doesn't hold every item, or "",
@@ -75,7 +79,7 @@ export function startAsk(o) {
   if (o.inline) btn.after(pan);
   else o.input.parentElement.append(pan);
   const $ = id => pan.querySelector("#" + id),
-    hint = () => ($("askAns").innerHTML = `<p class="legend">${esc(o.hint)}</p>`);
+    hint = () => ($("askAns").innerHTML = `<p class="legend">${esc(o.hint)}</p><div class="asktry" role="group" aria-label="Questions to try">${o.tries.map(([words], k) => `<button class="btn" type="button" data-try="${k}">${esc(words)}</button>`).join("")}</div>`);
   let turn = 0, // the question being answered: a late answer to an older one, or to a closed panel, is dropped
     go = null;
 
@@ -137,23 +141,24 @@ export function startAsk(o) {
       (got.note ? `<p class="legend">${esc(got.note)}</p>` : "") +
       (which === "here" && o.short?.() ? `<p class="legend">${esc(o.short())}</p>` : "");
   }
-  async function ask() {
+  // ready: a question to try, already worked out (o.tries), so the AI isn't asked and it uses none of the day's questions.
+  async function ask(ready) {
     const q = $("askQ").value.replace(/\s+/g, " ").trim();
     if (!q || $("askGo").disabled) return;
     const mine = ++turn,
       old = () => mine !== turn;
     go = null;
-    const code = readCode(q, LETTERS);
+    const code = ready ? null : readCode(q, LETTERS);
     if (code && code.kind !== "item") {
       $("askQ").value = "";
       return say("That's a label for a place, not a question.", "To see what's there, scan it with Scan.");
     }
-    if (!code && navigator.onLine === false) return say("Ask needs a connection.", "The search box still works without one.");
+    if ((ready ? ready.list === "shipped" : !code) && navigator.onLine === false) return say("Ask needs a connection.", "The search box still works without one.");
     busy(true);
     $("askAns").innerHTML = `<p class="legend">Looking…</p>`;
     try {
       // An item's label, scanned or typed whole, is looked up as it is: nothing to work out.
-      const look = code ? { ...LOOK, find: [code.code] } : await o.ask(q, dayOf());
+      const look = ready ? { ...LOOK, ...ready } : code ? { ...LOOK, find: [code.code] } : await o.ask(q, dayOf());
       if (old()) return;
       if (look.kind === "items") {
         const cant = o.cant?.(look);
@@ -181,6 +186,13 @@ export function startAsk(o) {
     ask();
   });
   pan.addEventListener("click", e => {
+    const t = e.target.closest("[data-try]");
+    if (t) {
+      const [words, look] = o.tries[t.dataset.try];
+      $("askQ").value = words;
+      $("askQ").focus({ preventScroll: true }); // the button goes as the answer comes
+      return ask(look());
+    }
     if (!e.target.closest("#askOpen") || !go) return;
     const f = go;
     close();

@@ -12,7 +12,7 @@ import { toXlsx } from "./xlsx.js";
 import { storageListSheet, storageListFile } from "./storagelist.js";
 import { askedWords, matchesAsked, matchesWords } from "./model.js";
 import { SHIPPED_PAGE, TYPE_WORDS, shippedMatches, shippedHtml, shippedWhen } from "./shippedlist.js";
-import { startAsk } from "./askpanel.js";
+import { shippedLately, startAsk } from "./askpanel.js";
 import { billHtml } from "./custbill.js";
 import { billSheets, billingOf, monthWords, money } from "./billing.js";
 
@@ -52,7 +52,9 @@ export function start(o) {
   box.id = "cust";
   box.className = "cust";
   const who = o.name ? esc(o.name) : esc(o.email);
-  box.innerHTML = `<header class="top"><div class="brand"><img class="brandlogo" id="cuLogo" alt="" hidden><div class="brandtx"><b id="cuCo"></b><span>Your goods in storage</span></div></div>
+  // The demo only (o.buy: where a buyer writes to us): back to its first screen, where the other views are, and how to get it.
+  const demo = o.buy ? `<div class="cudemo"><button class="linkbtn" type="button" data-acct="out">‹ Back to the demo</button><a class="btn" href="${esc(o.buy)}" target="_blank" rel="noopener">Get this for my warehouse</a></div>` : "";
+  box.innerHTML = `${demo}<header class="top"><div class="brand"><img class="brandlogo" id="cuLogo" alt="" hidden><div class="brandtx"><b id="cuCo"></b><span>Your goods in storage</span></div></div>
 <div class="cuwho"><span class="curo">Customer page</span><div class="cuchip"><span class="cuav" aria-hidden="true">${esc(initials(o.name || o.email))}</span><span class="cuid"><b>${who}</b><small>${esc(o.link.name)}</small></span></div><button class="btn" type="button" data-acct="out">Sign out</button></div></header>
 <main class="wrap cuwrap"><div class="cuhead"><div><h1 id="cuName">${esc(o.link.name)}</h1><p id="cuSub"></p><p class="cucontact" id="cuContact" hidden></p></div><p class="cuupd" id="cuUpd" aria-live="polite"></p></div>
 <div class="cutiles" id="cuTiles"></div>
@@ -305,6 +307,7 @@ export function start(o) {
       inline: true,
       names: "a job, PO or label",
       hint: "Ask what you have here, how long it's been here, or what shipped.",
+      tries: [["What's been here over 90 days?", () => ({ over: 90, longest: true })], ["What shipped in the last 7 days?", shippedLately]],
       ask: o.ask,
       here: () => (S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => ({ it: r, names: mine(r), customer: o.link.name, type: r.type, places: [], hold: false, damaged: !!r.damage, spot: !!r.spot, since: Number.isFinite(r.since) ? r.since : null })),
       shipped: async (from, to) => {
