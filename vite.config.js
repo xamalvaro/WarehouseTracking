@@ -29,6 +29,25 @@ function copyName(COPY) {
   return { name: "warehouse-copy-name", transformIndexHtml: html => html.replaceAll("%COPY_NAME%", escHtml(COPY.name)) };
 }
 
+// The demo's link, sent by text or email, shows what the app is and a picture of it (Open Graph). Only the demo: the
+// other copies are private. The picture is not in the service worker's list (this plugin comes after it).
+const DEMO_URL = "https://warehousesdemo.com/",
+  DEMO_TITLE = "Warehouse map: try the demo",
+  DEMO_WORDS = "See where every pallet is, move it with two scans, and let customers look up their own stock. A sample warehouse to try, no sign-up.";
+function demoShare(COPY) {
+  const meta = (k, v) => ({ tag: "meta", attrs: { property: k, content: v }, injectTo: "head" });
+  return {
+    name: "warehouse-demo-share",
+    transformIndexHtml: (html, ctx) =>
+      COPY.demo && ctx.path === "/index.html"
+        ? { html: html.replace(/(<meta name="description" content=")[^"]*/, `$1${DEMO_WORDS}`), tags: [meta("og:type", "website"), meta("og:url", DEMO_URL), meta("og:title", DEMO_TITLE), meta("og:description", DEMO_WORDS), meta("og:image", DEMO_URL + "demo-share.png"), meta("og:image:width", "1200"), meta("og:image:height", "630"), { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" }, injectTo: "head" }] }
+        : html,
+    generateBundle() {
+      if (COPY.demo) this.emitFile({ type: "asset", fileName: "demo-share.png", source: readFileSync(new URL("./design/demo-share.png", import.meta.url)) });
+    }
+  };
+}
+
 function serviceWorker() {
   return {
     name: "warehouse-service-worker",
@@ -76,7 +95,7 @@ function serviceWorker() {
 export default defineConfig(({ mode }) => {
   const COPY = pickCopy(mode);
   return {
-    plugins: [copyName(COPY), serviceWorker()],
+    plugins: [copyName(COPY), serviceWorker(), demoShare(COPY)],
     define: { __COPY__: JSON.stringify(COPY) },
     // terms.html and privacy.html (linked from the sign-in screen and the customer page) are pages of their own, built
     // like index.html so %COPY_NAME% is the copy's name. So is driver/index.html, the driver's page (DR:1).

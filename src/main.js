@@ -39,7 +39,7 @@ function firebaseApp() {
 // "forgot" (Forgot password?) or "verify" (Confirm your email), SU:5b; opts.signOut: Use a different account.
 const VIEWS = { signin: "gSignIn", create: "gCreate", forgot: "gForgot", verify: "gVerify" };
 // What the sign-in screen says. A demo copy (9C) offers Try the demo first.
-const SIGN_IN_WORDS = COPY.demo ? "Try the demo, or sign in with the account your office added to the map." : "Sign in with the account your office added to the map.";
+const SIGN_IN_WORDS = COPY.demo ? "See where every pallet is, move it with two scans, and let customers look up their own stock." : "Sign in with the account your office added to the map.";
 let shownView = "";
 function gate(title, msg, opts = {}) {
   $("gate").hidden = false; document.body.classList.add("locked");
@@ -480,6 +480,7 @@ function reportErrors(app, auth) {
 // driver's page on a trip of the visitor's own, and Billing is the same admin, on the Bills page (its address, #bills).
 function demoButton(app, auth) {
   $("gDemo").hidden = false;
+  $("acctBuy").hidden = false;
   $("gateBtn").classList.remove("go");
   const all = [$("gDemoBtn"), ...document.querySelectorAll("[data-demo]")];
   let fns = null;
@@ -496,9 +497,12 @@ function demoButton(app, auth) {
         location.assign("/driver/#" + r.data.trip);
       } else {
         history.replaceState(null, "", as === "billing" ? "#bills" : location.pathname);
+        // Last month, which is whole: early in a month this one's bills are almost empty (openBills, src/bills.js).
+        if (as === "billing") try { sessionStorage.setItem("wm-demo-lastmonth", "1"); } catch (e) { /* private mode: this month */ }
         await signInWithCustomToken(auth, r.data.token);
       }
     } catch (e) {
+      try { sessionStorage.removeItem("wm-demo-lastmonth"); } catch (e2) { /* private mode: never set */ }
       say("gDemoMsg", navigator.onLine === false ? "You're offline. The demo needs a connection." : "The demo couldn't open. Try again in a minute.");
     } finally { for (const x of all) x.disabled = false; words.textContent = was; }
   };

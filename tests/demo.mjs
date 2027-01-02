@@ -98,16 +98,18 @@ try {
   // ---- Try the demo, the first press on a copy just published ----
   const A = await visitor(), P = A.page;
   const shown = await P.evaluate(() => ({ demo: !document.getElementById("gDemo").hidden, googleGo: document.getElementById("gateBtn").classList.contains("go"), words: document.getElementById("gateMsg").textContent }));
-  ok("9C: the demo's sign-in screen offers Try the demo first, Sign in with Google below it as a plain button", shown.demo && !shown.googleGo && /^Try the demo/.test(shown.words), JSON.stringify(shown));
+  ok("9C: the demo's sign-in screen offers Try the demo first, Sign in with Google below it as a plain button", shown.demo && !shown.googleGo && /^See where every pallet is/.test(shown.words), JSON.stringify(shown));
   const sz = await tapSizes(P, "#gDemoBtn, #gateBtn");
   ok("9C: …both buttons are at least 44 px tall", sz.length === 2 && sz.every(s => s.h >= 43.5), JSON.stringify(sz));
+  ok("the demo's first screen has Get this for my warehouse, a link out, at least 44 px tall", (await tapSizes(P, "#gDemoBuy")).every(s => s.h >= 43.5) && /^https:/.test(await P.getAttribute("#gDemoBuy", "href")) && (await P.isVisible("#gDemoBuy")));
   await P.screenshot({ path: SHOTS + "demo-signin-desktop.png" });
   const opened = await tryIt(P);
   ok("9C: Try the demo opens the map as the demo admin, the sample written on the first press", opened && (await P.evaluate(() => document.getElementById("acctFull").textContent)).includes(DEMO_EMAIL) && (await until(async () => (await rackTile(P)) === ON_RACKS, 10000)), `${await rackTile(P)} on racks, want ${ON_RACKS}`);
   ok("9C: …no setup screen (the sample is set up), and the demo card says what this is", !(await P.isVisible("#setup")) && (await P.isVisible("#demoCard")) && /made up/.test(await P.textContent("#demoCard")));
   await P.screenshot({ path: SHOTS + "demo-map-desktop.png" });
   await P.click("#demoOk");
-  await P.click("#acct"); await P.click("#acctSettings");
+  ok("…a buyer's map has no setup checklist, and the account menu has Get this for my warehouse", (await P.isHidden("#sck")) && (await P.click("#acct"), await P.isVisible("#acctBuy")));
+  await P.click("#acctSettings");
   ok("9C: …the visitor is an admin: Settings shows People, with the made-up staff, People and the company locked", !!(await until(async () => (await P.isVisible("#peopleCard")) && /sam@example\.com/.test(await P.textContent("#peopleCard")), 8000))
     && (await P.isDisabled("#ppAdd")) && (await P.isDisabled("#coSave")) && !(await P.$("#ppList [data-ppact]")) && /Locked on the demo/.test(await P.textContent("#companyCard")));
   await P.click("#setBack").catch(() => {});
@@ -345,7 +347,7 @@ try {
   const M = await visitor(), mp = M.page;
   await mp.screenshot({ path: SHOTS + "demo-look-desktop.png" });
   await mp.click('[data-demo="billing"]');
-  ok("…Billing opens the Bills page as the demo admin, with this month's bills, real prices and no card over it", !!(await until(async () => (await mp.isVisible("#billPage")) && /Harbor Glass Co/.test(await mp.textContent("#billBody")), 30000)) && !(await mp.$("#billPlaceholder")) && !(await mp.$("#demoCard")));
+  ok("…Billing opens the Bills page as the demo admin, on last month's closed bills, real prices and no card over it", !!(await until(async () => (await mp.isVisible("#billPage")) && /Closed/.test(await mp.textContent("#billBody .billbar")) && /Harbor Glass Co/.test(await mp.textContent("#billBody")), 30000)) && !(await mp.$("#billPlaceholder")) && !(await mp.$("#demoCard")));
   await mp.screenshot({ path: SHOTS + "demo-billing-desktop.png" });
   // A delay the driver reports shows on the map and leads to the plan.
   await put(`trips/${latest}/marks/1`, { done: null, late: { min: 30, why: "traffic", note: "" }, at: new Date() });

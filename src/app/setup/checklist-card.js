@@ -104,14 +104,15 @@ export function renderChecklist() {
     return;
   }
   // Hidden on this phone (Hide for now, or every step done): nothing to work out.
-  if ((sckFlag("done") || sckFlag("hide")) && !SCK.forced) {
+  // On the demo a buyer sees a finished warehouse: it shows only once asked for in Settings.
+  if ((COPY.demo || sckFlag("done") || sckFlag("hide")) && !SCK.forced) {
     box.hidden = true;
     SCK.was = null;
     return;
   }
   const c = checklist(sckFacts());
   // Shown again from Settings: it stays while every step is ticked; once one isn't, it goes away as usual when done.
-  if (!c.finished) SCK.forced = false;
+  if (!c.finished && !COPY.demo) SCK.forced = false;
   // Every step ticked while it was showing here: it goes away for good on this phone (Settings brings it back).
   if (c.finished && !SCK.forced) {
     sckSet("done", true);

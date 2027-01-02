@@ -20,9 +20,19 @@ export const billsShown = () => !H.$("#settings").hidden && !H.$("#billPage").hi
 
 // ---- the page ----
 export function openBills() {
-  if (!BILL.month) BILL.month = B.monthOf();
+  if (!BILL.month) BILL.month = demoLastMonth() ? B.monthBefore(B.monthOf()) : B.monthOf();
   listen();
   renderBills();
+}
+// The demo's Billing button (src/main.js) asks for last month, once: after that the page opens on this month, as always.
+function demoLastMonth() {
+  try {
+    const asked = sessionStorage.getItem("wm-demo-lastmonth") === "1";
+    sessionStorage.removeItem("wm-demo-lastmonth");
+    return asked;
+  } catch (e) {
+    return false;
+  }
 }
 export function stopBills() {
   if (BILL.stop) BILL.stop();
