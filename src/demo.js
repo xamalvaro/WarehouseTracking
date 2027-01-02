@@ -25,7 +25,7 @@ export const CLIENT_EMAIL = "jo@example.com",
   CLIENT_NAME = "Jo";
 // Raised by one when the sample changes in a way a view needs at once: the next press then puts the new sample in place,
 // not the next 3 AM.
-export const DEMO_SAMPLE = 3;
+export const DEMO_SAMPLE = 4;
 // When the sample is put back each night, in the copy's time zone (ALERTS_TIME_ZONE, Los Angeles unless set). The
 // sign-in screen (index.html, #gDemo) and the demo card (src/main.js) say it in words: change them together.
 export const DEMO_RESET = "every day 03:00";
