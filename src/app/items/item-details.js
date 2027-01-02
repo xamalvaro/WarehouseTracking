@@ -90,15 +90,26 @@ export const damageBox = it =>
 let HOLDF = null;
 const holdHist = what => ({ how: "hold", what: what || "", by: ME(), t: Date.now(), from: "", to: "" });
 export const holdWhat = h => (h.what ? `Put on hold: ${h.what}` : "Hold released");
+// The box saying why, and Release hold: the top of the item's details and of a load's pop-up.
 export function holdHtml(it) {
   if (!it || it.shippedAt) return "";
   const h = (it.hist || []).filter(x => x.how === "hold").pop(),
     box = it.hold
       ? `<div class="holdbox"><b>On hold</b> ${esc(it.hold)}${h && h.what ? `<small>${esc(h.by)}, ${when(h.t)}. It can't be picked or shipped until it is released.</small>` : ""}</div>`
       : "";
-  const groups = holdsOn(it),
-    boxes = box + groups.map(g => groupBox(g)).join("");
-  if (!ADMIN) return boxes;
+  const boxes =
+    box +
+    holdsOn(it)
+      .map(g => groupBox(g))
+      .join("");
+  return it.hold && ADMIN
+    ? `${boxes}<div class="btns"><button class="btn go" type="button" data-hold="release" data-id="${esc(it.id)}">Release hold</button></div>`
+    : boxes;
+}
+// Put on hold, or its form once it was pressed (admins only): under More in an item's details, as it is used less than
+// the item's place is read, and under the box in a load's pop-up, which has no More.
+export function holdAddHtml(it) {
+  if (!ADMIN || !it || it.shippedAt) return "";
   if (HOLDF && HOLDF.id === it.id) {
     const reasons = [...HOLD_REASONS],
       scopes = holdScopes(it);
@@ -106,13 +117,15 @@ export function holdHtml(it) {
     // What was picked, or the first still to hold (another admin may have put one on meanwhile).
     const at = scopes.find(x => x.v === HOLDF.scope) || scopes[0];
     if (at)
-      return `${boxes}<form class="form holdform" data-holdform="${esc(it.id)}" novalidate>${
+      return `<form class="form holdform" data-holdform="${esc(it.id)}" novalidate>${
         scopes.length > 1
           ? `<fieldset class="holdscope"><legend>What to hold</legend>${scopes.map(x => `<label class="chk"><input type="radio" name="scope" value="${esc(x.v)}"${x === at ? " checked" : ""}><span>${esc(x.words)}${x.n ? `<small>${plural(x.n, "item", "items")} now, and any that arrive later</small>` : ""}</span></label>`).join("")}</fieldset>`
           : `<input type="hidden" name="scope" value="${esc(at.v)}">`
       }<label>Why is it on hold?<input name="hold" autocomplete="off" maxlength="${HOLD_MAX}" placeholder="Unpaid" value="${esc(HOLDF.draft)}"></label><div class="btns notes">${reasons.map(r => `<button class="btn" type="button" data-holdpick="${esc(r)}">${esc(r)}</button>`).join("")}</div><p class="msg bad" style="margin:0" aria-live="polite">${esc(HOLDF.err || "")}</p><div class="btns"><button class="btn go" type="submit">Put on hold</button><button class="btn" type="button" data-hold="cancel">Cancel</button></div></form>`;
   }
-  return `${boxes}<div class="btns">${it.hold ? `<button class="btn go" type="button" data-hold="release" data-id="${esc(it.id)}">Release hold</button>` : ""}${holdScopes(it).length ? `<button class="btn" type="button" data-hold="open" data-id="${esc(it.id)}">${it.hold || groups.length ? "Hold more" : "Put on hold"}</button>` : ""}</div>`;
+  return holdScopes(it).length
+    ? `<button class="btn" type="button" data-hold="open" data-id="${esc(it.id)}">${it.hold || holdsOn(it).length ? "Hold more" : "Put on hold"}</button>`
+    : "";
 }
 // What an admin can still put on hold from this item: the item itself, its job, or everything of its customer (ADR 0033).
 function holdScopes(it) {
@@ -171,6 +184,15 @@ function holdRedraw(id, focus) {
   if (!$("#floorDlg").hidden && FD.mode === "load") renderFloor();
   if (!$("#pick").hidden && !typing($("#pickbox"))) renderPick();
   if (focus) document.querySelector(focus)?.focus({ preventScroll: true });
+}
+// The form or a hold is done with: the cursor goes to Put on hold or Hold more, or to More where that is out of sight,
+// and to Release hold only when there is nothing else (at the top, maybe out of sight, Enter would release it unseen).
+function holdDone(id) {
+  holdRedraw(id);
+  ['[data-hold="open"]', '#side [data-act="more"]', "[data-hold]"]
+    .map(q => [...document.querySelectorAll(q)].find(x => x.offsetParent))
+    .find(Boolean)
+    ?.focus({ preventScroll: true });
 }
 // "Label 0C1S (Harbor Glass · Pier 9)": a hold is on one item, so its words never sound like the whole job.
 export const labelName = (it, label = "Label") => `${label} ${labelWords(it.code)} (${itemName(it)})`;
@@ -340,10 +362,8 @@ export function wireItemDetails() {
     if (b.dataset.hold === "open") HOLDF = { id, draft: "", err: "", scope: "item" };
     else if (b.dataset.hold === "cancel") HOLDF = null;
     else if (b.dataset.hold === "release") setHold(it, "");
-    holdRedraw(
-      id,
-      b.dataset.hold === "open" ? "[data-holdform] [data-holdpick]" : `[data-hold][data-id="${CSS.escape(id || "")}"]`,
-    );
+    if (b.dataset.hold === "open") holdRedraw(id, "[data-holdform] [data-holdpick]");
+    else holdDone(id);
   });
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-holdall]");
@@ -377,7 +397,7 @@ export function wireItemDetails() {
       }
       if (at.h) setGroupHold(at, why);
       else setHold(it, why);
-      holdRedraw(it.id, `[data-hold][data-id="${CSS.escape(it.id)}"]`);
+      holdDone(it.id);
     },
     true,
   );
