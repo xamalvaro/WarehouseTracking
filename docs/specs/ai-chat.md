@@ -13,11 +13,11 @@ The plan: teach the search box we have to understand questions first, without AI
 
 ## How it would work
 
-1. Someone types a question in the search box. There is no new chat screen to learn.
-2. The normal search tries first. If it finds the answer, AI is never used.
-3. Otherwise the person taps **Ask**. Our server sends the AI the question and the list of things it may look up, but no items.
+1. Beside the search box is a button: a magnifying glass with a star (Alvaro, 2027-01-02). It opens the Ask panel, with its own box to type a question in.
+2. The search box stays as it is and never uses AI.
+3. The person taps **Ask**. Our server sends the AI the question and the list of things it may look up, but no items.
 4. The AI returns a lookup, such as "customer Acme, stored over 90 days". It never writes the answer.
-5. The app runs that lookup on the items already on that person's screen or phone, and shows the real items.
+5. The app runs that lookup on the items already on that person's screen or phone, and shows the real items in the Ask panel.
 6. Above them it says what it understood: "Acme · over 90 days". A wrong guess is easy to see and fix.
 
 This one choice settles the main risks:
