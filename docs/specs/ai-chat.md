@@ -41,9 +41,25 @@ These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 30
 - It needs its own pay-as-you-go API account. A ChatGPT or Claude subscription can't power it.
 - Each person and each copy gets a daily limit, and the API account gets a monthly spending limit. The demo needs this most, because anyone can open it.
 
+## Test results
+
+**Run on 2027-01-02: GPT-6.2 Sol and Claude Sonnet 5.6 both read all 68 questions correctly. Sonnet was a little faster, and GPT cost about half.** The questions are made up: 40 everyday ones and 28 harder ones, each asked once.
+
+| AI | Right, of 68 | Usual time | Slow ones | Cost a month, 4,400 questions |
+| --- | --- | --- | --- | --- |
+| Claude Sonnet 5.6, low | 68 | 1.0 seconds | 1.2 seconds | $16 |
+| GPT-6.2 Sol, medium | 68 | 1.3 seconds | 2.2 seconds | $8 |
+| Claude Haiku 5.5, low | 67 | 0.8 seconds | 1.6 seconds | $0.78 |
+| GPT-6 Luna, low | 67 | 1.0 seconds | 1.5 seconds | $0.44 |
+| GPT-6.1 Terra, low | 67 | 1.6 seconds | 2.0 seconds | $4 |
+
+**Recommended: Claude Sonnet 5.6**, because Alvaro asked for good reasoning without slowness: it tied for most right and was faster than GPT-6.2 Sol. GPT-6.2 Sol is just as sound if cost matters more. These results replace the scores and estimates under "Which AI", which came from harder, general questions.
+
+Times are from GitHub's computers to the AI and back, so a phone adds a little. Each run cost under $0.50.
+
 ## Which AI
 
-**Recommended: GPT-6.2 Sol (OpenAI, the company behind ChatGPT) at medium effort, with Claude Sonnet 5.6 as the backup.** They cost the same and score about the same, and GPT starts answering in less than half the time. Checked 2027-01-01.
+**Before the test, the pick was GPT-6.2 Sol (OpenAI, the company behind ChatGPT) at medium effort, with Claude Sonnet 5.6 as the backup.** They cost the same and score about the same, and GPT starts answering in less than half the time. Checked 2027-01-01.
 
 | Choice | Intelligence score | Starts answering | Estimated cost a month, busy warehouse | Catch |
 | --- | --- | --- | --- | --- |
