@@ -262,7 +262,15 @@ export function wireScanEvents() {
       f[v.miss[0]].focus();
       return;
     }
-    const d = { type: f.type.value, l: Math.round(+f.l.value), w: Math.round(+f.w.value), h: Math.round(+f.h.value) };
+    // The height starts empty, so a guess is never saved as if it was measured. An unknown item is filled in later: it
+    // gets the usual 48 in until then.
+    const tall = f.h.value.trim() || (f.unknown.checked && !f.h.validity.badInput ? "48" : "");
+    if (!tall) {
+      msg.textContent = "Measure the height and type it in.";
+      f.h.focus();
+      return;
+    }
+    const d = { type: f.type.value, l: Math.round(+f.l.value), w: Math.round(+f.w.value), h: Math.round(+tall) };
     if ([d.l, d.w, d.h].some(x => !(x >= 1 && x <= MAX_SIZE))) {
       msg.textContent = SIZE_ERR;
       return;

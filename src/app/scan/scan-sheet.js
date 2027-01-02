@@ -160,7 +160,7 @@ export function renderScan() {
    )
      .map(([k, t]) => `<option value="${k}">${esc(t.name)}</option>`)
      .join("")}</select></label>
-   <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="${MAX_SIZE}" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label></div>
+   <div class="g3"><label>Length (in)<input name="l" type="number" min="1" max="${MAX_SIZE}" value="40" inputmode="numeric"></label><label>Width (in)<input name="w" type="number" min="1" max="${MAX_SIZE}" value="48" inputmode="numeric"></label><label>Height (in)<input name="h" type="number" min="1" max="${MAX_SIZE}" placeholder="Measure" inputmode="numeric"></label></div>
    ${weightBox("weight", null)}${damageInputs(null)}
    <p class="msg bad" id="newMsg" style="margin:0"></p><div class="btns"><button class="btn go" type="submit">Save and pick it up</button><button class="btn" type="button" data-sc="newcancel">Cancel</button></div></form></div>`;
     }

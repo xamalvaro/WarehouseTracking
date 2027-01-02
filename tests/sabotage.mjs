@@ -412,6 +412,13 @@ export const SABOTAGE = [
     put: '${esc(placeText(it))}</small>',
     fails: ["…Carry both turns on Move several and keeps both in hand, each with its label's code"],
   },
+  {
+    name: "A new arrival's height is guessed (review 7)",
+    file: "src/app/scan/scan-sheet.js",
+    find: 'placeholder="Measure" inputmode',
+    put: 'value="48" inputmode',
+    fails: ["a new arrival's height isn't guessed: it starts empty, and saving asks for it"],
+  },
   // Today's activity (TA, 2026-12-16): only today's events, and a change from another phone shows while it's open.
   {
     name: "Today's activity lists every day, not only today (TA)",

@@ -66,7 +66,11 @@ ok("the Scan screen calls an unlinked label a Blank label", /Blank label /.test(
 await sam.page.click('#newForm button[type="submit"]');
 ok("a new arrival needs a customer and job", /customer and job/.test(await sam.page.textContent("#newMsg")) && !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
 await sam.page.fill('#newForm [name="customer"]', "Test Builders"); await sam.page.fill('#newForm [name="job"]', "9100"); await sam.page.fill('#newForm [name="po"]', "PO-55"); await sam.page.selectOption('#newForm [name="type"]', "crate");
-await sam.page.fill('#newForm [name="l"]', "30"); await sam.page.fill('#newForm [name="w"]', "30"); await sam.page.fill('#newForm [name="h"]', "30");
+await sam.page.fill('#newForm [name="l"]', "30"); await sam.page.fill('#newForm [name="w"]', "30");
+const guessed = await sam.page.inputValue('#newForm [name="h"]');
+await sam.page.click('#newForm button[type="submit"]');
+ok("a new arrival's height isn't guessed: it starts empty, and saving asks for it", guessed === "" && /Measure the height/.test(await sam.page.textContent("#newMsg")) && !(await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
+await sam.page.fill('#newForm [name="h"]', "30");
 await sam.page.click('#newForm button[type="submit"]');
 const linked = await until(async () => (await list("items")).find(i => i.code === codeFor(BLANK_START + 1)));
 ok("a new arrival is saved as needing a spot, with who linked it", linked && linked.status === "needsSpot" && linked.addedBy === "sam@example.com" && linked.customer === "Test Builders" && linked.job === "9100" && linked.po === "PO-55" && !("itemNo" in linked) && linked.rack === null && linked.by === "Sam R.", JSON.stringify(linked));

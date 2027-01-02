@@ -684,7 +684,8 @@ th{font-family:Oxanium;font-weight:600;color:var(--mist)}
 
 /* ---- real app: sign-in gate, connection pill, data section ---- */
 body.locked{overflow:hidden}
-.gate{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:20px;background:var(--bg)}
+/* safe: a card taller than the screen starts at its top, and scrolls. */
+.gate{position:fixed;inset:0;z-index:80;overflow:auto;display:grid;place-items:center;place-items:safe center;padding:20px;background:var(--bg)}
 .gate[hidden]{display:none}
 .gatebox{max-width:420px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 22px 18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .gatebrand{font:700 14px Oxanium,sans-serif;color:var(--accentT);letter-spacing:.02em}
@@ -707,6 +708,7 @@ body.locked{overflow:hidden}
 .legallinks{display:flex;flex-wrap:wrap;gap:0 18px;margin:6px 0 0!important;font-size:14px}
 .legallinks a{display:inline-flex;align-items:center;min-height:44px;color:var(--accentT)}
 .cuwrap>.legallinks{margin-top:14px!important}
+#gStaffShow{margin-top:8px;min-height:44px;font-size:15px}
 .gdemonote{margin:10px 0 0!important;font-size:14px}
 .gatebox .gdemolook{margin:14px 0 8px;font-size:15px}
 .gdemoviews{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -827,7 +829,7 @@ body:has(.updbar) .toast{bottom:76px}
 .newscard ul{margin:0 0 10px;padding-left:20px;font-size:14px;line-height:1.4}
 .newscard li+li{margin-top:4px}
 .newscard .newsmore{color:var(--mist);list-style:none;margin-left:-20px}
-.newscard #newsOk{min-height:44px;min-width:88px;justify-content:center}
+.newscard #newsOk,#demoCard .btn{min-height:44px;min-width:88px;justify-content:center}
 body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 24px)}
 @media (max-width:700px){.newscard{bottom:calc(88px + env(safe-area-inset-bottom))}body.cust .newscard{bottom:calc(16px + env(safe-area-inset-bottom))}body:has(.newscard) .toast{bottom:calc(var(--newsH,170px) + 96px)}}
 /* edit floor plan: the side panel for what's selected (src/editor.js) */
@@ -1147,8 +1149,11 @@ body.cust>*:not(#cust):not(.gate):not(.updbar):not(.newscard):not(#printArea){di
  .fgrp{width:auto;flex:none;flex-wrap:nowrap}
  .fgrp .flab{width:auto}
 }
-/* The floor plan still first on a phone held sideways (QA 12): the tiles follow it. */
-@media (max-height:500px) and (orientation:landscape) and (max-width:1060px){.tiles{order:3}}
+/* A phone: what needs doing (Needs a spot, Needs attention) right under the floor plan, before the charts (review 5). The
+   selected thing's panel stays under the plan while it is edited. */
+@media (max-width:700px),(max-height:500px) and (orientation:landscape) and (max-width:1060px){.two{display:contents}.two>.card{order:7}.edpanel{order:2}.two>#nsCard{order:3}.two>#attnCard{order:4}}
+/* The floor plan still first on a phone held sideways (QA 12): the tiles follow it and what needs doing. */
+@media (max-height:500px) and (orientation:landscape) and (max-width:1060px){.tiles{order:4}}
 /* A phone held sideways (UI review 6): the aisle's title, its buttons (one row that scrolls sideways) and the walkway
    chips share one row, without the line under the title, so the rack itself gets the height. */
 @media (max-height:500px) and (orientation:landscape){
