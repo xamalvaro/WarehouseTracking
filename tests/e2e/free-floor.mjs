@@ -124,7 +124,7 @@ import { SETUP, sam, ana, errSeen, sectionClean } from "./start.mjs";
     ok("desktop: the Space card is in the left column, under Recently moved and Needs attention", space.l === plan.l && space.r === plan.r && space.t >= two.b && fill.l > plan.r, JSON.stringify({ plan, two, space, fill }));
     const split = await P.evaluate(() => [...document.querySelectorAll("#space .spgrp")].filter(g => new Set([...g.children].map(c => Math.round(c.getBoundingClientRect().left))).size > 1).map(g => g.textContent.slice(0, 30)));
     ok("…its tables side by side, each kept with the notes under it", lefts >= 2 && split.length === 0, JSON.stringify({ lefts, split }));
-    const [pl, at, f, sp, tr, rc] = [await box(A, ".plancard"), await box(A, "#attnCard"), await box(A, ".fillcard"), await box(A, "#spaceCard"), await box(A, ".trends"), await box(A, ".two>.card")];
+    const [pl, at, f, sp, tr, rc] = [await box(A, ".plancard"), await box(A, "#attnCard"), await box(A, ".fillcard"), await box(A, "#spaceCard"), await box(A, ".trends"), await box(A, ".two>.card:has(#recent)")];
     ok("phone: Needs attention is right under the floor plan (review 5), then Fill, Space, Trends and Recently moved", at.t >= pl.b && f.t >= at.b && sp.t >= f.b && tr.t >= sp.b && rc.t >= tr.b, JSON.stringify({ pl, at, f, sp, tr, rc }));
   }
   // Empty space off: no shading, no total.
