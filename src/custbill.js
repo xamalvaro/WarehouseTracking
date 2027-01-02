@@ -2,7 +2,7 @@
 // the admin's Check and send (src/bills.js) draw it with this one function, so what the admin checks is exactly what
 // the customer sees. No staff names (ADR 0018): a sent bill's lines never carry who added them (customerCopy).
 // No page and no Firebase here. Styles: the .cb* rules in src/style.css.
-import { SECTIONS, money, termsWords, usedOn, monthWords, monthName } from "./billing.js";
+import { SECTIONS, money, termsWords, usedOn, monthWords, monthName, billNumber, dueDay } from "./billing.js";
 import { dateWords, labelWords } from "./storage.js";
 import { TYPE_WORDS } from "./shippedlist.js";
 
@@ -16,7 +16,7 @@ const sec = (title, c, body, note = "") =>
   `<section class="cbsec"><div class="cbsechead"><h4>${title}</h4><b>${cents(c)}</b></div>${note ? `<p class="cbterms">${note}</p>` : ""}${body}</section>`;
 const table = (head, rows) => `<table class="cbtbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 
-// b: { month, customer, sections, cents, closedAt }. o: { status: words in the pill ("Final", "Not sent yet"), draft: true
+// b: { month, key, customer, sections, cents, closedAt, due?, pay? }. o: { status: words in the pill ("Final", "Not sent yet"), draft: true
 // for one not sent yet (a grey pill),
 // contact: Settings › Company's who to contact, or "" }.
 export function billHtml(b, o = {}) {
@@ -44,8 +44,11 @@ export function billHtml(b, o = {}) {
             .map(l => `<tr><td>${day(l.at)}</td><td>${esc([l.desc, usedOn(l)].filter(Boolean).join(", "))}${!each && Number(l.qty) !== 1 ? ` × ${int(l.qty)}` : ""}</td>${each ? `<td class="n">${int(l.qty)}</td><td class="n cbw">${cents(l.unit)}</td>` : ""}<td class="n">${cents(l.cents)}</td></tr>`).join(""))));
     }
   }
-  return `<div class="cbill"><div class="cbhead"><h3>Bill for ${esc(monthWords(b.month))}</h3><p>${b.closedAt ? `Closed ${day(b.closedAt)} · ` : ""}<span class="cbpill${o.draft ? " cbdraft" : ""}">${esc(o.status || "Final")}</span></p></div>
+  const due = dueDay(b),
+    pay = b.pay && b.cents > 0 ? String(b.pay) : "";
+  return `<div class="cbill"><div class="cbhead"><h3>Bill for ${esc(monthWords(b.month))}</h3><p>Bill number <b class="cbno">${esc(billNumber(b.month, b.key))}</b>${due ? ` · <b class="cbno">Due ${day(due)}</b>` : ""}</p><p>${b.closedAt ? `Closed ${day(b.closedAt)} · ` : ""}<span class="cbpill${o.draft ? " cbdraft" : ""}">${esc(o.status || "Final")}</span></p></div>
 ${parts.join("") || `<p class="legend">Nothing was charged this month.</p>`}
 <div class="cbtotal"><span>Total for ${esc(monthName(b.month))}</span><b>${cents(b.cents)}</b></div>
+${due || pay ? `<div class="cbpay">${due ? `<p><b>Due ${day(due)}</b></p>` : ""}${pay ? `<h4>How to pay</h4><p class="cbhow">${esc(pay)}</p>` : ""}</div>` : ""}
 ${o.contact ? `<p class="legend cbfoot">Questions about this bill? Contact ${esc(String(o.contact).replace(/\.$/, ""))}.</p>` : ""}</div>`;
 }

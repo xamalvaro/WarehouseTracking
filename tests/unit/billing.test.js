@@ -69,7 +69,15 @@ import * as Bill from "../../src/billing.js";
     assert.deepEqual([c.cents, c.closedAt, c.sections.storage.rate, c.sections.supplies.cents], [1000, 7, 0.05, 500]);
     assert.deepEqual(c.sections.supplies.lines[0], { desc: "Blanket", qty: 1, unit: 500, cents: 500, at: 5, item: "I-DERG" }, "no by, email or id");
     assert.equal(c.sections.storage.lines[0].id, undefined);
-    assert.deepEqual(Bill.billChecks(b, Bill.billingOf(null)).map(x => x.ok), [false, false], "placeholder rates; DERG has no weight");
+    assert.deepEqual(Bill.billChecks(b, Bill.billingOf(null)).map(x => x.ok), [false, false, false], "placeholder rates; DERG has no weight; no due date or how to pay");
+    // Its number is always the same for that customer and month; due counts from the day it was closed, and is kept as sent.
+    const at = new Date(2026, 11, 5, 9).getTime(), sent = Bill.customerCopy("2026-11", b, at, { due: 30, pay: "By check" });
+    assert.deepEqual([c.due, c.pay, sent.due, sent.pay], [undefined, undefined, 30, "By check"]);
+    assert.match(Bill.billNumber("2026-11", "tb"), /^2611-[2-9BCDFGHJKMNPQRSTVWXZ]{4}$/);
+    assert.notEqual(Bill.billNumber("2026-11", "tb"), Bill.billNumber("2026-11", "tc"));
+    assert.equal(new Date(Bill.dueDay(sent)).toDateString(), "Mon Jan 04 2027");
+    assert.equal(Bill.dueDay({ ...sent, cents: -500 }), 0, "a credit has nothing to pay");
+    assert.deepEqual(["", "30", "0", "400", "1.5", "-1", "x"].map(Bill.readDue), [0, 30, 0, null, null, null, null]);
   });
   test("billing: handling charges a type's in price the month an item came in and its out price the month it shipped; Close month saves it", () => {
     const now = day(12, 18),
@@ -103,8 +111,8 @@ import * as Bill from "../../src/billing.js";
   });
   test("billing: Settings › Billing's starting values and what a box takes", () => {
     const none = Object.fromEntries(["pallet", "crate", "box", "unpal", "stock"].map(t => [t, { in: 0, out: 0 }]));
-    assert.deepEqual(S, { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", handling: none, supplies: [], send: false, placeholder: true });
-    assert.deepEqual(Bill.billingOf({ rates: { lb: 0.035 }, divisor: 166, partial: "days" }), { method: "lb", rates: { lb: 0.035 }, divisor: 166, partial: "days", handling: none, supplies: [], send: false, placeholder: false });
+    assert.deepEqual(S, { method: "lb", rates: { lb: 0.05 }, divisor: 194, partial: "full", handling: none, supplies: [], send: false, due: 0, pay: "", placeholder: true });
+    assert.deepEqual(Bill.billingOf({ rates: { lb: 0.035 }, divisor: 166, partial: "days" }), { method: "lb", rates: { lb: 0.035 }, divisor: 166, partial: "days", handling: none, supplies: [], send: false, due: 0, pay: "", placeholder: false });
     assert.deepEqual(Bill.billingOf({ handling: { box: { in: 2.5, out: -1 } } }).handling.box, { in: 2.5, out: 0 }, "a broken price is $0");
     assert.equal(Bill.billingOf({ supplies: [] }).placeholder, true, "only the supplies list saved: storage still on the starting values");
     assert.equal(Bill.billingOf({ divisor: 0, partial: "x", rates: { lb: -1 } }).divisor, 194, "a broken field takes the starting value");

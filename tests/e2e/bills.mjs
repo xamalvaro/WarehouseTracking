@@ -147,7 +147,18 @@ import { sam, ana, sectionClean } from "./start.mjs";
   ok("bills: Close saves each customer's bill with its lines and the rates used, and the page says Closed",
     closed && closed.sections.storage.lines.length === 5 && closed.sections.storage.rate === 0.1 && closed.sections.handling?.cents === 750 && closed.by === "Sam R." && !!(await until(async () => /Closed/.test(await P.textContent("#billState")))),
     JSON.stringify(closed && { cents: closed.cents, n: closed.sections.storage.lines.length }));
+  // Due date and how to pay: one box saved leaves another admin's newer one (standard 7); the closed bill shows the day.
+  await step(() => toSettings(P));
+  await step(() => P.fill("#billDays", "30"));
+  await put("meta/billing", { ...(await get("meta/billing")), pay: "By check" });
+  await until(async () => (await P.inputValue("#billPay")) === "By check");
+  await step(() => P.click("#billPaySave"));
+  const terms = await until(async () => { const d = await get("meta/billing"); return d?.due === 30 && d; });
+  ok("bills: Settings › Billing saves the days to pay and keeps another admin's newer how to pay", terms && terms.pay === "By check" && terms.divisor === 166, JSON.stringify(terms));
+  await step(async () => { await P.click("#acct"); await P.click("#acctBills"); await P.click('#billBody [data-billmonth="-1"]'); });
+  await until(async () => /Closed/.test(await P.textContent("#billState")));
   await step(() => row().click());
+  ok("…and the closed bill shows its number, the day it's due and how to pay", !!(await until(async () => /Bill number \d{4}-\w{4} · Due \w+ \d+.*How to pay: By check/s.test(await P.textContent("#billBody")))), await P.textContent("#billNo").catch(() => ""));
   ok("…a closed month's bill can't take a new charge", !!(await until(() => P.isVisible("#billWho"))) && !(await P.isVisible("#billAdd")));
   await step(() => P.click("#billBody [data-billback]"));
   await step(() => P.click('#billBody [data-billreopen=""]'));

@@ -23,10 +23,10 @@ import { first, firstId, sectionClean } from "./start.mjs";
   const c1 = await cover(P);
   ok("settings: tapping Settings opens it under the header, covering the map, with the cursor on its title", c1.shown && c1.top === 0 && c1.bottom === 0 && c1.wide === 0 && c1.focus === "setTitle" && (await P.isHidden("#acctMenu")), JSON.stringify(c1));
   ok("settings: on a computer it has two columns", c1.cols === 2, JSON.stringify(c1));
-  // Five topic sections (visual 13), Billing in three cards (visual 15), each section's cards in two columns (visual 14).
+  // Five topic sections (visual 13), Billing in four cards (visual 15), each section's cards in two columns (visual 14).
   const secs = await P.$$eval("#setMain .setsec", ss => ss.filter(x => x.getClientRects().length).map(x => ({ name: x.querySelector(".setgroup").textContent, cards: [...x.querySelectorAll(".card")].filter(c => c.getClientRects().length).map(c => c.id), cols: new Set([...x.querySelectorAll(".card")].filter(c => c.getClientRects().length).map(c => Math.round(c.getBoundingClientRect().left))).size }))).catch(() => []);
-  ok("settings: an admin sees five sections in order, each card in its own (This phone, Company, People and access, Billing in three cards, Your data), each in two columns",
-    JSON.stringify(secs.map(x => [x.name, x.cards.join()])) === JSON.stringify([["This phone", "accountCard,myThemeCard,motionCard"], ["Company", "companyCard,trackCard,longCard"], ["People and access", "peopleCard,custCard,alertCard"], ["Billing", "billCard,supCard,billSendCard"], ["Your data", "exportCard,importCard,backupCard"]]) && secs.every(x => x.cols === 2) && (await P.isHidden("#setList")),
+  ok("settings: an admin sees five sections in order, each card in its own (This phone, Company, People and access, Billing in four cards, Your data), each in two columns",
+    JSON.stringify(secs.map(x => [x.name, x.cards.join()])) === JSON.stringify([["This phone", "accountCard,myThemeCard,motionCard"], ["Company", "companyCard,trackCard,longCard"], ["People and access", "peopleCard,custCard,alertCard"], ["Billing", "billCard,supCard,billPayCard,billSendCard"], ["Your data", "exportCard,importCard,backupCard"]]) && secs.every(x => x.cols === 2) && (await P.isHidden("#setList")),
     JSON.stringify(secs));
   // R2: the longer explanations start folded under How it works; one opened shows its words.
   { const folds = await P.$$eval("#setMain .setmore", ds => ds.filter(d => d.getClientRects().length).map(d => d.open)).catch(() => []), ts = await tapSizes(P, "#setMain .setmore > summary");

@@ -205,7 +205,7 @@ try {
   ok("…with a way back to the demo and the button to get it, in one line at the top", await cp.evaluate(() => { const [a, b] = [...document.querySelectorAll(".cudemo > *")].map(x => x.getBoundingClientRect()); return !!b && a.height >= 43.5 && b.height >= 43.5 && a.left >= 0 && b.right <= innerWidth && Math.abs(a.top - b.top) < 3 && document.querySelector(".cudemo a").href.startsWith("https://alvaroscustomsoftware.com"); }));
   await cp.click("#cuTabBills");
   await cp.click("#cuBillList button");
-  ok("…their bill has storage, handling, supplies and the other charge", /Storage.*Handling.*Supplies.*Stretch wrap.*Saturday delivery/s.test(await cp.textContent("#cuBill")));
+  ok("…their bill has its number, storage, handling, supplies and the other charge, when it is due and how to pay", /Bill number \d{4}-\w{4}.*Storage.*Handling.*Supplies.*Stretch wrap.*Saturday delivery.*Due \w+ \d+.*How to pay.*Check payable/s.test(await cp.textContent("#cuBill")));
   await cp.screenshot({ path: SHOTS + "demo-client-bill-phone.png" });
   await cp.click('#cust .cuwho [data-acct="out"]');
   ok("…Sign out goes back to the demo's sign-in screen", !!(await cp.waitForSelector('[data-demo="driver"]', { state: "visible", timeout: 15000 }).catch(() => null)));
