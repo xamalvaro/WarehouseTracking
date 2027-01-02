@@ -255,6 +255,8 @@ jobs:
           ASK: ${{ matrix.copy.ask }}
           ASK_KEY: ${{ secrets[matrix.copy.askKey] }}
           ASK_NAME: ${{ matrix.copy.askKey }}
+          DEMO: ${{ matrix.copy.demo }}
+          RESEND_KEY: ${{ secrets[matrix.copy.resendKey] }}
         run: |
           if [ -z "$WEB_CONFIG" ] || [ -z "$SERVICE_ACCOUNT" ]; then
             echo "::error::$COPY_NAME not published: add the secrets $WEB_NAME and $SA_NAME on GitHub (docs/new-customer.md)."
@@ -263,6 +265,11 @@ jobs:
           # A copy with Ask needs its Claude key too (ADR 0035), or its button would answer nothing.
           if [ "$ASK" = "true" ] && [ -z "$ASK_KEY" ]; then
             echo "::error::$COPY_NAME not published: it has Ask (copies.json), so add the secret $ASK_NAME on GitHub (README, Ask)."
+            exit 1
+          fi
+          # Only a copy whose server part is published can answer (below: a demo, or one with an email key).
+          if [ "$ASK" = "true" ] && [ "$DEMO" != "true" ] && [ -z "$RESEND_KEY" ]; then
+            echo "::error::$COPY_NAME not published: Ask needs its server part, so add its email key first (README, Emails and nightly backup)."
             exit 1
           fi
       # Keeps only the settings, so a secret holding Firebase console's whole snippet works too (scripts/web-config.mjs).

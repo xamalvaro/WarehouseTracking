@@ -306,12 +306,13 @@ export function start(o) {
       panelIn: $("cuQ").closest(".cutools"),
       hint: "Ask what you have here, how long it's been here, or what shipped.",
       ask: o.ask,
-      here: () => (S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => ({ it: r, texts: mine(r), customer: o.link.name, type: r.type, where: "", hold: false, damaged: !!r.damage, spot: !!r.spot, since: Number.isFinite(r.since) ? r.since : null })),
+      here: () => (S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => ({ it: r, names: mine(r), customer: o.link.name, type: r.type, places: [], hold: false, damaged: !!r.damage, spot: !!r.spot, since: Number.isFinite(r.since) ? r.since : null })),
       shipped: async (from, to) => {
         const got = await o.shipmentsBetween(from, to, o.link.view);
-        return { more: got.more, rows: got.list.flatMap(s => s.items.map(r => ({ it: r, texts: [...mine(r), s.slip], customer: o.link.name, type: r.type, dock: s.dock, at: s.at, slip: s.slip }))) };
+        return { more: got.more, rows: got.list.flatMap(s => s.items.map(r => ({ it: r, names: [...mine(r), s.slip], customer: o.link.name, type: r.type, dock: s.dock, at: s.at, slip: s.slip }))) };
       },
-      cant: l => (l.list === "here" && l.only === "hold" ? `This page doesn't show what's on hold. ${call()}` : l.list === "here" && l.place ? `This page doesn't show where items are kept. ${call()}` : ""),
+      short: () => (S.view && S.view.count > S.view.items.length ? `Only the ${num(S.view.items.length)} stored longest of your ${num(S.view.count)} items were looked through.` : ""),
+      cant: l => (!S.view ? `Your list isn't ready yet. Try again in a minute.` : l.list === "here" && l.only === "hold" ? `This page doesn't show what's on hold. ${call()}` : l.list === "here" && l.place ? `This page doesn't show where items are kept. ${call()}` : ""),
       tap: () => "",
       row: (r, list) => `<b>${esc(r.it.job || "No job")}</b> · ${esc(TYPE_WORDS[r.type] || r.type)}<small>Label ${esc(labelWords(r.it.code || ""))} · ${list === "here" ? `in storage${r.since === null ? "" : ` · ${daysWords(daysStored(r.since)).toLowerCase()}`}${r.damaged ? " · damaged on arrival" : ""}` : `shipped ${esc(shippedWhen(r.at).replace(/^Today/, "today"))} from Dock ${esc(r.dock)}${r.slip ? ` · packing slip ${esc(r.slip)}` : ""}`}</small>`,
       page: p =>

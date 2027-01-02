@@ -2,7 +2,7 @@
 // question, with the answer there. Shared by the map (src/app/items/ask.js) and a customer contact's page
 // (src/customer.js). Each hands in how to ask, what it can list and what its pages are called; the words for a list are
 // made here. Nothing is kept: closed and opened again, it starts empty.
-import { ASK_MAX, askedFor, dayOf, findRows, notOnRecords } from "./ask.js";
+import { ASK_MAX, askedFor, byName, dayOf, narrow, notOnRecords } from "./ask.js";
 import { readCode } from "./labels.js";
 
 export const ASK_SHOWN = 50;
@@ -11,31 +11,46 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const ICON = `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M11.2 5.1A7 7 0 1 0 16.9 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="m15 17 5.6 5.4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17.6.6c.8 4 2 5.2 6 6-4 .8-5.2 2-6 6-.8-4-2-5.2-6-6 4-.8 5.2-2 6-6Z" fill="currentColor"/></svg>`;
 const LOOK = { kind: "items", find: [], type: null, place: null, list: "here", only: null, over: null, under: null, from: null, to: null, longest: false };
 
-// What a lookup finds: { rows, list ("here" or "shipped"), head, note }. here(): the rows in the warehouse now.
-// shipped(from, to): a promise of { rows, more } (more: older ones weren't read). Nothing here by that name: what
-// shipped is looked in too, and the other way round, so "where is job 4100" is answered after it left.
+const OLDER = "Only the newest shipments were looked through. Shipped goes back 2 years.";
+const LOOSE = "Nothing has that as its customer, job, PO or label. It's in these items' notes or other details:";
+// What a lookup finds: { look (as answered), rows, head, note }, or { cant } when the records don't say. here(): the
+// rows in the warehouse now. shipped(from, to): a promise of { rows, more } (more: older ones weren't read). A name
+// that isn't here, as whole words, is looked for in what shipped too, and the other way round: "where is job 41" is
+// answered after 41 left, not with job 4100.
 export async function lookUp(look, { here, shipped }, now = Date.now()) {
-  const inShipped = async l => {
-    const got = await shipped(l.from, l.to);
-    return { rows: findRows(l, got.rows, now), more: got.more };
-  };
-  const nameOnly = { ...LOOK, find: look.find };
+  const other = list => ({ ...LOOK, find: look.find, type: look.type, list }),
+    answer = (l, m, head = "", note = "") => {
+      const rows = narrow(l, m.rows, now),
+        n = m.rows.length,
+        none = !rows.length && l.find.length && n ? `${n.toLocaleString("en-US")} ${n === 1 ? "item has" : "items have"} that name, but not the rest of what you asked.` : "";
+      return { look: { ...l, find: m.find }, rows, head: head || (m.loose && rows.length ? LOOSE : ""), note: [none, note].filter(Boolean).join(" ") };
+    };
   if (look.list === "shipped") {
-    const got = await inShipped(look),
-      left = [notOnRecords(look) && `Shipping records don't say ${notOnRecords(look)}.`, got.more && "Only the newest shipments were looked through. Shipped goes back 2 years."].filter(Boolean).join(" ");
-    if (got.rows.length || !look.find.length) return { rows: got.rows, list: "shipped", head: "", note: left };
-    const still = findRows(nameOnly, here(), now);
-    return still.length ? { rows: still, list: "here", head: look.from || look.to ? "Nothing shipped then. Still here:" : "Not shipped. Still here:", note: "" } : { rows: [], list: "shipped", head: "", note: left };
+    if (notOnRecords(look)) return { cant: `Shipping records don't say ${notOnRecords(look)}.` };
+    const got = await shipped(look.from, look.to),
+      m = byName(got.rows, look.find);
+    if (!m.exact) {
+      const still = byName(here(), look.find),
+        a = still.exact && answer(other("here"), still, got.more ? "Not in the newest shipments. Still here:" : look.from || look.to ? "Not shipped then. Still here:" : "Not shipped. Still here:");
+      if (a && a.rows.length) return a;
+    }
+    return answer(look, m, "", got.more ? OLDER : "");
   }
-  const rows = findRows(look, here(), now);
-  if (rows.length || !look.find.length || findRows(nameOnly, here(), now).length) return { rows, list: "here", head: "", note: "" };
-  const gone = await inShipped({ ...nameOnly, list: "shipped" });
-  return gone.rows.length ? { rows: gone.rows, list: "shipped", head: "Not in the warehouse now. It shipped:", note: "" } : { rows, list: "here", head: "", note: "" };
+  const m = byName(here(), look.find);
+  if (m.exact) return answer(look, m);
+  const got = await shipped(null, null),
+    gone = byName(got.rows, look.find);
+  if (gone.exact || (gone.rows.length && !gone.loose && (!m.rows.length || m.loose))) {
+    const a = answer(other("shipped"), gone, "Not in the warehouse now. It shipped:");
+    if (a.rows.length) return a;
+  }
+  return answer(look, m, "", !m.rows.length && got.more ? OLDER : "");
 }
 
 // o: { input (the search box it sits beside), panelIn (where the panel goes, default beside the box), inline, hint,
 //      ask(q, today) (src/sync.js askServer), here(), shipped(from, to), row(r, list) -> HTML of a row's inside,
-//      tap(r, list) -> attributes for a row that can be tapped, or "", cant(look) -> why this screen can't say, or "",
+//      tap(r, list) -> attributes for a row that can be tapped, or "", cant(look) -> why this screen can't say, or "", short() -> what to say when this
+//      screen doesn't hold every item, or "",
 //      page(p) -> { title, words, button, go (neither when this person can't open it) } or null, onOpen(), busy() (a pop-up has the keys) }
 export function startAsk(o) {
   const btn = o.button || document.createElement("button");
@@ -91,17 +106,19 @@ export function startAsk(o) {
     go = (pg && pg.go) || null;
     say(pg?.title && title === null ? pg.title : title || "Ask can't answer that.", [more, pg?.words].filter(Boolean).join(" "), go && pg.button);
   }
-  function list(look, got) {
-    const n = got.rows.length,
+  function list(got) {
+    const which = got.look.list,
+      n = got.rows.length,
       count = n > ASK_SHOWN ? `Showing ${ASK_SHOWN} of ${n.toLocaleString("en-US")} items` : `${n} ${n === 1 ? "item" : "items"}`,
-      order = n > 1 ? (got.list === "shipped" ? ", newest first" : ", longest here first") : "";
+      order = n > 1 ? (which === "shipped" ? ", newest first" : ", longest here first") : "";
     $("askAns").innerHTML =
-      `<p><b id="askFor">${esc(askedFor(look))}</b></p>` +
+      `<p><b id="askFor">${esc(askedFor(got.look))}</b></p>` +
       (got.head ? `<p>${esc(got.head)}</p>` : "") +
       (n
-        ? `<p class="legend" id="askN">${count}${order}</p><ul class="asklist">${got.rows.slice(0, ASK_SHOWN).map(r => { const a = o.tap(r, got.list); return `<li>${a ? `<button type="button" ${a}>` : "<div>"}${o.row(r, got.list)}${a ? "</button>" : "</div>"}</li>`; }).join("")}</ul>`
+        ? `<p class="legend" id="askN">${count}${order}</p><ul class="asklist">${got.rows.slice(0, ASK_SHOWN).map(r => { const a = o.tap(r, which); return `<li>${a ? `<button type="button" ${a}>` : "<div>"}${o.row(r, which)}${a ? "</button>" : "</div>"}</li>`; }).join("")}</ul>`
         : `<p>Nothing found.</p><p class="legend">Not what you meant? Say it another way.</p>`) +
-      (got.note ? `<p class="legend">${esc(got.note)}</p>` : "");
+      (got.note ? `<p class="legend">${esc(got.note)}</p>` : "") +
+      (which === "here" && o.short?.() ? `<p class="legend">${esc(o.short())}</p>` : "");
   }
   async function ask() {
     const q = $("askQ").value.replace(/\s+/g, " ").trim();
@@ -123,14 +140,15 @@ export function startAsk(o) {
       if (old()) return;
       if (look.kind === "items") {
         const cant = o.cant?.(look);
-        if (cant) say("Ask can't answer that here.", cant);
+        if (cant) say("Ask can't answer that.", cant);
         else {
           const got = await lookUp(look, o);
           if (old()) return;
-          list(look, got);
+          if (got.cant) toPage("Ask can't answer that.", "shipped", got.cant);
+          else list(got);
         }
       } else if (look.kind === "page") toPage(null, look.page);
-      else if (look.kind === "unsure") toPage("I'm not sure what you mean.", look.page, "Try a customer, job, PO or label.");
+      else if (look.kind === "unsure") toPage("I'm not sure what you mean.", look.page || "items", "Try a customer, job, PO or label.");
       else say("Ask can't answer that.", "It finds items: where they are, how long they've been here, and what shipped.");
     } catch (e) {
       if (old()) return;

@@ -5,13 +5,16 @@ import { startAsk } from "../../askpanel.js";
 import { cameIn, daysStored, labelWords } from "../../storage.js";
 import { shippedWhen, TYPE_WORDS } from "../../shippedlist.js";
 import { onFloor } from "../../model.js";
+import { fieldBoxes, fieldValue } from "../../fields.js";
 import * as Sync from "../../sync.js";
 import { onHold } from "../base/holds.js";
 import { $, esc, plural } from "../base/dom.js";
 import { itemName, typeName } from "../base/items.js";
 import { ITEMS, LOST, needsSpot, FLOOR_LOADS } from "../base/item-lists.js";
 import { placeText } from "../base/places.js";
-import { ADMIN } from "../data/from-server.js";
+import { RK } from "../base/racks-drawn.js";
+import { COMPANY } from "../base/company-now.js";
+import { ADMIN, SAVED } from "../data/from-server.js";
 import { openPick } from "../lists/pick-list.js";
 import { openCount } from "../lists/count.js";
 import { modalOpen, leaveSettings, showSettings } from "../settings/settings.js";
@@ -22,10 +25,22 @@ const hereRows = () =>
   [...needsSpot, ...LOST, ...FLOOR_LOADS, ...ITEMS].map(i => ({
     id: i.id,
     it: i,
-    texts: [...itemTexts(i), labelWords(i.code)],
+    names: [
+      i.customer,
+      i.job,
+      i.job && `job ${i.job}`,
+      i.code,
+      labelWords(i.code),
+      ...fieldBoxes(COMPANY.fields).map(b => fieldValue(i, b.key)),
+    ],
+    texts: itemTexts(i),
     customer: i.customer || "",
     type: i.type,
     where: placeText(i),
+    // A rack by its own name too: "rack 4" is how people say it, the screen says its aisle.
+    places: [placeText(i), i.rack && !onFloor(i) && RK(i.rack)?.name, onFloor(i) && "on the floor storage"].filter(
+      Boolean,
+    ),
     hold: !!onHold(i),
     damaged: !!i.damage,
     spot: !i.rack && !onFloor(i),
@@ -35,7 +50,8 @@ const shippedRows = ships =>
   ships.flatMap(s =>
     s.items.map(i => ({
       it: i,
-      texts: [s.customer, i.job, i.job && `job ${i.job}`, i.po, i.itemNo, i.code, labelWords(i.code), s.slip, s.by],
+      names: [s.customer, i.job, i.job && `job ${i.job}`, i.po, i.itemNo, i.code, labelWords(i.code), s.slip],
+      texts: [s.by],
       customer: s.customer,
       type: i.type,
       dock: s.dock,
@@ -49,6 +65,11 @@ const onMap = f => () => {
 };
 const layer = (page, button, words) => ({ button, words, go: () => showSettings(true, page) });
 const PAGES = {
+  items: () => ({
+    title: "Ask can't answer that. The search box might.",
+    button: "Use the search box",
+    go: onMap(() => $("#q").focus()),
+  }),
   bills: () =>
     ADMIN
       ? {
@@ -141,6 +162,7 @@ export function wireAsk() {
       list === "here"
         ? `<b>${esc(itemName(r.it))}</b> · ${esc(typeName(r.it))}<small>${esc(r.where)}${r.since === null ? "" : ` · here ${plural(daysStored(r.since), "day", "days")}`}${r.hold ? " · on hold" : ""}${r.damaged ? " · damaged on arrival" : ""}</small>`
         : `<b>${esc([r.customer, r.it.job].filter(Boolean).join(" · "))}</b> · ${esc(TYPE_WORDS[r.type] || r.type)}<small>Shipped ${esc(shippedWhen(r.at))} from Dock ${esc(r.dock)}${r.by ? ` · ${esc(r.by)}` : ""}</small>`,
+    cant: () => (COPY.builtInPlan || SAVED.items ? "" : "The map is still loading. Try again in a minute."),
     page: p => PAGES[p]?.() || null,
     onOpen: () => ($("#res").hidden = true),
     busy: modalOpen,

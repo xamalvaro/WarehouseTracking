@@ -1,6 +1,6 @@
 # AI chat plan: "Where's my pallet?"
 
-**Draft, 2027-01-01. Nothing is approved to build.** Alvaro asked to plan an AI on the website, on its own branch.
+**Built for the demo, 2027-01-02** (ADR 0035), after Alvaro approved the mock-up with Ask as its own button. Where this plan and the ADR differ, the ADR is right.
 
 The plan: teach the search box we have to understand questions first, without AI. Then add AI to that same box, on the demo only, as something to show buyers. Turn it on for a paying warehouse when one wants it.
 

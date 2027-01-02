@@ -3,8 +3,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ASK_MAX, ASK_SCHEMA, askPrompt, cleanLookup, dayOf } from "./shared/ask.js";
 
-// Questions in one day (UTC) for the whole copy, and for one person. At about $0.00025 each, a copy's whole day costs
-// at most about 13 cents. A demo copy's visitors share one sign-in, so there only the whole copy's limit counts.
+// Questions in one day (UTC) for the whole copy, and for one person. At about $0.00025 each, a copy's whole day is
+// about 13 cents; were every answer as long as max_tokens lets it be, and asked twice, well under $1. A demo copy's visitors share one sign-in, so there only the whole copy's limit counts.
 export const ASK_COPY_MAX = 500,
   ASK_PERSON_MAX = 100;
 
@@ -35,7 +35,7 @@ export async function askAI({ key, q, today, baseURL }) {
   const ai = new Anthropic({ apiKey: key, timeout: 15000, maxRetries: 1, ...(baseURL ? { baseURL } : {}) });
   const r = await ai.messages.create({
     model: "claude-haiku-5-5",
-    max_tokens: 4000,
+    max_tokens: 1500,
     system: askPrompt(today),
     messages: [{ role: "user", content: q }],
     output_config: { effort: "low", format: { type: "json_schema", schema: ASK_SCHEMA } },

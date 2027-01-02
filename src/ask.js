@@ -55,10 +55,12 @@ The same in every language. Unless kind is "items", leave every field below empt
 const isDay = d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(`${d}T12:00:00Z`)),
   isCount = n => Number.isInteger(n) && n >= 0 && n <= 3650,
   words = (s, n) => String(s).replace(/\s+/g, " ").trim().slice(0, n);
-const monthBack = d => {
-  const t = new Date(`${d}T12:00:00Z`);
-  t.setUTCMonth(t.getUTCMonth() - 1);
-  return t.toISOString().slice(0, 10);
+// The same day a month or a year before, or null when there isn't one (the 31st).
+const back = (d, months) => {
+  const t = new Date(`${d}T12:00:00Z`),
+    day = t.getUTCDate();
+  t.setUTCMonth(t.getUTCMonth() - months);
+  return t.getUTCDate() === day ? t.toISOString().slice(0, 10) : null;
 };
 // Today as this phone's calendar has it, "2027-01-01".
 export const dayOf = (ms = Date.now()) => {
@@ -67,7 +69,7 @@ export const dayOf = (ms = Date.now()) => {
 };
 const NOT_SURE = { kind: "unsure", page: null };
 // The AI's answer, with everything that isn't as it should be left out; not sure when it makes no sense at all.
-// Nothing ships in the future: "the 23rd" said on the 1st is last month's.
+// Nothing ships in the future: "the 23rd" said on the 1st is last month's, and "Feb 1" said in January is last year's.
 export function cleanLookup(raw, today) {
   if (!raw || typeof raw !== "object" || !KINDS.includes(raw.kind)) return NOT_SURE;
   const page = ASK_PAGES.includes(raw.page) ? raw.page : null;
@@ -76,7 +78,11 @@ export function cleanLookup(raw, today) {
   if (raw.kind === "unsure") return { kind: "unsure", page };
   let from = isDay(raw.shipped_from) ? raw.shipped_from : null,
     to = isDay(raw.shipped_to) ? raw.shipped_to : null;
-  if (from && from > today) [from, to] = [monthBack(from), to && monthBack(to)];
+  if (from && from > today) {
+    const months = from.slice(0, 7) === today.slice(0, 7) ? 1 : 12;
+    [from, to] = [back(from, months), to && back(to, months)];
+    if (!from) return NOT_SURE;
+  }
   if (to && to > today) to = today;
   if (from && to && from > to) return NOT_SURE;
   return {
@@ -111,45 +117,46 @@ const named = (find, texts, part) => {
     return w.length > 0 && t.some(x => w.every(y => x.includes(part ? y : ` ${y} `)));
   });
 };
-// The rows (see findRows) that have what was asked for by name: as whole words first, then inside longer ones ("41" in
-// "4100"), then with a customer's name one or two letters out put right. "job 4100 and job 5210" means either of them,
-// as two customers do; a customer and a job that isn't theirs is nothing, not both lists.
-function byName(rows, find) {
-  if (!find.length) return rows;
-  const tries = [find, find.map(f => closeCustomer(f, rows.map(r => r.customer)) || f)];
-  for (const f of tries)
-    for (const part of [false, true]) {
-      const all = rows.filter(r => named(f, r.texts, part));
-      if (all.length) return all;
-    }
-  if (find.length < 2) return [];
-  const each = find.map(f => byName(rows, [f]));
-  const byCustomer = each.map((x, i) => x.length > 0 && x.every(r => named([find[i]], [r.customer], true)));
-  return each.every(x => x.length) && new Set(byCustomer).size === 1 ? [...new Set(each.flat())] : [];
+// A row: { names (customer, job, PO, item number, label), texts (anything else on it: notes, a hold's reason), customer,
+// type, places (where it is, each way of saying it), dock, hold, damaged, spot, since (ms or null), at (shipped, ms) }.
+//
+// What the names asked for mean, worked out from every row before anything else narrows them, or "job 41 over 90 days"
+// would list job 4100 once job 41 is filtered out. In order: as whole words, inside longer ones ("41" in "4100"), with a
+// customer's name one or two letters out put right, then in an item's other texts. "job 4100 and job 5210" means either
+// of them, as two customers do; a customer and a job that isn't theirs is nothing, not both lists.
+// { rows, find (as put right), exact (whole words, in the names), loose (only in other texts) }.
+export function byName(rows, find) {
+  if (!find.length) return { rows, find, exact: true, loose: false };
+  const near = find.map(f => closeCustomer(f, rows.map(r => r.customer)) || f);
+  for (const [f, part, loose] of [[find, false, false], [find, true, false], [near, false, false], [near, true, false], [find, false, true]]) {
+    const hit = rows.filter(r => named(f, loose ? [...r.names, ...(r.texts || [])] : r.names, part));
+    if (hit.length) return { rows: hit, find: f, exact: f === find && !part && !loose, loose };
+  }
+  const none = { rows: [], find, exact: false, loose: false };
+  if (find.length < 2) return none;
+  const each = find.map(f => byName(rows, [f])),
+    byCustomer = each.map(m => m.rows.every(r => named(m.find, [r.customer], true)));
+  if (each.some(m => !m.rows.length || m.loose) || new Set(byCustomer).size > 1) return none;
+  return { rows: [...new Set(each.flatMap(m => m.rows))], find: each.flatMap(m => m.find), exact: each.every(m => m.exact), loose: false };
 }
-// rows: [{ texts (what it can be found by), customer, type, where (in words, or "" when this screen doesn't say), dock,
-// hold, damaged, spot, since (ms or null), at (shipped, ms), by }]. Returns those the lookup asks for, in order: the
-// longest here first, or the newest shipped first.
-export function findRows(look, rows, now = Date.now()) {
+// Those of the rows that are as asked in every other way, in order: the longest here first, or the newest shipped first.
+export function narrow(look, rows, now = Date.now()) {
   const type = look.type === "unpalletized" ? "unpal" : look.type,
     start = new Date(now).setHours(0, 0, 0, 0),
-    shipped = look.list === "shipped";
-  const list = rows.filter(r => {
-    if (type && r.type !== type) return false;
-    if (shipped) {
-      if ((look.from && dayOf(r.at) < look.from) || (look.to && dayOf(r.at) > look.to)) return false;
-      const dock = /^dock (\d+)$/i.exec(look.place || "");
-      return !dock || r.dock === +dock[1];
-    }
-    if (look.place && !` ${plain(r.where)} `.includes(` ${plain(look.place)} `)) return false;
-    if (look.only === "hold" && !r.hold) return false;
-    if (look.only === "damaged" && !r.damaged) return false;
-    if (look.only === "needs_spot" && !r.spot) return false;
-    if (look.over !== null && !(r.since !== null && daysStored(r.since, now) > look.over)) return false;
-    if (look.under !== null && !(r.since !== null && r.since >= start - look.under * 864e5)) return false;
-    return true;
-  });
-  return byName(list, look.find).sort((a, b) => (shipped ? b.at - a.at : (a.since ?? Infinity) - (b.since ?? Infinity)));
+    shipped = look.list === "shipped",
+    dock = shipped && /^dock (\d+)$/i.exec(look.place || "");
+  return rows
+    .filter(r => {
+      if (type && r.type !== type) return false;
+      if (shipped) return !((look.from && dayOf(r.at) < look.from) || (look.to && dayOf(r.at) > look.to) || (dock && r.dock !== +dock[1]));
+      if (look.place && !r.places.some(p => ` ${plain(p)} `.includes(` ${plain(look.place)} `))) return false;
+      if (look.only === "hold" && !r.hold) return false;
+      if (look.only === "damaged" && !r.damaged) return false;
+      if (look.only === "needs_spot" && !r.spot) return false;
+      if (look.over !== null && !(r.since !== null && daysStored(r.since, now) > look.over)) return false;
+      return look.under === null || (r.since !== null && r.since >= start - look.under * 864e5);
+    })
+    .sort((a, b) => (shipped ? b.at - a.at : (a.since ?? Infinity) - (b.since ?? Infinity)));
 }
 
 // ---- saying what was understood ----
@@ -172,8 +179,8 @@ export function askedFor(look, now = Date.now()) {
   const s = out.length ? out.join(" · ") : "Everything in storage";
   return s[0].toUpperCase() + s.slice(1);
 }
-// What the lookup asks that shipping records don't hold, in words, so nobody takes the list for more than it is.
+// What the lookup asks that shipping records don't hold, in words: it isn't answered, or the list would pass for it.
 export const notOnRecords = look =>
   look.list !== "shipped"
     ? ""
-    : [look.only && `which were ${ONLY_WORDS[look.only]}`, (look.over !== null || look.under !== null || look.longest) && "how long each was here", look.place && !/^dock \d+$/i.test(look.place) && "where each was"].filter(Boolean).join(", or ");
+    : [look.only && `which were ${ONLY_WORDS[look.only]}`, (look.over !== null || look.under !== null) && "how long each was here", look.place && !/^dock \d+$/i.test(look.place) && "where each was"].filter(Boolean).join(", or ");
