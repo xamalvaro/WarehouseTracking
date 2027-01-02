@@ -97,7 +97,7 @@ export function wireTours() {
     acctMenu($("#acctMenu").hidden);
   });
   document.addEventListener("click", e => {
-    if (!$("#acctMenu").hidden && !e.target.closest("#acctMenu")) acctMenu(false);
+    if (!$("#acctMenu").hidden && (!e.target.closest("#acctMenu") || e.target.closest("#acctBuy"))) acctMenu(false);
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && !$("#acctMenu").hidden) {

@@ -435,8 +435,8 @@ html[data-text=big] .scanbox{max-height:calc((100vh - 32px) / 1.18)}
 .qmenu .qh{margin:4px 10px 6px;font:700 15px Oxanium}
 /* A menu taller than the screen scrolls: a soft shadow at the bottom edge says there is more (sweep A3). */
 .acctmenu{background:linear-gradient(var(--panel) 30%,transparent) center top/100% 24px no-repeat local,linear-gradient(transparent,var(--panel) 70%) center bottom/100% 24px no-repeat local,radial-gradient(farthest-side at 50% 100%,rgba(0,0,0,.35),transparent) center bottom/100% 12px no-repeat scroll,var(--panel)}
-.qmenu button{background:none;border:0;text-align:left;padding:10px 12px;border-radius:8px;color:var(--ink);font:500 15px "IBM Plex Sans";min-height:44px;cursor:pointer}
-.qmenu button:hover,.qmenu button:focus-visible{background:var(--floor)}
+.qmenu button,.qmenu a{background:none;border:0;text-align:left;padding:10px 12px;border-radius:8px;color:var(--ink);font:500 15px "IBM Plex Sans";min-height:44px;cursor:pointer;text-decoration:none}
+.qmenu button:hover,.qmenu button:focus-visible,.qmenu a:hover,.qmenu a:focus-visible{background:var(--floor)}
 .acctbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:280px}
 .acctbtn[hidden]{display:none}
 .acin{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--onAccent);font:700 12px Oxanium;flex:none}
@@ -713,6 +713,10 @@ body.locked{overflow:hidden}
 .gdemoviews .btn{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;gap:2px;padding:10px 6px;text-align:center;white-space:normal}
 .gdemoviews small{font-size:13px;line-height:1.3;font-weight:400;color:var(--mist)}
 #gDemoMsg{margin:10px 0 0}
+.restag{display:inline-block;max-width:100%} /* label and PO go to the next line together */
+.gdemobuy .btn{text-decoration:none}
+.gdemobuy{margin-top:14px;padding:12px;border:1px solid var(--accent);border-radius:10px}
+.gatebox .gdemobuy p{margin:0 0 8px;font-size:15px;color:var(--ink)}
 #gDemoMsg:empty{display:none}
 #gVerify .msg{margin:10px 0 0}
 #gVerify .msg:empty{display:none}

@@ -230,7 +230,7 @@ export function demoData(now = Date.now()) {
   docs.push(["meta/layout", { v: PLAN_VERSION, items: plan.items, rev: 1, updatedBy: PEOPLE[0].short, updatedAt: now - 30 * DAY }]);
   docs.push(["meta/racks", { racks: plan.racks, updatedBy: PEOPLE[0].short, updatedAt: now - 30 * DAY }]);
   docs.push(["meta/company", { theme: "teal", tooLongDays: 90, fields: { po: true, itemNo: true, own: [{ id: "c1", name: "BOL", on: true }] } }]);
-  // Every place's labels printed, so the setup checklist has only "Scan a first item" left: a buyer can try it.
+  // Every place's labels printed, so the setup checklist (hidden on the demo until Settings shows it) has those steps done.
   docs.push(["meta/printed", { faces: Object.fromEntries(Object.keys(built.faces).map(f => [f, true])), floors: { A: true }, docks: 2 }]);
   docs.push(["meta/counts", { faces: {} }]);
   docs.push(["meta/cleanup", { at: now }]);

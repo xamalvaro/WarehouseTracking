@@ -23,7 +23,7 @@ const SAVED = {
   "wm-codes-": KEEP, "wm-slips-": KEEP, "wm-errors": KEEP,
   "wm-driver:": KEEP, // the driver's page, which has no sign-in
   // Kept only until the tab closes (sessionStorage).
-  "wm-name-": KEEP, "wm-refused": KEEP, "wm-company": KEEP, "wm-contact": KEEP, "wm-demo-seen": KEEP,
+  "wm-name-": KEEP, "wm-refused": KEEP, "wm-company": KEEP, "wm-contact": KEEP, "wm-demo-seen": KEEP, "wm-demo-lastmonth": KEEP,
   "wm-copy-left": KEEP, "wm-switch-failed": KEEP,
 };
 // A save whose name is handed in by its caller: the callers' names are read instead.

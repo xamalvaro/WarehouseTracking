@@ -168,13 +168,18 @@ export function showRes() {
         .slice(0, SHOWN)
         .map(
           i =>
-            `<li><button type="button" data-item="${esc(i.id)}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot · ${i.addedAt ? `linked ${ago(i.addedAt)}` : `label ${esc(i.code.slice(2))}`}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}</small>`}</button></li>`,
+            `<li><button type="button" data-item="${esc(i.id)}">${onFloor(i) ? `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>${onOther(i) ? "" : "On the floor · "}${esc(whereText(i))}${tagWords(i)}</small>` : !i.rack ? `<b>${esc(itemName(i))}</b> · ${esc(typeName(i))}<small>Needs a spot${i.addedAt ? ` · linked ${ago(i.addedAt)}` : ""}${tagWords(i)}</small>` : `${needsAttn(i) ? `<span class="flagdot" aria-hidden="true"></span>` : ""}${esc(itemName(i))} · ${esc(typeName(i))}<small>${esc(placeText(i))}${tagWords(i)}</small>`}</button></li>`,
         )
         .join("")
     : filtering()
       ? `<li class="legend" style="padding:8px 10px">No matches with this filter.</li>`
       : noneHere(q);
   panel.hidden = false;
+}
+// An item's label and PO, after where it is: what tells two of the same customer, job and type apart.
+function tagWords(i) {
+  const po = COMPANY.fields.po && i.po && i.po !== "None" ? i.po : "";
+  return ` · <span class="restag">label ${esc(i.code.slice(2))}${po ? ` · ${/^p\.?o\b/i.test(po) ? "" : "PO "}${esc(po)}` : ""}</span>`;
 }
 // Nothing in the warehouse matches: what shipped lately that does, then Shipped itself, which goes back 2 years.
 function noneHere(q) {

@@ -37,6 +37,8 @@
      <button class="btn" type="button" data-demo="billing"><b>Billing</b><small>What you charge</small></button>
     </div>
     <p class="msg bad" id="gDemoMsg" role="status" aria-live="polite"></p>
+    <!-- A buyer who likes it: the same place as Help's Contact support. Also in the account menu (#acctBuy). -->
+    <div class="gdemobuy"><p>Like it? Get your own, set up with your racks.</p><a class="btn" id="gDemoBuy" href="https://alvaroscustomsoftware.com" target="_blank" rel="noopener">Get this for my warehouse</a></div>
     <p class="gateor" aria-hidden="true"><span>or sign in</span></p>
    </div>
    <div class="btns"><button class="btn go" id="gateBtn" type="button">Sign in with Google</button></div>
@@ -95,7 +97,7 @@
   <div role="group" aria-labelledby="acgDay"><p class="qg" id="acgDay">Everyday</p><button type="button" role="menuitem" id="acctScan">Labels and scanning</button><button type="button" role="menuitem" id="acctSettings">Settings</button></div>
   <div role="group" aria-labelledby="acgRep"><p class="qg" id="acgRep">Reports</p><button type="button" role="menuitem" id="acctStore">Storage report</button><button type="button" role="menuitem" id="acctShip">Shipped</button><button type="button" role="menuitem" id="acctBills" hidden>Bills</button></div>
   <div role="group" aria-labelledby="acgPhone"><p class="qg" id="acgPhone">This phone</p><button type="button" role="menuitemcheckbox" id="textSize" aria-checked="false">Larger text</button><button type="button" role="menuitemcheckbox" id="lightsAuto" aria-checked="true">Lights follow this phone</button></div>
-  <div role="group" aria-labelledby="acgAcct"><p class="qg" id="acgAcct">Help and account</p><button type="button" role="menuitem" id="acctHelp">Help</button><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div></div>
+  <div role="group" aria-labelledby="acgAcct"><p class="qg" id="acgAcct">Help and account</p><button type="button" role="menuitem" id="acctHelp">Help</button><a role="menuitem" id="acctBuy" href="https://alvaroscustomsoftware.com" target="_blank" rel="noopener" hidden>Get this for my warehouse</a><button type="button" role="menuitem" data-acct="switch">Switch account</button><button type="button" role="menuitem" data-acct="out">Sign out</button></div></div>
 
 <div class="wrap">
  <!-- Set up your warehouse (SU:3b): an admin's first visit to a copy with no saved floor plan; it covers the map like

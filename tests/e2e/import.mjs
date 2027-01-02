@@ -153,7 +153,7 @@ import { sam, ana, sectionClean } from "./start.mjs";
   await step(() => A.fill("#q", ""));
   await step(() => A.locator("#q").pressSequentially("23bnd", { delay: 30 }));
   const byCode = await until(async () => { const t = await A.textContent("#res"); return /Import Codes/.test(t) && !/Import Codes Two/.test(t) && t; });
-  ok("…and the other phone finds it by searching any one of its codes", !!byCode, await A.textContent("#res"));
+  ok("…and the other phone finds it by searching any one of its codes, its label shown", !!byCode && /label [A-Z0-9]{4}/.test(byCode), await A.textContent("#res"));
   await step(() => clearSearch(A));
   // Offline, nothing can be imported: label numbers must come from the database.
   await step(() => toSettings(P));
