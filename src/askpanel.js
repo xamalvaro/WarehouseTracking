@@ -47,7 +47,8 @@ export async function lookUp(look, { here, shipped }, now = Date.now()) {
   return answer(look, m, "", !m.rows.length && got.more ? OLDER : "");
 }
 
-// o: { input (the search box it sits beside), panelIn (where the panel goes, default beside the box), inline, hint,
+// o: { input (the search box it sits beside), inline (the panel is part of the page, not over it),
+//      hint, names (what to try when it isn't sure),
 //      ask(q, today) (src/sync.js askServer), here(), shipped(from, to), row(r, list) -> HTML of a row's inside,
 //      tap(r, list) -> attributes for a row that can be tapped, or "", cant(look) -> why this screen can't say, or "", short() -> what to say when this
 //      screen doesn't hold every item, or "",
@@ -71,7 +72,8 @@ export function startAsk(o) {
   pan.innerHTML = `<h2 id="askT">${ICON}Ask<button class="askx" id="askX" type="button" aria-label="Close Ask">✕</button></h2>
 <form id="askForm"><input id="askQ" type="text" maxlength="${ASK_MAX}" autocomplete="off" enterkeyhint="send" placeholder="Type a question" aria-label="Type a question"><button class="btn go" id="askGo" type="submit">Ask</button></form>
 <div class="askans" id="askAns" aria-live="polite"></div><p class="legend askai">An AI works out what you're asking. What's listed comes from the warehouse's own records.</p>`;
-  (o.panelIn || o.input.parentElement).append(pan);
+  if (o.inline) btn.after(pan);
+  else o.input.parentElement.append(pan);
   const $ = id => pan.querySelector("#" + id),
     hint = () => ($("askAns").innerHTML = `<p class="legend">${esc(o.hint)}</p>`);
   let turn = 0, // the question being answered: a late answer to an older one, or to a closed panel, is dropped
@@ -93,8 +95,23 @@ export function startAsk(o) {
     pan.hidden = false;
     btn.classList.add("on");
     btn.setAttribute("aria-expanded", "true");
+    fit();
     $("askQ").focus({ preventScroll: true });
+    // Part of the page: brought up when its answers would start below the screen.
+    if (o.inline && innerHeight - pan.getBoundingClientRect().top < 420) pan.scrollIntoView({ block: "start" });
   }
+  // It ends above the bottom of the screen, or above a phone's keyboard, and scrolls inside. Larger text zooms the box it
+  // is in, so its height is set in that box's own pixels.
+  const view = window.visualViewport;
+  function fit() {
+    if (o.inline || pan.hidden) return;
+    const r = pan.getBoundingClientRect(),
+      bar = document.getElementById("scanBar")?.getBoundingClientRect(),
+      end = view ? view.offsetTop + view.height : innerHeight,
+      bottom = bar?.height && bar.top > r.top ? Math.min(end, bar.top) : end; // a phone's Scan button stays clear
+    pan.style.maxHeight = `${Math.max(180, (bottom - r.top - 10) / (r.width / pan.offsetWidth || 1))}px`;
+  }
+  (view || window).addEventListener("resize", fit);
   function busy(on) {
     $("askGo").disabled = on;
   }
@@ -148,7 +165,7 @@ export function startAsk(o) {
           else list(got);
         }
       } else if (look.kind === "page") toPage(null, look.page);
-      else if (look.kind === "unsure") toPage("I'm not sure what you mean.", look.page || "items", "Try a customer, job, PO or label.");
+      else if (look.kind === "unsure") toPage("I'm not sure what you mean.", look.page || "items", `Try ${o.names}.`);
       else say("Ask can't answer that.", "It finds items: where they are, how long they've been here, and what shipped.");
     } catch (e) {
       if (old()) return;

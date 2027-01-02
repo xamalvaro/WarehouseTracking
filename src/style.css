@@ -1183,15 +1183,18 @@ html[data-motion=quick] :is(.pop,.v3d){animation:none;transition:none}
 html[data-motion=calm] .setpage.pg-in,html[data-motion=calm] .wrap.pg-back>*{animation:none}
 
 /* Ask (ADR 0035): its button beside the search box, and its panel under it (inside the card on a customer's page). */
-.srch.hasask{display:flex;gap:8px;align-items:stretch}
+.srch.hasask{min-width:0;display:flex;gap:8px;align-items:stretch}
 .srch.hasask #q{flex:1;min-width:0;width:auto}
 .askbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:46px;min-height:44px;padding:0;border-radius:10px;border:1px solid var(--accent);background:var(--panel);color:var(--ink);cursor:pointer}
 .askbtn[hidden]{display:none}
 .askbtn:hover{background:var(--floor)}
 .askbtn.on{background:var(--accent);color:var(--onAccent)}
-.askpan{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:31;max-height:70vh;overflow:auto;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:var(--lift)}
+.askpan{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:31;overflow:auto;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:var(--lift)}
 .askpan[hidden]{display:none}
-.askpan.in{position:static;flex:0 0 100%;max-height:none;box-shadow:none}
+.cutools.hasask #cuQ{flex-basis:140px;min-width:0}
+/* On a customer's page the panel is under everything on the search box's row; on a phone, where that is several rows, right under the box. */
+.askpan.in{order:1;scroll-margin-top:84px;position:static;flex:0 0 100%;max-height:none;box-shadow:none}
+@media (max-width:760px){.askpan.in{order:0}}
 .askpan h2{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:17px}
 .askx{margin:-8px -8px -8px auto;width:44px;height:44px;border:0;border-radius:8px;background:none;color:var(--ink);font-size:17px;cursor:pointer}
 .askx:hover{background:var(--floor)}

@@ -303,7 +303,7 @@ export function start(o) {
     startAsk({
       input: $("cuQ"),
       inline: true,
-      panelIn: $("cuQ").closest(".cutools"),
+      names: "a job, PO or label",
       hint: "Ask what you have here, how long it's been here, or what shipped.",
       ask: o.ask,
       here: () => (S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => ({ it: r, names: mine(r), customer: o.link.name, type: r.type, places: [], hold: false, damaged: !!r.damage, spot: !!r.spot, since: Number.isFinite(r.since) ? r.since : null })),
@@ -317,7 +317,7 @@ export function start(o) {
       row: (r, list) => `<b>${esc(r.it.job || "No job")}</b> · ${esc(TYPE_WORDS[r.type] || r.type)}<small>Label ${esc(labelWords(r.it.code || ""))} · ${list === "here" ? `in storage${r.since === null ? "" : ` · ${daysWords(daysStored(r.since)).toLowerCase()}`}${r.damaged ? " · damaged on arrival" : ""}` : `shipped ${esc(shippedWhen(r.at).replace(/^Today/, "today"))} from Dock ${esc(r.dock)}${r.slip ? ` · packing slip ${esc(r.slip)}` : ""}`}</small>`,
       page: p =>
         p === "bills" ? (S.bills.length ? tab("bills", "Open your bills", "Ask can't answer that. Your bills can.", "Each month's bill shows every charge.") : { words: `Your bills show on this page once ${S.company.name} sends one.` })
-        : p === "shipped" ? tab("shipped", "See what shipped", "Ask can't answer that. Shipped can.", "It lists everything that left in the last 2 years, with its packing slip.")
+        : p === "shipped" ? tab("shipped", "See what shipped", "Ask can't answer that. Shipped can.", "Shipped lists everything that left in the last 2 years, with its packing slip.")
         : p === "items" || p === "storage_report" || p === "counts" ? tab("now", "See what's in storage", "Ask can't answer that. Your list can.", "Everything you have here is listed on this page.")
         : p === "requests" || p === "pick_list" ? tab("now", "See what's in storage", "Ask can't answer that.", "To have something sent, tick it on your list and press Send request. Requests you've sent are at the top of this page.")
         : { words: `It isn't on this page. ${call()}` },

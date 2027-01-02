@@ -228,10 +228,18 @@ try {
   ok("Ask: its button opens the panel with the cursor in its box, and the search list closes", (await qp.isVisible("#askPan")) && (await qp.isHidden("#res")) && (await qp.evaluate(() => document.activeElement.id)) === "askQ");
   const asz = await tapSizes(qp, "#askBtn, #askQ, #askGo, #askX");
   ok("Ask: …everything in it to tap is at least 44 px, and it fits the phone", asz.length === 4 && asz.every(s => s.h >= 43.5 && s.w >= 43.5) && (await qp.evaluate(() => { const r = document.getElementById("askPan").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), JSON.stringify(asz));
+  const beside = (p, box, btn) => p.evaluate(([box, btn]) => { const a = document.querySelector(box).getBoundingClientRect(), b = document.querySelector(btn).getBoundingClientRect(); return Math.abs(a.top - b.top) < 6 && b.right <= innerWidth - 6 && a.width > 100; }, [box, btn]);
+  const full = qp.viewportSize();
+  await qp.setViewportSize({ width: 320, height: 568 });
+  await qp.evaluate(() => (document.documentElement.dataset.text = "big"));
+  ok("Ask: …on the smallest phone with larger text, the button stays beside the search box", await beside(qp, "#q", "#askBtn"));
+  await qp.evaluate(() => delete document.documentElement.dataset.text);
+  await qp.setViewportSize(full);
   await qp.screenshot({ path: SHOTS + "ask-open-phone.png" });
   const stored = SAMPLE.docs.filter(([p, d]) => p.startsWith("items/") && !d.shippedAt).map(([, d]) => d), harbor = stored.filter(d => d.customer === "Harbor Glass Co");
   let t = await ask(qp, "what does harber glass have here?", { find: ["harber glass co"], longest_first: true });
   ok("Ask: the items a question is about are listed from the map's own records, a customer's name put right", t.includes(`of ${harbor.length} items, longest here first`) && (await qp.$$("#askPan [data-item]")).length === 50, t.slice(0, 200));
+  ok("Ask: …a long list ends above the phone's Scan button", await qp.evaluate(() => document.getElementById("askPan").getBoundingClientRect().bottom <= document.getElementById("scanBar").getBoundingClientRect().top));
   await qp.screenshot({ path: SHOTS + "ask-found-phone.png" });
   const sent = asked.at(-1);
   ok("Ask: …the AI is sent the question and the day, nothing from the warehouse, and its key stays on the server", sent.key === "Bearer test-ask-key" && sent.body.model === "claude-haiku-5-5" && sent.body.messages.length === 1 && sent.text === "what does harber glass have here?" && sent.body.system === askPrompt(dayOf()));
@@ -304,6 +312,9 @@ try {
   await rp.click(".cutools .askbtn");
   t = await ask(rp, "what do I have here?", { find: [] });
   ok("Ask on a customer's page: lists their own items only", t.includes(`${theirs} items`), t.slice(0, 120));
+  await rp.setViewportSize({ width: 320, height: 568 });
+  ok("Ask on a customer's page: …on the smallest phone, its button is beside the search box and the panel right under them", (await beside(rp, "#cuQ", ".cutools .askbtn")) && (await rp.evaluate(() => document.getElementById("askPan").getBoundingClientRect().top < document.querySelector(".cutools .cuseg").getBoundingClientRect().top)));
+  await rp.setViewportSize({ width: 1280, height: 800 });
   await rp.screenshot({ path: SHOTS + "ask-customer-desktop.png" });
   t = await ask(rp, "what does Summit Millwork have?", { find: ["Summit Millwork"] });
   ok("Ask on a customer's page: …another customer's items are never found", /Nothing found/.test(t), t);

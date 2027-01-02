@@ -149,6 +149,7 @@ export function wireAsk() {
   panel = startAsk({
     input: $("#q"),
     button: $("#askBtn"),
+    names: "a customer, job, PO or label",
     hint: "Ask where something is, how long it's been here, or what shipped.",
     ask: Sync.askServer,
     here: hereRows,
