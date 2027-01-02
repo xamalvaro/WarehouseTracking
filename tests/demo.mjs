@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { clearAll, clearAuth, put, get, list, PROJECT } from "./seed.mjs";
 import { demoData, DEMO_EMAIL, DEMO_UID } from "../src/demo.js";
+import { viewKey } from "../src/storage.js";
+import { askPrompt, dayOf } from "../src/ask.js";
 import { SAMPLE_COUNT, SAMPLE_CUSTOMER } from "../src/demofile.js";
 
 const require = createRequire(import.meta.url);
@@ -20,6 +22,7 @@ fnRequire("firebase-admin/app").initializeApp({ projectId: PROJECT });
 const auth = fnRequire("firebase-admin/auth").getAuth(),
   db = fnRequire("firebase-admin/firestore").getFirestore();
 const { demoToken, resetDemo, TRIPS_MAX } = await import("../functions/demo.js");
+const { claimQuestion, ASK_COPY_MAX, ASK_PERSON_MAX } = await import("../functions/ask.js");
 const DEMO_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false, demo: true }],
   REAL_COPIES = [{ id: "sample", project: PROJECT, name: "Sample Storage Co", builtInPlan: false }];
 
@@ -36,6 +39,22 @@ const server = http.createServer((q, r) => {
   r.end(readFileSync(f));
 });
 await new Promise(ok => server.listen(PORT, ok));
+
+// The AI's stand-in (functions/.env.local, ASK_API_URL): answers each question with what ANSWERS says for it, and keeps
+// what it was sent. "slow…" waits; a question it has no answer for gets an error.
+const asked = [], ANSWERS = {};
+const ai = http.createServer((q, r) => {
+  let b = "";
+  q.on("data", d => (b += d)).on("end", async () => {
+    const body = JSON.parse(b), text = body.messages[0].content, a = ANSWERS[text];
+    asked.push({ key: q.headers.authorization, body, text });
+    if (/^slow/.test(text)) await new Promise(ok => setTimeout(ok, 1500));
+    r.writeHead(a ? 200 : 400, { "content-type": "application/json" });
+    const full = { kind: "items", page: null, find: [], type: null, place: null, list: "here", only: null, over_days: null, under_days: null, shipped_from: null, shipped_to: null, longest_first: false, ...a };
+    r.end(JSON.stringify(a ? { id: "msg_1", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: JSON.stringify(full) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } : { type: "error", error: { type: "invalid_request_error", message: "no" } }));
+  });
+});
+await new Promise(ok => ai.listen(9198, "127.0.0.1", ok));
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = "") => { if (cond) { pass++; console.log("ok   " + name); } else { fail++; console.log("FAIL " + name + (extra ? "  -> " + extra : "")); } };
@@ -198,6 +217,120 @@ try {
   ok("…at most 20 trips at once: the oldest goes, with its plan and what was pressed", (await list("trips")).length === TRIPS_MAX && (await list("plans")).length === TRIPS_MAX && !(await get(`trips/${new URL(one).hash.slice(1)}/marks/0`)));
   ok("no errors on that phone", C.errors.length === 0, C.errors.slice(0, 3).join(" | "));
   await C.ctx.close();
+  // ---- Ask (ADR 0035): the button with the star, its panel, and the server part behind it ----
+  const Q = await visitor({ ...devices["Pixel 7"] }), qp = Q.page;
+  await tryIt(qp);
+  await qp.click("#demoOk");
+  const answer = p => until(async () => { const t = await p.textContent("#askAns"); return !/Looking/.test(t) && t; }, 15000);
+  const ask = async (p, q, a) => { if (a) ANSWERS[q] = a; await p.fill("#askQ", q); await p.press("#askQ", "Enter"); return (await answer(p)) || ""; };
+  await qp.click("#q");
+  await qp.click("#askBtn");
+  ok("Ask: its button opens the panel with the cursor in its box, and the search list closes", (await qp.isVisible("#askPan")) && (await qp.isHidden("#res")) && (await qp.evaluate(() => document.activeElement.id)) === "askQ");
+  const asz = await tapSizes(qp, "#askBtn, #askQ, #askGo, #askX");
+  ok("Ask: …everything in it to tap is at least 44 px, and it fits the phone", asz.length === 4 && asz.every(s => s.h >= 43.5 && s.w >= 43.5) && (await qp.evaluate(() => { const r = document.getElementById("askPan").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), JSON.stringify(asz));
+  const beside = (p, box, btn) => p.evaluate(([box, btn]) => { const a = document.querySelector(box).getBoundingClientRect(), b = document.querySelector(btn).getBoundingClientRect(); return Math.abs(a.top - b.top) < 6 && b.right <= innerWidth - 6 && a.width > 100; }, [box, btn]);
+  const full = qp.viewportSize();
+  await qp.setViewportSize({ width: 320, height: 568 });
+  await qp.evaluate(() => (document.documentElement.dataset.text = "big"));
+  ok("Ask: …on the smallest phone with larger text, the button stays beside the search box", await beside(qp, "#q", "#askBtn"));
+  await qp.evaluate(() => delete document.documentElement.dataset.text);
+  await qp.setViewportSize(full);
+  await qp.screenshot({ path: SHOTS + "ask-open-phone.png" });
+  const stored = SAMPLE.docs.filter(([p, d]) => p.startsWith("items/") && !d.shippedAt).map(([, d]) => d), harbor = stored.filter(d => d.customer === "Harbor Glass Co");
+  let t = await ask(qp, "what does harber glass have here?", { find: ["harber glass co"], longest_first: true });
+  ok("Ask: the items a question is about are listed from the map's own records, a customer's name put right", t.includes(`of ${harbor.length} items, longest here first`) && (await qp.$$("#askPan [data-item]")).length === 50, t.slice(0, 200));
+  ok("Ask: …a long list ends above the phone's Scan button", await qp.evaluate(() => document.getElementById("askPan").getBoundingClientRect().bottom <= document.getElementById("scanBar").getBoundingClientRect().top));
+  await qp.screenshot({ path: SHOTS + "ask-found-phone.png" });
+  const sent = asked.at(-1);
+  ok("Ask: …the AI is sent the question and the day, nothing from the warehouse, and its key stays on the server", sent.key === "Bearer test-ask-key" && sent.body.model === "claude-haiku-5-5" && sent.body.messages.length === 1 && sent.text === "what does harber glass have here?" && sent.body.system === askPrompt(dayOf()));
+  await qp.click("#askPan [data-item]");
+  ok("Ask: …an item tapped opens, and the panel closes", (await qp.isHidden("#askPan")) && !!(await until(async () => (await qp.isVisible("#av")) || (await qp.isVisible("#floorDlg")) || (await qp.isVisible("#spot")), 8000)));
+  await qp.reload();
+  await qp.waitForFunction(() => window.__app && window.__app.ready, null, { timeout: 30000 });
+  await qp.click("#demoOk", { timeout: 2000 }).catch(() => {});
+  await qp.click("#askBtn");
+  t = await ask(qp, "did it go out yet", { kind: "unsure", page: "shipped" });
+  ok("Ask: not sure says so, lists nothing and offers the page", /I'm not sure what you mean/.test(t) && !(await qp.$("#askPan [data-item]")) && (await qp.textContent("#askOpen")) === "Open Shipped", t);
+  await qp.screenshot({ path: SHOTS + "ask-unsure-phone.png" });
+  t = await ask(qp, "what does Harbor Glass owe?", { kind: "page", page: "bills" });
+  await qp.click("#askOpen");
+  ok("Ask: a question about a bill opens Bills", /Bills can/.test(t) && !!(await until(() => qp.isVisible("#billPage"), 5000)) && (await qp.isHidden("#askPan")));
+  await qp.click("#askBtn");
+  await qp.keyboard.press("Escape");
+  ok("Ask: Esc closes the panel alone, with the cursor back on its button", (await qp.isHidden("#askPan")) && (await qp.isVisible("#billPage")) && (await qp.evaluate(() => document.activeElement.id)) === "askBtn");
+  await qp.click("#askBtn");
+  t = await ask(qp, "what is on rack 1?", { place: "rack 1" });
+  ok("Ask: a rack is found by its own name", !!(await qp.$("#askPan [data-item]")), t);
+  t = await ask(qp, "which truck has job 7?", { kind: "page", page: "trucks" });
+  await qp.click("#askOpen");
+  ok("Ask: a question about a truck opens the pick list, over the map", await qp.isVisible("#pick"), t);
+  await qp.keyboard.press("Escape");
+  await qp.click("#askBtn");
+  t = await ask(qp, "hmm", { kind: "unsure" });
+  await qp.click("#askOpen");
+  ok("Ask: not sure with no page in mind leads to the search box", (await qp.evaluate(() => document.activeElement.id)) === "q" && (await qp.isHidden("#askPan")), t);
+  await qp.click("#askBtn");
+  const before = asked.length, label = harbor[0].code;
+  t = await ask(qp, label);
+  ok("Ask: a label scanned into the box is looked up as it is, with no AI", asked.length === before && t.includes("1 item") && !!(await qp.$("#askPan [data-item]")), t);
+  t = await ask(qp, "L-A1-01");
+  ok("Ask: …and a place's label isn't taken as a question", asked.length === before && /label for a place/.test(t) && (await qp.inputValue("#askQ")) === "");
+  ANSWERS["slow one"] = { find: ["Harbor Glass"] };
+  await qp.fill("#askQ", "slow one"); await qp.press("#askQ", "Enter");
+  await qp.click("#askX"); await qp.click("#askBtn");
+  await new Promise(r => setTimeout(r, 2500));
+  ok("Ask: an answer that comes after the panel was closed isn't shown", /Ask where something is/.test(await qp.textContent("#askAns")));
+  t = await ask(qp, "a question the AI fails on");
+  ok("Ask: when the AI doesn't answer, it says to try again", /couldn't answer just now/.test(t), t);
+  await put("askCount/today", { day: new Date().toISOString().slice(0, 10), n: ASK_COPY_MAX, by: {} });
+  const n0 = asked.length;
+  t = await ask(qp, "what does harber glass have here?");
+  ok("Ask: past the day's limit the AI isn't asked, and it says so", asked.length === n0 && /all the questions for today/.test(t), t);
+  await db.doc("askCount/today").delete();
+  ok("Ask: one person's limit counts on a copy that isn't a demo, and a new day starts again", await (async () => {
+    const day = Date.UTC(2027, 0, 5, 12), at = { now: day };
+    await db.doc("askCount/today").set({ day: "2027-01-05", n: 150, by: { a: ASK_PERSON_MAX } });
+    const r = [await claimQuestion(db, "a", at), await claimQuestion(db, "b", at), await claimQuestion(db, "a", { ...at, perPerson: false }), await claimQuestion(db, "a", { now: day + 864e5 })];
+    await db.doc("askCount/today").delete();
+    return r.join() === "false,true,true,true";
+  })());
+  const call = async (token, data) => (await fetch(`http://127.0.0.1:5001/${PROJECT}/us-central1/askQuestion`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ data }) })).status;
+  const signUp = async (email, emailVerified) => { const u = await auth.createUser({ email, emailVerified, password: "made-up-pass-1" }); return (await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=x`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: u.email, password: "made-up-pass-1", returnSecureToken: true }) })).json()).idToken; };
+  const n1 = asked.length, stranger = await signUp("stranger@example.com", true), unproven = await signUp("new@example.com", false);
+  await put("allowed/new@example.com", { admin: false });
+  ok("Ask: nobody signed out, off the list or with an unconfirmed email can ask", [await call("", { q: "hi" }), await call(stranger, { q: "hi" }), await call(unproven, { q: "hi" })].join() === "401,403,403" && asked.length === n1);
+  await put("allowed/stranger@example.com", { admin: false });
+  ok("Ask: …an empty question or one over 300 letters is refused too", [await call(stranger, { q: " " }), await call(stranger, { q: "x".repeat(301) })].join() === "400,400" && asked.length === n1);
+  await db.doc("allowed/new@example.com").delete();
+  await db.doc("allowed/stranger@example.com").delete();
+  ok("no errors on Ask's phone", Q.errors.filter(e => !/status of (400|429|503)/.test(e)).length === 0, Q.errors.slice(0, 3).join(" | "));
+  await Q.ctx.close();
+  const R = await visitor({ viewport: { width: 1280, height: 800 } }), rp = R.page;
+  await rp.click('[data-demo="client"]');
+  await rp.waitForSelector(".cutools .askbtn", { timeout: 15000 });
+  await until(async () => (await rp.textContent("#cuTiles b")) === String(theirs), 15000);
+  await rp.click(".cutools .askbtn");
+  t = await ask(rp, "what do I have here?", { find: [] });
+  ok("Ask on a customer's page: lists their own items only", t.includes(`${theirs} items`), t.slice(0, 120));
+  await rp.setViewportSize({ width: 320, height: 568 });
+  ok("Ask on a customer's page: …on the smallest phone, its button is beside the search box and the panel right under them", (await beside(rp, "#cuQ", ".cutools .askbtn")) && (await rp.evaluate(() => document.getElementById("askPan").getBoundingClientRect().top < document.querySelector(".cutools .cuseg").getBoundingClientRect().top)));
+  await rp.setViewportSize({ width: 1280, height: 800 });
+  await rp.screenshot({ path: SHOTS + "ask-customer-desktop.png" });
+  t = await ask(rp, "what does Summit Millwork have?", { find: ["Summit Millwork"] });
+  ok("Ask on a customer's page: …another customer's items are never found", /Nothing found/.test(t), t);
+  t = await ask(rp, "what is on hold?", { only: "hold" });
+  ok("Ask on a customer's page: …what the page doesn't show, it says", /doesn't show what's on hold/.test(t), t);
+  await put(`views/${viewKey("Harbor Glass Co")}/shipped/askship`, { at: Date.now() - 36e5, dock: 2, slip: "PS-20270101-900", items: [{ code: "I-9ASK", job: "Ask job", type: "crate", l: 40, w: 40, h: 40 }] });
+  const day = dayOf();
+  t = await ask(rp, "what shipped lately?", { list: "shipped", type: "crate", shipped_from: dayOf(Date.now() - 864e5), shipped_to: day });
+  ok("Ask on a customer's page: …what shipped is read from their own copies, by day", /9ASK/.test(t) && /from Dock 2/.test(t), t);
+  const csz = await tapSizes(rp, ".cutools .askbtn, #askQ, #askGo, #askX");
+  ok("Ask on a customer's page: …everything to tap is at least 44 px", csz.length === 4 && csz.every(s => s.h >= 43.5), JSON.stringify(csz));
+  t = await ask(rp, "what do I owe?", { kind: "page", page: "bills" });
+  await rp.click("#askOpen");
+  ok("Ask on a customer's page: …a bill question opens their bills", await rp.isVisible("#cuBills"), t);
+  await rp.click('#cust [data-acct="out"]');
+  await R.ctx.close();
   const M = await visitor(), mp = M.page;
   await mp.screenshot({ path: SHOTS + "demo-look-desktop.png" });
   await mp.click('[data-demo="billing"]');
@@ -217,7 +350,7 @@ try {
 } catch (e) {
   fail++; console.log("FAIL the test stopped: " + (e && e.stack || e));
 } finally {
-  await browser.close(); server.close();
+  await browser.close(); server.close(); ai.close();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

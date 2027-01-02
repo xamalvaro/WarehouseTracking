@@ -44,6 +44,15 @@ export const WORKER_STOPS = [
   },
 ];
 
+// On a copy with Ask only (ADR 0035), after Find.
+export const ASK_STOP = {
+  id: "ask",
+  at: ["#askBtn"],
+  title: "Or ask a question",
+  words:
+    "<p>Tap the magnifying glass with the star and ask in your own words, like <b>what's been here over 90 days?</b></p><p>It lists the items it finds. When it isn't sure, it says so and shows you where to look.</p>",
+};
+
 export const ADMIN_STOPS = [
   {
     id: "admin",
@@ -111,11 +120,11 @@ export const DEMO_STOPS = [
 
 // The stops for this person: part "all" (a worker's tour, then the admin part for an admin) or "admin" (the admin
 // part only). An admin's welcome says the tour has two parts. Each stop is a copy with `admin` set on admin-only ones.
-// demo: a demo copy, whose admin part ends with DEMO_STOPS.
-export function tourStops(admin, part = "all", demo = false) {
+// demo: a demo copy, whose admin part ends with DEMO_STOPS. ask: a copy with Ask, whose daily work has ASK_STOP too.
+export function tourStops(admin, part = "all", demo = false, ask = false) {
   const adm = admin ? [...ADMIN_STOPS, ...(demo ? DEMO_STOPS : [])].map(s => ({ ...s, admin: true })) : [];
   if (part === "admin") return adm;
-  const w = WORKER_STOPS.map(s => ({ ...s }));
+  const w = WORKER_STOPS.flatMap(s => (ask && s.id === "find" ? [s, ASK_STOP] : [s])).map(s => ({ ...s }));
   if (admin)
     w[0].words =
       "<p>A two-minute tour: first the daily work everyone does, then what only admins can do.</p><ul><li>Scan, find, pick and ship</li><li>Then: editing the floor plan, bills, people, settings</li>" +
@@ -134,7 +143,7 @@ export function tourDue(seen, admin) {
 export const tourKey = email => "wm-tour:" + String(email || "").toLowerCase();
 
 // ---- the card ----
-// d: { $, esc, demo (a demo copy), admin(), email(), name(), acctMenu(open), showSettings(page, section), leaveSettings(how), modalOpen(),
+// d: { $, esc, demo (a demo copy), ask (a copy with Ask), admin(), email(), name(), acctMenu(open), showSettings(page, section), leaveSettings(how), modalOpen(),
 //      coachEnd(), clipTitle(id), openClip(id), canStart() }
 let D = null;
 const T = { stops: null, i: 0, el: null, ring: null, dim: null, card: null, timer: 0, away: false };
@@ -181,7 +190,7 @@ export function startTour(part = "all") {
   if (!D) return;
   endTour();
   D.coachEnd();
-  const stops = tourStops(D.admin(), part, D.demo);
+  const stops = tourStops(D.admin(), part, D.demo, D.ask);
   if (!stops.length) return;
   markSeen();
   T.stops = stops;

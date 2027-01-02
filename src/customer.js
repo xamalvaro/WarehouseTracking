@@ -11,7 +11,8 @@ import { daysStored, dateWords as day, labelWords, REQUEST_MAX, REQUEST_NOTE_MAX
 import { toXlsx } from "./xlsx.js";
 import { storageListSheet, storageListFile } from "./storagelist.js";
 import { askedWords, matchesAsked, matchesWords } from "./model.js";
-import { SHIPPED_PAGE, TYPE_WORDS, shippedMatches, shippedHtml } from "./shippedlist.js";
+import { SHIPPED_PAGE, TYPE_WORDS, shippedMatches, shippedHtml, shippedWhen } from "./shippedlist.js";
+import { startAsk } from "./askpanel.js";
 import { billHtml } from "./custbill.js";
 import { billSheets, billingOf, monthWords, money } from "./billing.js";
 
@@ -293,6 +294,35 @@ export function start(o) {
     document.title = `${c.name} · ${o.link.name}`;
   }
 
+  // Ask (ADR 0035), on a copy with it: this customer's own items and shipments, all this page has or may read.
+  if (o.ask) {
+    const call = () => `Call ${S.company.name}.`,
+      mine = r => [o.link.name, r.job, r.job && `job ${r.job}`, r.po, r.itemNo, r.code, labelWords(r.code || "")],
+      tab = (t, button, title, words) => ({ title, words, button, go: () => { showTab(t, true); box.querySelector(".cutabs").scrollIntoView({ block: "start" }); } });
+    $("cuQ").closest(".cutools").classList.add("hasask");
+    startAsk({
+      input: $("cuQ"),
+      inline: true,
+      names: "a job, PO or label",
+      hint: "Ask what you have here, how long it's been here, or what shipped.",
+      ask: o.ask,
+      here: () => (S.view && Array.isArray(S.view.items) ? S.view.items : []).map(r => ({ it: r, names: mine(r), customer: o.link.name, type: r.type, places: [], hold: false, damaged: !!r.damage, spot: !!r.spot, since: Number.isFinite(r.since) ? r.since : null })),
+      shipped: async (from, to) => {
+        const got = await o.shipmentsBetween(from, to, o.link.view);
+        return { more: got.more, rows: got.list.flatMap(s => s.items.map(r => ({ it: r, names: [...mine(r), s.slip], customer: o.link.name, type: r.type, dock: s.dock, at: s.at, slip: s.slip }))) };
+      },
+      short: () => (S.view && S.view.count > S.view.items.length ? `Only the ${num(S.view.items.length)} stored longest of your ${num(S.view.count)} items were looked through.` : ""),
+      cant: l => (!S.view ? `Your list isn't ready yet. Try again in a minute.` : l.list === "here" && l.only === "hold" ? `This page doesn't show what's on hold. ${call()}` : l.list === "here" && l.place ? `This page doesn't show where items are kept. ${call()}` : ""),
+      tap: () => "",
+      row: (r, list) => `<b>${esc(r.it.job || "No job")}</b> · ${esc(TYPE_WORDS[r.type] || r.type)}<small>Label ${esc(labelWords(r.it.code || ""))} · ${list === "here" ? `in storage${r.since === null ? "" : ` · ${daysWords(daysStored(r.since)).toLowerCase()}`}${r.damaged ? " · damaged on arrival" : ""}` : `shipped ${esc(shippedWhen(r.at).replace(/^Today/, "today"))} from Dock ${esc(r.dock)}${r.slip ? ` · packing slip ${esc(r.slip)}` : ""}`}</small>`,
+      page: p =>
+        p === "bills" ? (S.bills.length ? tab("bills", "Open your bills", "Ask can't answer that. Your bills can.", "Each month's bill shows every charge.") : { words: `Your bills show on this page once ${S.company.name} sends one.` })
+        : p === "shipped" ? tab("shipped", "See what shipped", "Ask can't answer that. Shipped can.", "Shipped lists everything that left in the last 2 years, with its packing slip.")
+        : p === "items" || p === "storage_report" || p === "counts" ? tab("now", "See what's in storage", "Ask can't answer that. Your list can.", "Everything you have here is listed on this page.")
+        : p === "requests" || p === "pick_list" ? tab("now", "See what's in storage", "Ask can't answer that.", "To have something sent, tick it on your list and press Send request. Requests you've sent are at the top of this page.")
+        : { words: `It isn't on this page. ${call()}` },
+    });
+  }
   $("cuQ").addEventListener("input", e => { S.q = e.target.value; draw(); });
   const tabs = box.querySelector(".cutabs");
   tabs.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); });

@@ -1,0 +1,8 @@
+Run 1: 2027-01-02, asked by Alvaro
+Run 2: 2027-01-02, harder questions and the cheaper AIs, because both got all 40 right
+Run 3: 2027-01-02, worker, admin and customer questions about the whole app; Haiku asked each 5 times
+Run 4: 2027-01-02, Haiku only: clearer instructions, a date check, and 22 questions it hasn't met
+Run 5: 2027-01-02, Haiku only: says when it isn't sure, with 18 vague questions
+Run 6: 2027-01-02, Haiku only: one choice of four (items, page, no, unsure) instead of two yes/no answers
+Run 7: 2027-01-02, Haiku only: the change run 6 was meant to test (run 6 repeated run 5 by mistake)
+Run 8: 2027-01-02, Haiku only: the same questions with the app's own instructions and checks (src/ask.js), before Ask goes on the demo

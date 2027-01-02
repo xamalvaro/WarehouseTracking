@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 // model.js and the files it imports; the demo's sample (demo.js, 9C) and the files it imports (billing.js, ourtrucks.js, packer.js and axles.js too); errors.js (reportError); trips.js (driver-alerts.js).
-const SHARED = ["model.js", "storage.js", "dates.js", "space.js", "layout.js", "racks.js", "copy.js", "demo.js", "setup.js", "shipments.js", "fields.js", "slip.js", "errors.js", "trips.js", "billing.js", "ourtrucks.js", "packer.js", "axles.js"];
+const SHARED = ["ask.js", "model.js", "storage.js", "dates.js", "space.js", "layout.js", "racks.js", "copy.js", "demo.js", "setup.js", "shipments.js", "fields.js", "slip.js", "errors.js", "trips.js", "billing.js", "ourtrucks.js", "packer.js", "axles.js"];
 
 rmSync(ROOT + "functions/shared", { recursive: true, force: true });
 mkdirSync(ROOT + "functions/shared");
@@ -21,6 +21,6 @@ if (!existsSync(ROOT + "functions/node_modules")) execSync("npm ci", { cwd: ROOT
 if (process.argv.includes("--test")) {
   // DROP_OFF_WAIT_MS: a drop-off is emailed after 3 seconds, not 90 (functions/driver-alerts.js).
   // WM_DEMO_TEST: the emulator's project counts as a demo copy too (functions/index.js), for tests/demo.mjs.
-  writeFileSync(ROOT + "functions/.env.local", "RESEND_API_URL=http://127.0.0.1:9199\nWM_DEMO_TEST=1\nDROP_OFF_WAIT_MS=3000\n");
-  writeFileSync(ROOT + "functions/.secret.local", "RESEND_API_KEY=test-key\n");
+  writeFileSync(ROOT + "functions/.env.local", "RESEND_API_URL=http://127.0.0.1:9199\nWM_DEMO_TEST=1\nDROP_OFF_WAIT_MS=3000\nASK_API_URL=http://127.0.0.1:9198\n");
+  writeFileSync(ROOT + "functions/.secret.local", "RESEND_API_KEY=test-key\nASK_API_KEY=test-ask-key\n");
 }

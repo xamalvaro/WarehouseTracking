@@ -12,6 +12,7 @@
 //   by one Cloud Monitoring alert per copy (docs/error-alerts.md).
 // Each writes when it last ran (or why it failed) to meta/alerts, which Settings › Email alerts shows.
 // The words of each email are in alerts.js.
+// - askQuestion: a question typed in Ask (ask.js, ADR 0035), only on a copy with "ask": true in copies.json.
 // A demo copy (9C, ADR 0026: "demo": true in copies.json) gets none of these, and two of its own instead (demo.js):
 // - demoSignIn: Try the demo on the sign-in screen asks it for a sign-in as the shared demo admin; its Client and Driver
 //   buttons, for one as a customer contact and for a driver's trip.
@@ -32,6 +33,7 @@ import { logger } from "firebase-functions";
 import { REQUEST_EMAILS, summaryEmail, requestEmail, recipients, sendEmail, companyName, bucketLocation, backupFolder, BACKUP_DAYS } from "./alerts.js";
 import { driverPressed } from "./driver-alerts.js";
 import { demoToken, resetDemo } from "./demo.js";
+import { askAI, claimQuestion, cleanQuestion } from "./ask.js";
 import { isDemoCopy, DEMO_RESET } from "./shared/demo.js";
 import { cleanReport } from "./shared/errors.js";
 
@@ -44,13 +46,16 @@ const project = () => process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREB
 const EMU_DEMO = process.env.FUNCTIONS_EMULATOR === "true" && process.env.WM_DEMO_TEST === "1";
 const COPIES = [
   ...JSON.parse(readFileSync(new URL("./shared/copies.json", import.meta.url), "utf8")).copies,
-  ...(EMU_DEMO ? [{ id: "emu", project: project(), name: "Test", builtInPlan: false, demo: true }] : []),
+  ...(EMU_DEMO ? [{ id: "emu", project: project(), name: "Test", builtInPlan: false, demo: true, ask: true }] : []),
 ];
 const DEMO = isDemoCopy(COPIES, project()),
   EMAILS = !DEMO || EMU_DEMO;
 // The copy's Resend key (Google Secret Manager; set from GitHub by the publish job). Declared only where emails are
 // published: firebase deploy refuses to publish while a declared secret isn't set, and a demo copy has none.
 const RESEND_API_KEY = EMAILS ? defineSecret("RESEND_API_KEY") : null;
+// Ask (ADR 0035): only on a copy with "ask": true in copies.json, whose Claude key the publish job sets the same way.
+const ASK = COPIES.some(c => c.project === project() && c.ask === true),
+  ASK_API_KEY = ASK ? defineSecret("ASK_API_KEY") : null;
 // The address emails come from, on a domain verified in Resend. Until one is, Resend's own test address only reaches
 // the Resend account's owner. Set once for every copy in functions/.env.
 const ALERTS_FROM = defineString("ALERTS_FROM", { default: "onboarding@resend.dev" });
@@ -176,14 +181,35 @@ export const nightlyBackup = !EMAILS ? undefined : onSchedule({ schedule: "every
   }
 });
 
+// Someone on the allowed list, or a customer contact with a confirmed email; anyone else is refused.
+async function mustBeListed(req, confirmed = false) {
+  const email = req.auth && req.auth.token.email;
+  if (!email) throw new HttpsError("unauthenticated", "Sign in first.");
+  const [a, c] = await Promise.all([db.doc(`allowed/${email}`).get(), db.doc(`customers/${email.toLowerCase()}`).get()]);
+  if ((!a.exists && !c.exists) || (confirmed && !req.auth.token.email_verified)) throw new HttpsError("permission-denied", "Not on this map's list.");
+}
+
+// ---- Ask (ask.js, ADR 0035) ----
+// Made by anyone on the allowed list or a customer contact. Only the question is sent to the AI, and it is never
+// logged: a failure says what kind it was, and nothing else.
+export const askQuestion = !ASK ? undefined : onCall({ invoker: "public", cors: true, maxInstances: 3, timeoutSeconds: 60, secrets: [ASK_API_KEY] }, async req => {
+  await mustBeListed(req, true);
+  const question = cleanQuestion(req.data);
+  if (!question) throw new HttpsError("invalid-argument", "Nothing to ask.");
+  if (!(await claimQuestion(db, req.auth.uid, { perPerson: !DEMO }))) throw new HttpsError("resource-exhausted", "No questions left today.");
+  try {
+    return await askAI({ key: ASK_API_KEY.value().trim(), baseURL: process.env.ASK_API_URL, ...question });
+  } catch (e) {
+    logger.error(`Ask: the AI didn't answer (${e.status || e.name || "error"}).`);
+    throw new HttpsError("unavailable", "Ask couldn't answer.");
+  }
+});
+
 // ---- errors on phones (src/errors.js, docs/error-alerts.md) ----
 // Made by anyone on the allowed list or a customer contact (the customer page), signed in. A stranger's is refused, so
 // nobody outside can fill the log or set off the alert. At most 2 at once; a phone sends at most 5 a visit.
 export const reportError = onCall({ invoker: "public", cors: true, maxInstances: 2 }, async req => {
-  const email = req.auth && req.auth.token.email;
-  if (!email) throw new HttpsError("unauthenticated", "Sign in first.");
-  const [a, c] = await Promise.all([db.doc(`allowed/${email}`).get(), db.doc(`customers/${email.toLowerCase()}`).get()]);
-  if (!a.exists && !c.exists) throw new HttpsError("permission-denied", "Not on this map's list.");
+  await mustBeListed(req);
   const r = cleanReport(req.data);
   if (!r) throw new HttpsError("invalid-argument", "Nothing to report.");
   // Written as it is (logger.error would put the server's own stack in place of the phone's message).

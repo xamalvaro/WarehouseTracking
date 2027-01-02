@@ -1,0 +1,31 @@
+name: Ask test (which AI reads questions best)
+
+# Only on the AI chat's branch, and only when tests/ask/run.txt changes: each run costs real money (under $1).
+# Never on a pull request, so nobody else's code can reach the keys.
+on:
+  push:
+    branches: [claude/project-thread-boc2gg]
+    paths: [tests/ask/run.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests/ask
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run dry
+      - name: Ask both
+        env:
+          ASK_TEST_OPENAI_KEY: ${{ secrets.ASK_TEST_OPENAI_KEY }}
+          ASK_TEST_CLAUDE_KEY: ${{ secrets.ASK_TEST_CLAUDE_KEY }}
+        run: node ask.mjs

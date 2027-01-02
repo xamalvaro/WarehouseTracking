@@ -217,7 +217,7 @@ jobs:
             const list = JSON.parse(readFileSync('copies.json', 'utf8')).copies;
             const bad = copyProblems(list);
             if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
-            const out = copiesToPublish(list, process.env.CLIENTS === 'true', process.env.SMOOTH === 'true').map(c => ({ id: c.id, name: c.name, project: c.project, demo: c.demo === true, ...copySecrets(c.id) }));
+            const out = copiesToPublish(list, process.env.CLIENTS === 'true', process.env.SMOOTH === 'true').map(c => ({ id: c.id, name: c.name, project: c.project, demo: c.demo === true, ask: c.ask === true, ...copySecrets(c.id) }));
             console.log('list=' + JSON.stringify(out));
           " >> "$GITHUB_OUTPUT"
 
@@ -252,9 +252,24 @@ jobs:
           COPY_NAME: ${{ matrix.copy.name }}
           WEB_NAME: ${{ matrix.copy.webConfig }}
           SA_NAME: ${{ matrix.copy.serviceAccount }}
+          ASK: ${{ matrix.copy.ask }}
+          ASK_KEY: ${{ secrets[matrix.copy.askKey] }}
+          ASK_NAME: ${{ matrix.copy.askKey }}
+          DEMO: ${{ matrix.copy.demo }}
+          RESEND_KEY: ${{ secrets[matrix.copy.resendKey] }}
         run: |
           if [ -z "$WEB_CONFIG" ] || [ -z "$SERVICE_ACCOUNT" ]; then
             echo "::error::$COPY_NAME not published: add the secrets $WEB_NAME and $SA_NAME on GitHub (docs/new-customer.md)."
+            exit 1
+          fi
+          # A copy with Ask needs its Claude key too (ADR 0035), or its button would answer nothing.
+          if [ "$ASK" = "true" ] && [ -z "$ASK_KEY" ]; then
+            echo "::error::$COPY_NAME not published: it has Ask (copies.json), so add the secret $ASK_NAME on GitHub (README, Ask)."
+            exit 1
+          fi
+          # Only a copy whose server part is published can answer (below: a demo, or one with an email key).
+          if [ "$ASK" = "true" ] && [ "$DEMO" != "true" ] && [ -z "$RESEND_KEY" ]; then
+            echo "::error::$COPY_NAME not published: Ask needs its server part, so add its email key first (README, Emails and nightly backup)."
             exit 1
           fi
       # Keeps only the settings, so a secret holding Firebase console's whole snippet works too (scripts/web-config.mjs).
@@ -293,10 +308,19 @@ jobs:
           COPY_NAME: ${{ matrix.copy.name }}
           KEY_NAME: ${{ matrix.copy.resendKey }}
           DEMO: ${{ matrix.copy.demo }}
+          ASK: ${{ matrix.copy.ask }}
+          ASK_KEY: ${{ secrets[matrix.copy.askKey] }}
         run: |
+          # Puts a key in Google's Secret Manager, only when it changed.
+          keep() {
+            if [ "$(npx firebase functions:secrets:access "$1" --project "$COPY_PROJECT" 2>/dev/null || true)" != "$2" ]; then
+              printf '%s' "$2" | npx firebase functions:secrets:set "$1" --data-file=- --project "$COPY_PROJECT" --non-interactive --force
+            fi
+          }
           if [ "$DEMO" = "true" ]; then
             printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
             export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+            if [ "$ASK" = "true" ]; then keep ASK_API_KEY "$ASK_KEY"; fi
             npx firebase deploy --only functions --project "$COPY_PROJECT" --non-interactive --force --message "GitHub ${GITHUB_SHA::7}"
             exit 0
           fi
@@ -306,10 +330,8 @@ jobs:
           fi
           printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          NOW=$(npx firebase functions:secrets:access RESEND_API_KEY --project "$COPY_PROJECT" 2>/dev/null || true)
-          if [ "$NOW" != "$RESEND_KEY" ]; then
-            printf '%s' "$RESEND_KEY" | npx firebase functions:secrets:set RESEND_API_KEY --data-file=- --project "$COPY_PROJECT" --non-interactive --force
-          fi
+          keep RESEND_API_KEY "$RESEND_KEY"
+          if [ "$ASK" = "true" ]; then keep ASK_API_KEY "$ASK_KEY"; fi
           npx firebase deploy --only functions --project "$COPY_PROJECT" --non-interactive --force --message "GitHub ${GITHUB_SHA::7}"
       - name: Delete the key file
         if: always()

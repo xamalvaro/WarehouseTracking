@@ -9,7 +9,7 @@ const demo = process.argv.includes("--demo");
 // Never a real customer's name (standard 2); tests/new-copy.mjs and tests/demo.mjs check for these names.
 process.env.WM_COPY_JSON = JSON.stringify(
   demo
-    ? { id: "sample", project: "demo-warehouse", name: "Sample Storage Co", builtInPlan: false, demo: true }
+    ? { id: "sample", project: "demo-warehouse", name: "Sample Storage Co", builtInPlan: false, demo: true, ask: true }
     : { id: "example", project: "demo-warehouse", name: "Example Storage Co", builtInPlan: false },
 );
 await build({ root: fileURLToPath(new URL("..", import.meta.url)), mode: "emu", build: { outDir: demo ? "dist-demo" : "dist-copy" } });

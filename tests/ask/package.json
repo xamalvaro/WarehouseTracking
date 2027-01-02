@@ -1,0 +1,8 @@
+{
+  "name": "ask-test",
+  "private": true,
+  "description": "Which AI reads warehouse questions best (docs/specs/ai-chat.md). Only for the test: the app uses none of this.",
+  "type": "module",
+  "scripts": { "test": "node ask.mjs", "dry": "node ask.mjs --dry" },
+  "dependencies": { "@anthropic-ai/sdk": "1.25.0", "openai": "7.83.0" }
+}
