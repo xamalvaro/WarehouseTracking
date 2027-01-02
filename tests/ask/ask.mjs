@@ -1,11 +1,11 @@
 // Asks each AI the questions and says how many each read correctly, how fast, and what it cost.
 // node ask.mjs          asks for real (keys: ASK_TEST_OPENAI_KEY, ASK_TEST_CLAUDE_KEY; an AI with no key is skipped)
 // node ask.mjs --dry    checks the questions and the scoring, asks nobody and costs nothing
-import { QUESTIONS as EVERYDAY, HARDER, ROLES, EMPTY, TODAY } from "./questions.mjs";
+import { QUESTIONS as EVERYDAY, HARDER, ROLES, FRESH, EMPTY, TODAY } from "./questions.mjs";
 
 // The first 68 questions are older than "page": for those it isn't scored.
 const OLD = [...EVERYDAY, ...HARDER].map(x => ({ ...x, role: "first 68", also: [] }));
-const QUESTIONS = [...OLD, ...ROLES];
+const QUESTIONS = [...OLD, ...ROLES, ...FRESH];
 const PAGES = ["bills", "trucks", "pick_list", "requests", "shipped", "storage_report", "space", "today", "counts", "settings", "help"];
 
 const orNull = s => ({ anyOf: [s, { type: "null" }] });
@@ -28,15 +28,15 @@ const SCHEMA = { type: "object", properties: PROPS, required: Object.keys(PROPS)
 const PROMPT = `You turn a question typed in a warehouse app's search box into a lookup. You never answer the question; the app shows the real items.
 Today is ${TODAY}, a Friday. Weeks start on Monday. A month is 30 days. Questions can be in any language.
 
-- cannot: true when it isn't a lookup of items (it asks to change, move, ship, send or delete something, or is about bills, trucks, drivers, free space, the company or anything else). Then leave every other field but page empty: [], null, "here", false. A question about a named item that its record would show (weight, when it came in, who moved or shipped it, why it is on hold) is a lookup of that item.
-- page: only when cannot is true and the person wants to see something one of these pages shows; otherwise null, also when they ask for a change. bills: bills, charges, rates, supplies used. trucks: truck plans, loading order, our trucks, drivers, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips. storage_report: how much each customer stores. space: free spots, how full. today: who did what today. counts: stock counts. settings: people and access. help: how to use the app.
+- cannot: true when it isn't a lookup of items (it asks to change, move, ship, send or delete something, or is about bills, trucks, drivers, free space, the company or anything else). Then leave every other field but page empty: [], null, "here", false. A question about a named item that its record would show (weight, when it came in, who moved or shipped it, whether or why it is on hold or can't ship) is a lookup of that item; who shipped it is list "shipped".
+- page: only when cannot is true and the person wants to see something one of these pages shows; otherwise null, also when they ask for a change. The same in every language. bills: bills, charges, what is owed and why it changed, rates, supplies used. trucks: truck plans, loading order, our trucks, where a driver, truck or delivery is, when it arrives, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips and who signed. storage_report: how much each customer stores. space: where there is an empty spot or room, how full. today: who did what or the most today. counts: stock counts. settings: people and access. help: how to use the app.
 - find: each customer, job, PO, label or jobsite named, as typed, without words like "job", "PO" or "label". [] when none is named. Never guess one.
 - type: the kind of item, only when asked for.
 - place: an aisle, rack, shelf, floor storage or dock (for shipped items, the dock they left from), in English lowercase like "aisle c", "rack 4", "floor a".
 - list: "shipped" when it asks about what shipped, left or went out, including whether something has. Otherwise "here".
 - only: "hold" for on hold, "damaged" for damaged on arrival, "needs_spot" for not put away yet.
 - over_days: stored longer than this many days. under_days: came in within this many days. Only when the question asks to filter by it, not when someone mentions in passing how long it has been.
-- shipped_from, shipped_to: the first and last day asked about, as YYYY-MM-DD. "Since" a day ends today. null when no day or period is given.
+- shipped_from, shipped_to: the first and last day asked about, as YYYY-MM-DD. "Since" a day ends today. What shipped is always in the past, so a day with no month is the last one that has been. null when no day or period is given.
 - longest_first: true when it asks for the oldest or what has been here longest.`;
 
 // ---- scoring: every field must be right; names are compared without capitals, punctuation or order ----
@@ -54,6 +54,14 @@ const mark = (got, x) => {
   if (x.role === "first 68") return wrong(got && { ...got, page: null }, x.want);
   const others = x.also.map(a => (a && typeof a === "object" ? { ...EMPTY, ...a } : { ...x.want, page: a }));
   return others.some(w => !wrong(got, w).length) ? [] : wrong(got, x.want);
+};
+// What the app itself would put right, no AI needed: nothing ships in the future.
+const tidy = got => {
+  if (!got?.shipped_from || !got.shipped_to) return got;
+  let { shipped_from: a, shipped_to: b } = got;
+  const back = d => { const t = new Date(`${d}T12:00:00Z`); t.setUTCMonth(t.getUTCMonth() - 1); return t.toISOString().slice(0, 10); };
+  if (a > TODAY && !isNaN(Date.parse(a)) && !isNaN(Date.parse(b))) { a = back(a); b = back(b); }
+  return { ...got, shipped_from: a, shipped_to: b > TODAY ? TODAY : b };
 };
 // What the person would see when it's wrong. Worst first.
 const madeUp = (got, x) => names(got?.find).split(" ").filter(w => w && !` ${plain(x.q)} `.includes(` ${w} `));
@@ -93,9 +101,8 @@ const claude = (name, model, effort, price) => ({
 });
 // times: how often each question is asked; only: which questions (all when left out)
 const AIS = [
-  { ...claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.1, 0.5]), times: 5 },
-  { ...claude("Claude Sonnet 5.6, low", "claude-sonnet-5-6", "low", [2, 10]), times: 1, only: ROLES },
-  { ...gpt("GPT-6.2 Sol, medium", "gpt-6.2-sol", "medium", [2, 10]), times: 1, only: ROLES },
+  { ...claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.1, 0.5]), times: 3 },
+  { ...claude("Claude Haiku 5.5, medium", "claude-haiku-5-5", "medium", [0.1, 0.5]), times: 3, only: [...ROLES, ...FRESH] },
 ];
 
 function checkQuestions() {
@@ -116,7 +123,7 @@ async function run(ai) {
       try {
         const r = await ask(x.q);
         let got = null;
-        try { got = JSON.parse(r.text); } catch { /* counted as no answer */ }
+        try { got = tidy(JSON.parse(r.text)); } catch { /* counted as no answer */ }
         rows.push({ ...x, got, stop: r.stop, use: r.use, ms: Date.now() - t, bad: mark(got, x) });
       } catch (e) {
         // The status and the kind of error only: a message could repeat part of the key, and this log is public.

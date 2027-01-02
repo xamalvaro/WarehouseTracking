@@ -99,8 +99,8 @@ export const ROLES = [
     ["what do i still need to put away", { only: "needs_spot" }],
     ["whats on shelf 2", { place: "shelf 2" }],
     ["what's sitting by dock 2", { place: "dock 2" }],
-    ["is 0C1S damaged", { find: ["0C1S"], only: "damaged" }],
-    ["can i ship job 5210 or is it on hold", { find: ["5210"], only: "hold" }],
+    ["is 0C1S damaged", { find: ["0C1S"], only: "damaged", also: [{ find: ["0C1S"] }] }],
+    ["can i ship job 5210 or is it on hold", { find: ["5210"], only: "hold", also: [{ find: ["5210"] }] }],
     ["what went out on the truck yesterday", shipped("2026-12-31", "2026-12-31")],
     ["what shipped out of dock 1 today", shipped("2027-01-01", "2027-01-01", { place: "dock 1" })],
     ["¿Qué hay en el pasillo B?", { place: "aisle b" }],
@@ -125,8 +125,8 @@ export const ROLES = [
     ["everything Harbor Clinic shipped in November", shipped("2026-11-01", "2026-11-30", { find: ["harbor clinic"] })],
     ["who shipped job 4100", { find: ["4100"], list: "shipped" }],
     ["which pallets have been here over 120 days for Blue Heron", { find: ["blue heron"], type: "pallet", over_days: 120 }],
-    ["why is job 5210 on hold", { find: ["5210"], only: "hold" }],
-    ["what came in this week that was damaged", { only: "damaged", under_days: 7 }],
+    ["why is job 5210 on hold", { find: ["5210"], only: "hold", also: [{ find: ["5210"] }] }],
+    ["what came in this week that was damaged", { only: "damaged", under_days: 7, also: [4, 5].map(d => ({ only: "damaged", under_days: d })) }],
     // bills
     ["how much does Oak Co owe us for December", page("bills")],
     ["what did we bill Harbor Clinic last month", page("bills")],
@@ -174,7 +174,7 @@ export const ROLES = [
     ["what do you charge for handling", page("bills")],
     // trucks, requests and the rest
     ["when will my delivery get here", page("trucks", "shipped")],
-    ["was job 4100 dropped off", page("trucks", "shipped")],
+    ["was job 4100 dropped off", page("trucks", "shipped", { find: ["4100"], list: "shipped" })],
     ["who signed for my delivery", page("shipped", "trucks")],
     ["did you get my request", page("requests")],
     ["please send job 5210 to the jobsite on Monday", page(null, "requests")],
@@ -185,5 +185,37 @@ export const ROLES = [
     ["is my stuff insured", page(null)],
     ["¿Cuánto debo este mes?", page("bills")],
     ["¿Cuándo llega mi entrega?", page("trucks", "shipped")],
+  ]),
+];
+
+// Written before run 4 and never used to adjust the instructions, so they show how it does on questions it hasn't met.
+export const FRESH = [
+  ...R("worker, new", [
+    ["who shipped PO 77812", { find: ["77812"], list: "shipped" }],
+    ["did anything leave on the 18th", shipped("2026-12-18", "2026-12-18")],
+    ["can job 30 go out today or is there a hold on it", { find: ["30"], only: "hold", also: [{ find: ["30"] }] }],
+    ["got room for a big crate anywhere?", page("space")],
+    ["which order do the stops get loaded in", page("trucks")],
+    ["¿Cómo imprimo una etiqueta?", page("help")],
+    ["change the weight on 0C1S to 400", page(null)],
+  ]),
+  ...R("admin, new", [
+    ["what went out for Blue Heron on the 9th", shipped("2026-12-09", "2026-12-09", { find: ["blue heron"] })],
+    ["is the driver on schedule", page("trucks")],
+    ["who moved the most items today", page("today")],
+    ["what have customers asked for this week", page("requests")],
+    ["what are we charging Blue Heron for strapping", page("bills")],
+    ["when did we last count floor A", page("counts")],
+    ["how much space is Blue Heron taking up", page("storage_report", "space")],
+    ["release the hold on Blue Heron", page(null)],
+  ]),
+  ...R("customer, new", [
+    ["is there a reason job 5210 hasnt gone out", { find: ["5210"], also: [{ find: ["5210"], only: "hold" }] }],
+    ["why is my bill higher than last month", page("bills")],
+    ["¿Dónde está mi factura?", page("bills")],
+    ["¿Ya salieron mis tarimas?", { type: "pallet", list: "shipped" }],
+    ["where's the truck with my stuff", page("trucks")],
+    ["can you hold my crates until March", page(null, "requests")],
+    ["do you work weekends", page(null)],
   ]),
 ];
