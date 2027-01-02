@@ -3,6 +3,7 @@
 import { put, get, list, remove } from "../seed.mjs";
 import { codeFor } from "../../src/model.js";
 import { viewKey } from "../../src/storage.js";
+import { DEFAULT_LAYOUT, normalize } from "../../src/layout.js";
 import { BASE, SHOTS, devices, ok, until, person, tapSizes, tall44, openScan, closeScan, typeCode } from "./tools.mjs";
 
 const CO = "Refusal Test Co", view = viewKey(CO), ids = ["rfA", "rfB", "rfC"], codes = ids.map((_, k) => codeFor(960 + k));
@@ -91,6 +92,21 @@ await allIn(3);
 const before = (await get("views/" + view))?.count;
 await Q.evaluate(() => { Object.defineProperty(document, "hidden", { value: true, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
 ok("hiding the map right after shipping saves the customer's page", before !== 0 && !!(await until(async () => (await get("views/" + view))?.count === 0, 5000)), JSON.stringify([before, (await get("views/" + view))?.count]));
+
+// A floor plan with no dock yet: nothing can ship from "Dock 0", whose packing slip the database refuses (found on the Test copy, 2027-01-01).
+{
+  const was = await get("meta/layout"), rev = was?.rev || 0, items = was?.items || normalize(DEFAULT_LAYOUT).items;
+  const plan = (items, n) => put("meta/layout", { v: 3, items, rev: rev + n, updatedBy: "Test", updatedAt: Date.now() });
+  await seed({ ch: new Date() });
+  await put("meta/picklist", { ids, picked: ids });
+  ok("no dock: with docks on the plan, Ship is there", !!(await until(async () => /Ship 3 picked items/.test(await Q.textContent("#pickBody")))));
+  await plan(items.filter(i => i.kind !== "dock"), 1);
+  ok("…with none, the pick list says to add one, and has no Ship button", !!(await until(async () => /no dock yet.*Edit floor plan/s.test(await Q.textContent("#pickBody")) && !(await Q.$('#pickBody [data-pk="ship"]')))), (await Q.textContent("#pickBody")).slice(-200));
+  await plan(items, 2);
+  ok("…and a dock added by someone else brings Ship back", !!(await until(async () => !/no dock yet/.test(await Q.textContent("#pickBody")) && !!(await Q.$('#pickBody [data-pk="ship"]')))));
+  if (was) await put("meta/layout", { ...was, rev: rev + 3, updatedAt: Date.now() });
+  else await remove("meta/layout");
+}
 
 await ben.ctx.close();
 for (const r of await slips()) { await remove(`views/${view}/shipped/${r.id}`).catch(() => {}); await remove("shipments/" + r.id); }

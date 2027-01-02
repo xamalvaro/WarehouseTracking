@@ -30,6 +30,14 @@ export const SABOTAGE = [
     put: "    if (off.length || !off.length) return;\n",
     fails: ["…one packing slip, and one on the customer's page, without it"],
   },
+  // Test copy, 2027-01-01: with no dock on the plan, the pick list shipped from "Dock 0", with no packing slip kept.
+  {
+    name: "pick list: Ship is offered with no dock on the plan",
+    file: "src/app/lists/pick-list.js",
+    find: "if (ready && !docks.length)",
+    put: "if (ready && docks.length > 99)",
+    fails: ["…with none, the pick list says to add one, and has no Ship button"],
+  },
   // QA 2027-01-01 (Q4): a request said Accepted for good, after everything on it had shipped.
   {
     name: "customer requests: a request whose items shipped still says Accepted",

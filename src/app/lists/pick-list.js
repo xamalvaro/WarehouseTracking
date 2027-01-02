@@ -207,8 +207,11 @@ export function renderPick() {
     const ready = its.filter(i => !i.shippedAt && !onHold(i) && PL.picked.includes(i.id)).length;
     if (t.held)
       h += `<p class="msg bad">${plural(t.held, "item is", "items are")} on hold: ${t.held === 1 ? "it can't" : "they can't"} be picked or shipped until an admin releases ${t.held === 1 ? "it" : "them"}.</p>`;
-    if (ready)
-      h += `<div class="shipbar"><label>Ship from<select id="pickDock">${LAYOUT.filter(o => o.kind === "dock")
+    const docks = LAYOUT.filter(o => o.kind === "dock");
+    if (ready && !docks.length)
+      h += `<p class="msg bad">Your floor plan has no dock yet, so nothing can ship. An admin adds one in Edit floor plan.</p>`;
+    else if (ready)
+      h += `<div class="shipbar"><label>Ship from<select id="pickDock">${docks
         .map((_, k) => `<option value="${k + 1}">Dock ${k + 1}</option>`)
         .join(
           "",
@@ -330,6 +333,7 @@ export function wirePickList() {
           return it && !it.shippedAt && !onHold(it);
         });
       const moved = shipItems(ids, n);
+      if (!moved.length) return renderPick();
       changed();
       toast(`Shipped ${plural(moved.length, "item", "items")} from Dock ${n}.`, { undo: true });
       // The packing slips are offered at the top of the list (slipsHtml).
