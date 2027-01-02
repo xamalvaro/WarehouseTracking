@@ -766,7 +766,7 @@ try {
   await A.evaluate(() => (window.print = () => (window.__sheet = document.querySelector("#printArea").innerHTML)));
   const paper = async () => { await A.click("#tkPrint"); return A.evaluate(() => { const d = document.createElement("div"); d.innerHTML = window.__sheet || ""; return [".shaxles", ".shhold"].map(s => d.querySelector(s)?.textContent || "").join(" "); }); };
   const slid = await text(A, "#tkHoldList"), feet = /^Bar at (\d ft(?: \d+ in)?) from the front wall/.exec(slid)?.[1], slidOver = await axles(), slidPaper = await paper();
-  await A.locator("#tkAxles").scrollIntoViewIfNeeded();
+  await A.locator("#tkAxleRows").scrollIntoViewIfNeeded();
   await A.screenshot({ path: SHOTS + "truck-phone-day-slid.png" });
   await A.click("#tkStart");
   const step1 = await step();
@@ -781,11 +781,13 @@ try {
   const mvOver = await text(A, "#tkMvAxles");
   await A.click("#tkDone");
   const full = await axles(), overBox = await text(A, "#tkAxOver"), onPaper = await paper();
-  await A.locator("#tkAxles").scrollIntoViewIfNeeded();
+  await A.locator("#tkAxleRows").scrollIntoViewIfNeeded();
   await A.screenshot({ path: SHOTS + "truck-phone-day-axles.png" });
   await A.click('[data-tleg="1"]');
   const after1 = await axles();
   ok("Too much on the front axle: it says so in words, by how much and which way to move it, and what is left after stop 1", /^Front axle 10,\d\d0 of 10,000 lbs · over ?Rear axle .* · OK ?Whole truck 25,300 of 26,000 lbs · close$/.test(full) && /^Front axle over by \d+ lbs ?A weigh station can make you reload\. Move heavy items toward the doors\.$/.test(overBox) && /over/.test(await text(A, '[data-tleg="0"]')) && !/over/.test(await text(A, '[data-tleg="1"]')) && /Front axle 9,\d\d0 of 10,000 lbs · close.*Whole truck 20,800/.test(after1), [full, overBox, after1].join(" | "));
+  const below = await A.evaluate(() => ["#tkAxOver", "#tkStops", "#tkStart", "#tkAxleRows", "#tkOrder"].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top)));
+  ok("On a phone the axle that is over is said first, then the stops, Start loading, the weights and the order (review 8)", below.every((t, i) => !i || t > below[i - 1]), below.join());
   ok("…and the loading sheet has it", onPaper.includes(/Front axle (.*? over)/.exec(full)?.[1]) && /Weigh a heavy load/.test(onPaper), onPaper);
   await A.click('[data-tleg="0"]');
   await A.click("#tkMove");

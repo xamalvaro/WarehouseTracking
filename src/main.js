@@ -51,6 +51,8 @@ function gate(title, msg, opts = {}) {
   $("gateOut").hidden = !opts.signOut;
   $("gLeave").hidden = true;
 }
+// The demo folds staff sign-in away (demoButton); everywhere else it is always open.
+function openStaff() { $("gStaffShow").hidden = true; $("gStaff").hidden = false; }
 // A line under a sign-in form: bad (red) or not.
 function say(id, text, bad = true) { const m = $(id); m.textContent = text; m.classList.toggle("bad", bad); m.classList.toggle("ok", !bad && !!text); }
 function openUp() { $("gate").hidden = true; document.body.classList.remove("locked"); }
@@ -215,6 +217,7 @@ function boot(app) {
         gate("Warehouse map", SIGN_IN_WORDS, { signIn: true });
         const once = k => { try { const v = sessionStorage.getItem(k) === "1"; sessionStorage.removeItem(k); return v; } catch (x) { return false; } };
         const left = once("wm-copy-left"), failed = once("wm-switch-failed");
+        if (left || failed) openStaff();
         if (left) say("gSignInMsg", "Signed out, but the map saved on this device couldn't be removed. Clear this site's data in the browser.");
         else if (failed) say("gSignInMsg", "Couldn't switch account. Sign in again.");
         return;
@@ -325,7 +328,7 @@ function boot(app) {
     App.start();
     openUp();
     showNews("map", knownPhone);
-    if (COPY.demo && !onBills) showDemoCard();
+    if (COPY.demo && !onBills) showDemoCard(App);
     if (EMU) window.__app = { ready: true, peek: App._peek, lists: App._lists, uid: () => Sync.uid(), v3d: App._v3d, truck3d: App._truck3d };
     if (navigator.onLine) {
       Sync.cleanup().catch(() => {});
@@ -481,6 +484,9 @@ function reportErrors(app, auth) {
 function demoButton(app, auth) {
   $("gDemo").hidden = false;
   $("acctBuy").hidden = false;
+  // Staff sign-in waits behind one link: a buyer needs none of it.
+  $("gStaff").hidden = true;
+  $("gStaffShow").addEventListener("click", () => { openStaff(); $("gateBtn").focus(); });
   $("gateBtn").classList.remove("go");
   const all = [$("gDemoBtn"), ...document.querySelectorAll("[data-demo]")];
   let fns = null;
@@ -509,19 +515,22 @@ function demoButton(app, auth) {
   for (const b of all) b.addEventListener("click", () => open(b));
 }
 // Once the map opens on a demo copy: what the demo is, once per visit (a reload in the same tab doesn't show it again).
-function showDemoCard() {
+// It is the tour's welcome too: Take the tour or Look around, so no second card follows it.
+function showDemoCard(App) {
   try { if (sessionStorage.getItem("wm-demo-seen")) return; sessionStorage.setItem("wm-demo-seen", "1"); } catch (e) { /* private mode: shown each time */ }
   if ($("newsCard")) return;
   const card = document.createElement("aside");
   card.id = "demoCard"; card.className = "newscard"; card.setAttribute("aria-labelledby", "demoTitle");
-  const h = Object.assign(document.createElement("h2"), { id: "demoTitle", textContent: "This is the demo" });
+  const h = Object.assign(document.createElement("h2"), { id: "demoTitle", textContent: "Welcome to the demo" });
   const ul = document.createElement("ul");
   for (const l of ["Every item, customer and person here is made up.", "You're an admin: try scanning, the pick list, the 3D view and Settings.",
     "Others may be trying it too. Everything goes back to the sample at 3 AM (Pacific time) each night."])
     ul.append(Object.assign(document.createElement("li"), { textContent: l }));
-  const b = Object.assign(document.createElement("button"), { type: "button", className: "btn", id: "demoOk", textContent: "Got it" });
-  b.onclick = () => { card.remove(); document.body.style.removeProperty("--newsH"); };
-  card.append(h, ul, b);
+  const close = () => { card.remove(); document.body.style.removeProperty("--newsH"); App.tourSeen(); };
+  const button = (id, cls, words, press) => Object.assign(document.createElement("button"), { type: "button", className: cls, id, textContent: words, onclick: press });
+  const btns = Object.assign(document.createElement("div"), { className: "btns" });
+  btns.append(button("demoTour", "btn go", "Take the 2-minute tour", () => { close(); App.startTour("all", { welcome: false }); }), button("demoOk", "btn", "Look around", close));
+  card.append(h, ul, btns);
   document.body.appendChild(card);
   document.body.style.setProperty("--newsH", card.offsetHeight + "px");
 }

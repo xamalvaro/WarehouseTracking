@@ -61,6 +61,7 @@ export { fromServer } from "./app/data/from-server.js";
 export { _v3d } from "./app/map/view-3d.js";
 export { _truck3d } from "./app/truck/look-3d.js";
 export { account } from "./app/settings/account-menu.js";
+export { startTour, markSeen as tourSeen } from "./tour.js";
 
 // Each screen's taps and first drawing, in this order: two listeners for the same tap or key run in the order they
 // were added (standard 31), so a new screen goes last unless it must hear a tap first.

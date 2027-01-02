@@ -155,13 +155,16 @@ const seenNow = () => {
     return "admin"; // private mode: never shown by itself (Help still plays it)
   }
 };
-function markSeen() {
+export function markSeen() {
   try {
-    localStorage.setItem(tourKey(D.email()), D.admin() ? "admin" : "worker");
+    localStorage.setItem(tourKey(D.email()), isAdmin() ? "admin" : "worker");
   } catch (e) {
     /* private mode */
   }
 }
+
+// Everyone on a demo copy is its admin, known before the database says so: its card can be pressed the moment the map opens.
+const isAdmin = () => D.demo || D.admin();
 
 export const touring = () => !!T.card;
 
@@ -185,12 +188,13 @@ export function endTour() {
   if (menu) D.acctMenu(false);
 }
 
-// part: "all" or "admin". Started by itself (the first time) or from Help.
-export function startTour(part = "all") {
+// part: "all" or "admin". Started by itself (the first time) or from Help. welcome: false leaves out the first stop, for
+// the demo card (src/main.js), which has just said it.
+export function startTour(part = "all", { welcome = true } = {}) {
   if (!D) return;
   endTour();
   D.coachEnd();
-  const stops = tourStops(D.admin(), part, D.demo, D.ask);
+  const stops = tourStops(isAdmin(), part, D.demo, D.ask).filter(s => welcome || s.id !== "hi");
   if (!stops.length) return;
   markSeen();
   T.stops = stops;
@@ -231,7 +235,7 @@ function show(i) {
     n = T.stops.length,
     last = i === n - 1,
     first = i === 0,
-    admin = D.admin(),
+    admin = isAdmin(),
     part = T.stops[0].id === "admin" ? "admin" : "all";
   screenFor(s);
   const label = s.id === "hi" ? "Welcome" : s.id === "admin" ? "Admin part" : `${i + 1} of ${n}`;
@@ -335,7 +339,7 @@ function place() {
 // Starts the tour by itself once it's due and nothing else is in the way (checked every 1.5 s, cheap).
 function check() {
   if (T.card || !D.email() || !D.canStart()) return;
-  const due = tourDue(seenNow(), D.admin());
+  const due = tourDue(seenNow(), isAdmin());
   if (due) startTour(due);
 }
 

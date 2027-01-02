@@ -182,6 +182,17 @@
  .tkplanbtns{flex-wrap:wrap;margin:0;padding:0 10px 8px}.tkplanbtns .btn{flex:1 1 auto;justify-content:center}
  .tkside{border:0;overflow:visible;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
+/* Start loading comes before the weights and straps (review 8): the stops and the buttons, then the weights, then the whole
+   order. What is over its limit (an axle, the liftgate) goes above them all, so it is never scrolled past. */
+@media (max-width:760px),(max-height:500px){
+ .tkside:not(.tksteps){display:flex;flex-direction:column}
+ #tkAxles:not([hidden]),#tkLoad:not([hidden]){display:contents}
+ #tkAxOver,#tkLift,#tkBehind{order:1}
+ #tkStopBox,#tkOut{order:2}
+ #tkGot,#tkHand,.tkgo{order:3}
+ #tkAxles>:not(#tkAxOver),#tkHold,#tkStackBox,#tkPick{order:4}
+ #tkLoad>h3,#tkOrder{order:5}
+}
 @media (max-width:760px){
  .tktools{padding:8px 10px}.tktools .btn{padding:8px 9px;font-size:13px}
  .tkplanbtns .btn{padding:8px 6px;font-size:13px}

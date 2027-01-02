@@ -98,8 +98,8 @@ try {
   // ---- Try the demo, the first press on a copy just published ----
   const A = await visitor(), P = A.page;
   const shown = await P.evaluate(() => ({ demo: !document.getElementById("gDemo").hidden, googleGo: document.getElementById("gateBtn").classList.contains("go"), words: document.getElementById("gateMsg").textContent }));
-  ok("9C: the demo's sign-in screen offers Try the demo first, Sign in with Google below it as a plain button", shown.demo && !shown.googleGo && /^See where every pallet is/.test(shown.words), JSON.stringify(shown));
-  const sz = await tapSizes(P, "#gDemoBtn, #gateBtn");
+  ok("9C: the demo's sign-in screen offers Try the demo, with staff sign-in folded behind a link", shown.demo && (await P.isHidden("#gateBtn")) && (await P.isHidden("#gSignInForm")) && (await P.isVisible("#gStaffShow")) && !shown.googleGo && /^See where every pallet is/.test(shown.words), JSON.stringify(shown));
+  const sz = await tapSizes(P, "#gDemoBtn, #gStaffShow");
   ok("9C: …both buttons are at least 44 px tall", sz.length === 2 && sz.every(s => s.h >= 43.5), JSON.stringify(sz));
   ok("the demo's first screen has Get this for my warehouse, a link out, at least 44 px tall", (await tapSizes(P, "#gDemoBuy")).every(s => s.h >= 43.5) && /^https:/.test(await P.getAttribute("#gDemoBuy", "href")) && (await P.isVisible("#gDemoBuy")));
   await P.screenshot({ path: SHOTS + "demo-signin-desktop.png" });
@@ -148,13 +148,19 @@ try {
   // A buyer's own phone, new to the map: the first-time tour (TR) comes once the demo card is closed.
   const B = await visitor({ ...devices["Pixel 7"] }, { tour: true });
   await B.page.screenshot({ path: SHOTS + "demo-signin-phone.png" });
+  // Opened, the screen is taller than the phone: its last links are reached by scrolling.
+  await B.page.click("#gStaffShow");
+  const staffUp = (await B.page.isVisible("#gateBtn")) && (await B.page.isVisible("#gSignInForm"));
+  await B.page.click('#gSignIn [data-gate="forgot"]', { timeout: 3000 }).catch(() => {});
+  ok("on a phone, Sign in with an account opens staff sign-in, and Forgot password? at its end can be reached", staffUp && (await B.page.isVisible("#gForgot")));
+  await B.page.click('#gForgot [data-gate="signin"]', { timeout: 3000 }).catch(() => {});
   ok("9C: on a phone, after a visitor changed the demo account's email, Try the demo still opens the map as the demo admin", (await tryIt(B.page)) && (await auth.getUser(DEMO_UID)).email === DEMO_EMAIL);
   const card = await B.page.evaluate(() => { const c = document.getElementById("demoCard"); if (!c) return null; const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
   ok("9C: …the demo card fits the phone's screen", card === true);
   await B.page.screenshot({ path: SHOTS + "demo-map-phone.png" });
-  await B.page.click("#demoOk");
+  await B.page.click("#demoTour");
   const tour = await B.page.waitForSelector("#tourCard", { state: "visible", timeout: 8000 }).then(t => t.textContent()).catch(() => "");
-  ok("TR: …once the demo card is closed, the first-time tour starts, with its admin part (Hi there, not the demo account's name)", /^Hi there,/.test(tour.replace(/^\s*Welcome\s*/, "")) && /Just the admin part/.test(tour), tour.slice(0, 120));
+  ok("TR: …its Take the tour starts the first-time tour at its first stop, without a second welcome", /^\s*1 of \d+\s*Scan does most of the work/.test(tour), tour.slice(0, 120));
   // The end of the demo's tour (DEMO_STOPS): the sample file, imported through the screen, then found by search.
   const T = B.page, press = what => T.click(`#tourCard [data-tour="${what}"]`, { timeout: 5000 }), im = {};
   // The ring round it, and all of it on the phone's screen with the tour's card not over it.
@@ -163,8 +169,7 @@ try {
     return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && g.top <= r.top + 1 && g.bottom >= r.bottom - 1 && (c.top >= r.bottom || c.bottom <= r.top);
   }, sel), 4000);
   try {
-    await press("adminpart");
-    for (let k = 0; k < 8 && !/Import a few/.test(await T.textContent("#tourTitle")); k++) await press("next");
+    for (let k = 0; k < 14 && !/Import a few/.test(await T.textContent("#tourTitle")); k++) await press("next");
     im.button = !!(await clear("#importSample"));
     im.tall = (await tapSizes(T, "#importSample")).every(s => s.h >= 43.5);
     await T.screenshot({ path: SHOTS + "demo-sample-phone.png" });
@@ -220,9 +225,10 @@ try {
   ok("no errors on that phone", C.errors.length === 0, C.errors.slice(0, 3).join(" | "));
   await C.ctx.close();
   // ---- Ask (ADR 0035): the button with the star, its panel, and the server part behind it ----
-  const Q = await visitor({ ...devices["Pixel 7"] }), qp = Q.page;
+  const Q = await visitor({ ...devices["Pixel 7"] }, { tour: true }), qp = Q.page;
   await tryIt(qp);
   await qp.click("#demoOk");
+  ok("TR: Look around on the demo card: no tour follows it", (await qp.evaluate(() => localStorage.getItem("wm-tour:demo@example.com"))) === "admin" && !(await qp.$("#tourCard")));
   const answer = p => until(async () => { const t = await p.textContent("#askAns"); return !/Looking/.test(t) && t; }, 15000);
   const ask = async (p, q, a) => { if (a) ANSWERS[q] = a; await p.fill("#askQ", q); await p.press("#askQ", "Enter"); return (await answer(p)) || ""; };
   await qp.click("#q");

@@ -39,8 +39,9 @@
     <p class="msg bad" id="gDemoMsg" role="status" aria-live="polite"></p>
     <!-- A buyer who likes it: the same place as Help's Contact support. Also in the account menu (#acctBuy). -->
     <div class="gdemobuy"><p>Like it? Get your own, set up with your racks.</p><a class="btn" id="gDemoBuy" href="https://alvaroscustomsoftware.com" target="_blank" rel="noopener">Get this for my warehouse</a></div>
-    <p class="gateor" aria-hidden="true"><span>or sign in</span></p>
+    <button class="linkbtn" id="gStaffShow" type="button">Sign in with an account</button>
    </div>
+   <div id="gStaff">
    <div class="btns"><button class="btn go" id="gateBtn" type="button">Sign in with Google</button></div>
    <p class="gateor" aria-hidden="true"><span>or with email</span></p>
    <form class="form gateform" id="gSignInForm" novalidate>
@@ -50,6 +51,7 @@
     <p class="msg bad" id="gSignInMsg" role="status" aria-live="polite"></p>
    </form>
    <p class="gatelinks"><button class="linkbtn" type="button" data-gate="forgot">Forgot password?</button><button class="linkbtn" type="button" data-gate="create">First time? Create a password</button></p>
+   </div>
   </div>
   <form class="form gateform gview" id="gCreate" novalidate hidden>
    <label>Your name<input name="name" type="text" autocomplete="name" autocapitalize="words" maxlength="60"></label>

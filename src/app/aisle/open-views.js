@@ -84,7 +84,7 @@ export function zoomFrames(walk) {
 }
 // What fades while the plan zooms into an aisle or floor storage and back: every card but the plan, one by one (on a
 // phone their columns are display: contents, which can't fade), and the plan's heading.
-export const ovCards = () => [...document.querySelectorAll("#ovside > *, .two, #spaceCard, .planhead")];
+export const ovCards = () => [...document.querySelectorAll("#ovside > *, .two > *, #spaceCard, .planhead")];
 export function stageIntoView() {
   const top = $(".top"),
     h = getComputedStyle(top).position === "sticky" ? top.offsetHeight : 0,
