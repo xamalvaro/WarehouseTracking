@@ -11,8 +11,7 @@ const PAGES = ["items", "bills", "trucks", "pick_list", "requests", "shipped", "
 const orNull = s => ({ anyOf: [s, { type: "null" }] });
 const pick = (...xs) => orNull({ type: "string", enum: xs });
 const PROPS = {
-  cannot: { type: "boolean" },
-  unsure: { type: "boolean" },
+  kind: { type: "string", enum: ["items", "page", "no", "unsure"] },
   page: pick(...PAGES),
   find: { type: "array", items: { type: "string" } },
   type: pick("pallet", "crate", "box", "unpalletized", "stock"),
@@ -29,9 +28,14 @@ const SCHEMA = { type: "object", properties: PROPS, required: Object.keys(PROPS)
 const PROMPT = `You turn a question typed in a warehouse app's search box into a lookup. You never answer the question; the app shows the real items.
 Today is ${TODAY}, a Friday. Weeks start on Monday. A month is 30 days. Questions can be in any language.
 
-- cannot: true when it isn't a lookup of items (it asks to change, move, ship, send or delete something, or is about bills, trucks, drivers, free space, the company or anything else). Then leave every other field but page empty: [], null, "here", false. A question about a named item that its record would show (weight, when it came in, who moved or shipped it, whether or why it is on hold or can't ship) is a lookup of that item; who shipped it is list "shipped".
-- unsure: true when you would have to guess what they mean: it points at something without naming it ("it", "that one", "the other ones"), names nothing that can be looked up, or could mean two lookups that show different things. Short or misspelled is fine when the meaning is clear: a lone name or number is a clear lookup, and so is a question about everything they have. When unsure is true, cannot is false, page is the likeliest page, and the rest is empty.
-- page: only when cannot or unsure is true and the person wants to see something one of these pages shows; otherwise null, also when they ask for a change. The same in every language. items: what is in storage. bills: bills, charges, what is owed and why it changed, rates, supplies used. trucks: truck plans, loading order, our trucks, where a driver, truck or delivery is, when it arrives, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips and who signed. storage_report: how much each customer stores. space: where there is an empty spot or room, how full. today: who did what or the most today. counts: stock counts. settings: people and access. help: how to use the app.
+First choose kind, one of four:
+- "items": it asks about stored or shipped items, one or many. A question about a named item that its record would show (weight, when it came in, who moved or shipped it, whether or why it is on hold or can't ship) counts; who shipped it is list "shipped".
+- "page": it asks about something else that one of these pages shows. Put that page in page.
+  bills: bills, charges, what is owed and why it changed, rates, supplies used. trucks: truck plans, loading order, our trucks, where a driver, truck or delivery is, when it arrives, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips and who signed. storage_report: how much each customer stores. space: where there is an empty spot or room, how full. today: who did what or the most today. counts: stock counts. settings: people and access. help: how to use the app.
+- "no": it asks to change, move, ship, send, print or delete something, or about something no page shows.
+- "unsure": you would have to guess what they mean. It points at something without naming it ("it", "that one", "the other ones") or could mean two different lookups. Put the likeliest page in page ("items" is what is in storage). Short or misspelled is fine when the meaning is clear: a lone name or number is a clear "items", and so is a question about everything they have.
+The same in every language. Unless kind is "items", leave every field below empty: [], null, "here", false.
+
 - find: each customer, job, PO, label or jobsite named, as typed, without words like "job", "PO" or "label". [] when none is named. Never guess one.
 - type: the kind of item, only when asked for.
 - place: an aisle, rack, shelf, floor storage or dock (for shipped items, the dock they left from), in English lowercase like "aisle c", "rack 4", "floor a".
@@ -60,8 +64,10 @@ const mark = (got, x) => {
   return others.some(w => !wrong(got, w).length) ? [] : wrong(got, x.want);
 };
 // What the app itself would put right, no AI needed: nothing ships in the future.
-const tidy = got => {
-  if (!got?.shipped_from || !got.shipped_to) return got;
+const tidy = raw => {
+  const { kind, ...rest } = raw;
+  const got = { ...rest, cannot: kind === "page" || kind === "no", unsure: kind === "unsure", page: kind === "items" || kind === "no" ? null : rest.page };
+  if (!got.shipped_from || !got.shipped_to) return got;
   let { shipped_from: a, shipped_to: b } = got;
   const back = d => { const t = new Date(`${d}T12:00:00Z`); t.setUTCMonth(t.getUTCMonth() - 1); return t.toISOString().slice(0, 10); };
   if (a > TODAY && !isNaN(Date.parse(a)) && !isNaN(Date.parse(b))) { a = back(a); b = back(b); }
@@ -109,7 +115,7 @@ const AIS = [{ ...claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.
 function checkQuestions() {
   if (new Set(QUESTIONS.map(x => x.q)).size !== QUESTIONS.length) throw new Error("A question is there twice.");
   for (const { q, want } of QUESTIONS) {
-    const bad = Object.keys(want).filter(k => !(k in PROPS));
+    const bad = Object.keys(want).filter(k => !(k in EMPTY));
     if (bad.length || wrong(want, want).length) throw new Error(`Check the answer to "${q}"`);
     const other = { ...want, cannot: !want.cannot }, more = { ...want, find: [...want.find, "zzz"] };
     if (!wrong(other, want).length || (!want.cannot && !wrong(more, want).length)) throw new Error(`The scoring can't fail "${q}"`);
