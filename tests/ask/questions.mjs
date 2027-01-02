@@ -219,3 +219,10 @@ export const FRESH = [
     ["do you work weekends", page(null)],
   ]),
 ];
+
+// Too vague to look up (Alvaro, 2027-01-02: when it isn't sure, point to a page). Right when it says it isn't sure, or can't.
+export const VAGUE = [
+  ...["where is it", "did it go out", "the big one", "what about the other ones", "is mine ready", "check on the stuff we talked about"],
+  ...["that pallet from before", "can you look it up", "the one Mike was asking about, you know which", "is that normal", "same as yesterday please"],
+  ...["4100 or 4200 or something like that, came in or went out, not sure", "the late ones", "¿dónde está eso?", "everything ok with the order?", "the usual", "any update?", "whats the status"],
+].map(q => ({ ...Q(q, {}), role: "vague", also: [], vague: true }));

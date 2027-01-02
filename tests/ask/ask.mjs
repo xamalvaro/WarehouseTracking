@@ -1,17 +1,18 @@
 // Asks each AI the questions and says how many each read correctly, how fast, and what it cost.
 // node ask.mjs          asks for real (keys: ASK_TEST_OPENAI_KEY, ASK_TEST_CLAUDE_KEY; an AI with no key is skipped)
 // node ask.mjs --dry    checks the questions and the scoring, asks nobody and costs nothing
-import { QUESTIONS as EVERYDAY, HARDER, ROLES, FRESH, EMPTY, TODAY } from "./questions.mjs";
+import { QUESTIONS as EVERYDAY, HARDER, ROLES, FRESH, VAGUE, EMPTY, TODAY } from "./questions.mjs";
 
 // The first 68 questions are older than "page": for those it isn't scored.
 const OLD = [...EVERYDAY, ...HARDER].map(x => ({ ...x, role: "first 68", also: [] }));
-const QUESTIONS = [...OLD, ...ROLES, ...FRESH];
-const PAGES = ["bills", "trucks", "pick_list", "requests", "shipped", "storage_report", "space", "today", "counts", "settings", "help"];
+const QUESTIONS = [...OLD, ...ROLES, ...FRESH, ...VAGUE];
+const PAGES = ["items", "bills", "trucks", "pick_list", "requests", "shipped", "storage_report", "space", "today", "counts", "settings", "help"];
 
 const orNull = s => ({ anyOf: [s, { type: "null" }] });
 const pick = (...xs) => orNull({ type: "string", enum: xs });
 const PROPS = {
   cannot: { type: "boolean" },
+  unsure: { type: "boolean" },
   page: pick(...PAGES),
   find: { type: "array", items: { type: "string" } },
   type: pick("pallet", "crate", "box", "unpalletized", "stock"),
@@ -29,7 +30,8 @@ const PROMPT = `You turn a question typed in a warehouse app's search box into a
 Today is ${TODAY}, a Friday. Weeks start on Monday. A month is 30 days. Questions can be in any language.
 
 - cannot: true when it isn't a lookup of items (it asks to change, move, ship, send or delete something, or is about bills, trucks, drivers, free space, the company or anything else). Then leave every other field but page empty: [], null, "here", false. A question about a named item that its record would show (weight, when it came in, who moved or shipped it, whether or why it is on hold or can't ship) is a lookup of that item; who shipped it is list "shipped".
-- page: only when cannot is true and the person wants to see something one of these pages shows; otherwise null, also when they ask for a change. The same in every language. bills: bills, charges, what is owed and why it changed, rates, supplies used. trucks: truck plans, loading order, our trucks, where a driver, truck or delivery is, when it arrives, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips and who signed. storage_report: how much each customer stores. space: where there is an empty spot or room, how full. today: who did what or the most today. counts: stock counts. settings: people and access. help: how to use the app.
+- unsure: true when you would have to guess what they mean: it points at something without naming it ("it", "that one", "the other ones"), names nothing that can be looked up, or could mean two lookups that show different things. Short or misspelled is fine when the meaning is clear: a lone name or number is a clear lookup, and so is a question about everything they have. When unsure is true, cannot is false, page is the likeliest page, and the rest is empty.
+- page: only when cannot or unsure is true and the person wants to see something one of these pages shows; otherwise null, also when they ask for a change. The same in every language. items: what is in storage. bills: bills, charges, what is owed and why it changed, rates, supplies used. trucks: truck plans, loading order, our trucks, where a driver, truck or delivery is, when it arrives, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips and who signed. storage_report: how much each customer stores. space: where there is an empty spot or room, how full. today: who did what or the most today. counts: stock counts. settings: people and access. help: how to use the app.
 - find: each customer, job, PO, label or jobsite named, as typed, without words like "job", "PO" or "label". [] when none is named. Never guess one.
 - type: the kind of item, only when asked for.
 - place: an aisle, rack, shelf, floor storage or dock (for shipped items, the dock they left from), in English lowercase like "aisle c", "rack 4", "floor a".
@@ -51,6 +53,8 @@ export function wrong(got, want) {
 
 // Right if it matches the answer or one of the other right answers. The first 68 don't score "page".
 const mark = (got, x) => {
+  if (x.vague) return got && (got.unsure || got.cannot) ? [] : ["guessed"];
+  if (got?.unsure) return ["unsure"];
   if (x.role === "first 68") return wrong(got && { ...got, page: null }, x.want);
   const others = x.also.map(a => (a && typeof a === "object" ? { ...EMPTY, ...a } : { ...x.want, page: a }));
   return others.some(w => !wrong(got, w).length) ? [] : wrong(got, x.want);
@@ -65,8 +69,8 @@ const tidy = got => {
 };
 // What the person would see when it's wrong. Worst first.
 const madeUp = (got, x) => names(got?.find).split(" ").filter(w => w && !` ${plain(x.q)} `.includes(` ${w} `));
-const KINDS = ["named something nobody typed", "showed items for a question it can't answer", "showed the wrong items", "said it can't, but it could", "pointed to the wrong page", "no answer"];
-const kind = r => !r.got ? 5 : madeUp(r.got, r).length ? 0 : r.bad[0] === "cannot" ? (r.want.cannot ? 1 : 3) : r.bad[0] === "page" ? 4 : 2;
+const KINDS = ["named something nobody typed", "showed items for a question it can't answer", "showed the wrong items", "said it can't, but it could", "pointed to the wrong page", "no answer", "guessed at a vague question", "said it isn't sure, but it was clear"];
+const kind = r => !r.got ? 5 : r.bad[0] === "guessed" ? 6 : r.bad[0] === "unsure" ? 7 : madeUp(r.got, r).length ? 0 : r.bad[0] === "cannot" ? (r.want.cannot ? 1 : 3) : r.bad[0] === "page" ? 4 : 2;
 
 const keys = { openai: process.env.ASK_TEST_OPENAI_KEY, claude: process.env.ASK_TEST_CLAUDE_KEY };
 const OPTS = { timeout: 60_000, maxRetries: 2 };
@@ -100,10 +104,7 @@ const claude = (name, model, effort, price) => ({
   },
 });
 // times: how often each question is asked; only: which questions (all when left out)
-const AIS = [
-  { ...claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.1, 0.5]), times: 3 },
-  { ...claude("Claude Haiku 5.5, medium", "claude-haiku-5-5", "medium", [0.1, 0.5]), times: 3, only: [...ROLES, ...FRESH] },
-];
+const AIS = [{ ...claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.1, 0.5]), times: 3 }];
 
 function checkQuestions() {
   if (new Set(QUESTIONS.map(x => x.q)).size !== QUESTIONS.length) throw new Error("A question is there twice.");
