@@ -1,1 +1,2 @@
 Run 1: 2027-01-02, asked by Alvaro
+Run 2: 2027-01-02, harder questions and the cheaper AIs, because both got all 40 right

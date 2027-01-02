@@ -1,7 +1,9 @@
-// Asks each AI the 40 questions and says how many each read correctly, how fast, and what it cost.
+// Asks each AI the questions and says how many each read correctly, how fast, and what it cost.
 // node ask.mjs          asks for real (keys: ASK_TEST_OPENAI_KEY, ASK_TEST_CLAUDE_KEY; an AI with no key is skipped)
 // node ask.mjs --dry    checks the questions and the scoring, asks nobody and costs nothing
-import { QUESTIONS, EMPTY, TODAY } from "./questions.mjs";
+import { QUESTIONS as EVERYDAY, HARDER, EMPTY, TODAY } from "./questions.mjs";
+
+const QUESTIONS = [...EVERYDAY, ...HARDER];
 
 const orNull = s => ({ anyOf: [s, { type: "null" }] });
 const pick = (...xs) => orNull({ type: "string", enum: xs });
@@ -45,39 +47,44 @@ export function wrong(got, want) {
 const keys = { openai: process.env.ASK_TEST_OPENAI_KEY, claude: process.env.ASK_TEST_CLAUDE_KEY };
 const OPTS = { timeout: 60_000, maxRetries: 2 };
 // dollars for 1 million tokens in and out (checked 2027-01-01)
+const gpt = (name, model, effort, price) => ({
+  name, key: keys.openai, price,
+  async open() {
+    const { default: OpenAI } = await import("openai");
+    const c = new OpenAI({ apiKey: this.key, ...OPTS });
+    return async q => {
+      const r = await c.responses.create({
+        model, instructions: PROMPT, input: q, store: false, max_output_tokens: 4000,
+        reasoning: { effort }, text: { format: { type: "json_schema", name: "lookup", strict: true, schema: SCHEMA } },
+      });
+      return { text: r.status === "completed" ? r.output_text : "", use: [r.usage.input_tokens, r.usage.output_tokens], stop: r.status };
+    };
+  },
+});
+const claude = (name, model, effort, price) => ({
+  name, key: keys.claude, price,
+  async open() {
+    const { default: Anthropic } = await import("@anthropic-ai/sdk");
+    const c = new Anthropic({ apiKey: this.key, ...OPTS });
+    return async q => {
+      const r = await c.messages.create({
+        model, system: PROMPT, max_tokens: 4000, messages: [{ role: "user", content: q }],
+        output_config: { effort, format: { type: "json_schema", schema: SCHEMA } },
+      });
+      return { text: r.stop_reason === "end_turn" ? r.content.filter(b => b.type === "text").map(b => b.text).join("") : "", use: [r.usage.input_tokens, r.usage.output_tokens], stop: r.stop_reason };
+    };
+  },
+});
 const AIS = [
-  {
-    name: "GPT-6.2 Sol, medium", key: keys.openai, price: [2, 10],
-    async open() {
-      const { default: OpenAI } = await import("openai");
-      const c = new OpenAI({ apiKey: this.key, ...OPTS });
-      return async q => {
-        const r = await c.responses.create({
-          model: "gpt-6.2-sol", instructions: PROMPT, input: q, store: false, max_output_tokens: 4000,
-          reasoning: { effort: "medium" }, text: { format: { type: "json_schema", name: "lookup", strict: true, schema: SCHEMA } },
-        });
-        return { text: r.status === "completed" ? r.output_text : "", use: [r.usage.input_tokens, r.usage.output_tokens], stop: r.status };
-      };
-    },
-  },
-  {
-    name: "Claude Sonnet 5.6, low", key: keys.claude, price: [2, 10],
-    async open() {
-      const { default: Anthropic } = await import("@anthropic-ai/sdk");
-      const c = new Anthropic({ apiKey: this.key, ...OPTS });
-      return async q => {
-        const r = await c.messages.create({
-          model: "claude-sonnet-5-6", system: PROMPT, max_tokens: 4000, messages: [{ role: "user", content: q }],
-          output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-        });
-        return { text: r.stop_reason === "end_turn" ? r.content.filter(b => b.type === "text").map(b => b.text).join("") : "", use: [r.usage.input_tokens, r.usage.output_tokens], stop: r.stop_reason };
-      };
-    },
-  },
+  gpt("GPT-6.2 Sol, medium", "gpt-6.2-sol", "medium", [2, 10]),
+  claude("Claude Sonnet 5.6, low", "claude-sonnet-5-6", "low", [2, 10]),
+  gpt("GPT-6.1 Terra, low", "gpt-6.1-terra", "low", [1, 5]),
+  gpt("GPT-6 Luna, low", "gpt-6-luna", "low", [0.1, 0.5]),
+  claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.1, 0.5]),
 ];
 
 function checkQuestions() {
-  if (QUESTIONS.length !== 40 || new Set(QUESTIONS.map(x => x.q)).size !== 40) throw new Error("There should be 40 different questions.");
+  if (new Set(QUESTIONS.map(x => x.q)).size !== QUESTIONS.length) throw new Error("A question is there twice.");
   for (const { q, want } of QUESTIONS) {
     const bad = Object.keys(want).filter(k => !(k in PROPS));
     if (bad.length || wrong(want, want).length) throw new Error(`Check the answer to "${q}"`);
@@ -108,7 +115,7 @@ async function run(ai) {
 
 checkQuestions();
 if (process.argv.includes("--dry")) {
-  console.log("The 40 questions and the scoring are ready. Nobody was asked.");
+  console.log(`The ${QUESTIONS.length} questions and the scoring are ready. Nobody was asked.`);
   process.exit(0);
 }
 const on = AIS.filter(a => a.key);
@@ -120,11 +127,12 @@ for (const ai of on) {
   const sum = i => rows.reduce((t, r) => t + r.use[i], 0), cost = (sum(0) * ai.price[0] + sum(1) * ai.price[1]) / 1e6;
   const errors = rows.filter(r => r.bad[0] === "error").length, at = p => (ms.length ? (ms[Math.min(ms.length - 1, Math.floor(ms.length * p))] / 1000).toFixed(1) : "–");
   console.log(`\n== ${ai.name} ==`);
-  console.log(`Right: ${rows.filter(r => !r.bad.length).length} of 40${errors ? ` (${errors} couldn't be asked)` : ""}`);
+  const right = L => `${rows.filter(r => !r.bad.length && L.some(x => x.q === r.q)).length} of ${L.length}`;
+  console.log(`Right: everyday ${right(EVERYDAY)}, harder ${right(HARDER)}${errors ? ` (${errors} couldn't be asked)` : ""}`);
   console.log(`Whole answer: ${at(0.5)} s usually, ${at(0.9)} s for the slow ones`);
-  console.log(`Cost: $${cost.toFixed(3)} for 40 (${sum(0)} tokens in, ${sum(1)} out), about $${((cost / 40) * 4400).toFixed(0)} a month at 4,400 questions`);
+  console.log(`Cost: $${cost.toFixed(3)} for ${rows.length} (${sum(0)} tokens in, ${sum(1)} out), about $${((cost / rows.length) * 4400).toFixed(2)} a month at 4,400 questions`);
   for (const r of rows.filter(r => r.bad.length))
     console.log(`  ✗ "${r.q}" ${r.got ? r.bad.map(k => `${k}: ${JSON.stringify(r.got[k])}, should be ${JSON.stringify(r.want[k])}`).join("; ") : `no answer (${r.stop})`}`);
-  if (errors === 40) broke = true;
+  if (errors === rows.length) broke = true;
 }
 process.exit(broke ? 1 : 0);
