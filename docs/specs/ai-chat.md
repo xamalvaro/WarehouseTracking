@@ -41,6 +41,26 @@ These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 30
 - It needs its own pay-as-you-go API account. A ChatGPT or Claude subscription can't power it.
 - Each person and each copy gets a daily limit, and the API account gets a monthly spending limit. The demo needs this most, because anyone can open it.
 
+## Test across the whole app
+
+**Run on 2027-01-02: Claude Haiku 5.5 read every question about items correctly, and made nothing up.** 168 made-up questions from workers, admins and customers, each asked 3 times.
+
+| Questions about | How many | Haiku, after clearer instructions |
+| --- | --- | --- |
+| Items: where, how long, on hold, damaged, shipped | 89, asked 267 times | all right |
+| Anything else: bills, trucks, requests, space, help | 79, asked 237 times | 206 right; 21 said "can't answer" but named no page or the wrong one; 10 showed items that don't answer the question |
+
+On the first try Haiku got 85% of the 78 new role questions right, against 94% for Claude Sonnet 5.6 and 92% for GPT-6.2 Sol. Its real mistakes were a date read as next month and "who shipped it" looked up in what's still here. Clearer instructions and a date check in the app fixed both. Another 22 questions written before that run, and not used to adjust anything, all came out right. Sonnet and GPT weren't asked again with the clearer instructions.
+
+**Now recommended: Claude Haiku 5.5, low**, at about $1 a month for 4,400 questions. Its mistakes left are unhelpful, not false: the app only ever shows real records.
+
+What Ask can answer:
+
+- **As planned:** items by customer, job, PO, label, type, place, days stored, hold, damage, no spot yet; what shipped, when and from which dock.
+- **By pointing to the right page (a small addition to this plan):** bills, truck plans and drivers, customer requests, packing slips, free space, today's activity, counts, the pick list, help. The app opens a page only for someone allowed to see it.
+- **Not recorded, so it must say so:** which truck an item left on (a shipping record keeps the dock, the date and who shipped it), whether a bill was paid.
+- **Never:** changing, moving, shipping or sending anything.
+
 ## Test results
 
 **Run on 2027-01-02: GPT-6.2 Sol and Claude Sonnet 5.6 both read all 68 questions correctly. Sonnet was a little faster, and GPT cost about half.** The questions are made up: 40 everyday ones and 28 harder ones, each asked once.
@@ -53,7 +73,7 @@ These are estimates from assumed sizes: 1,500 tokens (pieces of words) in and 30
 | GPT-6 Luna, low | 67 | 1.0 seconds | 1.5 seconds | $0.44 |
 | GPT-6.1 Terra, low | 67 | 1.6 seconds | 2.0 seconds | $4 |
 
-**Recommended: Claude Sonnet 5.6**, because Alvaro asked for good reasoning without slowness: it tied for most right and was faster than GPT-6.2 Sol. GPT-6.2 Sol is just as sound if cost matters more. These results replace the scores and estimates under "Which AI", which came from harder, general questions.
+**Recommended after this first test: Claude Sonnet 5.6**, because Alvaro asked for good reasoning without slowness: it tied for most right and was faster than GPT-6.2 Sol. GPT-6.2 Sol is just as sound if cost matters more. These results replace the scores and estimates under "Which AI", which came from harder, general questions.
 
 Times are from GitHub's computers to the AI and back, so a phone adds a little. Each run cost under $0.50.
 
