@@ -35,21 +35,22 @@ export function dropUsedSearch() {
 }
 // Whether every word typed is in one of an item's own words (QA 4). A load on the floor is found by its place, and so is
 // an item on a rack or shelf (its aisle, rack and shelf names). "job 4100" and "job4100" find job 4100.
+export const itemTexts = i => [
+  i.job,
+  i.job && `job ${i.job}`,
+  i.job && `job${i.job}`,
+  i.code,
+  ...fieldBoxes(COMPANY.fields).map(b => fieldValue(i, b.key)),
+  itemName(i),
+  typeName(i),
+  i.note,
+  i.damage && `damaged ${i.damage}`,
+  onHold(i) && `on hold ${holdWhy(i)}`,
+  !i.shippedAt && (i.rack || onFloor(i)) && whereText(i),
+  !i.shippedAt && i.rack && !onFloor(i) && RK(i.rack)?.name,
+];
 const wordsHit = (i, words, asked = false) => {
-  const texts = [
-    i.job,
-    i.job && `job ${i.job}`,
-    i.job && `job${i.job}`,
-    i.code,
-    ...fieldBoxes(COMPANY.fields).map(b => fieldValue(i, b.key)),
-    itemName(i),
-    typeName(i),
-    i.note,
-    i.damage && `damaged ${i.damage}`,
-    onHold(i) && `on hold ${holdWhy(i)}`,
-    !i.shippedAt && (i.rack || onFloor(i)) && whereText(i),
-    !i.shippedAt && i.rack && !onFloor(i) && RK(i.rack)?.name,
-  ];
+  const texts = itemTexts(i);
   return asked ? matchesAsked(words, texts, i.job, COMPANY.fields.po && i.po) : matchesWords(words, texts);
 };
 // What shipped in the last 8 days (all the phone keeps) that matches the text, newest first: listed when nothing in the

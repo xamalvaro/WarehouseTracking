@@ -1,0 +1,174 @@
+// Ask's button and panel (ADR 0035): a magnifying glass with a star beside a search box, and under it a place to type a
+// question, with the answer there. Shared by the map (src/app/items/ask.js) and a customer contact's page
+// (src/customer.js). Each hands in how to ask, what it can list and what its pages are called; the words for a list are
+// made here. Nothing is kept: closed and opened again, it starts empty.
+import { ASK_MAX, askedFor, dayOf, findRows, notOnRecords } from "./ask.js";
+import { readCode } from "./labels.js";
+
+export const ASK_SHOWN = 50;
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ICON = `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M11.2 5.1A7 7 0 1 0 16.9 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="m15 17 5.6 5.4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17.6.6c.8 4 2 5.2 6 6-4 .8-5.2 2-6 6-.8-4-2-5.2-6-6 4-.8 5.2-2 6-6Z" fill="currentColor"/></svg>`;
+const LOOK = { kind: "items", find: [], type: null, place: null, list: "here", only: null, over: null, under: null, from: null, to: null, longest: false };
+
+// What a lookup finds: { rows, list ("here" or "shipped"), head, note }. here(): the rows in the warehouse now.
+// shipped(from, to): a promise of { rows, more } (more: older ones weren't read). Nothing here by that name: what
+// shipped is looked in too, and the other way round, so "where is job 4100" is answered after it left.
+export async function lookUp(look, { here, shipped }, now = Date.now()) {
+  const inShipped = async l => {
+    const got = await shipped(l.from, l.to);
+    return { rows: findRows(l, got.rows, now), more: got.more };
+  };
+  const nameOnly = { ...LOOK, find: look.find };
+  if (look.list === "shipped") {
+    const got = await inShipped(look),
+      left = [notOnRecords(look) && `Shipping records don't say ${notOnRecords(look)}.`, got.more && "Only the newest shipments were looked through. Shipped goes back 2 years."].filter(Boolean).join(" ");
+    if (got.rows.length || !look.find.length) return { rows: got.rows, list: "shipped", head: "", note: left };
+    const still = findRows(nameOnly, here(), now);
+    return still.length ? { rows: still, list: "here", head: look.from || look.to ? "Nothing shipped then. Still here:" : "Not shipped. Still here:", note: "" } : { rows: [], list: "shipped", head: "", note: left };
+  }
+  const rows = findRows(look, here(), now);
+  if (rows.length || !look.find.length || findRows(nameOnly, here(), now).length) return { rows, list: "here", head: "", note: "" };
+  const gone = await inShipped({ ...nameOnly, list: "shipped" });
+  return gone.rows.length ? { rows: gone.rows, list: "shipped", head: "Not in the warehouse now. It shipped:", note: "" } : { rows, list: "here", head: "", note: "" };
+}
+
+// o: { input (the search box it sits beside), panelIn (where the panel goes, default beside the box), inline, hint,
+//      ask(q, today) (src/sync.js askServer), here(), shipped(from, to), row(r, list) -> HTML of a row's inside,
+//      tap(r, list) -> attributes for a row that can be tapped, or "", cant(look) -> why this screen can't say, or "",
+//      page(p) -> { title, words, button, go (neither when this person can't open it) } or null, onOpen(), busy() (a pop-up has the keys) }
+export function startAsk(o) {
+  const btn = o.button || document.createElement("button");
+  btn.type = "button";
+  btn.classList.add("askbtn");
+  btn.innerHTML = ICON;
+  btn.title = "Ask a question";
+  btn.setAttribute("aria-label", "Ask a question (AI)");
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-controls", "askPan");
+  btn.hidden = false;
+  if (!btn.isConnected) o.input.after(btn);
+  const pan = document.createElement("section");
+  pan.id = "askPan";
+  pan.className = "askpan" + (o.inline ? " in" : "");
+  pan.hidden = true;
+  pan.setAttribute("aria-labelledby", "askT");
+  pan.innerHTML = `<h2 id="askT">${ICON}Ask<button class="askx" id="askX" type="button" aria-label="Close Ask">✕</button></h2>
+<form id="askForm"><input id="askQ" type="text" maxlength="${ASK_MAX}" autocomplete="off" enterkeyhint="send" placeholder="Type a question" aria-label="Type a question"><button class="btn go" id="askGo" type="submit">Ask</button></form>
+<div class="askans" id="askAns" aria-live="polite"></div><p class="legend askai">An AI works out what you're asking. What's listed comes from the warehouse's own records.</p>`;
+  (o.panelIn || o.input.parentElement).append(pan);
+  const $ = id => pan.querySelector("#" + id),
+    hint = () => ($("askAns").innerHTML = `<p class="legend">${esc(o.hint)}</p>`);
+  let turn = 0, // the question being answered: a late answer to an older one, or to a closed panel, is dropped
+    go = null;
+
+  function close(focus) {
+    if (pan.hidden) return;
+    turn++;
+    pan.hidden = true;
+    btn.classList.remove("on");
+    btn.setAttribute("aria-expanded", "false");
+    if (focus) btn.focus({ preventScroll: true });
+  }
+  function open() {
+    o.onOpen?.();
+    $("askQ").value = "";
+    hint();
+    busy(false);
+    pan.hidden = false;
+    btn.classList.add("on");
+    btn.setAttribute("aria-expanded", "true");
+    $("askQ").focus({ preventScroll: true });
+  }
+  function busy(on) {
+    $("askGo").disabled = on;
+  }
+  const say = (title, words, button) =>
+    ($("askAns").innerHTML = `<p><b>${esc(title)}</b></p>${words ? `<p class="legend">${esc(words)}</p>` : ""}${button ? `<p><button class="btn go" id="askOpen" type="button">${esc(button)}</button></p>` : ""}`);
+  // A page that can answer: its name and a button to it, or why this person can't open it.
+  function toPage(title, p, more = "") {
+    const pg = p && o.page(p);
+    go = (pg && pg.go) || null;
+    say(pg?.title && title === null ? pg.title : title || "Ask can't answer that.", [more, pg?.words].filter(Boolean).join(" "), go && pg.button);
+  }
+  function list(look, got) {
+    const n = got.rows.length,
+      count = n > ASK_SHOWN ? `Showing ${ASK_SHOWN} of ${n.toLocaleString("en-US")} items` : `${n} ${n === 1 ? "item" : "items"}`,
+      order = n > 1 ? (got.list === "shipped" ? ", newest first" : ", longest here first") : "";
+    $("askAns").innerHTML =
+      `<p><b id="askFor">${esc(askedFor(look))}</b></p>` +
+      (got.head ? `<p>${esc(got.head)}</p>` : "") +
+      (n
+        ? `<p class="legend" id="askN">${count}${order}</p><ul class="asklist">${got.rows.slice(0, ASK_SHOWN).map(r => { const a = o.tap(r, got.list); return `<li>${a ? `<button type="button" ${a}>` : "<div>"}${o.row(r, got.list)}${a ? "</button>" : "</div>"}</li>`; }).join("")}</ul>`
+        : `<p>Nothing found.</p><p class="legend">Not what you meant? Say it another way.</p>`) +
+      (got.note ? `<p class="legend">${esc(got.note)}</p>` : "");
+  }
+  async function ask() {
+    const q = $("askQ").value.replace(/\s+/g, " ").trim();
+    if (!q || $("askGo").disabled) return;
+    const mine = ++turn,
+      old = () => mine !== turn;
+    go = null;
+    const code = readCode(q, LETTERS);
+    if (code && code.kind !== "item") {
+      $("askQ").value = "";
+      return say("That's a label for a place, not a question.", "To see what's there, scan it with Scan.");
+    }
+    if (!code && navigator.onLine === false) return say("Ask needs a connection.", "The search box still works without one.");
+    busy(true);
+    $("askAns").innerHTML = `<p class="legend">Looking…</p>`;
+    try {
+      // An item's label, scanned or typed whole, is looked up as it is: nothing to work out.
+      const look = code ? { ...LOOK, find: [code.code] } : await o.ask(q, dayOf());
+      if (old()) return;
+      if (look.kind === "items") {
+        const cant = o.cant?.(look);
+        if (cant) say("Ask can't answer that here.", cant);
+        else {
+          const got = await lookUp(look, o);
+          if (old()) return;
+          list(look, got);
+        }
+      } else if (look.kind === "page") toPage(null, look.page);
+      else if (look.kind === "unsure") toPage("I'm not sure what you mean.", look.page, "Try a customer, job, PO or label.");
+      else say("Ask can't answer that.", "It finds items: where they are, how long they've been here, and what shipped.");
+    } catch (e) {
+      if (old()) return;
+      const full = /resource-exhausted/.test((e && e.code) || "");
+      say(full ? "That's all the questions for today." : "Ask couldn't answer just now.", full ? "Ask works again tomorrow. The search box still works." : "Try again in a minute. The search box still works.");
+    }
+    busy(false);
+  }
+  btn.addEventListener("click", () => (pan.hidden ? open() : close(true)));
+  $("askX").addEventListener("click", () => close(true));
+  $("askForm").addEventListener("submit", e => {
+    e.preventDefault();
+    ask();
+  });
+  pan.addEventListener("click", e => {
+    if (!e.target.closest("#askOpen") || !go) return;
+    const f = go;
+    close();
+    f();
+  });
+  // Before the page's own listeners: an item tapped in the list opens as it does anywhere, with the panel closed.
+  document.addEventListener(
+    "click",
+    e => {
+      if (pan.hidden || btn.contains(e.target)) return;
+      if (e.target.closest("[data-item],[data-shipq]") || (!o.inline && !pan.contains(e.target))) close();
+    },
+    true,
+  );
+  document.addEventListener(
+    "keydown",
+    e => {
+      if (e.key !== "Escape" || pan.hidden || o.busy?.()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close(true);
+    },
+    true,
+  );
+  return { close, showing: () => !pan.hidden };
+}

@@ -854,6 +854,27 @@ const shipmentOf = d => {
 export function listenShipments(n, fn) {
   return onSnapshot(query(collection(db, "shipments"), orderBy("at", "desc"), limit(n)), s => fn(s.docs.map(shipmentOf)), () => fn(null));
 }
+// Ask (ADR 0035): a question, read by the AI on the server part (functions/index.js askQuestion): what to look for.
+let fns = null;
+export async function askServer(q, today) {
+  const F = await import("firebase/functions");
+  if (!fns) {
+    fns = F.getFunctions(db.app);
+    if (import.meta.env?.VITE_EMULATORS === "1") F.connectFunctionsEmulator(fns, "127.0.0.1", 5001);
+  }
+  return (await F.httpsCallable(fns, "askQuestion", { timeout: 40000 })({ q, today })).data;
+}
+// Shipments read once for Ask, newest first: those of the days from and to ("2027-01-02", or null), at most
+// ASK_SHIPS. key: a customer contact's own copies, else every customer's. { list, more (there may be older ones) }.
+const ASK_SHIPS = 200;
+export async function shipmentsBetween(from, to, key = "") {
+  const at = [];
+  if (from) at.push(where("at", ">=", new Date(`${from}T00:00:00`).getTime()));
+  if (to) at.push(where("at", "<=", new Date(`${to}T23:59:59.999`).getTime()));
+  const col = key ? collection(db, "views", key, "shipped") : collection(db, "shipments");
+  const list = (await getDocs(query(col, ...at, orderBy("at", "desc"), limit(ASK_SHIPS)))).docs.map(shipmentOf);
+  return { list, more: list.length === ASK_SHIPS };
+}
 // The records with this packing slip number (PS-20261217-014), however old: a slip number asked about on the phone
 // may be older than the shipments the page has loaded. Resolves [] when none or the database can't be reached.
 export function findSlip(no) {

@@ -5,7 +5,7 @@ import { planProblems, feetPerUnit, SIZED, EMPTY_LAYOUT } from "../../src/layout
 import { readItems } from "../../src/importcsv.js";
 import { setupPlan, setupSizes, SAMPLE_LEVELS } from "../../src/setup.js";
 import { checklist, someNames } from "../../src/checklist.js";
-import { tourStops, tourDue, WORKER_STOPS, ADMIN_STOPS, DEMO_STOPS } from "../../src/tour.js";
+import { tourStops, tourDue, WORKER_STOPS, ADMIN_STOPS, DEMO_STOPS, ASK_STOP } from "../../src/tour.js";
 import { sampleCsv, SAMPLE_COUNT, SAMPLE_CUSTOMER } from "../../src/demofile.js";
 
 // ---- Set up your warehouse (SU:3b): the sample warehouse and the sizes typed ----
@@ -145,7 +145,9 @@ test("first-time tours (TR): a worker gets no admin stop, each ring has a place 
   assert.deepEqual(tourStops(false, "admin"), [], "a worker has no admin part");
   assert.deepEqual(tourStops(true).map(s => s.id), [...WORKER_STOPS, ...ADMIN_STOPS].map(s => s.id), "an admin's tour: the worker's, then the admin part");
   assert.deepEqual(tourStops(true, "admin").map(s => s.id), ADMIN_STOPS.map(s => s.id));
-  for (const s of [...WORKER_STOPS, ...ADMIN_STOPS]) {
+  // On a copy with Ask only, its stop comes right after Find (ADR 0035).
+  assert.deepEqual(tourStops(false, "all", false, true).map(s => s.id), ["hi", "scan", "find", "ask", "pick"]);
+  for (const s of [...WORKER_STOPS, ASK_STOP, ...ADMIN_STOPS]) {
     for (const sel of s.at || []) {
       const m = /^([#.])([\w-]+)$/.exec(sel);
       assert.ok(m, `${s.id}: "${sel}" is one id or class`);

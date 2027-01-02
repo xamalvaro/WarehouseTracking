@@ -1,50 +1,14 @@
 // Asks each AI the questions and says how many each read correctly, how fast, and what it cost.
 // node ask.mjs          asks for real (keys: ASK_TEST_OPENAI_KEY, ASK_TEST_CLAUDE_KEY; an AI with no key is skipped)
 // node ask.mjs --dry    checks the questions and the scoring, asks nobody and costs nothing
+import { askPrompt, ASK_SCHEMA as SCHEMA, cleanLookup } from "../../src/ask.js";
 import { QUESTIONS as EVERYDAY, HARDER, ROLES, FRESH, VAGUE, EMPTY, TODAY } from "./questions.mjs";
 
 // The first 68 questions are older than "page": for those it isn't scored.
 const OLD = [...EVERYDAY, ...HARDER].map(x => ({ ...x, role: "first 68", also: [] }));
 const QUESTIONS = [...OLD, ...ROLES, ...FRESH, ...VAGUE];
-const PAGES = ["items", "bills", "trucks", "pick_list", "requests", "shipped", "storage_report", "space", "today", "counts", "settings", "help"];
 
-const orNull = s => ({ anyOf: [s, { type: "null" }] });
-const pick = (...xs) => orNull({ type: "string", enum: xs });
-const PROPS = {
-  kind: { type: "string", enum: ["items", "page", "no", "unsure"] },
-  page: pick(...PAGES),
-  find: { type: "array", items: { type: "string" } },
-  type: pick("pallet", "crate", "box", "unpalletized", "stock"),
-  place: orNull({ type: "string" }),
-  list: { type: "string", enum: ["here", "shipped"] },
-  only: pick("hold", "damaged", "needs_spot"),
-  over_days: orNull({ type: "integer" }),
-  under_days: orNull({ type: "integer" }),
-  shipped_from: orNull({ type: "string" }),
-  shipped_to: orNull({ type: "string" }),
-  longest_first: { type: "boolean" },
-};
-const SCHEMA = { type: "object", properties: PROPS, required: Object.keys(PROPS), additionalProperties: false };
-const PROMPT = `You turn a question typed in a warehouse app's search box into a lookup. You never answer the question; the app shows the real items.
-Today is ${TODAY}, a Friday. Weeks start on Monday. A month is 30 days. Questions can be in any language.
-
-First choose kind, one of four:
-- "items": it asks about stored or shipped items, one or many. A question about a named item that its record would show (weight, when it came in, who moved or shipped it, whether or why it is on hold or can't ship) counts; who shipped it is list "shipped".
-- "page": it asks about something else that one of these pages shows. Put that page in page.
-  bills: bills, charges, what is owed and why it changed, rates, supplies used. trucks: truck plans, loading order, our trucks, where a driver, truck or delivery is, when it arrives, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips and who signed. storage_report: how much each customer stores. space: where there is an empty spot or room, how full. today: who did what or the most today. counts: stock counts. settings: people and access. help: how to use the app.
-- "no": it asks to change, move, ship, send, print or delete something, or about something no page shows.
-- "unsure": you would have to guess what they mean. It points at something without naming it ("it", "that one", "the other ones") or could mean two different lookups. Put the likeliest page in page ("items" is what is in storage). Short or misspelled is fine when the meaning is clear: a lone name or number is a clear "items", and so is a question about everything they have.
-The same in every language. Unless kind is "items", leave every field below empty: [], null, "here", false.
-
-- find: each customer, job, PO, label or jobsite named, as typed, without words like "job", "PO" or "label". [] when none is named. Never guess one.
-- type: the kind of item, only when asked for.
-- place: an aisle, rack, shelf, floor storage or dock (for shipped items, the dock they left from), in English lowercase like "aisle c", "rack 4", "floor a".
-- list: "shipped" when it asks about what shipped, left or went out, including whether something has. Otherwise "here".
-- only: "hold" for on hold, "damaged" for damaged on arrival, "needs_spot" for not put away yet.
-- over_days: stored longer than this many days. under_days: came in within this many days. Only when the question asks to filter by it, not when someone mentions in passing how long it has been.
-- shipped_from, shipped_to: the first and last day asked about, as YYYY-MM-DD. "Since" a day ends today. What shipped is always in the past, so a day with no month is the last one that has been. null when no day or period is given.
-- longest_first: true when it asks for the oldest or what has been here longest.`;
-
+const PROMPT = askPrompt(TODAY);
 // ---- scoring: every field must be right; names are compared without capitals, punctuation or order ----
 const plain = s => String(s).toLowerCase().replace(/['’]s\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const names = xs => (Array.isArray(xs) ? xs : []).flatMap(x => plain(x).split(" ")).filter(w => w && !["job", "po", "label"].includes(w)).sort().join(" ");
@@ -63,15 +27,13 @@ const mark = (got, x) => {
   const others = x.also.map(a => (a && typeof a === "object" ? { ...EMPTY, ...a } : { ...x.want, page: a }));
   return others.some(w => !wrong(got, w).length) ? [] : wrong(got, x.want);
 };
-// What the app itself would put right, no AI needed: nothing ships in the future.
+// The app's own check of the answer (cleanLookup), in the questions' words.
 const tidy = raw => {
-  const { kind, ...rest } = raw;
-  const got = { ...rest, cannot: kind === "page" || kind === "no", unsure: kind === "unsure", page: kind === "items" || kind === "no" ? null : rest.page };
-  if (!got.shipped_from || !got.shipped_to) return got;
-  let { shipped_from: a, shipped_to: b } = got;
-  const back = d => { const t = new Date(`${d}T12:00:00Z`); t.setUTCMonth(t.getUTCMonth() - 1); return t.toISOString().slice(0, 10); };
-  if (a > TODAY && !isNaN(Date.parse(a)) && !isNaN(Date.parse(b))) { a = back(a); b = back(b); }
-  return { ...got, shipped_from: a, shipped_to: b > TODAY ? TODAY : b };
+  const l = cleanLookup(raw, TODAY);
+  return {
+    ...EMPTY, cannot: l.kind === "page" || l.kind === "no", unsure: l.kind === "unsure", page: l.page ?? null,
+    ...(l.kind === "items" ? { find: l.find, type: l.type, place: l.place, list: l.list, only: l.only, over_days: l.over, under_days: l.under, shipped_from: l.from, shipped_to: l.to, longest_first: l.longest } : {}),
+  };
 };
 // What the person would see when it's wrong. Worst first.
 const madeUp = (got, x) => names(got?.find).split(" ").filter(w => w && !` ${plain(x.q)} `.includes(` ${w} `));

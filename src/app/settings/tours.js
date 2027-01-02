@@ -4,6 +4,7 @@ import { CLIP_IDS } from "../../clips.js";
 import * as Editor from "../../editor.js";
 import { COPY } from "../../copy.js";
 import { $, esc } from "../base/dom.js";
+import { askOpen } from "../items/ask.js";
 import { CO, coachEnd } from "../setup/show-me.js";
 import { started, ADMIN, roleHeard, SAVED } from "../data/from-server.js";
 import { ACCOUNT, acctMenu } from "./account-menu.js";
@@ -20,6 +21,7 @@ export function wireTours() {
     $,
     esc,
     demo: COPY.demo === true,
+    ask: COPY.ask === true,
     admin: () => ADMIN,
     email: () => ACCOUNT.email,
     name: () => {
@@ -45,6 +47,7 @@ export function wireTours() {
       $("#settings").hidden &&
       $("#acctMenu").hidden &&
       $("#res").hidden &&
+      !askOpen() &&
       !modalOpen() &&
       !CO.ring &&
       !$("#newsCard") &&

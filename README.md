@@ -55,6 +55,9 @@ When the app breaks: errors on phones are sent to the server part (`reportError`
 
 Tests: `npm run test:functions` runs the emails against the emulators with a stand-in for Resend (the backup is Google's own export and can't run there). Never try an email on a real contact: on the **Test** copy, give an address of your own access in Settings › Customer access.
 
+## Ask
+**Ask** (ADR 0035) answers questions in people's own words, on a copy with `"ask": true` in `copies.json` (the demo only). It needs a Claude API key of its own, saved as the GitHub secret **`ASK_KEY_<ID>`** (the demo's: `ASK_KEY_DEMO`); without it that copy isn't published. The publish job puts the key in Google's Secret Manager. Keep auto-reload off on the Claude account, so a fault can only spend what was bought. To stop it: take `"ask": true` out and publish. The AI's instructions are in `src/ask.js`: after changing them, ask the real AI the made-up questions again (`tests/ask/`, about $0.13).
+
 ## The demo copy for buyers
 A copy marked `"demo": true` in `copies.json` is a **demo** (ADR 0026): its sign-in screen offers **Try the demo**, which signs anyone in as one shared admin (`demo@example.com`) on a sample warehouse of made-up items (`src/demo.js`). Every night at 3 its server part puts the sample back and deletes other sign-ins; it sends no emails. It needs Blaze, and no Resend key. Making one with the setup script (`--demo`) and its first-run checklist: `docs/demo.md`. Tests: `npm run test:demo` (emulators, with the Functions emulator).
 
