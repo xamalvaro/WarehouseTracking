@@ -30,7 +30,7 @@ import {
 import { openScan, renderScan } from "../scan/scan-sheet.js";
 import { printOne } from "../scan/print-labels.js";
 import { flagHtml } from "./flag.js";
-import { damageBox, holdHtml } from "./item-details.js";
+import { damageBox, holdHtml, holdAddHtml } from "./item-details.js";
 import { closeQuick } from "../aisle/drag-item.js";
 import { openSpot } from "./find-spot.js";
 import { startPin, lookAtPin, removePin } from "../map/pins.js";
@@ -119,8 +119,10 @@ export function renderFloor() {
     // Still here? (FP:1): not seen for 2 days. Move it puts the question away and goes to the usual move choices.
     if (stillHereDue(it) && !FD.moveIt)
       h += `<div class="scard bad stillq"><b class="big">Still here?</b><p>${esc(stillHereWords(it).replace(/^Still here\? /, ""))}. Is it still there?</p><div class="btns"><button class="btn go" type="button" data-fl="seen">Still here</button><button class="btn" type="button" data-fl="moveit">Move it</button>${it.flag && /^Not found /.test(it.note || "") ? "" : `<button class="btn" type="button" data-fl="notfound">Not found</button>`}</div></div>`;
+    const hold = holdAddHtml(it);
     h +=
       holdHtml(it) +
+      (hold && `<div class="btns">${hold}</div>`) +
       damageBox(it) +
       `<label class="chk flstack"><input type="checkbox" data-fl="stack"${it.stacked ? " checked" : ""}> Stacked on another load</label><p class="legend">A stacked load takes no floor space of its own.</p>` +
       `<div class="btns flbtns"><button class="btn go" type="button" data-fl="pickup">Pick up to scan</button>${onOther(it) ? `<button class="btn" type="button" data-fl="renote">Change note</button>` : ""}${pinButtons(it)}<button class="btn" type="button" data-fl="choose">${onOther(it) ? "Put in floor storage" : "Put on another floor storage"}</button><button class="btn" type="button" data-fl="spot">Find a spot on a rack</button><button class="btn" type="button" data-fl="pick">${PL.ids.includes(it.id) ? "Remove from pick list" : "Add to pick list"}</button>${flagHtml(it)}<button class="btn" type="button" data-fl="print">Print label</button>${supplyButton(`data-supitem="${esc(it.id)}"`)}${delItemBtn(it)}</div>` +

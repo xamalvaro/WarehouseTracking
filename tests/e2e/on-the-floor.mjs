@@ -283,7 +283,7 @@ await ana.page.click('#pick [data-close="pick"]'); await sam.page.click('#pick [
   ok("hold: Ana, a worker, has the item's details open…", !!(await until(() => A.isVisible('#side [data-act="move"]'))));
   ok("…and no Put on hold (admins only)", (await A.locator("#side [data-hold]").count()) === 0);
   await search(P, hjob); await P.click(`#res [data-item="${hid}"]`);
-  await P.click('#side [data-hold="open"]');
+  await P.click('#side [data-act="more"]'); await P.click('#itemMore [data-hold="open"]');
   await P.click('#side [data-holdform] button[type="submit"]');
   ok("hold: putting it on hold with no reason is refused", /Say why/.test(await P.textContent("#side [data-holdform]")) && !(await get(seeded[10][0])).hold);
   { const ts = await tapSizes(P, "#side [data-holdform] button"); ok("…its buttons are at least 44 px tall", ts.length >= 5 && tall44(ts), JSON.stringify(ts)); }
