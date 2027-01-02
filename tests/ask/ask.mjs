@@ -1,14 +1,18 @@
 // Asks each AI the questions and says how many each read correctly, how fast, and what it cost.
 // node ask.mjs          asks for real (keys: ASK_TEST_OPENAI_KEY, ASK_TEST_CLAUDE_KEY; an AI with no key is skipped)
 // node ask.mjs --dry    checks the questions and the scoring, asks nobody and costs nothing
-import { QUESTIONS as EVERYDAY, HARDER, EMPTY, TODAY } from "./questions.mjs";
+import { QUESTIONS as EVERYDAY, HARDER, ROLES, EMPTY, TODAY } from "./questions.mjs";
 
-const QUESTIONS = [...EVERYDAY, ...HARDER];
+// The first 68 questions are older than "page": for those it isn't scored.
+const OLD = [...EVERYDAY, ...HARDER].map(x => ({ ...x, role: "first 68", also: [] }));
+const QUESTIONS = [...OLD, ...ROLES];
+const PAGES = ["bills", "trucks", "pick_list", "requests", "shipped", "storage_report", "space", "today", "counts", "settings", "help"];
 
 const orNull = s => ({ anyOf: [s, { type: "null" }] });
 const pick = (...xs) => orNull({ type: "string", enum: xs });
 const PROPS = {
   cannot: { type: "boolean" },
+  page: pick(...PAGES),
   find: { type: "array", items: { type: "string" } },
   type: pick("pallet", "crate", "box", "unpalletized", "stock"),
   place: orNull({ type: "string" }),
@@ -24,10 +28,11 @@ const SCHEMA = { type: "object", properties: PROPS, required: Object.keys(PROPS)
 const PROMPT = `You turn a question typed in a warehouse app's search box into a lookup. You never answer the question; the app shows the real items.
 Today is ${TODAY}, a Friday. Weeks start on Monday. A month is 30 days. Questions can be in any language.
 
-- cannot: true when it isn't a lookup of items (it asks to change, move, ship or delete something, or is about bills, prices or anything else). Then leave every other field empty: [], null, "here", false.
+- cannot: true when it isn't a lookup of items (it asks to change, move, ship, send or delete something, or is about bills, trucks, drivers, free space, the company or anything else). Then leave every other field but page empty: [], null, "here", false. A question about a named item that its record would show (weight, when it came in, who moved or shipped it, why it is on hold) is a lookup of that item.
+- page: only when cannot is true and the person wants to see something one of these pages shows; otherwise null, also when they ask for a change. bills: bills, charges, rates, supplies used. trucks: truck plans, loading order, our trucks, drivers, drop-offs, delays. pick_list: what to pull. requests: what customers asked to be sent. shipped: packing slips. storage_report: how much each customer stores. space: free spots, how full. today: who did what today. counts: stock counts. settings: people and access. help: how to use the app.
 - find: each customer, job, PO, label or jobsite named, as typed, without words like "job", "PO" or "label". [] when none is named. Never guess one.
 - type: the kind of item, only when asked for.
-- place: an aisle, rack, shelf, floor storage or dock, in English lowercase like "aisle c", "rack 4", "floor a".
+- place: an aisle, rack, shelf, floor storage or dock (for shipped items, the dock they left from), in English lowercase like "aisle c", "rack 4", "floor a".
 - list: "shipped" when it asks about what shipped, left or went out, including whether something has. Otherwise "here".
 - only: "hold" for on hold, "damaged" for damaged on arrival, "needs_spot" for not put away yet.
 - over_days: stored longer than this many days. under_days: came in within this many days. Only when the question asks to filter by it, not when someone mentions in passing how long it has been.
@@ -39,10 +44,21 @@ const plain = s => String(s).toLowerCase().replace(/['’]s\b/g, "").replace(/[^
 const names = xs => (Array.isArray(xs) ? xs : []).flatMap(x => plain(x).split(" ")).filter(w => w && !["job", "po", "label"].includes(w)).sort().join(" ");
 export function wrong(got, want) {
   if (!got || typeof got !== "object") return ["no answer"];
-  if (want.cannot || got.cannot) return want.cannot === got.cannot ? [] : ["cannot"];
+  if (want.cannot || got.cannot) return want.cannot === got.cannot ? (got.page === want.page ? [] : ["page"]) : ["cannot"];
   return Object.keys(EMPTY).filter(k =>
     k === "find" ? names(got.find) !== names(want.find) : k === "place" ? plain(got.place ?? "") !== plain(want.place ?? "") : got[k] !== want[k]);
 }
+
+// Right if it matches the answer or one of the other right answers. The first 68 don't score "page".
+const mark = (got, x) => {
+  if (x.role === "first 68") return wrong(got && { ...got, page: null }, x.want);
+  const others = x.also.map(a => (a && typeof a === "object" ? { ...EMPTY, ...a } : { ...x.want, page: a }));
+  return others.some(w => !wrong(got, w).length) ? [] : wrong(got, x.want);
+};
+// What the person would see when it's wrong. Worst first.
+const madeUp = (got, x) => names(got?.find).split(" ").filter(w => w && !` ${plain(x.q)} `.includes(` ${w} `));
+const KINDS = ["named something nobody typed", "showed items for a question it can't answer", "showed the wrong items", "said it can't, but it could", "pointed to the wrong page", "no answer"];
+const kind = r => !r.got ? 5 : madeUp(r.got, r).length ? 0 : r.bad[0] === "cannot" ? (r.want.cannot ? 1 : 3) : r.bad[0] === "page" ? 4 : 2;
 
 const keys = { openai: process.env.ASK_TEST_OPENAI_KEY, claude: process.env.ASK_TEST_CLAUDE_KEY };
 const OPTS = { timeout: 60_000, maxRetries: 2 };
@@ -75,12 +91,11 @@ const claude = (name, model, effort, price) => ({
     };
   },
 });
+// times: how often each question is asked; only: which questions (all when left out)
 const AIS = [
-  gpt("GPT-6.2 Sol, medium", "gpt-6.2-sol", "medium", [2, 10]),
-  claude("Claude Sonnet 5.6, low", "claude-sonnet-5-6", "low", [2, 10]),
-  gpt("GPT-6.1 Terra, low", "gpt-6.1-terra", "low", [1, 5]),
-  gpt("GPT-6 Luna, low", "gpt-6-luna", "low", [0.1, 0.5]),
-  claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.1, 0.5]),
+  { ...claude("Claude Haiku 5.5, low", "claude-haiku-5-5", "low", [0.1, 0.5]), times: 5 },
+  { ...claude("Claude Sonnet 5.6, low", "claude-sonnet-5-6", "low", [2, 10]), times: 1, only: ROLES },
+  { ...gpt("GPT-6.2 Sol, medium", "gpt-6.2-sol", "medium", [2, 10]), times: 1, only: ROLES },
 ];
 
 function checkQuestions() {
@@ -94,7 +109,7 @@ function checkQuestions() {
 }
 
 async function run(ai) {
-  const ask = await ai.open(), rows = [], left = [...QUESTIONS];
+  const ask = await ai.open(), rows = [], left = Array.from({ length: ai.times }, () => ai.only || QUESTIONS).flat();
   const worker = async () => {
     for (let x; (x = left.shift()); ) {
       const t = Date.now();
@@ -102,7 +117,7 @@ async function run(ai) {
         const r = await ask(x.q);
         let got = null;
         try { got = JSON.parse(r.text); } catch { /* counted as no answer */ }
-        rows.push({ ...x, got, stop: r.stop, use: r.use, ms: Date.now() - t, bad: wrong(got, x.want) });
+        rows.push({ ...x, got, stop: r.stop, use: r.use, ms: Date.now() - t, bad: mark(got, x) });
       } catch (e) {
         // The status and the kind of error only: a message could repeat part of the key, and this log is public.
         rows.push({ ...x, got: null, stop: `${e.status ?? ""} ${e.code ?? e.name}`.trim(), use: [0, 0], ms: null, bad: ["error"] });
@@ -127,12 +142,21 @@ for (const ai of on) {
   const sum = i => rows.reduce((t, r) => t + r.use[i], 0), cost = (sum(0) * ai.price[0] + sum(1) * ai.price[1]) / 1e6;
   const errors = rows.filter(r => r.bad[0] === "error").length, at = p => (ms.length ? (ms[Math.min(ms.length - 1, Math.floor(ms.length * p))] / 1000).toFixed(1) : "–");
   console.log(`\n== ${ai.name} ==`);
-  const right = L => `${rows.filter(r => !r.bad.length && L.some(x => x.q === r.q)).length} of ${L.length}`;
-  console.log(`Right: everyday ${right(EVERYDAY)}, harder ${right(HARDER)}${errors ? ` (${errors} couldn't be asked)` : ""}`);
+  for (const role of new Set(rows.map(r => r.role))) {
+    const mine = rows.filter(r => r.role === role);
+    console.log(`${role}: ${mine.filter(r => !r.bad.length).length} of ${mine.length} right`);
+  }
+  if (errors) console.log(`${errors} couldn't be asked`);
+  const misses = rows.filter(r => r.bad.length);
+  KINDS.forEach((k, i) => console.log(`  ${misses.filter(r => kind(r) === i).length} ${k}`));
   console.log(`Whole answer: ${at(0.5)} s usually, ${at(0.9)} s for the slow ones`);
   console.log(`Cost: $${cost.toFixed(3)} for ${rows.length} (${sum(0)} tokens in, ${sum(1)} out), about $${((cost / rows.length) * 4400).toFixed(2)} a month at 4,400 questions`);
-  for (const r of rows.filter(r => r.bad.length))
-    console.log(`  ✗ "${r.q}" ${r.got ? r.bad.map(k => `${k}: ${JSON.stringify(r.got[k])}, should be ${JSON.stringify(r.want[k])}`).join("; ") : `no answer (${r.stop})`}`);
+  const seen = new Map();
+  for (const r of misses) {
+    const line = `[${r.role}] "${r.q}" ${KINDS[kind(r)]}: ${r.got ? r.bad.map(k => `${k}: ${JSON.stringify(r.got[k])}, should be ${JSON.stringify(r.want[k])}`).join("; ") : r.stop}`;
+    seen.set(line, (seen.get(line) || 0) + 1);
+  }
+  for (const [line, n] of seen) console.log(`  ✗ ${n} of ${ai.times} ${line}`);
   if (errors === rows.length) broke = true;
 }
 process.exit(broke ? 1 : 0);

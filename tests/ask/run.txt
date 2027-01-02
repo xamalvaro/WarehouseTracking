@@ -1,2 +1,3 @@
 Run 1: 2027-01-02, asked by Alvaro
 Run 2: 2027-01-02, harder questions and the cheaper AIs, because both got all 40 right
+Run 3: 2027-01-02, worker, admin and customer questions about the whole app; Haiku asked each 5 times
