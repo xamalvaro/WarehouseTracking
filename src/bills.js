@@ -177,9 +177,11 @@ const noCustomer = R =>
 // ---- sending bills to customers' pages (Settings › Billing's switch on, a closed month) ----
 const sending = R => SETTINGS.send && R.closed && BILL.sent instanceof Map;
 const isSent = k => BILL.sent instanceof Map && BILL.sent.has(k);
+// What a closed bill says about paying it: as it was sent, or as Settings › Billing has it now.
+const termsFor = k => (isSent(k) ? BILL.sent.get(k) : { due: SETTINGS.due, pay: SETTINGS.pay });
 const sentCount = R => (BILL.sent instanceof Map ? R.customers.filter(c => BILL.sent.has(c.key)).length : 0);
 const sentChip = (R, k) =>
-  sending(R) ? ` <span class="pill ${isSent(k) ? "closed" : ""} bsentpill">${isSent(k) ? `Sent${BILL.sent.get(k) ? ` ${H.dateWords(BILL.sent.get(k))}` : ""}` : "Not sent"}</span>` : "";
+  sending(R) ? ` <span class="pill ${isSent(k) ? "closed" : ""} bsentpill">${isSent(k) ? `Sent${BILL.sent.get(k).at ? ` ${H.dateWords(BILL.sent.get(k).at)}` : ""}` : "Not sent"}</span>` : "";
 function sendButtons(R, k) {
   if (!sending(R)) return "";
   const e = H.esc(k);
@@ -193,7 +195,7 @@ function checkView(R, b) {
     checks = B.billChecks(b, SETTINGS);
   return `<div class="billbar"><div><h3 class="billwho" id="billWho">Check ${esc(b.name)}'s bill before sending</h3><p class="legend billsub">This is exactly what ${esc(b.name)}'s contacts will see on their page.</p></div><div class="billacts"><button type="button" class="btn" data-billcheckback data-billfocus="checkback">Back</button></div></div>
 <ul class="billchecks" id="billChecks">${checks.map(c => `<li class="${c.ok ? "ok" : "warn"}">${esc(c.text)}</li>`).join("")}</ul>
-<div class="cbframe">${billHtml(B.customerCopy(R.month, b, b.closedAt), { status: "Not sent yet", draft: true, contact: H.contact() })}</div>
+<div class="cbframe">${billHtml(B.customerCopy(R.month, b, b.closedAt, SETTINGS), { status: "Not sent yet", draft: true, contact: H.contact() })}</div>
 <div class="btns billsendbar"><span class="legend">Something wrong? Reopen the month, fix it and close it again.</span><button type="button" class="btn" data-billcheckback data-billfocus="checkback2">Back</button><button type="button" class="btn go" id="billSendGo" data-billsend="${esc(b.key)}" data-billfocus="send" ${BILL.busy ? "disabled" : ""}>${BILL.busy ? "Sending…" : `Looks right, send to ${esc(b.name)}`}</button></div>`;
 }
 async function sendBill(key) {
@@ -203,8 +205,9 @@ async function sendBill(key) {
   BILL.busy = true;
   renderBills();
   try {
-    await Sync.sendBill(B.customerCopy(R.month, b, b.closedAt));
-    BILL.sent.set(key, Date.now());
+    const { due, pay } = SETTINGS;
+    await Sync.sendBill(B.customerCopy(R.month, b, b.closedAt, { due, pay }));
+    BILL.sent.set(key, { at: Date.now(), due, pay });
     H.toast(`Sent: ${b.name}'s ${B.monthName(R.month)} bill is on their page.`);
     // The next one not sent yet, so a month is checked one after another.
     const next = R.customers.find(c => !isSent(c.key));
@@ -232,13 +235,20 @@ async function takeBack(key) {
 }
 
 // One customer's bill, line by line.
+// A closed bill's number, due date and how to pay, as the customer reads them.
+function closedLine(R, b) {
+  if (!R.closed) return "";
+  const t = termsFor(b.key),
+    due = B.dueDay({ ...b, ...t });
+  return `<p class="legend billsub" id="billNo">Bill number ${H.esc(B.billNumber(R.month, b.key))}${due ? ` · Due ${H.esc(H.dateWords(due))}` : ""}</p>${t.pay && b.cents > 0 ? `<p class="legend billsub cbhow">How to pay: ${H.esc(t.pay)}</p>` : ""}`;
+}
 function customerBill(R, b) {
   const { esc } = H,
     m = R.month,
     st = stateOf(R),
     [cls, words] = PILL[st] || PILL.open,
     last = B.daysInMonth(m),
-    head = `<div class="billbar"><div><h3 class="billwho" id="billWho">${esc(b.name)}</h3><p class="legend billsub">${esc(B.monthWords(m))} · ${B.monthName(m).slice(0, 3)} 1 to ${B.monthName(m).slice(0, 3)} ${last} · <span class="pill ${cls}">${words}</span></p></div><div class="billacts"><button type="button" class="btn" data-billback data-billfocus="back">‹ All customers</button>${sendButtons(R, b.key)}<button type="button" class="btn" data-billxlsx="${esc(b.key)}" data-billfocus="xlsx1">Download Excel</button></div></div>`;
+    head = `<div class="billbar"><div><h3 class="billwho" id="billWho">${esc(b.name)}</h3><p class="legend billsub">${esc(B.monthWords(m))} · ${B.monthName(m).slice(0, 3)} 1 to ${B.monthName(m).slice(0, 3)} ${last} · <span class="pill ${cls}">${words}</span></p>${closedLine(R, b)}</div><div class="billacts"><button type="button" class="btn" data-billback data-billfocus="back">‹ All customers</button>${sendButtons(R, b.key)}<button type="button" class="btn" data-billxlsx="${esc(b.key)}" data-billfocus="xlsx1">Download Excel</button></div></div>`;
   H.$("#billTotal").innerHTML = totalLine(R, b);
   return head + sendHelp(b, m, st) + B.SECTIONS.map(x => section(R, b, x, st)).join("");
 }
@@ -348,7 +358,7 @@ async function download(key) {
   if (!list.length) return;
   try {
     const { toXlsx } = await import("./xlsx.js");
-    const sheets = B.billSheets(R, list, typeWord, !key),
+    const sheets = B.billSheets(R, R.closed ? list.map(c => ({ ...c, ...termsFor(c.key) })) : list, typeWord, !key),
       slug = key ? "-" + list[0].name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) : "";
     H.saveFile(toXlsx(sheets), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", `bill-${R.month}${slug}.xlsx`);
   } catch (e) {
@@ -419,6 +429,8 @@ function showBillingForm() {
   if (!picked || picked === was) f.querySelector(`input[name="billPartial"][value="${SETTINGS.partial}"]`).checked = true;
   f.dataset.partial = SETTINGS.partial;
   $("#billSend").checked = SETTINGS.send;
+  follow($("#billDays"), SETTINGS.due ? String(SETTINGS.due) : "");
+  follow($("#billPay"), SETTINGS.pay);
   example();
 }
 // "a crate 40 × 48 × 50 in is 495 lb dimensional weight…" with what is in the boxes now.
@@ -490,7 +502,7 @@ function saveBilling(e) {
   if (first) ch.method = "lb";
   if (Object.keys(ch).length) {
     Sync.saveBilling(ch);
-    const now = { method: SETTINGS.method, rates: { ...SETTINGS.rates }, divisor: SETTINGS.divisor, partial: SETTINGS.partial, supplies: SETTINGS.supplies };
+    const now = { ...SETTINGS, method: SETTINGS.method, rates: { ...SETTINGS.rates }, divisor: SETTINGS.divisor, partial: SETTINGS.partial, supplies: SETTINGS.supplies };
     if (ch.rates) now.rates.lb = rate;
     if (ch.divisor) now.divisor = div;
     if (ch.partial) now.partial = partial;
@@ -502,6 +514,39 @@ function saveBilling(e) {
   }
   msg.className = "msg ok";
   msg.textContent = `Saved. Storage is ${B.rateWords(rate)} per lb a month, divisor ${div}, ${partial === "days" ? "only the days stored" : "the full month"}.${ch.handling && !first ? " Handling prices saved." : ""}${Object.keys(ch).length ? " This changes every month that isn't closed yet, last month too. Closed months keep their prices." : ""}`;
+}
+
+// Due date and how to pay: only the box that was changed is saved (standard 7).
+function savePay(e) {
+  e.preventDefault();
+  const { $ } = H,
+    msg = $("#billPayMsg"),
+    dueBox = $("#billDays"),
+    payBox = $("#billPay"),
+    due = B.readDue(dueBox.value),
+    pay = payBox.value.trim();
+  msg.className = "msg bad";
+  if (due === null) {
+    msg.textContent = `Type the days as a whole number up to ${B.DUE_MAX}, like 30, or leave it empty for no due date.`;
+    return dueBox.focus();
+  }
+  if (!H.admin() || !HEARD) {
+    msg.textContent = !H.admin() ? "Only an admin can change billing." : "Billing is still loading. Check the connection and press Save again.";
+    return;
+  }
+  const ch = {};
+  if (due !== Number(dueBox.dataset.base || 0)) ch.due = due;
+  if (pay !== payBox.dataset.base) ch.pay = pay;
+  dueBox.value = due ? String(due) : "";
+  payBox.value = pay;
+  if (Object.keys(ch).length) {
+    Sync.saveBilling(ch);
+    SETTINGS = { ...SETTINGS, ...ch };
+    showBillingForm();
+    renderBills();
+  }
+  msg.className = "msg ok";
+  msg.textContent = `Saved. ${due ? `Bills are due ${due === 1 ? "1 day" : `${due} days`} after you close the month` : "Bills show no due date"}${pay ? "" : ", and don't say how to pay"}.`;
 }
 
 // ---- wiring (once) ----
@@ -575,6 +620,7 @@ export function initBills(h) {
   $("#billAdd").addEventListener("submit", addCharge);
   $("#billForm").addEventListener("submit", saveBilling);
   $("#billForm").addEventListener("input", example);
+  $("#billPayForm").addEventListener("submit", savePay);
   // Send bills to customers' pages: saved as soon as it is ticked or unticked.
   $("#billSend").addEventListener("change", e => {
     const msg = $("#billSendMsg"),

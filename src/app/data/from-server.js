@@ -72,7 +72,7 @@ export function fromServer(d) {
     $("#backupCard").hidden = !ADMIN;
     $("#companyCard").hidden = !ADMIN;
     $("#longCard").hidden = !ADMIN;
-    for (const c of ["#billCard", "#supCard", "#billSendCard"]) $(c).hidden = !ADMIN;
+    for (const c of ["#billCard", "#supCard", "#billPayCard", "#billSendCard"]) $(c).hidden = !ADMIN;
     $("#acctBills").hidden = !ADMIN;
     $("#tourAdmin").hidden = !ADMIN;
     $("#support").hidden = !ADMIN;

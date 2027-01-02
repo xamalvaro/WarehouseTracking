@@ -446,7 +446,7 @@ export function start(o) {
   $("cuBillXlsx").addEventListener("click", () => {
     const b = billOf();
     if (!b) return;
-    const sheets = billSheets({ month: b.month, closed: true, settings: billingOf(null) }, [{ name: o.link.name, sections: b.sections, cents: b.cents }], l => TYPE_WORDS[l.type] || l.type || "", false);
+    const sheets = billSheets({ month: b.month, closed: true, settings: billingOf(null) }, [{ ...b, name: o.link.name }], l => TYPE_WORDS[l.type] || l.type || "", false);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([toXlsx(sheets)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     a.download = `${o.link.name.replace(/[^\w .-]+/g, "").trim() || "bill"} bill ${b.month}.xlsx`;
