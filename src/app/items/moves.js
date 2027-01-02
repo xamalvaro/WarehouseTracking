@@ -7,7 +7,7 @@ import { misfit, onFloor, onOther, OTHER } from "../../model.js";
 import { onHold, holdWhy } from "../base/holds.js";
 import { openSupplies } from "../../supplies.js";
 import { ME, $, esc, plural, toast } from "../base/dom.js";
-import { RK, FC, faceOfItem } from "../base/racks-drawn.js";
+import { BY, RK, FC, faceOfItem } from "../base/racks-drawn.js";
 import { along, itemName, when } from "../base/items.js";
 import {
   ITEMS,
@@ -172,8 +172,10 @@ export function placeItems(ids, L, lvId) {
   return { placed, left, misfits };
 }
 // Every way items ship comes here (the pick list's Ship, a dock label scanned with items in hand or while picking).
-// An item on hold (6A) is left where it is: the caller says so (heldOf).
+// An item on hold (6A) is left where it is: the caller says so (heldOf). Nothing ships from a dock the floor plan doesn't
+// have: the database would take the items but refuse their packing slip.
 export function shipItems(ids, dock) {
+  if (!BY["D" + dock]) return [];
   const moves = [],
     left = [],
     at = Date.now();
