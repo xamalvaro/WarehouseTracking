@@ -11,4 +11,4 @@ Decision: all three delete it, with what the person's work left in the browser (
 - A delete still waiting out its Undo is sent first. Other tabs of the map start again the moment one begins to sign out, because what is pressed on a tab whose database is being deleted is lost.
 - The driver's page has its own copy and no sign-in, so it is left alone.
 
-Consequences: the next sign-in on that device needs a signal and reads the whole map again (more database reads). Anything new that a person's work leaves in `localStorage` gets its key in `src/signout.js`, or it stays for the next person.
+Consequences: the next sign-in on that device needs a signal and reads the whole map again (more database reads). Anything new that a person's work leaves in `localStorage` gets its key in `src/signout.js`, or it stays for the next person. Everything saved by name is listed in `tests/unit/device-saves.test.js`, which fails until something new has a line.
