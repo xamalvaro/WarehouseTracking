@@ -312,6 +312,17 @@ try {
   await rp.click(".cutools .askbtn");
   t = await ask(rp, "what do I have here?", { find: [] });
   ok("Ask on a customer's page: lists their own items only", t.includes(`${theirs} items`), t.slice(0, 120));
+  // Scrolled down a long answer, the page's top bar stays on top of the panel (Alvaro, 2027-01-01).
+  const barOnTop = () => rp.evaluate(() => {
+    const pan = document.getElementById("askPan"), bar = document.querySelector("#cust .top");
+    scrollTo(0, scrollY + pan.getBoundingClientRect().top + 60);
+    const r = bar.getBoundingClientRect(), under = pan.getBoundingClientRect();
+    return under.top < r.top && under.bottom > r.bottom && [0.05, 0.3, 0.5, 0.7, 0.95].every(x => bar.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2)));
+  });
+  const wide = await barOnTop();
+  await rp.screenshot({ path: SHOTS + "ask-customer-scrolled-desktop.png" });
+  await rp.setViewportSize({ width: 390, height: 844 });
+  ok("Ask on a customer's page: …scrolled down a long answer, the top bar stays over the panel, on a computer and a phone", wide && (await barOnTop()));
   await rp.setViewportSize({ width: 320, height: 568 });
   ok("Ask on a customer's page: …on the smallest phone, its button is beside the search box and the panel right under them", (await beside(rp, "#cuQ", ".cutools .askbtn")) && (await rp.evaluate(() => document.getElementById("askPan").getBoundingClientRect().top < document.querySelector(".cutools .cuseg").getBoundingClientRect().top)));
   await rp.setViewportSize({ width: 1280, height: 800 });
