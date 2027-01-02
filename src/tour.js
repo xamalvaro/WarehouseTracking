@@ -32,7 +32,7 @@ export const WORKER_STOPS = [
     id: "find",
     at: ["#q"],
     title: "Find any item",
-    words: "<p>Type a customer, job, PO or item type. Tap a result to see exactly where it is on the map.</p>",
+    words: "<p>Type a customer, job, PO or label. Tap a result to see exactly where it is on the map.</p>",
   },
   {
     id: "pick",

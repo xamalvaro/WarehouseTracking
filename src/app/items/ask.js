@@ -1,7 +1,7 @@
 // Ask on the map (ADR 0035), only on a copy with it: what it can list, and the pages it points to. The button and its
 // panel are src/askpanel.js's, shared with a customer's page.
 import { COPY } from "../../copy.js";
-import { startAsk } from "../../askpanel.js";
+import { shippedLately, startAsk } from "../../askpanel.js";
 import { cameIn, daysStored, labelWords } from "../../storage.js";
 import { shippedWhen, TYPE_WORDS } from "../../shippedlist.js";
 import { onFloor } from "../../model.js";
@@ -151,6 +151,11 @@ export function wireAsk() {
     button: $("#askBtn"),
     names: "a customer, job, PO or label",
     hint: "Ask where something is, how long it's been here, or what shipped.",
+    tries: [
+      ["What's been here over 90 days?", () => ({ over: 90, longest: true })],
+      ["What shipped in the last 7 days?", shippedLately],
+      ["What's on hold?", () => ({ only: "hold" })],
+    ],
     ask: Sync.askServer,
     here: hereRows,
     shipped: async (from, to) => {

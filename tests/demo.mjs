@@ -202,11 +202,12 @@ try {
   ok("…Client opens the customer's own page with their items and last month's bill, though nobody has opened the map since the reset",
     !!(await until(async () => (await cp.textContent("#cuName")) === "Harbor Glass Co" && (await cp.textContent("#cuTiles b")) === String(theirs), 15000)) && !!(await until(() => cp.isVisible("#cuTabBills"), 5000)));
   await cp.screenshot({ path: SHOTS + "demo-client-phone.png" });
+  ok("…with a way back to the demo and the button to get it, in one line at the top", await cp.evaluate(() => { const [a, b] = [...document.querySelectorAll(".cudemo > *")].map(x => x.getBoundingClientRect()); return !!b && a.height >= 43.5 && b.height >= 43.5 && a.left >= 0 && b.right <= innerWidth && Math.abs(a.top - b.top) < 3 && document.querySelector(".cudemo a").href.startsWith("https://alvaroscustomsoftware.com"); }));
   await cp.click("#cuTabBills");
   await cp.click("#cuBillList button");
   ok("…their bill has storage, handling, supplies and the other charge", /Storage.*Handling.*Supplies.*Stretch wrap.*Saturday delivery/s.test(await cp.textContent("#cuBill")));
   await cp.screenshot({ path: SHOTS + "demo-client-bill-phone.png" });
-  await cp.click('#cust [data-acct="out"]');
+  await cp.click('#cust .cuwho [data-acct="out"]');
   ok("…Sign out goes back to the demo's sign-in screen", !!(await cp.waitForSelector('[data-demo="driver"]', { state: "visible", timeout: 15000 }).catch(() => null)));
   await cp.click('[data-demo="driver"]');
   const atStop = !!(await cp.waitForSelector('[data-do="done"]', { timeout: 15000 }).catch(() => null)), first = atStop && (await cp.textContent("#main h1"));
@@ -234,8 +235,11 @@ try {
   await qp.click("#q");
   await qp.click("#askBtn");
   ok("Ask: its button opens the panel with the cursor in its box, and the search list closes", (await qp.isVisible("#askPan")) && (await qp.isHidden("#res")) && (await qp.evaluate(() => document.activeElement.id)) === "askQ");
-  const asz = await tapSizes(qp, "#askBtn, #askQ, #askGo, #askX");
-  ok("Ask: …everything in it to tap is at least 44 px, and it fits the phone", asz.length === 4 && asz.every(s => s.h >= 43.5 && s.w >= 43.5) && (await qp.evaluate(() => { const r = document.getElementById("askPan").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), JSON.stringify(asz));
+  const asz = await tapSizes(qp, "#askBtn, #askQ, #askGo, #askX, [data-try]");
+  ok("Ask: …everything in it to tap is at least 44 px, and it fits the phone", asz.length === 7 && asz.every(s => s.h >= 43.5 && s.w >= 43.5) && (await qp.evaluate(() => { const r = document.getElementById("askPan").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), JSON.stringify(asz));
+  const nTry = asked.length, tried = [];
+  for (let k = 0; k < 3; k++) { await qp.click(`[data-try="${k}"]`); tried.push((await answer(qp)) || ""); await qp.click("#askX"); await qp.click("#askBtn"); }
+  ok("Ask: …its three questions to try each find items at a tap, without asking the AI", asked.length === nTry && /Over 90 days\d+ items/.test(tried[0]) && /Shipped .*items/.test(tried[1]) && /On hold1 item/.test(tried[2]), JSON.stringify(tried.map(x => x.slice(0, 80))));
   const beside = (p, box, btn) => p.evaluate(([box, btn]) => { const a = document.querySelector(box).getBoundingClientRect(), b = document.querySelector(btn).getBoundingClientRect(); return Math.abs(a.top - b.top) < 6 && b.right <= innerWidth - 6 && a.width > 100; }, [box, btn]);
   const full = qp.viewportSize();
   await qp.setViewportSize({ width: 320, height: 568 });
@@ -348,7 +352,8 @@ try {
   t = await ask(rp, "what do I owe?", { kind: "page", page: "bills" });
   await rp.click("#askOpen");
   ok("Ask on a customer's page: …a bill question opens their bills", await rp.isVisible("#cuBills"), t);
-  await rp.click('#cust [data-acct="out"]');
+  await rp.click('.cudemo [data-acct="out"]');
+  ok("…Back to the demo goes to the demo's first screen", !!(await rp.waitForSelector('[data-demo="driver"]', { state: "visible", timeout: 15000 }).catch(() => null)));
   await R.ctx.close();
   const M = await visitor(), mp = M.page;
   await mp.screenshot({ path: SHOTS + "demo-look-desktop.png" });
@@ -365,7 +370,7 @@ try {
   await M.ctx.close();
 
   // Nothing the visitors did reached a collection the sample doesn't write.
-  ok("9C: the sample's requests and shipping record are there for the pick list and Shipped", (await list("requests")).length === 1 && (await list("shipments")).length === 1);
+  ok("9C: the sample's requests and shipping record are there for the pick list and Shipped", (await list("requests")).length === 1 && (await list("shipments")).length === 5);
 } catch (e) {
   fail++; console.log("FAIL the test stopped: " + (e && e.stack || e));
 } finally {
